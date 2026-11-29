@@ -852,6 +852,32 @@ target/
 
 /scripts/packed-client-packages.mjs
 /scripts/packed-client-packages.d.mts
+/scripts/ordinary-packed-client.mjs
+/scripts/ordinary-packed-client.d.mts
+/scripts/ordinary-parity-transport.mjs
+/scripts/ordinary-parity-transport.d.mts
+/scripts/ordinary-parity-stage.mjs
+/scripts/ordinary-parity-stage.d.mts
+/scripts/fixtures/observe-node-sqlite.mjs
+/scripts/fixtures/observe-node-sqlite.d.mts
+/scripts/fixtures/ordinary-node-parity-child.mjs
+/scripts/fixtures/ordinary-node-parity-child.d.mts
+/scripts/ordinary-consumer-parity.mjs
+/scripts/ordinary-consumer-parity.d.mts
+/scripts/ordinary-currentness-observation.mjs
+/scripts/ordinary-currentness-observation.d.mts
+/scripts/ordinary-parity-cases.mjs
+/scripts/ordinary-parity-cases.d.mts
+/scripts/ordinary-parity-cases.test.mjs
+/scripts/ordinary-parity-cases.test.d.mts
+/scripts/ordinary-parity-state.mjs
+/scripts/ordinary-parity-state.d.mts
+/scripts/ordinary-parity-workload-native.mjs
+/scripts/ordinary-parity-workload-native.d.mts
+/scripts/ordinary-parity-workload-process.mjs
+/scripts/ordinary-parity-workload-process.d.mts
+/scripts/ordinary-parity-workloads.mjs
+/scripts/ordinary-parity-workloads.d.mts
 /scripts/prepare-packed-client-install-cache.mjs
 /scripts/prepare-packed-client-install-cache.d.mts
 

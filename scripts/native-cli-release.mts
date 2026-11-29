@@ -205,8 +205,10 @@ export function admitNativeReleaseManifest(manifest: NativeReleaseManifest) {
   return structuredClone(manifest);
 }
 
-export async function verifyNativeCliRelease(directory: string) {
-  return verifyNativeCliReleaseOriginal(directory);
+export async function verifyNativeCliRelease(directory: string, {sourceRepository = repository}: {
+  sourceRepository?: string;
+} = {}) {
+  return verifyNativeCliReleaseOriginal(directory, {repository: sourceRepository});
 }
 
 // One lexical admission belongs to this original sequential campaign only.

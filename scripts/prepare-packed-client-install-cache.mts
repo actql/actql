@@ -26,10 +26,10 @@ export function lockedClientTransport(manifest: {
   return {specifier: `undici@${version}`, file, integrity: selected.integrity};
 }
 
-async function readLockedClientTransport() {
+async function readLockedClientTransport(sourceRepository = repository) {
   const [manifest, lock] = await Promise.all([
-    readFile(join(repository, 'packages/local-node/package.json'), 'utf8'),
-    readFile(join(repository, 'package-lock.json'), 'utf8'),
+    readFile(join(sourceRepository, 'packages/local-node/package.json'), 'utf8'),
+    readFile(join(sourceRepository, 'package-lock.json'), 'utf8'),
   ]);
   return lockedClientTransport(JSON.parse(manifest), JSON.parse(lock));
 }
@@ -60,10 +60,16 @@ export async function verifyLockedClientTransportArchive(path: string) {
   return verifyTransportArchive(path, await readLockedClientTransport());
 }
 
-export async function stageLockedClientTransport(cache: string, destination: string) {
+export async function stageLockedClientTransport(cache: string, destination: string,
+  {packedVersion, sourceRepository = repository}: {packedVersion?: string; sourceRepository?: string} = {}) {
   assert(isAbsolute(cache), 'Expected an absolute runner-private npm cache directory');
   assert(isAbsolute(destination), 'Expected an absolute transport staging directory');
-  return stageCachedTransport(cache, destination, await readLockedClientTransport());
+  const transport = await readLockedClientTransport(sourceRepository);
+  if (packedVersion !== undefined) {
+    assert.equal(`undici@${packedVersion}`, transport.specifier,
+      'Packed Local transport differs from selected source lock');
+  }
+  return stageCachedTransport(cache, destination, transport);
 }
 
 export async function preparePackedClientInstallCache(cache: string) {
