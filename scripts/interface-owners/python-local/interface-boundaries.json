@@ -105425,6 +105425,111 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+      "sha256": "ef64aab1a25e60baf6e68d93dfc4a46013db880a285604c20b25dd4bf8a8e9ad",
+      "exports": [],
+      "operations": [
+        {
+          "name": "bind_client_journal_physical_connection",
+          "declaration": "bind_client_journal_physical_connection ( database : ClientJournalPhysicalDatabaseIdentity , ) - > ClientJournalPhysicalConnection"
+        },
+        {
+          "name": "client_journal_physical_data_version",
+          "declaration": "client_journal_physical_data_version ( raw : Int64 ) - > UInt ?"
+        },
+        {
+          "name": "ClientJournalPhysicalConnection::observe_read_stamp",
+          "declaration": "ClientJournalPhysicalConnection : : observe_read_stamp ( self : ClientJournalPhysicalConnection , actual : ClientJournalPhysicalDatabaseIdentity , data_version : UInt , ) - > ClientJournalPhysicalReadStamp ?"
+        },
+        {
+          "name": "ClientJournalPhysicalReadStamp::data_version",
+          "declaration": "ClientJournalPhysicalReadStamp : : data_version ( self : ClientJournalPhysicalReadStamp , ) - > UInt"
+        },
+        {
+          "name": "ClientJournalPhysicalReadStamp::same_physical_mark",
+          "declaration": "ClientJournalPhysicalReadStamp : : same_physical_mark ( self : ClientJournalPhysicalReadStamp , other : ClientJournalPhysicalReadStamp , ) - > Bool"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal physical change stamp",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bind_client_journal_physical_connection",
+            "client_journal_physical_data_version",
+            "ClientJournalPhysicalConnection::observe_read_stamp",
+            "ClientJournalPhysicalReadStamp::data_version",
+            "ClientJournalPhysicalReadStamp::same_physical_mark"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "A connection-local SQLite mark sampled from the original transaction."
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalDatabaseIdentity"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "physical_equal(self.connection, other.connection)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "The existing Store adapter binds one token per admitted physical open."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "main.data_version as the first read of the same physical transaction."
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "A read error or a changed file cannot produce a usable stamp."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "return acknowledgment or validity outside the observed transaction."
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "raw < -2147483648L || raw > 2147483647L"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp_wbtest.mbt",
+                "anchor": "test \"physical change stamp distinguishes matching marks on a reopened database\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],

@@ -271,6 +271,8 @@ pub fn bind_client_effect_unit_artifact_run_context(PreparedClientEffectComputat
 
 pub fn bind_client_infer_composed_whole_sibling(ClientInferComposedSources, ClientInferOccurrence) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
+pub fn bind_client_journal_physical_connection(ClientJournalPhysicalDatabaseIdentity) -> ClientJournalPhysicalConnection
+
 pub fn bind_client_keyed_declared_file_physical_source(ClientKeyedLookupInput, Array[@client_row_source_host.RowDeclaration]) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn bind_client_keyed_query_source_metadata(ClientKeyedLookupInput, Int, @query_planning.QueryRequirement, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientRequestIdentity, @run_publication.PublicationContract, Int, Int, Int) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
@@ -1176,6 +1178,8 @@ pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int, Clie
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
 
 pub fn client_journal_issuance_count(Bytes, Int) -> Result[Int, ClientJournalDecodingIssue]
+
+pub fn client_journal_physical_data_version(Int64) -> UInt?
 
 pub fn client_journal_physical_join_word64(ClientJournalPhysicalWord64) -> UInt64
 
@@ -4952,6 +4956,14 @@ pub(all) enum ClientJournalPhysicalClock {
   MonotonicMilliseconds
 }
 
+type ClientJournalPhysicalConnection
+pub fn ClientJournalPhysicalConnection::observe_read_stamp(Self, ClientJournalPhysicalDatabaseIdentity, UInt) -> ClientJournalPhysicalReadStamp?
+
+pub(all) struct ClientJournalPhysicalDatabaseIdentity {
+  device : UInt64
+  inode : UInt64
+} derive(Eq)
+
 pub(all) struct ClientJournalPhysicalExactRow {
   namespace_name : String
   row : ClientJournalPhysicalRow
@@ -4997,6 +5009,10 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
   clock : (Store, ClientJournalPhysicalClock) -> Result[Int64, E]
   random_bytes : (Store, Int) -> Result[Bytes, E]
 }
+
+type ClientJournalPhysicalReadStamp
+pub fn ClientJournalPhysicalReadStamp::data_version(Self) -> UInt
+pub fn ClientJournalPhysicalReadStamp::same_physical_mark(Self, Self) -> Bool
 
 pub(all) enum ClientJournalPhysicalReadTarget {
   ReadKey(ClientJournalPhysicalKey)
