@@ -271,6 +271,10 @@ pub fn bind_client_effect_unit_artifact_run_context(PreparedClientEffectComputat
 
 pub fn bind_client_infer_composed_whole_sibling(ClientInferComposedSources, ClientInferOccurrence) -> Result[ClientInferComposedSources, ClientInferCallScopeIssue]
 
+pub fn bind_client_journal_fact_generation(ClientJournalPhysicalConnection) -> ClientJournalFactGeneration
+
+pub fn bind_client_journal_physical_connection(ClientJournalPhysicalDatabaseIdentity) -> ClientJournalPhysicalConnection
+
 pub fn bind_client_keyed_declared_file_physical_source(ClientKeyedLookupInput, Array[@client_row_source_host.RowDeclaration]) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn bind_client_keyed_query_source_metadata(ClientKeyedLookupInput, Int, @query_planning.QueryRequirement, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, ClientRequestIdentity, @run_publication.PublicationContract, Int, Int, Int) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue]
@@ -1176,6 +1180,8 @@ pub fn client_infer_whole_result_reader_matches(ClientInferOccurrence, Int, Clie
 pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOriginal) -> Bool
 
 pub fn client_journal_issuance_count(Bytes, Int) -> Result[Int, ClientJournalDecodingIssue]
+
+pub fn client_journal_physical_data_version(Int64) -> UInt?
 
 pub fn client_journal_physical_join_word64(ClientJournalPhysicalWord64) -> UInt64
 
@@ -3269,6 +3275,8 @@ pub fn restore_prepared_client_local_normalization(PreparedClientProgram, Client
 
 pub fn retain_client_composed_keyed_producer(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@execution_query.CapturedInputSource], @client_row_source_host.RowCapturedInputs, Int, @execution_relation.GeneratedSequence, Array[(Int, Int, @execution_relation.ProducerRead)], @execution_relation.CompletedOutput, @physical_resources.Reservation, Int) -> Result[ClientComposedKeyedProducer, ClientKeyedRequestIssue]
 
+pub fn[E] retain_client_journal_point_fact(ClientJournalOriginalDataStamp, ClientJournalPhysicalReadTarget, Result[ClientJournalPhysicalRow?, E]) -> ClientJournalPointFact?
+
 pub fn retain_client_keyed_lookup_planned_request(ClientKeyedLookupInput, ClientKeyedRequest) -> Result[Unit, ClientKeyedRequestIssue]
 
 pub fn retain_client_original_composed_keyed_captures(ClientModelReadScope, ClientCompiledRun, @run_publication.PublicationContract, ClientInferPlanGraph, ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture]) -> Result[(@physical_resources.Ledger, @client_row_source_host.RowCapturedInputs, Array[@execution_query.CapturedInputSource]), ClientModelReadPreparationIssue]
@@ -4920,6 +4928,15 @@ pub(all) enum ClientJournalEncodingIssue {
   CapacityExceeded
 } derive(Eq, @debug.Debug)
 
+type ClientJournalFactGeneration
+pub fn ClientJournalFactGeneration::admit_read(Self, ClientJournalPhysicalReadStamp) -> ClientJournalOriginalDataStamp?
+pub fn ClientJournalFactGeneration::begin_write(Self, ClientJournalPhysicalReadStamp) -> ClientJournalStampedWrite?
+pub fn ClientJournalFactGeneration::finish_write(Self, ClientJournalStampedWrite, ClientJournalPhysicalTransactionStep, ClientJournalTransactionDisposition) -> ClientJournalOriginalDataStamp?
+pub fn ClientJournalFactGeneration::invalidate(Self) -> Unit
+
+type ClientJournalOriginalDataStamp
+pub fn ClientJournalOriginalDataStamp::same_original_data(Self, Self) -> Bool
+
 pub(all) struct ClientJournalPhysicalBodyBatch {
   exact : Array[ClientJournalPhysicalExactRow]
   targets : Array[ClientJournalPhysicalBodyTarget]
@@ -4952,6 +4969,14 @@ pub(all) enum ClientJournalPhysicalClock {
   MonotonicMilliseconds
 }
 
+type ClientJournalPhysicalConnection
+pub fn ClientJournalPhysicalConnection::observe_read_stamp(Self, ClientJournalPhysicalDatabaseIdentity, UInt) -> ClientJournalPhysicalReadStamp?
+
+pub(all) struct ClientJournalPhysicalDatabaseIdentity {
+  device : UInt64
+  inode : UInt64
+} derive(Eq)
+
 pub(all) struct ClientJournalPhysicalExactRow {
   namespace_name : String
   row : ClientJournalPhysicalRow
@@ -4974,6 +4999,7 @@ pub(all) struct ClientJournalPhysicalKey {
 } derive(Eq)
 
 pub(all) struct ClientJournalPhysicalPort[Store, E] {
+  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalRow?, E]
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]
@@ -4997,6 +5023,10 @@ pub(all) struct ClientJournalPhysicalPort[Store, E] {
   clock : (Store, ClientJournalPhysicalClock) -> Result[Int64, E]
   random_bytes : (Store, Int) -> Result[Bytes, E]
 }
+
+type ClientJournalPhysicalReadStamp
+pub fn ClientJournalPhysicalReadStamp::data_version(Self) -> UInt
+pub fn ClientJournalPhysicalReadStamp::same_physical_mark(Self, Self) -> Bool
 
 pub(all) enum ClientJournalPhysicalReadTarget {
   ReadKey(ClientJournalPhysicalKey)
@@ -5049,6 +5079,14 @@ pub(all) struct ClientJournalPhysicalWord64 {
   high : UInt
 } derive(Eq, @debug.Debug)
 
+type ClientJournalPointFact
+pub fn[E] ClientJournalPointFact::lookup(Self, ClientJournalOriginalDataStamp, ClientJournalPhysicalKey, (Int64) -> Result[Unit, E]) -> Result[ClientJournalPointFactLookup, E]
+
+pub(all) enum ClientJournalPointFactLookup {
+  PointUnobserved
+  PointObserved(ClientJournalPhysicalRow?)
+}
+
 pub(all) enum ClientJournalSnapshotInvalidation {
   ReadFence
   ReadEvidenceRows
@@ -5059,6 +5097,8 @@ pub(all) enum ClientJournalSnapshotInvalidation {
   RunRows
   UnobservedRows
 }
+
+type ClientJournalStampedWrite
 
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged

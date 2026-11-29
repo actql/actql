@@ -31,6 +31,14 @@ fn NativeLocalHostConnection::check_binding_read_original(
   self : NativeLocalHostConnection,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.observe_binding_read_original(construction~).map(_ => ())
+}
+
+///|
+fn NativeLocalHostConnection::observe_binding_read_original(
+  self : NativeLocalHostConnection,
+  construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+) -> Result[@filesystem.NativeFileGeneration, NativeLocalAdoptionIssue] {
   match self.session.check_original(construction~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -42,7 +50,7 @@ fn NativeLocalHostConnection::check_binding_read_original(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  self.check_database_file_original()
+  self.observe_database_file_original()
 }
 
 ///|
@@ -51,12 +59,19 @@ fn NativeLocalHostConnection::check_binding_read_original(
 fn NativeLocalHostConnection::check_database_file_original(
   self : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.observe_database_file_original().map(_ => ())
+}
+
+///|
+fn NativeLocalHostConnection::observe_database_file_original(
+  self : NativeLocalHostConnection,
+) -> Result[@filesystem.NativeFileGeneration, NativeLocalAdoptionIssue] {
   guard self.session.root.inspect_generation("client.sqlite3") is Ok(Some(file)) &&
     file.device == self.ownership.device &&
     file.inode == self.ownership.inode else {
     return Err(CustodyLost)
   }
-  Ok(())
+  Ok(file)
 }
 
 ///|

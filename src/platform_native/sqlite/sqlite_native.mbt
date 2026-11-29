@@ -1609,6 +1609,36 @@ pub fn Database::transaction_state(
 }
 
 ///|
+#borrow(database)
+extern "C" fn database_read_data_version_ffi(database : Database) -> Int = "actql_native_sqlite_database_read_data_version"
+
+///|
+#borrow(database)
+extern "C" fn database_journal_write_attempt_ffi(database : Database) -> Int64 = "actql_native_sqlite_database_journal_write_attempt"
+
+///|
+/// The signed SQLite data_version and physical DML attempt observed inside the
+/// same transaction. The second scalar certifies no durable outcome.
+/// The caller owns the original transaction and the ordering of this access.
+pub fn Database::read_data_version(
+  self : Database,
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
+  self.with_original_store_sql(true, () => {
+    let code = database_read_data_version_ffi(self)
+    if code == 0 {
+      let writes = database_journal_write_attempt_ffi(self)
+      if writes < 0L {
+        Err(DatabaseClosed)
+      } else {
+        Ok((database_result_revision_ffi(self), writes))
+      }
+    } else {
+      Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
 fn Database::read_transaction_state(
   self : Database,
 ) -> Result[NativeSqliteTransactionState, NativeSqliteIssue] {

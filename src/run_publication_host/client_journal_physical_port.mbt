@@ -129,6 +129,7 @@ pub(all) enum ClientJournalPhysicalClock {
 /// transition. None in a read result means observed absence. A missing
 /// batch supplier grants no fallback.
 pub(all) struct ClientJournalPhysicalPort[Store, E] {
+  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[
     ClientJournalPhysicalRow?,
     E,

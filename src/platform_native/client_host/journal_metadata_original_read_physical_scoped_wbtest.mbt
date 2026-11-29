@@ -209,6 +209,9 @@ fn journal_metadata_decode_original(
       original: fixture.original,
       database: fixture.database.val.unwrap(),
       crypto: None,
+      stamp_original: None,
+      write_host: None,
+      stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }
@@ -1063,5 +1066,89 @@ test "Saved Capture keeps the typed Store failure for its exact retained identit
   capture.opening = JournalNotAttempted
   host.close().unwrap()
   crypto.close_checked().unwrap()
+  account_original_read_close_fixture(fixture)
+}
+
+///|
+test "Native scoped Journal reuses the whole manifest point and retires it after a direct write" {
+  let name = "stamped-manifest-point"
+  let (installed, _, _, _) = local_installation_fixture(name)
+  let input = {
+    ..adoption_capture_test_input(name),
+    configuration_files: installed.session.settings.files.map(selected => {
+      selected.name
+    }),
+  }
+  let crypto = installed.epoch.crypto
+  installed.close().unwrap()
+  let fixture = journal_metadata_original_read_fixture()
+  let adoption = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let original = match
+        prepare_native_local_existing_adoption_capture_in_current_read_context(
+          input, crypto, 256,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match
+        original
+        .open(
+          construction=Some(value => {
+            fixture.original.prepare_account_construction(value)
+          }),
+        )
+        .issue() {
+        None => Ok(original)
+        Some(AdoptionOriginal(issue)) => Err(issue)
+        Some(_) => Err(CustodyLost)
+      }
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      fixture.host,
+      fixture.pair,
+      fixture.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  assert_true(capture.open().issue() is None)
+  let host = capture.original_host().unwrap()
+  let physical = capture.original_resources.unwrap()
+  let before = native_timing_counter_value(1)
+  assert_true(capture.check_current().issue() is None)
+  let cleared = native_timing_counter_value(1)
+  assert_true(host.journal_stamp.unwrap().manifest is Some(_))
+  assert_true(capture.check_current().issue() is None)
+  // The scoped case must receive its configured timing environment.
+  // Do not let a silent counter turn the physical-count assertion into a skip.
+  let cached = native_timing_counter_value(1)
+  assert_true(before >= 0L && cleared >= before && cached >= cleared)
+  // A complete point misses in two statements: the header and exact body.
+  assert_eq(cleared - before - (cached - cleared), 2L)
+  physical
+  .stage(@arena.HostSqlite, fn() {
+    host.database
+    .compare_exchange(
+      "client_local_settings",
+      "manifest",
+      0L,
+      host.session.settings.manifest,
+    )
+    .map(_ => ())
+    .map_err(issue => Physical(issue))
+  })
+  .unwrap()
+  assert_true(
+    capture.check_current().issue() is Some(JournalAdoption(CustodyLost)),
+  )
+  assert_true(host.journal_stamp.unwrap().manifest is None)
+  assert_true(adoption.close().issue() is None)
+  assert_true(capture.descriptor_cleanup_acknowledged())
+  assert_true(crypto.close_checked() is Ok(_))
   account_original_read_close_fixture(fixture)
 }
