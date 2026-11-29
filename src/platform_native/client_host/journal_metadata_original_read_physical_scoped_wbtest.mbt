@@ -1124,11 +1124,12 @@ test "Native scoped Journal reuses the whole manifest point and retires it after
   let cleared = native_timing_counter_value(1)
   assert_true(host.journal_stamp.unwrap().manifest is Some(_))
   assert_true(capture.check_current().issue() is None)
-  if before >= 0L {
-    let cached = native_timing_counter_value(1)
-    // A complete point misses in two statements: the header and exact body.
-    assert_eq(cleared - before - (cached - cleared), 2L)
-  }
+  // The scoped case must receive its configured timing environment.
+  // Do not let a silent counter turn the physical-count assertion into a skip.
+  let cached = native_timing_counter_value(1)
+  assert_true(before >= 0L && cleared >= before && cached >= cleared)
+  // A complete point misses in two statements: the header and exact body.
+  assert_eq(cleared - before - (cached - cleared), 2L)
   physical
   .stage(@arena.HostSqlite, fn() {
     host.database

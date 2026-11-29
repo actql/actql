@@ -174,13 +174,17 @@ export function nativeCoreScopedAllocationProfile(source: string) {
     ? 'scoped-review-values' : 'runtime-values';
 }
 
+function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
+  return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
+    source === nativeJournalMetadataOriginalReadTestFile && name === nativeJournalStampedPointTestName;
+}
+
 // Observe counters only in these existing case-owned processes. Ordinary Core
 // still exercises disabled observation and keeps its original allocation profile.
 export function nativeCoreScopedTestEnvironment({source, name}: Pick<ScopedCase, 'source' | 'name'>) {
   return source === 'src/platform_native/client_host/local_initial_configuration_cid_wbtest.mbt' ||
     source === 'src/platform_native/client_host/local_initial_host_signing_original_wbtest.mbt' ||
-    source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
-    source === nativeJournalMetadataOriginalReadTestFile && name === nativeJournalStampedPointTestName
+    nativeCoreScopedNamedTimingCase(source, name)
     ? {ACTQL_NATIVE_TIMINGS: '1'} : {};
 }
 
@@ -407,7 +411,7 @@ function partitionProfiles(args: readonly string[], records: readonly CompilerRe
     const {index, name} = record.entry[2];
     assert(Number.isSafeInteger(index) && index >= 0, 'Original compiler case index required');
     return {source: record.source, index,
-      ...(record.source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ? {name} : {})};
+      ...(nativeCoreScopedNamedTimingCase(record.source, name) ? {name} : {})};
   });
   assert.equal(new Set(tests.map(({source, index}) => JSON.stringify([source, index]))).size, tests.length,
     'Selected physical case must retain a unique original file/index');
