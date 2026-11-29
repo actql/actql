@@ -84,3 +84,40 @@ The fixed-input engine consumes these lowering-owned views instead of importing
 `pipeline_check_context` directly. This is a direct dependency boundary, not a
 claim that lowering has no transitive checker dependency. It neither rechecks
 wire-equivalent data nor promotes a policy or numeric output to Host admission.
+
+## Local Journal physical operations
+
+`ClientJournalPhysicalPort[Store, E]` describes the fixed physical operations
+of the selected Local Journal. Each operation takes the existing adapter handle
+as its first argument. The adapter retains one operation table and reuses it
+across scopes. The same original handle backs its point reads, ordered scans,
+CAS, quota queries and writes, schema inspection and transaction observations. The Common Journal chooses each target and funds its bounds.
+The physical adapter owns its SQLite connection, entered scope and actual return.
+It provides the clock and bounded random bytes when the existing Common operation
+asks for them. A sampled time or nonce carries no Account decision.
+
+An original bounded read can observe a header, fund its exact extent and copy
+the row from the same read scope. A supported batch accepts a finite ordered
+list of known point targets. Complete raw row guards, when supplied, compare
+revision and bytes on that same physical read before returning any target body.
+Each target retains its position and absence, row or issue. An undersized batch
+response reports only the required extent. Selection happens before any query.
+An adapter which lacks the physical batch leaves that supplier absent. Checked
+read facts expire at the existing scope boundary, including callbacks, await
+and physical return. The caller authenticates the returned original rows.
+
+Transaction replies retain whether the SQL call was issued, rejected, lost or
+confirmed. The active-state sample belongs to the same physical entry.
+A confirmed step followed by a failed scope return keeps both observations.
+The owning Journal applies its existing fence and Unknown/reconciliation rules.
+
+Revisions, capacities and clock counts are `Int64` in Common. An unsigned
+physical identity, such as an existing unsigned generation component, uses
+`UInt64`. Native and Wasm carry the 64 bits as fixed integers. At the Node
+transport boundary each such scalar uses two unsigned 32-bit words, low word
+first. The MoonBit JS bridge projects `UInt` to its exact unsigned JavaScript
+number and checks input words for integral range 0–2^32−1 before conversion.
+Signed fields keep their original two's-complement bits. The conversion from
+SQLite `bigint` happens at the adapter boundary. JSON remains the opaque
+body only. Existing semantic clock, canonical and SQLite range limits still
+apply after transport decoding.

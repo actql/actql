@@ -105076,6 +105076,96 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_physical_port.mbt",
+      "sha256": "d568adbdff53b70fcec1e7c0154bd2c6c186a18b595c52537aa9dd96c7d2378e",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_physical_join_word64",
+          "declaration": "client_journal_physical_join_word64 ( words : ClientJournalPhysicalWord64 , ) - > UInt64"
+        },
+        {
+          "name": "client_journal_physical_split_word64",
+          "declaration": "client_journal_physical_split_word64 ( bits : UInt64 , ) - > ClientJournalPhysicalWord64"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal physical traits and scalar representation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_physical_join_word64",
+            "client_journal_physical_split_word64"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "## Local Journal physical operations"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalPort[Store, E]"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalKey"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "revision and bytes on that same physical read before returning any target body."
+              }
+            ],
+            "failure": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "A confirmed step followed by a failed scope return keeps both observations."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "read facts expire at the existing scope boundary, including callbacks, await"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalCapacity"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port_wbtest.mbt",
+                "anchor": "test \"Local physical journal 64-bit words preserve both signed and unsigned limits\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],
