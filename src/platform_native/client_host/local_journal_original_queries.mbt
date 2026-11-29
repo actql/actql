@@ -87,6 +87,152 @@ fn[T] NativeLocalJournalReadQueries::query(
 }
 
 ///|
+// This physical selection observes extent metadata in the original SQL
+// scope. It does not borrow body backing or admit any Journal state.
+fn NativeLocalJournalReadQueries::physical_header(
+  self : NativeLocalJournalReadQueries,
+  target : @host.ClientJournalPhysicalReadTarget,
+) -> Result[@host.ClientJournalPhysicalHeader?, @sqlite.NativeSqliteIssue] {
+  let observed = match target {
+    @host.ReadKey(target) =>
+      self
+      .query(() => {
+        self.database.observe_body_extent(target.namespace_name, target.key)
+      })
+      .bind(result => result)
+      .map(header => (target.key, header))
+    @host.ReadAfter(target) =>
+      self
+      .query(() => {
+        self.database.observe_scan_body_extent(
+          target.namespace_name,
+          target.key,
+        )
+      })
+      .bind(result => result)
+  }
+  match observed {
+    Ok((key, header)) =>
+      Ok(
+        Some({ key, revision: header.revision, body_bytes: header.body_bytes, }),
+      )
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+// The caller pays the exact body geometry before this read. Native still
+// checks the first ordered key, revision, BLOB type and extent before copying.
+fn NativeLocalJournalReadQueries::physical_exact_body(
+  self : NativeLocalJournalReadQueries,
+  target : @host.ClientJournalPhysicalReadTarget,
+  header : @host.ClientJournalPhysicalHeader,
+) -> Result[@host.ClientJournalPhysicalRow, @sqlite.NativeSqliteIssue] {
+  let extent : @sqlite.NativeJournalHeader = {
+    revision: header.revision,
+    body_bytes: header.body_bytes,
+  }
+  match target {
+    @host.ReadKey(target) => {
+      if target.key != header.key {
+        return Err(@sqlite.Collision)
+      }
+      self
+      .query(() => {
+        self.database.read_exact_body_extent(
+          target.namespace_name,
+          target.key,
+          extent,
+        )
+      })
+      .bind(result => result)
+      .map(value => {
+        key: target.key,
+        revision: value.revision,
+        body: value.body,
+      })
+    }
+    @host.ReadAfter(target) =>
+      self
+      .query(() => {
+        self.database.scan_exact_body_extent(
+          target.namespace_name,
+          target.key,
+          header.key,
+          extent,
+        )
+      })
+      .bind(result => result)
+      .map(value => {
+        key: value.key,
+        revision: value.revision,
+        body: value.body,
+      })
+  }
+}
+
+///|
+fn NativeLocalJournalReadQueries::physical_read_row(
+  self : NativeLocalJournalReadQueries,
+  target : @host.ClientJournalPhysicalReadTarget,
+) -> Result[@host.ClientJournalPhysicalRow?, @sqlite.NativeSqliteIssue] {
+  let observed : Result[
+    @host.ClientJournalPhysicalRow,
+    @sqlite.NativeSqliteIssue,
+  ] = match target {
+    @host.ReadKey(target) =>
+      self
+      .query(() => self.database.read(target.namespace_name, target.key))
+      .bind(result => result)
+      .map(value => {
+        key: target.key,
+        revision: value.revision,
+        body: value.body,
+      })
+    @host.ReadAfter(target) =>
+      self
+      .query(() => self.database.scan_after(target.namespace_name, target.key))
+      .bind(result => result)
+      .map(value => {
+        key: value.key,
+        revision: value.revision,
+        body: value.body,
+      })
+  }
+  match observed {
+    Ok(row) => Ok(Some(row))
+    Err(@sqlite.NotFound) => Ok(None)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+fn require_physical_journal_header(
+  selected : Result[
+    @host.ClientJournalPhysicalHeader?,
+    @sqlite.NativeSqliteIssue,
+  ],
+) -> Result[@host.ClientJournalPhysicalHeader, @sqlite.NativeSqliteIssue] {
+  match selected {
+    Ok(Some(header)) => Ok(header)
+    Ok(None) => Err(@sqlite.NotFound)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
+fn require_physical_journal_row(
+  selected : Result[@host.ClientJournalPhysicalRow?, @sqlite.NativeSqliteIssue],
+) -> Result[@host.ClientJournalPhysicalRow, @sqlite.NativeSqliteIssue] {
+  match selected {
+    Ok(Some(row)) => Ok(row)
+    Ok(None) => Err(@sqlite.NotFound)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn NativeLocalJournalReadQueries::access(
   self : NativeLocalJournalReadQueries,
 ) -> NativeClientJournalReadAccess {
@@ -122,14 +268,15 @@ fn NativeLocalJournalReadQueries::access(
       self.database.fence_transactions()
     },
     read: (table_name, key) => {
+      let target = @host.ReadKey({ namespace_name: table_name, key, })
       if table_name == "client_submitted_intents" ||
         table_name == "client_runs" ||
         table_name == "client_task_run_materials" ||
         table_name == effect_ledger_entry_table {
         let header = match
-          self.query(() => self.database.observe_body_extent(table_name, key)) {
-          Ok(Ok(value)) => value
-          Ok(Err(issue)) | Err(issue) => return Err(issue)
+          require_physical_journal_header(self.physical_header(target)) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
         }
         // The original task-material codec slices UTF-8 Bytes at this exact
         // physical chunk bound. Observe and fund those actual bytes before
@@ -150,21 +297,20 @@ fn NativeLocalJournalReadQueries::access(
           return Err(@sqlite.Busy)
         }
         return self
-          .query(() => {
-            self.database.read_exact_body_extent(table_name, key, header)
-          })
-          .unwrap_or(Err(@sqlite.Busy))
+          .physical_exact_body(target, header)
+          .map(row => { revision: row.revision, body: row.body, })
       }
-      match self.query(() => self.database.read(table_name, key)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      require_physical_journal_row(self.physical_read_row(target)).map(row => {
+        revision: row.revision,
+        body: row.body,
+      })
     },
     read_bounded: (table_name, key, maximum) => {
+      let target = @host.ReadKey({ namespace_name: table_name, key, })
       let header = match
-        self.query(() => self.database.observe_body_extent(table_name, key)) {
-        Ok(Ok(value)) => value
-        Ok(Err(issue)) | Err(issue) => return Err(issue)
+        require_physical_journal_header(self.physical_header(target)) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
       }
       if header.body_bytes <= 0L || header.body_bytes > maximum {
         return Err(@sqlite.BodyTooLarge)
@@ -176,38 +322,38 @@ fn NativeLocalJournalReadQueries::access(
         return Err(@sqlite.Busy)
       }
       self
-      .query(() => self.database.read_exact_body_extent(table_name, key, header))
-      .unwrap_or(Err(@sqlite.Busy))
+      .physical_exact_body(target, header)
+      .map(row => { revision: row.revision, body: row.body, })
     },
     observe_scan_body_extent: (table_name, cursor) => {
-      self
-      .query(() => self.database.observe_scan_body_extent(table_name, cursor))
-      .unwrap_or(Err(@sqlite.Busy))
+      let target = @host.ReadAfter({ namespace_name: table_name, key: cursor, })
+      require_physical_journal_header(self.physical_header(target)).map(header => {
+        (
+          header.key,
+          { revision: header.revision, body_bytes: header.body_bytes, },
+        )
+      })
     },
     scan: (table_name, cursor) => {
+      let target = @host.ReadAfter({ namespace_name: table_name, key: cursor, })
       if table_name == "client_submitted_intents" || table_name == "client_runs" {
-        let (key, header) = match
-          self.query(() => {
-            self.database.observe_scan_body_extent(table_name, cursor)
-          }) {
-          Ok(Ok(value)) => value
-          Ok(Err(issue)) | Err(issue) => return Err(issue)
+        let header = match
+          require_physical_journal_header(self.physical_header(target)) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
         }
         if self.prepare_submitted_copy(header.body_bytes) is Err(_) {
           return Err(@sqlite.Busy)
         }
         return self
-          .query(() => {
-            self.database.scan_exact_body_extent(
-              table_name, cursor, key, header,
-            )
-          })
-          .unwrap_or(Err(@sqlite.Busy))
+          .physical_exact_body(target, header)
+          .map(row => { key: row.key, revision: row.revision, body: row.body, })
       }
-      match self.query(() => self.database.scan_after(table_name, cursor)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      require_physical_journal_row(self.physical_read_row(target)).map(row => {
+        key: row.key,
+        revision: row.revision,
+        body: row.body,
+      })
     },
     schema: () => {
       self.query(() => submission_name_schema_ffi(self.database)).unwrap_or(-1)
