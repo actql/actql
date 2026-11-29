@@ -1,10 +1,14 @@
 # Retained result performance experiment
 
 `experiment.json` preregisters comparators, sample sizes and acceptance criteria.
-Its pinned `fixtures.mjs` defines 27 deterministic workload/layout/size cases,
-ActQL Program text, source construction SQL, cardinalities, independent expected
-result identities and explicit resource/timeout ceilings. This is not a record
-of passing performance measurements.
+The 27 deterministic workload, layout and size combinations include ActQL
+Programs, source construction SQL, cardinalities, independent expected result
+identities and explicit resource and timeout ceilings.
+
+The preregistration retains the SHA-256 of the original generator. The
+maintained `fixtures.mts` emits the same executable bytes that the locked
+TypeScript compiler produces from that original. The fixture test verifies the
+compiled digest and runs the registered cases as fixture checks.
 
 `direct-path-registration.json` fixes the 21 large case IDs before direct-path
 implementation. All remain mandatory, with normal cost-grounded selection and
@@ -125,8 +129,10 @@ Client Native/Broad equivalence or the full registered matrix.
 
 The test uses declared diagnostic estimates, not calibrated performance inputs.
 Actual candidate projections and selected registrations precede execution;
-owner snapshots bind extra environment/import attempts and holding charges to
-completed tasks. Canonical Rows bytes and charged retained bytes remain separate.
+owner snapshots bind resident environment reservations, consumed import and
+Compute attempts, and holding charges to completed tasks. Confirmed environment
+close returns its reserved attempt slot. Canonical Rows bytes and charged
+retained bytes remain separate.
 Phase endpoints enclose real execution boundaries. Nested task, planning and
 observer intervals must not be summed with the enclosing process interval.
 See the [planner/resident boundary record](../../docs/reviews/2026-10-05-planner-resident-benchmark-boundary.md)

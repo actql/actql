@@ -3,16 +3,22 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
+import type {retainedCase} from './fixtures.mjs';
 
-const capacityContract = JSON.parse(readFileSync(new URL('../../spec/contracts/actql-capacity-host-policy.json', import.meta.url), 'utf8'));
-const hash = value => `sha256:${createHash('sha256').update(canonicalText(value)).digest('hex')}`;
-const signed = (value, key) => ({...value, [key]: hash(value)});
-const ordered = values => [...values].sort((a, b) => hash(a) < hash(b) ? -1 : hash(a) > hash(b) ? 1 : 0);
+type Fixture = ReturnType<typeof retainedCase>;
+type EnvironmentFixture = Pick<Fixture, 'fields' | 'layout' | 'limits'>;
 
-export function benchmarkEnvironment(fixture) {
+const capacityContract = JSON.parse(readFileSync(new URL('../../spec/contracts/actql-capacity-host-policy.json', import.meta.url), 'utf8')) as {schema: {required: string[]}};
+const hash = (value: unknown) => `sha256:${createHash('sha256').update(canonicalText(value)).digest('hex')}`;
+function signed<Value extends object, Key extends string>(value: Value, key: Key): Value & Record<Key, string> {
+  return {...value, [key]: hash(value)} as Value & Record<Key, string>;
+}
+const ordered = <T,>(values: readonly T[]) => [...values].sort((a, b) => hash(a) < hash(b) ? -1 : hash(a) > hash(b) ? 1 : 0);
+
+export function benchmarkEnvironment(fixture: EnvironmentFixture) {
   const fields = Object.fromEntries(fixture.fields.map(name => [name,
     {type: name === 'payload' && fixture.layout === 'text-1024' ? 'string' : 'number', nullable: false}]));
-  const contract = (id, kind, body) => signed({schema: 'actql.contract/0.1',
+  const contract = (id: string, kind: string, body: object) => signed({schema: 'actql.contract/0.1',
     id, kind, version: 'benchmark', body}, 'cid');
   const request = contract('request', 'request_schema', {type: 'object', nullable: false, additional_properties: false, fields: {}});
   const rows = contract('rows', 'carrier_schema', {type: 'object', nullable: false, additional_properties: false, fields});
@@ -20,7 +26,7 @@ export function benchmarkEnvironment(fixture) {
   const pushdown = contract('pushdown', 'pushdown', {});
   const policy = contract('policy', 'data_policy', {version: 'actql-source-data-policy/0.1',
     classification: 'unknown', source_ref: 'connector://crm/main/r#v'});
-  const ref = value => ({id: value.id, version: value.version, cid: value.cid});
+  const ref = (value: {id: string; version: string; cid: string}) => ({id: value.id, version: value.version, cid: value.cid});
   const view = signed({schema: 'actql.source_view/0.1', connector_id: 'crm/main',
     connector_version: 'benchmark', resource_kind: 'record', view_id: 'v', view_version: 'benchmark',
     acquisition: {authority: 'read_metadata', default_mode: 'snapshot', kind: 'scan',

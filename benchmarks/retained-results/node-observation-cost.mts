@@ -14,7 +14,10 @@ import {managedCaseConfiguration} from './managed-configuration.mjs';
 import {admitNodePlannerOwnerObservations} from './node-owner-observations.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const median = values => {
+type Sample = Awaited<ReturnType<typeof runRetainedComparator>> & {
+  observePlanner: boolean; wrapperElapsedMs: number;
+};
+const median = (values: readonly number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   return (sorted[0] + sorted[1]) / 2;
 };
@@ -37,7 +40,7 @@ test('100 rows: fixed observer on/off samples preserve planner and owner obligat
         ['evidence', 'spec/contracts/actql-query-process-evidence.json'],
         ['receipts', 'spec/contracts/actql-query-two-receipt.json'],
       ].map(async ([key, path]) => [key, await readFile(join(root, path), 'utf8')])));
-      const samples = [];
+      const samples: Sample[] = [];
       // Reversed second pair avoids putting the enabled observer last in
       // every pair. Source, estimates, limits and installed worker are shared.
       for (const observePlanner of [false, true, true, false]) {
@@ -49,7 +52,8 @@ test('100 rows: fixed observer on/off samples preserve planner and owner obligat
         assert.equal(report.plannerObservationEnabled, observePlanner);
         assert.deepEqual(report.tasks.map(task => task.realization),
           ['duckdb-resident', 'duckdb-resident', 'duckdb-resident']);
-        assert.equal(report.usage.attempts, 7);
+        assert.equal(report.usage.attempts, 6);
+        assert.equal(report.usage.reserved_attempts, 0);
         if (observePlanner) {
           admitNodePlannerOwnerObservations(report,
             managedCaseConfiguration(fixture, contracts, database, directory).limits);
@@ -67,7 +71,7 @@ test('100 rows: fixed observer on/off samples preserve planner and owner obligat
         assert.equal(sample.environmentCid, samples[0].environmentCid);
         assert.equal(sample.sourceDefinitionHash, samples[0].sourceDefinitionHash);
       }
-      const elapsed = sample => sample.executionMs + sample.cleanupMs;
+      const elapsed = (sample: Sample) => sample.executionMs + sample.cleanupMs;
       const difference = median(samples.filter(sample => sample.observePlanner).map(elapsed)) -
         median(samples.filter(sample => !sample.observePlanner).map(elapsed));
       console.log('NODE_OBSERVATION_COST:' + JSON.stringify({caseId: fixture.id,

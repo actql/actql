@@ -1192,8 +1192,17 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - name: Build TypeScript verification tooling
+        run: |
+          npm ci --ignore-scripts
+          npm run build:typescript
       - id: list
-        run: echo "cases=$(node benchmarks/retained-results/equivalent-matrix-cases.mjs)" >> "$GITHUB_OUTPUT"
+        run: |
+          cases=$(node benchmarks/retained-results/equivalent-matrix-cases.mjs)
+          echo "cases=$cases" >> "$GITHUB_OUTPUT"
 
   equivalent-obligations:
     if: ${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs['native-approval-only'] && !inputs['native-approval-cpu-diagnostic'] && !inputs['native-source-free-shape-diagnostic'] && !inputs['node-wait-cpu-diagnostic'] }}
@@ -1262,6 +1271,13 @@ jobs:
         with:
           pattern: equivalent-case-*-${{ github.sha }}
           path: performance-artifacts/parts
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22.22.0
+      - name: Build TypeScript verification tooling
+        run: |
+          npm ci --ignore-scripts
+          npm run build:typescript
       - name: Assess all registered cases at one revision
         run: node benchmarks/retained-results/equivalent-matrix-aggregate.mjs performance-artifacts/parts performance-artifacts/assessment '${{ github.sha }}'
       - name: Preserve the matrix assessment

@@ -9,7 +9,7 @@ export const workloads = Object.freeze([
 ]);
 const layouts = Object.freeze(['narrow', 'numeric-64', 'text-1024']);
 
-export function retainedCase(workload, layout, rows) {
+export function retainedCase(workload: string, layout: string, rows: number) {
   if (!workloads.includes(workload) || !layouts.includes(layout) ||
       !Number.isSafeInteger(rows) || rows < 100 || rows > 1000000 || rows % 2) {
     throw new TypeError('InvalidRetainedBenchmarkCase');
@@ -40,16 +40,17 @@ export function retainedCase(workload, layout, rows) {
       (!['executionMemoryBytes'].includes(key) && value > 2147483647))) {
     throw new TypeError('BenchmarkLimitRequiresWiderCounter');
   }
-  const sourceRow = index => {
+  type Row = Record<string, string | number>;
+  const sourceRow: (index: number) => Row = index => {
     if (!Number.isSafeInteger(index) || index < 0 || index >= rows) throw new RangeError('SourceRow');
-    const row = {id: grouped ? Math.floor(index / 2) : index};
+    const row: Row = {id: grouped ? Math.floor(index / 2) : index};
     if (layout === 'numeric-64') {
       for (let column = 1; column < 64; column++) row[`c${column}`] = (index + column) % 1024;
     } else row.payload = text ?? (index % 1024);
     return row;
   };
   const outputCount = grouped ? 1 : captureRows;
-  const outputRow = index => {
+  const outputRow: (index: number) => Row = index => {
     if (!Number.isSafeInteger(index) || index < 0 || index >= outputCount) throw new RangeError('OutputRow');
     if (grouped) return {n: rows * 2, present: rows * 2};
     // Pure filter/select keeps source order. Wide retained-reuse preserves all
@@ -59,7 +60,7 @@ export function retainedCase(workload, layout, rows) {
   const identity = () => {
     const hash = createHash('sha256');
     let bytes = 0;
-    const append = value => { bytes += Buffer.byteLength(value); hash.update(value); };
+    const append: (value: string) => void = value => { bytes += Buffer.byteLength(value); hash.update(value); };
     append('[');
     for (let index = 0; index < outputCount; index++) {
       if (index) append(',');
@@ -77,9 +78,17 @@ export function retainedCase(workload, layout, rows) {
   } else sqlColumns.push(layout === 'text-1024' ? "repeat('x', 1024) AS payload" : 'CAST(i % 1024 AS DOUBLE) AS payload');
   const program = () => {
     const selected = workload === workloads[2] ? [...fields] : ['id'];
-    const from = stage => ({result: {stage, result: 'r'}});
-    const result = columns => ({r: {from: 'out', fields: [...columns]}});
-    const stages = [{id: 'acquire', inputs: {remote: {connector: 'crm/main', resource: 'r'}},
+    type StageReference = {result: {stage: string; result: string}};
+    type StageResults = {r: {from: string; fields: string[]}};
+    const from: (stage: string) => StageReference = stage => ({result: {stage, result: 'r'}});
+    const result: (columns: readonly string[]) => StageResults = columns => ({r: {from: 'out', fields: [...columns]}});
+    type StageInput = {connector: string; resource: string} | StageReference;
+    type StageStep = {filter: string} | {select: string[]; as: string}
+      | {from: string; join: {with: string; kind: 'inner'; on: {left: string; right: string}[];
+        select: Record<string, string>}; as: string}
+      | {group: {by: string[]; aggregates: Record<string, {fn: 'count'; field?: string}>}; as: string};
+    const stages: {id: string; inputs: Record<string, StageInput>; steps: StageStep[];
+      results: StageResults}[] = [{id: 'acquire', inputs: {remote: {connector: 'crm/main', resource: 'r'}},
       steps: [{filter: 'id > $minimum'}, {select: [...selected], as: 'out'}], results: result(selected)}];
     for (const id of ['compute_a', 'compute_b']) stages.push({id, inputs: {x: from('acquire')},
       steps: [{filter: 'id >= 0'}, {select: [...selected], as: 'out'}], results: result(selected)});
@@ -93,7 +102,7 @@ export function retainedCase(workload, layout, rows) {
       steps: [{filter: 'id >= 0'}, {select: [...selected], as: 'out'}], results: result(selected)});
     return {version: 'actql/0.1', id: `retained-benchmark-${workloads.indexOf(workload)}-${layout}-${rows}`,
       params: {minimum: {type: 'number', nullable: false}}, stages,
-      results: {out: {from: {stage: stages.at(-1).id, result: 'r'}}}};
+      results: {out: {from: {stage: stages.at(-1)!.id, result: 'r'}}}};
   };
   return Object.freeze({id: `${workload}/${layout}/${rows}`, workload, layout, rows,
     fields: Object.freeze(fields), limits, sourceRow, outputRow, identity, program,

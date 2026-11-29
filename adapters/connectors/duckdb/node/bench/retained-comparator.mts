@@ -4,29 +4,70 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {managedCaseConfiguration} from '../../../../../benchmarks/retained-results/managed-configuration.mjs';
 import {sampleControllerMemory} from '../../../../../benchmarks/retained-results/controller-memory.mjs';
+import type {PlannerObservation} from '../../../../../benchmarks/retained-results/node-owner-observations.mjs';
 import {createManagedExampleHost} from '../examples/managed-host.mjs';
-import {productAcquisitionMetadata} from
+import {productAcquisitionMetadata, type AcquisitionEvidence} from
   './equivalent-acquisition-metadata.mjs';
 
-const hash = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const usage = value => Object.fromEntries(Object.entries(value).map(([key, v]) =>
+type Fixture = Parameters<typeof managedCaseConfiguration>[0];
+type ExampleHost = Awaited<ReturnType<typeof createManagedExampleHost>>;
+type ExampleRun = Awaited<ReturnType<ExampleHost['run']>>;
+type CloseSample = {
+  close(): unknown; cleanupHandle: {status(): {pending: boolean}};
+  completion(task: number): {retained: boolean} | undefined;
+};
+type Options = {
+  resident?: boolean; nativeMilliseconds?: string;
+  localTaskMilliseconds?: readonly string[]; nativeTaskMilliseconds?: readonly string[];
+  localEligible?: boolean; estimateSource?: string; observePlanner?: boolean;
+};
+const semanticKeys = ['nativeSemanticRows', 'nativeSemanticCells',
+  'nativeSemanticBytes', 'jsMaterializedCells'] as const;
+const logicalKeys = ['measuredGuardWork', 'measuredGuardBytes',
+  'measuredGuardNodes', 'reusedGuardWork', 'reusedGuardBytes',
+  'reusedGuardNodes', 'comparisonWork', 'comparisonBytes',
+  'comparisonNodes'] as const;
+type Domain = typeof semanticKeys[number] | typeof logicalKeys[number];
+type InputPhase = {
+  kind?: string; rows: number; fields?: readonly string[]; mode?: string; representation?: string;
+  milliseconds: number; columns: number; fileBytes: number; parameterInsertRows?: number;
+  batchRows?: number; insertMilliseconds?: number;
+  validationRows?: number; validationCells?: number; storedRowJsonDecodes?: number;
+  nativeFileReads?: number; logicalCidPasses?: number; physicalIntegrityPasses?: number; identityReused?: boolean;
+};
+type TaskPhases = Record<Domain, number> & {
+  workMilliseconds?: number; queryAndReceiveMilliseconds?: number;
+  directInputScans?: number; reusedInputValues?: number; inputs?: readonly InputPhase[];
+};
+type CompletedTask = {task: number; taskElapsedMilliseconds?: number; outputRepresentation: string; realization: string;
+  phases: TaskPhases; plannerObserverMilliseconds?: number;
+  preparation: {imports: readonly unknown[]; environmentCreated?: boolean}};
+export type WorkerReport = {
+  status: string; completed: readonly CompletedTask[]; acquisition_diagnostics?: Record<Domain, number>;
+  acquisition_evidence: AcquisitionEvidence;
+  preparation_diagnostics?: {applicationPrepareCalls?: number};
+  explanation?: unknown; planner_observations?: readonly PlannerObservation[];
+};
+
+const hash = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const usage = (value: ReturnType<ExampleHost['usage']>) => Object.fromEntries(Object.entries(value).map(([key, v]) =>
   [key, typeof v === 'bigint' ? v.toString() : v]));
 
-function warmTaskMilliseconds(task) {
+function warmTaskMilliseconds(task: CompletedTask) {
   const taskElapsed = task.taskElapsedMilliseconds;
-  if (Number.isFinite(taskElapsed) && taskElapsed >= 0) return taskElapsed;
+  if (typeof taskElapsed === 'number' && Number.isFinite(taskElapsed) && taskElapsed >= 0) return taskElapsed;
   const resident = task.phases?.workMilliseconds;
-  if (Number.isFinite(resident) && resident >= 0) return resident;
+  if (typeof resident === 'number' && Number.isFinite(resident) && resident >= 0) return resident;
   const inputs = task.phases?.inputs;
   const query = task.phases?.queryAndReceiveMilliseconds;
   assert(Array.isArray(inputs) && inputs.every(input =>
     Number.isFinite(input.milliseconds) && input.milliseconds >= 0));
-  assert(Number.isFinite(query) && query >= 0);
+  assert(typeof query === 'number' && Number.isFinite(query) && query >= 0);
   return inputs.reduce((sum, input) => sum + input.milliseconds, 0) + query;
 }
 
 // Exported for failure-path tests; never creates a successful timing sample.
-export async function closeRetainedSample(result, finalTask) {
+export async function closeRetainedSample(result: CloseSample, finalTask: number) {
   const started = performance.now();
   await result.close();
   assert.equal(result.cleanupHandle.status().pending, false);
@@ -36,7 +77,8 @@ export async function closeRetainedSample(result, finalTask) {
   return performance.now() - started;
 }
 
-export async function runRetainedComparator(fixture, contracts, database, directory, options = {}) {
+export async function runRetainedComparator(fixture: Fixture, contracts: Parameters<typeof managedCaseConfiguration>[1],
+  database: string, directory: string, options: Options = {}) {
   assert(options && typeof options === 'object' && !Array.isArray(options), 'InvalidComparatorOptions');
   assert(Object.keys(options).every(key => ['resident', 'nativeMilliseconds',
     'localTaskMilliseconds', 'nativeTaskMilliseconds', 'localEligible',
@@ -97,59 +139,60 @@ export async function runRetainedComparator(fixture, contracts, database, direct
       localEligible: selection.localEligible})});
   const expected = fixture.identity(); // Independent oracle, not timed product work.
   const memory = sampleControllerMemory();
-  let result, memoryReport, elapsed, cleanupMs, report;
+  let result: ExampleRun | undefined, cleanupMs: number | undefined;
+  let report;
   try {
     const started = performance.now();
     const host = await createManagedExampleHost(config.limits);
+    let memoryReport: ReturnType<typeof memory.stop>, elapsed: number;
     try {
       result = await host.run(input, {run: fixture.id, childLimits: config.childLimits},
         AbortSignal.timeout(config.timeoutMs));
       elapsed = performance.now() - started;
     } finally { memoryReport = memory.stop(); }
     assert.equal(memoryReport.status, 'observed');
-    assert.equal(result.report.status, 'host-tasks-completed', JSON.stringify(result.report));
+    // The fixed worker serializes its example report through the generic process-frame port.
+    const child = result.report as unknown as WorkerReport;
+    assert.equal(child.status, 'host-tasks-completed', JSON.stringify(child));
     assert.equal(result.process().exited, true);
-    assert.equal(result.completion(config.finalTask)?.retained, true);
-    const descriptor = result.completion(config.finalTask).descriptor;
+    const completion = result.completion(config.finalTask);
+    assert.equal(completion?.retained, true);
+    assert(completion);
+    const descriptor = completion.descriptor;
     assert.equal(descriptor.rows_cid, expected.rowsCid);
     assert.equal(descriptor.rows, expected.rows);
-    assert.equal(result.report.completed.length, config.finalTask);
-    assert(result.report.completed.every(task => task.outputRepresentation === 'retained-file'));
-    const descriptors = result.report.completed.map(({task}) => {
-      const value = result.completion(task)?.descriptor;
+    assert.equal(child.completed.length, config.finalTask);
+    assert(child.completed.every(task => task.outputRepresentation === 'retained-file'));
+    const completedRun = result;
+    const descriptors = child.completed.map(({task}) => {
+      const value = completedRun.completion(task)?.descriptor;
       assert(value, 'MissingComparatorCompletionDescriptor');
       return value;
     });
-    const warmMs = result.report.completed.reduce((sum, task) =>
+    const warmMs = child.completed.reduce((sum, task) =>
       sum + warmTaskMilliseconds(task), 0);
-    const semanticKeys = ['nativeSemanticRows', 'nativeSemanticCells',
-      'nativeSemanticBytes', 'jsMaterializedCells'];
-    const logicalKeys = ['measuredGuardWork', 'measuredGuardBytes',
-      'measuredGuardNodes', 'reusedGuardWork', 'reusedGuardBytes',
-      'reusedGuardNodes', 'comparisonWork', 'comparisonBytes',
-      'comparisonNodes'];
-    const acquisition = result.report.acquisition_diagnostics;
+    const acquisition = child.acquisition_diagnostics;
     assert(acquisition && [...semanticKeys, ...logicalKeys].every(key =>
       Number.isSafeInteger(acquisition[key]) && acquisition[key] >= 0));
-    const compute = result.report.completed.map(task => task.phases);
+    const compute = child.completed.map(task => task.phases);
     assert(compute.every(value => value && [...semanticKeys, ...logicalKeys].every(key =>
       Number.isSafeInteger(value[key]) && value[key] >= 0)),
     JSON.stringify(compute));
-    const sum = key => acquisition[key] + compute.reduce((total, value) =>
+    const sum = (key: Domain) => acquisition[key] + compute.reduce((total, value) =>
       total + value[key], 0);
-    const receiptBytes = result.report.acquisition_evidence.receipts.reduce(
+    const receiptBytes = child.acquisition_evidence.receipts.reduce(
       (total, receipt) => total + receipt.received_bytes,
       0,
     );
     const outputBytes = descriptors.reduce((total, value) =>
       total + value.bytes, 0);
-    const inputs = result.report.completed.flatMap(task =>
+    const inputs = child.completed.flatMap(task =>
       task.phases.inputs ?? []);
     const observedInputWork = Object.freeze({
       parentPreparationCalls: result.phases.parentPreparationCalls,
       parentTaskManifestCalls: result.phases.parentTaskManifestCalls,
       workerPreparationCalls:
-        result.report.preparation_diagnostics?.applicationPrepareCalls,
+        child.preparation_diagnostics?.applicationPrepareCalls,
       reportedDirectInputScans: compute.reduce((total, phase) =>
         total + (phase.directInputScans ?? 0), 0),
       directScanReportingTasks: compute.filter(phase =>
@@ -180,7 +223,7 @@ export async function runRetainedComparator(fixture, contracts, database, direct
       identityPasses: 2 + descriptors.length,
       identityPreimageBytes: receiptBytes + outputBytes,
       retainedStoreBytes:
-        result.report.acquisition_evidence.receipts[1].received_bytes +
+        child.acquisition_evidence.receipts[1].received_bytes +
         outputBytes,
       measuredGuardWork,
       measuredGuardBytes,
@@ -221,20 +264,20 @@ export async function runRetainedComparator(fixture, contracts, database, direct
       rows: expected.rows, programHash: hash(config.input.programText),
       parameterHash: hash(config.input.parameterText), environmentCid: config.input.environmentCid,
       sourceDefinitionHash: hash(fixture.createSourceSql),
-      acquisitionEvidence: result.report.acquisition_evidence,
+      acquisitionEvidence: child.acquisition_evidence,
       acquisitionEvidenceMetadata: productAcquisitionMetadata(
         fixture,
-        result.report.acquisition_evidence,
+        child.acquisition_evidence,
       ),
       accounting,
       observedInputWork,
       hostPhases: result.phases,
-      workerPreparationDetails: result.report.preparation_diagnostics,
+      workerPreparationDetails: child.preparation_diagnostics,
       completionDescriptors: descriptors,
       controlMemory: memoryReport, controlTransport: result.process().transport,
-      usage: usage(host.usage()), storage: result.storageUsage(), tasks: result.report.completed,
-      explanation: result.report.explanation,
-      plannerObservations: result.report.planner_observations,
+      usage: usage(host.usage()), storage: result.storageUsage(), tasks: child.completed,
+      explanation: child.explanation,
+      plannerObservations: child.planner_observations,
       includes: ['Host-preparation', 'child-start', 'acquisition', 'validation', 'Compute',
         'required-identities', 'independent-holding', 'child-exit'],
       excludes: ['build', 'source-setup', 'independent-oracle', 'fresh-reader'],
@@ -245,5 +288,6 @@ export async function runRetainedComparator(fixture, contracts, database, direct
       cleanupMs = await closeRetainedSample(result, config.finalTask);
     }
   }
-  return Object.freeze({...report, cleanupMs, status: 'completed'});
+  assert(report && cleanupMs !== undefined, 'MissingRetainedComparatorCompletion');
+  return Object.freeze({...report, cleanupMs, status: 'completed' as const});
 }

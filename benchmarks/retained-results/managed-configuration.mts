@@ -3,7 +3,9 @@
 import {benchmarkEnvironment} from './environment.mjs';
 import {sourceReadAccountConfiguration} from
   '../../adapters/host-node/local-account-config.mjs';
-import {workloads} from './fixtures.mjs';
+import {workloads, type retainedCase} from './fixtures.mjs';
+
+type Fixture = ReturnType<typeof retainedCase>;
 
 // Product selection shared by the Node managed product leg (retained-case)
 // and the native product (native-direct-product): the resident DuckDB profile
@@ -19,7 +21,7 @@ export const nativeRegisteredResidentOffer = productResidentOffer;
 
 // Shared with offline observation readers: the original case policy, never a
 // ceiling reconstructed from an observed holding or a candidate startup offer.
-export function managedCaseLedgerLimits(fixture) {
+export function managedCaseLedgerLimits(fixture: Fixture) {
   const l = fixture.limits;
   const taskCount = fixture.workload === workloads[1] ? 4 : 3;
   const computeTransfer = 3 * l.representationBytes +
@@ -31,7 +33,8 @@ export function managedCaseLedgerLimits(fixture) {
     retained_bytes: 1073741824n, execution_bytes: 4294967296n});
 }
 
-export function managedCaseConfiguration(fixture, contracts, database, directory) {
+export function managedCaseConfiguration<Contracts extends object>(fixture: Fixture, contracts: Contracts,
+  database: string, directory: string) {
   const l = fixture.limits;
   const environment = benchmarkEnvironment(fixture);
   const taskCount = fixture.workload === workloads[1] ? 4 : 3;
