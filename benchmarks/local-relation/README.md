@@ -202,7 +202,8 @@ do not pool away a reproducible regression in any other required case or target.
 
 ## Historical debug measurements
 
-Build and measure with the repository's pinned MoonBit toolchain:
+Use `npm ci` in a fresh checkout to prepare the TypeScript runner, then build
+and measure with the repository's pinned MoonBit toolchain:
 
 ```sh
 moon test --target native src/execution_relation/sequence_scale_wbtest.mbt

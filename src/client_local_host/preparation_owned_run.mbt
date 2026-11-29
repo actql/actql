@@ -409,13 +409,9 @@ fn[P] retire_preparation_owned_installed_run(
     // The SAME Resource Owner still verifies its full token census/current.
     // Intermediate Source/Compute quiescence must not close this lifetime;
     // no process-exit, FD or whole-Host physical-stop claim is issued here.
-    match @resources.finish_original_ledger_inventory(ledger, true) {
-      Err(_) => return Err(CleanupPending)
-      Ok(false) => return Err(CleanupPending)
-      Ok(true) => {
-        plan.keyed_original = None
-        plan.keyed_inventory = None
-      }
+    match finish_effect_keyed_inventory_after_children(plan, ledger) {
+      Err(_) | Ok(false) => return Err(CleanupPending)
+      Ok(true) => ()
     }
   }
   match @resources.retire_transferred_preparation(original.retirement) {

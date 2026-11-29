@@ -1,6 +1,6 @@
 ///|
-// Body-side framing overlaps the nested resume writer. Legacy measurement
-// has the same field/node layout, but its measuring sink retains no body.
+// The compact index writer overlaps the nested resume writer. It never
+// constructs or measures an expanded inline copy of the per-entry bodies.
 fn prepare_native_effect_checkpoint_companion_body(
   record : NativeClientCheckpointRecord,
   reserve : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
@@ -75,9 +75,12 @@ fn prepare_native_effect_checkpoint_companion_read(
     )
     is Some(tree) &&
     @execution.preparation_representation_cost({
-      record_headers: tree.record_headers + 8L,
-      reference_slots: tree.reference_slots + 2L * (12L + 3L * 128L),
-      scalar_words: tree.scalar_words + 14L,
+      // The entry callback carries a borrowed predecessor and its ordinal.
+      record_headers: tree.record_headers + 9L,
+      reference_slots: tree.reference_slots +
+      2L * (12L + 2L * 128L + native_effect_companion_entry_limit().to_int64()) +
+      2L,
+      scalar_words: tree.scalar_words + 15L,
       owned_utf16_units: tree.owned_utf16_units,
       owned_wire_bytes: 0L,
     })

@@ -745,7 +745,7 @@ export function correctedContracts(registry: PublicationRegistry, cli: Schema) {
         'native_file_lookup_call_slot', 'native_file_lookup_activation',
         'native_file_lookup_raw_response', 'native_file_lookup_attempt_event',
         'native_file_lookup_adoption',
-        'installed_row_source_read',
+        'installed_row_source_read', 'file_listing_report_page',
       ]}, cid: clone(cid), body: {type: 'object'}}},
   };
   for (const [name, schema] of Object.entries(next.artifact_schemas)) {

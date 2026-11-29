@@ -120,6 +120,63 @@ test "Mock replacement sync failure never replays or removes the replaced target
 }
 
 ///|
+test "ordinary File Effect seal retains its original output after sync refusal" {
+  let root = open_root(ordinary_file_fixture()).unwrap()
+  let name = "effect sync refusal.jsonl"
+  let writer = root.create_writer("effect-sync-stage", 3L).unwrap()
+  writer.append(b"abc").unwrap()
+  let ownership = writer.ownership()
+  let original : NativeFileGeneration = {
+    device: ownership.device,
+    inode: ownership.inode,
+    size: 3L,
+  }
+  test_fail_root_sync(root, 2)
+  assert_true(writer.seal_effect_file_once(name) is Err(Seal(_)))
+  assert_false(writer.is_sealed())
+  assert_true(root.verify_file_generation(name, original))
+  assert_true(writer.seal_effect_file_once(name) is Err(WriterClosed))
+  assert_true(writer.seal_file(name) is Err(WriterClosed))
+  assert_true(writer.cancel() is Err(Cleanup(_)))
+  assert_true(writer.close_retaining_files() is Err(Cleanup(_)))
+  assert_true(writer.cleanup_pending())
+  writer.close_retaining_files().unwrap()
+  assert_true(writer.cleanup_pending())
+  assert_false(writer.is_sealed())
+  assert_eq(root.inspect_generation("effect-sync-stage").unwrap(), None)
+  let reader = root.open_file_reader_with_custody(name, original).unwrap()
+  assert_eq(reader.next(3).unwrap().bytes, b"abc")
+  reader.finish().unwrap()
+  reader.close().unwrap()
+  root.close().unwrap()
+}
+
+///|
+test "ordinary File Effect seal acknowledges one generation and retires only its refused staging" {
+  let root = open_root(ordinary_file_fixture()).unwrap()
+  let name = "effect first generation.jsonl"
+  let writer = root.create_writer("effect-first-stage", 1L).unwrap()
+  writer.append(b"a").unwrap()
+  let first = writer.seal_effect_file_once(name).unwrap()
+  assert_true(writer.seal_effect_file_once(name) is Err(WriterClosed))
+  assert_true(writer.cancel() is Err(Cleanup(_)))
+  writer.close_retaining_files().unwrap()
+  assert_false(writer.cleanup_pending())
+  let second = root.create_writer("effect-conflict-stage", 1L).unwrap()
+  second.append(b"b").unwrap()
+  assert_true(second.seal_effect_file_once(name) is Err(Conflict))
+  assert_true(second.seal_effect_file_once(name) is Err(WriterClosed))
+  second.cancel().unwrap()
+  assert_false(second.cleanup_pending())
+  assert_eq(root.inspect_generation("effect-conflict-stage").unwrap(), None)
+  let reader = root.open_file_reader_with_custody(name, first).unwrap()
+  assert_eq(reader.next(1).unwrap().bytes, b"a")
+  reader.finish().unwrap()
+  reader.close().unwrap()
+  root.close().unwrap()
+}
+
+///|
 test "ordinary File keeps exact names beyond the internal object domain" {
   let root = open_root(ordinary_file_fixture()).unwrap()
   let names = [

@@ -17,13 +17,11 @@ class StoreObservationFacadeTests(unittest.TestCase):
         publisher = _Output(core._identity, 6, 17, 8192, 'publisher')
         output = _Output(core._identity, 9, 43, 1048576, 'publication_commit_export')
         core._loans = {6: publisher, 7: parent, 8: response, 9: output}
-        state = {'prepare': 0, 'advance': 0, 'ready': 1, 'work': 3,
+        state = {'prepare': 0, 'advance': 7,
                  'finish': 4, 'retire': -9, 'produce': 0}
         calls = []
         def call(family, name, *args):
             calls.append((family, name, args))
-            if name == 'observation_progress':
-                return state['ready' if args[1] == 0 else 'work']
             return state[{'prepare_observation': 'prepare', 'advance_observation': 'advance',
                           'finish_observation': 'finish', 'retire_observation': 'retire',
                           'produce_observed_index': 'produce'}[name]]
@@ -68,9 +66,9 @@ class StoreObservationFacadeTests(unittest.TestCase):
     def test_observation_progress_is_original_core_work_and_bad_scalars_are_rejected(self):
         core, parent, _, _, _, calls, state = self.bridge()
         self.assertEqual(core.advance_publication_observation(parent, 31, 7).work, 3)
-        self.assertIn(('publication', 'advance_observation', (23, 31, 7)), calls)
-        for ready, work in ((True, 0), (1, True), (2, 0), (0, -1), (1, 8), (1.0, 0)):
-            state['ready'], state['work'] = ready, work
+        self.assertEqual(calls, [('publication', 'advance_observation', (23, 31, 7))])
+        for packed in (False, 1.0, 16, 17, 2**63-1):
+            state['advance'] = packed
             with self.assertRaises(LocalCoreError):
                 core.advance_publication_observation(parent, 31, 7)
         for quantum in (True, 0, -1, 2**31):

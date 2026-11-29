@@ -60,12 +60,20 @@ class ReaderFactsTests(unittest.TestCase):
                 return 0
             if family == 'payload_record':
                 calls.append((family, name, args))
-                self.assertEqual((name, args), ('validate_snapshot', (71, 511, 31)))
+                self.assertEqual((name, args), ('finish_reader_evidence', (71, 511, 31)))
+                self.assertEqual(inputs[args[1]], state.pop('prepared'))
                 return state['snapshot']
-            if family == 'publication_commit_export' and name == 'validate_payload_binding':
+            if family == 'publication_commit_export' and name == 'prepare_reader_evidence':
                 calls.append((family, name, args))
-                self.assertEqual(args, (23, 71, 31, result, binding_index))
+                self.assertEqual(args, (23, 71, 31, result, binding_index, 11))
+                if state['binding'] == 0:
+                    state['prepared'] = args[-1]
                 return state['binding']
+            if family == 'publication_commit_export' and name == 'validate_sealed_reader_facts':
+                calls.append((family, name, args))
+                self.assertEqual(args, (23, 71, 31, result, binding_index, 511))
+                snapshot = state['snapshot']
+                return state['binding'] or (snapshot - 1024 if snapshot else 0)
             return original_call(family, name, *args)
         core._call = call
         facts = OriginalReaderFacts(projection, record, root, reader, result, binding_index,

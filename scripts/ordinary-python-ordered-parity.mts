@@ -2,44 +2,22 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {constants} from 'node:fs';
 import {copyFile, lstat, mkdir, readFile, realpath, writeFile} from 'node:fs/promises';
-import {isAbsolute, join, resolve} from 'node:path';
+import {basename, dirname, isAbsolute, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {validDeliveryAttemptLookup, validRunRef} from '@actql/client-wire';
 import type {WireRunRef} from '@actql/client-wire';
+import {originalParityCase, readOrdinaryParityCorpus, type OrdinaryParityCase} from './ordinary-parity-cases.mjs';
 
-type Scalar = string | number | boolean | null;
-type Fixture = Readonly<{id: string; format: 'aql-text'; text: string;
-  expected: {status: 'succeeded'; resultName: string; rows: readonly Record<string, Scalar>[];
-    columns?: readonly unknown[]}}>;
-type CorpusCase = Readonly<{id: string; originalId: number; group: string;
-  input: {format: 'aql-text'; text: string; sha256: string};
-  oracle: {kind: string; rowOrder?: string; schemaStatus?: string; rows?: Fixture['expected']['rows'];
-    resultName?: string; columns?: readonly unknown[]}}>;
-type OriginalCorpusCase = Readonly<{id: string; originalId: number; corpusSha256: string; sqlSha256: string}>;
-type OrdinaryParityCase = Readonly<{bytes: Buffer; value: Fixture; digest: string; original?: OriginalCorpusCase}>;
 export type OrderedPythonParityCase = Readonly<{
-  originalId: number; text: string; sqlSha256: string; rows: Fixture['expected']['rows'];
+  originalId: number; text: string; sqlSha256: string; rows: OrdinaryParityCase['value']['expected']['rows'];
 }>;
 
 const fixtureDirectory = new URL('./fixtures/', import.meta.url);
-const corpusCaseId = /^compat-\d{2}$/u;
 const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
-async function readFixtureBytes(name: string) {
-  const bytes = await readFile(new URL(name, fixtureDirectory));
-  assert(bytes.length <= 4 * 1024 ** 2, 'Release input exceeds bounded JSON');
-  return bytes;
-}
-
-async function readCorpus() {
-  const bytes = await readFixtureBytes('ordinary-parity-compatibility-corpus.json');
-  const {cases} = JSON.parse(bytes.toString('utf8')) as {cases: readonly CorpusCase[]};
-  return {cases, digest: sha256(bytes)};
-}
-
 export async function readOrderedPythonParityCorpus() {
-  const corpus = await readCorpus();
+  const corpus = await readOrdinaryParityCorpus();
   const cases: OrderedPythonParityCase[] = [];
   // This is the original same-Host regression sequence. Keep the standalone
   // #13, schema parity and any other corpus selections independent.
@@ -55,7 +33,7 @@ export async function readOrderedPythonParityCorpus() {
     assert.equal(sha256(Buffer.from(text)), sqlSha256, 'Original corpus SQL bytes changed');
     cases.push({originalId, text, sqlSha256, rows: item.oracle.rows});
   }
-  const lastResultName = originalCase('compat-13', corpus).value.expected.resultName;
+  const lastResultName = originalParityCase('compat-13', corpus).value.expected.resultName;
   const bytes = Buffer.from(JSON.stringify({corpusSha256: corpus.digest, lastResultName, cases}) + '\n');
   return {bytes, digest: sha256(bytes), cases, lastResultName};
 }
@@ -182,20 +160,57 @@ export function verifyOrderedPythonSaved(saved: unknown, interpreter: string, ro
   }
 }
 
-function originalCase(id: string, corpus: Awaited<ReturnType<typeof readCorpus>>): OrdinaryParityCase {
-  const matches = corpus.cases.filter(item => item.id === id);
-  const item = matches[0];
-  assert(matches.length === 1 && item, 'Unknown original parity case');
-  assert(item.group === 'retained' && item.oracle.kind === 'reported_rows' && item.oracle.rowOrder === 'sequence' &&
-    item.oracle.schemaStatus === 'independent_contract' && item.oracle.resultName && item.oracle.columns && item.oracle.rows,
-  'Original parity case has no admitted ordered row and schema oracle');
-  assert.equal(item.input.format, 'aql-text');
-  assert.equal(sha256(Buffer.from(item.input.text)), item.input.sha256, 'Original corpus SQL bytes changed');
-  const value: Fixture = {id, format: item.input.format, text: item.input.text,
-    expected: {status: 'succeeded', resultName: item.oracle.resultName, columns: item.oracle.columns, rows: item.oracle.rows}};
-  const bytes = Buffer.from(JSON.stringify(value) + '\n');
-  return {bytes, value, digest: sha256(bytes),
-    original: {id, originalId: item.originalId, corpusSha256: corpus.digest, sqlSha256: item.input.sha256}};
+function archivedRecord(value: unknown): Record<string, unknown> {
+  assert(value !== null && typeof value === 'object' && !Array.isArray(value),
+    'Expected original ordered Python receipt record');
+  return value as Record<string, unknown>;
+}
+
+export async function verifyArchivedOrderedPythonAcceptance(raw: Buffer, acceptance: Record<string, unknown>,
+  producerReport: Record<string, unknown>, platform: string) {
+  assert(acceptance.context_close === true && acceptance.separate_process_saved === true,
+    'Incomplete ordinary ordered Python close and Saved acceptance');
+  assert(Array.isArray(acceptance.steps), 'Missing ordinary ordered Python producer steps');
+  const steps = acceptance.steps.map(archivedRecord).filter(step => step.name === 'installed-ordinary-python-ordered');
+  assert.equal(steps.length, 1, 'Missing or duplicate ordinary ordered Python producer step');
+  assert(steps[0]!.exit_code === 0 && steps[0]!.timed_out === false, 'Unsuccessful ordinary ordered Python producer step');
+
+  assert(Array.isArray(producerReport.install), 'Missing original ordered Python installer inventory');
+  const distributions = ['actql', 'actql-local-runtime', 'actql-sdk'];
+  const installs = producerReport.install.map(archivedRecord).map(item =>
+    ({item, name: archivedRecord(item.metadata).name})).filter(({name}) =>
+    typeof name === 'string' && distributions.includes(name));
+  assert.deepEqual(installs.map(({name}) => name).sort(), distributions,
+    'Missing or duplicate original ordered Python installed wheels');
+  const roots = installs.map(({item}) => {
+    const url = archivedRecord(item.download_info).url;
+    assert(item.is_direct === true && typeof url === 'string' && url.startsWith('file:///'),
+      'Expected the original ordered Python installed wheel');
+    const location = new URL(url);
+    assert(!location.host && !location.search && !location.hash, 'Foreign original ordered Python wheel URL');
+    const wheels = dirname(fileURLToPath(location)), cohort = dirname(wheels);
+    assert(basename(wheels) === 'wheels' && basename(cohort) === 'cohort',
+      'Expected the ordinary ordered Python producer cohort');
+    return dirname(cohort);
+  });
+  const producer = roots[0]!;
+  assert(roots.every(root => root === producer), 'Foreign ordered Python producer wheel directory');
+  const root = join(producer, 'ordinary-python-ordered'), interpreter = join(producer, 'consumer/bin/python');
+
+  const records = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(raw).split('\n');
+  assert(records.length === 4 && records.pop() === '', 'Incomplete original ordinary ordered Python transcript');
+  const [ordered, saved, final] = records.map(line => archivedRecord(JSON.parse(line)));
+  assert(ordered && saved && final && ordered.phase === 'ordered' && saved.phase === 'saved' && final.phase === 'accepted',
+    'Unexpected original ordinary ordered Python transcript phases');
+  const corpus = await readOrderedPythonParityCorpus();
+  const observed = verifyOrderedPythonParity(ordered.command, interpreter, root, platform, corpus);
+  verifyOrderedPythonSaved(saved.command, interpreter, root, platform, observed);
+  const savedCommand = archivedRecord(saved.command);
+  const receipt = {phase: 'accepted', platform, runs: corpus.cases.length, fixtureSha256: corpus.digest,
+    orderedPid: observed.pid, savedPid: savedCommand.pid, ref: observed.ref, resultName: observed.resultName};
+  assert.deepEqual(final, receipt, 'Foreign original ordered Python transcript acceptance');
+  assert.deepEqual(acceptance.ordinary_ordered_python, receipt, 'Foreign original ordered Python producer acceptance');
+  return {...receipt, transcriptSha256: sha256(raw)};
 }
 
 export async function acceptInstalledOrderedPython(

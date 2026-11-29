@@ -814,6 +814,7 @@ test "Host attestation refuses mismatched preparation before entering its captur
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
+    file_projection: None,
     _retained_original: None,
     _retained_store_location: None,
     _retained_restoration: None,
@@ -1063,4 +1064,256 @@ test "Saved Capture keeps the typed Store failure for its exact retained identit
   host.close().unwrap()
   crypto.close_checked().unwrap()
   account_original_read_close_fixture(fixture)
+}
+
+///|
+// Physical phase probe only. The Runtime identity is the same fixture
+// receiver on both sides; no installed package/Checkpoint is issued here.
+fn file_checkpoint_phase_runtime(
+  fixture : JournalMetadataOriginalReadFixture,
+) -> NativeLocalRuntimeBinding {
+  let runtime = local_runtime_empty(
+    Some((fixture.host, fixture.read)),
+    original_resources=Some(fixture.pair),
+  )
+  runtime.ready = true
+  let assets = @host.client_local_product_assets()
+  let contracts = @local.prepare_installed_sequence_contracts(
+    assets.registry,
+    assets.values,
+    Some(assets.fragment),
+    assets.ordered,
+  ).unwrap()
+  {
+    current: runtime,
+    installed_assets: (assets, contracts),
+    files: [],
+    pair: None,
+    principal: "operator",
+    connection: "cli",
+    scope: "",
+  }
+}
+
+///|
+fn file_checkpoint_phase_execution(
+  fixture : JournalMetadataOriginalReadFixture,
+) -> (@arena.InstalledArenaDomain, @arena.InstalledArenaRetainedExecution) raise {
+  let mib = 1048576L
+  let backing = fixture.host.borrow_backing().unwrap()
+  fixture.host.enter_backing_borrow_scope(backing).unwrap()
+  let domain = match
+    fixture.host
+    .prepare_domain_in_process(backing, 32L * mib, {
+      planning_work: 256,
+      attempts: 32,
+      holdings: 16,
+      transfer_bytes: mib,
+      retained_bytes: mib,
+      execution_bytes: 8L * mib,
+    })
+    .unwrap() {
+    @arena.PreparedDomain(value) => value
+    _ => fail("File Account Compute domain pending")
+  }
+  fixture.host.transfer_domain(domain).unwrap()
+  fixture.host.leave_backing_borrow_scope(backing).unwrap()
+  fixture.host.return_backing_borrow(backing).unwrap()
+  fixture.host.prepare_domain_read(domain).unwrap()
+  match fixture.host.prepare_domain_retained_execution(domain).unwrap() {
+    @arena.ReadyRetainedExecution(execution) => (domain, execution)
+    _ => fail("File Account retained Compute pending")
+  }
+}
+
+///|
+fn file_checkpoint_phase_case(mode : String) -> Unit raise {
+  let name = "file-checkpoint-account-" + mode
+  let input = adoption_capture_test_input(name)
+  let selected_file = name + ".files.json"
+  let file_wire = b"{\"version\":\"actql-connectors/0.1\",\"connections\":{}}"
+  let parent = @filesystem.open_private_root(input.source_path).unwrap()
+  let writer = parent.create_writer(name + ".file-stage", 4096L).unwrap()
+  writer.append(file_wire).unwrap()
+  let first = writer.seal(selected_file).unwrap()
+  let policy = b"{\"version\":\"actql-execution-account-config/0.1\",\"account_id\":\"operator\",\"entries\":[{\"entry_id\":\"file-catalog\",\"outcome\":\"allow\",\"principal\":{\"any_of\":[\"operator\"]},\"connection\":{\"any_of\":[\"destination\"]},\"resource\":{\"any_of\":[\"contents\",\"files\"]},\"operation\":{\"any_of\":[\"read\"]},\"exclusions\":[]}]}"
+  let initial = policy_host_fixture(
+    name,
+    files=[selected_file],
+    account_body=if mode == "denied" { local_selected_account } else { policy },
+  )
+  let crypto = initial.epoch.crypto
+  initial.close().unwrap()
+  let fixture = journal_metadata_original_read_fixture()
+  let adoption = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let candidate = match
+        prepare_native_local_existing_adoption_capture_in_current_read_context(
+          { ..input, configuration_files: [selected_file], },
+          crypto,
+          256,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match
+        candidate
+        .open(
+          construction=Some(value => {
+            fixture.original.prepare_account_construction(value)
+          }),
+        )
+        .issue() {
+        None => Ok(candidate)
+        Some(AdoptionOriginal(issue)) => Err(issue)
+        _ => Err(CustodyLost)
+      }
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_journal_with_original_resources(
+      fixture.host,
+      fixture.pair,
+      fixture.read,
+      100.0,
+      8,
+      8388608L,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  if mode == "changed" {
+    parent.reclaim_generation(selected_file, first).unwrap()
+    let replacement = parent
+      .create_writer(name + ".replacement", 4096L)
+      .unwrap()
+    replacement.append(file_wire).unwrap()
+    replacement.seal(selected_file).unwrap() |> ignore
+    let calls = Ref(0)
+    assert_true(
+      capture.with_original_read(_ => calls.val += 1) is Err(SourceChanged),
+    )
+    assert_eq(calls.val, 0)
+  } else {
+    // A later Read of this open Journal must authenticate the adoption row
+    // through its own SQL flight. Opening here prevents it from borrowing
+    // the first opening's already-observed row as the Account snapshot.
+    assert_true(capture.open().issue() is None)
+    let binding = file_checkpoint_phase_runtime(fixture)
+    let library = fixture.host.borrow_local_host_sqlite(fixture.pair).unwrap()
+    let routing = prepare_native_local_run_observation_store_operation(
+      capture,
+      binding.current,
+      library,
+    ).unwrap()
+    let (domain, execution) = file_checkpoint_phase_execution(fixture)
+    let observed = capture
+      .with_original_read(fn(host) {
+        host.packaged_runtime = Some(binding)
+        routing.begin_captured_journal_read().unwrap()
+        guard capture.selected_configuration_in_original_read(selected_file)
+          is Ok(body) &&
+          body == file_wire else {
+          return false
+        }
+        let read : @authorization.AccessTuple = {
+          principal: "operator",
+          connection: "destination",
+          resource: "files",
+          operation: "read",
+        }
+        let no_work = () => {
+          host.database.scan_after("client_runs", "") is Err(@sqlite.NotFound) &&
+          host.database.scan_after("client_effect_response_bytes", "")
+          is Err(@sqlite.NotFound)
+        }
+        if host.journal.admitted_adoption is Some(_) || !no_work() {
+          return false
+        }
+        if mode == "returned" {
+          routing.finish_captured_journal_read().unwrap()
+          // Same captured HostRead is still entered, but the bound Journal
+          // must refuse an Account observation until its own flight reenters.
+          return capture.check_current_in_original_read() is Ok(_) &&
+            capture.authorize_in_original_read(read)
+            is Err(Physical(OperationRoutingBefore(-1)))
+        }
+        let authorized = capture.authorize_in_original_read(read)
+        if mode == "denied" {
+          let refused = authorized is Ok(@authorization.Deny(_))
+          routing.finish_captured_journal_read().unwrap()
+          return refused
+        }
+        guard authorized is Ok(@authorization.Allow(_)) &&
+          capture.authorize_in_original_read({ ..read, resource: "contents", })
+          is Ok(@authorization.Allow(_)) &&
+          capture.authority_scope_cid_in_original_read(
+            "operator", "destination",
+          )
+          is Ok(scope) else {
+          return false
+        }
+        routing.finish_captured_journal_read().unwrap()
+        if !(capture.suspend_original_read_for_preparation() is Ok(_) &&
+          fixture.host.observe_local_host_consuming_read_scope(
+            fixture.pair,
+            fixture.read,
+          )
+          is Ok(@arena.ReadUnentered)) {
+          return false
+        }
+        // Same retained Compute flight while the paired Read is suspended.
+        fixture.host.enter_domain_retained_execution(execution).unwrap()
+        fixture.host.borrow_domain_retained_execution_ledger(execution).unwrap()
+        |> ignore
+        fixture.host.leave_domain_retained_execution(execution).unwrap()
+        if !(capture.resume_original_read_after_preparation() is Ok(_)) {
+          return false
+        }
+        routing.begin_captured_journal_read().unwrap()
+        guard capture.selected_configuration_in_original_read(selected_file)
+          is Ok(original) &&
+          physical_equal(original, body) &&
+          capture.authority_scope_cid_in_original_read(
+            "operator", "destination",
+          )
+          is Ok(current) &&
+          current == scope &&
+          no_work() else {
+          return false
+        }
+        routing.finish_captured_journal_read().unwrap()
+        true
+      })
+      .unwrap()
+    assert_true(observed)
+    routing.close_captured_journal_database().unwrap()
+    fixture.host.close_domain_retained_execution(execution).unwrap()
+    fixture.host.close_domain_after_owner_ack(domain).unwrap()
+    binding.current.close().unwrap()
+  }
+  assert_true(adoption.close().issue() is None)
+  assert_true(capture.descriptor_cleanup_acknowledged())
+  crypto.close_checked().unwrap()
+  parent.close().unwrap()
+  account_original_read_close_fixture(fixture)
+}
+
+///|
+test "File Checkpoint Account metadata uses its real Journal before retained Compute and original reentry" {
+  file_checkpoint_phase_case("current")
+}
+
+///|
+test "File Checkpoint Account refuses after the bound Journal leaves even with the same HostRead" {
+  file_checkpoint_phase_case("returned")
+}
+
+///|
+test "File Checkpoint Account denial leaves the original Journal without opening Compute" {
+  file_checkpoint_phase_case("denied")
+}
+
+///|
+test "File Checkpoint Account refuses the adopted File original replaced with the same bytes" {
+  file_checkpoint_phase_case("changed")
 }

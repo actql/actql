@@ -168,6 +168,7 @@ pub fn prepare_client_keyed_declared_file_retention(
   retention_contract : String,
   available_until : String,
   delete_by : String,
+  extension_ceiling_at : String,
   metadata_delete_by : String,
   metadata_policy : String,
   clock_contract : String,
@@ -201,7 +202,8 @@ pub fn prepare_client_keyed_declared_file_retention(
   let units = retention_contract.length().to_int64() +
     available_until.length().to_int64() +
     delete_by.length().to_int64() +
-    2L * metadata_delete_by.length().to_int64() +
+    extension_ceiling_at.length().to_int64() +
+    metadata_delete_by.length().to_int64() +
     metadata_policy.length().to_int64() +
     clock_contract.length().to_int64() +
     component.original.response_data_policy_cid.length().to_int64()
@@ -254,7 +256,7 @@ pub fn prepare_client_keyed_declared_file_retention(
             ),
             ("available_until", available_until),
             ("delete_by", delete_by),
-            ("extension_ceiling_at", metadata_delete_by),
+            ("extension_ceiling_at", extension_ceiling_at),
             ("metadata_retention_policy_cid", metadata_policy),
             ("metadata_delete_by", metadata_delete_by),
             ("clock_contract_cid", clock_contract),
@@ -314,6 +316,79 @@ pub fn start_client_keyed_declared_file_request_plan(
     native_read_profile=Some(component.original.profile),
     native_start=Some((recorded_at, now_ms, issuer)),
   )
+}
+
+///|
+/// Close the declared File plan from the original Source-only Effect lookup.
+/// Keep each left occurrence and its canonical key. The closed schedule grants
+/// no dispatch. Physical Content activation and its Journal acknowledgement
+/// remain caller duties. Bind the physical issuer separately from the original
+/// Request authority, which remains part of the captured Source scope.
+pub fn prepare_client_keyed_declared_file_capture_plan(
+  lookup : ClientKeyedLookupInput,
+  request : ClientRequestIdentity,
+  retention : @publication.PublicationContract,
+  declarations : Array[@row_host.RowDeclaration],
+  recorded_at : String,
+  now_ms : Int64,
+  max_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+  issuer~ : String,
+) -> Result[Unit, ClientKeyedRequestIssue] {
+  guard max_bytes > 0 &&
+    max_nodes > 0 &&
+    max_depth > 0 &&
+    lookup.left.composed is Some(original) &&
+    original.origin is SourceEffectOrigin(parent) &&
+    physical_equal(parent.request, request) &&
+    lookup.native_sources is Some(sources) &&
+    sources.retention_base is Some(base) &&
+    physical_equal(base, retention) &&
+    sources.physical_source is None &&
+    native_left_relation_phase(lookup, sources, original.sources.length()) else {
+    return Err(Assembly("foreign_or_started_declared_file_capture_plan"))
+  }
+  guard recorded_at.length() == 24 &&
+    @values.timestamp_epoch_milliseconds(recorded_at) is Some(_) &&
+    now_ms >= 0L &&
+    lookup.left.observed_ms <= now_ms &&
+    !issuer.is_empty() else {
+    return Err(InvalidObservation)
+  }
+  prepare_client_keyed_native_left_relation(
+    lookup, request, retention, issuer, max_bytes, max_nodes, max_depth,
+  )
+  .bind(_ => {
+    bind_client_keyed_declared_file_physical_source(lookup, declarations)
+  })
+  .bind(_ => {
+    start_client_keyed_declared_file_request_plan(
+      lookup, recorded_at, now_ms, issuer,
+    )
+  })
+  .bind(_ => {
+    for row in 0..<lookup.rows {
+      let preparation = match start_client_keyed_lookup_request(lookup, row) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      while true {
+        match advance_client_keyed_lookup_request(lookup, preparation) {
+          ClientKeyedRequestContinue(..) => ()
+          ClientKeyedRequestFailed(issue, ..) => return Err(issue)
+          ClientKeyedRequestComplete(request, ..) =>
+            match retain_client_keyed_lookup_planned_request(lookup, request) {
+              Ok(_) => break
+              Err(issue) => return Err(issue)
+            }
+        }
+      }
+    }
+    finish_client_keyed_capture_request_plan(
+      lookup, max_bytes, max_nodes, max_depth,
+    )
+  })
 }
 
 ///|

@@ -590,6 +590,131 @@ fn captured_effect_source_relation_artifact_from_capture(
 }
 
 ///|
+// The ordered seven-field Local Source body shared by exact measurement and
+// final materialization. All children belong to the current source admission.
+fn emit_captured_local_effect_source(
+  writer : @encode.Writer,
+  definition : @json.CanonicalValue,
+  invocation : @json.CanonicalValue,
+  manifest : @json.CanonicalValue,
+  artifact : PublicationContract,
+  derivation : PublicationContract,
+  ordering : PublicationContract,
+  retention : PublicationContract,
+) -> Unit raise @encode.EncodeFailure {
+  @encode.begin_ordered_object(writer)
+  @encode.ordered_key(writer, "artifact")
+  @json.emit_value(artifact.value, writer)
+  @encode.ordered_key(writer, "definition")
+  @json.emit_value(definition, writer)
+  @encode.ordered_key(writer, "derivation")
+  @json.emit_value(derivation.value, writer)
+  @encode.ordered_key(writer, "invocation")
+  @json.emit_value(invocation, writer)
+  @encode.ordered_key(writer, "manifest")
+  @json.emit_value(manifest, writer)
+  @encode.ordered_key(writer, "ordering")
+  @json.emit_value(ordering.value, writer)
+  @encode.ordered_key(writer, "retention")
+  @json.emit_value(retention.value, writer)
+  @encode.end_object(writer)
+}
+
+///|
+// Current Local Source construction funds the grammar before taking the same
+// parser that performed the Unicode preflight. Its access to prior successfully
+// decoded views is retained through origin-owned temporary workspace.
+fn parse_captured_local_source_input(
+  wire : String,
+  limits : @source.ParseLimits,
+  field : String,
+  prior : EffectPreviewIdentityConstructionInventory,
+  fund : ((EffectPreviewIdentityConstructionInventory) -> Bool)?,
+) -> Result[
+  (@json.CanonicalValue, EffectPreviewIdentityConstructionInventory),
+  CapturedLocalEffectSourceIssue,
+] {
+  let invalid = InvalidLocalContract(field)
+  if limits.max_input_bytes < 1 || limits.max_nodes < 1 || limits.max_depth < 1 {
+    return Err(invalid)
+  }
+  let controls = @source.json_source_preflight_control_extent()
+  let preflight : EffectPreviewIdentityConstructionInventory = {
+    record_headers: controls.record_headers,
+    reference_slots: controls.reference_slots,
+    scalar_words: controls.scalar_words,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }
+  if fund is Some(admit) {
+    guard publication_inventory_add(prior, preflight) is Some(peak) &&
+      admit(peak) else {
+      return Err(invalid)
+    }
+  }
+  let original = match @source.start_json_source_preflight(wire, limits) {
+    Ok(original) => original
+    Err(_) => return Err(invalid)
+  }
+  defer @source.cancel_json_source_preflight(original)
+  let scanned = while true {
+    match @source.advance_json_source_preflight(original, 4096) {
+      Ok(@source.JsonSourceReady(geometry, ..)) => break geometry
+      Ok(@source.JsonSourceContinue(..)) => ()
+      _ => return Err(invalid)
+    }
+  } nobreak {
+    return Err(invalid)
+  }
+  let mut kept = prior
+  if fund is Some(admit) {
+    let geometry : @encode.EncodingConstructionGeometry = {
+      bytes: scanned.input_bytes,
+      nodes: scanned.node_upper,
+      depth: Int::max(1, scanned.depth_upper),
+      arrays: scanned.arrays,
+      objects: scanned.objects,
+      fields: scanned.fields,
+      largest_object: scanned.fields,
+      strings: Int::min(scanned.quoted_tokens, scanned.node_upper),
+      text_units: scanned.input_utf16_units,
+    }
+    guard publication_local_source_parse_inventory(geometry)
+      is Some((retained, workspace)) &&
+      publication_inventory_add(prior, retained) is Some(prefix) &&
+      publication_inventory_add(preflight, workspace) is Some(active) &&
+      publication_inventory_add(prefix, active) is Some(peak) &&
+      admit(peak) else {
+      return Err(invalid)
+    }
+    kept = prefix
+  }
+  let parser = match @source.take_json_source_parser(original) {
+    Ok(parser) => parser
+    Err(_) => return Err(invalid)
+  }
+  defer @source.cancel_json_parse(parser)
+  let parsed = while true {
+    match @source.advance_json_parse(parser, 4096) {
+      Ok(@source.JsonParseComplete(parsed, ..)) => break parsed
+      Ok(@source.JsonParseContinue(..)) => ()
+      _ => return Err(invalid)
+    }
+  } nobreak {
+    return Err(invalid)
+  }
+  let value = @json.from_source(
+    parsed.node,
+    limits.max_nodes,
+    limits.max_depth,
+    limits.max_input_bytes,
+  ) catch {
+    _ => return Err(invalid)
+  }
+  Ok((value, kept))
+}
+
+///|
 pub fn admit_captured_local_effect_source(
   source : CapturedEffectSourceArtifact,
   definition_wire : String,
@@ -602,50 +727,140 @@ pub fn admit_captured_local_effect_source(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
+  funding? : ((
+    EffectPreviewIdentityConstructionInventory,
+    EffectPreviewIdentityConstructionInventory,
+  ) -> Bool)? = None,
 ) -> Result[CapturedLocalEffectSourceEvidence, CapturedLocalEffectSourceIssue] {
-  let definition = match
-    parse_contract_wire(definition_wire, max_wire_bytes, max_nodes, max_depth) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidLocalContract("definition"))
+  let empty = publication_local_source_empty_inventory
+  let before_input = funding.map(admit => workspace => admit(empty, workspace))
+  // The intermediate inputs and emission workspace return together. Their
+  // lifetime does not extend through the final parse or strict validation.
+  let (wire, measured) = {
+    let limits : @source.ParseLimits = {
+      max_input_bytes: max_wire_bytes,
+      max_nodes,
+      max_depth,
+    }
+    let (definition, prefix) = match
+      parse_captured_local_source_input(
+        definition_wire, limits, "definition", publication_local_source_empty_inventory,
+        before_input,
+      ) {
+      Ok(decoded) => decoded
+      Err(issue) => return Err(issue)
+    }
+    let (invocation, prefix) = match
+      parse_captured_local_source_input(
+        invocation_wire, limits, "invocation", prefix, before_input,
+      ) {
+      Ok(decoded) => decoded
+      Err(issue) => return Err(issue)
+    }
+    let (manifest, prefix) = match
+      parse_captured_local_source_input(
+        manifest_wire, limits, "manifest", prefix, before_input,
+      ) {
+      Ok(decoded) => decoded
+      Err(issue) => return Err(issue)
+    }
+    let measured = match funding {
+      None => None
+      Some(admit) => {
+        guard effectful_publication_measurement_construction_inventory(
+            max_depth,
+          )
+          is Some(measurement) &&
+          publication_inventory_add(prefix, measurement) is Some(peak) &&
+          admit(empty, peak) else {
+          return Err(InvalidEncoding)
+        }
+        let shape = try {
+          let measuring = @encode.construction_measuring_writer(
+            max_wire_bytes, max_nodes, max_depth,
+          )
+          emit_captured_local_effect_source(
+            measuring, definition, invocation, manifest, artifact, derivation, ordering,
+            retention,
+          )
+          @encode.finish_construction_measurement(measuring)
+        } catch {
+          _ => return Err(InvalidEncoding)
+        }
+        guard @encode.text_writer_live_key_inventory(shape.bytes, 0, max_depth)
+          is Some(text) &&
+          publication_inventory_add(measurement, {
+            record_headers: text.record_headers,
+            reference_slots: text.reference_slots,
+            scalar_words: text.scalar_words,
+            owned_utf16_units: text.owned_utf16_units,
+            owned_wire_bytes: 0L,
+          })
+          is Some(writing) &&
+          publication_inventory_add(prefix, writing) is Some(peak) &&
+          admit(empty, peak) else {
+          return Err(InvalidEncoding)
+        }
+        Some(shape)
+      }
+    }
+    let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
+      _ => return Err(InvalidEncoding)
+    }
+    emit_captured_local_effect_source(
+      writer, definition, invocation, manifest, artifact, derivation, ordering, retention,
+    ) catch {
+      _ => return Err(InvalidEncoding)
+    }
+    let wire = @encode.finish(writer) catch { _ => return Err(InvalidEncoding) }
+    (wire, measured)
   }
-  let invocation = match
-    parse_contract_wire(invocation_wire, max_wire_bytes, max_nodes, max_depth) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidLocalContract("invocation"))
+  if funding is Some(admit) {
+    guard measured is Some(geometry) &&
+      publication_local_source_parse_inventory(geometry)
+      is Some((retained_value, parsing)) &&
+      publication_inventory_add(retained_value, {
+        // The returned evidence borrows effect_id and owns its value.
+        record_headers: 1L,
+        reference_slots: 2L,
+        scalar_words: 0L,
+        owned_utf16_units: 0L,
+        owned_wire_bytes: 0L,
+      })
+      is Some(retained) &&
+      publication_inventory_add(parsing, {
+        // The exact emitted String is still live during the final parse.
+        record_headers: 1L,
+        reference_slots: 0L,
+        scalar_words: 0L,
+        owned_utf16_units: geometry.bytes.to_int64(),
+        owned_wire_bytes: 0L,
+      })
+      is Some(peak) &&
+      admit(retained, peak) else {
+      return Err(InvalidEncoding)
+    }
   }
-  let manifest = match
-    parse_contract_wire(manifest_wire, max_wire_bytes, max_nodes, max_depth) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidLocalContract("manifest"))
-  }
-  let writer = @encode.writer(max_wire_bytes, max_nodes, max_depth) catch {
-    _ => return Err(InvalidEncoding)
-  }
-  try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "artifact")
-    @json.emit_value(artifact.value, writer)
-    @encode.key(writer, "definition")
-    @json.emit_value(definition, writer)
-    @encode.key(writer, "derivation")
-    @json.emit_value(derivation.value, writer)
-    @encode.key(writer, "invocation")
-    @json.emit_value(invocation, writer)
-    @encode.key(writer, "manifest")
-    @json.emit_value(manifest, writer)
-    @encode.key(writer, "ordering")
-    @json.emit_value(ordering.value, writer)
-    @encode.key(writer, "retention")
-    @json.emit_value(retention.value, writer)
-    @encode.end_object(writer)
-  } catch {
-    _ => return Err(InvalidEncoding)
-  }
-  let wire = @encode.finish(writer) catch { _ => return Err(InvalidEncoding) }
   let value = match
     parse_contract_wire(wire, max_wire_bytes, max_nodes, max_depth) {
     Ok(value) => value
     Err(_) => return Err(InvalidEncoding)
+  }
+  if funding is Some(admit) {
+    guard effectful_publication_measurement_construction_inventory(max_depth)
+      is Some(measurement) &&
+      admit(empty, measurement) &&
+      publication_local_source_member_validation_inventory(
+        source.artifact.value,
+        value,
+        max_wire_bytes,
+        max_nodes,
+        max_depth,
+      )
+      is Some(validating) &&
+      admit(empty, validating) else {
+      return Err(InvalidEncoding)
+    }
   }
   match
     validate_captured_local_effect_source_value(

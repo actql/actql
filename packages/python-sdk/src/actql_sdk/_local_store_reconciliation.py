@@ -42,7 +42,8 @@ class OriginalStoreReconciliation:
                  originals: tuple[tuple[ByteFence, CapacityReservation], ...],
                  publisher: _Output, lookup: OriginalObservationTransfer,
                  response: OriginalObservationTransfer, *,
-                 effect_points: tuple[ByteFence, ...] = ()) -> None:
+                 effect_points: tuple[ByteFence, ...] = (),
+                 live_sdk_transfer: bool = False) -> None:
         if (type(projection) is not OriginalCommitProjection
                 or type(facts) is not tuple or not facts
                 or any(type(fact) is not OriginalReaderFacts or fact._projection is not projection
@@ -50,6 +51,8 @@ class OriginalStoreReconciliation:
                        for index, fact in enumerate(facts))
                 or len({id(fact) for fact in facts}) != len(facts)
                 or type(store) is not LocalByteStore
+                or type(live_sdk_transfer) is not bool
+                or (live_sdk_transfer and (len(facts) != 1 or effect_points))
                 or type(lookup) is not OriginalObservationTransfer
                 or type(response) is not OriginalObservationTransfer or lookup is response
                 or lookup._projection is not projection or response._projection is not projection
@@ -64,9 +67,11 @@ class OriginalStoreReconciliation:
         self._original = self
         self._projection = projection
         self._facts = facts
+        self._checked_live_facts: tuple[OriginalReaderFacts, ...] | None = None
         self._store = store
         self._originals = originals
         self._effect_points = effect_points
+        self._live_sdk_transfer = live_sdk_transfer
         self._publisher: _Output | None = publisher
         self._lookup: OriginalObservationTransfer | None = lookup
         self._response: OriginalObservationTransfer | None = response
@@ -110,8 +115,10 @@ class OriginalStoreReconciliation:
             value = cls.__new__(cls)
             value._original = value
             value._projection, value._facts = projection, facts
+            value._checked_live_facts = None
             value._store, value._originals = store, originals
             value._effect_points = ()
+            value._live_sdk_transfer = False
             value._publisher = value._lookup = value._response = None
             value._entered, value._active, value._binding = True, False, binding
             value._exact_response = False
@@ -150,12 +157,22 @@ class OriginalStoreReconciliation:
             return
         if self._publisher is None:
             raise ValueError('Original live publisher is unavailable')
-        if self._projection._core.publication_commit_result_count(
-                self._projection._publication, self._projection._configuration) != len(self._facts):
+        facts = self._facts
+        check_count = self._checked_live_facts is not facts
+        # The completed view's layout cannot advance. Each use still runs
+        # the original bindings, physical facts and Publisher current below.
+        if check_count and self._projection._core.publication_commit_result_count(
+                self._projection._publication, self._projection._configuration) != len(facts):
             raise ValueError('Incomplete original Store reader inventory')
-        for fact in self._facts:
+        for fact in facts:
             fact.before_lookup(self._publisher)
-        self._validate_facts()
+        # Each fact has just been observed after publisher authorization.
+        # Multiple facts still need their complete inventory rechecked after
+        # the other facts and their publisher callbacks have run.
+        if len(facts) > 1:
+            self._validate_facts()
+        if check_count:
+            self._checked_live_facts = facts
 
     def _validate_facts(self) -> None:
         for fact in self._facts:
@@ -247,8 +264,16 @@ class OriginalStoreReconciliation:
         self._query(read, index_key, index_row)
         if index is None:
             raise LocalStorageError('Original stored index transfer is incomplete')
-        self._before_lookup()
+        combined = (self._live_sdk_transfer and self._binding is not None
+                    and self._binding._observed_reader is not None
+                    and self._checked_live_facts is self._facts)
+        if combined:
+            self._validate_facts()
+        else:
+            self._before_lookup()
         lookup.transfer_lookup_inputs(reference, index)
+        if combined:
+            self._validate_facts()
         exact = self._projection._core.publication_observation_exact_index(
             self._projection._publication, self._projection._configuration)
         if not exact:
@@ -263,10 +288,15 @@ class OriginalStoreReconciliation:
                 response.retain_source(row.payload)
             self._projection.project_stored_contract_lookup_key(
                 field, lambda key: self._query(read, key, contract_row))
-        self._before_lookup()
+        if combined and exact:
+            self._validate_facts()
+        else:
+            self._before_lookup()
         if exact:
             request, attempt = response.pending_sources
             response.transfer_exact_stored_inputs(request, attempt)
+            if combined:
+                self._validate_facts()
             self._exact_response = True
         else:
             actual_index, request, attempt = response.pending_sources

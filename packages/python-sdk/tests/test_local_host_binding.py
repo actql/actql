@@ -61,7 +61,7 @@ class OriginalHostBindingTests(unittest.TestCase):
         for mutation in ('file', 'temp-schema'):
             with self.subTest(mutation=mutation):
                 path, store, core, _, _, _, _, calls, _, _, binding = self.fixture()
-                raw = type(store._physical).scan_range
+                raw = type(store._physical).exact_ordered_inventory
                 queries = []
                 def changed(database, *args, **kwargs):
                     result = raw(database, *args, **kwargs)
@@ -74,12 +74,12 @@ class OriginalHostBindingTests(unittest.TestCase):
                 before = len(calls)
                 error = LocalFileError if mutation == 'file' else LocalStorageError
                 original = binding._current
-                with patch.object(type(store._physical), 'scan_range', changed):
+                with patch.object(type(store._physical), 'exact_ordered_inventory', changed):
                     with self.assertRaises(error):
                         binding.inspect(lambda _: self.fail('Changed original inventory reached Core'))
-                # The closed singleton comparison may read its EOF before the
-                # final file fence. No row or Core decision escapes the batch.
-                self.assertEqual(len(queries), 2 if mutation == 'file' else 1)
+                # The singleton SQL includes EOF. Its return still reaches
+                # the physical fence before any Core decision or row escapes.
+                self.assertEqual(len(queries), 1)
                 self.assertEqual(len(calls), before)
                 self.assertIs(core._loans[original.ticket], original)
                 self.assertIsNone(core._journal_callbacks(original.ticket).reader)
@@ -92,7 +92,8 @@ class OriginalHostBindingTests(unittest.TestCase):
         failure = sqlite3.OperationalError('original owned inventory read failure')
         original = binding._current
         before = len(calls)
-        with patch.object(type(store._physical), 'scan_range', side_effect=failure) as read:
+        with patch.object(type(store._physical), 'exact_ordered_inventory', side_effect=failure) as read, patch.object(
+                type(store._physical), 'scan_range', side_effect=AssertionError('Unexpected fallback')):
             with self.assertRaises(sqlite3.OperationalError) as caught:
                 binding.inspect(lambda _: self.fail('Failed inventory reached Core'))
         self.assertIs(caught.exception, failure)

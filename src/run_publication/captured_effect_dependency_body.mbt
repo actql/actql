@@ -487,7 +487,9 @@ pub fn admit_source_effect_dependency_body(
   max_nodes : Int,
   max_depth : Int,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
-  if kind != "source_input_logical" && kind != "source_evidence" {
+  if kind != "source_input_logical" &&
+    kind != "source_evidence" &&
+    kind != "file_listing_report_page" {
     return Err(WrongDependencyKind)
   }
   let evidence = match
@@ -515,7 +517,8 @@ pub fn capture_source_effect_dependency_body(
   max_depth : Int,
 ) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue] {
   if evidence.name != "source_input_logical" &&
-    evidence.name != "source_evidence" {
+    evidence.name != "source_evidence" &&
+    evidence.name != "file_listing_report_page" {
     return Err(WrongDependencyKind)
   }
   guard evidence.wire_usage is Some((bytes, nodes, depth)) &&
@@ -548,6 +551,8 @@ fn source_dependency_body_from_original(
       ("relation_schema_cid", "relation_schema"),
       ("source_contract_cid", "source_contract"),
     ]
+  } else if kind == "file_listing_report_page" {
+    [("input_logical_cid", "source_input_logical")]
   } else {
     [
       ("input_logical_cid", "source_input_logical"),
@@ -566,6 +571,22 @@ fn source_dependency_body_from_original(
       return Err(InvalidBody)
     }
     references.push(reference)
+  }
+  if kind == "source_evidence" &&
+    @json.object_field(evidence.value, "file_listing_reports") is Some(reports) &&
+    @json.object_field(reports, "page_cids") is Some(@json.Array(pages)) {
+    guard evidence.wire_usage is Some((wire_bytes, nodes, depth)) &&
+      wire_bytes <= FILE_LISTING_REPORT_WIRE_BYTES &&
+      nodes <= FILE_LISTING_REPORT_NODES &&
+      depth <= FILE_LISTING_REPORT_DEPTH else {
+      return Err(InvalidBody)
+    }
+    for index in 0..<@json.array_count(pages) {
+      guard @json.array_at(pages, index) is Some(@json.String(identity)) else {
+        return Err(InvalidBody)
+      }
+      references.push({ kind: "file_listing_report_page", identity, })
+    }
   }
   Ok({
     node: {

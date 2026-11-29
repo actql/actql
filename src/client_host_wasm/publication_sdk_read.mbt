@@ -200,8 +200,13 @@ fn produce_sdk_read_field(
       record,
       run,
       current_configuration,
-      same_reader_census=kind is Decision || kind is DeliveryStorage,
+      saved_use=if kind is DeliveryLookup {
+        ReconcileDelivery
+      } else {
+        ContinueDelivery
+      },
       request_input=Some(slot),
+      closed_read_phase=kind is DeliveryStorage,
     ) {
     Ok(context) => context
     Err(code) => return code
@@ -239,7 +244,7 @@ fn produce_sdk_read_field(
     required_text(object, "result_name") == Some(result_name) &&
     required_text(object, "format") == Some(format) &&
     required_text(object, "attempt_id") is Some(attempt_id) &&
-    required_text(object, "observed_at") is Some(observed_at) else {
+    sdk_read_request_observed_at(object) is Some(observed_at) else {
     return -30
   }
   let current_check = context.check_current
@@ -309,6 +314,17 @@ fn produce_sdk_read_field(
       }
     }
     DeliveryStorage => {
+      if context.retained_saved_delivery {
+        record.pending = true
+        let admitted = admit_sdk_saved_first_payload(
+          value, record, context, current_configuration,
+        )
+        record.pending = false
+        match admitted {
+          Err(code) => return code
+          Ok(_) => ()
+        }
+      }
       let first = match
         @local_run.prepare_local_sdk_read_delivery_group_for_source(
           source,
@@ -323,8 +339,30 @@ fn produce_sdk_read_field(
           attempt_id,
           observed_at,
           8,
-          (table, key) => sdk_run_journal_port(value, current, 1, table, key),
+          (table, key) => {
+            sdk_run_journal_port(
+              value,
+              current,
+              1,
+              table,
+              key,
+              phase_current=if context.closed_saved_read {
+                Some(current_check)
+              } else {
+                None
+              },
+            )
+          },
           current_check,
+          read_absence=if context.closed_saved_read {
+            Some(targets => {
+              with_sdk_ordered_body_bundle(value, record, context, targets, read => {
+                Ok(targets.map(target => read(target.0, target.1)))
+              })
+            })
+          } else {
+            None
+          },
         ) {
         Ok(first) => first
         Err(Observation(code)) | Err(Store(Observation(code))) => return code
@@ -500,7 +538,7 @@ pub fn emit_publication_sdk_read_delivery_storage(
       first,
       run,
       current_configuration,
-      same_reader_census=true,
+      closed_read_phase=true,
     ) {
     Err(code) => return code
     Ok(_) => ()
@@ -578,21 +616,80 @@ pub fn validate_publication_sdk_read_delivery_storage(
       first,
       run,
       current_configuration,
-      same_reader_census=true,
+      closed_read_phase=true,
     ) {
     Err(code) => return code
     Ok(context) => context
   }
-  match
-    @local_run.observe_sdk_read_delivery_group(prepared, (table, key) => {
-      sdk_run_journal_port(value, context.current, 1, table, key)
-    }) {
-    Err(Observation(code)) => return code
-    Err(_) => return -32
-    Ok(_) => ()
+  first.pending = true
+  if context.retained_saved_delivery {
+    match
+      observe_sdk_saved_first_payload(
+        value, first, context, current_configuration,
+      ) {
+      Err(code) => {
+        first.pending = false
+        return code
+      }
+      Ok(_) => ()
+    }
   }
-  match (context.check_current)() {
+  let observed = with_sdk_ordered_body_bundle(
+    value,
+    first,
+    context,
+    @local_run.sdk_read_delivery_staged_targets(prepared),
+    read => {
+      prepared
+      .validate_first_commit(read, context.check_current)
+      .map_err(issue => {
+        match issue {
+          Observation(code) => code
+          _ => -32
+        }
+      })
+    },
+    oversized_code=_ => -32,
+  )
+  first.pending = false
+  match observed {
     Err(code) => code
     Ok(_) => 0
+  }
+}
+
+///|
+/// The original Store supplier reports the disposition of the exact atomic
+/// write it already staged and validated. The first holder stays the same.
+pub fn observe_publication_sdk_first_commit(
+  nonce : Int64,
+  handle : Int,
+  input : Int,
+  run : Int,
+  mode : Int,
+) -> Int {
+  let outcome : @local_run.LocalSDKFirstDeliveryOutcome = match mode {
+    0 => FirstCommitConfirmed
+    1 => FirstCommitUnknown
+    _ => return -3
+  }
+  guard selected(nonce) is Some(value) &&
+    value.commit_exports.get(handle) is Some(first) &&
+    first.projection == Some(SDKReadDeliveryStorage(input, run)) &&
+    value.copies.get(input) is Some((input_slot, _)) &&
+    first.state_borrow is Some(borrow) &&
+    physical_equal(borrow.slot, input_slot) &&
+    first.produced &&
+    first.output_closed &&
+    first.sdk_delivery_first is Some(prepared) else {
+    return -33
+  }
+  if value.closing || value.runtime_closing || first.closing || first.pending {
+    return -5
+  }
+  if prepared.observe_first_commit(outcome) {
+    0
+  } else {
+    -33
   }
 }

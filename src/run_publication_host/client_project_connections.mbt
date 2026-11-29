@@ -3,7 +3,45 @@
 /// Connector-specific readers still validate every selected entry's fields.
 struct ClientProjectConnections {
   wire : String
-  entries : Array[(String, String, String)]
+  entries : Array[ClientProjectConnection]
+}
+
+///|
+priv struct ClientProjectConnection {
+  original : (String, String, String)
+  local_file : ClientProjectLocalFileConnection
+}
+
+///|
+/// The selected Local connection's authored file facts. This nominal
+/// observation grants no Root, table, ResourceRef, or authority.
+pub(all) enum ClientProjectLocalFileConnection {
+  NotLocal
+  InvalidRoot
+  UnsupportedVersion
+  LocalFile(String, Bool)
+} derive(Eq, Debug)
+
+///|
+fn client_project_local_file_connection(
+  entry : @decode.ObjectView,
+  connector : String,
+) -> ClientProjectLocalFileConnection {
+  if connector != "local" {
+    return NotLocal
+  }
+  guard @decode.lookup(entry, "root") is Some(root) &&
+    @decode.is_text(root) &&
+    project_configuration_text(root) is Some(root) &&
+    @scalar.admit_utf8_length(root, 4096) is Ok(_) else {
+    return InvalidRoot
+  }
+  match @decode.field(entry, "version") {
+    Missing => LocalFile(root, false)
+    Present(value) if @decode.is_text(value) &&
+      @decode.text(value) == Ok("content") => LocalFile(root, true)
+    _ => UnsupportedVersion
+  }
 }
 
 ///|
@@ -27,7 +65,7 @@ pub fn admit_client_project_connections(
     @decode.object_length(connections) is Some(count) else {
     return Err(InvalidBindings)
   }
-  let entries : Array[(String, String, String)] = []
+  let entries : Array[ClientProjectConnection] = []
   for index in 0..<count {
     guard @decode.field_at(connections, index) is Some((name, value)) &&
       !name.is_empty() &&
@@ -46,7 +84,8 @@ pub fn admit_client_project_connections(
     let original = @utf8.decode(bytes[span.start_byte:span.end_byte]) catch {
       _ => return Err(InvalidBindings)
     }
-    entries.push((name, connector, original))
+    let local_file = client_project_local_file_connection(entry, connector)
+    entries.push({ original: (name, connector, original), local_file, })
   }
   Ok({ wire, entries, })
 }
@@ -67,5 +106,15 @@ pub fn ClientProjectConnections::at(
   self : Self,
   index : Int,
 ) -> (String, String, String)? {
-  self.entries.get(index)
+  self.entries.get(index).map(entry => entry.original)
+}
+
+///|
+/// Project the selected occurrence as observed by the original parser. A
+/// non-Local entry or an out-of-range ordinal cannot select another entry.
+pub fn ClientProjectConnections::local_file_at(
+  self : Self,
+  index : Int,
+) -> ClientProjectLocalFileConnection {
+  self.entries.get(index).map(entry => entry.local_file).unwrap_or(NotLocal)
 }

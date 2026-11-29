@@ -12,11 +12,11 @@ from actql_sdk._local_storage_physical import _SQLiteByteDatabase, _TrackedSQLit
 
 
 class ReadOnlySpanTests(unittest.TestCase):
-    def fixture(self):
+    def fixture(self, *, ordinary=False):
         temporary = TemporaryDirectory(prefix='actql-readonly-span-')
         self.addCleanup(temporary.cleanup)
         store = LocalByteStore(Path(temporary.name) / 'store.sqlite3', max_records=16,
-                               max_record_bytes=64, max_payload_bytes=256)
+                               max_record_bytes=64, max_payload_bytes=256, ordinary=ordinary)
         self.addCleanup(store.close)
         store.compare_exchange('control', None, b'original')
         store.compare_exchange(store.namespaced_key('settings', 'a'), None, b'first')
@@ -43,6 +43,46 @@ class ReadOnlySpanTests(unittest.TestCase):
         self.inspect(store, fences, consume, current)
         with self.assertRaises(ValueError):
             retained[0].check_unchanged(retained[0])
+
+    def test_ordinary_fences_share_only_their_original_physical_transaction(self):
+        store, fences = self.fixture(ordinary=True)
+        store.compare_exchange('second-control', None, b'original')
+        fences = (*fences, ByteFence('second-control', 0, b'original'))
+        original_compare = _SQLiteByteDatabase.first_metadata_fence_difference
+        comparisons, currents = [], []
+
+        def compare(database, rows, max_bytes):
+            comparisons.append(store._connection._closed_statement_epoch)
+            return original_compare(database, rows, max_bytes)
+
+        def current():
+            currents.append(True)
+
+        def unchanged(reader):
+            for _ in range(3):
+                reader.current()
+
+        with patch.object(_SQLiteByteDatabase, 'first_metadata_fence_difference', compare):
+            self.inspect(store, fences, unchanged, current)
+            self.assertEqual(len(comparisons), 1)
+            self.assertGreater(len(currents), 3)
+
+            def mutate(reader):
+                store._connection.execute("UPDATE main.core_bytes SET payload = X'666f726569676e'"
+                                          " WHERE key = 'second-control'")
+                reader.current()
+
+            with self.assertRaisesRegex(LocalStorageError, 'inventory metadata changed'):
+                self.inspect(store, fences, mutate, current)
+            self.assertEqual(len(comparisons), 3)
+            self.assertLess(comparisons[1], comparisons[2])
+            self.assertEqual(store.read('second-control').payload, b'original')
+
+            store.compare_exchange('second-control', 0, b'foreign')
+            with self.assertRaisesRegex(LocalStorageError, 'namespace fences changed'):
+                self.inspect(store, fences, self.fail, current)
+            self.assertEqual(len(comparisons), 4)
+        self.assertFalse(store._connection.in_transaction)
 
     def test_same_transaction_mutations_and_schema_changes_latch_original_failure(self):
         for sql in (
@@ -347,6 +387,56 @@ class ReadOnlySpanTests(unittest.TestCase):
             self.inspect(store, fences, lambda reader: self.assertIsNone(reader.check_unchanged))
         finally:
             store._physical, store._connection = original, connection
+
+    def test_saved_source_compares_exact_points_inside_the_original_read(self):
+        temporary = TemporaryDirectory(prefix='actql-saved-source-points-')
+        self.addCleanup(temporary.cleanup)
+        store = LocalByteStore(Path(temporary.name) / 'store.sqlite3', max_records=16,
+                               max_record_bytes=128, max_payload_bytes=512)
+        self.addCleanup(store.close)
+        run_key = store.namespaced_key('client_runs', 'sha256:' + 'a' * 64)
+        index_key = store.namespaced_key('public_index', 'b' * 64)
+        run_body = b'{"state":"succeeded"}'
+        index_body = b'sha256:' + b'c' * 64
+        store.compare_exchange(run_key, None, run_body)
+        store.compare_exchange(index_key, None, index_body)
+        database = store._physical
+        run = (run_key, 0, run_body)
+        index = (index_key, 0, index_body)
+
+        with self.assertRaisesRegex(ValueError, 'physical transaction'):
+            database.matches_saved_delivery_source((run, index))
+        database.begin_read()
+        queries = []
+        store._connection.set_trace_callback(queries.append)
+        try:
+            self.assertTrue(database.matches_saved_delivery_source((run, index)))
+            self.assertEqual(len(queries), 1)
+            self.assertTrue(queries[0].startswith('SELECT'))
+            self.assertFalse(database.matches_saved_delivery_source(
+                ((run_key, 1, run_body), index)))
+            self.assertFalse(database.matches_saved_delivery_source(
+                ((run_key, 0, b'{"state":"cancelled"}'), index)))
+            self.assertFalse(database.matches_saved_delivery_source(
+                (run, (index_key, 1, index_body))))
+            self.assertFalse(database.matches_saved_delivery_source(
+                (run, (index_key, 0, b'sha256:' + b'd' * 64))))
+            self.assertFalse(database.matches_saved_delivery_source(
+                (run, (store.namespaced_key('public_index', 'e' * 64), 0, index_body))))
+            self.assertEqual(len(queries), 6)
+            targets = ((index_key, len(index_body), 64),)
+            expected = database.read_target_body_bundle(targets, 512)
+            self.assertEqual(database.read_saved_target_body_bundle((run, index), targets, 512), expected)
+            self.assertEqual(len(queries), 8)
+            self.assertIsNone(database.read_saved_target_body_bundle(
+                ((run_key, 0, b'{"state":"cancelled"}'), index), targets, 512))
+            self.assertEqual(len(queries), 9)
+            small = database.read_saved_target_body_bundle((run, index), targets, 1)
+            self.assertIsNone(small[0][-1])
+        finally:
+            store._connection.set_trace_callback(None)
+            database.finish_read()
+        self.assertFalse(store._connection.in_transaction)
 
     def test_savepoint_controls_preserve_outer_snapshot_but_not_write_free_span(self):
         store, fences = self.fixture()

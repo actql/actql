@@ -74,6 +74,81 @@ fn sdk_terminal_saved_rows(
 }
 
 ///|
+test "SDK terminal validates the staged successor from the retained attempt" {
+  let fixture = sdk_read_fixture()
+  defer (fixture.cleanup)()
+  let encoding = sdk_payload_encoding_fixture(fixture)
+  let rows = sdk_payload_codec_rows(fixture)
+  encoding.feed(b"[{\"n\":1}]", true).unwrap() |> ignore
+  encoding.confirm_chunk().unwrap() |> ignore
+  let terminal = sdk_terminal_prepare(
+    fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
+  ).unwrap()
+  sdk_terminal_saved_rows(rows, terminal)
+  let original_receipt = terminal.receipt.unwrap()
+  let receipt_cid = @publication.publication_contract_identity(original_receipt)
+  let record_cid = @publication.publication_contract_identity(terminal.record)
+  let trace : Array[String] = []
+  let mut revoked = false
+  let mut change_receipt = false
+  let mut missing_record = false
+  let mut fail_usage = false
+  let validate = () => {
+    terminal.validate_staged_successor_for_source(
+      live_sdk_read_source(fixture.preflight, selection=fixture.selection),
+      fixture.account,
+      fixture.original,
+      fixture.selection,
+      "sha256:" + "a".repeat(64),
+      fixture.owner,
+      fixture.view,
+      "answer",
+      "jsonl",
+      "sdk-read-original",
+      16,
+      (table, key) => {
+        trace.push(table)
+        if fail_usage && table == "result_read_grant_usage" {
+          return Err("usage unavailable")
+        }
+        if change_receipt && key == receipt_cid {
+          return Ok(Some({ key, revision: 0L, body: b"changed", }))
+        }
+        if missing_record && key == record_cid {
+          return Ok(None)
+        }
+        Ok(rows.get(table + "|" + key))
+      },
+      () => {
+        trace.push("current")
+        if revoked && trace.length() > 1 {
+          Err("revoked")
+        } else {
+          Ok(())
+        }
+      },
+    )
+  }
+  assert_true(validate() is Ok(_))
+  assert_eq(trace, [
+    "current", "delivery_attempt", "publication_contract", "client_local_read_evidence",
+    "publication_contract", "result_read_grant_usage", "delivery_record_head", "publication_contract",
+    "publication_contract", "current",
+  ])
+  trace.clear()
+  revoked = true
+  assert_true(validate() is Err(Query("revoked")))
+  revoked = false
+  change_receipt = true
+  assert_true(validate() is Err(ChangedOriginal))
+  change_receipt = false
+  missing_record = true
+  assert_true(validate() is Err(MissingOriginal))
+  fail_usage = true
+  assert_true(validate() is Err(Query("usage unavailable")))
+}
+
+///|
 // Existing checked publication and actual framer/serializer/sink/issuance.
 // Typed Store double only: no SQLite COMMIT, real Wasm, SDK sink or Run finish.
 test "SDK terminal proposal requires explicit sink completion and is not saved success" {

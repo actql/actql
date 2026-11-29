@@ -5,6 +5,30 @@ type EffectCaptureCustody
 type EffectCaptureReadExtent
 
 ///|
+type NativeFileEffectProjectionLocator
+
+///|
+pub fn NativeFileEffectProjectionLocator::packet_identity(
+  _self : Self,
+) -> String {
+  ""
+}
+
+///|
+pub fn NativeFileEffectProjectionLocator::preview_identity(
+  _self : Self,
+) -> String {
+  ""
+}
+
+///|
+pub fn NativeFileEffectProjectionLocator::ciphertext_extent(
+  _self : Self,
+) -> Int64 {
+  0L
+}
+
+///|
 pub fn Store::effect_capture_restore_construction(
   _self : Store,
   _definition : @publication.PublicationContract,
@@ -26,12 +50,27 @@ pub fn EffectCaptureReadExtent::read_original_wire(
 }
 
 ///|
+pub fn EffectCaptureReadExtent::read_file_effect_projection(
+  _self : EffectCaptureReadExtent,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _projection_cid : String,
+) -> Result[
+  (@publication.FileEffectProjectionPacket, NativeFileEffectProjectionLocator),
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::prepare_effect_capture_custody(
   _self : Store,
   _binding : @publication.EffectCaptureHoldingBinding,
   _crypto : @signature.Library,
   _key : Bytes,
+  projection? : @publication.FileEffectProjectionPacket? = None,
 ) -> Result[EffectCaptureCustody, NativePublicationStoreIssue] {
+  ignore(projection)
   Err(UnsupportedTarget)
 }
 
@@ -243,4 +282,34 @@ pub fn EffectCheckpointCustody::same_binding(
   _other : EffectCheckpointCustody,
 ) -> Bool {
   false
+}
+
+///|
+pub fn Store::verify_committed_file_projection(
+  _self : Store,
+  _locator : NativeFileEffectProjectionLocator,
+  _canonical : @publication.PublicationContract,
+  _run_cid : String,
+  _scope : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Store::read_committed_file_projection_chain(
+  _self : Store,
+  _namespace_id : String,
+  _scope : String,
+  _run_cid : String,
+  _preview_cid : String,
+  _locator : NativeFileEffectProjectionLocator,
+  _canonical : @publication.PublicationContract,
+  _logical_limits : (Int, Int, Int),
+  _max_workspace : Int,
+  _current : () -> Bool,
+) -> Result[
+  @publication.PublicationCommitPreparation,
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
 }

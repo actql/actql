@@ -29,6 +29,15 @@ test "directory observation compares the same named and opened original" {
   original.check_current().unwrap()
   original.check_current().unwrap()
   assert_eq(original.identity().unwrap(), identity)
+  let before_capture = Ref(0)
+  assert_true(
+    original.capture_command_entries(101, 1717, (_, _) => {
+      before_capture.val += 1
+      Ok(())
+    })
+    is Err(UnsupportedTarget),
+  )
+  assert_eq(before_capture.val, 0)
   root.close().unwrap()
   assert_true(original.check_current() is Err(GenerationMismatch))
   assert_true(original.identity() is Err(GenerationMismatch))

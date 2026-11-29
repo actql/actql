@@ -12,74 +12,85 @@ fn sdk_payload_encoding_issue(
 }
 
 ///|
+/// Canonicalize this physical sample with the existing Common time codec.
+/// Installed Local uses a nonnegative physical Unix clock.
+fn sdk_payload_observed_at(milliseconds : Int64) -> String? {
+  if milliseconds < 0L {
+    return None
+  }
+  @values.epoch_milliseconds_timestamp(milliseconds)
+}
+
+///|
 fn sdk_payload_access_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
-  clock : @buffers.BufferBorrow,
+  observed_at_ms : Int64,
   current_configuration : Int,
 ) -> Result[Unit, Int] {
-  let source_current = sdk_payload_record_current(
-    value, first, context, current_configuration,
-  )
-  if source_current != 0 {
-    return Err(source_current)
+  let sealed_rows = if context.retained_saved_delivery &&
+    first.sdk_payload_record is Some((handle, _, _)) &&
+    value.payload_records.get(handle) is Some(payload) {
+    sdk_saved_payload_rows(payload)
+  } else {
+    []
   }
-  guard first.sdk_delivery_first is Some(original) &&
-    first.state_borrow is Some(input) &&
-    input_cursor(value, input.slot) is Some(request_cursor) &&
-    @decode.closed_object(request_cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
-    ])
-    is Ok(request) &&
-    required_text(request, "result_name") == Some(context.result_name) &&
-    required_text(request, "format") == Some(context.format) &&
-    required_text(request, "attempt_id") is Some(attempt_id) &&
-    input_cursor(value, clock.slot) is Some(clock_cursor) &&
-    @decode.closed_object(clock_cursor, ["observed_at"]) is Ok(observed) &&
-    required_text(observed, "observed_at") is Some(at) else {
-    return Err(-30)
+  if sealed_rows.is_empty() {
+    let current = sdk_payload_record_current(
+      value, first, context, current_configuration,
+    )
+    if current != 0 {
+      return Err(current)
+    }
   }
-  @local_run.validate_local_sdk_payload_encoding_source_current(
-    context.source,
-    context.current.account,
-    context.finite,
-    context.selection,
-    context.sdk.adoption_cid,
-    context.owner,
-    context.view,
+  guard first.sdk_delivery_first is Some(original) else { return Err(-30) }
+  with_sdk_delivery_read_phase(
+    value,
+    first,
+    context,
     original,
-    context.result_name,
-    context.format,
-    attempt_id,
-    at,
-    8,
-    (table, key) => sdk_run_journal_port(value, context.current, 1, table, key),
-    context.check_current,
-  ).map_err(sdk_payload_codec_issue)
-}
-
-///|
-/// A failed physical stop keeps the same clock loan. Retrying it does not
-/// advance payload framing, reset sink progress or issue a replacement receipt.
-fn sdk_payload_return_previous_clock(
-  value : Instance,
-  output : StoredPublicationCommitExport,
-  clock_input : Int,
-) -> Int {
-  if output.sdk_payload_tick_borrow is Some(original) {
-    if output.sdk_payload_clock_input != Some(clock_input) {
-      return -33
-    }
-    output.pending = true
-    let code = status(@buffers.return_buffer_borrow(value.pool, original))
-    output.pending = false
-    if code != 0 {
-      return code
-    }
-    output.sdk_payload_tick_borrow = None
-  }
-  0
+    read => {
+      if !sealed_rows.is_empty() {
+        let current = sdk_payload_record_current(
+          value,
+          first,
+          context,
+          current_configuration,
+          read_sealed=Some(read),
+        )
+        if current != 0 {
+          return Err(current)
+        }
+      }
+      guard first.state_borrow is Some(input) &&
+        sdk_read_request_fields(value, input.slot) is Some(request) &&
+        required_text(request, "result_name") == Some(context.result_name) &&
+        required_text(request, "format") == Some(context.format) &&
+        required_text(request, "attempt_id") is Some(attempt_id) &&
+        sdk_payload_observed_at(observed_at_ms) is Some(at) else {
+        return Err(-30)
+      }
+      @local_run.validate_local_sdk_payload_encoding_source_current(
+        context.source,
+        context.current.account,
+        context.finite,
+        context.selection,
+        context.sdk.adoption_cid,
+        context.owner,
+        context.view,
+        original,
+        context.result_name,
+        context.format,
+        attempt_id,
+        at,
+        8,
+        read,
+        context.check_current,
+      ).map_err(sdk_payload_codec_issue)
+    },
+    sealed_rows~,
+  )
 }
 
 ///|
@@ -88,14 +99,13 @@ fn sdk_payload_return_previous_clock(
 pub fn prepare_publication_sdk_payload_input(
   nonce : Int64,
   first_handle : Int,
-  clock_input : Int,
+  observed_at_ms : Int64,
   current_configuration : Int,
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_payload_outcome is Some(Ok(encoding)) &&
-    first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
-    value.copies.get(clock_input) is Some((slot, physical)) else {
+    first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
   if first.pending {
@@ -107,33 +117,15 @@ pub fn prepare_publication_sdk_payload_input(
       first,
       run,
       current_configuration,
-      same_reader_census=true,
-      reuse_proven_fence_rows=true,
-      targeted_task_material=true,
-      read_only_saved_control=true,
+      closed_read_phase=true,
     ) {
     Ok(context) => context
     Err(code) => return code
   }
-  let previous_stop = sdk_payload_return_previous_clock(
-    value, first, clock_input,
-  )
-  if previous_stop != 0 {
-    return previous_stop
-  }
-  let clock = match
-    @buffers.borrow_buffer(value.pool, slot, () => {
-      physical_reader_stop(physical, first_handle) == 0
-    }) {
-    Ok(clock) => clock
-    Err(issue) => return issue_code(issue)
-  }
-  first.sdk_payload_tick_borrow = Some(clock)
-  first.sdk_payload_clock_input = Some(clock_input)
   first.pending = true
   let result = match
     sdk_payload_access_current(
-      value, first, context, clock, current_configuration,
+      value, first, context, observed_at_ms, current_configuration,
     ) {
     Err(code) => code
     Ok(_) =>
@@ -142,18 +134,8 @@ pub fn prepare_publication_sdk_payload_input(
         Err(issue) => sdk_payload_encoding_issue(issue)
       }
   }
-  let stopped = status(@buffers.return_buffer_borrow(value.pool, clock))
-  if stopped == 0 {
-    first.sdk_payload_tick_borrow = None
-  }
   first.pending = false
-  if stopped != 0 {
-    return stopped
-  }
-  if result != 0 {
-    return result
-  }
-  sdk_payload_finish_current(value, first, context, current_configuration)
+  result
 }
 
 ///|
@@ -178,7 +160,7 @@ pub fn produce_publication_sdk_payload_chunk(
   handle : Int,
   first_handle : Int,
   input : Int,
-  clock_input : Int,
+  observed_at_ms : Int64,
   eof : Int,
   current_configuration : Int,
 ) -> Int {
@@ -187,8 +169,7 @@ pub fn produce_publication_sdk_payload_chunk(
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_payload_outcome is Some(Ok(encoding)) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
-    value.copies.get(input) is Some((raw_slot, raw_physical)) &&
-    value.copies.get(clock_input) is Some((clock_slot, clock_physical)) else {
+    value.copies.get(input) is Some((raw_slot, raw_physical)) else {
     return -2
   }
   if handle == first_handle ||
@@ -209,31 +190,14 @@ pub fn produce_publication_sdk_payload_chunk(
       first,
       run,
       current_configuration,
-      same_reader_census=true,
-      targeted_task_material=true,
-      read_only_saved_control=true,
+      closed_read_phase=true,
     ) {
     Ok(context) => context
     Err(code) => return code
   }
-  let previous_stop = sdk_payload_return_previous_clock(
-    value, output, clock_input,
-  )
-  if previous_stop != 0 {
-    return previous_stop
-  }
-  let clock = match
-    @buffers.borrow_buffer(value.pool, clock_slot, () => {
-      physical_reader_stop(clock_physical, handle) == 0
-    }) {
-    Ok(clock) => clock
-    Err(issue) => return issue_code(issue)
-  }
-  output.sdk_payload_tick_borrow = Some(clock)
-  output.sdk_payload_clock_input = Some(clock_input)
   output.pending = true
   let access = sdk_payload_access_current(
-    value, first, context, clock, current_configuration,
+    value, first, context, observed_at_ms, current_configuration,
   )
   let result = match access {
     Err(code) => code
@@ -277,18 +241,8 @@ pub fn produce_publication_sdk_payload_chunk(
         }
       }
   }
-  let stopped = status(@buffers.return_buffer_borrow(value.pool, clock))
-  if stopped == 0 {
-    output.sdk_payload_tick_borrow = None
-  }
   output.pending = false
-  if stopped != 0 {
-    return stopped
-  }
-  if result != 0 {
-    return result
-  }
-  sdk_payload_finish_current(value, first, context, current_configuration)
+  result
 }
 
 ///|
@@ -325,105 +279,4 @@ pub fn confirm_publication_sdk_payload_chunk(
       confirmed
     }
   }
-}
-
-///|
-/// Explicit physical sink completion projects the original receipt only.
-/// Its later actual same-Store CAS/adoption and SDK marker are separate steps.
-pub fn produce_publication_sdk_payload_receipt(
-  nonce : Int64,
-  handle : Int,
-  first_handle : Int,
-  clock_input : Int,
-  current_configuration : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.commit_exports.get(handle) is Some(output) &&
-    value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
-    first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
-    value.copies.get(clock_input) is Some((clock_slot, physical)) else {
-    return -2
-  }
-  if handle == first_handle || output.publication != first.publication {
-    return -3
-  }
-  if output.closing || output.output_closed || output.pending {
-    return -5
-  }
-  let projection = SDKPayloadReceipt(first_handle)
-  if output.projection is Some(original) && original != projection {
-    return -33
-  }
-  let context = match
-    original_sdk_read_context(
-      value,
-      first,
-      run,
-      current_configuration,
-      read_only_saved_control=true,
-    ) {
-    Ok(context) => context
-    Err(code) => return code
-  }
-  let previous_stop = sdk_payload_return_previous_clock(
-    value, output, clock_input,
-  )
-  if previous_stop != 0 {
-    return previous_stop
-  }
-  let clock = match
-    @buffers.borrow_buffer(value.pool, clock_slot, () => {
-      physical_reader_stop(physical, handle) == 0
-    }) {
-    Ok(clock) => clock
-    Err(issue) => return issue_code(issue)
-  }
-  output.sdk_payload_tick_borrow = Some(clock)
-  output.sdk_payload_clock_input = Some(clock_input)
-  output.pending = true
-  let result = match
-    sdk_payload_access_current(
-      value, first, context, clock, current_configuration,
-    ) {
-    Err(code) => code
-    Ok(_) =>
-      if output.produced {
-        0
-      } else if output.invoked {
-        -33
-      } else {
-        output.invoked = true
-        output.projection = Some(projection)
-        output.sdk_payload_parent = Some(first_handle)
-        match encoding.confirm_finished() {
-          Err(issue) => sdk_payload_encoding_issue(issue)
-          Ok(receipt) => {
-            let code = status(
-              @buffers.supply_buffer_output(
-                value.pool,
-                output.slot,
-                @utf8.encode(@publication.publication_contract_json(receipt)),
-              ),
-            )
-            if code == 0 {
-              output.produced = true
-            }
-            code
-          }
-        }
-      }
-  }
-  let stopped = status(@buffers.return_buffer_borrow(value.pool, clock))
-  if stopped == 0 {
-    output.sdk_payload_tick_borrow = None
-  }
-  output.pending = false
-  if stopped != 0 {
-    return stopped
-  }
-  if result != 0 {
-    return result
-  }
-  sdk_payload_finish_current(value, first, context, current_configuration)
 }

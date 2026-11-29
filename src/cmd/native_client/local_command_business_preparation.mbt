@@ -130,6 +130,7 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     base_environment,
     Some(capture),
     settings,
+    lookup_runtime=Some(runtime.physical),
   )
   let producer : LocalCommandBusinessInput = {
     root: input_root,
@@ -146,7 +147,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     self.construct_business_intent()
   })
   let (preparation, normalization, authoring) = self.prepare_business_request(
-    capture, intent, environment,
+    capture,
+    intent,
+    environment,
+    principal=settings.principal,
   )
   if settings.model_http_installations is Some(_) &&
     self.project is Some(project) &&
@@ -195,7 +199,10 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
         let (requirements, terminal_content) = self.with_business_request(
           capture,
           () => {
-            if local_terminal_serialization_occurrence(prepared) is Some(_) {
+            if @local_values.source_free_terminal_serialization_occurrence(
+                prepared,
+              )
+              is Some(_) {
               return (None, true)
             }
             match
@@ -324,29 +331,6 @@ fn LocalCommandBusinessPreparation::current(
     operation: "submit",
   })
   is Ok(Allow(_))
-}
-
-///|
-// Select the source-free terminal family. Its exact checked coordinates and
-// Result roots are verified by the existing dedicated Content Graph issuer.
-fn local_terminal_serialization_occurrence(
-  prepared : @run_host.PreparedClientProgram,
-) -> (Int, Int)? {
-  guard @run_host.prepared_client_acquisition_count(prepared) == 0 &&
-    @strategy.graph_task_count(@run_host.prepared_client_graph(prepared)) == 1 &&
-    @run_host.prepared_client_composed_infer_occurrences(prepared)
-    is Some(infers) &&
-    infers.is_empty() else {
-    return None
-  }
-  let occurrences = @run_host.prepared_client_serialization_occurrences(
-    prepared,
-  )
-  if occurrences.length() == 1 {
-    occurrences.get(0)
-  } else {
-    None
-  }
 }
 
 ///|

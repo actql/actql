@@ -96,6 +96,40 @@ struct EffectCaptureCustody {
 }
 
 ///|
+/// Authenticated point identity of the exact protected Capture record. The
+/// Store and its selected scope stay with this proof through publication.
+struct NativeFileEffectProjectionLocator {
+  extent : EffectCaptureReadExtent
+  run_cid : String
+  authority_scope : String
+  packet_cid : String
+  preview_cid : String
+  capture_digest : String
+  ciphertext_digest : String
+}
+
+///|
+pub fn NativeFileEffectProjectionLocator::packet_identity(
+  self : Self,
+) -> String {
+  self.packet_cid
+}
+
+///|
+pub fn NativeFileEffectProjectionLocator::preview_identity(
+  self : Self,
+) -> String {
+  self.preview_cid
+}
+
+///|
+pub fn NativeFileEffectProjectionLocator::ciphertext_extent(
+  self : Self,
+) -> Int64 {
+  self.extent.header.body_bytes
+}
+
+///|
 // Scalar observation tied to this exact Store and holding. The authenticated
 // continuation supplies the expected semantic identity, never the row key.
 struct EffectCaptureReadExtent {
@@ -188,7 +222,7 @@ fn Store::read_private_evidence_wire_at_extent(
     semantic_cid,
     crypto,
     key,
-    wire => Ok(wire),
+    (wire, _) => Ok(wire),
   )
 }
 
@@ -202,7 +236,7 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
   semantic_cid : String,
   crypto : @signature.Library,
   key : Bytes,
-  consume : (String) -> Result[T, NativePublicationStoreIssue],
+  consume : (String, Bytes) -> Result[T, NativePublicationStoreIssue],
 ) -> Result[T, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     match require_store_open(self) {
@@ -220,8 +254,62 @@ fn[T] Store::inspect_private_evidence_wire_at_extent(
       Err(issue) => return Err(PrivateEvidence(issue))
     }
     let wire = @utf8.decode(plain) catch { _ => return Err(StateCollision) }
-    consume(wire)
+    consume(wire, row.body)
   })
+}
+
+///|
+/// Explicitly selected by the original authenticated continuation. The legacy
+/// reader cannot decrypt this role and there is no retry as another format.
+pub fn EffectCaptureReadExtent::read_file_effect_projection(
+  self : Self,
+  crypto : @signature.Library,
+  key : Bytes,
+  projection_cid : String,
+) -> Result[
+  (@publication.FileEffectProjectionPacket, NativeFileEffectProjectionLocator),
+  NativePublicationStoreIssue,
+] {
+  let (wire, ciphertext_digest) = match
+    self.store.inspect_private_evidence_wire_at_extent(
+      "effect_capture_custody",
+      self.holding,
+      self.header,
+      "effect_capture_projection",
+      self.semantic_cid,
+      crypto,
+      key,
+      (plain_wire, ciphertext) => {
+        Ok((plain_wire, "sha256:" + @sha.hex(ciphertext)))
+      },
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard @publication.admit_file_effect_projection_packet(
+      wire,
+      self.store.max_record_bytes,
+    )
+    is Ok(packet) &&
+    packet.capture_cid == self.semantic_cid &&
+    packet.store_authority == self.store.authority_cid &&
+    packet.digest() == projection_cid else {
+    return Err(StateCollision)
+  }
+  Ok(
+    (
+      packet,
+      {
+        extent: self,
+        run_cid: packet.run_cid,
+        authority_scope: packet.authority_scope,
+        packet_cid: projection_cid,
+        preview_cid: packet.preview_cid,
+        capture_digest: packet.capture_digest,
+        ciphertext_digest,
+      },
+    ),
+  )
 }
 
 ///|
@@ -230,9 +318,15 @@ pub fn Store::prepare_effect_capture_custody(
   binding : @publication.EffectCaptureHoldingBinding,
   crypto : @signature.Library,
   key : Bytes,
+  projection? : @publication.FileEffectProjectionPacket? = None,
 ) -> Result[EffectCaptureCustody, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
-    self.prepare_effect_capture_custody_in_scope(binding, crypto, key)
+    self.prepare_effect_capture_custody_in_scope(
+      binding,
+      crypto,
+      key,
+      projection~,
+    )
   })
 }
 
@@ -242,6 +336,7 @@ fn Store::prepare_effect_capture_custody_in_scope(
   binding : @publication.EffectCaptureHoldingBinding,
   crypto : @signature.Library,
   key : Bytes,
+  projection? : @publication.FileEffectProjectionPacket? = None,
 ) -> Result[EffectCaptureCustody, NativePublicationStoreIssue] {
   match require_store_open(self) {
     Ok(_) => ()
@@ -259,12 +354,24 @@ fn Store::prepare_effect_capture_custody_in_scope(
   let terminal = "{\"cleanup_complete\":true,\"captured_run_cid\":\"" +
     cid +
     "\",\"version\":\"actql-native-effect-capture-custody/0.1\"}"
+  let canonical = @publication.publication_contract_json(captured)
+  let (role, wire) = match projection {
+    None => ("effect_capture", canonical)
+    Some(packet) => {
+      guard packet.capture_cid == cid &&
+        packet.store_authority == self.authority_cid &&
+        packet.capture_digest == "sha256:" + @sha.hex(@utf8.encode(canonical)) else {
+        return Err(StateCollision)
+      }
+      ("effect_capture_projection", packet.wire)
+    }
+  }
   prepare_private_effect_custody(
     self,
     @publication.effect_capture_holding_identity(binding),
-    "effect_capture",
+    role,
     cid,
-    @publication.publication_contract_json(captured),
+    wire,
     "effect_capture_custody",
     "effect-capture",
     terminal,
@@ -1248,4 +1355,179 @@ pub fn EffectCheckpointCustody::same_binding(
 ) -> Bool {
   self.checkpoint.same_binding(other.checkpoint) &&
   self.continuation.same_binding(other.continuation)
+}
+
+///|
+/// Compare this guarded locator with its actual Store row before it can
+/// enter either the prepared publication or the committed contract slot.
+fn Store::file_effect_projection_locator_wire_in_scope(
+  self : Store,
+  locator : NativeFileEffectProjectionLocator,
+  run_cid : String,
+  authority_scope : String,
+  capture_cid : String,
+) -> Result[String, NativePublicationStoreIssue] {
+  let extent = locator.extent
+  guard physical_equal(extent.store, self) &&
+    locator.run_cid == run_cid &&
+    locator.authority_scope == authority_scope &&
+    extent.semantic_cid == capture_cid else {
+    return Err(StateCollision)
+  }
+  let original = match
+    self.database.read_exact_body_extent(
+      "effect_capture_custody",
+      extent.holding,
+      extent.header,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Database(issue))
+  }
+  if "sha256:" + @sha.hex(original.body) != locator.ciphertext_digest {
+    return Err(StateCollision)
+  }
+  try {
+    let writer = @encode.writer(2048, 32, 2)
+    defer @encode.cancel_writer(writer)
+    @encode.begin_object(writer)
+    for
+      (key, value) in [
+        ("authority_scope_cid", authority_scope),
+        ("captured_run_cid", capture_cid),
+        ("captured_wire_digest", locator.capture_digest),
+        ("ciphertext_digest", locator.ciphertext_digest),
+        ("holding_cid", extent.holding),
+        ("projection_cid", locator.packet_cid),
+        ("run_definition_cid", run_cid),
+        ("store_authority_cid", self.authority_cid),
+        ("version", "actql-native-file-effect-capture-locator/0.1"),
+      ] {
+      @encode.key(writer, key)
+      @encode.string_value(writer, value)
+    }
+    @encode.end_object(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => Err(InvalidConfiguration)
+  }
+}
+
+///|
+fn Store::read_committed_file_projection_wire_in_scope(
+  self : Store,
+  locator : NativeFileEffectProjectionLocator,
+  canonical : @publication.PublicationContract,
+  run_cid : String,
+  scope : String,
+) -> Result[String, NativePublicationStoreIssue] {
+  let cid = @publication.publication_contract_identity(canonical)
+  let wire = @publication.publication_contract_json(canonical)
+  guard @publication.publication_contract_name(canonical) == "captured_run" &&
+    "sha256:" + @sha.hex(@utf8.encode(wire)) == locator.capture_digest else {
+    return Err(StateCollision)
+  }
+  let expected = match
+    self.file_effect_projection_locator_wire_in_scope(
+      locator, run_cid, scope, cid,
+    ) {
+    Ok(value) => @utf8.encode(value)
+    Err(issue) => return Err(issue)
+  }
+  match
+    self.database.read_with_body_limit(
+      "publication_contract",
+      cid,
+      expected.length().to_int64(),
+    ) {
+    Ok(row) if row.revision == 0L && row.body == expected => Ok(wire)
+    Ok(_) => Err(StateCollision)
+    Err(issue) => Err(Database(issue))
+  }
+}
+
+///|
+/// Reconfirm this one canonical contract through the same selected Store
+/// locator. The normal inline API still admits original inline JSON directly.
+pub fn Store::verify_committed_file_projection(
+  self : Store,
+  locator : NativeFileEffectProjectionLocator,
+  canonical : @publication.PublicationContract,
+  run_cid : String,
+  scope : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  self.with_original_read(false, false, fn() {
+    self
+    .read_committed_file_projection_wire_in_scope(
+      locator, canonical, run_cid, scope,
+    )
+    .map(_ => ())
+  })
+}
+
+///|
+/// Load the complete same-scope committed chain through the Common validator.
+/// Only the one scoped Capture can expand beyond the physical record extent.
+pub fn Store::read_committed_file_projection_chain(
+  self : Store,
+  namespace_id : String,
+  scope : String,
+  run_cid : String,
+  preview_cid : String,
+  locator : NativeFileEffectProjectionLocator,
+  canonical : @publication.PublicationContract,
+  logical_limits : (Int, Int, Int),
+  max_workspace : Int,
+  current : () -> Bool,
+) -> Result[
+  @publication.PublicationCommitPreparation,
+  NativePublicationStoreIssue,
+] {
+  self.with_original_read(false, false, fn() {
+    let capture_cid = @publication.publication_contract_identity(canonical)
+    let complete = @publication.read_stored_effect_publication(
+      namespace_id,
+      scope,
+      run_cid,
+      (table, key) => {
+        if table == "publication_contract" && key == capture_cid {
+          return self
+            .read_committed_file_projection_wire_in_scope(
+              locator, canonical, run_cid, scope,
+            )
+            .map(value => Some(@utf8.encode(value)))
+        }
+        match
+          self.database.read_with_body_limit(
+            table,
+            key,
+            self.max_record_bytes.to_int64(),
+          ) {
+          Ok(value) if value.revision == 0L => Ok(Some(value.body))
+          Ok(_) => Err(StateCollision)
+          Err(@sqlite.NotFound) => Ok(None)
+          Err(issue) => Err(Database(issue))
+        }
+      },
+      () => {
+        if current() && !self.retiring && !self.closed {
+          Ok(())
+        } else {
+          Err(RecoveryRequired)
+        }
+      },
+      logical_limits.1,
+      16777216,
+      logical_limits.0,
+      logical_limits.1,
+      logical_limits.2,
+      max_workspace,
+      preview_cid,
+    )
+    match complete {
+      Ok(Some(value)) => Ok(value)
+      Ok(None) => Err(RecoveryRequired)
+      Err(Read(issue)) => Err(issue)
+      Err(_) => Err(StateCollision)
+    }
+  })
 }

@@ -35,9 +35,9 @@ registry, operation or numeric profile is changed. The source candidate has no
 operational caller. It cannot turn parsed metadata into signing eligibility.
 
 The two fixed body/CID vectors use authored raw32 bytes and independent Python
-base64/JSON/hashlib calculations. Node rechecks the fixed vectors and the
-proposed schema. The PEM-layout test concerns only fixed public SPKI framing;
-it neither invokes Native key validation nor signs a message.
+base64/JSON/hashlib calculations. The historical Node check verified the fixed
+vectors, proposed schema and public SPKI layout.
+[recorded Node check](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/docs/reviews/2026-10-14-local-signing-public-key-proposal/vectors.test.mjs)
 
 After explicit approval, the separate adoption patch would add the candidate
 files and base64 import to `src/remote_credential`, generate/check the current

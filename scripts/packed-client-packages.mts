@@ -13,7 +13,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFile, mkdir, readFile, writeFile} from 'node:fs/promises';
 import {existsSync, readFileSync, realpathSync} from 'node:fs';
-import {isAbsolute, join, relative, resolve} from 'node:path';
+import {dirname, isAbsolute, join, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 type PackOperation = (name: string) => unknown | PromiseLike<unknown>;
@@ -71,15 +71,22 @@ function git(repository: string, args: readonly string[]) {
 export const BUILD_INPUTS = Object.freeze(['packages', 'src', 'adapters',
   'spec', 'scripts', 'release', 'portability', 'docs/spec']);
 
+// These are the flat benchmark roots in tsconfig.tooling.json.
+const BENCHMARK_TYPE_ROOTS = ['benchmarks/placement-search', 'benchmarks/retained-results'];
+function isBenchmarkTypeSource(path: string) {
+  return BENCHMARK_TYPE_ROOTS.includes(dirname(path)) &&
+    path.endsWith('.mts') && !path.endsWith('.d.mts') && !path.endsWith('.typecheck.mts');
+}
+
 function explicitTypeScriptInputs(repository: string) {
   const configPath = join(repository, 'tsconfig.tooling.json');
   if (!existsSync(configPath)) return [];
   const {include} = JSON.parse(readFileSync(configPath, 'utf8')) as {include?: string[]};
-  const explicit = (include ?? []).filter(path => /^(?:proofs|reviews)\//u.test(path));
+  const explicit = (include ?? []).filter(path => /^(?:proofs|reviews|examples)\//u.test(path));
   // Copy the compiler's concrete authored inputs without their surrounding
-  // proof and review evidence or any prior compiler output.
+  // evidence, example assets, or any prior compiler output.
   for (const path of explicit) {
-    if (!/^(?:proofs|reviews)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
+    if (!/^(?:proofs|reviews|examples)\/(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+\.[mc]ts$/u.test(path) ||
         path.split('/').some(part => part === '.' || part === '..')) {
       throw new TypeError(`Expected a concrete normal pack TypeScript source: ${path}`);
     }
@@ -93,7 +100,7 @@ function explicitTypeScriptInputs(repository: string) {
 export async function normalPackSourceInputs(repository: string, listed: readonly string[]) {
   const root = realpathSync(repository), available = new Set(listed);
   const selected = new Set(listed.filter(path => !path.includes('/') ||
-    BUILD_INPUTS.some(input => path === input || path.startsWith(input + '/'))));
+    isBenchmarkTypeSource(path) || BUILD_INPUTS.some(input => path === input || path.startsWith(input + '/'))));
   const selectReference = (path: string) => {
     if (!available.has(path)) throw new Error(`UnlistedNormalPackSourceReference:${path}`);
     const actual = realpathSync(resolve(root, path)), child = relative(root, actual);
@@ -154,8 +161,10 @@ export function checkoutState(repository: string) {
     '--untracked-files=no']);
   const untracked = git(repository, ['status', '--porcelain',
     '--untracked-files=all', '--', ...BUILD_INPUTS, ...explicitTypeScriptInputs(repository)]);
+  const untrackedBenchmarkSource = git(repository, ['ls-files', '-z', '--others',
+    '--exclude-standard', '--', ...BENCHMARK_TYPE_ROOTS]).split('\0').some(isBenchmarkTypeSource);
   return {revision: git(repository, ['rev-parse', 'HEAD']),
-    clean: tracked === '' && untracked === ''};
+    clean: tracked === '' && untracked === '' && !untrackedBenchmarkSource};
 }
 
 function sameState(before: CheckoutState, after: CheckoutState) {

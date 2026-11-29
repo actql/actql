@@ -207,11 +207,11 @@ test('actual runtime initial-retention projections preserve all selected fields 
   const owner = {}, prepared = {}, request = {}, plan = {}, token = {}, calls = [];
   const contracts = [{cid: cid('1')}, {cid: cid('2')}, {cid: cid('3')}];
   const selection = Object.freeze({availableUntil: '2026-11-18T01:00:00.000Z',
-    deleteBy: '2026-11-18T02:00:00.000Z', metadataDeleteBy: '2026-11-25T00:00:00.000Z',
+    deleteBy: '2026-11-18T02:00:00.000Z', extensionCeilingAt: '2026-11-18T03:00:00.000Z', metadataDeleteBy: '2026-11-25T00:00:00.000Z',
     retentionContractCid: cid('1'), metadataRetentionPolicyCid: cid('2'), clockContractCid: cid('3')});
   const limits = {maxWireBytes: 10000, maxNodes: 1000, maxDepth: 32};
   const expected = [cid('1'), cid('5'), selection.availableUntil, selection.deleteBy,
-    selection.metadataDeleteBy, cid('2'), selection.metadataDeleteBy, cid('3'), 10000, 1000, 32];
+    selection.extensionCeilingAt, cid('2'), selection.metadataDeleteBy, cid('3'), 10000, 1000, 32];
   const moon = {strategyRemoteManagedOutputEvidenceKind: () => 'fixture',
     strategyPublicationContractName: () => 'result_retention_policy',
     strategyPublicationContractIdentityField: () => 'effective_retention_policy_cid',
@@ -304,7 +304,7 @@ function fixture({multi, primary} = {}) {
     namespaceId: 'local', storeAuthorityCid: cid('2'), now: () => '2026-11-18T00:00:00.000Z',
     runDefinition: {wire: '{"created_at":"2026-11-18T00:00:00.000Z","valid_until":"2026-11-18T03:00:00.000Z"}'}};
   acquired.selectRetention = () => Object.freeze({availableUntil: '2026-11-18T03:00:00.000Z',
-    deleteBy: '2026-11-18T04:00:00.000Z', metadataDeleteBy: '2026-11-25T00:00:00.000Z',
+    deleteBy: '2026-11-18T04:00:00.000Z', extensionCeilingAt: '2026-11-18T05:00:00.000Z', metadataDeleteBy: '2026-11-25T00:00:00.000Z',
     retentionContractCid: cid('1'), metadataRetentionPolicyCid: cid('2'), clockContractCid: cid('3')});
   const common = {acquired, managedRun, sourcePlan, sourceHost,
     captureStartedAt: '2026-11-18T00:00:00.000Z', captureCompletedAt: '2026-11-18T00:01:00.000Z'};

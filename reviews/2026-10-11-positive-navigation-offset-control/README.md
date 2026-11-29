@@ -83,7 +83,7 @@ updated that manifest, its normative imports and canonical vectors; the grammar
 EBNF and common expression/analytic contracts did not change. The manifest CID
 is now `sha256:1c6f5352332aa0f32e2e8aede213f34fd1a97bbda86b6a56a64fb90a6d007a15`.
 
-`identity-preimage-preparation.mjs` evaluates only the independent, normative
+[The archived preparation](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-positive-navigation-offset-control/identity-preimage-preparation.mjs) evaluated only the independent, normative
 preimage oracle declarations, without registering tests or importing the
 product compiler/evaluator. Complete old inputs are preserved in
 `scripts/fixtures/pre-positive-navigation-offset-values-identities.json`.

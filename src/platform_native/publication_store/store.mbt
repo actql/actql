@@ -126,6 +126,7 @@ pub(all) struct NativePreparedFilePublication {
   receipt : @publication.PublicationContract
   committed_at : String
   material_generations : Array[String]
+  file_projection_cid : String?
 }
 
 ///|

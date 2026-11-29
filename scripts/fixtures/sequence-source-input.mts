@@ -45,7 +45,7 @@ function source(v: Variant) {
 }
 export const sequenceSourceSuccesses: SequenceCase[]=variants.flatMap(v=>{
  const shared={results:{answer:{rows:v.rows,columns}},sourceReadCount:0,sourceReadSessionCount:0,...(v.parameters?{parameters:{tag:1,span:20,cap:2}}:{})};
- return [{name:'sequence-json-'+v.name,format:'json',text:JSON.stringify(program(v)),...shared},
+ return [{name:'sequence-json-'+v.name,format:'json' as const,text:JSON.stringify(program(v)),...shared},
  ...(['sql','aql-text'] as const).map(format=>({name:'sequence-'+format+'-'+v.name,format,text:source(v),...shared,results:{main:shared.results.answer},...(v.parameters?{parameterDeclarations:declarations}:{})}))];
 });
 const valid=source(variants[0]);
@@ -53,13 +53,13 @@ const valid=source(variants[0]);
 // formerly refused missing-overlap input itself, now with independent results.
 const defaultResults={results:{answer:{rows:[first(2)],columns}},
  sourceReadCount:0,sourceReadSessionCount:0};
-sequenceSourceSuccesses.push({name:'sequence-implicit-overlap',format:'aql-text',
+sequenceSourceSuccesses.push({name:'sequence-implicit-overlap',format:'aql-text' as const,
  text:valid.replace(", overlap: 'disallow'",''),...defaultResults,results:{main:defaultResults.results.answer}});
 const omittedProgram=program(variants[0]);
 const omittedBody: Partial<ReturnType<typeof body>> =
   omittedProgram.stages[0].steps.find(step=>step.sequence)!.sequence!;
 for(const key of ['by','overlap','contiguity'] as const) delete omittedBody[key];
-sequenceSourceSuccesses.push({name:'sequence-json-omitted-defaults',format:'json',
+sequenceSourceSuccesses.push({name:'sequence-json-omitted-defaults',format:'json' as const,
  text:JSON.stringify(omittedProgram),...defaultResults},
  ...(['sql','aql-text'] as const).map(format=>({name:'sequence-'+format+'-omitted-defaults',format,
  text:valid.replace('by: [], ','').replace(", overlap: 'disallow'",'')
@@ -74,4 +74,4 @@ export const sequenceSourceRefusals=[
  ['zero-output-guard',valid.replace('max_output_rows: 2','max_output_rows: 0')],
  ['invalid-overlap',valid.replace("overlap: 'disallow'","overlap: 'invented'")],
  ['json-predicate-adapter',valid.replace('e.kind = 1','{literal: true}')],
-].map(([name,text])=>({name:'sequence-'+name,format:'aql-text',text,expectedCode:'ClientProgramInvalidInput'}));
+].map(([name,text])=>({name:'sequence-'+name,format:'aql-text' as const,text,expectedCode:'ClientProgramInvalidInput'}));

@@ -152,7 +152,8 @@ fn execute_native_local(matches : @argparse.Matches) -> String raise ClientStop 
     (
       local_checkpoint_action_selected(matches, operation) &&
       local_project_explicit_operator_selected(matches)
-    ) {
+    ) ||
+    local_adopted_file_checkpoint_approval_selected(matches, operation) {
     return execute_native_local_adoption(matches, operation, child)
   }
   if operation != "check" && operation != "explain" {

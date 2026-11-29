@@ -7,6 +7,7 @@ import {
   "actql/actql/decode_shape",
   "actql/actql/encode_core",
   "actql/actql/relation_schema",
+  "actql/actql/source_value",
   "actql/actql/value_admission",
   "actql/actql/value_contract",
   "moonbitlang/core/debug",
@@ -27,7 +28,7 @@ pub fn admit_captured_effect_source_from_result(EffectPreviewIdentity, Int, Publ
 
 pub fn admit_captured_effect_source_from_table_input(EffectPreviewIdentity, Int, PublicationContract, PublicationContract, PublicationContract, String) -> Result[CapturedEffectSourceArtifact, CapturedRunIssuanceIssue]
 
-pub fn admit_captured_local_effect_source(CapturedEffectSourceArtifact, String, String, String, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int, Int, Int) -> Result[CapturedLocalEffectSourceEvidence, CapturedLocalEffectSourceIssue]
+pub fn admit_captured_local_effect_source(CapturedEffectSourceArtifact, String, String, String, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int, Int, Int, funding? : ((EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory) -> Bool)?) -> Result[CapturedLocalEffectSourceEvidence, CapturedLocalEffectSourceIssue]
 
 pub fn admit_captured_result_snapshot(PublicationContract, PublicationContract, String, Array[String], Int, Int, Int) -> Result[CapturedResultSnapshot, CapturedRunIssuanceIssue]
 
@@ -76,6 +77,8 @@ pub fn admit_effectful_final_receipt_references(PublicationContract, Publication
 pub fn admit_effectful_final_run_evidence_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, Int, Int, Int, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalChainIssue]
 
 pub fn admit_effectful_final_run_evidence_with_outcomes(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], String, Int, Int, Int, prepared_capture? : PreparedCapturedEffectRun?) -> Result[(PublicationContract, EffectSetApplyReceiptEvidence), EffectfulFinalChainIssue]
+
+pub fn admit_file_effect_projection_packet(String, Int) -> Result[FileEffectProjectionPacket, FileEffectProjectionIssue]
 
 pub fn admit_file_read_profile_contract(String, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
 
@@ -184,6 +187,8 @@ pub fn bound_content_generation_value(BoundContentGeneration) -> RunEvidenceValu
 pub fn bound_model_slot_capture_outcome(BoundModelSlotCapture) -> String?
 
 pub fn bound_model_slot_capture_value(BoundModelSlotCapture) -> RunEvidenceValue
+
+pub fn build_file_effect_projection_originals(Array[FileEffectProjectionPair], FileEffectProjectionSelection, String, String, String, String, (Int, Int, Int), (FileEffectProjectionStoreOriginal) -> Bool) -> Result[FileEffectProjectionOriginals, FileEffectProjectionIssue]
 
 pub fn cancel_capture_construction_plan(CapturedRunConstructionPlan) -> Unit
 
@@ -619,6 +624,8 @@ pub fn existing_delivery_attempt_action_code(ExistingDeliveryAttemptAction) -> I
 
 pub fn feed_durable_result_row_frames(DurableResultRowFrames, Bytes) -> Result[Array[String], DurableResultRowFrameIssue]
 
+pub fn file_effect_restoration_codec_construction_inventory(@source_value.JsonSourceGeometry, Bool) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
+
 pub fn file_read_profile_contract_bindings(PublicationContract) -> (String, String, String)?
 
 pub fn file_read_profile_physical_source_contract_cid(PublicationContract) -> String?
@@ -695,6 +702,8 @@ pub fn issue_complete_local_result_artifact(String, String, ResultOrderingEviden
 
 pub fn issue_complete_result_artifact(PublicationContract, PublicationContract, ResultOrderingEvidence, PublicationContract, Int, Int, Int, Int) -> Result[PublicationContract, ResultArtifactIssuanceIssue]
 
+pub fn[E] issue_completed_file_listing_paged_observation(CompletedSourceObservationBody, Int, Array[RunEvidenceValue], (FileListingReportPageInventory) -> Result[Unit, E]) -> Result[RunEvidenceValue, FileListingReportPageIssue[E]]
+
 pub fn issue_computed_input_relation(ResultOrderingEvidence, PublicationContract, PublicationContract, Int, String, Int, Int, Int) -> Result[PublicationContract, AcquisitionRelationIssue]
 
 pub fn issue_confirmed_cancelled_unpublished_run_state_wire(String, String, Array[String], Int, Int, Int) -> Result[String, RunStateIssue]
@@ -739,6 +748,8 @@ pub fn issue_effectful_captured_run(PublicationContract, PublicationContract, Ar
 
 pub fn issue_effectful_final_run_receipt(PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Array[String], Int, Int, Int, prepared_capture? : PreparedCapturedEffectRun?) -> Result[PublicationContract, EffectfulFinalReceiptIssuanceIssue]
 
+pub fn issue_file_effect_projection_packet(PreparedCapturedEffectRun, EffectPreviewIdentity, String, FileEffectProjectionOriginals, FileEffectProjectionSelection, String, String, String, String, Int) -> Result[FileEffectProjectionPacket, FileEffectProjectionIssue]
+
 pub fn issue_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_generated_content_reference(GeneratedContentReference, @value_admission.ReferenceIssuer, @value_admission.ReferenceLimits) -> Result[@value_admission.CheckedValue, GeneratedContentReferenceIssue]
@@ -772,6 +783,8 @@ pub fn issue_model_run_invocation(RunEvidenceValue, RunEvidenceValue, Array[Boun
 pub fn issue_native_file_lookup_batch_plan(String, PublicationContract, PublicationContract, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
 
 pub fn issue_native_file_lookup_transport(PublicationContract, @encode_core.EncodedDocument, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
+
+pub fn[E] issue_next_completed_file_listing_report_page(CompletedSourceObservationBody, Int, Int, Array[CompletedFileListingReportRow], (FileListingReportPageConstruction, FileListingReportPageInventory) -> Result[Unit, E]) -> Result[(Int, RunEvidenceValue), FileListingReportPageIssue[E]]
 
 pub fn issue_pre_checkpoint_unpublished_run_state_wire(String, String, Array[String], Bool, Bool, Int, Int, Int, cancelled_before_start? : Bool, observed_terminal_outcome? : RunOutcomeStatus?, execution_unknown? : Bool) -> Result[String, RunStateIssue]
 
@@ -993,7 +1006,7 @@ pub fn prepare_durable_payload_failure_step(Bool, Bool, Bool, Bool, Bool, Bool, 
 
 pub fn prepare_durable_result_row_frames(Int, Int, Int, Int, Int) -> Result[DurableResultRowFrames, DurableResultRowFrameIssue]
 
-pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int, Int, Int) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
+pub fn prepare_effect_capture_holding_binding(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, PublicationContract, PublicationContract, EffectPreviewIdentity, String, Int, Int, Int, prepared? : PreparedCapturedEffectRun?) -> Result[EffectCaptureHoldingBinding, RunEvidenceChainIssue]
 
 pub fn prepare_effect_file_operation(EffectPreviewIdentity, Int, Int, String, String, String, String, String, String, String) -> Result[EffectFileOperation, EffectRowOutcomeIssue]
 
@@ -1044,6 +1057,8 @@ pub fn prepare_recovered_captured_effect_run(PublicationContract, Int, Int, Int,
 pub fn prepare_result_definition(String, String) -> Result[ResultDefinition, ResultDefinitionIssue]
 
 pub fn prepare_result_delivery_serializer(String, String, Array[String], Int, Int, Int) -> Result[ResultDeliverySerializer, DeliverySerializationIssue]
+
+pub fn prepare_result_delivery_success(PublicationContract, PublicationContract, PublicationContract, PublicationContract, PublicationContract, Int, String, String, Int, Int, Int) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue]
 
 pub fn prepare_result_material_holds_step(ResultMaterialHolds, String, String) -> Result[ResultMaterialHolds, ResultMaterialHoldIssue]
 
@@ -1155,6 +1170,8 @@ pub fn publication_preflight_valid(RunPublicationAdmission, PublicationContract,
 
 pub fn publication_prepared_release_action_code(PublicationPreparedReleaseAction) -> Int
 
+pub fn publication_receipt_capture_cid(PublicationContract) -> String?
+
 pub fn publication_record_allows_commit(PublicationContract) -> Bool
 
 pub fn publication_request_requested_at(PublicationContract) -> String?
@@ -1193,9 +1210,9 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
-pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn readmit_captured_generated_content_observation(PublicationContract, PublicationContract, RunEvidenceValue, String, String, String, Int, StoredGeneratedContentReference, @value_admission.CheckedValue) -> Result[BoundContentGeneration, RunEvidenceValueIssue]
 
@@ -1232,6 +1249,8 @@ pub fn render_result_material_table(ResultMaterialSchema, Array[ResultMaterialRo
 pub fn resolve_run_local_result_context(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue) -> Result[(String, String, String), RunLocalResultEvidenceIssue]
 
 pub fn resolve_run_local_result_evidence_refs(RunPublicationAdmission, PublicationContract, PublicationContract, RunEvidenceValue, PublicationContract) -> Result[(String, String, String), RunLocalResultEvidenceIssue]
+
+pub fn restore_file_effect_capture_projection(FileEffectProjectionOriginals, String, Bool, String, (Int, Int, Int)) -> Result[String, FileEffectProjectionIssue]
 
 pub fn restore_model_source_observation(ModelSourceObservation, RunEvidenceValue, RunEvidenceValue) -> Result[ModelSourceObservation, RunEvidenceValueIssue]
 
@@ -1375,6 +1394,8 @@ pub fn saved_run_template_environment(RunEvidenceValue, PublicationContract, Str
 
 pub fn seal_completed_file_listing_observation(CompletedSourceObservationBody, Int, Array[CompletedFileListingReportRow]) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
+pub fn seal_completed_file_listing_report_page(CompletedSourceObservationBody, Int, Int, Int, Array[CompletedFileListingReportRow]) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
+
 pub fn seal_completed_source_observation(CompletedSourceObservationBody) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
 pub fn seal_publication_contract(String, String, Int, Int, Int) -> Result[PublicationContract, PublicationContractIssue]
@@ -1383,7 +1404,11 @@ pub fn seal_run_evidence_value(String, String, Int, Int, Int) -> Result[RunEvide
 
 pub fn seal_typed_run_evidence_value(String, @canonical_json.CanonicalValue, Int, Int, Int, (Int) -> Bool) -> Result[RunEvidenceValue, RunEvidenceValueIssue]
 
+pub fn select_file_effect_projection_originals(PreparedCapturedEffectRun) -> Result[FileEffectProjectionSelection, FileEffectProjectionIssue]
+
 pub fn source_effect_catalog_dependencies(RunEvidenceValue) -> Result[Array[(String, String)], CapturedEffectDependencyIssue]
+
+pub fn source_evidence_file_listing_page_count(RunEvidenceValue) -> Int?
 
 pub fn source_unit_metadata_construction_geometry(Array[RunEvidenceValue], Array[RunEvidenceValue], Array[Int], PublicationContract, Int, Int, Int, include_union? : Bool) -> Result[Array[(String, @encode_core.EncodingConstructionGeometry)], AcquisitionRelationIssue]
 
@@ -1422,6 +1447,8 @@ pub fn stored_generated_content_reference_storage(StoredGeneratedContentReferenc
 pub fn stored_generated_content_reference_wire(StoredGeneratedContentReference) -> String
 
 pub fn trusted_clock_not_before(String?, String) -> Bool
+
+pub fn try_seal_completed_file_listing_inline(CompletedSourceObservationBody, Array[CompletedFileListingReportRow]) -> Result[RunEvidenceValue?, RunEvidenceValueIssue]
 
 pub fn validate_captured_effect_dependency_bodies(Array[CapturedEffectDependencyBody], Array[CapturedEffectDependencyBody], Int, CapturedEffectDependencyLimits) -> Result[Unit, CapturedEffectDependencyIssue]
 
@@ -1476,6 +1503,8 @@ pub fn validate_retained_effectful_publication_materials(EffectfulFinalRunEviden
 pub fn validate_run_publication_chain(PublicationContract, PublicationContract, Array[PublicationContract], Array[PublicationContract], PublicationContract, Int, Int, Int) -> Result[Unit, RunPublicationChainIssue]
 
 pub fn validate_run_state(RunOutcomeStatus, Array[String], Array[ResultAvailability], Bool, RunNextAction, Bool) -> Result[Unit, RunStateIssue]
+
+pub fn validate_source_evidence_file_listing_pages(RunEvidenceValue, Array[RunEvidenceValue]) -> Result[Unit, CapturedEffectDependencyIssue]
 
 pub fn verify_model_attempt_reported_raw(BoundModelAttemptEvidence, BoundModelInvocationScope, RunEvidenceValue?) -> Result[Unit, RunEvidenceValueIssue]
 
@@ -2155,6 +2184,70 @@ pub(all) enum ExistingDeliveryAttemptAction {
   DeliveryRejectTerminalAttempt
   ExistingDeliveryAttemptInvalid
 } derive(Eq, @debug.Debug)
+
+pub(all) enum FileEffectProjectionIssue {
+  InvalidOriginal
+  InvalidProjection
+  InvalidExtent
+  ChangedIdentity
+} derive(Eq, @debug.Debug)
+
+type FileEffectProjectionOriginals
+
+pub struct FileEffectProjectionPacket {
+  run_cid : String
+  request_scope : String
+  authority_scope : String
+  store_authority : String
+  capture_cid : String
+  capture_digest : String
+  preview_cid : String
+  preview_digest : String
+  pair_digest : String
+  selection : FileEffectProjectionSelection
+  logical_limits : (Int, Int, Int)
+  capture : String
+  preview : String
+  wire : String
+  // private fields
+}
+pub fn FileEffectProjectionPacket::digest(Self) -> String
+
+pub(all) struct FileEffectProjectionPair {
+  activation : String
+  page : String
+}
+
+pub(all) struct FileEffectProjectionSelection {
+  batch_cid : String
+  accounting_cid : String
+  slots : Array[String]
+}
+
+pub(all) struct FileEffectProjectionStoreOriginal {
+  holding : String
+  wire : String
+  digest : String
+  bytes : Int
+}
+
+pub(all) enum FileListingReportPageConstruction {
+  MeasureReportPage
+  MaterializeReportPage(Int, Int, Int)
+}
+
+pub(all) struct FileListingReportPageInventory {
+  retained : @decode_shape.CollectionConstructionExtent
+  retained_utf16_units : Int64
+  workspace : @decode_shape.CollectionConstructionExtent
+  workspace_utf16_units : Int64
+  workspace_wire_bytes : Int64
+}
+
+pub(all) enum FileListingReportPageIssue[E] {
+  ReportPageFunding(E)
+  ReportPageEvidence(RunEvidenceValueIssue)
+}
 
 pub(all) struct GeneratedContentBinding {
   content_store_id : String

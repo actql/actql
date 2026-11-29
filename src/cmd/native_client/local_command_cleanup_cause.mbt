@@ -301,6 +301,14 @@ fn command_preparation_cleanup_cause(
             MissingResult => "EffectProposalsDefinitionMissingResult"
             _ => "EffectProposalsDefinition"
           }
+        CommandContent(original) =>
+          match original {
+            ForeignInput => "EffectCommandContentForeignInput"
+            MissingContentInput => "EffectCommandContentMissing"
+            Unavailable => "EffectCommandContentUnavailable"
+            Export(_) => "EffectCommandContentExport"
+            _ => "EffectCommandContent"
+          }
         UnitPublication(original) =>
           match original {
             Run(InsufficientCapacity) => "EffectProposalsUnitCapacity"

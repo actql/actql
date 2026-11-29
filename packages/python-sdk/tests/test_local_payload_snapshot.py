@@ -24,8 +24,8 @@ class PayloadSnapshotTests(unittest.TestCase):
 
     def test_readonly_check_forwards_original_record_input_and_current_configuration(self):
         core, record, observation, calls, _ = self.bridge()
-        core.validate_payload_snapshot(record, observation, 31)
-        self.assertEqual(calls, [('payload_record', 'validate_snapshot', (23, 29, 31))])
+        core.finish_reader_evidence(record, observation, 31)
+        self.assertEqual(calls, [('payload_record', 'finish_reader_evidence', (23, 29, 31))])
         self.assertIs(core._loans[7], record)
         self.assertIs(core._loans[8], observation)
 
@@ -34,17 +34,17 @@ class PayloadSnapshotTests(unittest.TestCase):
         _, foreign_record, foreign_input, _, _ = self.bridge()
         for original, facts in ((copy.copy(record), observation), (foreign_record, observation), (observation, observation), (record, copy.copy(observation)), (record, foreign_input), (record, record)):
             with self.assertRaises(ValueError):
-                core.validate_payload_snapshot(original, facts, 31)
+                core.finish_reader_evidence(original, facts, 31)
         self.assertEqual(calls, [])
 
     def test_closed_and_invalid_configuration_refuse_without_cleanup(self):
         core, record, observation, calls, _ = self.bridge()
         for config in (True, 0, -1, 2**31, '31', None):
             with self.assertRaises(ValueError):
-                core.validate_payload_snapshot(record, observation, config)
+                core.finish_reader_evidence(record, observation, config)
         core._closing = True
         with self.assertRaises(RuntimeError):
-            core.validate_payload_snapshot(record, observation, 31)
+            core.finish_reader_evidence(record, observation, 31)
         self.assertEqual(calls, [])
         self.assertIs(core._loans[8], observation)
 
@@ -54,7 +54,7 @@ class PayloadSnapshotTests(unittest.TestCase):
             state['code'] = code
             before = len(calls)
             with self.assertRaises(LocalCoreError) as error:
-                core.validate_payload_snapshot(record, observation, 31)
+                core.finish_reader_evidence(record, observation, 31)
             self.assertEqual(error.exception.code, code)
             self.assertEqual(len(calls), before + 1)
             self.assertIs(core._loans[7], record)
@@ -62,9 +62,9 @@ class PayloadSnapshotTests(unittest.TestCase):
 
     def test_success_is_not_a_cached_permission_or_commit_ack(self):
         core, record, observation, calls, state = self.bridge()
-        core.validate_payload_snapshot(record, observation, 31)
+        core.finish_reader_evidence(record, observation, 31)
         state['code'] = -32
         with self.assertRaises(LocalCoreError):
-            core.validate_payload_snapshot(record, observation, 31)
-        self.assertEqual(calls, [('payload_record', 'validate_snapshot', (23, 29, 31))] * 2)
+            core.finish_reader_evidence(record, observation, 31)
+        self.assertEqual(calls, [('payload_record', 'finish_reader_evidence', (23, 29, 31))] * 2)
         self.assertEqual(set(core._loans), {7, 8})

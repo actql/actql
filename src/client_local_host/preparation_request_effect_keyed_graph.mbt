@@ -162,6 +162,153 @@ pub fn[I] prepare_request_effect_keyed_plan(
 }
 
 ///|
+/// Emit the Source-only Effect compiler output from this Request's exact
+/// retained Plan. Its returned artifact stays on the same Request even when
+/// final work settlement fails.
+pub fn[I] prepare_request_effect_keyed_compilation(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  plan : @publication_host.ClientEffectKeyedPlanGraph,
+  manifests : @publication_host.ClientCompilationManifests,
+  limits : @publication_host.ClientPureCompilationLimits,
+) -> Result[
+  @publication_host.ClientEffectCompilation,
+  ClientRequestProgramPlanIssue,
+] {
+  guard owner.phase == EffectPlanReserved &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.effect_capacity is Some(capacity) &&
+    owner.effect_plan is None &&
+    owner.program_artifact_work is None &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestEffectKeyedGraph(prepared, keyed, contracts, original)) &&
+    physical_equal(plan, original) &&
+    owner.compiled_effect is Some(original) &&
+    physical_equal(prepared, original) else {
+    return Err(Preparation(ForeignOriginal))
+  }
+  owner.phase = Selecting
+  preparation_module_call(
+    () => {
+      if @publication_host.client_keyed_file_store_normalization_required(plan) {
+        match
+          prepare_request_keyed_file_store_normalization(
+            owner, input, capacity, prepared, plan,
+          ) {
+          Err(issue) => return Err(issue)
+          Ok(_) => ()
+        }
+      }
+      let storage = match
+        @publication_host.prepared_client_keyed_effect_measurement_storage(
+          plan, limits,
+        ) {
+        Err(issue) => return Err(Construction(issue))
+        Ok(value) => value
+      }
+      guard @execution.preparation_representation_cost(storage) is Some(bytes) else {
+        return Err(Preparation(Policy))
+      }
+      match
+        reserve_request_model_graph_construction(
+          owner,
+          input,
+          Effect(prepared),
+          bytes,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+      let sequence = @publication_host.prepared_client_effect_sequence_limits(
+        prepared,
+      )
+      let measured = match
+        @publication_host.measure_prepared_client_keyed_effect_compilation_construction(
+          plan, manifests, sequence, limits,
+        ) {
+        Err(issue) => return Err(Construction(issue))
+        Ok(value) => value
+      }
+      let geometry = @publication_host.client_effect_compilation_construction_geometry(
+        measured,
+      )
+      guard program_artifact_construction_extents(geometry)
+        is Some((retained, scratch)) else {
+        return Err(Preparation(Policy))
+      }
+      let (r, e) = match
+        @resources.preparation_capacity_working_extents(capacity, input) {
+        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Ok(value) => value
+      }
+      guard @execution.checked_preparation_add_product(r, retained, 1L)
+        is Some(r) &&
+        @execution.checked_preparation_add_product(e, retained, 1L) is Some(e) &&
+        @execution.checked_preparation_add_product(e, scratch, 1L) is Some(peak) else {
+        return Err(Preparation(Policy))
+      }
+      match
+        @resources.reserve_working_preparation_phase(capacity, input, r, peak) {
+        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Ok(_) => ()
+      }
+      guard owner.phase == Selecting &&
+        owner.program_domain_compilation_inputs
+        is Some(RequestEffectKeyedGraph(p, k, c, g)) &&
+        physical_equal(p, prepared) &&
+        physical_equal(k, keyed) &&
+        physical_equal(c, contracts) &&
+        physical_equal(g, plan) else {
+        return Err(Preparation(ForeignOriginal))
+      }
+      let work = match
+        @resources.begin_preparation_phase_work64(
+          capacity,
+          input,
+          @resources.ExecutionPlan,
+          2L * geometry.executable_plan.1.to_int64(),
+        ) {
+        Err(issue) => return Err(Preparation(Work(issue)))
+        Ok(value) => value
+      }
+      owner.program_artifact_work = Some(work)
+      let attempted = @publication_host.observe_prepared_client_keyed_effect_plan_encoding(
+        plan,
+        manifests,
+        sequence,
+        limits,
+        nodes_out=owner.program_artifact_plan_encoding_nodes,
+      )
+      if attempted is Ok(artifact) {
+        owner.program_domain_compilation_inputs = Some(
+          RequestEffectKeyedCompilation(keyed, contracts, plan, artifact),
+        )
+      }
+      let settled = finish_request_program_artifact_work(owner)
+      let artifact = match attempted {
+        Err(issue) => return Err(EffectMaterials(Compilation(issue)))
+        Ok(value) => value
+      }
+      if settled is Err(issue) {
+        return Err(Preparation(issue))
+      }
+      // The report and earlier Request values remain covered. Only the real
+      // compiler's returned workspace can leave this working extent.
+      match
+        @resources.reconcile_working_preparation_phase(capacity, input, r, e) {
+        Err(issue) => return Err(Preparation(Capacity(issue)))
+        Ok(_) => ()
+      }
+      owner.program_domain_quote = None
+      owner.phase = EffectPlanReserved
+      Ok(artifact)
+    },
+    () => if owner.phase == Selecting { owner.phase = EffectBodyFailed },
+  )
+}
+
+///|
 // Actual measured parser/writer coexistence, never max codec bytes. Reuse the
 // same compiler layout recipes and tariff as the existing Model/Content graph.
 fn effect_keyed_graph_construction_cost(

@@ -13,6 +13,7 @@ priv struct LocalHostSettings {
   record_limit : Int
   snapshot_bytes : Int64
   installation_files : Array[String]
+  file_connections_file : String?
   source_file : String?
   run_file : String?
   read_file : String?
@@ -232,7 +233,7 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
       "sqlite_library", "signature_library", "submission_ttl_ms", "journal_record_limit",
       "journal_snapshot_bytes", "installation_files", "source_file", "run_file",
       "read_file", "reviewer_file", "run_policy_profile_file", "initial_host_signing",
-      "model_http_installations",
+      "model_http_installations", "file_connections_file",
     ],
     2,
     "InvalidLocalHostConfiguration",
@@ -313,6 +314,11 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
     record_limit: records,
     snapshot_bytes: snapshot,
     installation_files,
+    file_connections_file: match
+      @decode.lookup(fields, "file_connections_file") {
+      None => None
+      Some(_) => Some(local_settings_text(fields, "file_connections_file"))
+    },
     initial_host_signing,
     model_http_installations: match
       @decode.lookup(fields, "model_http_installations") {
@@ -354,6 +360,33 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
   if settings.run_policy_profile_file is Some(file) &&
     !settings.installation_files.contains(file) {
     stop("LocalRunPolicyProfileNotSelected")
+  }
+  if settings.file_connections_file is Some(file) {
+    let selected = Some(file)
+    if !settings.installation_files.contains(file) ||
+      file == "host.json" ||
+      file == "runtime.json" ||
+      file == "file-read.json" ||
+      file == "material-read.json" ||
+      selected == settings.source_file ||
+      selected == settings.run_file ||
+      selected == settings.read_file ||
+      selected == settings.reviewer_file ||
+      selected == settings.run_policy_profile_file {
+      stop("LocalFileConnectionsOriginalNotSelected")
+    }
+    if settings.model_http_installations is Some(models) {
+      for model in models {
+        if file == model.files.setting ||
+          file == model.files.installation_revision ||
+          file == model.files.configuration_contract ||
+          file == model.files.response_profile ||
+          selected == model.execution_file ||
+          selected == model.policy_file {
+          stop("LocalFileConnectionsOriginalNotSelected")
+        }
+      }
+    }
   }
   if @decode.lookup(root, "state_dir") is Some(value) {
     guard @decode.text(value) is Ok(path) &&
@@ -626,7 +659,13 @@ fn execute_native_local_adoption(
       child,
       public_run=matches.subcommand is Some(("run", _)),
       preparation_runtime~,
+      adopted_file_checkpoint_approval=local_adopted_file_checkpoint_approval_selected(
+        matches, operation,
+      ),
     )
+  }
+  if settings.file_connections_file is Some(_) {
+    stop("LocalFileConnectionsOriginalNotSelected")
   }
   // The unselected compatibility entrance keeps its original complete
   // Environment admission, including commands that do not prepare a Program.

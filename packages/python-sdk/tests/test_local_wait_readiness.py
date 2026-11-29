@@ -46,6 +46,8 @@ class LocalWaitReadinessTests(unittest.IsolatedAsyncioTestCase):
         host._run_publications = []
         host._public_run_references = []
         host._commit_projections = []
+        host._store_observations = {}
+        host._pending_publication_write = None
         host._projections = []
         host._append_sources = {}
         host._response_streams = set()
@@ -232,7 +234,7 @@ class LocalWaitReadinessTests(unittest.IsolatedAsyncioTestCase):
                 host, core, run, reference, _, events, streams = self.bridge(CANCELLED)
                 primary, denial = RuntimeError('opaque physical primary'), ValueError('Protected read refused')
                 work = self.work(host, run, primary=primary)
-                publication = object()
+                publication = SimpleNamespace(ticket=31)
                 projection = SimpleNamespace(_configuration=host._configuration.handle, _publication=publication)
                 host._run_publications = [(run, publication)]
                 host._commit_projections = [projection]
@@ -289,7 +291,7 @@ class LocalWaitReadinessTests(unittest.IsolatedAsyncioTestCase):
 
                         host._read_original_reference = read
                     else:
-                        publication = object()
+                        publication = SimpleNamespace(ticket=31)
                         projection = SimpleNamespace(_configuration=host._configuration.handle,
                             _publication=publication)
                         host._run_publications = [(run, publication)]

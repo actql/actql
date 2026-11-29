@@ -20,7 +20,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -32,7 +32,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -44,7 +44,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -56,7 +56,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -68,7 +68,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -80,7 +80,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -92,7 +92,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -104,7 +104,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -116,7 +116,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -18650,7 +18650,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18680,7 +18680,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18706,7 +18706,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18732,7 +18732,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18762,7 +18762,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18788,7 +18788,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18814,7 +18814,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18840,7 +18840,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -18870,7 +18870,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -18904,7 +18904,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -23533,7 +23533,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -23645,7 +23645,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -24217,7 +24217,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24279,7 +24279,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24341,7 +24341,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24407,7 +24407,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24473,7 +24473,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24535,7 +24535,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24593,7 +24593,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24663,7 +24663,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24725,7 +24725,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -24763,7 +24763,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -24835,7 +24835,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -25904,7 +25904,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -25926,7 +25926,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -25984,7 +25984,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -26056,11 +26056,11 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -26471,7 +26471,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -28802,7 +28802,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -28868,7 +28868,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -28930,7 +28930,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -28996,7 +28996,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29066,7 +29066,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29128,7 +29128,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29186,7 +29186,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29256,7 +29256,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29322,7 +29322,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29360,7 +29360,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -29432,7 +29432,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29506,7 +29506,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29572,7 +29572,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29634,7 +29634,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29700,7 +29700,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29770,7 +29770,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29832,7 +29832,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29890,7 +29890,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -29960,7 +29960,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30026,7 +30026,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30064,7 +30064,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -30136,7 +30136,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -30924,7 +30924,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -32918,7 +32918,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -32948,7 +32948,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -32974,7 +32974,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33000,7 +33000,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33030,7 +33030,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33056,7 +33056,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33082,7 +33082,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33108,7 +33108,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -33138,7 +33138,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -33172,7 +33172,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -33239,7 +33239,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -33261,7 +33261,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -33319,7 +33319,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -33391,11 +33391,11 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -36918,7 +36918,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -37526,7 +37526,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "prepared Source adapter projects N original handles with one Core call"
               }
             ]
@@ -37636,7 +37636,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -37744,7 +37744,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ]
@@ -39092,7 +39092,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39122,7 +39122,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39148,7 +39148,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39174,7 +39174,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39204,7 +39204,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39230,7 +39230,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39256,7 +39256,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39282,7 +39282,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -39312,7 +39312,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ],
@@ -39346,7 +39346,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               }
             ]
@@ -40050,7 +40050,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-publication-capacity.test.mjs",
+                "path": "adapters/host-node/client-publication-capacity.test.mts",
                 "anchor": "test('public Local publishes every one of 100 aliases including distinct projections and empty rows',async()=>{"
               }
             ]
@@ -40566,6 +40566,7 @@
             "createResultDeliveryControls/init:finishResultDelivery/init:finishResultDelivery",
             "createResultDeliveryControls/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "createResultDeliveryControls/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "createResultDeliveryControls/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "createResultDeliveryControls/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "createResultDeliveryControls/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -40991,6 +40992,20 @@
           "async": false
         },
         {
+          "name": "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "createResultDeliveryControls/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -41087,7 +41102,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "f1fc2ea82383cfad311dff989793573555ddcf64f404ef1b35f0866e430caa43"
+      "sha256": "d9be1f14fc1b48e9f40a0b18352a169755215d2c45bd9ffba268f59473604543"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
@@ -41688,7 +41703,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -41801,7 +41816,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -41913,7 +41928,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -48423,7 +48438,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               }
             ]
@@ -50598,7 +50613,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-host-custody.test.mjs",
+                "path": "adapters/host-node/preparation-host-custody.test.mts",
                 "anchor": "Host holder uses exact original and returns once after clearing local aliases"
               },
               {
@@ -54219,7 +54234,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mjs",
+                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mts",
                 "anchor": "captured Effect schema projection refuses missing foreign or malformed inventory"
               }
             ]
@@ -58633,7 +58648,7 @@
                 "anchor": "test('graceful drain retains the original Host identity without reopening preparation'"
               },
               {
-                "path": "adapters/host-node/client-publication-capacity.test.mjs",
+                "path": "adapters/host-node/client-publication-capacity.test.mts",
                 "anchor": "test('normal Local close preserves accepted publication through immediate prewait and sibling paths'"
               }
             ]
@@ -60636,7 +60651,7 @@
                 "anchor": "test('only the original pure preparation Unsupported is a typed refusal', () => {"
               },
               {
-                "path": "adapters/host-node/client-pre-admission-refusal.test.mjs",
+                "path": "adapters/host-node/client-pre-admission-refusal.test.mts",
                 "anchor": "capacity refusal retains its original submission through reopen"
               },
               {
@@ -62646,7 +62661,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -66545,7 +66560,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -67552,7 +67567,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-initial-failure-public.test.mjs",
+                "path": "adapters/host-node/preparation-initial-failure-public.test.mts",
                 "anchor": "Ready initial preparations retire before Run adoption after Result refusal"
               },
               {
@@ -71246,11 +71261,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -71302,15 +71317,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -72428,7 +72443,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -87256,11 +87271,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -87336,15 +87351,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -91345,7 +91360,7 @@
                 "anchor": "Model input release is exact-token guarded and preserves another consumer"
               },
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "original journal installation rejects replacement checkpoints and journal identity before preparation"
               }
             ]
@@ -96418,7 +96433,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -104758,7 +104773,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -110881,11 +110896,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -114680,11 +114695,11 @@
                 "anchor": "test('shared native sequence prepares from the same original facts without doing provider IO'"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks"
               },
               {
@@ -116281,11 +116296,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -116317,11 +116332,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -137809,7 +137824,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -147087,7 +147102,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               }
             ]
@@ -147203,7 +147218,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -152761,7 +152776,7 @@
     {
       "module": "packages/run-host-core/index.mjs",
       "responsibilityFacet": "supplemental",
-      "sha256": "d025ba293663a9abb1456994833c8f5fda8b0fcf500c9c1ab31973506277b1a6",
+      "sha256": "f73018bf1e418b259f3ff699cf044ff68a2d8c105b4b146d5e529364bac918bb",
       "role": "physical-io",
       "owner": "A — existing JS/Core projection boundary",
       "exports": [
@@ -154659,6 +154674,20 @@
             "format",
             "schemaWire",
             "fields",
+            "limits"
+          ],
+          "async": false
+        },
+        {
+          "name": "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
             "limits"
           ],
           "async": false
@@ -160759,7 +160788,7 @@
                 "anchor": "## Failure"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -160835,7 +160864,7 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -160843,11 +160872,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               }
             ]
@@ -166487,6 +166516,7 @@
             "openResultDeliveryControl/init:fromPublication/init:fromPublication",
             "openResultDeliveryControl/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "openResultDeliveryControl/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "openResultDeliveryControl/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "openResultDeliveryControl/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "openResultDeliveryControl/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -176481,7 +176511,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-precheckpoint-projection.test.mjs",
+                "path": "packages/run-host-core/effect-precheckpoint-projection.test.mts",
                 "anchor": "actual original Coordinator intent"
               }
             ]
@@ -176572,7 +176602,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               }
             ]
@@ -176690,11 +176720,11 @@
                 "anchor": "actual pinned MoonBit Result"
               },
               {
-                "path": "packages/run-host-core/original-effect-materials.test.mjs",
+                "path": "packages/run-host-core/original-effect-materials.test.mts",
                 "anchor": "live package materials preserve the exact original handles and normalization"
               },
               {
-                "path": "packages/run-host-core/original-effect-materials.test.mjs",
+                "path": "packages/run-host-core/original-effect-materials.test.mts",
                 "anchor": "live package material binding refuses copied and foreign original tuples"
               }
             ]
@@ -176852,7 +176882,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -177006,7 +177036,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -177164,7 +177194,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -177323,7 +177353,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -177481,7 +177511,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('publication forwarding includes every Result dependency and exact commit tuple'"
               }
             ]
@@ -177956,7 +177986,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
@@ -178114,7 +178144,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
@@ -178268,7 +178298,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment preserves new source queries and saved primary recipes'"
               }
             ]
@@ -179758,7 +179788,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]
@@ -179870,7 +179900,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "scripts/js-action-binding-runtime.test.mjs",
+                "path": "scripts/js-action-binding-runtime.test.mts",
                 "anchor": "actual compiled Owner action projection"
               }
             ]

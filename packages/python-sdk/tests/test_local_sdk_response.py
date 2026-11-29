@@ -23,15 +23,9 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
         helper.addCleanup = self.addCleanup
         holder, store, core, request, first, fact, initial_clock, state, calls = helper.bridge(root, final)
         reader = OriginalSDKPayloadReader(holder, request, initial_clock, fact)
-        host = SimpleNamespace(_core=core, _inputs=[initial_clock], _response_streams=set(), _nominal=lambda: None, _active=lambda: None)
-        def clock():
-            tick = core.reserve_input(b'{"observed_at":"2026-10-13T00:00:06.000Z"}',
-                cleanup=lambda: True, stopped=lambda _: True)
-            host._inputs.append(tick)
-            core.fill_input(tick, 0, tick.length)
-            core.seal_input(tick)
-            return tick
-        host._original_sdk_delivery_clock = clock
+        host = SimpleNamespace(_core=core, _inputs=[], _response_streams=set(),
+                               _nominal=lambda: None, _active=lambda: None,
+                               _original_physical_observed_at_ms=lambda: 1791849606000)
         stream = OriginalLocalSDKResponseStream(host, reader)
         return stream, host, reader, holder, store, core, request, first, state, calls
 
@@ -52,7 +46,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
             # delivery acknowledgement; the exact payload and final marker are.
             self.assertEqual(chunks.count(b''), 2)
             self.assertEqual([chunk for chunk in chunks if chunk], [b'{"n":1}\n', b'\x1e'])
-            self.assertEqual(len(terminal), 1)
+            self.assertEqual(terminal, [1791849606000])
             # Confirmation was handled by the underlying scalar fixture; EOF
             # is qualified only by the explicit saved-observation test double.
             self.assertIsNone(reader._output)
@@ -122,7 +116,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
 
             def control():
                 if not task.done():
-                    offered.append((reader._output, reader._input, stream._clock))
+                    offered.append((reader._output, reader._input))
                     state['cleanup'] = False
                     task.cancel()
 
@@ -133,17 +127,15 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                         await task
                     self.assertEqual(delivered, [])
                     self.assertEqual(len(offered), 1)
-                    child, source, clock = offered[0]
+                    child, source = offered[0]
                     self.assertIsNotNone(child)
                     self.assertIsNotNone(source)
-                    self.assertIsNotNone(clock)
                     self.assertFalse(stream._reading)
                     self.assertFalse(any(name == 'confirm_sdk_payload_chunk' for name, _ in calls))
                     with self.assertRaisesRegex(RuntimeError, 'cleanup is pending'):
                         await stream.aclose()
                     self.assertIs(reader._output, child)
                     self.assertIs(reader._input, source)
-                    self.assertIs(stream._clock, clock)
                     self.assertIs(core._loans[child.ticket], child)
                     self.assertIs(core._loans[first.ticket], first)
                     self.assertIn(stream, host._response_streams)
@@ -232,9 +224,9 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                     if loss:
                         raise LocalStorageCommitUnknown(store)
 
-                def observe(original_request, clock):
+                def observe(original_request):
                     self.assertTrue(reader._closed)
-                    calls.append(('observe', original_request, clock))
+                    calls.append(('observe', original_request))
 
                 stream._request_reader_cancellation()
                 with patch.object(holder, 'persist_original_terminal', side_effect=write), \
@@ -246,7 +238,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([call[0] for call in calls], ['write', 'observe'] if loss else ['write'])
                 self.assertIs(calls[0][1], request)
                 if loss:
-                    self.assertEqual(calls[1][1:], calls[0][1:])
+                    self.assertIs(calls[1][1], calls[0][1])
                 self.assertTrue(holder.close())
 
     async def test_refused_reader_physical_stop_never_attempts_terminal_write(self):
@@ -498,7 +490,7 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
         helper.addCleanup = self.addCleanup
         with files.file(b'[{"n":1}]') as (_, root, _, final):
             holder, _, core, request, first, fact, clock, state, _ = helper.bridge(root, final)
-            host = SimpleNamespace(_core=core, _inputs=[clock], _response_streams=set(),
+            host = SimpleNamespace(_core=core, _inputs=[], _response_streams=set(),
                                    _saved_result_reads=[], _closing=False,
                                    _installation=object(), _nominal=lambda: None)
             host._active = lambda: InstalledLocalHost._active(host)
@@ -538,5 +530,4 @@ class LocalSDKResponseTests(unittest.IsolatedAsyncioTestCase):
                     await stream.aclose()
                 for partial in tuple(holder._payload_reader_borrows.values()):
                     self.assertTrue(partial.close())
-                self.assertTrue(core.close_input(clock))
                 self.assertTrue(holder.close())

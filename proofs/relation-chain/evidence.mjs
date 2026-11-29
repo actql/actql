@@ -5,19 +5,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { snapshot as sessionSnapshot, artifacts, targets, includesObligations } from '../bounded-session/evidence.mjs';
 export { artifacts, targets };
-// The actual checker inventories 14 Session, 22 chain and 18 stop/pause laws.
-export const modelExecution = Object.freeze({target: 'model', count: 14 + 22 + 18,
-  command: Object.freeze([process.execPath, 'proofs/relation-chain/check.mjs']),
-  summary: 'Checked 54 theorems, expected claim types and axiom dependencies'});
-// Parse the complete observed checker result, never a caller-supplied count.
-// Capacity and pipeline supply their independently reviewed checker descriptor.
-export function modelObservationUnits(output, exit, expected = modelExecution) {
-  const summaries = output.split(/\r?\n/u).filter(line => line.startsWith('Checked '));
-  if (exit !== 0 || summaries.length !== 1 || summaries[0] !== expected.summary || output.includes('sorryAx')) {
-    throw new Error('Missing or incomplete typed model observation');
-  }
-  return expected.count;
-}
+import {modelExecution, modelObservationUnits, premises} from './model-observation.mjs';
+export {modelExecution, modelObservationUnits, premises};
 
 export const fixture = 'src/query_integration/relation_chain_evidence_wbtest.mbt';
 export const pauseFixture = 'src/query_integration/relation_chain_stop_pause_wbtest.mbt';
@@ -33,12 +22,6 @@ export const stopGuarantees = Object.freeze([
   'reported work includes accepted stop-only deltas exactly once, including the terminal delta',
   'stop-inclusive diagnostic work may exceed productive max_work without reopening admission',
   'started child responsibility and no-Compute stopping survive finite stop and cleanup traces',
-]);
-export const premises = Object.freeze([
-  'child delta reports are nonnegative representable and bounded by quantum',
-  'cancel then next advance confirms stop without invoking Compute or adding work',
-  'child cleanup true means completed reclamation; false or error retains responsibility',
-  'intermediate producer reads bind the exact checked owner step and input port',
 ]);
 export const guarantees = Object.freeze([
   'reported work is child work plus attempted handoff charges',

@@ -808,6 +808,25 @@ test "delivery receipt and records preserve attempt occurrence" {
     256,
     16,
   ).unwrap()
+  let (planned_receipt, planned_record) = prepare_result_delivery_success(
+    index, manifest, grant, attempt, streaming, 12, "d".repeat(64),
+    "2026-09-18T01:00:01.000Z", 32768, 256, 16,
+  ).unwrap()
+  assert_eq(
+    publication_contract_json(planned_receipt),
+    publication_contract_json(receipt),
+  )
+  assert_eq(
+    publication_contract_json(planned_record),
+    publication_contract_json(succeeded),
+  )
+  assert_true(
+    prepare_result_delivery_success(
+      index, manifest, grant, attempt, succeeded, 12, "d".repeat(64),
+      "2026-09-18T01:00:02.000Z", 32768, 256, 16,
+    )
+    is Err(DeliveryIssuanceTransition(DeliveryStateMismatch)),
+  )
   assert_true(
     publication_contract_json(succeeded).contains(
       "\"result_delivery_receipt_cid\":\"" +

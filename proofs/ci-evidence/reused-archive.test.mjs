@@ -43,9 +43,14 @@ test('real nested original/acceptance ZIPs satisfy the mixed final consumer and 
   // repository; never rewrite the user's checkout, original receipt or policy.
   const reviewed = gitTree(root, isolatedContract.reviewRevision);
   reviewed.prefetch(isolatedExperimentPaths);
+  const currentEncoder = 'proofs/bounded-session/action-inputs.mts';
+  const legacyEncoder = 'proofs/bounded-session/action-inputs.mjs';
+  if (gitTree(root, source).entries.has(currentEncoder)) git(['rm', '--quiet', '--', currentEncoder]);
   for (const path of isolatedExperimentPaths) {
     await writeFile(join(historical, path), reviewed.read(path));
-    git(['add', path]);
+    // The reviewed historical experiment tracks the encoder at the runtime path.
+    // Only this private fixture repository needs that ignored source member.
+    git(['add', ...(path === legacyEncoder ? ['--force'] : []), '--', path]);
   }
   const first = await revision('first-fresh'), second = await revision('second-fresh');
   const current = await revision('mixed-candidate');

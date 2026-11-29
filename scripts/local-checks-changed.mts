@@ -49,11 +49,11 @@ const areas: readonly [RegExp, readonly string[]][] = [
 ];
 
 // One known admission-fixture edge, not a general reverse-dependency map.
-// Keep these direct inputs and the output aligned with infer-host-fixtures.mjs;
+// Keep these direct inputs and the output aligned with infer-host-fixtures.mts;
 // the registry path is the current actql-aoa.json pipeline_registry_file.
 const inferAdmissionPaths = new Set([
-  'scripts/infer-host-fixtures.mjs',
-  'scripts/check-canonical-json.mjs',
+  'scripts/infer-host-fixtures.mts',
+  'scripts/check-canonical-json.mts',
   'spec/contracts/actql-aoa.json',
   'spec/dependencies/aoa-pipeline-registry.json',
   'spec/local-check-environment.json',

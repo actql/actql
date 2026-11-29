@@ -19,6 +19,7 @@ priv struct LocalNativeSavedEffectFileWork {
   mut entry : @initial_arena.InstalledArenaNonModelWorkEntry?
   mut ledger : @initial_resources.Ledger?
   mut reservation : @initial_resources.Reservation?
+  mut file_store_row : LocalProjectFileStoreActiveRow?
   mut child : @row_file.NativeRelationFileTargetIO?
   acknowledgments : Array[
     (
@@ -180,6 +181,7 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_file_entry(
     guard work.entry is Some(entry) &&
       work.ledger is None &&
       work.child is None &&
+      work.file_store_row is None &&
       work.reservation is None &&
       work.acknowledgments.is_empty() &&
       work.receipts.is_empty() &&
@@ -214,6 +216,7 @@ fn LocalCommandPreparationOriginal::prepare_saved_effect_file_entry(
     ledger: None,
     reservation: None,
     child: None,
+    file_store_row: None,
     acknowledgments: [],
     receipts: [],
     received: 0L,
@@ -332,15 +335,13 @@ fn saved_effect_file_reserve_transfer(
 }
 
 ///|
-fn LocalCommandPreparationOriginal::apply_saved_effect_files(
+fn LocalCommandPreparationOriginal::begin_saved_effect_file_application(
   self : Self,
   capture : @local_host.NativeLocalJournalCapture,
   continuation : @local_host.NativeLocalEffectResumeOriginal,
   capacity : @execution.ExecutionCapacity,
   initial_raw : Int64,
-) -> Unit raise ClientStop {
-  native_timing_begin(36)
-  defer native_timing_end(36)
+) -> LocalNativeSavedEffectFileWork raise ClientStop {
   guard self.business is Some(business) &&
     business.profile.kind == SavedEffectApply &&
     business.execution is Some(execution) &&
@@ -412,6 +413,23 @@ fn LocalCommandPreparationOriginal::apply_saved_effect_files(
       }
     }
   })
+  work
+}
+
+///|
+fn LocalCommandPreparationOriginal::apply_saved_effect_files(
+  self : Self,
+  capture : @local_host.NativeLocalJournalCapture,
+  continuation : @local_host.NativeLocalEffectResumeOriginal,
+  capacity : @execution.ExecutionCapacity,
+  initial_raw : Int64,
+) -> Unit raise ClientStop {
+  native_timing_begin(36)
+  defer native_timing_end(36)
+  let work = self.begin_saved_effect_file_application(
+    capture, continuation, capacity, initial_raw,
+  )
+  let business = self.business.unwrap()
   // Claim is ownership only. Admit every actual target's current Effect tuple
   // against that SAME original signed Set before the first row dispatch.
   for row in business.saved_effect_rows {
@@ -771,7 +789,7 @@ fn LocalCommandPreparationOriginal::close_saved_effect_file_children(
         Err(issue) => return Err(CommandBusinessSource(issue))
       }
     }
-    if work.response_pending {
+    if work.response_pending || work.file_store_row is Some(_) {
       return Err(CommandBusinessChildren)
     }
     work.acknowledgments.clear()
@@ -820,6 +838,7 @@ fn LocalCommandPreparationOriginal::close_saved_effect_entry_after_stores(
     business.store_root is Some(_) ||
     business.store_parent is Some(_) ||
     work.child is Some(_) ||
+    work.file_store_row is Some(_) ||
     work.reservation is Some(_) ||
     work.ledger is Some(_) ||
     work.response_pending ||

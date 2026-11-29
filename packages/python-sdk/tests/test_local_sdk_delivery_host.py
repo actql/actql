@@ -31,6 +31,13 @@ class SDKDeliveryHostTests(unittest.TestCase):
                 loan = observation._projection._core._loans
                 ticket = next(value.ticket for value in loan.values() if value.handle == args[0])
                 return 0 if core._cleanup(ticket) == 0 else -9
+            if (family, name) == ('publication_commit_export', 'observe_sdk_first_commit'):
+                self.assertEqual(args[1:], (request.handle, run.handle, 0))
+                self.assertFalse(store._connection.in_transaction)
+                self.assertEqual([name for name, _ in calls], [
+                    'measure_sdk_read_delivery_storage', 'emit_sdk_read_delivery_storage',
+                    'validate_sdk_read_delivery_storage'])
+                return 0
             if family == 'publication_commit_export' and name in (
                     'measure_sdk_read_delivery_storage', 'emit_sdk_read_delivery_storage',
                     'validate_sdk_read_delivery_storage'):

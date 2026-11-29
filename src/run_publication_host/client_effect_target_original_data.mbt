@@ -534,6 +534,43 @@ fn client_effect_target_selection_purpose(
 }
 
 ///|
+/// Compare the already-issued installation with an exact prepared STORE
+/// member. This checks static binding only. Live target and write authority
+/// still belong to the normal Effect boundary.
+pub fn client_effect_store_selection_matches_installation(
+  prepared : PreparedClientEffectComputation,
+  stage : Int,
+  effect_id : String,
+  target : String,
+  mapping : String,
+  mapping_cid : String,
+  installation : ClientEffectTargetInstallationData,
+) -> Bool {
+  guard prepared.target_selections is Some(original) &&
+    physical_equal(
+      installation.origin,
+      client_effect_target_installation_data_origin,
+    ) else {
+    return false
+  }
+  for entry in original.entries {
+    if entry.stage_index == stage && entry.effect_id == effect_id {
+      return entry.target_ref == target &&
+        entry.mapping_ref == mapping &&
+        entry.mapping_cid == mapping_cid &&
+        entry.installation_owner_cid == installation.cid &&
+        entry.installation_binding_cid == installation.binding_cid &&
+        (try
+          client_effect_target_selection_purpose(prepared, entry) == "store"
+        catch {
+          _ => false
+        })
+    }
+  }
+  false
+}
+
+///|
 pub fn client_effect_target_selection_current(
   original : ClientEffectUpdateTargetSelections,
   prepared : PreparedClientEffectComputation,

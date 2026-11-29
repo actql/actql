@@ -926,3 +926,77 @@ test "Native unpublished generated Content retires its exact sealed file and quo
   assert_eq(reopened.capacity_usage().unwrap().reserved_objects, 0L)
   assert_true(reopened.close().unwrap())
 }
+
+///|
+test "Native STORE staging copies only its restored Content within the original writer capacity" {
+  let library = @sqlite.load_library(
+    @env.get_env_var("ACTQL_TEST_NATIVE_SQLITE_LIBRARY").unwrap(),
+  ).unwrap()
+  let (store, authority, path) = native_content_store_fixture(
+    "captured-content-stage",
+    9L,
+    library,
+    diagnostic_ceiling=Some(512),
+  )
+  let bytes = b"e\xcc\x81\r\n\xf0\x9f\x8c\xb1"
+  let original = native_content_candidate(authority, bytes)
+  let holding = native_payload_cid("captured-content-stage-holding")
+  let initial = store
+    .prepare_captured_content_custody(original, holding)
+    .unwrap()
+  initial.persist(bytes).unwrap()
+  assert_true(initial.retry_cleanup().unwrap())
+  assert_true(store.close().unwrap())
+
+  let reopened = open_existing_store_with_custody(
+    library,
+    path,
+    authority,
+    9L,
+    8L,
+    65536L,
+    diagnostic_ceiling=Some(512),
+  ).captured_content_stage("reopen bounded original Store")
+  let restored = reopened
+    .prepare_captured_content_custody(original, holding)
+    .unwrap()
+  restored.restore().unwrap()
+  let target = @filesystem.open_root(path).unwrap()
+  let short = target.create_writer("file-effect-short-staging", 8L).unwrap()
+  let read = Ref(0L)
+  assert_true(restored.staging_reader_capacity(original, 2) is Some(_))
+  assert_true(
+    restored.stage_original_content(original, short, 2, read)
+    is Err(Filesystem(CapacityExceeded)),
+  )
+  assert_eq(read.val, 0L)
+  assert_eq(short.written(), 0L)
+  assert_true(restored.reader is None)
+  short.cancel().unwrap()
+
+  let exact = target.create_writer("file-effect-exact-staging", 9L).unwrap()
+  let equal_candidate = native_content_candidate(authority, bytes)
+  assert_true(
+    restored.stage_original_content(equal_candidate, exact, 2, read)
+    is Err(RecoveryRequired),
+  )
+  assert_eq(read.val, 0L)
+  restored.stage_original_content(original, exact, 2, read).unwrap()
+  assert_eq(read.val, 9L)
+  assert_eq(exact.written(), 9L)
+  assert_true(restored.reader is None)
+  assert_true(restored.matches_confirmed(original))
+  let generation = exact.seal_file("file-effect-exact-observed").unwrap()
+  exact.close_retaining_files().unwrap()
+  let output = target
+    .open_file_reader_with_custody("file-effect-exact-observed", generation)
+    .unwrap()
+  assert_eq(output.next(9).unwrap().bytes, bytes)
+  output.finish().unwrap()
+  output.close().unwrap()
+  target.close().unwrap()
+  let usage = reopened.capacity_usage().unwrap()
+  assert_eq((usage.reserved_bytes, usage.reserved_objects), (9L, 1L))
+  assert_true(restored.retry_cleanup().unwrap())
+  assert_true(reopened.close().unwrap())
+}

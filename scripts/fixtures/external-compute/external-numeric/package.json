@@ -9,7 +9,7 @@
   "files": [
     "moon.mod",
     "src",
-    "adapters"
+    "adapters/strategy-bundle.mjs"
   ],
   "scripts": {
     "prepack": "node --check adapters/strategy-bundle.mjs"

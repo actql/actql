@@ -525,7 +525,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -685,7 +685,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -1028,7 +1028,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -1164,7 +1164,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -1507,7 +1507,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -1633,7 +1633,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -2049,7 +2049,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -2292,7 +2292,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -2831,7 +2831,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -2960,7 +2960,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -3439,7 +3439,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             },
             {
@@ -3654,7 +3654,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -3926,7 +3926,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -4090,7 +4090,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -4485,7 +4485,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -4612,7 +4612,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],
@@ -5137,7 +5137,7 @@
               "anchor": "\"installation\""
             },
             {
-              "path": "scripts/check-source-command-addition.mjs",
+              "path": "scripts/check-source-command-addition.mts",
               "anchor": "third-Compute checker"
             }
           ],

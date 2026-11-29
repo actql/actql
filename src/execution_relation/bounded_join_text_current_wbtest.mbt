@@ -207,3 +207,124 @@ test "input text rejects malformed UTF16 and byte exhaustion without leaking its
     assert_eq(scan.workspace.live, 0)
   }
 }
+
+///|
+fn reach_join_pair_text(execution : BoundedJoinExecution) -> Unit raise {
+  for _ in 0..<20000 {
+    if execution.state.phase is BeginPair &&
+      execution.state.pairs.comparison.tree is TextRowComparison(_) &&
+      execution.state.pairs.comparison.phase == 1 {
+      return
+    }
+    assert_true(
+      advance_bounded_join(execution, 1).unwrap() is BoundedJoinContinue(..),
+    )
+  }
+  fail("pair text cursor was not reached")
+}
+
+///|
+test "JOIN comparison text probes the supplied input once per fence" {
+  for (quantum, indexed) in [(64, false), (256, false), (64, true), (256, true)] {
+    let probes = Ref(0)
+    let right_rows = if indexed {
+      let key = "x".repeat(1024)
+      "[{\"id\":\"" + key + "\",\"v\":10},{\"id\":\"" + key + "\",\"v\":20}]"
+    } else {
+      join_input_text_row()
+    }
+    let (control, execution, _) = bounded_join_fixture(
+      left_rows=join_input_text_row(),
+      right_rows~,
+      key_type="string",
+      supplied_right=true,
+      right_current=Some(() => {
+        probes.val += 1
+        true
+      }),
+    )
+    reach_join_pair_text(execution)
+    if indexed {
+      assert_true(execution.state.pairs.phase is BuildIndex)
+    } else {
+      assert_true(execution.state.pairs.phase is SearchRight)
+    }
+    probes.val = 0
+    let before = execution.state.control.remaining
+    let offset = execution.state.pairs.comparison.charge.offset
+    assert_true(
+      advance_bounded_join(execution, quantum).unwrap()
+      is BoundedJoinContinue(..),
+    )
+    assert_eq(execution.state.pairs.comparison.charge.offset - offset, quantum)
+    assert_eq(before - execution.state.control.remaining, quantum * 2)
+    assert_eq(probes.val, 3)
+    assert_true(execution.state.rows.val is None)
+    assert_true(@bounded.request_cancel(control))
+    assert_true(
+      advance_bounded_join(execution, 1).unwrap() is BoundedJoinStopped(_, ..),
+    )
+    assert_true(cleanup_bounded_join(execution).unwrap())
+    assert_eq(execution.state.workspace.live, 0)
+  }
+}
+
+///|
+test "JOIN comparison text rechecks the supplied input on resume" {
+  let live = Ref(true)
+  let (_, execution, _) = bounded_join_fixture(
+    left_rows=join_input_text_row(),
+    right_rows=join_input_text_row(),
+    key_type="string",
+    supplied_right=true,
+    right_current=Some(() => live.val),
+  )
+  reach_join_pair_text(execution)
+  assert_true(
+    advance_bounded_join(execution, 128).unwrap() is BoundedJoinContinue(..),
+  )
+  live.val = false
+  let before = execution.state.control.remaining
+  assert_true(
+    advance_bounded_join(execution, 128).unwrap()
+    is BoundedJoinFailed(InvalidExecution, ..),
+  )
+  assert_eq(execution.state.control.remaining, before)
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_join(execution).unwrap())
+  assert_eq(execution.state.workspace.live, 0)
+}
+
+///|
+test "JOIN comparison text observes refusal at the supplied input exit fence" {
+  let armed = Ref(false)
+  let probes = Ref(0)
+  let (_, execution, _) = bounded_join_fixture(
+    left_rows=join_input_text_row(),
+    right_rows=join_input_text_row(),
+    key_type="string",
+    supplied_right=true,
+    right_current=Some(() => {
+      if armed.val {
+        probes.val += 1
+        probes.val < 3
+      } else {
+        true
+      }
+    }),
+  )
+  reach_join_pair_text(execution)
+  let offset = execution.state.pairs.comparison.charge.offset
+  let before = execution.state.control.remaining
+  armed.val = true
+  assert_true(
+    advance_bounded_join(execution, 128).unwrap()
+    is BoundedJoinFailed(InvalidExecution, ..),
+  )
+  assert_eq(probes.val, 3)
+  assert_eq(before - execution.state.control.remaining, 256)
+  assert_true(offset == 0)
+  assert_true(execution.state.rows.val is None)
+  assert_true(cleanup_bounded_join(execution).unwrap())
+  assert_eq(execution.state.workspace.live, 0)
+}

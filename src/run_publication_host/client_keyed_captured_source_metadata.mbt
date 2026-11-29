@@ -27,7 +27,222 @@ pub fn bind_client_keyed_query_source_metadata(
     max_bytes,
     max_nodes,
     max_depth,
+    None,
   )
+}
+
+///|
+/// Measure one adopted, completed Query capture on its current keyed lookup.
+/// Keep its scan and reporting loans on that owner until Source Evidence binds.
+pub fn prepare_client_keyed_query_source_capture(
+  lookup : ClientKeyedLookupInput,
+  index : Int,
+  acquisition : @row_host.RowAcquisition,
+  capture : @row_host.RowSourceCapture,
+  limits : @row_host.RowInputLimits,
+  max_work : Int,
+  request : ClientRequestIdentity,
+  retention : @publication.PublicationContract,
+  observed_at : String,
+  max_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
+  let requirement = @row_host.row_acquisition_requirement(acquisition)
+  guard max_work > 0 &&
+    max_work <= limits.retention.max_work &&
+    max_bytes > 0 &&
+    max_nodes > 0 &&
+    max_depth > 0 &&
+    native_source_metadata_phase(lookup, index) &&
+    lookup.native_sources is Some(state) &&
+    state.staged_listing is None &&
+    state.retention_base is Some(original_retention) &&
+    physical_equal(original_retention, retention) &&
+    client_keyed_native_left_identity(lookup) is Some(_) &&
+    lookup.left.composed is Some(composed) &&
+    composed.origin is SourceEffectOrigin(parent) &&
+    physical_equal(parent.request, request) &&
+    composed.keyed.program is KeyedEffect(prepared) &&
+    prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
+    @row_host.row_captured_input_requirement_at(composed.captures, index)
+    is Some(original_requirement) &&
+    physical_equal(requirement, original_requirement) &&
+    composed.sources.get(index) is Some(source) &&
+    @row_host.row_capture_source(capture) is Ok(original) &&
+    physical_equal(source, original) &&
+    // The Row owner consumed this work at transport finish. Use its retained
+    // observation to admit this capture; the identity scan has its own budget.
+    @row_host.row_capture_response_work(capture) is Some(response_work) &&
+    response_work >= 0 &&
+    @planning.query_requirement_source_evidence_facts(requirement)
+    is Some(facts) &&
+    client_keyed_left_available(lookup.left) else {
+    return Err(Assembly("foreign_captured_source_metadata"))
+  }
+  let wire = limits.wire
+  guard @query.captured_source_cell_identity_workspace_slots(
+      source,
+      limits.retention,
+      wire,
+      wire,
+    )
+    is Some(workspace) &&
+    native_source_metadata_phase(lookup, index) else {
+    return Err(Assembly("retired_captured_source_metadata"))
+  }
+  let controls = @execution.preparation_representation_cost({
+    record_headers: 12L,
+    reference_slots: 30L,
+    scalar_words: 12L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  // Identification and the following Row loan share the same exclusive slot.
+  // Record the completed identity on the lookup before executing another owner.
+  lookup.identifying = true
+  let issued = (fn() {
+    defer {
+      lookup.identifying = false
+    }
+    let identity = match
+      retain_client_keyed_native_source_identity(
+        lookup,
+        state,
+        source,
+        limits.max_rows,
+        limits.retention,
+        wire,
+        wire,
+        {
+          max_fields: wire.max_columns,
+          max_bytes: wire.max_bytes,
+          max_nodes: wire.max_nodes,
+          max_depth: wire.max_depth,
+        },
+        max_work,
+        workspace,
+        controls,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let logical = match
+      with_keyed_protocol_construction(
+        lookup,
+        4096,
+        8L,
+        128,
+        16,
+        fn(_) {
+          let graph = @strategy.checked_effect_computation_graph(prepared.graph)
+          match
+            issue_captured_source_input_logical(
+              graph,
+              source,
+              identity,
+              requirement,
+              task=index,
+            ) {
+            Err(issue) => Err(SourceLogical(issue))
+            Ok(value) => Ok(keyed_protocol_built(value, evidence=[value]))
+          }
+        },
+        _ => Ok(()),
+        copies=3,
+      ) {
+      Ok(settled) => settled.value
+      Err(issue) => return Err(issue)
+    }
+    guard native_source_metadata_phase(
+      lookup,
+      index,
+      owned_identity=Some(identity),
+      identifying=true,
+    ) else {
+      return Err(Assembly("retired_captured_source_metadata"))
+    }
+    let row_loan_controls = @execution.preparation_representation_cost({
+      record_headers: 9L,
+      reference_slots: 20L,
+      scalar_words: 11L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).unwrap()
+    match
+      keyed_lookup_body_grow(
+        lookup,
+        lookup.retained_bytes,
+        lookup.execution_bytes,
+        row_loan_controls,
+        None,
+      ) {
+      Err(issue) => return Err(issue)
+      Ok(_) => ()
+    }
+    guard native_source_metadata_phase(
+      lookup,
+      index,
+      owned_identity=Some(identity),
+      identifying=true,
+    ) else {
+      return Err(Assembly("retired_captured_source_metadata"))
+    }
+    let mut listing = None
+    let mut primary = None
+    let observation = match
+      @row_host.issue_row_source_evidence(
+        acquisition,
+        capture,
+        identity,
+        logical,
+        client_request_authority_scope_cid(request),
+        facts.source_data_policy_cid,
+        observed_at,
+        receive_listing_pages=loan => {
+          match
+            stage_client_keyed_query_source_listing_pages(
+              lookup, index, request, loan, identity, max_bytes, max_nodes, max_depth,
+            ) {
+            Ok(value) => {
+              listing = Some(value)
+              Ok(())
+            }
+            Err(issue) => {
+              primary = Some(issue)
+              Err(@row_host.InvalidState)
+            }
+          }
+        },
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(primary.unwrap_or(SourceObservation(issue)))
+    }
+    Ok((identity, logical, observation, listing))
+  })()
+  let result = match issued {
+    Ok((identity, logical, observation, listing)) =>
+      bind_client_keyed_captured_source_metadata(
+        lookup,
+        index,
+        Query(requirement),
+        identity,
+        logical,
+        observation,
+        request,
+        retention,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        listing,
+        owned_identity=Some(identity),
+      )
+    Err(issue) => Err(issue)
+  }
+  if result is Err(issue) {
+    keyed_lookup_fail(lookup.left, issue) |> ignore
+  }
+  result
 }
 
 ///|
@@ -63,6 +278,7 @@ pub fn bind_client_keyed_whole_source_metadata(
     max_bytes,
     max_nodes,
     max_depth,
+    None,
   )
 }
 
@@ -79,11 +295,13 @@ fn bind_client_keyed_captured_source_metadata(
   max_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
+  listing_pages : ClientKeyedListingPages?,
+  owned_identity? : @query.CapturedSourceRelationIdentity? = None,
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   guard max_bytes > 0 &&
     max_nodes > 0 &&
     max_depth > 0 &&
-    native_source_metadata_phase(lookup, index) &&
+    native_source_metadata_phase(lookup, index, owned_identity~) &&
     client_keyed_native_left_identity(lookup) is Some(_) &&
     lookup.left.composed is Some(composed) &&
     composed.keyed.program is KeyedEffect(prepared) &&
@@ -106,8 +324,24 @@ fn bind_client_keyed_captured_source_metadata(
   }
   // The final external current callback may retire or reenter this source.
   // Keep the original phase; an inner completed slot is never overwritten.
-  guard native_source_metadata_phase(lookup, index) else {
+  guard native_source_metadata_phase(lookup, index, owned_identity~) else {
     return Err(Assembly("claimed_captured_source_metadata"))
+  }
+  guard owned_identity is None ||
+    (owned_identity is Some(original) && physical_equal(identity, original)) else {
+    return Err(Assembly("foreign_captured_source_identity"))
+  }
+  let identity_custody = if owned_identity is Some(_) {
+    ScannedHere
+  } else {
+    BorrowedOriginal
+  }
+  let staged = match
+    client_keyed_listing_stage_for_parent(
+      lookup, index, observation, listing_pages,
+    ) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
   }
   lookup.identifying = true
   defer {
@@ -170,7 +404,7 @@ fn bind_client_keyed_captured_source_metadata(
   }
   let controls = @execution.preparation_representation_cost({
     record_headers: 12L + ordering.record_headers,
-    reference_slots: 23L +
+    reference_slots: 24L +
     16L * (index.to_int64() + 1L) +
     ordering.reference_slots,
     scalar_words: 13L + ordering.scalar_words,
@@ -197,18 +431,22 @@ fn bind_client_keyed_captured_source_metadata(
     max_nodes,
     max_depth,
     fn(_) {
-      guard !lookup.closed &&
-        lookup.left.lookup_issue is None &&
-        lookup.planned_requests is None &&
-        state.sources.length() == index &&
-        state.source_identity is None else {
+      guard native_source_metadata_phase(
+        lookup,
+        index,
+        owned_identity~,
+        identifying=true,
+        constructing=true,
+      ) else {
         return Err(Assembly("retired_captured_source_metadata"))
       }
       // This Some and the new Source metadata are constructed only after the
       // same lookup has funded them. The original argument/capture stays borrowed
       // across growth; the identifying fence excludes reentrant slot creation.
-      state.source_identity_custody = BorrowedOriginal
-      state.source_identity = Some(identity)
+      if owned_identity is None {
+        state.source_identity_custody = BorrowedOriginal
+        state.source_identity = Some(identity)
+      }
       match
         @publication.admit_completed_source_input_logical(
           logical,
@@ -302,9 +540,10 @@ fn bind_client_keyed_captured_source_metadata(
       }
       let result = {
         identity,
-        identity_custody: BorrowedOriginal,
+        identity_custody,
         logical,
         observation,
+        listing_pages: staged.map(value => value.pages),
         relation,
         ordering,
         scope,
@@ -325,6 +564,10 @@ fn bind_client_keyed_captured_source_metadata(
     },
     result => {
       state.sources.push(result)
+      if staged is Some(receipt) {
+        receipt.marker.live = false
+        state.staged_listing = None
+      }
       state.source_identity = None
       Ok(())
     },

@@ -7,6 +7,7 @@ priv struct NativeEffectfulRunStateOriginal {
   intent : NativeRunPublicationIntent
   original_request : @publication.PublicationContract
   still_current : () -> Bool
+  file_projection : @store.NativeFileEffectProjectionLocator?
 }
 
 ///|
@@ -23,6 +24,7 @@ pub fn NativePreparedEffectfulRunPublication::prepare_run_state_candidate(
     evidence: self.evidence,
     intent: self.intent,
     original_request: self.preparation.request,
+    file_projection: self.preparation.file_projection,
     still_current: () => !self.cancelled && !self.closing,
   }
   original.prepare_run_state_candidate(
@@ -43,12 +45,14 @@ pub fn prepare_recovered_effectful_run_state_candidate(
   max_workspace : Int,
   quantum : Int,
   max_rounds : Int,
+  file_projection? : @store.NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue] {
   let original : NativeEffectfulRunStateOriginal = {
     service,
     evidence,
     intent,
     original_request,
+    file_projection,
     still_current: () => service.store.retained_data_current() is Ok(_),
   }
   original.prepare_run_state_candidate(
@@ -125,21 +129,53 @@ fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
     return Err(Publication(CommitConflict))
   }
   let owner : @local.ClientProgramValidation? = None
-  let validation = match
-    @publication.prepare_retained_effectful_publication_commit_check(
-      evidence.final_evidence,
-      evidence.bindings,
-      stored_request,
-      stored_attempt,
-      index,
-      service.max_wire_bytes,
-      service.max_nodes,
-      service.max_depth,
-      max_workspace,
-    ) {
-    Ok(value) => value
-    Err(issue) =>
-      return Err(Publication(Store(@store.EffectfulPublication(issue))))
+  let validation = match self.file_projection {
+    Some(locator) => {
+      match
+        @publication.validate_retained_effectful_publication_commit(
+          evidence.final_evidence,
+          evidence.bindings,
+          stored_request,
+          stored_attempt,
+          index,
+        ) {
+        Ok(_) => ()
+        Err(issue) =>
+          return Err(Publication(Store(@store.EffectfulPublication(issue))))
+      }
+      match
+        service.store.read_committed_file_projection_chain(
+          self.intent.namespace_id,
+          self.intent.authority_scope_cid,
+          @publication.publication_contract_identity(evidence.run_definition),
+          locator.preview_identity(),
+          locator,
+          evidence.captured_run,
+          (service.max_wire_bytes, service.max_nodes, service.max_depth),
+          max_workspace,
+          self.still_current,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Publication(Store(issue)))
+      }
+    }
+    None =>
+      match
+        @publication.prepare_retained_effectful_publication_commit_check(
+          evidence.final_evidence,
+          evidence.bindings,
+          stored_request,
+          stored_attempt,
+          index,
+          service.max_wire_bytes,
+          service.max_nodes,
+          service.max_depth,
+          max_workspace,
+        ) {
+        Ok(value) => value
+        Err(issue) =>
+          return Err(Publication(Store(@store.EffectfulPublication(issue))))
+      }
   }
 
   match
@@ -155,6 +191,28 @@ fn NativeEffectfulRunStateOriginal::prepare_run_state_candidate(
     Err(issue) => {
       cancel_native_state_validation(validation, owner)
       return Err(Publication(Commit(issue)))
+    }
+  }
+  let (stored_request, stored_attempt, index) = match self.file_projection {
+    None => (stored_request, stored_attempt, index)
+    Some(_) => {
+      // Borrow the exact originals the complete Store reader admitted.
+      // Equal contract identities from the initial observation are a fence;
+      // passing those separately decoded handles would re-run validation.
+      guard validation.view_contract(view, 5) is Ok(request_original) &&
+        validation.view_contract(view, 6) is Ok(attempt_original) &&
+        validation.view_contract(view, 7) is Ok(index_original) &&
+        @publication.publication_contract_identity(request_original) ==
+        @publication.publication_contract_identity(stored_request) &&
+        @publication.publication_contract_identity(attempt_original) ==
+        @publication.publication_contract_identity(stored_attempt) &&
+        @publication.publication_contract_identity(index_original) ==
+        @publication.publication_contract_identity(index) else {
+        validation.release_view(view) |> ignore
+        cancel_native_state_validation(validation, owner)
+        return Err(Publication(CommitConflict))
+      }
+      (request_original, attempt_original, index_original)
     }
   }
   match
@@ -279,6 +337,21 @@ fn NativeEffectfulRunStateOriginal::finish_observed_run_state(
     let original = match validation.view_contract(view, ordinal) {
       Ok(value) => value
       Err(issue) => return Err(Publication(Commit(issue)))
+    }
+    if self.file_projection is Some(locator) &&
+      @publication.publication_contract_name(original) == "captured_run" {
+      match
+        self.service.store.verify_committed_file_projection(
+          locator,
+          original,
+          @publication.publication_contract_identity(
+            self.evidence.run_definition,
+          ),
+          self.intent.authority_scope_cid,
+        ) {
+        Ok(_) => continue
+        Err(issue) => return Err(Publication(Store(issue)))
+      }
     }
     match
       self.service.store.read_publication_contract(

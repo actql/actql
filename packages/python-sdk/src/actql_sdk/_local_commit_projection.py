@@ -25,12 +25,14 @@ class OriginalCommitProjection:
     """
 
     def __init__(self, core: LocalCore, publication: _Output,
-                 current_configuration: int, *, cleanup: Callable[[], bool]) -> None:
-        if type(core) is not LocalCore or not callable(cleanup):
+                 current_configuration: int, *, cleanup: Callable[[], bool],
+                 live_compute: bool = False) -> None:
+        if type(core) is not LocalCore or not callable(cleanup) or type(live_compute) is not bool:
             raise ValueError('Invalid original Local commit projection')
         with core._lock:
             core._publication_configuration(publication, current_configuration)
         self._saved = False
+        self._live_compute = live_compute
         self._core = core
         self._publication = publication
         self._configuration = current_configuration
@@ -58,6 +60,7 @@ class OriginalCommitProjection:
             core._owned_output(original, 'submission_lookup')
             value = cls.__new__(cls)
             value._saved = True
+            value._live_compute = False
             value._core, value._publication = core, original
             value._configuration, value._cleanup = current_configuration, cleanup
             value._outputs = []
@@ -127,11 +130,31 @@ class OriginalCommitProjection:
         byte-reuse/conflict decisions, and every binding/fence/current publisher
         must still be checked separately by the trusted Host before COMMIT.
         """
+        self._project_storage_entry(ordinal, consume, expected_generation)
+
+    def _prepare_storage_entries(self) -> tuple[int, int, Callable[[int, Callable[[ByteWrite], object]], None]]:
+        """Select ordinal bounds once from this completed view for one writer.
+
+        These bounds only route entries. Every actual field supplier still
+        rechecks the same original view and current Account in the writer.
+        """
+        with self._core._lock:
+            self._ready()
+            counts = self._storage_counts()
+
+        def project(ordinal: int, consume: Callable[[ByteWrite], object]) -> None:
+            self._project_storage_entry(ordinal, consume, None, counts=counts)
+
+        materials, results = counts
+        return materials + results + 1, results, project
+
+    def _project_storage_entry(self, ordinal: int, consume: Callable[[ByteWrite], object],
+                               expected_generation: int | None, *, counts: tuple[int, int] | None = None) -> None:
         if type(ordinal) is not int or not 0 <= ordinal < 2**31:
             raise ValueError('Invalid original Local storage projection ordinal')
         with self._core._lock:
             self._ready()
-            materials, results = self._storage_counts()
+            materials, results = self._storage_counts() if counts is None else counts
             if ordinal < materials:
                 self.project_contract(ordinal, consume, expected_generation=expected_generation)
             elif ordinal < materials + results:
@@ -162,21 +185,14 @@ class OriginalCommitProjection:
                 publisher, self._configuration, stage='commit',
                 publication=self._publication)
 
-    def validate_payload_binding(self, record: _Output, result: int,
-                                 binding_index: int) -> None:
-        """Read original Core binding facts, without Store I/O or an ACK.
-
-        This must not replace the Host's current physical-generation fence or
-        current publisher stage. Failure keeps the same original handles.
-        """
+    def prepare_reader_evidence(self, record: _Output, result: int,
+                                binding_index: int, ticket: int) -> None:
+        """Begin the original physical reader's metadata loan after binding."""
         with self._core._lock:
             self._current()
-            if self._saved:
-                self._core.validate_saved_payload_binding(
-                    self._publication, record, self._configuration, result, binding_index)
-            else:
-                self._core.validate_publication_commit_payload_binding(
-                    self._publication, record, self._configuration, result, binding_index)
+            self._core.prepare_reader_evidence(
+                self._publication, record, self._configuration, result, binding_index,
+                ticket, saved=self._saved)
 
     def project_contract(self, ordinal: int, consume: Callable[[ByteWrite], object], *,
                          expected_generation: int | None = None) -> None:
@@ -193,9 +209,16 @@ class OriginalCommitProjection:
                         self._publication, record, observation, self._configuration,
                         result, binding_index):
                     return
-            self.validate_payload_binding(record, result, binding_index)
-            self._core.validate_payload_snapshot(
-                record, observation, self._configuration)
+            elif self._live_compute:
+                self._current()
+                if self._core._try_live_reader_facts(
+                        self._publication, record, observation, self._configuration,
+                        result, binding_index):
+                    return
+            self._current()
+            self._core.validate_sealed_reader_facts(
+                self._publication, record, observation, self._configuration,
+                result, binding_index, saved=self._saved)
 
     def project_index_reference(self, consume: Callable[[ByteWrite], object], *,
                                 expected_generation: int | None = None) -> None:

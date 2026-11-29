@@ -7,6 +7,7 @@ import {
   "actql/actql/client_row_source_host" @rows,
   "actql/actql/client_local_host" @local,
   "actql/actql/decode_core" @decode,
+  "actql/actql/decode_shape" @shape,
   "actql/actql/query_planning" @planning,
   "actql/actql/execution_relation" @execution,
   "actql/actql/physical_resources" @resources,

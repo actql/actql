@@ -65,8 +65,10 @@ The computation does not consume compiler or issuer output.
 
 ## Public acceptance status
 
-The ordinary packed corpus and narrow `--optional-output-as-only` selection
-contain 12 successes (one independent JSON control), six preparation refusals,
+Git preserves the original selector test and fixture. [Test](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/scripts/optional-output-as-source-input.test.mjs), [fixture](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/scripts/fixtures/optional-output-as-source-input.mjs).
+
+The October 6 packed corpus and narrow `--optional-output-as-only` selection
+contained 12 successes (one independent JSON control), six preparation refusals,
 and one admitted expression failure per Embedded Local/HTTPS. They cover
 scalar/quoted/reserved names, opposite alias versus qualified-input orders,
 aggregate and analytic outputs, CTE/set scope, nullable EXTEND and empty typed

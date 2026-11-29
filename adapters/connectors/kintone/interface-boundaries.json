@@ -1144,7 +1144,7 @@
                 "anchor": "kintone before projection retains the exact original API ID and revision guard"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-delete-preview.test.mts",
                 "anchor": "actual original before refuses equal foreign Form, incomplete selection and missing output bound"
               },
               {
@@ -1488,73 +1488,167 @@
       ]
     },
     {
-      "module": "adapters/connectors/kintone/site/kintone-key-lookup.mjs",
-      "sha256": "7e51b8b91c51bb5bd93db14f2c86f88eda1630c8c4e8fe85a69fa4ea4a0d7a6a",
+      "module": "adapters/connectors/kintone/site/kintone-key-lookup.mts",
+      "sha256": "6b0f0eb3b128397d4d66b8584f096ba5df3138970888ffc5140f4cdf3242d4fa",
       "exports": [
         "KintoneLookupFailure",
         "readRawKintoneKeyLookup"
       ],
       "operations": [
         {
-          "name": "KintoneLookupFailure/constructor:constructor/constructor:constructor",
+          "name": "<call>",
           "parameters": [
-            "cause",
-            "observations",
-            "phase"
+            "code: string"
           ],
-          "async": false
+          "result": "never"
+        },
+        {
+          "name": "authorizationFor",
+          "parameters": [
+            "input: Readonly<{operation: string; index: number; appId: string}>"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "chargeResponse",
+          "parameters": [
+            "body: Uint8Array"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneLookupApp",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneLookupBody",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneLookupRecheckForm",
+          "parameters": [
+            "request: unknown",
+            "body: Uint8Array",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneLookupResponse",
+          "parameters": [
+            "request: unknown",
+            "status: number",
+            "body: Uint8Array",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "consumeObservation",
+          "parameters": [
+            "charge: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "current",
+          "parameters": [
+            "operation: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "KintoneLookupFailure/constructor",
+          "parameters": [
+            "cause: KintoneObservationCause",
+            "observations: readonly KintoneResponse[]",
+            "phase: Phase"
+          ],
+          "result": null
+        },
+        {
+          "name": "positive",
+          "parameters": [
+            "value: number"
+          ],
+          "result": null
         },
         {
           "name": "readRawKintoneKeyLookup",
           "parameters": [
-            "moon",
-            "originalAppId",
-            "request",
-            "initialAuthorization",
-            "credential",
-            "authorizationFor",
-            "current",
-            "limits",
-            "chargeResponse",
-            "consumeObservation",
-            "guestSpaceId",
-            "signal",
-            "callResource"
+            "{moon, originalAppId, request,\n  initialAuthorization, credential, authorizationFor, current, limits,\n  chargeResponse, consumeObservation, guestSpaceId, signal,\n  callResource = callHttpsCredentialResource}: Lookup"
           ],
-          "async": true
+          "result": null
         },
         {
-          "name": "readRawKintoneKeyLookup/readRawKintoneKeyLookup",
+          "name": "readRawKintoneKeyLookup/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "readRawKintoneKeyLookup/readRawKintoneKeyLookup#2",
+          "name": "readRawKintoneKeyLookup/<call>#2",
           "parameters": [
             "key"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "readRawKintoneKeyLookup/readRawKintoneKeyLookup#3",
+          "name": "readRawKintoneKeyLookup/<call>#3",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "readRawKintoneKeyLookup/receive/receive/response/response",
+          "name": "readRawKintoneKeyLookup/form",
           "parameters": [
-            "options"
+            "index: number"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "readRawKintoneKeyLookup/receive/receive/response/response/response",
+          "name": "readRawKintoneKeyLookup/receive",
+          "parameters": [
+            "operation: string",
+            "index: number",
+            "path: string",
+            "payload: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "readRawKintoneKeyLookup/receive/callResource",
+          "parameters": [
+            "options: KintoneResourceInput"
+          ],
+          "result": null
+        },
+        {
+          "name": "readRawKintoneKeyLookup/receive/callResource/currentBeforeSend",
           "parameters": [],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "readRawKintoneKeyLookup/verify",
+          "parameters": [
+            "operation: string"
+          ],
+          "result": null
         }
       ],
       "imports": [
@@ -1574,13 +1668,27 @@
         {
           "operations": [
             "<module>",
-            "KintoneLookupFailure/constructor:constructor/constructor:constructor",
+            "<call>",
+            "authorizationFor",
+            "chargeResponse",
+            "clientProgramKintoneLookupApp",
+            "clientProgramKintoneLookupBody",
+            "clientProgramKintoneLookupRecheckForm",
+            "clientProgramKintoneLookupResponse",
+            "consumeObservation",
+            "current",
+            "fail",
+            "KintoneLookupFailure/constructor",
+            "positive",
             "readRawKintoneKeyLookup",
-            "readRawKintoneKeyLookup/readRawKintoneKeyLookup",
-            "readRawKintoneKeyLookup/readRawKintoneKeyLookup#2",
-            "readRawKintoneKeyLookup/readRawKintoneKeyLookup#3",
-            "readRawKintoneKeyLookup/receive/receive/response/response",
-            "readRawKintoneKeyLookup/receive/receive/response/response/response"
+            "readRawKintoneKeyLookup/<call>",
+            "readRawKintoneKeyLookup/<call>#2",
+            "readRawKintoneKeyLookup/<call>#3",
+            "readRawKintoneKeyLookup/form",
+            "readRawKintoneKeyLookup/receive",
+            "readRawKintoneKeyLookup/receive/callResource",
+            "readRawKintoneKeyLookup/receive/callResource/currentBeforeSend",
+            "readRawKintoneKeyLookup/verify"
           ],
           "exports": [
             "KintoneLookupFailure",
@@ -1644,7 +1752,7 @@
             "verification": [
               {
                 "path": "docs/design/kintone-record-mutations.md",
-                "anchor": "- Verification: `kintone-key-lookup.test.mjs` drives actual Common, Account,"
+                "anchor": "- Verification: `kintone-key-lookup.test.mts` drives actual Common, Account,"
               }
             ]
           }
@@ -2190,8 +2298,8 @@
       ]
     },
     {
-      "module": "adapters/connectors/kintone/site/kintone-create-execution.mjs",
-      "sha256": "2be710576aa06977b020a7603cc06ad347c90a763f19fc060249123e2876417a",
+      "module": "adapters/connectors/kintone/site/kintone-create-execution.mts",
+      "sha256": "0d2e0a4c1a2a387abe6faeaa5d8623906a3ae0e0cb3c604ad5f4fb039798590e",
       "exports": [
         "createMappedKintoneCreateWrite",
         "prepareMappedKintoneCreate",
@@ -2202,207 +2310,450 @@
       ],
       "operations": [
         {
-          "name": "createMappedKintoneCreateWrite",
+          "name": "<call>",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "resource",
-            "formResource",
-            "origin",
-            "guestSpaceId",
-            "boundaryCid",
-            "supplied"
+            "code: string"
           ],
-          "async": false
+          "result": "never"
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite",
+          "name": "clientProgramKintoneCreateApp",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateBody",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateCount",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "number"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcome",
+          "parameters": [
+            "request: unknown",
+            "response: unknown",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeMatchesRequest",
+          "parameters": [
+            "outcome: unknown",
+            "request: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeResponseSha256",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeWire",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateExecutionRequest",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingMatchesDeclaration",
+          "parameters": [
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingMatchesRequest",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingResource",
+          "parameters": [
+            "mapping: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcome",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown",
+            "response: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number",
+            "maxBytes: number",
+            "fields: unknown",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeMatches",
+          "parameters": [
+            "outcome: unknown",
+            "mapping: unknown",
+            "request: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeResponseSha256",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeRowCid",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeWire",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateRecheckForm",
+          "parameters": [
+            "request: unknown",
+            "body: Uint8Array",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateResponse",
+          "parameters": [
+            "request: unknown",
+            "status: number",
+            "body: Uint8Array",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneMutationLimits",
+          "parameters": [
+            "rows: number",
+            "identity: number",
+            "comparison: number",
+            "bytes: number",
+            "nodes: number",
+            "depth: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintonePrepareCreateExecutionProposal",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneRestoreCreateExecutionProposal",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "body: string",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneWriteLimits",
+          "parameters": [
+            "fields: number",
+            "names: number",
+            "nodes: number",
+            "depth: number",
+            "input: number",
+            "body: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "createMappedKintoneCreateWrite",
+          "parameters": [
+            "{moon, mapping, declaration,\n  resource, formResource, origin, guestSpaceId, boundaryCid, limits: supplied}: Declaration"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>",
+          "parameters": [],
+          "result": "never"
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#2",
+          "name": "createMappedKintoneCreateWrite/<call>#3",
+          "parameters": [
+            "name"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>#4",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#3",
+          "name": "createMappedKintoneCreateWrite/<call>#5",
           "parameters": [
-            "args"
+            "...args: unknown[]"
           ],
-          "async": false
+          "result": "unknown"
         },
         {
-          "name": "createMappedKintoneCreateWrite/data/data/data",
+          "name": "createMappedKintoneCreateWrite/<call>#6",
           "parameters": [
-            "name"
+            "...args"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:body/init:body",
+          "name": "createMappedKintoneCreateWrite/body",
           "parameters": [
-            "context"
+            "context: RequestContext"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:classify/init:classify",
+          "name": "createMappedKintoneCreateWrite/bytesOf",
           "parameters": [
-            "context"
+            "wire: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:project/init:project",
+          "name": "createMappedKintoneCreateWrite/classify",
           "parameters": [
-            "context"
+            "context: ObservationContext"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:request/init:request",
+          "name": "createMappedKintoneCreateWrite/data",
           "parameters": [
-            "selectedResource",
-            "value",
-            "proposalWire"
+            "value: unknown",
+            "names: readonly string[]"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/limits/limits",
-          "parameters": [
-            "name"
-          ],
-          "async": false
-        },
-        {
-          "name": "originalMapping/originalMapping",
+          "name": "createMappedKintoneCreateWrite/data/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/invalid",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/project",
+          "parameters": [
+            "context: ObservationContext"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/request",
+          "parameters": [
+            "{resource: selectedResource,value,proposalWire}: Readonly<{\n      resource: string; value: unknown; proposalWire: string;\n    }>"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/retain",
+          "parameters": [
+            "request: object",
+            "value: unknown",
+            "native: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/selected",
+          "parameters": [
+            "{resource: selectedResource,request,value}: RequestContext"
+          ],
+          "result": null
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "originalMapping",
+          "parameters": [
+            "moon: MappingRuntime",
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "originalMapping/<call>",
+          "parameters": [
+            "name"
+          ],
+          "result": null
+        },
+        {
+          "name": "positive",
+          "parameters": [
+            "value: number"
+          ],
+          "result": null
         },
         {
           "name": "prepareMappedKintoneCreate",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "bytes",
-            "limits"
+            "{moon, mapping, declaration, bytes, limits}:\n  Mapping<MappingRuntime> & Readonly<{bytes: Uint8Array; limits: PreparationLimits}>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreate/prepareMappedKintoneCreate",
+          "name": "prepareMappedKintoneCreate/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareMappedKintoneCreateFormCheck",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "limits"
+            "{moon, mapping, declaration, request, limits}:\n  Mapping<FormRuntime> & Readonly<{request: unknown; limits: FormLimits}>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreateFormCheck/init:project/init:project",
-          "parameters": [
-            "observation"
-          ],
-          "async": false
-        },
-        {
-          "name": "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck",
+          "name": "prepareMappedKintoneCreateFormCheck/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck#2",
+          "name": "prepareMappedKintoneCreateFormCheck/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "prepareMappedKintoneCreateFormCheck/project",
+          "parameters": [
+            "observation: KintoneResponse"
+          ],
+          "result": null
         },
         {
           "name": "projectMappedKintoneCreateOutcome",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "response",
-            "preview",
-            "memberIndex",
-            "rowIndex",
-            "limits"
+            "{moon, mapping, declaration,\n  request, response, preview, memberIndex, rowIndex, limits}: Preview"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome",
+          "name": "projectMappedKintoneCreateOutcome/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome#2",
+          "name": "projectMappedKintoneCreateOutcome/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectMappedKintoneCreateResponseOutcome",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "observation",
-            "limits"
+            "{moon, mapping, declaration,\n  request, observation, limits}: Response"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome",
+          "name": "projectMappedKintoneCreateResponseOutcome/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome#2",
+          "name": "projectMappedKintoneCreateResponseOutcome/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "sendMappedKintoneCreate",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "options"
+            "{moon, mapping, declaration, request, ...options}: Send"
           ],
-          "async": true
+          "result": null
         }
       ],
       "imports": [
@@ -2420,30 +2771,23 @@
         {
           "operations": [
             "<module>",
-            "originalMapping/originalMapping",
+            "<call>",
+            "clientProgramKintoneCreateExecutionRequest",
+            "clientProgramKintoneCreateMappingMatchesDeclaration",
+            "clientProgramKintoneCreateMappingMatchesRequest",
+            "clientProgramKintoneMutationLimits",
+            "clientProgramKintoneWriteLimits",
+            "fail",
+            "originalMapping",
+            "originalMapping/<call>",
+            "positive",
             "prepareMappedKintoneCreate",
-            "prepareMappedKintoneCreate/prepareMappedKintoneCreate",
-            "sendMappedKintoneCreate",
-            "createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#2",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#3",
-            "createMappedKintoneCreateWrite/data/data/data",
-            "createMappedKintoneCreateWrite/init:body/init:body",
-            "createMappedKintoneCreateWrite/init:classify/init:classify",
-            "createMappedKintoneCreateWrite/init:project/init:project",
-            "createMappedKintoneCreateWrite/init:request/init:request",
-            "createMappedKintoneCreateWrite/limits/limits",
-            "prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/init:project/init:project",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck#2"
+            "prepareMappedKintoneCreate/<call>",
+            "sendMappedKintoneCreate"
           ],
           "exports": [
             "prepareMappedKintoneCreate",
-            "sendMappedKintoneCreate",
-            "createMappedKintoneCreateWrite",
-            "prepareMappedKintoneCreateFormCheck"
+            "sendMappedKintoneCreate"
           ],
           "attributes": {
             "responsibility": [
@@ -2510,16 +2854,17 @@
         },
         {
           "operations": [
+            "clientProgramKintoneCreatePreviewOutcome",
+            "clientProgramKintoneCreatePreviewOutcomeMatches",
+            "clientProgramKintoneCreatePreviewOutcomeResponseSha256",
+            "clientProgramKintoneCreatePreviewOutcomeRowCid",
+            "clientProgramKintoneCreatePreviewOutcomeWire",
             "projectMappedKintoneCreateOutcome",
-            "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome",
-            "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome#2",
-            "projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome#2"
+            "projectMappedKintoneCreateOutcome/<call>",
+            "projectMappedKintoneCreateOutcome/<call>#2"
           ],
           "exports": [
-            "projectMappedKintoneCreateOutcome",
-            "projectMappedKintoneCreateResponseOutcome"
+            "projectMappedKintoneCreateOutcome"
           ],
           "attributes": {
             "responsibility": [
@@ -2586,23 +2931,42 @@
         },
         {
           "operations": [
+            "clientProgramKintoneCreateApp",
+            "clientProgramKintoneCreateBody",
+            "clientProgramKintoneCreateCount",
+            "clientProgramKintoneCreateEffectOutcome",
+            "clientProgramKintoneCreateEffectOutcomeMatchesRequest",
+            "clientProgramKintoneCreateEffectOutcomeResponseSha256",
+            "clientProgramKintoneCreateEffectOutcomeWire",
+            "clientProgramKintoneCreateMappingResource",
+            "clientProgramKintoneCreateRecheckForm",
+            "clientProgramKintoneCreateResponse",
+            "clientProgramKintonePrepareCreateExecutionProposal",
+            "clientProgramKintoneRestoreCreateExecutionProposal",
             "createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#2",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#3",
-            "createMappedKintoneCreateWrite/data/data/data",
-            "createMappedKintoneCreateWrite/init:body/init:body",
-            "createMappedKintoneCreateWrite/init:classify/init:classify",
-            "createMappedKintoneCreateWrite/init:project/init:project",
-            "createMappedKintoneCreateWrite/init:request/init:request",
-            "createMappedKintoneCreateWrite/limits/limits",
+            "createMappedKintoneCreateWrite/<call>",
+            "createMappedKintoneCreateWrite/<call>#2",
+            "createMappedKintoneCreateWrite/<call>#3",
+            "createMappedKintoneCreateWrite/<call>#4",
+            "createMappedKintoneCreateWrite/<call>#5",
+            "createMappedKintoneCreateWrite/<call>#6",
+            "createMappedKintoneCreateWrite/body",
+            "createMappedKintoneCreateWrite/bytesOf",
+            "createMappedKintoneCreateWrite/classify",
+            "createMappedKintoneCreateWrite/data",
+            "createMappedKintoneCreateWrite/data/<call>",
+            "createMappedKintoneCreateWrite/invalid",
+            "createMappedKintoneCreateWrite/project",
+            "createMappedKintoneCreateWrite/request",
+            "createMappedKintoneCreateWrite/retain",
+            "createMappedKintoneCreateWrite/selected",
             "prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/init:project/init:project",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck#2",
+            "prepareMappedKintoneCreateFormCheck/<call>",
+            "prepareMappedKintoneCreateFormCheck/<call>#2",
+            "prepareMappedKintoneCreateFormCheck/project",
             "projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome#2"
+            "projectMappedKintoneCreateResponseOutcome/<call>",
+            "projectMappedKintoneCreateResponseOutcome/<call>#2"
           ],
           "exports": [
             "createMappedKintoneCreateWrite",
@@ -4511,52 +4875,163 @@
       ]
     },
     {
-      "module": "adapters/connectors/kintone/site/kintone-delete-execution.mjs",
-      "sha256": "d834014061fb90f2c33492af8c7dfbbd27a1a9f32dc736676bde5a60a7aaf5ed",
+      "module": "adapters/connectors/kintone/site/kintone-delete-execution.mts",
+      "sha256": "92d68cc707ab75e17eab77185bf063807b61f020f96bd1987c35aedf4ce97951",
       "exports": [
         "projectMappedKintoneDeleteOutcome",
         "sendMappedKintoneDelete"
       ],
       "operations": [
         {
+          "name": "<call>",
+          "parameters": [
+            "code: string"
+          ],
+          "result": "never"
+        },
+        {
+          "name": "clientProgramKintoneDeleteBody",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneDeleteMappingMatchesDeclaration",
+          "parameters": [
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneDeleteMappingMatchesRequest",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneDeletePreviewOutcome",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown",
+            "response: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number",
+            "values: unknown",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneDeletePreviewOutcomeMatches",
+          "parameters": [
+            "projected: unknown",
+            "mapping: unknown",
+            "request: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneDeletePreviewOutcomeResponseSha256",
+          "parameters": [
+            "projected: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneDeletePreviewOutcomeRowCid",
+          "parameters": [
+            "projected: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneDeletePreviewOutcomeWire",
+          "parameters": [
+            "projected: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneMutationLimits",
+          "parameters": [
+            "rows: number",
+            "identity: number",
+            "comparison: number",
+            "bytes: number",
+            "nodes: number",
+            "depth: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneValueLimits",
+          "parameters": [
+            "columns: number",
+            "names: number",
+            "nodes: number",
+            "depth: number",
+            "text: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "originalMapping",
+          "parameters": [
+            "moon: MappingRuntime",
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "positive",
+          "parameters": [
+            "value: number"
+          ],
+          "result": null
+        },
+        {
           "name": "projectMappedKintoneDeleteOutcome",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "response",
-            "preview",
-            "memberIndex",
-            "rowIndex",
-            "limits"
+            "{moon, mapping, declaration,\n  request, response, preview, memberIndex, rowIndex, limits}: Outcome"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneDeleteOutcome/projectMappedKintoneDeleteOutcome",
+          "name": "projectMappedKintoneDeleteOutcome/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneDeleteOutcome/projectMappedKintoneDeleteOutcome#2",
+          "name": "projectMappedKintoneDeleteOutcome/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "sendMappedKintoneDelete",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "options"
+            "{moon, mapping, declaration, request, ...options}: Send"
           ],
-          "async": true
+          "result": null
         }
       ],
       "imports": [
@@ -4572,9 +5047,23 @@
         {
           "operations": [
             "<module>",
+            "<call>",
+            "clientProgramKintoneDeleteBody",
+            "clientProgramKintoneDeleteMappingMatchesDeclaration",
+            "clientProgramKintoneDeleteMappingMatchesRequest",
+            "clientProgramKintoneDeletePreviewOutcome",
+            "clientProgramKintoneDeletePreviewOutcomeMatches",
+            "clientProgramKintoneDeletePreviewOutcomeResponseSha256",
+            "clientProgramKintoneDeletePreviewOutcomeRowCid",
+            "clientProgramKintoneDeletePreviewOutcomeWire",
+            "clientProgramKintoneMutationLimits",
+            "clientProgramKintoneValueLimits",
+            "fail",
+            "originalMapping",
+            "positive",
             "projectMappedKintoneDeleteOutcome",
-            "projectMappedKintoneDeleteOutcome/projectMappedKintoneDeleteOutcome",
-            "projectMappedKintoneDeleteOutcome/projectMappedKintoneDeleteOutcome#2",
+            "projectMappedKintoneDeleteOutcome/<call>",
+            "projectMappedKintoneDeleteOutcome/<call>#2",
             "sendMappedKintoneDelete"
           ],
           "exports": [

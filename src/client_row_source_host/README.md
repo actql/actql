@@ -110,6 +110,16 @@ After successful settlement the closed RowRun detaches that observer and
 provider declaration; repeated close cannot re-enter the retired reader.
 No numeric profile or transport implementation follows from this primitive.
 
+#### Retained File listing evidence
+
+The exact completed Row can lend its ordered reports to the existing keyed
+Source owner. Inline Source Evidence keeps its canonical payload. Format
+overflow uses authenticated report pages funded by the same Row reservation.
+The receiver funds its retained references while the loan is live and can
+commit them only after the original issuance succeeds. Capacity refusal does
+not retry the Source. Close retains the original report backing during the
+loan and releases it after the current Row and transport acknowledge cleanup.
+
 The selected ordinary installed Credential provider starts without future-page
 transfer prepayment; Table/IPC and other explicit profiles retain their envelope.
 Before each serial native request, `ensure_row_run_response_transfer_capacity`

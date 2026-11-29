@@ -41,13 +41,19 @@ pub(all) enum NativeRelationFileIssue {
 }
 
 ///|
+priv enum NativeKeyedPhysicalProvider {
+  KeyedDocument(NativeRelationFilePreparedProvider)
+  KeyedListed(NativeDirectoryListingSource)
+}
+
+///|
 priv enum NativeRelationFileAcquisition {
   FileQueryAcquisition(@rows.RowAcquisition)
   FileInputAcquisition(@rows.RowInputAcquisition)
   ManagedFileKeyedAcquisition(
     @rows.RowKeyedAcquisition,
     @local.ClientInstalledKeyedSourceRead,
-    NativeRelationFilePreparedProvider,
+    NativeKeyedPhysicalProvider,
     @admitted.ReferenceIssuer
   )
   ManagedFileQueryAcquisition(
@@ -111,7 +117,8 @@ struct NativeRelationFileCapture {
   mut responses : @rows.RowRunResponseBorrow?
   mut root : @files.Root?
   mut rejected_root : @files.NativeRootOpenFailure?
-  mut observation : @files.NativeFileObservation?
+  mut observation : NativeFileReadObservation?
+  mut listed_file : NativeListedFileRead?
   mut reader : @files.Reader?
   mut rejected_reader : @files.NativeReaderOpenFailure?
   mut buffer : FixedArray[Byte]?
@@ -428,6 +435,13 @@ fn file_capture_selected_input_valid(
       path.length() <= 16 &&
       path.all(item => file_capture_text(item, 4096))
   }) &&
+  native_file_capture_protocol_limits_valid(limits)
+}
+
+///|
+fn native_file_capture_protocol_limits_valid(
+  limits : NativeRelationFileLimits,
+) -> Bool {
   limits.page.max_bytes > 0 &&
   limits.page.max_nodes > 0 &&
   limits.page.max_nodes <= 8192 &&
@@ -475,7 +489,7 @@ pub fn prepare_native_relation_file_capture(
     @planning.query_requirement_source(requirement).0,
     FileQueryAcquisition(acquisition),
     nonce,
-    selection,
+    Some(selection),
     limits,
   )
 }
@@ -522,7 +536,7 @@ pub fn prepare_native_managed_relation_file_query_capture(
     @planning.query_requirement_source(requirement).0,
     ManagedFileQueryAcquisition(acquisition, read, provider),
     nonce,
-    selection,
+    Some(selection),
     limits,
     prepared_provider~,
   )
@@ -565,7 +579,7 @@ pub fn prepare_native_managed_relation_file_query_listing_capture(
     @planning.query_requirement_source(requirement).0,
     ManagedFileQueryListingAcquisition(acquisition, read, provider),
     nonce,
-    provider.physical.selection,
+    Some(provider.physical.selection),
     provider.physical.limits,
     prepared_provider=Some(provider.physical),
   )
@@ -601,7 +615,7 @@ pub fn prepare_native_relation_file_input_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     FileInputAcquisition(acquisition),
     nonce,
-    selection,
+    Some(selection),
     limits,
   )
 }
@@ -653,7 +667,7 @@ pub fn prepare_native_managed_relation_file_input_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     ManagedFileInputAcquisition(acquisition, read, selected, provider),
     nonce,
-    selection,
+    Some(selection),
     limits,
     prepared_provider~,
   )
@@ -700,7 +714,7 @@ pub fn prepare_native_managed_relation_file_listing_capture(
     @rows.row_input_acquisition_facts(acquisition).source_ref,
     ManagedFileListingAcquisition(acquisition, read, selected, provider),
     nonce,
-    provider.physical.selection,
+    Some(provider.physical.selection),
     provider.physical.limits,
     prepared_provider=Some(provider.physical),
   )
@@ -714,7 +728,7 @@ fn prepare_native_relation_file_capture_original(
   source_ref : String,
   original : NativeRelationFileAcquisition,
   nonce : String,
-  selection : NativeRelationFileSelection,
+  selection : NativeRelationFileSelection?,
   limits : NativeRelationFileLimits,
   prepared_provider? : NativeRelationFilePreparedProvider? = None,
   content? : NativeRelationFileContentInput? = None,
@@ -745,18 +759,18 @@ fn prepare_native_relation_file_capture_original(
     Ok(value) => value
     Err(issue) => return Err({ issue: Resource(issue), owner: None, })
   }
-  let selected = {
+  let selected = selection.map(selection => {
     ..selection,
     items_path: selection.items_path.copy(),
     key_path: selection.key_path.map(path => path.copy()),
-  }
+  })
   let owner : NativeRelationFileCapture = {
     original: None,
     arena: Some(arena),
     execution: Some(execution),
     ledger: Some(ledger),
     metadata: Some(metadata),
-    selection: Some(selected),
+    selection: selected,
     limits,
     declaration: Some(declaration),
     acquisition: Some(original),
@@ -767,6 +781,7 @@ fn prepare_native_relation_file_capture_original(
     root: None,
     rejected_root: None,
     observation: None,
+    listed_file: None,
     reader: None,
     rejected_reader: None,
     buffer: None,
@@ -793,20 +808,22 @@ fn prepare_native_relation_file_capture_original(
         @rows.row_keyed_acquisition_resource(acquisition)
       ManagedFileListingAcquisition(_, _, _, listing)
       | ManagedFileQueryListingAcquisition(_, _, listing) => listing.resource
-      _ => selected.resource
+      _ => selected.unwrap().resource
     }
     guard @rows.row_declaration_view(declaration, source_ref) is Some(view) &&
       view.resource == public_resource else {
       raise FileCaptureStop(ForeignOriginal)
     }
     let capacity = match original {
-      ManagedFileKeyedAcquisition(_, _, provider, _) => provider.capacity
+      ManagedFileKeyedAcquisition(_, _, _, _) => None
       ManagedFileListingAcquisition(_, _, _, listing)
-      | ManagedFileQueryListingAcquisition(_, _, listing) => listing.capacity
+      | ManagedFileQueryListingAcquisition(_, _, listing) =>
+        Some(listing.capacity)
       _ =>
         match prepared_provider {
-          Some(original) => original.capacity
+          Some(original) => Some(original.capacity)
           None => {
+            let selected = selected.unwrap()
             let contract = file_require(
               @rows.relation_document_projection_contract(
                 declaration,
@@ -818,7 +835,7 @@ fn prepare_native_relation_file_capture_original(
             let capacity = file_capture_provider_capacity(
               selected, limits, contract,
             ).unwrap_or_else(() => raise FileCaptureStop(Capacity))
-            capacity
+            Some(capacity)
           }
         }
     }
@@ -839,7 +856,7 @@ fn prepare_native_relation_file_capture_original(
         file_require(
           @rows.start_accounted_provider_row_acquisition(
             acquisition,
-            Some(capacity),
+            capacity,
             nonce,
             attempt => owner.verify(attempt),
             ledger,
@@ -851,7 +868,7 @@ fn prepare_native_relation_file_capture_original(
         file_require(
           @rows.start_accounted_row_input_acquisition(
             acquisition,
-            Some(capacity),
+            capacity,
             nonce,
             attempt => owner.verify(attempt),
             ledger,
@@ -889,9 +906,9 @@ fn prepare_native_relation_file_capture_original(
             read, selected, acquisition, provider,
           ) ||
           @execution.execution_capacity_retained_bytes(provider) <
-          @execution.execution_capacity_retained_bytes(capacity) ||
+          @execution.execution_capacity_retained_bytes(capacity.unwrap()) ||
           @execution.execution_capacity_execution_bytes(provider) <
-          @execution.execution_capacity_execution_bytes(capacity) {
+          @execution.execution_capacity_execution_bytes(capacity.unwrap()) {
           raise FileCaptureStop(ForeignOriginal)
         }
         file_require(
@@ -1003,7 +1020,27 @@ fn prepare_native_relation_file_capture_original(
 fn NativeRelationFileCapture::open_file(
   self : Self,
 ) -> Unit raise FileCaptureStop {
-  let selection = self.selection.unwrap()
+  let directory = match self.acquisition {
+    Some(ManagedFileKeyedAcquisition(_, _, KeyedListed(listing), _)) => {
+      guard self.content is Some(content) &&
+        content.raw_retention is Some(_) &&
+        content.input is Some(input) &&
+        self.listed_file is None &&
+        keyed_file_request_keys(input.original_request)
+        is Some((_, reference, version)) else {
+        raise FileCaptureStop(ForeignOriginal)
+      }
+      let loan = file_require(listing.borrow_file_keys(reference, version))
+      // Retain the original loan for cleanup even if its current callback
+      // stopped this capture. No physical attempt has started yet.
+      self.listed_file = Some(loan)
+      guard self.phase is Prepared && self.retained_keyed_original() else {
+        raise FileCaptureStop(Unavailable)
+      }
+      listing.path
+    }
+    _ => self.selection.unwrap().directory
+  }
   if self.content is Some(content) {
     let input = content.input.unwrap()
     let wire = file_require(
@@ -1024,6 +1061,12 @@ fn NativeRelationFileCapture::open_file(
       ).map_err(issue => Lookup(issue)),
     )
   }
+  if self.listed_file is Some(loan) {
+    file_require(loan.check_current())
+    guard self.phase is Prepared && self.retained_keyed_original() else {
+      raise FileCaptureStop(Unavailable)
+    }
+  }
   match self.acquisition {
     Some(ManagedFileKeyedAcquisition(acquisition, _, _, _)) =>
       file_require(
@@ -1041,7 +1084,7 @@ fn NativeRelationFileCapture::open_file(
   }
   let root = match
     @files.open_root_in_current_read_context_with_custody(
-      selection.directory,
+      directory,
       self.limits.diagnostic_ceiling,
     ) {
     Ok(root) => {
@@ -1053,16 +1096,32 @@ fn NativeRelationFileCapture::open_file(
       raise FileCaptureStop(Filesystem(failure.issue()))
     }
   }
-  let observation = file_require(
-    root.observe_file(selection.name).map_err(issue => Filesystem(issue)),
-  )
+  let observation = match self.listed_file {
+    Some(loan) => {
+      let observed = file_require(
+        NativeFileReadObservation::from_listed_file(loan, root),
+      )
+      guard self.phase is Prepared && self.retained_keyed_original() else {
+        raise FileCaptureStop(Unavailable)
+      }
+      observed
+    }
+    None =>
+      RelationDocumentFile(
+        file_require(
+          root
+          .observe_file(self.selection.unwrap().name)
+          .map_err(issue => Filesystem(issue)),
+        ),
+      )
+  }
   self.observation = Some(observation)
-  let generation = file_require(
-    observation.generation().map_err(issue => Filesystem(issue)),
-  )
-  if generation.size < 0L ||
-    generation.size > self.limits.page.max_bytes.to_int64() {
+  let bytes = file_require(observation.size())
+  if bytes < 0L || bytes > self.limits.page.max_bytes.to_int64() {
     raise FileCaptureStop(FileLimit)
+  }
+  if self.listed_file is Some(loan) && bytes != loan.file.unwrap().size {
+    raise FileCaptureStop(Filesystem(@files.GenerationMismatch))
   }
   let reader = match observation.open_reader_with_custody() {
     Ok(reader) => {
@@ -1075,8 +1134,24 @@ fn NativeRelationFileCapture::open_file(
     }
   }
   ignore(reader)
-  self.buffer = Some(FixedArray::make(generation.size.to_int(), 0))
+  self.buffer = Some(FixedArray::make(bytes.to_int(), 0))
   self.phase = Reading
+}
+
+///|
+fn NativeRelationFileCapture::check_listed_read_current(
+  self : Self,
+  observation : NativeFileReadObservation,
+) -> Unit raise FileCaptureStop {
+  if observation is ListedOrdinaryFile(_, _) {
+    file_require(observation.check_listed_current())
+    guard self.phase is Reading &&
+      self.retained_keyed_original() &&
+      self.observation is Some(original) &&
+      physical_equal(original, observation) else {
+      raise FileCaptureStop(Unavailable)
+    }
+  }
 }
 
 ///|
@@ -1086,6 +1161,8 @@ fn NativeRelationFileCapture::read_chunk(
   let reader = self.reader.unwrap()
   let buffer = self.buffer.unwrap()
   let run = self.run.unwrap()
+  let observation = self.observation.unwrap()
+  self.check_listed_read_current(observation)
   let chunk = file_require(
     reader.next(self.limits.chunk_bytes).map_err(issue => Filesystem(issue)),
   )
@@ -1137,18 +1214,18 @@ fn NativeRelationFileCapture::read_chunk(
     (chunk.bytes.is_empty() && !chunk.eof) {
     raise FileCaptureStop(FileLimit)
   }
+  self.check_listed_read_current(observation)
   buffer.blit_from_bytes(self.offset, chunk.bytes, 0, chunk.bytes.length())
   self.offset += chunk.bytes.length()
   if chunk.eof {
     if self.offset != buffer.length() {
       raise FileCaptureStop(FileLimit)
     }
-    file_require(
-      self.observation
-      .unwrap()
-      .check_reader(reader)
-      .map_err(issue => Filesystem(issue)),
-    )
+    file_require(observation.check_reader(reader))
+    if observation is ListedOrdinaryFile(_, _) &&
+      (!(self.phase is Reading) || !self.retained_keyed_original()) {
+      raise FileCaptureStop(Unavailable)
+    }
     file_require(reader.finish().map_err(issue => Filesystem(issue)))
     file_require(reader.close().map_err(issue => Filesystem(issue)))
     self.reader = None
@@ -1235,7 +1312,7 @@ fn NativeRelationFileCapture::admit_response(
       raise FileCaptureStop(Unavailable)
     }
     let (retained, execution) = file_capture_construction_capacity(
-      self.selection.unwrap(),
+      self.selection,
       self.limits,
       self.acquisition.unwrap(),
       Some(provider),
@@ -1264,6 +1341,20 @@ fn NativeRelationFileCapture::admit_response(
       custody.matches_lookup_raw_confirmed(original.metadata) else {
       raise FileCaptureStop(Unavailable)
     }
+  }
+  if self.listed_file is Some(loan) {
+    file_require(loan.check_current())
+    guard self.retained_keyed_original() &&
+      self.transport_complete &&
+      self.transport_retired &&
+      self.content is Some(content) &&
+      content.raw_response is Some(original) &&
+      content.raw_custody is Some(custody) &&
+      custody.matches_lookup_raw_confirmed(original.metadata) else {
+      raise FileCaptureStop(Unavailable)
+    }
+    self.phase = ContentReady
+    return
   }
   let document = file_require(
     @rows.admit_relation_document(bytes, self.limits.page, self.limits.max_work).map_err(issue => {
@@ -1529,10 +1620,14 @@ fn NativeRelationFileCapture::advance_original(
                 Row(issue)
               }),
             )
-            if !@rows.discard_relation_document_original(self.document.unwrap()) {
+            if self.document is Some(document) {
+              if !@rows.discard_relation_document_original(document) {
+                raise FileCaptureStop(ForeignOriginal)
+              }
+              self.document = None
+            } else if self.listed_file is None {
               raise FileCaptureStop(ForeignOriginal)
             }
-            self.document = None
             self.bytes = None
             self.phase = Parsed
           }
@@ -1698,13 +1793,13 @@ pub fn NativeRelationFileCapture::close(
         )
         |> ignore
       }
-      if content.custody is Some(custody) {
-        file_require(custody.retry_cleanup().map_err(issue => Store(issue)))
-        |> ignore
+      if content.custody is Some(custody) &&
+        !file_require(custody.retry_cleanup().map_err(issue => Store(issue))) {
+        raise FileCaptureStop(Unavailable)
       }
-      if content.raw_custody is Some(custody) {
-        file_require(custody.retry_cleanup().map_err(issue => Store(issue)))
-        |> ignore
+      if content.raw_custody is Some(custody) &&
+        !file_require(custody.retry_cleanup().map_err(issue => Store(issue))) {
+        raise FileCaptureStop(Unavailable)
       }
       content.raw_custody = None
       content.raw_response = None
@@ -1737,6 +1832,10 @@ pub fn NativeRelationFileCapture::close(
       self.rejected_root = None
     }
     self.observation = None
+    if self.listed_file is Some(loan) {
+      loan.return_after_cleanup()
+      self.listed_file = None
+    }
     self.transport_retired = true
     if self.target is Some(target) {
       if !@rows.discard_relation_target_document_original(target) {

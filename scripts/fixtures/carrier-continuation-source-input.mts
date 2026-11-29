@@ -1,6 +1,6 @@
 // Independent F01/F02 public inputs. They use the existing installed records
 // Source and ordinary Client/Host. No Catalog override or test Driver is added.
-import type {PublicQuerySuccess} from './public-query-input.mjs';
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
 
 const number={type:'number',nullable:false};
 const columns=[{name:'node_key',contract:number},{name:'occurred_ms',contract:number}];
@@ -57,7 +57,8 @@ const invalidGraphCases=[
   ['relation-tail-graph-call',localPrefix+'FROM g |> node_rows() |> edge_rows() |> SELECT node_key'],
   ['key-property-collision',localPrefix.replace('PROPERTIES (occurred_ms)','PROPERTIES (node_key, occurred_ms)')+'FROM g |> node_rows()'+eventTail],
 ];
-export const carrierContinuationRefusals=invalidGraphCases.flatMap(([name,text])=>['sql','aql-text'].map(format=>({
+export const carrierContinuationRefusals: (FixtureRefusal & {expectedCode: string})[] =
+  invalidGraphCases.flatMap(([name,text])=>(['sql','aql-text'] as const).map(format=>({
   name:`carrier-continuation-refusal-${name}-${format}`,format,text,expectedCode:'ClientProgramInvalidInput',
 })));
 // Preserve the original rejected machine mapping separately from the valid

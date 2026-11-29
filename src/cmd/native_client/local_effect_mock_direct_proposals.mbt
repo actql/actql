@@ -85,12 +85,7 @@ fn LocalNativeMockEffectPlan::prepare_direct_mock_effect_proposals(
     .native_effect_proposal_with_cause(report)
   held.members[0].capture_operation = Some(operation)
   let recipe = self._retained_import_recipes[0]
-  @local_values.prepare_installed_effect_capture_recipe_extent(
-    "native.mock.file.capture", recipe,
-  )
-  .bind(extent => {
-    @local_values.begin_installed_effect_operation_input(operation, extent)
-  })
+  @local_values.fund_installed_effect_capture_recipe_input(operation, recipe)
   .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
   .native_effect_proposal_with_cause(report)
   let construction : LocalNativeMockEffectImportConstruction = {

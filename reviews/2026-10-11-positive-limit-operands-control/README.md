@@ -64,8 +64,8 @@ existing public boundary. Those public assertions are **not yet executed**.
 The complete predecessor grammar and Values preimages are retained in
 [the predecessor fixture](../../scripts/fixtures/pre-positive-limit-operands-values-identities.json)
 and [baseline grammar](baseline-grammar.json).
-[identity-preimage-preparation.mjs](identity-preimage-preparation.mjs) extracts
-only independent oracle declarations; it does not register tests or import an
+[The archived preparation](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-positive-limit-operands-control/identity-preimage-preparation.mjs) extracted
+only independent oracle declarations, without registering tests or importing an
 installed product. [Current complete preimages](current-values-preimages.json)
 determine the grammar-bound template, executable, compiled and Run expectations.
 The previous Run `sha256:eb21384725cf00fd1f92cd651308d9918cd713547fce1aacdd35fb0b34212290`

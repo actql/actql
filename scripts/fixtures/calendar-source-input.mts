@@ -3,8 +3,8 @@
 // they do not enable a capability, install TZDB or implement Calendar execution.
 export const calendarSourceArtifact = '{"conversion_law":"actql-calendar-boundaries/0.1","coverage_end_ms":253402300800000,"coverage_start_ms":-62135596800000,"tzdb_version":"test-fixture","version":"actql-tzdb-table/0.1","zones":{"UTC":{"initial_offset_seconds":0,"transitions":[]}}}\n';
 export const calendarSourceSelection = {
-  version: 'actql-calendar-selection/0.1', tzdb_version: 'test-fixture',
-  conversion_law: 'actql-calendar-boundaries/0.1',
+  version: 'actql-calendar-selection/0.1' as const, tzdb_version: 'test-fixture',
+  conversion_law: 'actql-calendar-boundaries/0.1' as const,
   table_bytes_cid: 'sha256:9f3724c9d9d160476ee7abf5d8eaa0701bbd5c17f900154496bb8615bf20f4ca',
 };
 export const calendarSourceArtifactLimits = {
@@ -37,7 +37,7 @@ export const calendarSourceSuccesses = [false, true].flatMap(bucket => {
     : 'SELECT start,`end` FROM days ORDER BY start');
   const rows = bucket ? seriesRows.map(row => ({...row, month})) : seriesRows;
   const columns = bucket ? bucketColumns : seriesColumns;
-  return ['json', 'sql', 'aql-text'].map(format => ({
+  return (['json', 'sql', 'aql-text'] as const).map(format => ({
     name: `calendar-${bucket ? 'month-bucket' : 'day-series'}-${format}`, format,
     text: format === 'json' ? JSON.stringify(control(bucket)) : text,
     results: {answer: {rows, columns}}, sourceReadCount: 0, sourceReadSessionCount: 0,
@@ -51,7 +51,7 @@ const nullUnitProgram = control(false);
 nullUnitProgram.stages[0].steps[0].calendar_series!.unit = null;
 const nullUnitText = `WITH days AS (calendar_series(start:'${start}',end:'${end}',unit:NULL,timezone:'UTC')) ` +
   'SELECT start,`end` FROM days ORDER BY start';
-export const calendarSourceRefusals = ['json', 'sql', 'aql-text'].map(format => ({
+export const calendarSourceRefusals = (['json', 'sql', 'aql-text'] as const).map(format => ({
   name: `calendar-null-unit-${format}`, format,
   text: format === 'json' ? JSON.stringify(nullUnitProgram) : nullUnitText,
   expectedCode: 'ClientProgramInvalidInput',

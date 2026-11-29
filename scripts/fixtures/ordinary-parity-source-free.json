@@ -1,0 +1,10 @@
+{
+  "id": "source-free-named-integer-result",
+  "format": "aql-text",
+  "text": "SELECT 1 AS id |> RESULT answer",
+  "expected": {
+    "status": "succeeded",
+    "resultName": "answer",
+    "rows": [{"id": 1}]
+  }
+}

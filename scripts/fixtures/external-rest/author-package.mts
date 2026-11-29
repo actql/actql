@@ -69,7 +69,7 @@ export async function readAuthorPackage(root: string, schema: AuthorRestSchema, 
   assert.equal(declaration.origin, origin, 'REST package origin must match the controlled loopback fixture');
   const bundle = checkHostBundle(root, registration, join(path, 'host-bundle.json'));
   const profileVersion = bundle.source?.profileVersion;
-  assert.equal(typeof profileVersion, 'string');
+  assert(typeof profileVersion === 'string');
   assert.equal(profileVersion, declaration.profileVersion);
   assert(bundle.effect === undefined && bundle.providerBundle === undefined, 'Select a standard REST Read package');
   const views = await readJson(join(path, 'source-views.json'));

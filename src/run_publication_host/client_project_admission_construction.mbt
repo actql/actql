@@ -67,13 +67,33 @@ fn client_project_admission_construction_inventory(
   let n = nodes.to_int64()
   // Each selected entry is an immediate object value in the original wire.
   // Its span is disjoint from the other entries: total decoded output <=B.
-  // BytesView + JS subarray view + decoder FixedArray + output String, cursor
-  // field/span/Option carriers and the retained two/three-String entry tuple
-  // are independent of the parser's original tree and indexed key backing.
+  // Pay the existing span and data records. For Connections, the admitted
+  // tuple and the selected Local root/version variant share the same parsed
+  // string and have their own records, references and lookup carriers.
+  let child = @decode.indexed_child_construction_extent()
+  // A Local entry adds root and version lookup carriers. Its bound record,
+  // variant, Presence, two text Results, text Option and UTF-8 Result keep
+  // the same decoded root String instead of allocating another body.
+  let local_records = if connection_entries {
+    2L * child.record_headers + 7L
+  } else {
+    0L
+  }
+  let local_references = if connection_entries {
+    2L * child.reference_slots + 7L
+  } else {
+    0L
+  }
+  let local_words = if connection_entries {
+    2L * child.scalar_words + 8L
+  } else {
+    0L
+  }
   guard @shape.collection_construction_extent({
-      records: 12L + 9L * n,
-      record_references: 16L + (if connection_entries { 13L } else { 12L }) * n,
-      record_words: 16L + 8L * n,
+      records: 12L + (9L + local_records) * n,
+      record_references: 16L +
+      ((if connection_entries { 13L } else { 12L }) + local_references) * n,
+      record_words: 16L + (8L + local_words) * n,
       reference_arrays: 1L,
       reference_items: n,
       scalar_arrays: 0L,

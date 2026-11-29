@@ -31,7 +31,7 @@ type SourceProfile = Readonly<{
   bucket: string; prefix: string; mediaType: string; siteProfilePath: string;
   accountConfigurationWire: string; limits: ProfileLimits;
 }>;
-type OriginalView = Readonly<{resource: string; carrier_schema_cid: string; source_ref: string;
+type OriginalView = Readonly<{resource: string; carrier_schema_cid: string; source_ref: string; view_cid: string;
   fields: readonly string[]}>;
 type OriginalDeclaration = Readonly<{
   catalog_cid: string; catalog: string; contracts: readonly string[]; views: readonly OriginalView[];

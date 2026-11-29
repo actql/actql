@@ -39,7 +39,24 @@ export function custodyChecker(original: string): string {
   return original;
 }
 
-export function checkProofRunnerExtension(root: string, extension: ProofRunnerExtension, read: (path: string) => Buffer | string): void {
+// The original reviewed implementation remains bound to its historical
+// source. The TypeScript emitter retains parentheses on typed arrow arguments.
+function historicalProofRunnerCompilerInput(path: string, bytes: Buffer): Buffer {
+  if (path !== 'proofs/bounded-session/proof-command.mjs') return bytes;
+  let source = bytes.toString('utf8');
+  for (const [before, after] of [
+    ['const signal = value =>', 'const signal = (value) =>'],
+    ['const stop = value =>', 'const stop = (value) =>'],
+    ['const collect = chunks => chunk =>', 'const collect = (chunks) => (chunk) =>'],
+  ]) {
+    assert.equal(source.split(before).length, 2, 'Missing original proof runner arrow');
+    source = source.replace(before, after);
+  }
+  return Buffer.from(source);
+}
+
+export function checkProofRunnerExtension(root: string, extension: ProofRunnerExtension, read: (path: string) => Buffer | string,
+    verifyCurrent: (path: string, historical: Buffer) => void): void {
   assert.deepEqual(Object.keys(extension).sort(), ['files', 'parent', 'preserved', 'revision'].sort());
   assert.match(extension.revision, /^[a-f0-9]{40}$/);
   assert.match(extension.parent, /^[a-f0-9]{40}$/);
@@ -58,7 +75,7 @@ export function checkProofRunnerExtension(root: string, extension: ProofRunnerEx
   for (const path of proofRunnerFiles) {
     const current = blob(extension.revision, path);
     assert.equal(hash(current), extension.files[path], 'Unrelated runner extension history');
-    assert.equal(hash(read(path)), hash(current), 'Changed reviewed runner extension');
+    verifyCurrent(path, historicalProofRunnerCompilerInput(path, current));
     if (path.endsWith('check.mjs')) assert.equal(current.toString(),
       custodyChecker(blob(original, path).toString()), 'Changed checker proof semantics');
   }

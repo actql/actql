@@ -97,6 +97,7 @@ fn effect_finite_cli_host(
     record_limit: 8,
     snapshot_bytes: 8388608L,
     installation_files: names,
+    file_connections_file: None,
     source_file: None,
     run_file: Some("run.json"),
     read_file: Some("read.json"),

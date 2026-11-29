@@ -1278,6 +1278,11 @@ fn managed_capture_fixture_work(
   capture_observer? : ((NativeRelationFileCapture) -> Unit)? = None,
   query? : Bool = false,
   aborted_reader_observation? : Ref[Bool]? = None,
+  drive_directory_response? : ((
+    @local.ClientInstalledSourceRead,
+    @rows.RowAcquisition,
+    @resources.Ledger,
+  ) -> Unit raise)? = None,
 ) -> @local.ClientInstalledManagedRun raise {
   let parent = @local.begin_backed_request_preparation(
     initial,
@@ -1595,6 +1600,22 @@ fn managed_capture_fixture_work(
     assert_true(
       @local.installed_source_read_provider_matches(read, acquisition, provider),
     )
+    if drive_directory_response is Some(drive) {
+      drive(read, acquisition, ledger)
+      arena
+      .leave_domain_retained_execution(physical)
+      .managed_capture_stage(
+        "directory Source payload leaves before caller retirement",
+      )
+      @resources.settle_capacity(ledger, caller).managed_capture_stage(
+        "directory Source caller retirement",
+      )
+      @local.quiesce_installed_managed_run(owner).managed_capture_stage(
+        "directory Source original Run quiescent",
+      )
+      assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+      return owner
+    }
     let unchanged = @resources.ledger_usage(ledger)
     if listing is None {
       let foreign = native_relation_file_provider_capacity(

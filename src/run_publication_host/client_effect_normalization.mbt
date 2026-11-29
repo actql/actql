@@ -20,6 +20,7 @@ enum ClientEffectNormalizationInventory {
   CommonUpdate(@checked.LocalCommonUpdateCompletionFreeInventory)
   SourceCompletedUpdate(@checked.LocalCommonUpdateSourceNormalizationInventory)
   FileMutation(@checked.LocalCommonFileMutationNormalizationInventory)
+  KeyedFileStore(@checked.LocalPublishedFileStoreNormalizationInventory)
 }
 
 ///|
@@ -71,6 +72,11 @@ fn client_effect_file_mutation_profile(
 }
 
 ///|
+fn client_effect_keyed_file_store_normalization_catalog_cid() -> String {
+  "sha256:399bd6064e5b31308ed91e0a33e627cfae9b299937644a2848cdae5788406e96"
+}
+
+///|
 /// Catalog selection follows the nominal inventory owned by the original
 /// preparation. A transported catalog field is not a profile selection.
 pub fn client_effect_normalization_catalog_cid(
@@ -105,6 +111,11 @@ fn client_effect_normalization_inventory_profile(
         client_effect_source_update_normalization_catalog_cid(),
       )
     FileMutation(value) => client_effect_file_mutation_profile(value)
+    KeyedFileStore(_) =>
+      (
+        "actql-local-keyed-file-store-normalization/0.1",
+        client_effect_keyed_file_store_normalization_catalog_cid(),
+      )
   }
 }
 
@@ -125,7 +136,7 @@ fn client_effect_normalization_inventory_journal_cid(
       Some(
         "sha256:8b5172ca35db5cd4f35b8e6bbde52243d92b9e9027c2fc4568b8d66a5334ffb1",
       )
-    SourceCompletedUpdate(_) | FileMutation(_) => None
+    SourceCompletedUpdate(_) | FileMutation(_) | KeyedFileStore(_) => None
   }
 }
 
@@ -141,7 +152,8 @@ fn same_client_effect_normalization_profile(
     | (Some(MappedCreate(_)), Some(MappedCreate(_)))
     | (Some(LocalUpdate(_)), Some(LocalUpdate(_)))
     | (Some(CommonUpdate(_)), Some(CommonUpdate(_)))
-    | (Some(SourceCompletedUpdate(_)), Some(SourceCompletedUpdate(_))) => true
+    | (Some(SourceCompletedUpdate(_)), Some(SourceCompletedUpdate(_)))
+    | (Some(KeyedFileStore(_)), Some(KeyedFileStore(_))) => true
     (Some(FileMutation(left)), Some(FileMutation(right))) =>
       @checked.local_common_file_mutation_normalization_ordered(left) ==
       @checked.local_common_file_mutation_normalization_ordered(right)
@@ -157,7 +169,11 @@ fn checked_client_effect_normalization_inventory(
   if owner.normalization is Some(original) &&
     physical_equal(original.owner, owner) &&
     client_effect_normalization_inventory_matches(original.inventory, owner) {
-    if original.inventory is FileMutation(_) && !allow_file_mutation {
+    if (
+        original.inventory is FileMutation(_) ||
+        original.inventory is KeyedFileStore(_)
+      ) &&
+      !allow_file_mutation {
       return Err(Inventory(ProfileNotInstalled))
     }
     return Ok(original.inventory)
@@ -165,6 +181,10 @@ fn checked_client_effect_normalization_inventory(
   let headers = @checked.effect_program_static_headers(owner.candidate)
   guard @syntax.effect_header_at(headers, 0) is Some(header) else {
     return Err(Inventory(ProfileNotInstalled))
+  }
+  if allow_file_mutation &&
+    @syntax.effect_header_published_store_target(header) is Some(_) {
+    return checked_client_effect_keyed_file_store_inventory(owner)
   }
   if allow_file_mutation {
     let mut deleting = false
@@ -255,6 +275,11 @@ fn client_effect_normalization_inventory_matches(
         inventory,
         owner.candidate,
       )
+    KeyedFileStore(inventory) =>
+      @checked.local_published_file_store_normalization_inventory_matches(
+        inventory,
+        owner.candidate,
+      )
   }
 }
 
@@ -270,7 +295,8 @@ pub fn issue_prepared_client_effect_normalization(
       LocalUpdate(_)
       | CommonUpdate(_)
       | SourceCompletedUpdate(_)
-      | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
+      | FileMutation(_)
+      | KeyedFileStore(_) => Err(Inventory(ProfileNotInstalled))
     }
   }
   let inventory = match
@@ -306,7 +332,8 @@ pub fn issue_prepared_client_effect_local_update_normalization(
       MappedCreate(_)
       | CommonUpdate(_)
       | SourceCompletedUpdate(_)
-      | FileMutation(_) => Err(Inventory(ProfileNotInstalled))
+      | FileMutation(_)
+      | KeyedFileStore(_) => Err(Inventory(ProfileNotInstalled))
     }
   }
   let inventory = match
@@ -364,6 +391,7 @@ pub fn issue_prepared_client_effect_selected_normalization(
         issue_effect_source_normalization(owner, selected)
       }
     }
+    KeyedFileStore(_) => Err(Inventory(ProfileNotInstalled))
   }
   match original {
     Err(issue) => Err(issue)
@@ -477,6 +505,15 @@ fn client_effect_normalization_source_inventory(
           client_effect_file_mutation_profile(inventory).1,
         ),
       )
+    KeyedFileStore(inventory) =>
+      Some(
+        (
+          @checked.local_published_file_store_normalization_computation(
+            inventory,
+          ),
+          client_effect_keyed_file_store_normalization_catalog_cid(),
+        ),
+      )
     _ => None
   }
 }
@@ -485,6 +522,7 @@ fn client_effect_normalization_source_inventory(
 fn issue_effect_source_normalization(
   owner : PreparedClientEffectComputation,
   selected : ClientEffectNormalizationInventory,
+  construction? : ClientLocalNormalizationConstruction? = None,
 ) -> Result[ClientEffectNormalization, ClientEffectNormalizationIssue] {
   if owner.normalization is Some(original) {
     guard same_client_effect_normalization_profile(
@@ -499,10 +537,25 @@ fn issue_effect_source_normalization(
     is Some((computation, catalog)) else {
     return Err(Inventory(ProfileNotInstalled))
   }
+  let (body_bytes, body_nodes, body_depth, seal_bytes, seal_nodes, seal_depth) = match
+    construction {
+    None => (1024, 32, 8, 1024, 32, 8)
+    Some(original) =>
+      (
+        Int::min(1024, original.body.bytes),
+        Int::min(32, original.body.nodes),
+        Int::min(8, original.body.depth),
+        Int::min(1024, original.complete.bytes),
+        Int::min(32, original.complete.nodes),
+        Int::min(8, original.complete.depth),
+      )
+  }
   let wire = match
     local_common_normalization_journal_body(
       computation,
-      1024,
+      body_bytes,
+      max_nodes=body_nodes,
+      max_depth=body_depth,
       rule_catalog_cid=Some(catalog),
     ) {
     Ok(value) => value
@@ -510,7 +563,7 @@ fn issue_effect_source_normalization(
   }
   let journal = match
     @publication.seal_run_evidence_value(
-      "normalization_journal", wire, 1024, 32, 8,
+      "normalization_journal", wire, seal_bytes, seal_nodes, seal_depth,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Evidence(issue))
@@ -518,4 +571,22 @@ fn issue_effect_source_normalization(
   let original = { owner, inventory: selected, journal, }
   owner.normalization = Some(original)
   Ok(original)
+}
+
+///|
+// Check the original nominal keyed Source before selecting this inventory.
+// A Source-free or generic Command cannot supply a File STORE journal.
+fn checked_client_effect_keyed_file_store_inventory(
+  owner : PreparedClientEffectComputation,
+) -> Result[ClientEffectNormalizationInventory, ClientEffectNormalizationIssue] {
+  guard prepared_client_effect_infer_occurrences(owner) is Some([]) &&
+    client_composed_keyed_source_coordinates(client_effect_program_view(owner))
+    is Ok(Some(_)) else {
+    return Err(Inventory(ProfileNotInstalled))
+  }
+  @checked.effect_program_local_published_file_store_normalization_inventory(
+    owner.candidate,
+  )
+  .map(fn(original) { KeyedFileStore(original) })
+  .map_err(issue => Inventory(issue))
 }

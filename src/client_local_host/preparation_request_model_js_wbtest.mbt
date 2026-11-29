@@ -10,6 +10,7 @@ fn request_model_input_fixture(
   nonterminal? : Bool = false,
   authored? : String? = None,
   model_copies? : Int = 1,
+  distinct_task? : Bool = false,
   current? : () -> Bool = () => true,
   declaration? : @row_source_host.RowDeclaration? = None,
   catalog_registry_count? : Int = 0,
@@ -22,6 +23,7 @@ fn request_model_input_fixture(
   let (environment, _) = effect_model_plan_source(
     declaration~,
     catalog_registry_count~,
+    distinct_task~,
   )
   let document = if single_capture {
     assert_false(captured)

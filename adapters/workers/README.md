@@ -6,9 +6,9 @@ connection uses generic JS, not Cloudflare APIs. Runtime-startup tests are separ
 from the public-checker/Local-DAG execution tests; passing startup alone does not
 establish ActQL Workers conformance.
 
-Install the pinned tools with `npm ci --prefix adapters/workers`. Run the runtime
-checks with `node --test adapters/workers/runtime.test.mjs` from the repository
-root. Missing tools or failed runtime startup fail the checks; neither is a skip.
+Run `npm ci` from the repository root to emit the TypeScript harness and tests.
+Install the pinned runtime tools with `npm ci --prefix adapters/workers` and run
+`node --test adapters/workers/runtime.test.mjs` from the repository root. Missing tools or failed runtime startup fail the checks; neither is a skip.
 
 The lockfile pins Miniflare `5.20260911.1-alpha`, workerd `1.20260911.1` and
 esbuild `0.28.2`. Miniflare is test tooling only. The selected release includes
@@ -30,7 +30,9 @@ Intentional network probes declare an exact `expectedOutbound` count; an observe
 callback alone does not exempt a test. The real-fetch injection tests deliberately
 bypass the phase spies and require finalization to reject the attempt.
 
-Local Compute composition is generated separately with the pinned MoonBit:
+From the repository root, install the locked dependencies and emit the
+TypeScript tools with `npm ci`. Generate the Local Compute composition
+with the pinned MoonBit:
 
 ```sh
 node scripts/workers-composition.mjs --write
@@ -47,6 +49,7 @@ With the pinned MoonBit on `PATH` and `MOON_HOME` set, run the complete current
 Workers verification command from the repository root:
 
 ```sh
+npm ci
 npm ci --prefix adapters/workers --ignore-scripts
 npm test --prefix adapters/workers
 ```

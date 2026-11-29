@@ -75,7 +75,7 @@ pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_for_source(
       Err(ChangedOriginal)
     }
   }
-  let (receipt, confirmed, exposure, outstanding, delivered) = if cancelled {
+  let (receipt, record) = if cancelled {
     if self.issue is Some(issue) {
       return Err(Encoding(issue))
     }
@@ -83,65 +83,58 @@ pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_for_source(
       Ok(prefix) => prefix
       Err(issue) => return Err(Encoding(Sink(issue)))
     }
-    let exposure = if offered is None { "exact" } else { "unknown_additional" }
-    (None, confirmed, exposure, offered, None)
-  } else {
-    let receipt = match self.confirm_finished() {
-      Ok(receipt) => receipt
-      Err(issue) => return Err(Encoding(issue))
-    }
-    let summary = match self.sink.confirm_finished() {
-      Ok(summary) => summary
-      Err(issue) => return Err(Encoding(Sink(issue)))
-    }
-    if !summary.delivered_sha256.has_prefix("sha256:") {
+    if confirmed < 0L || confirmed > 65536L {
       return Err(ChangedOriginal)
     }
-    (
-      Some(receipt),
-      summary.confirmed_bytes,
-      "exact",
-      None,
-      Some(summary.delivered_sha256[7:].to_owned()),
-    )
-  }
-  if confirmed < 0L || confirmed > 65536L {
-    return Err(ChangedOriginal)
-  }
-  let record = match
-    @publication.issue_delivery_record(
-      self.first.attempt,
-      Some(self.first.streaming),
-      if cancelled {
+    let exposure = if offered is None { "exact" } else { "unknown_additional" }
+    let record = match
+      @publication.issue_delivery_record(
+        self.first.attempt,
+        Some(self.first.streaming),
         @publication.delivery_failure_terminal_state(
           @publication.prepare_delivery_failure_terminal(true),
-        )
-      } else {
-        "succeeded"
-      },
-      confirmed.to_int(),
-      exposure,
-      outstanding,
-      delivered,
-      receipt,
-      None,
-      observed_at,
-      [],
-      65536,
-      8192,
-      64,
-    ) {
-    Ok(record) => record
-    Err(issue) => return Err(Issuance(issue))
-  }
-  if receipt is Some(success) {
-    match
-      @publication.validate_delivery_success_evidence(
-        self.first.attempt,
-        success,
-        record,
+        ),
+        confirmed.to_int(),
+        exposure,
+        offered,
+        None,
+        None,
+        None,
+        observed_at,
+        [],
+        65536,
+        8192,
+        64,
       ) {
-      Ok(_) => ()
+      Ok(record) => record
+      Err(issue) => return Err(Issuance(issue))
+    }
+    (None, record)
+  } else {
+    let summary = match self.confirm_sink() {
+      Ok(value) => value
+      Err(issue) => return Err(Encoding(issue))
+    }
+    if summary.confirmed_bytes < 0L ||
+      summary.confirmed_bytes > 65536L ||
+      !summary.delivered_sha256.has_prefix("sha256:") {
+      return Err(ChangedOriginal)
+    }
+    match
+      @publication.prepare_result_delivery_success(
+        self.materials.index,
+        self.materials.manifest,
+        self.first.grant,
+        self.first.attempt,
+        self.first.streaming,
+        summary.confirmed_bytes.to_int(),
+        summary.delivered_sha256[7:].to_owned(),
+        observed_at,
+        65536,
+        8192,
+        64,
+      ) {
+      Ok((receipt, record)) => (Some(receipt), record)
       Err(issue) => return Err(Issuance(issue))
     }
   }
@@ -159,6 +152,39 @@ pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_for_source(
 }
 
 ///|
+fn LocalSDKDeliveryTerminal::storage_contracts(
+  self : LocalSDKDeliveryTerminal,
+) -> Array[@publication.PublicationContract] {
+  let contracts = []
+  if self.receipt is Some(receipt) {
+    contracts.push(receipt)
+  }
+  contracts.push(self.record)
+  contracts
+}
+
+///|
+/// The exact ordered keys needed before submitting the original terminal CAS.
+/// The new contracts require absence. The current head requires its full body.
+pub fn LocalSDKDeliveryTerminal::storage_targets(
+  self : LocalSDKDeliveryTerminal,
+) -> Array[(String, String, Int)] {
+  let targets = self
+    .storage_contracts()
+    .map(contract => {
+      (
+        "publication_contract",
+        @publication.publication_contract_identity(contract),
+        0,
+      )
+    })
+  targets.push(
+    ("delivery_record_head", self.head_key, self.original_head.length()),
+  )
+  targets
+}
+
+///|
 /// Typed proposal for one same-Store transaction. The trusted physical caller
 /// fences original scope/epoch/reader facts, applies these three CAS writes and
 /// treats an attempted COMMIT failure as Unknown. This packet is never ACK.
@@ -171,11 +197,7 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_from_store(
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
-  let contracts = []
-  if self.receipt is Some(receipt) {
-    contracts.push(receipt)
-  }
-  contracts.push(self.record)
+  let contracts = self.storage_contracts()
   for contract in contracts {
     let key = @publication.publication_contract_identity(contract)
     match read("publication_contract", key) {
@@ -238,6 +260,162 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_from_store(
   } catch {
     @encode.OutputLimit => Err(CapacityExceeded)
     _ => Err(EncodingFailure)
+  }
+}
+
+///|
+priv struct SDKTerminalSuccessorRow {
+  table : String
+  key : String
+  original : (Int64, Bytes)?
+}
+
+///|
+fn LocalSDKDeliveryTerminal::staged_successor_rows(
+  self : LocalSDKDeliveryTerminal,
+) -> Array[SDKTerminalSuccessorRow] {
+  let first = self.first
+  let evidence = first.evidence
+  let contract_row = contract => SDKTerminalSuccessorRow::{
+    table: "publication_contract",
+    key: @publication.publication_contract_identity(contract),
+    original: Some(
+      (0L, @utf8.encode(@publication.publication_contract_json(contract))),
+    ),
+  }
+  let rows : Array[SDKTerminalSuccessorRow] = [
+    {
+      table: "delivery_attempt",
+      key: first.attempt_key,
+      original: Some((0L, @utf8.encode(self.head_key))),
+    },
+    contract_row(first.attempt),
+    {
+      table: "client_local_read_evidence",
+      key: evidence.key,
+      original: Some((evidence.revision, evidence.body)),
+    },
+    contract_row(first.grant),
+    { table: "result_read_grant_usage", key: first.usage_key, original: None, },
+    {
+      table: "delivery_record_head",
+      key: self.head_key,
+      original: Some(
+        (1L, @utf8.encode(@publication.publication_contract_json(self.record))),
+      ),
+    },
+  ]
+  if self.receipt is Some(receipt) {
+    rows.push(contract_row(receipt))
+  }
+  rows.push(contract_row(self.record))
+  rows
+}
+
+///|
+/// Supply bounded exact keys in the same order Common validates them. The
+/// original terminal write transaction owns the physical rows it returns.
+pub fn LocalSDKDeliveryTerminal::staged_successor_targets(
+  self : LocalSDKDeliveryTerminal,
+) -> Array[(String, String, Int)] {
+  self
+  .staged_successor_rows()
+  .map(row => {
+    let limit = match row.original {
+      Some((_, body)) => body.length()
+      None => 65536
+    }
+    (row.table, row.key, limit)
+  })
+}
+
+///|
+/// Validate the exact successor staged in the original terminal transaction.
+/// The first admission and terminal issuance already checked the retained
+/// contracts. This stage observes Store rows and current authority against
+/// those originals. The physical COMMIT still follows this validation.
+pub fn[E] LocalSDKDeliveryTerminal::validate_staged_successor_for_source(
+  self : LocalSDKDeliveryTerminal,
+  source : LocalSDKReadSource,
+  account : @authorization.AdmittedAccountConfiguration,
+  finite : @host.ClientLocalRunPolicyOriginal,
+  selection : @publication.LocalSDKResultReadSelection,
+  host_adoption_cid : String,
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  result_name : String,
+  format : String,
+  attempt_id : String,
+  max_results : Int,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
+  match current() {
+    Err(issue) => return Err(Query(issue))
+    Ok(_) => ()
+  }
+  let first = self.first
+  guard first.first_phase is CommittedFirstDelivery else {
+    return Err(UnresolvedOriginal)
+  }
+  match
+    check_sdk_payload_binding(
+      source, account, finite, selection, host_adoption_cid, view, first, result_name,
+      format, attempt_id,
+    ) {
+    Err(issue) => return Err(Current(issue))
+    Ok(_) => ()
+  }
+  for expected in self.staged_successor_rows() {
+    let row = match read(expected.table, expected.key) {
+      Err(issue) => return Err(Query(issue))
+      Ok(None) if expected.table == "client_local_read_evidence" =>
+        return Err(Current(Store(MissingEvidence)))
+      Ok(None) => return Err(MissingOriginal)
+      Ok(Some(row)) if row.key == expected.key => row
+      Ok(Some(_)) => return Err(ChangedOriginal)
+    }
+    if expected.original is Some((revision, body)) {
+      if row.revision != revision || row.body != body {
+        return Err(ChangedOriginal)
+      }
+      continue
+    }
+    if row.revision < 0L || row.body.length() > 65536 {
+      return Err(ChangedOriginal)
+    }
+    let usage = @utf8.decode(row.body) catch {
+      _ => return Err(ChangedOriginal)
+    }
+    match
+      @publication.prepare_delivery_grant_usage_claim(
+        first.grant,
+        Some(usage),
+        first.attempt,
+        65536,
+        8192,
+        64,
+      ) {
+      Err(issue) => return Err(Observation(Usage(issue)))
+      Ok(claim) if @publication.delivery_grant_usage_claim_is_new(claim) =>
+        return Err(MissingOriginal)
+      Ok(_) => ()
+    }
+  }
+  match current() {
+    Err(issue) => return Err(Query(issue))
+    Ok(_) => ()
+  }
+  match source.validate_view(owner, view) {
+    Err(issue) => return Err(Current(Store(Preparation(issue))))
+    Ok(_) => ()
+  }
+  match owner.observed_result_read_materials(view, result_name, max_results) {
+    Err(issue) => Err(Current(Store(Preparation(StoredChain(issue)))))
+    Ok(actual) if @publication.publication_contract_identity(actual.index) ==
+      @publication.publication_contract_identity(first.materials.index) =>
+      Ok(())
+    Ok(_) => Err(ChangedOriginal)
   }
 }
 

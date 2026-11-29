@@ -64,7 +64,7 @@ test "listing terminal clear transfers exact reports once without rewriting raw 
   assert_true(finish_row_source_read(read) is Err(Closed))
   assert_true(finish_row_listing_reports(read, scan) is Err(ListingProtocol))
   assert_true(physical_equal(original_array, storage.rows.unwrap()))
-  assert_true(reclaim_row_listing_reports(storage, 1))
+  assert_true(reclaim_row_listing_reports(storage))
   assert_true(storage.rows is None && storage.scan is None)
 }
 
@@ -87,7 +87,7 @@ test "listing excluded metadata still validates and raw-equivalent projection is
   assert_false(read.open)
   assert_eq(excluded.rows.unwrap().length(), 0)
   assert_true(excluded.scan is None)
-  assert_true(reclaim_row_listing_reports(excluded, 1))
+  assert_true(reclaim_row_listing_reports(excluded))
   let collision = new_row_listing_reports()
   let read = selection_read_fixture(
     ExactPaths(["a.csv"]),
@@ -115,11 +115,11 @@ test "listing excluded metadata still validates and raw-equivalent projection is
   assert_true(collision.scan is None)
   assert_eq(collision.rows.unwrap()[0].reported_media_type, Some("Text/Plain"))
   assert_false(read.open)
-  assert_true(reclaim_row_listing_reports(collision, 1))
+  assert_true(reclaim_row_listing_reports(collision))
 }
 
 ///|
-test "listing report cancellation keeps partial custody and sliced cleanup severs backing references" {
+test "listing report cancellation keeps custody until the borrow returns and first cleanup clears backing" {
   let storage = new_row_listing_reports()
   let read = selection_read_fixture(AllFiles, reports=Some(storage))
   let first = selection_row("d", "a.csv")
@@ -139,21 +139,22 @@ test "listing report cancellation keeps partial custody and sliced cleanup sever
   assert_true(storage.scan is None)
   assert_true(physical_equal(backing, storage.rows.unwrap()))
   assert_eq(backing.length(), 2)
-  assert_false(reclaim_row_listing_reports(storage, 0))
-  assert_eq(backing.length(), 2)
-  // The fixture explicitly exercises the existing owner's later cleanup,
-  // not the cancellation request. One bounded step cannot retire both rows.
-  assert_false(reclaim_row_listing_reports(storage, 1))
-  assert_eq(backing.length(), 1)
-  assert_eq(
-    backing[0].resource_ref_cid,
-    "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  let borrowed = begin_row_listing_report_borrow(storage).unwrap()
+  assert_true(physical_equal(borrowed, backing))
+  assert_false(reclaim_row_listing_reports(storage))
+  assert_eq(borrowed.length(), 2)
+  assert_true(
+    begin_row_listing_report_borrow(storage)
+    is Err(SourceEvidence(ObservationUnavailable)),
   )
-  assert_true(storage.rows is Some(_))
-  assert_true(reclaim_row_listing_reports(storage, 1))
+  storage.borrowed = false
+  // The original owner calls cleanup after the physical stop. This first
+  // acknowledged close must release both retained rows and their backing.
+  assert_eq(backing.length(), 2)
+  assert_true(reclaim_row_listing_reports(storage))
   assert_true(storage.rows is None && storage.scan is None)
   assert_eq(backing.length(), 0)
-  assert_true(reclaim_row_listing_reports(storage, 1))
+  assert_true(reclaim_row_listing_reports(storage))
 }
 
 ///|
@@ -166,7 +167,7 @@ test "explicit empty listing reports finish with zero requests while glob miss s
   assert_eq(@execution.captured_row_count(scan), 0)
   assert_eq(explicit.rows.unwrap().length(), 0)
   assert_true(physical_equal(scan, explicit.scan.unwrap()))
-  assert_true(reclaim_row_listing_reports(explicit, 1))
+  assert_true(reclaim_row_listing_reports(explicit))
   let glob = new_row_listing_reports()
   let read = selection_read_fixture(
     GlobFiles(compile_listing_glob("*.pdf", 32).unwrap()),
@@ -187,5 +188,5 @@ test "explicit empty listing reports finish with zero requests while glob miss s
   assert_eq(glob.rows.unwrap().length(), 0)
   assert_eq(read.pages, 1L)
   assert_eq(read.listing.unwrap().attempts, 1L)
-  assert_true(reclaim_row_listing_reports(glob, 1))
+  assert_true(reclaim_row_listing_reports(glob))
 }

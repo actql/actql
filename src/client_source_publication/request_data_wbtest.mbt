@@ -233,16 +233,37 @@ test "literal Request input copy measures its exact original before one-short co
     Some(request),
   )
   let (bytes, _, _) = @encode.finish_measurement_usage(measure)
+  let quotes = []
+  let scope = {
+    reserve: (hold, peak) => {
+      quotes.push((hold, peak))
+      true
+    },
+    live: publication_scope_extent,
+  }
   let exact = source_publication_input(
     "crm/main",
     "records",
     "v",
     Some(request),
     max_bytes=bytes,
+    construction=Some(scope),
   ) catch {
     _ => fail("exact constructor extent refused")
   }
   assert_true(@decode.object_length(exact) == Some(4))
+  assert_eq(
+    source_publication_text(
+      source_publication_field(exact, "request"),
+      "region",
+    ) catch {
+      _ => fail("original request fields missing")
+    },
+    "europe",
+  )
+  assert_eq(quotes.length(), 5)
+  assert_true(quotes[4].0.record_headers > 0L)
+  assert_eq(scope.live, publication_scope_extent)
   let short = try {
     source_publication_input(
       "crm/main",
@@ -257,4 +278,33 @@ test "literal Request input copy measures its exact original before one-short co
     _ => true
   }
   assert_true(short)
+  let mut calls = 0
+  let refusal = {
+    reserve: (_, peak) => {
+      let allowed = calls < 4 ||
+        peak.reference_slots < quotes[4].1.reference_slots
+      calls += 1
+      allowed
+    },
+    live: publication_scope_extent,
+  }
+  assert_true(
+    try {
+      ignore(
+        source_publication_input(
+          "crm/main",
+          "records",
+          "v",
+          Some(request),
+          construction=Some(refusal),
+        ),
+      )
+      false
+    } catch {
+      PublicationStop(Limit) => true
+      _ => false
+    },
+  )
+  assert_eq(calls, 5)
+  assert_eq(refusal.live, publication_scope_extent)
 }

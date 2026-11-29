@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn native_directory_observation_payload_bytes() -> Int64?
+
 pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout?
 
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout?
@@ -29,6 +31,20 @@ type Lock
 pub fn Lock::close(Self) -> Bool
 pub fn Lock::close_checked(Self) -> Result[Unit, NativeFilesystemIssue]
 
+type NativeDirectoryEntry
+pub fn NativeDirectoryEntry::facts(Self) -> Result[(String, NativeDirectoryEntryKind), NativeFilesystemIssue]
+pub fn NativeDirectoryEntry::observe_file(Self) -> Result[NativeOrdinaryFileObservation, NativeFilesystemIssue]
+
+pub(all) enum NativeDirectoryEntryKind {
+  FileEntry
+  DirectoryEntry
+  OtherEntry
+} derive(Eq, @debug.Debug)
+
+type NativeDirectoryInventory
+pub fn NativeDirectoryInventory::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn NativeDirectoryInventory::next(Self, (Int) -> Result[Unit, NativeFilesystemIssue]) -> Result[NativeDirectoryEntry?, NativeFilesystemIssue]
+
 pub(all) struct NativeDirectoryMember {
   name : String
   kind : NativeDirectoryMemberKind
@@ -40,8 +56,10 @@ pub(all) enum NativeDirectoryMemberKind {
 } derive(Eq, @debug.Debug)
 
 type NativeDirectoryObservation
+pub fn NativeDirectoryObservation::capture_command_entries(Self, Int, Int, (Int, Int) -> Result[Unit, NativeFilesystemIssue]) -> Result[NativeDirectoryInventory, NativeFilesystemIssue]
 pub fn NativeDirectoryObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn NativeDirectoryObservation::identity(Self) -> Result[NativeFileOwnership, NativeFilesystemIssue]
+pub fn NativeDirectoryObservation::observe_ordinary_file(Self, String) -> Result[NativeOrdinaryFileObservation, NativeFilesystemIssue]
 
 pub(all) struct NativeFileChunk {
   bytes : Bytes
@@ -106,6 +124,22 @@ pub fn NativeLockOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeFilesyst
 
 type NativeObservedComponentMember
 
+type NativeOrdinaryFileGeneration
+
+pub(all) struct NativeOrdinaryFileMetadata {
+  size : Int64
+  modified_seconds : Int64
+  modified_nanoseconds : Int
+} derive(Eq, @debug.Debug)
+
+type NativeOrdinaryFileObservation
+pub fn NativeOrdinaryFileObservation::check_current(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn NativeOrdinaryFileObservation::check_original_generation(Self, NativeOrdinaryFileGeneration) -> Result[Unit, NativeFilesystemIssue]
+pub fn NativeOrdinaryFileObservation::check_reader(Self, Reader) -> Result[Unit, NativeFilesystemIssue]
+pub fn NativeOrdinaryFileObservation::metadata(Self) -> Result[NativeOrdinaryFileMetadata, NativeFilesystemIssue]
+pub fn NativeOrdinaryFileObservation::open_reader_with_custody(Self) -> Result[Reader, NativeReaderOpenFailure]
+pub fn NativeOrdinaryFileObservation::remember_generation(Self) -> Result[NativeOrdinaryFileGeneration, NativeFilesystemIssue]
+
 type NativeReaderOpenFailure
 pub fn NativeReaderOpenFailure::issue(Self) -> NativeFilesystemIssue
 pub fn NativeReaderOpenFailure::retry_cleanup(Self) -> Result[Unit, NativeFilesystemIssue]
@@ -163,10 +197,12 @@ pub fn Writer::append(Self, Bytes, length? : Int) -> Result[Unit, NativeFilesyst
 pub fn Writer::cancel(Self) -> Result[Unit, NativeFilesystemIssue]
 pub fn Writer::cleanup_pending(Self) -> Bool
 pub fn Writer::close_retaining_files(Self) -> Result[Unit, NativeFilesystemIssue]
+pub fn Writer::fresh_staging_capacity(Self) -> Int64?
 pub fn Writer::is_sealed(Self) -> Bool
 pub fn Writer::ownership(Self) -> NativeFileOwnership
 pub fn Writer::replace_observed_file(Self, NativeFileObservation, Lock) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::seal(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
+pub fn Writer::seal_effect_file_once(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::seal_file(Self, String) -> Result[NativeFileGeneration, NativeFilesystemIssue]
 pub fn Writer::written(Self) -> Int64
 

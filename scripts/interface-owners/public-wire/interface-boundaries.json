@@ -624,15 +624,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -739,15 +739,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -845,15 +845,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -950,15 +950,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -1097,15 +1097,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1113,11 +1113,11 @@
                 "anchor": "\"requirement_id\": \"actql.protocol.contracts/public-check.runnable-is-not-validity-or-authority\""
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -1283,15 +1283,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1473,15 +1473,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1671,15 +1671,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -1695,7 +1695,7 @@
                 "anchor": "actual generated structural type validator keeps enum shape"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               }
             ]
@@ -1841,7 +1841,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -1871,7 +1871,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -1881,11 +1881,11 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -2468,15 +2468,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -2579,15 +2579,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -2781,15 +2781,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               },
               {
@@ -2900,15 +2900,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3131,15 +3131,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3242,15 +3242,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3348,15 +3348,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3444,15 +3444,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3653,15 +3653,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3697,7 +3697,7 @@
                 "anchor": "wireFieldNamePattern"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "pythonStructuralValidatorSource"
               }
             ],
@@ -3767,15 +3767,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3865,15 +3865,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -3963,15 +3963,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4065,15 +4065,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4099,11 +4099,11 @@
                 "anchor": "| responsibility |"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "pythonClientContract"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "'_wire_codec.py'"
               }
             ],
@@ -4173,15 +4173,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4261,7 +4261,7 @@
                 "anchor": "| extension |"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "def valid_run_wait"
               }
             ],
@@ -4522,15 +4522,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4631,15 +4631,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4737,15 +4737,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4843,15 +4843,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -4945,15 +4945,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -5047,15 +5047,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]
@@ -5153,15 +5153,15 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/check-public-wire-codecs.mjs",
+                "path": "scripts/check-public-wire-codecs.mts",
                 "anchor": "Actual Native production codec vectors"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "scripts/public-wire-language-mutations.test.mjs",
+                "path": "scripts/public-wire-language-mutations.test.mts",
                 "anchor": "mutations="
               }
             ]

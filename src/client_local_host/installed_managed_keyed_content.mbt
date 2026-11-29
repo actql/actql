@@ -754,7 +754,7 @@ pub fn installed_keyed_source_read_acquisition_matches(
 }
 
 ///|
-/// Same retained Model Source/Request/Run tuple after the caller's original
+/// Same retained Source/Request/Run tuple after the caller's original
 /// current observation. No callback, reconstruction or additional admission.
 pub fn installed_keyed_source_read_request_matches(
   value : ClientInstalledKeyedSourceRead,
@@ -764,12 +764,27 @@ pub fn installed_keyed_source_read_request_matches(
   compiled : @publication_host.ClientCompiledRun,
   definition : @publication.PublicationContract,
 ) -> Bool {
-  installed_keyed_source_read_acquisition_matches(value, acquisition) &&
-  value.request is Some(original) &&
-  physical_equal(original, request) &&
-  value.model is Some(model) &&
-  physical_equal(model.keyed, keyed) &&
-  physical_equal(model.request, request) &&
-  physical_equal(model.model.compiled, compiled) &&
-  physical_equal(model.model.definition, definition)
+  guard installed_keyed_source_read_acquisition_matches(value, acquisition) &&
+    value.request is Some(original) &&
+    physical_equal(original, request) else {
+    return false
+  }
+  if value.model is Some(model) {
+    return physical_equal(model.keyed, keyed) &&
+      physical_equal(model.request, request) &&
+      physical_equal(model.model.compiled, compiled) &&
+      physical_equal(model.model.definition, definition)
+  }
+  guard value.selected is None &&
+    value.parent is Some(parent) &&
+    parent.ledger is Some(ledger) &&
+    parent.preparation is Some(PlannedEffectManaged(_, plan)) &&
+    plan.model is None &&
+    physical_equal(plan.request, parent.request) &&
+    plan.keyed_original is Some(original) else {
+    return false
+  }
+  @publication_host.client_effect_keyed_original_matches_run(
+    original, compiled, definition, keyed, ledger,
+  )
 }

@@ -1382,12 +1382,16 @@ test "Native Mock Account opens its original consuming Journal Read before Model
   let control = host
     .prepare_local_host_read_crypto_control(pair, read)
     .native_mock_journal_required("retain original Crypto control")
-  native_mock_original_journal_body(host, pair, read, control, profile)
+  let retained_files : Ref[LocalProjectFileInputs?] = Ref(None)
+  native_mock_original_journal_body(
+    host, pair, read, control, profile, retained_files,
+  )
   // All caller aliases from the body retire before its original pair. The
   // existing owners, not process exit or our booleans, supply these ACKs.
   host
   .close_local_host_resources(pair)
   .native_mock_journal_required("close original Read/SQLite pair")
+  assert_true(retained_files.val.unwrap().capture is None)
   host
   .close_domain_after_owner_ack(read_domain)
   .native_mock_journal_required("close Read domain after ACK")
@@ -1405,6 +1409,7 @@ fn native_mock_original_journal_body(
   read : @initial_arena.InstalledArenaOriginalRead,
   control : @initial_arena.InstalledArenaCryptoComponent,
   profile : LocalCommandPreparationProfile,
+  retained_files : Ref[LocalProjectFileInputs?],
 ) -> Unit raise {
   arena
   .enter_local_host_phase(pair, @initial_arena.HostRead)
@@ -1673,12 +1678,28 @@ fn native_mock_original_journal_body(
     capture.with_original_read(_ => callback_calls.val += 1) is Err(_),
   )
   assert_eq(callback_calls.val, 0)
+  // Keep the actual File-carrier alias alive across the caller's first pair
+  // close, as the original File Source callback can do during command cleanup.
+  let files : LocalProjectFileInputs = {
+    connections: @run_host.admit_client_project_connections(
+      "{\"connections\":{},\"version\":\"actql-connectors/0.1\"}",
+    ).unwrap(),
+    files: [],
+    capture: Some(capture),
+    selected_name: "original",
+    publication: None,
+  }
+  assert_true(files.matches_original(capture, "original"))
+  assert_false(files.return_journal_after_cleanup(capture))
+  retained_files.val = Some(files)
   assert_true(capture.close().issue() is None)
   // Journal close selects cleanup-only custody. Match the ordinary caller:
   // retire the remaining Read aliases in that SAME cleanup frame.
   arena
   .enter_local_host_cleanup(pair, @initial_arena.HostRead)
   .native_mock_journal_required("enter original cleanup Read")
+  assert_true(files.return_journal_after_cleanup(capture))
+  assert_false(files.matches_original(capture, "original"))
   original.retire()
   assert_true(adoption.close().issue() is None)
   product.close().native_mock_journal_required("close original Product")

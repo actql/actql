@@ -222,6 +222,7 @@ fn start_keyed_row_acquisition_owned(
     physical: None,
     page_charge: None,
     response_borrowed: false,
+    response_work: -1,
     input_progress: None,
     residual: None,
   })
@@ -602,7 +603,7 @@ pub fn retain_keyed_row_run(
     measured,
   }
   if run.physical is Some(physical) {
-    let bytes = @execution.row_wire_usage(measured).0.to_int64()
+    let bytes = @execution.row_wire_usage(measured).0.to_int64() + 8L
     let holding = match
       @resources.retain_allocation(physical.ledger, physical.reservation, bytes) {
       Ok(value) => value
@@ -628,6 +629,19 @@ fn keyed_acquisition_input_live(acquisition : RowKeyedAcquisition) -> Bool {
     None => true
     Some(available) => available()
   }
+}
+
+///|
+/// The original keyed response counter survives reader settlement on the
+/// same captured request and retained input.
+pub fn keyed_row_capture_response_work(capture : RowKeyedSourceCapture) -> Int? {
+  let run = capture.run
+  guard run.physical is Some(physical) &&
+    !@resources.reservation_open(physical.reservation) &&
+    keyed_retention_live(run, capture.retention) else {
+    return None
+  }
+  retained_row_response_work(run)
 }
 
 ///|

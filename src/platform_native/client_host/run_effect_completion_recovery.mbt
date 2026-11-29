@@ -360,6 +360,10 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
     Err(issue) => return Err(issue)
   }
   if prepared is Some(original_preparation) {
+    if original_preparation.file_projection_cid !=
+      original.file_capture_locator().map(value => value.packet_identity()) {
+      return Err(Construction)
+    }
     let attempt = original_preparation.attempt
     let index = match
       @publication.issue_public_index_entry(
@@ -399,6 +403,7 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
         () => {
           @env.now().reinterpret_as_int64() < claim.original_lease_expires_ms
         },
+        file_projection=original.file_capture_locator(),
       ) {
       Ok(_) => ()
       Err(issue) => return Err(Service(issue))
@@ -414,6 +419,7 @@ pub fn NativeLocalEffectResumeOriginal::settle_recovered_file_effect_in_original
       limits.max_nodes,
       16,
       1000,
+      file_projection=original.file_capture_locator(),
     ) {
     Ok(value) => value
     Err(issue) => return Err(Observation(Candidate(issue)))

@@ -46,6 +46,7 @@ priv struct CarrierConstructionObservation {
   mut facts : Int
   mut bindings : Int
   mut max_fields : Int
+  mut max_relation_entry_fields : Int
   mut max_fact_nodes : Int
   mut max_fact_fields : Int
   mut work : Int64
@@ -138,32 +139,8 @@ fn carrier_metadata_rows(
   let count = fields
     .map(value => @decode.object_length(value).unwrap_or(0))
     .unwrap_or(0)
-  let mut name_units = 0
   if presence {
-    if fields is Some(fields) {
-      for i in 0..<count {
-        g.work += 1L
-        let (name, entry) = @decode.field_at(fields, i).unwrap()
-        name_units = Int::max(name_units, name.length())
-        let selected = if carrier_metadata_child(entry, carrier_presence_key, g)
-          is Some(_) {
-          carrier_metadata_child(entry, carrier_contract_key, g)
-        } else {
-          Some(entry)
-        }
-        if selected is Some(contract) {
-          carrier_metadata_value(contract, g)
-        }
-      }
-    }
-    let rows = @row.unqualified_presence_construction_inventory(
-      count, name_units,
-    ).unwrap()
-    g.retained = carrier_add_units(g.retained, carrier_units(rows.retained))
-    g.scratch = carrier_peak_units(
-      g.scratch,
-      carrier_units(rows.scratch, text=rows.scratch_utf16_units),
-    )
+    carrier_metadata_relation_fields(fields, count, g)
   } else {
     carrier_metadata_value(root, g)
     g.retained = carrier_add_units(
@@ -174,6 +151,117 @@ fn carrier_metadata_rows(
   let typed = @carrier.typed_rows_construction_inventory(count).unwrap()
   g.retained = carrier_add_units(g.retained, carrier_units(typed.retained))
   g.scratch = carrier_peak_units(g.scratch, carrier_units(typed.scratch))
+}
+
+///|
+fn carrier_metadata_relation_fields(
+  fields : @decode.Cursor?,
+  count : Int,
+  g : CarrierConstructionObservation,
+) -> Unit {
+  let mut name_units = 0
+  if fields is Some(fields) {
+    for i in 0..<count {
+      g.work += 2L
+      let (name, entry) = @decode.field_at(fields, i).unwrap()
+      name_units = Int::max(name_units, name.length())
+      g.max_relation_entry_fields = Int::max(
+        g.max_relation_entry_fields,
+        @decode.object_length(entry).unwrap_or(0),
+      )
+      let selected = if carrier_metadata_child(entry, carrier_presence_key, g)
+        is Some(_) {
+        carrier_metadata_child(entry, carrier_contract_key, g)
+      } else {
+        Some(entry)
+      }
+      if selected is Some(contract) {
+        carrier_metadata_value(contract, g)
+      }
+    }
+  }
+  let rows = @row.unqualified_presence_construction_inventory(count, name_units).unwrap()
+  g.retained = carrier_add_units(g.retained, carrier_units(rows.retained))
+  g.scratch = carrier_peak_units(
+    g.scratch,
+    carrier_units(rows.scratch, text=rows.scratch_utf16_units),
+  )
+}
+
+///|
+// The shared observation holds its metadata/result records and up to 24
+// nested collection-quotation frames. This excludes all constructor DATA.
+let carrier_inspection_controls : @shape.CollectionConstructionInventory = {
+  records: 110L + 24L * 21L,
+  record_references: 117L + 24L * 2L,
+  record_words: 266L + 24L * 42L,
+  reference_arrays: 4L,
+  reference_items: 24L,
+  scalar_arrays: 0L,
+  scalar_items: 0L,
+  maps: 0L,
+  map_entries: 0L,
+}
+
+///|
+let relation_schema_fields_inspection : RegistryConstructionExtent = carrier_units(
+  @shape.collection_construction_extent(carrier_inspection_controls).unwrap(),
+)
+
+///|
+pub fn relation_schema_fields_inspection_extent() -> RegistryConstructionExtent {
+  relation_schema_fields_inspection
+}
+
+///|
+/// The original standalone Schema reader retains the field contracts and
+/// Schema. Its entries, conditional field view and error path are local.
+/// The caller must fund observation before invoking this bounded walk.
+pub fn relation_schema_fields_construction(
+  fields : @decode.Cursor,
+) -> (RegistryConstructionExtent, RegistryConstructionExtent)? {
+  guard @decode.object_length(fields) is Some(count) else { return None }
+  let g = carrier_construction_observation()
+  carrier_metadata_relation_fields(Some(fields), count, g)
+  let n = count.to_int64()
+  let field = @decode.indexed_field_construction_extent()
+  let depth = @decode.admission_usage(fields).depth.to_int64()
+  guard @decode.open_object_construction_extent(g.max_relation_entry_fields)
+    is Some(view) &&
+    @decode.closed_object_field_construction_extent(
+      Some(g.max_relation_entry_fields),
+      2,
+      depth,
+    )
+    is Some(conditional) &&
+    @shape.collection_construction_extent({
+      records: 12L + 2L * n + field.record_headers,
+      record_references: 16L + 3L * n + field.reference_slots,
+      record_words: 10L + n + field.scalar_words,
+      reference_arrays: 2L,
+      reference_items: n + 2L,
+      scalar_arrays: 0L,
+      scalar_items: 0L,
+      maps: 0L,
+      map_entries: 0L,
+    })
+    is Some(frame) &&
+    @shape.compose_collection_construction_extents([view, conditional, frame])
+    is Some(reader) else {
+    return None
+  }
+  Some(
+    (
+      g.retained,
+      carrier_add_units(
+        carrier_add_units(g.retained, g.scratch),
+        carrier_add_units(
+          carrier_units(reader),
+          relation_schema_fields_inspection,
+        ),
+      ),
+    ),
+  )
 }
 
 ///|
@@ -368,17 +456,34 @@ pub fn protocol_carrier_construction_inspection_extent(
   // hashing buffer, permission or physical allocation is constructed here.
   carrier_units(
     @shape.collection_construction_extent({
-      records: 110L + 24L * 21L,
-      record_references: 117L + 24L * 2L,
-      record_words: 265L + 24L * 42L,
-      reference_arrays: 4L,
-      reference_items: 24L,
-      scalar_arrays: 0L,
-      scalar_items: 0L,
+      ..carrier_inspection_controls,
       maps: 1L,
       map_entries: entries,
     }).unwrap(),
   )
+}
+
+///|
+fn carrier_construction_observation() -> CarrierConstructionObservation {
+  let z = carrier_units({
+    record_headers: 0L,
+    reference_slots: 0L,
+    scalar_words: 0L,
+  })
+  CarrierConstructionObservation::{
+    retained: z,
+    scratch: z,
+    all_facts: { record_headers: 0L, reference_slots: 0L, scalar_words: 0L, },
+    held_facts: { record_headers: 0L, reference_slots: 0L, scalar_words: 0L, },
+    schemas: 0,
+    facts: 0,
+    bindings: 0,
+    max_fields: 0,
+    max_relation_entry_fields: 0,
+    max_fact_nodes: 0,
+    max_fact_fields: 0,
+    work: 1L,
+  }
 }
 
 ///|
@@ -389,24 +494,7 @@ pub fn observe_protocol_carrier_construction(
   modes : SourceReadModes,
 ) -> ProtocolCarrierConstructionInventory {
   let refs = modes.shapes.values.policies.references
-  let z = carrier_units({
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-  })
-  let g = CarrierConstructionObservation::{
-    retained: z,
-    scratch: z,
-    all_facts: { record_headers: 0L, reference_slots: 0L, scalar_words: 0L, },
-    held_facts: { record_headers: 0L, reference_slots: 0L, scalar_words: 0L, },
-    schemas: 0,
-    facts: 0,
-    bindings: 0,
-    max_fields: 0,
-    max_fact_nodes: 0,
-    max_fact_fields: 0,
-    work: 1L,
-  }
+  let g = carrier_construction_observation()
   let needed : Map[String, Bool] = Map([])
   for reference in refs.references {
     g.work += 1L

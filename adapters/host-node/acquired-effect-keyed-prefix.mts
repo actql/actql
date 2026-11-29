@@ -48,6 +48,7 @@ type Retention = Readonly<{
   retentionContractCid: string;
   availableUntil: string;
   deleteBy: string;
+  extensionCeilingAt: string;
   metadataDeleteBy: string;
   metadataRetentionPolicyCid: string;
   clockContractCid: string;

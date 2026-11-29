@@ -38,11 +38,12 @@ fn[I] reserve_request_selected_whole_source_inputs(
   input : I,
   sources : Array[@sourceviews.SourceAcquisition],
   phase? : ClientRequestPreparationPhase = ProgramPlanReserved,
+  result_bytes? : Int64 = 0L,
 ) -> Result[Unit, ClientRequestProgramPlanIssue] {
   guard owner.phase == Selecting && owner.compiled_program is Some(prepared) else {
     return Err(Preparation(ForeignOriginal))
   }
-  let mut bytes = 0L
+  let mut bytes = result_bytes
   for source in sources {
     guard request_whole_source_input_construction_bytes(source)
       is Some(input_bytes) &&
@@ -81,7 +82,7 @@ pub enum ClientRequestFileSourceInputs[I] {
 }
 
 ///|
-/// The singleton File Source selected and funded on this exact Request.
+/// One checked File Source selected and funded on this exact Request.
 struct ClientRequestWholeFileInput[I] {
   owner : ClientRequestPreparation[I]
   request : @publication_host.ClientRequestIdentity
@@ -637,15 +638,7 @@ pub fn[I] reserve_request_portable_model_whole_file(
         Err(issue) => return Err(issue)
         Ok((_, sources)) => sources
       }
-      guard sources is [source] &&
-        @environment.source_request_file_listing(
-          @sourceviews.selected_contract(
-            @sourceviews.mode_input(
-              @sourceviews.source_acquisition_mode(source),
-            ),
-          ),
-        )
-        is None else {
+      guard sources is [source] && portable_model_file_source(source) else {
         return Err(Installed(Unsupported))
       }
       reserve_request_selected_whole_source_inputs(
@@ -657,6 +650,90 @@ pub fn[I] reserve_request_portable_model_whole_file(
     },
     () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
   )
+}
+
+///|
+/// Select both original Whole File inputs of the issued two-Model Request.
+/// The checked Source order is independent of the Model occurrence order.
+pub fn[I] reserve_request_portable_models_whole_files(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[
+  (ClientRequestWholeFileInput[I], ClientRequestWholeFileInput[I]),
+  ClientRequestProgramPlanIssue,
+] {
+  let phase = owner.phase
+  guard phase is PortableModelMetadataIssued(issued) &&
+    physical_equal(issued.request, request) &&
+    issued.materials is Some(_) &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.program_compilation is Some(@publication_host.Tasks(compilation)) &&
+    owner.program_domain_compilation_inputs
+    is Some(RequestModelsCompilation(_, _, _, graphs)) &&
+    graphs.length() == 2 &&
+    compilation.infers.length() == 2 &&
+    physical_equal(graphs[0], compilation.infers[0]) &&
+    physical_equal(graphs[1], compilation.infers[1]) &&
+    owner.program_source_free is None &&
+    owner.program_captured is None &&
+    owner.program_model is None else {
+    return Err(Preparation(ForeignOriginal))
+  }
+  preparation_module_call(
+    () => {
+      let sources = match
+        reserve_request_whole_source_routes(owner, input, request, phase~) {
+        Err(issue) => return Err(issue)
+        Ok((_, sources)) => sources
+      }
+      guard sources is [first, second] &&
+        portable_model_file_source(first) &&
+        portable_model_file_source(second) else {
+        return Err(Installed(Unsupported))
+      }
+      guard @execution.preparation_representation_cost({
+          // Two checked handles, their ordered pair and the Result.
+          record_headers: 4L,
+          reference_slots: 9L,
+          scalar_words: 0L,
+          owned_utf16_units: 0L,
+          owned_wire_bytes: 0L,
+        })
+        is Some(result_bytes) else {
+        return Err(Preparation(Policy))
+      }
+      match
+        reserve_request_selected_whole_source_inputs(
+          owner,
+          input,
+          sources,
+          phase~,
+          result_bytes~,
+        ) {
+        Err(issue) => Err(issue)
+        Ok(_) =>
+          Ok(
+            (
+              { owner, request, source: first, },
+              { owner, request, source: second, },
+            ),
+          )
+      }
+    },
+    () => if owner.phase == Selecting { owner.phase = ProgramBodyFailed },
+  )
+}
+
+///|
+fn portable_model_file_source(source : @sourceviews.SourceAcquisition) -> Bool {
+  @environment.source_request_file_listing(
+    @sourceviews.selected_contract(
+      @sourceviews.mode_input(@sourceviews.source_acquisition_mode(source)),
+    ),
+  )
+  is None
 }
 
 ///|

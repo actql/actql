@@ -39,14 +39,12 @@ pub fn installed_provider_row_capture_capacity_matches(
 }
 
 ///|
-/// Borrowed Query read/Plan/provider correspondence only. This is not a
-/// current observation, start claim, capacity supplier or cleanup ACK. Native
-/// checks it before publishing a holder that will retire this exact child.
-pub fn installed_source_read_provider_matches(
+/// Borrow the exact provider declaration retained by this Query Read's Plan.
+/// This observes no current callback and issues no reservation or cleanup ACK.
+pub fn installed_source_read_provider_original(
   read : ClientInstalledSourceRead,
   acquisition : @row_source_host.RowAcquisition,
-  provider : @execution.ExecutionCapacity,
-) -> Bool {
+) -> @execution.ExecutionCapacity? {
   guard read.original is Some(original) &&
     physical_equal(original, read) &&
     read.ledger is Some(ledger) &&
@@ -60,7 +58,7 @@ pub fn installed_source_read_provider_matches(
     physical_equal(ledger, parent_ledger) &&
     parent.reads.get(occurrence) is Some(Some(original_read)) &&
     physical_equal(original_read, read) else {
-    return false
+    return None
   }
   let capacity = match parent.preparation {
     Some(PlannedEffectManaged(_, plan)) =>
@@ -71,11 +69,23 @@ pub fn installed_source_read_provider_matches(
       parent.captured_preparation.bind(plan => plan.captures.get(occurrence))
     _ => None
   }
-  match capacity {
-    Some(original) =>
-      installed_provider_row_capture_capacity_matches(
-        original, acquisition, provider,
-      )
-    None => false
+  guard capacity is Some(original) &&
+    original.provider is Some((_, provider)) &&
+    installed_provider_row_capture_capacity_matches(
+      original, acquisition, provider,
+    ) else {
+    return None
   }
+  Some(provider)
+}
+
+///|
+/// Check that the caller supplies the provider retained by this same Read.
+pub fn installed_source_read_provider_matches(
+  read : ClientInstalledSourceRead,
+  acquisition : @row_source_host.RowAcquisition,
+  provider : @execution.ExecutionCapacity,
+) -> Bool {
+  installed_source_read_provider_original(read, acquisition) is Some(original) &&
+  physical_equal(original, provider)
 }

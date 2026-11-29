@@ -55,6 +55,64 @@ pub fn NativeFileObservation::check_reader(
 }
 
 ///|
+type NativeOrdinaryFileObservation
+
+///|
+type NativeOrdinaryFileGeneration
+
+///|
+pub fn NativeDirectoryObservation::observe_ordinary_file(
+  _self : NativeDirectoryObservation,
+  _name : String,
+) -> Result[NativeOrdinaryFileObservation, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::metadata(
+  _self : NativeOrdinaryFileObservation,
+) -> Result[NativeOrdinaryFileMetadata, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_current(
+  _self : NativeOrdinaryFileObservation,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::remember_generation(
+  _self : NativeOrdinaryFileObservation,
+) -> Result[NativeOrdinaryFileGeneration, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_original_generation(
+  _self : NativeOrdinaryFileObservation,
+  _original : NativeOrdinaryFileGeneration,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::open_reader_with_custody(
+  _self : NativeOrdinaryFileObservation,
+) -> Result[Reader, NativeReaderOpenFailure] {
+  Err(reader_open_failure(UnsupportedTarget))
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_reader(
+  _self : NativeOrdinaryFileObservation,
+  _reader : Reader,
+) -> Result[Unit, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 type NativeObservedComponentMember
 
 ///|

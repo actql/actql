@@ -49,9 +49,7 @@ class AsyncOperationLockTests(unittest.IsolatedAsyncioTestCase):
                     used = min(remaining, args[-1])
                     remaining -= used
                     started.set()
-                    return 0
-                if (family, name) == ('publication', 'observation_progress'):
-                    return int(remaining == 0) if args[-1] == 0 else used
+                    return 2 * used + int(remaining == 0)
                 return previous(family, name, *args)
 
             core._call = call

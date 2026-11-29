@@ -100,21 +100,17 @@ moon test --target js --deny-warn \
   src/query_integration/client_result_transformation_wbtest.mbt
 ```
 
-This is module/Host-driver evidence, not packed SDK acceptance. The packed
-Reach reproduction now passes capacity preparation but still rejects explicit
-Result ordering at the direct compilation boundary. Keep that rejection until
-C connects the transformation. The desired descending order differs from the
-Reach producer's ascending node order:
+The September module and Host-driver checks had separate evidence from the
+packed SDK. The packed Reach diagnosis passed capacity preparation and stopped
+at explicit Result ordering during direct compilation. Its expected descending
+order differed from the producer's ascending node order. The
+[archived reproduction](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/scripts/reproduce-packed-reach-capacity.mjs)
+retains the Program and SDK settings for the recorded package cohort.
 
-```sh
-ACTQL_LOCAL_STATE_DIR="$PWD/_build/reach-result-state" \
-  node scripts/reproduce-packed-reach-capacity.mjs <packed-installation>
-```
+At that revision, packed Local and HTTP acceptance, public source-text
+SDK/CLI routing and SGA syntax execution were pending. Full local gate
+results are recorded after the fixed-source run.
 
-C must run this through both packed Local and HTTP after connection. Public
-source-text SDK/CLI routing and SGA syntax execution remain separate pending
-acceptance. No HTTP, remote provider, Linux CI or deployed-service success is
-claimed here. Full local gate results are recorded after the fixed-source run.
 
 ## Packed capacity diagnostic artifacts
 

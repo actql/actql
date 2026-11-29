@@ -100,8 +100,23 @@ fn Store::verify_recovered_payload_digest_in_scope(
   info : NativePublicationPayloadInfo,
   current : () -> Bool,
 ) -> Result[Unit, NativePublicationStoreIssue] {
-  let reader = match
-    self.root.open_reader_with_custody(info.object_name, info.generation) {
+  self.verify_retained_payload_digest_in_scope(
+    info.object_name,
+    info.generation,
+    info.physical_digest,
+    current,
+  )
+}
+
+///|
+fn Store::verify_retained_payload_digest_in_scope(
+  self : Store,
+  name : String,
+  generation : @filesystem.NativeFileGeneration,
+  expected_digest : String,
+  current : () -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  let reader = match self.root.open_reader_with_custody(name, generation) {
     Ok(value) => value
     Err(failure) =>
       return self.fail_payload_verification(
@@ -110,7 +125,7 @@ fn Store::verify_recovered_payload_digest_in_scope(
       )
   }
   let hash = @sha.hasher()
-  let chunk_bytes = Int64::min(16384L, Int64::max(1L, info.generation.size)).to_int()
+  let chunk_bytes = Int64::min(16384L, Int64::max(1L, generation.size)).to_int()
   let mut consumed = 0L
   while true {
     if !current() {
@@ -122,8 +137,7 @@ fn Store::verify_recovered_payload_digest_in_scope(
         return self.fail_payload_verification(Reader(reader), Filesystem(issue))
     }
     consumed += chunk.bytes.length().to_int64()
-    if consumed > info.generation.size ||
-      (!chunk.eof && chunk.bytes.length() == 0) {
+    if consumed > generation.size || (!chunk.eof && chunk.bytes.length() == 0) {
       return self.fail_payload_verification(Reader(reader), DigestMismatch)
     }
     @sha.update(hash, chunk.bytes) catch {
@@ -139,8 +153,7 @@ fn Store::verify_recovered_payload_digest_in_scope(
       return self.fail_payload_verification(Reader(reader), Filesystem(issue))
   }
   let digest = @sha.finish_hex(hash) catch { _ => return Err(StateCollision) }
-  if consumed != info.generation.size ||
-    info.physical_digest != "sha256:" + digest {
+  if consumed != generation.size || expected_digest != "sha256:" + digest {
     return Err(DigestMismatch)
   }
   Ok(())

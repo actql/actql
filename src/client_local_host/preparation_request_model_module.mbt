@@ -182,7 +182,17 @@ fn[I] begin_request_model_module(
   let module_ready = match owner.phase {
     ModelPlanReserved => true
     PortableModelMetadataIssued(original) =>
-      (captures == 0 || (captures == 1 && whole_inputs)) &&
+      (
+        captures == 0 ||
+        (captures == 1 && whole_inputs) ||
+        (
+          captures == 2 &&
+          whole_inputs &&
+          retained_graphs.length() == 2 &&
+          owner.program_model_direct is Some(_) &&
+          component_inputs
+        )
+      ) &&
       query_time is None &&
       original.materials is Some(_) &&
       physical_equal(original.request, request) &&

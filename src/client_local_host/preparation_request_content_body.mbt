@@ -685,6 +685,113 @@ fn[I] prepare_request_serialization_plan_owned(
 }
 
 ///|
+/// Select the source-free terminal family before attempting ordinary task
+/// compilation. The installed Content Graph checks the designated task,
+/// selected step and result roots on this same checked program.
+pub fn source_free_terminal_serialization_occurrence(
+  prepared : @publication_host.PreparedClientProgram,
+) -> (Int, Int)? {
+  guard @publication_host.prepared_client_acquisition_count(prepared) == 0 &&
+    @strategy.graph_task_count(
+      @publication_host.prepared_client_graph(prepared),
+    ) ==
+    1 &&
+    @publication_host.prepared_client_composed_infer_occurrences(prepared)
+    is Some(infers) &&
+    infers.is_empty() else {
+    return None
+  }
+  let occurrences = @publication_host.prepared_client_serialization_occurrences(
+    prepared,
+  )
+  if occurrences.length() == 1 {
+    occurrences.get(0)
+  } else {
+    None
+  }
+}
+
+///|
+pub suberror ClientRequestTerminalSerializationIssue {
+  Selection(ClientRequestPreparationIssue)
+  LimitUnavailable
+  Graph(ClientRequestProgramPlanIssue)
+  Compilation(ClientRequestProgramPlanIssue)
+}
+
+///|
+/// Compile the selected terminal Content barrier while the original Request
+/// still holds its funded Content Plan input. A refusal leaves cleanup with
+/// this Request and grants no permission to re-enter ordinary compilation.
+pub fn[I] prepare_request_source_free_terminal_serialization_compilation(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  policy_cid : String,
+  policy_wire : String,
+  contracts : ClientInstalledSequenceContracts,
+  manifests~ : @publication_host.ClientCompilationManifests,
+  compilation_limits~ : @publication_host.ClientPureCompilationLimits,
+) -> Result[
+  @publication_host.ClientTaskCompilation,
+  ClientRequestTerminalSerializationIssue,
+] {
+  guard owner.phase == ContentPlanReserved &&
+    owner.input is Some(original) &&
+    physical_equal(original, input) &&
+    owner.compiled_program is Some(prepared) &&
+    source_free_terminal_serialization_occurrence(prepared)
+    is Some((task, step)) else {
+    return Err(Selection(ForeignOriginal))
+  }
+  let policy = @checked.checked_host_capacity_policy(
+    @strategy.graph_program(@publication_host.prepared_client_graph(prepared)),
+  )
+  guard terminal_serialization_host_ceiling(policy, "max_artifact_rows")
+    is Some(rows) &&
+    terminal_serialization_host_ceiling(policy, "max_artifact_bytes")
+    is Some(bytes) else {
+    return Err(LimitUnavailable)
+  }
+  let graph = match
+    prepare_request_serialization_graph(
+      owner,
+      input,
+      task,
+      step,
+      policy_cid,
+      policy_wire,
+      rows,
+      bytes,
+      true,
+      contracts,
+      manifests~,
+      compilation_limits~,
+    ) {
+    Ok(graph) => graph
+    Err(issue) => return Err(Graph(issue))
+  }
+  prepare_request_serialization_compilation(
+    owner,
+    input,
+    graph,
+    contracts,
+    manifests~,
+    compilation_limits~,
+  ).map_err(issue => Compilation(issue))
+}
+
+///|
+fn terminal_serialization_host_ceiling(
+  policy : @capacity.Policy,
+  field : String,
+) -> Int? {
+  guard @capacity.ceiling(policy, field) is Some(original) else { return None }
+  let value = @capacity.ceiling_value(original)
+  guard value >= 0L && value <= 2147483647L else { return None }
+  Some(value.to_int())
+}
+
+///|
 /// Price the terminal Content output and the retained prefix on the original
 /// Request before either can enter physical execution. The output demand uses
 /// the existing checked component, so authored generation guards can only

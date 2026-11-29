@@ -517,3 +517,17 @@ pub fn client_effect_keyed_cached_dependency_bodies(
   }
   state.dependency_bodies
 }
+
+///|
+/// Borrow the completed Source bodies from this exact Unit and lookup.
+pub fn client_effect_keyed_source_unit_cached_dependency_bodies(
+  unit : ClientEffectKeyedSourceUnit,
+  lookup : ClientKeyedLookupInput,
+) -> Array[@publication.CapturedEffectDependencyBody]? {
+  guard physical_equal(unit.lookup, lookup) else { return None }
+  client_effect_keyed_cached_dependency_bodies(
+    unit.parent,
+    lookup,
+    unit.retention,
+  )
+}

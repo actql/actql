@@ -33,7 +33,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
       first.request,
       first.allowed,
       first.definition,
-      first.issued,
+      @local_host.NormalizedEffectMaterial(first.issued),
       retention,
       issued_at,
       now,
@@ -49,7 +49,7 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_sources(
     }
     Ok(Ok(_)) => ()
   }
-  self.prepare_mock_effect_store(installation)
+  self.prepare_effect_store(installation, first.request)
   if first._retained_models
     is [{ provider: HttpModel(installed), .. } as selected] {
     guard business.operation is Some(operation) &&

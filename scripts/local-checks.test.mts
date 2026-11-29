@@ -410,8 +410,8 @@ test('changed shared-core guidance stays advisory without executing gates', t =>
 });
 
 const inferAdmissionPaths = [
-  'scripts/infer-host-fixtures.mjs',
-  'scripts/check-canonical-json.mjs',
+  'scripts/infer-host-fixtures.mts',
+  'scripts/check-canonical-json.mts',
   'spec/contracts/actql-aoa.json',
   'spec/dependencies/aoa-pipeline-registry.json',
   'spec/local-check-environment.json',
@@ -466,7 +466,7 @@ test('changed TypeScript paths suggest only configured Node emits without buildi
 });
 
 test('known INFER hint paths retain the current generator and registry owners', () => {
-  const source = readFileSync(new URL('infer-host-fixtures.mjs', import.meta.url), 'utf8');
+  const source = readFileSync(new URL('infer-host-fixtures.mts', import.meta.url), 'utf8');
   const aoa = JSON.parse(readFileSync(new URL('../spec/contracts/actql-aoa.json', import.meta.url), 'utf8'));
   assert.equal(aoa.pipeline_registry_file, 'spec/dependencies/aoa-pipeline-registry.json');
   assert.match(source, /read\(\s*aoa\.pipeline_registry_file\)/u);

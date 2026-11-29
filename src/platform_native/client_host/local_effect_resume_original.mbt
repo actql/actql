@@ -553,6 +553,7 @@ fn NativeLocalEffectResumeOriginal::claim_original_resume(
 /// Observe this same issued claim, never recreate one or upgrade settlement.
 pub fn NativeLocalEffectResumeOriginal::fence(
   self : NativeLocalEffectResumeOriginal,
+  dispatch? : NativeClientEffectDispatchClaim? = None,
 ) -> Result[
   NativeClientEffectResumeFence,
   NativeLocalInitialHostAttestationIssue,
@@ -580,7 +581,7 @@ pub fn NativeLocalEffectResumeOriginal::fence(
             return Err(CustodyLost)
           }
           self
-          .fence_in_original_journal(claim, Some(operations))
+          .fence_in_original_journal(claim, Some(operations), dispatch)
           .map_err(issue => Journal(issue))
         }) {
         Ok(value) => Ok(value)
@@ -589,9 +590,69 @@ pub fn NativeLocalEffectResumeOriginal::fence(
       }
     None =>
       self
-      .fence_in_original_journal(claim, None)
+      .fence_in_original_journal(claim, None, dispatch)
       .map_err(issue => HostAttestationJournal(issue))
   }
+}
+
+///|
+/// Retain Unknown for the exact already recorded File STORE observation on
+/// this owner's existing Journal. Current target authority never permits a
+/// second send. A refused Journal return leaves the caller's same child.
+pub fn NativeLocalEffectResumeOriginal::record_row_unknown_in_original_read(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+) -> Result[@effect.EffectLedgerEntry, NativeLocalInitialHostAttestationIssue] {
+  guard !self.retired &&
+    physical_equal(dispatch.journal, self.host.journal) &&
+    dispatch.request == self.request &&
+    dispatch.file_store_response is Some(_) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let capture = match self.prepare_effect_journal_route() {
+    Ok(Some(value)) => value
+    Ok(None) => return Err(HostAttestationUnavailable)
+    Err(issue) => return Err(issue)
+  }
+  match
+    capture.with_current_adoption_material_in_original_read((
+      host,
+      _material,
+      operations,
+    ) => {
+      if !physical_equal(host, self.host) {
+        return Err(CustodyLost)
+      }
+      host.journal
+      .record_effect_row_unknown_with_operations(dispatch, Some(operations))
+      .map_err(issue => Journal(issue))
+    }) {
+    Ok(value) => Ok(value)
+    Err(Journal(issue)) => Err(HostAttestationJournal(issue))
+    Err(issue) => Err(HostAttestationOriginal(issue))
+  }
+}
+
+///|
+fn native_effect_companion_accepts_approved_rows(
+  original : NativeLocalSavedEffectApprovalOriginal,
+) -> Bool {
+  let (max_items, _) = @host.native_client_checkpoint_companion_bounds()
+  let mut remaining = max_items
+  for
+    member_index in 0..<@publication.effect_preview_member_count(
+      original.preview,
+    ) {
+    guard @publication.effect_preview_row_count(original.preview, member_index)
+      is Some(rows) &&
+      rows <= remaining &&
+      original.row_keys.get(member_index).map(keys => keys.length()) ==
+      Some(rows) else {
+      return false
+    }
+    remaining -= rows
+  }
+  true
 }
 
 ///|
@@ -608,6 +669,72 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
   locator : @effect.LogicalItemLocator,
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
+) -> Result[
+  NativeClientEffectRowDispatchAction,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  self.dispatch_original_row(
+    preview,
+    member_index,
+    row_index,
+    locator,
+    key,
+    basis,
+    None,
+  )
+}
+
+///|
+/// Pre-fund this exact approved File STORE ACK/receipt on the current original
+/// Journal before recording a send. A restored row cannot acquire this grant.
+pub fn NativeLocalEffectResumeOriginal::dispatch_file_store_row(
+  self : Self,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int,
+  row_index : Int,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  basis : @effect.EffectLedgerBasis,
+  path : String,
+  max_response_bytes : Int,
+) -> Result[
+  NativeClientEffectRowDispatchAction,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  guard @publication.effect_preview_member_resolved_contract(
+      preview, member_index,
+    )
+    is Some(@publication.Command(_, _)) &&
+    @publication.effect_preview_member_kind(preview, member_index) ==
+    Some("command") else {
+    return Err(HostAttestationUnavailable)
+  }
+  let extent = match
+    native_file_store_response_extent(path, max_response_bytes) {
+    Some(value) => value
+    None => return Err(HostAttestationJournal(CapacityExceeded))
+  }
+  self.dispatch_original_row(
+    preview,
+    member_index,
+    row_index,
+    locator,
+    key,
+    basis,
+    Some(extent),
+  )
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::dispatch_original_row(
+  self : NativeLocalEffectResumeOriginal,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int,
+  row_index : Int,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  basis : @effect.EffectLedgerBasis,
+  file_store_response : NativeFileStoreResponseExtent?,
 ) -> Result[
   NativeClientEffectRowDispatchAction,
   NativeLocalInitialHostAttestationIssue,
@@ -630,6 +757,13 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
     )
     is Some(row) else {
     return Err(HostAttestationUnavailable)
+  }
+  let original = match self.application_original_in_original_read() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if !native_effect_companion_accepts_approved_rows(original) {
+    return Err(HostAttestationJournal(CapacityExceeded))
   }
   // Preserve the already admitted Preview; do not re-author or recompile it.
   // Common's original single-row binding checks scope, locator, key and order.
@@ -670,6 +804,7 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
             key,
             basis,
             Some(operations),
+            file_store_response,
           )
           .map_err(issue => Journal(issue))
         }) {
@@ -679,7 +814,14 @@ pub fn NativeLocalEffectResumeOriginal::dispatch_row(
       }
     None =>
       self
-      .dispatch_in_original_journal(claim, locator, key, basis, None)
+      .dispatch_in_original_journal(
+        claim,
+        locator,
+        key,
+        basis,
+        None,
+        file_store_response,
+      )
       .map_err(issue => HostAttestationJournal(issue))
   }
 }
@@ -743,12 +885,14 @@ fn NativeLocalEffectResumeOriginal::fence_in_original_journal(
   self : Self,
   claim : NativeClientEffectResumeClaim,
   operations : NativeClientJournalOperationAccess?,
+  dispatch : NativeClientEffectDispatchClaim?,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
   self.host.journal.effect_resume_fence_with_operations(
     claim,
     () => self.authority_current(),
     () => @env.now().reinterpret_as_int64(),
     operations,
+    file_store_dispatch=dispatch,
   )
 }
 
@@ -760,6 +904,7 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
   key : @effect.EffectDispatchKey,
   basis : @effect.EffectLedgerBasis,
   operations : NativeClientJournalOperationAccess?,
+  file_store_response : NativeFileStoreResponseExtent?,
 ) -> Result[NativeClientEffectRowDispatchAction, NativeClientRunJournalIssue] {
   self.host.journal.record_effect_row_dispatch_with_operations(
     claim,
@@ -769,5 +914,6 @@ fn NativeLocalEffectResumeOriginal::dispatch_in_original_journal(
     () => self.authority_current(),
     () => @env.now().reinterpret_as_int64(),
     operations,
+    file_store_response~,
   )
 }

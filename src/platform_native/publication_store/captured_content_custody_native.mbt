@@ -1,4 +1,7 @@
 ///|
+let captured_content_name_prefix : String = "captured-content-"
+
+///|
 // Physical child custody of the EXISTING Store. Common keeps the original
 // Run/keyed request/ContentRef. No separate Root, Ledger or permission exists.
 struct CapturedContentCustody {
@@ -296,7 +299,7 @@ fn Store::prepare_captured_payload_custody(
     holding,
     key: "captured-content:" + holding,
     staging: "captured-pending-" + suffix,
-    name: "captured-content-" + suffix,
+    name: captured_content_name_prefix + suffix,
     wire,
     digest,
     bytes: count,
@@ -617,51 +620,116 @@ pub fn CapturedContentCustody::confirm(
     return Err(RecoveryRequired)
   }
   self.store.with_original_read(false, false, fn() {
-    let generation = self.generation.unwrap()
-    match self.store.root.open_reader_with_custody(self.name, generation) {
-      Ok(reader) => self.reader = Some(reader)
-      Err(failure) => {
-        self.failed_reader = Some(failure)
-        return Err(Filesystem(failure.issue()))
-      }
+    self.verify_original_payload_in_scope(chunk_bytes, None)
+  })
+}
+
+///|
+/// Stream the original Store generation to the caller's still-private staging
+/// writer. A successful Store return follows full byte and digest verification.
+/// This borrows the writer without sealing it or taking its failure custody.
+/// The caller must fund the same read window and retain its writer before entry.
+pub fn CapturedContentCustody::stage_original_content(
+  self : Self,
+  original : @publication.CapturedContentReference,
+  writer : @filesystem.Writer,
+  chunk_bytes : Int,
+  observed_read_bytes : Ref[Int64],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.original is Content(retained) &&
+    physical_equal(retained, original) &&
+    chunk_bytes > 0 &&
+    chunk_bytes <= 65536 &&
+    observed_read_bytes.val == 0L else {
+    return Err(RecoveryRequired)
+  }
+  self.store.with_original_read(false, false, fn() {
+    guard self.committed &&
+      !self.closed &&
+      !self.store.closed &&
+      !self.store.retiring &&
+      self.reader is None &&
+      self.failed_reader is None else {
+      return Err(RecoveryRequired)
     }
-    let reader = self.reader.unwrap()
-    let hash = @sha.hasher()
-    let mut received = 0L
-    while true {
-      let chunk = match filesystem(reader.next(chunk_bytes)) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      received += chunk.bytes.length().to_int64()
-      if received > self.bytes {
-        return Err(DigestMismatch)
-      }
-      @sha.update(hash, chunk.bytes) catch {
-        _ => return Err(DigestMismatch)
-      }
-      if chunk.eof {
-        break
-      }
+    guard writer.fresh_staging_capacity() is Some(capacity) else {
+      return Err(Filesystem(WriterClosed))
     }
-    match filesystem(reader.finish()) {
+    if self.bytes > capacity {
+      return Err(Filesystem(CapacityExceeded))
+    }
+    self.verify_original_payload_in_scope(
+      chunk_bytes,
+      Some((writer, observed_read_bytes)),
+    )
+  })
+}
+
+///|
+fn CapturedContentCustody::verify_original_payload_in_scope(
+  self : Self,
+  chunk_bytes : Int,
+  staging : (@filesystem.Writer, Ref[Int64])?,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard self.generation is Some(generation) else {
+    return Err(RecoveryRequired)
+  }
+  let reader = match
+    self.store.root.open_reader_with_custody(self.name, generation) {
+    Ok(reader) => {
+      self.reader = Some(reader)
+      reader
+    }
+    Err(failure) => {
+      self.failed_reader = Some(failure)
+      return Err(Filesystem(failure.issue()))
+    }
+  }
+  let hash = @sha.hasher()
+  let mut received = 0L
+  while received < self.bytes {
+    // Reader::finish independently verifies the exact size and generation.
+    // No additional byte is consumed when the original shrinks or grows.
+    let request = Int64::min(self.bytes - received, chunk_bytes.to_int64()).to_int()
+    let chunk = match filesystem(reader.next(request)) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
-    let digest = try "sha256:" + @sha.finish_hex(hash) catch {
-      _ => return Err(DigestMismatch)
-    }
-    if received != self.bytes || digest != self.digest {
+    let length = chunk.bytes.length().to_int64()
+    if length <= 0L || length > request.to_int64() {
       return Err(DigestMismatch)
     }
-    match filesystem(reader.close()) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
+    received += length
+    if staging is Some((_, observed_read_bytes)) {
+      observed_read_bytes.val = received
     }
-    self.reader = None
-    self.verified = true
-    Ok(())
-  })
+    @sha.update(hash, chunk.bytes) catch {
+      _ => return Err(DigestMismatch)
+    }
+    if staging is Some((writer, _)) {
+      match filesystem(writer.append(chunk.bytes)) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  match filesystem(reader.finish()) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  let digest = try "sha256:" + @sha.finish_hex(hash) catch {
+    _ => return Err(DigestMismatch)
+  }
+  if received != self.bytes || digest != self.digest {
+    return Err(DigestMismatch)
+  }
+  match filesystem(reader.close()) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  self.reader = None
+  self.verified = true
+  Ok(())
 }
 
 ///|
@@ -732,6 +800,22 @@ pub fn CapturedContentCustody::retry_cleanup(
 }
 
 ///|
+/// Return the restored Content child during terminal command cleanup, when
+/// the original Read has already returned. Enter the same Store cleanup
+/// route and require its return before releasing the caller's custody.
+pub fn CapturedContentCustody::retry_content_shutdown_cleanup(
+  self : Self,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  guard self.original is Content(_) && !self.intent_owned else {
+    return Err(RecoveryRequired)
+  }
+  if self.closed && self.store.operation_return_pending {
+    return Err(CleanupPending)
+  }
+  self.retire_generated_or_close(discard=false, terminal=true)
+}
+
+///|
 /// The command calls this only after proving its publication was never
 /// entered. A sealed private holding then has no public Result borrower.
 pub fn CapturedContentCustody::abandon_unpublished_generated(
@@ -745,11 +829,12 @@ pub fn CapturedContentCustody::abandon_unpublished_generated(
 fn CapturedContentCustody::retire_generated_or_close(
   self : Self,
   discard~ : Bool,
+  terminal? : Bool = false,
 ) -> Result[Bool, NativePublicationStoreIssue] {
   if self.closed {
     return Ok(true)
   }
-  self.store.with_original_read(true, false, fn() {
+  self.store.with_original_read(true, terminal, fn() {
     if self.failed_reader is Some(failure) {
       match filesystem(failure.retry_cleanup()) {
         Ok(value) => value
@@ -1033,4 +1118,67 @@ fn recover_captured_content_records(
     }
   }
   Ok(retained)
+}
+
+///|
+/// Observe the original private Raw or ContentRef holding selected by the
+/// already joined File page. No allocation, source, writer, quota or authority
+/// is issued. A failed opened Reader stays with this same Store's cleanup.
+pub fn Store::verify_file_effect_projection_store_original(
+  self : Store,
+  original : @publication.FileEffectProjectionStoreOriginal,
+  current : () -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard valid_effect_custody_digest(original.holding) &&
+    valid_effect_custody_digest(original.digest) &&
+    original.bytes >= 0 &&
+    current() else {
+    return Err(StateCollision)
+  }
+  self.with_original_read(false, false, fn() {
+    guard captured_content_record_bound(original.wire, self.max_record_bytes)
+      is Some(bound) else {
+      return Err(StateCollision)
+    }
+    let selected = match
+      self.database.read_with_body_limit(
+        "captured_content",
+        original.holding,
+        bound.to_int64(),
+      ) {
+      Ok(value) if value.revision == 1L => value
+      Ok(_) => return Err(RecoveryRequired)
+      Err(issue) => return Err(Database(issue))
+    }
+    let generation = match
+      captured_content_generation(
+        selected.body,
+        original.holding,
+        original.wire,
+        bound,
+      ) {
+      Ok(value) if value.size == original.bytes.to_int64() => value
+      Ok(_) => return Err(StateCollision)
+      Err(issue) => return Err(issue)
+    }
+    let capacity = match
+      self.database.read_capacity(
+        "publication_payload",
+        "captured-content:" + original.holding,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(Database(issue))
+    }
+    if capacity.reserved_bytes != generation.size ||
+      capacity.reserved_objects != 1L ||
+      !current() {
+      return Err(RecoveryRequired)
+    }
+    self.verify_retained_payload_digest_in_scope(
+      captured_content_name_prefix + original.holding[7:].to_owned(),
+      generation,
+      original.digest,
+      current,
+    )
+  })
 }

@@ -16,7 +16,9 @@ Both modules explicitly import `actql/actql@0.0.1`. Their JS foreign-library
 packages import `actql/actql/source_value` for bounded JSON parsing that rejects
 duplicate keys and preserves external strings. They implement their own small provider protocol; neither wraps
 GitHub, Salesforce, nor an existing provider driver. Package installation runs
-no network or setup hook; `prepack` only checks the authored adapter's syntax.
+no network or setup hook. The repository's TypeScript build emits each adapter
+to its package's existing `installation.mjs` path. Each fixture packages that
+compiled entry, and `prepack` checks its syntax.
 
 The build resolves these trusted module roots using the ordinary external
 module mechanism and builds each foreign library at

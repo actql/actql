@@ -66,8 +66,8 @@ pub fn issue_prepared_client_effect_run_materials(
 }
 
 ///|
-/// Only the source frontend's original preparation can retain this intent.
-/// The legacy path keeps its exact source-free identity.
+/// An original Source or authenticated durable submission supplies this
+/// intent. Source-free preparations keep their exact input identity.
 fn client_effect_original_input_intent_cid(
   prepared : PreparedClientEffectComputation,
 ) -> String {

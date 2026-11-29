@@ -445,6 +445,41 @@ test "published STORE current facts refuse UPDATE purpose foreign original and c
 }
 
 ///|
+test "prepared STORE selects the issued original installation before current target observation" {
+  let prepared = published_selection_prepare(mixed=true).unwrap()
+  let facts = [
+    "sha256:" + "8".repeat(64),
+    "fixture",
+    "store_target_fixture",
+    "store_target_fixture/0.1",
+    "sha256:" + "e".repeat(64),
+    "actql-installed-row-effect-continuation/0.1",
+    "binding_cid",
+    "actql-installed-row-effect-dispatch/0.1",
+    "actql-installed-row-effect-recovery/0.1",
+    "actql-installed-row-effect-source/0.1",
+    "actql-installed-row-effect-check/0.1",
+    "actql-installed-row-effect-unit/0.1",
+    "sha256:" + "d".repeat(64),
+  ]
+  let (_, _, installation) = issue_client_effect_target_installation_data(facts).unwrap()
+  let match_store = fn(stage, effect_name, mapping, selected) {
+    client_effect_store_selection_matches_installation(
+      prepared, stage, effect_name, "connector://storage/archive", mapping, "sha256:1c815d61a8df2721d953fb92f1559d5f1e15d6181f241f5cc61d67c2fe0febe5",
+      selected,
+    )
+  }
+  let mapping = "mapping:fixture.archive.v1"
+  assert_true(match_store(0, "save", mapping, installation))
+  assert_false(match_store(1, "save", mapping, installation))
+  assert_false(match_store(0, "save", "mapping:fixture.foreign", installation))
+  assert_false(match_store(0, "update", mapping, installation))
+  facts[12] = "sha256:" + "a".repeat(64)
+  let (_, _, changed) = issue_client_effect_target_installation_data(facts).unwrap()
+  assert_false(match_store(0, "save", mapping, changed))
+}
+
+///|
 test "mixed current selection checks each original purpose without UPDATE spoofing" {
   let prepared = published_selection_prepare(mixed=true).unwrap()
   let original = client_effect_target_selection_original(prepared)[0]

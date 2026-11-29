@@ -1,5 +1,5 @@
 ///|
-test "original parity SQL 72 and 73 reach terminal Content input with the checked two rows" {
+test "original parity SQL 72 issues terminal Content and 73 refuses its checked row limit" {
   // The parity corpus SQL is fixed independently of the expected output.
   let cases = [
     (
@@ -43,29 +43,31 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
     )
     let prepared = parent.compiled_program.unwrap()
     let compilation_limits = request_program_compilation_limits(parent, input).unwrap()
+    assert_eq(
+      source_free_terminal_serialization_occurrence(prepared),
+      Some((0, 8)),
+    )
     let holder = borrow_request_content_plan_input(parent, input).unwrap()
-    guard @publication_host.prepared_client_serialization_occurrences(prepared)
-      is [(task, step)] else {
-      fail("the original SQL must have one checked serialization occurrence")
-    }
-    let graph = prepare_request_serialization_graph(
+    let policy_cid = "sha256:" + @sha.hex(@utf8.encode(assets.result_policy))
+    let before = @resources.ledger_usage(parent.ledger)
+    assert_true(
+      prepare_request_source_free_terminal_serialization_compilation(
+        parent,
+        [1],
+        policy_cid,
+        assets.result_policy,
+        contracts,
+        manifests~,
+        compilation_limits~,
+      )
+      is Err(Selection(ForeignOriginal)),
+    )
+    assert_eq(@resources.ledger_usage(parent.ledger), before)
+    let compilation = prepare_request_source_free_terminal_serialization_compilation(
       parent,
       input,
-      task,
-      step,
-      "sha256:" + @sha.hex(@utf8.encode(assets.result_policy)),
+      policy_cid,
       assets.result_policy,
-      16,
-      128,
-      true,
-      contracts,
-      manifests~,
-      compilation_limits~,
-    ).unwrap()
-    let compilation = prepare_request_serialization_compilation(
-      parent,
-      input,
-      graph,
       contracts,
       manifests~,
       compilation_limits~,
@@ -78,6 +80,11 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       "sha256:" + "b".repeat(64),
       "2099-01-01T00:00:00.000Z",
     ).unwrap()
+    let graph = @publication_host.client_compiled_run_serialization(compiled).unwrap()
+    assert_eq(
+      @publication.captured_effect_dependency_body_cid(graph.policy),
+      policy_cid,
+    )
     let definition = @publication_host.issue_client_compiled_run_definition(
       compiled, "parity-terminal-sql", "original", "2026-11-27T00:00:00.000Z", "2099-01-01T00:00:00.000Z",
     ).unwrap()
@@ -135,6 +142,8 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       assert_eq(demand.generation_rows, 1)
       assert_true(bound is Err(RowLimit))
       @publication.cancel_content_byte_encoder(encoder)
+      assert_false(run.publication_invocation_started)
+      assert_true(run.publication_invocation is None)
     } else {
       let selected = bound.unwrap()
       assert_eq(@publication_host.client_serialization_input_rows(selected), 2)
@@ -164,6 +173,23 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       assert_eq(
         generated.content_cid,
         "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
+      )
+      let generation = complete_terminal_serialization_test_generation(
+        request, compiled, definition, demand, selected, encoder,
+      )
+      let (observation, invocation, content) = issue_program_terminal_serialization_invocation(
+        run, request, compiled, definition, generation, demand, 65536, 8192, 64,
+      ).unwrap()
+      assert_eq(
+        @publication.run_evidence_value_name(observation),
+        "observation_set",
+      )
+      assert_eq(
+        @publication.publication_contract_name(invocation),
+        "run_invocation",
+      )
+      assert_true(
+        @publication.bound_content_generation_value(content) is Some(_),
       )
     }
     assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())

@@ -178,8 +178,9 @@ freshness bindings. Equal input identities do not imply equal observation,
 current authorization, or permission to acquire again.
 
 <!-- requirement-block: runtime-source-evidence.completed-listing-original-report-correlation -->
-A completed file-listing input MUST additionally carry the closed
-`file_listing_reports: {row_count, rows}` field. Each row has exactly
+A completed file-listing input MUST additionally carry a closed
+`file_listing_reports` field. Its inline `{row_count, rows}` form is used
+when the complete Source Evidence fits the format bounds. Each row has exactly
 `row_ordinal`, `resource_ref_cid`, `version`, `reported_media_type`, and
 `media_type`. Ordinals and occurrence multiplicity describe the same captured
 input bound by `input_logical_cid`, schema and snapshot reference, not a
@@ -190,6 +191,25 @@ not NULL and cannot be repaired from schema, later content acquisition or
 another listing. Non-listing observations omit this field and keep their
 existing canonical bodies.
 
+<!-- requirement-block: runtime-source-evidence.completed-listing-report-page-closure -->
+Only a format extent overflow permits the closed `{row_count, page_cids}`
+form. The Source Evidence CID binds the full row count and ordered page CIDs.
+The existing packet reader MUST resolve all pages under the same current
+original and verify the input logical CID, authority scope CID, snapshot
+reference, page order, contiguous row ranges and total count. A missing,
+reordered or foreign page refuses. Capacity or work exhaustion cannot change
+the representation or authorize another acquisition.
+
+<!-- requirement-block: runtime-source-evidence.completed-listing-report-page -->
+A File Listing Report Page MUST bind its exact original input logical CID,
+authority scope CID, snapshot reference, page ordinal and first row ordinal.
+Its nonempty row sequence retains consecutive original ordinals, including
+repeated Resource identities, and preserves nullable version and media fields.
+The `report_page_cid` identifies the canonical page body without that member.
+The existing evidence document byte, node and depth bounds apply to each
+complete page. A page alone supplies neither acquisition completion nor
+authorization.
+
 <!-- requirement-block: runtime-source-evidence.completed-listing-single-transfer-custody -->
 The existing Row acquisition/capture Owner MUST transfer selected report
 correlation once before retiring transient page observations. Completion,
@@ -197,8 +217,9 @@ transport settlement, capture custody and the original reservation remain
 necessary; the field's data shape or CID grants none of them. Retained reports,
 projected values, records, backing and encoding overlap must stay funded until
 actual cleanup or transfer. Existing evidence byte/node/work limits still
-apply; an oversized correlation is refused rather than dropped or encoded
-under a silently enlarged bound. A completed empty listing carries zero rows,
+apply to the parent and each page. If the complete correlation cannot be
+retained within the original work or resource bounds, it is refused.
+A completed empty listing carries zero rows,
 but only an explicitly empty exact-path selection implies no enumeration I/O.
 An empty glob result does not imply zero provider reads.
 
@@ -898,7 +919,8 @@ closure only after its typed correspondence and authority have been admitted.
 ../../../spec/contracts/actql-protocol-schemas.json#/schemas/observation_facts sha256:bb63f5ddcba12a33225cc5fefc2ddf69ceed007524cb890d96004363b4ad0db4
 ../../../spec/contracts/actql-protocol-schemas.json#/schemas/event_delivery_evidence sha256:e9e5f043206fdf00720bbd14f12a765796b3686a4485505f77ba0a2533767582
 ../../../spec/contracts/actql-protocol-schemas.json#/schemas/effect_outcome sha256:9b2a918f994cd00147d4acd038639534dd767ff7f4e119b5a5fb43b9463592b1
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/source_evidence sha256:63485b767c477d6ed77853478eefbf7f3af055c2bfac78e915e2db8bb89b51bc
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/source_evidence sha256:b877978468c50f7fe6425771d1214c45d83d2cfbdb2be43fd918b374ddddf9f1
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/file_listing_report_page sha256:ca8c37e57764c2fbe917688d82a0ff314f1f217bc7d9b1fd2323f93752394bb7
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/source_input_logical sha256:1b11bde1c1081b782d14ffe080ad5c511144724e8c8fd2d0c1c772828d1c09ea
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/observation_set sha256:a2a967e39998c2d2037b035d81aab0eb5dce50b308c6d0c08f8b88512307f59c
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/model_invocation_evidence sha256:9b883bf32553da51b01bd88ff912f460eb2308034b33a591a18f7f6e91c38b27
@@ -912,7 +934,7 @@ closure only after its typed correspondence and authority have been admitted.
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_apply_receipt sha256:4f4aabc61bc08bf79ecfe89cf958906e99d5bde4e12b3e95f5ef6539c9964c62
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_set_apply_receipt sha256:311b168738be9062ba8ff88d5e3d3d1d7fbbfe3935ee334cb6216d92e0a4b9cb
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/effect_reconciliation_receipt sha256:8a80246cc33e6c8b3997085e15a31deb8b975c5f060bfebd5fb250e40a22f57c
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/run_receipt sha256:62f9011e9e702f3d620f70513eac6260a21b980687b7574c1bdce55984b1aba8
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/run_receipt sha256:cde5da7e156303ac9c648e9d6ba0d18c786c9ae5a55fe964efc0ed4477bbb8e0
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/runtime_error sha256:065e22b471b7e63c67061a75854e5ca3d1821841fcc07016742d6b715632608d
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/execution_context sha256:49bb0acf26e64ffc1d0802b03b251f27476732ad28c80f0c89b35c5cbf5734b2
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/run_policy sha256:d1c763d2ba8357fd33fa41afd690eed8088a310e4640fa615907c4866a125db6
@@ -928,7 +950,7 @@ closure only after its typed correspondence and authority have been admitted.
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/verified_checkpoint_resolution sha256:6dc98be34ae34a02069f644651abbf9eb90ac3117495895e83362faf32c12b76
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/run_state sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2
 ../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/execution_account_config sha256:12fabf23550cc9bb9ab5023865de0a8e6393a271d7f8c68d31fc1f6dfa41db20
-../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/captured_run sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5
+../../../spec/contracts/actql-protocol-schemas.json#/artifact_schemas/captured_run sha256:e502b3a73ad687ee1123d613cf6598c8990a5b481acb588c1e0328a70a936a7c
 ../../../spec/contracts/actql-production-profile-schemas.json#/schemas/lookup_evidence sha256:4e50bf4d62354e45aca753d9f436e1002721c78604bcf2a7bfcf6365f8200dc5
 ```
 

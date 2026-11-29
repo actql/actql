@@ -153,10 +153,10 @@ preparation/worker intervals overlap and must not be summed into total time.
 
 ### Public Node acquisition capacity counterexample
 
-The explicit `node-acquisition-counterexample.mjs` preserves the requested
-successful Native/Broad equivalence expectation on the same registered 100-row
-source. It is not included in ordinary portable test discovery or accepted as
-a passing regression. The Node public source boundary requires schema snapshots
+The historical `benchmarks/retained-results/node-acquisition-counterexample.mjs`
+at `b6d8285f` recorded the requested successful Native/Broad equivalence
+expectation on the same registered 100-row source. The review excluded it from
+ordinary portable test discovery and recorded the diagnostic failure. The Node public source boundary requires schema snapshots
 and capability evidence; the diagnostic supplies those from the fixture's
 declared contracts, without deriving expected results from the evaluator.
 

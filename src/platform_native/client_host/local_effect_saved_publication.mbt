@@ -490,6 +490,41 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
     is Some((_, _, writer_raw)) else {
     return Err(Construction)
   }
+  let (retained, execution, contiguous) = match
+    original.file_capture_locator() {
+    None => (retained, execution, Int64::max(array_raw, writer_raw))
+    Some(locator) => {
+      // The complete Store observation builds a fresh validated Capture from
+      // the original wire while the saved approval and its ciphertext remain.
+      let cipher_bytes = locator.ciphertext_extent()
+      guard @publication.publication_contract_wire_usage(original.captured)
+        is Some((capture_bytes, capture_nodes, capture_depth)) &&
+        journal_row_construction_working(
+          capture_bytes, capture_nodes, capture_depth,
+        )
+        is Some((copy_retained, copy_execution, copy_raw)) &&
+        @execution.checked_preparation_add_product(retained, copy_retained, 1L)
+        is Some(next_retained) &&
+        @execution.checked_preparation_add_product(
+          execution, copy_execution, 1L,
+        )
+        is Some(next_execution) &&
+        @execution.checked_preparation_add_product(
+          next_execution, cipher_bytes, 2L,
+        )
+        is Some(next_execution) else {
+        return Err(Construction)
+      }
+      (
+        next_retained,
+        next_execution,
+        Int64::max(
+          Int64::max(array_raw, writer_raw),
+          Int64::max(copy_raw, cipher_bytes + 32L),
+        ),
+      )
+    }
+  }
   let old_retained = read.owner._retained_constructor_bytes
   guard @execution.checked_preparation_add_product(old_retained, retained, 1L)
     is Some(whole_retained) &&
@@ -506,7 +541,7 @@ pub fn NativeLocalEffectResumeOriginal::prepare_saved_publication_construction_i
       resources.read,
       whole_retained,
       whole_execution,
-      Int64::max(array_raw, writer_raw),
+      contiguous,
     ) {
     Err(issue) =>
       Err(

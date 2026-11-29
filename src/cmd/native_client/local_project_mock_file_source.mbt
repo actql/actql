@@ -245,15 +245,30 @@ fn local_file_source_lookup_policy(
   for source in sources {
     request = Int64::max(request, source.lookup_request_bytes)
   }
-  Some({
+  Some(
+    local_file_lookup_policy_wire(
+      request,
+      total,
+      total,
+      local_project_mock_file_duration_ms(),
+    ),
+  )
+}
+
+///|
+fn local_file_lookup_policy_wire(
+  request : Int64,
+  total : Int64,
+  response_wire : Int64,
+  duration : Int64,
+) -> Json {
+  {
     "version": "actql-lookup-execution-policy/0.1",
     "max_network_attempts_per_request": 1,
     "max_request_bytes_per_attempt": Json::number(request.to_double()),
     "max_total_request_bytes": Json::number(total.to_double()),
-    "max_total_response_bytes": Json::number(total.to_double()),
+    "max_total_response_bytes": Json::number(response_wire.to_double()),
     "max_total_decoded_response_bytes": Json::number(total.to_double()),
-    "max_total_duration_ms": Json::number(
-      local_project_mock_file_duration_ms().to_double(),
-    ),
-  })
+    "max_total_duration_ms": Json::number(duration.to_double()),
+  }
 }

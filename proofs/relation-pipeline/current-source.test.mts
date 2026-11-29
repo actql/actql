@@ -119,9 +119,22 @@ function typedPipelineFixture(t: TestContext, stems: readonly string[]) {
 
 const typedPipelineStems = [
   'proof-parts', 'execution-names', 'execution-names.test', 'workspaces', 'workspaces.test', 'fixtures/execution-driver',
+  'capacity.test', 'capacity/backing/check', 'audit-target-regression',
+  'capacity/instrument',
+  'capacity/instrument.test',
+  'capacity/backing/observer-install.test',
+  'capacity/model',
+  'capacity/backing/maps',
+  'capacity/backing/pipeline',
+  'capacity/backing/maps.test',
+  'capacity/backing/pipeline.test',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
   'inventory', 'inventory.test', 'current-source.test', 'proof-runner-extension', 'proof-runner-extension.test',
-].map(name => `proofs/relation-pipeline/${name}`);
+].map(name => `proofs/relation-pipeline/${name}`).concat(
+  'proofs/bounded-session/action-inputs', 'proofs/bounded-session/action-inputs.test',
+  'proofs/bounded-session/setup-lean', 'proofs/bounded-session/proof-check.test',
+  'proofs/relation-chain/retirement-evidence',
+);
 
 test('current source admits only the fixed compiler outputs of tracked pipeline TypeScript', t => {
   const {root} = typedPipelineFixture(t, typedPipelineStems);

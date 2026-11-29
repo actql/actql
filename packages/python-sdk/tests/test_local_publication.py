@@ -20,7 +20,7 @@ class PublicationCustodyTests(unittest.TestCase):
         request = _Input(core._identity, 1, 11, 100)
         core._loans = {1: request, 7: source}
         calls = []
-        state = {'close': -9, 'advance': 0, 'progress': (0, 1, 3)}
+        state = {'close': -9, 'advance': 2, 'work': 3}
         wire = b'{"captured_run":"exact Core wire e\xcc\x81/~\xf0\x9f\x98\x80"}'
 
         def call(family, name, *args):
@@ -36,8 +36,8 @@ class PublicationCustodyTests(unittest.TestCase):
                 return 29
             if name in ('close', 'advance', 'advance_commit'):
                 return state['advance' if name == 'advance_commit' else name]
-            if name in ('progress', 'commit_progress'):
-                return state['progress'][args[1]]
+            if name == 'work':
+                return state['work']
             if name == 'length':
                 return len(wire)
             return 0
@@ -51,10 +51,10 @@ class PublicationCustodyTests(unittest.TestCase):
         core.prepare_publication(value, 31)
         progress = core.advance_publication(value, 37, 1)
         self.assertEqual((progress.ready, progress.work), (False, 1))
-        self.assertIn(('publication', 'advance', (29, 37, 1)), calls)
+        self.assertEqual(calls[-1:], [('publication', 'advance', (29, 37, 1))])
         self.assertEqual(core.publication_work(value), 3)
         self.assertFalse(any(name == 'finish' for _, name, _ in calls))
-        state['progress'] = (1, 1, 4)
+        state['advance'] = 3
         self.assertTrue(core.advance_publication(value, 37, 1).ready)
         core.finish_publication(value, 41)
         self.assertIn(('publication', 'finish', (29, 41)), calls)
@@ -188,10 +188,10 @@ class PublicationCustodyTests(unittest.TestCase):
         self.assertEqual(core._inputs[8].payload, b'')
 
     def test_invalid_progress_never_becomes_completion(self):
-        for progress in ((2, 1, 3), (1, 2, 3), (1, -1, 3)):
+        for packed in (4, 5, False, 2.0):
             core, source, request, _, state, _ = self.bridge()
             value = core.reserve_publication(source, request, cleanup=lambda: True)
-            state['progress'] = progress
+            state['advance'] = packed
             with self.assertRaises(LocalCoreError):
                 core.advance_publication(value, 31, 1)
             self.assertIs(core._loans[8], value)
@@ -218,7 +218,7 @@ class PublicationCustodyTests(unittest.TestCase):
         progress = core.advance_publication_commit(value, 37, 1)
         self.assertEqual((progress.ready, progress.work), (False, 1))
         self.assertNotIn(('publication', 'finish_commit', (29, 37)), calls)
-        state['progress'] = (1, 1, 4)
+        state['advance'] = 3
         self.assertTrue(core.advance_publication_commit(value, 41, 1).ready)
         core.finish_publication_commit(value, 43)
         self.assertIn(('publication', 'finish_commit', (29, 43)), calls)
@@ -255,9 +255,8 @@ class PublicationCustodyTests(unittest.TestCase):
         state['advance'] = -32
         with self.assertRaises(LocalCoreError):
             core.advance_publication_commit(value, 31, 1)
-        state['advance'] = 0
-        for progress in ((2, 1, 3), (1, 2, 3), (1, -1, 3)):
-            state['progress'] = progress
+        for packed in (4, 5, False, 2.0):
+            state['advance'] = packed
             with self.assertRaises(LocalCoreError):
                 core.advance_publication_commit(value, 31, 1)
         self.assertIs(core._loans[8], value)

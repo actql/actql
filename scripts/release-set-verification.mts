@@ -296,3 +296,120 @@ async function verifyReview(directory: string, manifest: FixedReleaseManifest & 
   }
   return request;
 }
+
+type VerifiedReleaseSet = Awaited<ReturnType<typeof verifyReleaseSet>>;
+
+export async function readFrozenReleaseArtifact(directory: string, expectedSha256: string, targetId: string, file: string) {
+  const fixed = await verifyReleaseSet(directory, {expectedSha256});
+  const artifact = fixed.manifest.artifacts.find(value => value.targetId === targetId && value.file === file);
+  assert(artifact, 'Select one exact frozen release artifact');
+  const bytes = await checkedBytes(resolve(directory), {path: artifact.path, bytes: artifact.bytes, sha256: artifact.sha256}, artifact.bytes);
+  await verifyReleaseSet(directory, {expectedSha256});
+  return {artifact: structuredClone(artifact), bytes};
+}
+
+// Deterministic proposed Draft metadata from the same fixed presentation DATA.
+// This is neither owner approval nor a publication/channel operation.
+export function nativeReleaseDraftRequest(fixed: VerifiedReleaseSet, targetId: string) {
+  const {manifest} = fixed, target = manifest.request.targets.find(value => value.id === targetId);
+  assert.equal(target?.ecosystem, 'native');
+  assert(target);
+  assert.equal(target.destination, 'https://github.com/actql/actql');
+  assert.equal(manifest.request.targets.filter(value => value.ecosystem === 'native').length, 1,
+    'One GitHub release must contain its complete selected Native target');
+  const artifacts = manifest.artifacts.filter(value => value.targetId === targetId);
+  const lines = [`ActQL ${manifest.release.version}`, '', manifest.request.notes.summary, '',
+    `Source: ${manifest.request.source.repository}/commit/${manifest.request.source.commit}`,
+    `Release-set SHA256: ${fixed.sha256}`, `Platforms: ${target.platforms.join(', ')}`,
+    `Requested profiles: ${target.profiles.join(', ')}`, '',
+    'Profile/platform availability is limited to the exact bound acceptance evidence; artifact presence alone does not certify support.'];
+  for (const field of ['breakingChanges', 'migration', 'knownLimitations'] as const) {
+    lines.push('', `${field}:`, ...manifest.request.notes[field].map(value => `- ${value}`));
+  }
+  lines.push('', 'Artifact SHA256:');
+  for (const artifact of artifacts) lines.push(`${artifact.sha256}  ${artifact.file} (${artifact.bytes} bytes)`);
+  if (fixed.review) for (const item of fixed.review.acceptance.filter(value => value.targetId === targetId))
+    lines.push('', `Supplied ${item.phase}: ${item.status}; original evidence: ${item.evidence.join(', ') || '(none)'}`,
+      ...item.limitations.map(value => `- ${value}`));
+  const body = `${lines.join('\n')}\n`;
+  assert(Buffer.byteLength(body) <= 65536, 'Native release presentation exceeds its finite bound');
+  return {tag_name: manifest.release.gitTag, target_commitish: manifest.request.source.commit,
+    name: `ActQL ${manifest.release.version}`, body, draft: true, prerelease: manifest.release.prerelease,
+    generate_release_notes: false, make_latest: 'false'};
+}
+
+// Registry observations are DATA, not approval/currentness or a publication
+// command. Real ecosystem reobservation adapters still own their HTTP/auth
+// semantics. A timeout/unavailable response cannot be supplied as absence.
+type RegistryObservation = {targetId?: unknown; file?: unknown; state?: unknown; identity?: unknown};
+
+export function resumeReleaseSet(fixed: VerifiedReleaseSet, observations: unknown) {
+  assert.match(fixed.sha256, /^[a-f0-9]{64}$/u);
+  assert(Array.isArray(observations) && observations.length === fixed.manifest.artifacts.length);
+  const rows: RegistryObservation[] = observations;
+  const seen = new Set(), plan = [];
+  for (const artifact of fixed.manifest.artifacts) {
+    const key = `${artifact.targetId}/${artifact.file}`;
+    const matches = rows.filter(value => value.targetId === artifact.targetId && value.file === artifact.file);
+    assert.equal(matches.length, 1, 'Missing or duplicated original registry observation');
+    const value = matches[0]; assert(!seen.has(key)); seen.add(key);
+    assert(typeof value.state === 'string' && ['absent', 'present', 'unknown', 'conflict'].includes(value.state),
+      'Unknown observation state');
+    exact(value, ['targetId', 'file', 'state', ...(value.state === 'present' ? ['identity'] : [])]);
+    if (value.state === 'present') {
+      const fields = ['name', 'version', 'bytes', 'sha256', ...(artifact.ecosystem === 'npm' ? ['integrity'] as const : [])] as const;
+      const identity = value.identity as Record<typeof fields[number], unknown>;
+      exact(identity, fields);
+      for (const field of Object.keys(identity) as (typeof fields[number])[]) assert.deepEqual(identity[field], artifact[field],
+        `Occupied original artifact differs: ${key}/${field}`);
+    }
+    plan.push({targetId: artifact.targetId, file: artifact.file,
+      action: value.state === 'present' ? 'reuse-identical' : value.state === 'absent' ? 'missing-same-bytes' : `stop-${value.state}`});
+  }
+  return {manifestSha256: fixed.sha256, blocked: plan.some(value => value.action.startsWith('stop-')), plan,
+    qualification: 'supplied registry observation classification only; no upload, approval, retry or version selection'};
+}
+
+export function releaseSetSummary(fixed: VerifiedReleaseSet) {
+  const escape = (value: unknown) => String(value).replace(/[\\`*_[\]<>]/gu, '\\$&');
+  const {request, artifacts, acceptance} = fixed.manifest;
+  const lines = [`# Candidate release ${escape(request.version)}`, '',
+    `Source: ${request.source.commit} (${escape(request.source.branch)})`,
+    `Manifest SHA256: ${fixed.sha256}`, `Acceptance: ${acceptance}`, '',
+    'This is a fixed local candidate. No owner approval, public install, stage, upload or channel change is established.', '',
+    escape(request.notes.summary), '', '| Target | Package | Version | File | Bytes | SHA256 |',
+    '| --- | --- | --- | --- | ---: | --- |'];
+  for (const item of artifacts) lines.push(`| ${escape(item.targetId)} | ${escape(item.name)} | ${escape(item.version)} | ${escape(item.file)} | ${item.bytes} | ${item.sha256} |`);
+  for (const target of request.targets) lines.push('', `Target ${escape(target.id)}: ${escape(target.destination)}`,
+    `Platforms: ${target.platforms.map(escape).join(', ')}; profiles: ${target.profiles.map(escape).join(', ')}; channels: ${target.channels.map(escape).join(', ') || '(none)'}`);
+  for (const field of ['breakingChanges', 'migration', 'knownLimitations'] as const) {
+    lines.push('', `${field}:`);
+    for (const value of request.notes[field]) lines.push(`- ${escape(value)}`);
+  }
+  if (fixed.review) {
+    const supplied = fixed.review;
+    lines.push('', '## Bound review evidence and proposed scope', '',
+      `Original preparation SHA256: ${supplied.manifestSha256}`, '',
+      'All provenance, environment and result labels below are supplied review DATA, not independently verified claims or owner approval.',
+      'A local build has no hosted immutable artifact ID. A passed label does not promote acceptance. The protected reviewer must inspect the bound original evidence.', '',
+      `Proposed publish targets: ${supplied.executionScope.publish.map(escape).join(', ') || '(none)'}`,
+      `Proposed identical-missing resume targets: ${supplied.executionScope.resumeIdenticalMissing.map(escape).join(', ') || '(none)'}`,
+      `Proposed promotion: ${supplied.executionScope.promote.map(item => `${escape(item.targetId)}/${escape(item.channel)}`).join(', ') || '(none)'}`, '',
+      `Previous source: ${supplied.changes.previousSource || '(none supplied)'}`, `Diff evidence: ${escape(supplied.changes.diffEvidence || '(none supplied)')}`);
+    for (const item of supplied.provenance) lines.push('', `Build provenance ${escape(item.targetId)} (supplied):`,
+      `Recipe: ${escape(item.recipeEvidence)}; toolchain: ${escape(item.toolchainEvidence)}`,
+      `Build: ${escape(JSON.stringify(item.build))}`);
+    for (const item of supplied.environments) lines.push('', `Environment ${escape(item.targetId)} (declared, not certified):`,
+      `Platforms: ${item.platforms.map(escape).join(', ')}; profiles: ${item.profiles.map(escape).join(', ')}`,
+      `Node: ${escape(item.node ?? '(not declared)')}; Python: ${escape(item.python ?? '(not declared)')}; ABI: ${escape(item.abi)}`,
+      ...item.limitations.map(value => `- ${escape(value)}`));
+    for (const item of supplied.acceptance) lines.push('',
+      `Reported ${escape(item.targetId)}/${escape(item.phase)}: ${escape(item.status)}; evidence: ${item.evidence.map(escape).join(', ') || '(none)'}`,
+      ...item.limitations.map(value => `- ${escape(value)}`));
+    lines.push('', '| Evidence | Kind | Bytes | SHA256 |', '| --- | --- | ---: | --- |');
+    for (const item of supplied.evidence) lines.push(`| ${escape(item.id)} | ${escape(item.kind)} | ${item.bytes} | ${item.sha256} |`);
+    lines.push('', 'Execution remains unavailable without independent owner approval, protected validator/policy and actual current execution checks.');
+  } else lines.push('', 'Review evidence and explicit execution scope are not bound. This preparation alone is not a complete approval presentation.');
+  return {manifestSha256: fixed.sha256, request: structuredClone(request), artifacts: structuredClone(artifacts),
+    acceptance, review: fixed.review ? structuredClone(fixed.review) : null, markdown: `${lines.join('\n')}\n`};
+}

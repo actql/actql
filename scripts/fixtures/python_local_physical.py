@@ -49,17 +49,22 @@ class PhysicalFixture:
                 ('journal_current', [i32], self.journal_refuse),
                 ('journal_current_operation', [i32], self.journal_refuse),
                 ('journal_saved_reader', [i32], self.journal_refuse),
+                ('journal_begin_saved_read', [i32], self.journal_refuse),
                 ('journal_schema', [i32], self.journal_refuse)):
 
                 self.linker.define_func('actql_host', name,
                     wasmtime.FuncType(params, [wasmtime.ValType.i64() if _IMPORT_SIGNATURES.get(name, ('', 'i32'))[1] == 'i64' else i32]), callback)
             for name in ('input_copy', 'publisher_copy', 'journal_query_header',
-                         'journal_copy_row', 'journal_saved_identity_header',
-                         'journal_task_material_header'):
+                         'journal_copy_row', 'journal_match_publication',
+                         'journal_read_body_bundle'):
                 params, result = _IMPORT_SIGNATURES[name]
                 self.linker.define_func('actql_host', name, wasmtime.FuncType(
                     [i32 for _ in params.split()], [i32]),
                     getattr(self, name), access_caller=True)
+            params, _ = _IMPORT_SIGNATURES['journal_match_saved_source']
+            self.linker.define_func('actql_host', 'journal_match_saved_source',
+                wasmtime.FuncType([i32 for _ in params.split()], [i32]),
+                self.journal_refuse, access_caller=True)
             for name, (params, result) in _IMPORT_SIGNATURES.items():
                 if not name.startswith('execution_child_'):
                     continue
@@ -136,12 +141,11 @@ class PhysicalFixture:
     def journal_copy_row(self, *args):
         return -41
 
-    def journal_saved_identity_header(self, *args):
-        # This scalar fixture owns no targeted Saved reader.
+    def journal_read_body_bundle(self, *args):
         return self.journal_refuse(*args)
 
-    def journal_task_material_header(self, *args):
-        # A synthetic container cannot establish an original Task reader.
+    def journal_match_publication(self, *args):
+        # This fixture owns no original SQLite publication transaction.
         return self.journal_refuse(*args)
 
     def journal_refuse(self, *args):

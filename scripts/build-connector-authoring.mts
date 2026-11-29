@@ -17,6 +17,8 @@ const entries = [
   'scripts/test-execution.mjs',
   'scripts/test-execution-reporter.mjs',
   'scripts/fixtures/external-rest/normal-case.test.mjs',
+  // Loaded by filename through the typed process port.
+  'scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-process.fixture.mjs',
   'scripts/fixtures/external-rest/consumer.mjs',
   'scripts/fixtures/record-approval/normal-case.test.mjs',
   'scripts/fixtures/external-installed/normal-case.test.mjs',

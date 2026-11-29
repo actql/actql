@@ -119,23 +119,24 @@ fn carrier_relation_records(
   limits : @graph.Limits,
   max_work : Int,
   meter? : CarrierSchemaMeter? = None,
-) -> (@carrier.Knowledge, Int) raise CarrierStop {
-  let names = @decode.object_field_names(fields).unwrap_or_else(() => {
+) -> (@row.Schema, Int) raise CarrierStop {
+  let count = @decode.object_length(fields).unwrap_or_else(() => {
     carrier_fail(InvalidBody, fields)
   })
-  if names.length() > limits.max_nodes || names.length() > max_work {
+  if count > limits.max_nodes || count > max_work {
     carrier_fail(WorkLimit, fields)
   }
-  let object = @decode.open_object(fields).unwrap()
   let entries = []
   let mut nodes = limits.max_nodes
   let mut bytes = limits.max_bytes
-  let mut work = max_work - names.length()
+  let mut work = max_work - count
   if meter is Some(meter) {
-    meter.work += names.length()
+    meter.work += count
   }
-  for name in names {
-    let entry = carrier_required(object, name, fields)
+  // Indexed fields carry the same admitted names and source order. No
+  // duplicate name array or map is needed to recover the original entries.
+  for index in 0..<count {
+    let (name, entry) = @decode.field_at(fields, index).unwrap()
     let members = @decode.open_object(entry).unwrap_or_else(() => {
       carrier_fail(InvalidBody, entry)
     })
@@ -187,7 +188,7 @@ fn carrier_relation_records(
     max_fields=limits.max_nodes,
     max_name_bytes=limits.max_bytes,
   ).unwrap_or_else(() => carrier_fail(InvalidBody, fields))
-  (@carrier.typed_rows(schema), max_work - work)
+  (schema, max_work - work)
 }
 
 ///|
@@ -205,12 +206,12 @@ pub fn read_relation_schema_fields(
     return Err({ kind: InvalidLimits, source: Some(fields), })
   }
   try {
-    let (rows, work) = carrier_relation_records(
+    let (schema, work) = carrier_relation_records(
       fields,
       { max_bytes, max_nodes, max_depth, },
       max_work,
     )
-    Ok((@carrier.complete_schema(rows).unwrap(), work))
+    Ok((schema, work))
   } catch {
     CarrierStop(issue) => Err(issue)
   }
@@ -239,14 +240,14 @@ fn read_carrier_body(
       is Err(_) {
       carrier_fail(InvalidBody, root)
     }
-    let (rows, work) = carrier_relation_records(
+    let (schema, work) = carrier_relation_records(
       carrier_required(obj, carrier_fields_key, root),
       limits,
       max_contract_work,
       meter=Some(meter),
     )
     ignore(work)
-    return @carrier.relation(rows)
+    return @carrier.relation(@carrier.typed_rows(schema))
   }
   if version == carrier_graph_version {
     let (result, used) = @graph.observe_read_cursor_usage(

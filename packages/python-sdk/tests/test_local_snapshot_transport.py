@@ -753,6 +753,64 @@ class SnapshotTransportTests(unittest.TestCase):
                 self.assertFalse(host._physical_work)
                 self.assertTrue(host.close())
 
+    def test_attachment_copy_keeps_the_original_reader_and_bounds(self):
+        import json
+        reference = {'namespaceId': 'local', 'authorityScopeCid': 'sha256:' + 'a' * 64,
+                     'runDefinitionCid': 'sha256:' + 'd' * 64}
+        wire = b'{"kind":"missing"}'
+        for mode in ('complete', 'out-of-memory', 'changed-reader'):
+            with self.subTest(mode=mode), TemporaryDirectory(prefix='actql-attachment-copy-') as directory:
+                fixture = lookup_fixture.LocalSubmissionLookupTests()
+                self.addCleanup(fixture.doCleanups)
+                host, core, _, _, _ = fixture.fixture(directory, wire, run_reference=reference)
+                installation = host._active()
+                source = host._copy(json.dumps(reference).encode())
+                value = core.reserve_submission_projection(host._configuration.handle, source, 5,
+                                                           cleanup=lambda: True)
+                host._projections.append(value)
+                host._append_sources[value.ticket] = source
+                calls, copies = [], []
+                original_call = core._call
+                offset = 32
+                connection = installation._store._connection
+
+                class Memory:
+                    def data_len(self, store):
+                        return offset + len(wire)
+
+                    def read(self, store, start, stop):
+                        copies.append((start, stop))
+                        return bytearray(wire)
+
+                def call(family, name, *args):
+                    if (family, name) != ('submission', 'read_attachment'):
+                        return original_call(family, name, *args)
+                    calls.append(args)
+                    self.assertTrue(connection.in_transaction)
+                    if mode == 'changed-reader':
+                        connection.execute('UPDATE main.core_bytes SET payload = payload')
+                    return (len(wire) << 32) | (offset + (mode == 'out-of-memory'))
+
+                with (patch.object(core, '_call', side_effect=call),
+                      patch.object(core, '_closed_publisher_memory', return_value=True),
+                      patch.object(core, '_exports', {'memory': Memory()}, create=True),
+                      patch.object(core, '_store', object(), create=True)):
+                    copied = []
+                    def inspect(current):
+                        copied.append(core.read_submission_attachment(value, current))
+                    if mode == 'complete':
+                        installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [wire])
+                    else:
+                        issue = LocalCoreError if mode == 'out-of-memory' else LocalStorageError
+                        with self.assertRaises(issue):
+                            installation.binding.inspect(inspect)
+                        self.assertEqual(copied, [])
+                        self.assertEqual(core._inputs[value.ticket].payload, b'')
+                self.assertEqual(calls, [(value.handle, installation.binding._current.handle)])
+                self.assertEqual(copies, [] if mode == 'out-of-memory' else [(offset, offset + len(wire))])
+                self.assertTrue(host.close())
+
     def test_original_transport_does_not_reobserve_semantics_between_query_fences(self):
         with TemporaryDirectory(prefix='actql-snapshot-transport-') as directory:
             store = LocalByteStore(Path(directory) / 'original.sqlite', max_records=8,

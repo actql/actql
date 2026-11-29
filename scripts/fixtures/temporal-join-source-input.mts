@@ -33,7 +33,7 @@ function source(call: string) {
 }
 export const temporalJoinSourceSuccesses: TemporalCase[]=variants.flatMap(v=>{
   const results={answer:{rows:v.rows,columns:[{name:'id',contract:number},{name:'value',contract:{type:'number',nullable:v.body.kind==='left'}}]}};
-  return [{name:'temporal-json-'+v.name,format:'json',text:JSON.stringify(program(v)),results,sourceReadCount:0},
+  return [{name:'temporal-json-'+v.name,format:'json' as const,text:JSON.stringify(program(v)),results,sourceReadCount:0},
     ...(['sql','aql-text'] as const).map(format=>({name:'temporal-'+format+'-'+v.name,format,text:source(v.call),results:{main:results.answer},sourceReadCount:0}))];
 });
 export const temporalJoinSourceRefusals=[
@@ -46,4 +46,4 @@ export const temporalJoinSourceRefusals=[
   ['interval-full',variants[2].call.replace("kind: 'left'","kind: 'full'")],
   ['interval-zero-bound',variants[2].call.replace('max_output_rows: 3','max_output_rows: 0')],
   ['unknown-right-field',variants[2].call.replace('end: r.finish','end: r.missing')],
-].map(([name,call])=>({name:'temporal-'+name,format:'aql-text',text:source(call),expectedCode:'ClientProgramInvalidInput'}));
+].map(([name,call])=>({name:'temporal-'+name,format:'aql-text' as const,text:source(call),expectedCode:'ClientProgramInvalidInput'}));

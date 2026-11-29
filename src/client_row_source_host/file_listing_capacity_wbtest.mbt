@@ -2,11 +2,26 @@
 test "listing supplementary declaration checks each overlap addition without granting capacity" {
   // Independent accounting fixture units, not a selected Node layout or a
   // production physical profile. Construction changes no Ledger usage.
-  // Original binding H1/R2/W1 is 16 + 2*8 + 8 = 40 tariff bytes.
+  // Original binding and borrow state H1/R2/W2 cost 48 tariff bytes.
+  // The canonical report borrows the existing capture Strings. The ordered
+  // vector adds 3R per row and each report with Options adds H4/R7/W4.
+  let empty = row_listing_canonical_report_capacity(0).unwrap()
+  let files = row_listing_canonical_report_capacity(101).unwrap()
+  let report_retained = @execution.execution_capacity_retained_bytes(files)
+  assert_eq(
+    report_retained - @execution.execution_capacity_retained_bytes(empty),
+    101L * 176L,
+  )
+  assert_eq(
+    @execution.execution_capacity_execution_bytes(files) - report_retained,
+    @execution.execution_capacity_execution_bytes(empty) -
+    @execution.execution_capacity_retained_bytes(empty),
+  )
+  assert_true(row_listing_canonical_report_capacity(-1) is None)
   let declared = @execution.execution_capacity(7L, 9L).unwrap()
   assert_eq(
     row_listing_capacity_sum(11L, 13L, 5L, Some(declared)).unwrap(),
-    (58L, 67L),
+    (66L, 75L),
   )
   assert_true(
     row_listing_capacity_sum(11L, 13L, 5L, None) is Err(Physical(InvalidLimits)),
@@ -70,11 +85,11 @@ test "listing overlap exact fit and either one short use the same Source reserva
     5L,
     Some(declaration),
   ).unwrap()
-  assert_eq((retained, execution), (58L, 67L))
+  assert_eq((retained, execution), (66L, 75L))
   for shortage in 0..<3 {
     let ledger = listing_capacity_ledger(
-      58L - (if shortage == 1 { 1L } else { 0L }),
-      67L - (if shortage == 2 { 1L } else { 0L }),
+      66L - (if shortage == 1 { 1L } else { 0L }),
+      75L - (if shortage == 2 { 1L } else { 0L }),
     )
     let before = @resources.ledger_usage(ledger)
     let reserved = @resources.reserve_attempt(ledger, 0L, retained, execution)
@@ -83,8 +98,8 @@ test "listing overlap exact fit and either one short use the same Source reserva
       let usage = @resources.ledger_usage(ledger)
       assert_eq(usage.attempts, 0)
       assert_eq(usage.reserved_attempts, 1)
-      assert_eq(usage.reserved_retention_bytes, 58L)
-      assert_eq(usage.reserved_execution_bytes, 67L)
+      assert_eq(usage.reserved_retention_bytes, 66L)
+      assert_eq(usage.reserved_execution_bytes, 75L)
       @resources.settle_reservation(ledger, reservation).unwrap()
       assert_eq(@resources.ledger_usage(ledger).attempts, 0)
       assert_eq(@resources.ledger_usage(ledger).reserved_attempts, 0)

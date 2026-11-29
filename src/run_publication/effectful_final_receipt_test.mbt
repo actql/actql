@@ -1096,6 +1096,59 @@ test "Effectful capture re-admits a private Table source without a Result alias"
     4096,
     32,
   ).unwrap()
+  let admit_with_funding = funding => {
+    admit_captured_local_effect_source(
+      source,
+      captured_test_wire(definition),
+      captured_test_wire(invocation),
+      captured_test_wire(manifest),
+      artifact,
+      derivation,
+      ordering,
+      retention,
+      65536,
+      4096,
+      32,
+      funding=Some(funding),
+    )
+  }
+  let quotes = []
+  let funded = admit_with_funding((retained, working) => {
+    quotes.push((retained, working))
+    true
+  }).unwrap()
+  assert_eq(
+    captured_local_effect_source_json(funded, 65536, 4096, 32).unwrap(),
+    captured_test_wire(local_value),
+  )
+  let expected_refusals : Array[CapturedLocalEffectSourceIssue] = [
+    InvalidLocalContract("definition"),
+    InvalidLocalContract("definition"),
+    InvalidLocalContract("invocation"),
+    InvalidLocalContract("invocation"),
+    InvalidLocalContract("manifest"),
+    InvalidLocalContract("manifest"),
+    InvalidEncoding,
+    InvalidEncoding,
+    InvalidEncoding,
+    InvalidEncoding,
+    InvalidEncoding,
+  ]
+  assert_eq(quotes.length(), expected_refusals.length())
+  assert_eq(quotes.filter(quote => quote.0.record_headers > 0L).length(), 1)
+  for cutoff in 0..<quotes.length() {
+    let calls = Ref(0)
+    let attempted = admit_with_funding((retained, working) => {
+      let index = calls.val
+      calls.val = index + 1
+      index < cutoff && quotes[index] == (retained, working)
+    })
+    guard attempted is Err(issue) else {
+      fail("refused funded construction produced evidence")
+    }
+    assert_eq(issue, expected_refusals[cutoff])
+    assert_eq(calls.val, cutoff + 1)
+  }
   let manifest_body = captured_test_wire(
     @json.object_without_field(manifest, "self_cid").unwrap(),
   )

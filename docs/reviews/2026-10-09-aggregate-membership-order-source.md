@@ -146,20 +146,13 @@ returns Err; equivalent IN and IS DISTINCT FROM controls return Ok. Evidence:
 `run-tJ9NRN`, `focused-test-3Mblsy`. The simpler control's intended result is
 `[{"names":"a|b|c"}]`, with nullable string column `names`.
 
-Retained minimal inputs and reproducer:
-
-- [Values-only independent Program](fixtures/aggregate-membership-between.program.json).
-- [Independent acquired Program](fixtures/aggregate-membership-between-acquired.program.json).
-- [Common task-compiler diagnostic](fixtures/aggregate-membership-between-compile.mjs).
-
-```sh
-node docs/reviews/fixtures/aggregate-membership-between-compile.mjs
-```
-
-Run against the normal prepared local-node runtime for the fixed source above;
-Observed at the unchanged built source above: preparation success, Result tag 0,
-expression `between`, nonzero exit (`run-Kr9Nzb`, terminal exit 1). This diagnostic is not a new execution path or a
-public acceptance substitute.
+The independent [Values-only Program](fixtures/aggregate-membership-between.program.json)
+and [acquired Program](fixtures/aggregate-membership-between-acquired.program.json)
+record the minimal inputs. The
+[archived Common task-compiler diagnostic](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/docs/reviews/fixtures/aggregate-membership-between-compile.mjs)
+used the prepared Local Node runtime for the recorded revision. Program
+preparation succeeded and task compilation returned Result tag 0 for the
+`between` expression (`run-Kr9Nzb`, exit 1).
 
 The common boundary is explicit in
 `src/lowering_relation/expression.mbt::expression_tag`: BETWEEN is absent and

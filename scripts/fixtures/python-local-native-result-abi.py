@@ -745,9 +745,9 @@ try:
             exhausted = publication_loan(max_work=1)
             assert_status('publication', 'prepare', 0, exhausted, configuration)
             assert_status('publication', 'finish', -7, exhausted, configuration)
-            assert_status('publication', 'advance', 0, exhausted, configuration, 1)
+            assert_status('publication', 'advance', 2, exhausted, configuration, 1)
             assert_status('publication', 'advance', -32, exhausted, configuration, 1)
-            assert_status('publication', 'progress', 1, exhausted, 2)
+            assert_status('publication', 'work', 1, exhausted)
             assert_status('publication', 'length', -33, exhausted)
             assert_status('publication', 'close', 0, exhausted)
             assert call('compute', 'configured', compute) == 0
@@ -794,15 +794,15 @@ try:
                 spent = 0
                 for _ in range(100000):
                     advanced = call('publication', 'advance', value, configuration, quantum)
-                    assert advanced == 0, ('Original bounded publication Owner refusal', advanced, spent)
-                    used = call('publication', 'progress', value, 1)
+                    assert advanced >= 0, ('Original bounded publication Owner refusal', advanced, spent)
+                    used, ready = divmod(advanced, 2)
                     assert 0 <= used <= quantum
                     spent += used
-                    if call('publication', 'progress', value, 0) == 1:
+                    if ready:
                         break
                 else:
                     raise AssertionError('Final publication did not complete within the fixture bound')
-                assert call('publication', 'progress', value, 2) == spent
+                assert call('publication', 'work', value) == spent
                 if expected_work is None:
                     expected_work = spent
                 assert spent == expected_work
@@ -1222,8 +1222,9 @@ try:
                             child = publication_loan()
                             assert_status('publication', 'prepare', 0, child, configuration)
                             for _ in range(100000):
-                                assert_status('publication', 'advance', 0, child, configuration, 100)
-                                if call('publication', 'progress', child, 0) == 1:
+                                advanced = call('publication', 'advance', child, configuration, 100)
+                                assert 0 <= advanced <= 201
+                                if advanced & 1:
                                     break
                             else:
                                 raise AssertionError('Candidate publication exceeded the original fixture bound')
@@ -1266,13 +1267,13 @@ try:
                             status = call('publication', 'advance_commit', child, configuration, 100)
                             if status == -32:
                                 break
-                            assert status == 0
-                            if call('publication', 'commit_progress', child, 0) == 1:
+                            assert 0 <= status <= 201
+                            if status & 1:
                                 assert_status('publication', 'finish_commit', -32, child, configuration)
                                 break
                         else:
                             raise AssertionError('Foreign logical Result was not refused within the fixture bound')
-                        assert call('publication', 'commit_progress', child, 2) < 1000000
+                        assert call('publication', 'work', child) < 1000000
                         assert_status('publication_commit_export', 'reserve', -2, child, ticket + 1, 2097200)
                         assert_status('publication', 'close', 0, child)
                         assert fixture.call('close', bad_input) == 0
@@ -1287,27 +1288,28 @@ try:
                             assert_status('publication_commit_export', 'count', -32, value, configuration)
                             commit_material_cases.append('unfinished_original_view_refuses_count')
                         assert_status('publication_commit_export', 'reserve', -2, value, ticket + 1, 2097200)
-                        commit_start_work = call('publication', 'commit_progress', value, 2)
+                        commit_start_work = call('publication', 'work', value)
                         commit_work = 0
                         assert_status('publication', 'advance_commit', -32, value, denied_configuration, 7)
                         for _ in range(100000):
-                            assert_status('publication', 'advance_commit', 0, value, configuration, 7)
-                            used = call('publication', 'commit_progress', value, 1)
+                            advanced = call('publication', 'advance_commit', value, configuration, 7)
+                            assert advanced >= 0
+                            used, ready = divmod(advanced, 2)
                             assert 0 <= used <= 7
                             commit_work += used
-                            if call('publication', 'commit_progress', value, 0) == 1:
+                            if ready:
                                 break
                         else:
                             raise AssertionError('Candidate validator exceeded the original fixture bound')
                         assert commit_work > 0
-                        assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                        assert call('publication', 'work', value) == commit_start_work + commit_work
                         assert_status('publication', 'finish_commit', -32, value, denied_configuration)
                         assert_status('publication', 'finish_commit', 0, value, configuration)
                         assert_status('publication', 'finish_commit', 0, value, configuration)
                         replacement = copy({'bindings': [binding_wire],
                                             'committed_at': '2026-10-10T00:00:05.000Z'})
                         assert_status('publication', 'prepare_commit', -2, value, replacement, configuration)
-                        assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                        assert call('publication', 'work', value) == commit_start_work + commit_work
                         assert fixture.call('close', replacement) == 0
                         assert fixture.call('close', commit_input) == -9
                         commit_cases.append('full_chain_validation_and_shared_work_budget')
@@ -1393,7 +1395,7 @@ try:
                             assert_status('publication_commit_export', 'length', -2, loan)
                             assert_status('publication_commit_export', 'count', material_expected['count'], value, configuration)
                             assert fixture.queries == expected['source_queries']
-                            assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                            assert call('publication', 'work', value) == commit_start_work + commit_work
                             commit_material_cases.append('same_material_cleanup_retry_and_retired_read_refusal')
                         if commit_index_key:
                             key_expected = json.loads((root / 'scripts/fixtures/python-local-commit-index-key.json').read_text())
@@ -1471,7 +1473,7 @@ try:
                             assert original_index_key == hashlib.sha256(key_preimage).hexdigest().encode('ascii')
                             commit_index_key_cases.append('key_matches_original_index_scope')
                             assert fixture.queries == expected['source_queries']
-                            assert call('publication', 'commit_progress', value, 2) == commit_start_work + commit_work
+                            assert call('publication', 'work', value) == commit_start_work + commit_work
                             commit_index_key_cases.append('shared_work_and_source_queries_unchanged')
 
                         assert index['invocation_cid'] == json.loads(body['manifest'])['invocation_cid']

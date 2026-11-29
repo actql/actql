@@ -29,8 +29,7 @@ Preserve both original source/command/failed receipts and their actual terminal,
 Owner/group and own-lock closure outside Git. Final exact clean-source results
 are recorded separately. G's original full-Core failure is never rewritten.
 
-Reproduce `node reviews/2026-10-13-frontend-core-checkpoint/compile-result-prepared-checks.mjs`
-under the pinned toolchain: existing nonzero 60s/TERM5 non-Heavy guard, 19 selected
+The [archived compile Result runner](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-core-checkpoint/compile-result-prepared-checks.mjs) used the pinned toolchain and existing nonzero 60s/TERM5 non-Heavy guard, 19 selected
 compile cases plus the original six consuming files and two independent Node
 controls. New external-installed E2E0; full Core, Heavy, Native/Wasm execution,
 package/provider campaign and Hosted CI0. Selected success is not full frontend

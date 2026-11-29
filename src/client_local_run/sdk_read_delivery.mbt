@@ -10,7 +10,32 @@ struct LocalSDKReadDeliveryPreparation {
   usage_key : String
   usage_revision : Int64?
   usage : @publication.DeliveryGrantUsageClaim
-  evidence : @host.ClientJournalPhysicalRow?
+  evidence : @host.ClientJournalPhysicalRow
+  install_evidence : Bool
+  materials : @publication.ObservedResultReadMaterials
+  view : @publication.PublicationCommitReadView
+  account_cid : String
+  request_scope : String
+  result_name : String
+  format : String
+  mut first_phase : LocalSDKFirstDeliveryPhase
+}
+
+///|
+priv enum LocalSDKFirstDeliveryPhase {
+  PreparedFirstDelivery
+  CheckingFirstDelivery
+  ValidatedFirstDelivery
+  RefusedFirstDelivery
+  UnknownFirstDelivery
+  CommittedFirstDelivery
+}
+
+///|
+/// The outcome comes from the trusted physical Store on its original write.
+pub(all) enum LocalSDKFirstDeliveryOutcome {
+  FirstCommitConfirmed
+  FirstCommitUnknown
 }
 
 ///|
@@ -46,50 +71,59 @@ pub fn[E] prepare_local_sdk_read_delivery_for_source(
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
-  let grant = match
-    issue_local_sdk_read_grant_for_source(
+  let (original, decision) = match
+    sdk_read_store_observation(
       source, account, finite, selection, host_adoption_cid, owner, view, result_name,
       format, attempt_id, observed_at, max_results, read, current,
     ) {
-    Ok(grant) => grant
+    Ok(value) => value
     Err(issue) => return Err(Store(issue))
+  }
+  guard decision is Retained(evidence) else {
+    return Err(Store(MissingEvidence))
+  }
+  let grant = match
+    issue_sdk_read_grant_for_original(
+      original, finite, selection, result_name, format,
+    ) {
+    Ok(grant) => grant
+    Err(issue) => return Err(Store(Grant(issue)))
   }
   let prepared = match
     prepare_sdk_read_delivery_with_grant(
-      grant, owner, view, result_name, format, attempt_id, observed_at, max_results,
-      read,
+      original, grant, evidence, false, account, view, result_name, format, attempt_id,
+      observed_at, read,
     ) {
     Ok(prepared) => prepared
     Err(issue) => return Err(issue)
   }
-  // Both physical callbacks above may invalidate current authority or the
-  // nominal stored-chain view. Reuse the original grant/chain checks after
-  // those callbacks before exposing any write materials to the supplier.
-  let checked_grant = match
-    issue_local_sdk_read_grant_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, observed_at, max_results, read, current,
-    ) {
-    Ok(grant) => grant
-    Err(issue) => return Err(Store(issue))
+  match read("client_local_read_evidence", evidence.key) {
+    Err(issue) => return Err(Store(Observation(issue)))
+    Ok(Some(row)) if row.key == evidence.key &&
+      row.revision == evidence.revision &&
+      row.body == evidence.body => ()
+    Ok(None) => return Err(Store(MissingEvidence))
+    Ok(Some(_)) => return Err(Store(ChangedEvidence))
   }
-  if @publication.publication_contract_json(checked_grant) !=
-    @publication.publication_contract_json(prepared.grant) {
-    return Err(ChangedObservation)
-  }
-  Ok(prepared)
+  check_sdk_read_original_current(
+    original, source, account, owner, view, result_name, max_results, current,
+  )
+  .map(_ => prepared)
+  .map_err(issue => Store(issue))
 }
 
 ///|
 fn[E] prepare_sdk_read_delivery_with_grant(
+  original : LocalSDKReadOriginals,
   grant : @publication.PublicationContract,
-  owner : @publication.PublicationCommitPreparation,
+  evidence : @host.ClientJournalPhysicalRow,
+  install_evidence : Bool,
+  account : @authorization.AdmittedAccountConfiguration,
   view : @publication.PublicationCommitReadView,
   result_name : String,
   format : String,
   attempt_id : String,
   observed_at : String,
-  max_results : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
   // The Native Store uses this same existing attempt-id key. Python never
@@ -105,11 +139,7 @@ fn[E] prepare_sdk_read_delivery_with_grant(
     }
     Ok(None) => ()
   }
-  let materials = match
-    owner.observed_result_read_materials(view, result_name, max_results) {
-    Ok(materials) => materials
-    Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
-  }
+  let materials = original.materials
   let attempt = match
     @publication.issue_delivery_attempt(
       materials.index,
@@ -186,8 +216,64 @@ fn[E] prepare_sdk_read_delivery_with_grant(
     usage_key,
     usage_revision,
     usage,
-    evidence: None,
+    evidence,
+    install_evidence,
+    materials,
+    view,
+    account_cid: account.configuration_cid(),
+    request_scope: @host.client_request_scope_cid(original.request),
+    result_name,
+    format,
+    first_phase: PreparedFirstDelivery,
   })
+}
+
+///|
+pub fn[E] LocalSDKReadDeliveryPreparation::validate_first_commit(
+  self : LocalSDKReadDeliveryPreparation,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  current : () -> Result[Unit, E],
+) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
+  match self.first_phase {
+    PreparedFirstDelivery => self.first_phase = CheckingFirstDelivery
+    CheckingFirstDelivery => {
+      self.first_phase = RefusedFirstDelivery
+      return Err(ChangedObservation)
+    }
+    ValidatedFirstDelivery
+    | RefusedFirstDelivery
+    | UnknownFirstDelivery
+    | CommittedFirstDelivery => return Err(ChangedObservation)
+  }
+  let observed = observe_sdk_read_delivery_group(self, read).bind(_ => {
+    current().map_err(issue => Observation(issue))
+  })
+  match observed {
+    Err(issue) => {
+      self.first_phase = RefusedFirstDelivery
+      Err(issue)
+    }
+    Ok(_) if self.first_phase is CheckingFirstDelivery => {
+      self.first_phase = ValidatedFirstDelivery
+      Ok(())
+    }
+    Ok(_) => Err(ChangedObservation)
+  }
+}
+
+///|
+/// Promotion requires the same precommit-validated preparation. Discovering
+/// an existing streaming record cannot construct or promote this object.
+pub fn LocalSDKReadDeliveryPreparation::observe_first_commit(
+  self : LocalSDKReadDeliveryPreparation,
+  outcome : LocalSDKFirstDeliveryOutcome,
+) -> Bool {
+  guard self.first_phase is ValidatedFirstDelivery else { return false }
+  self.first_phase = match outcome {
+    FirstCommitConfirmed => CommittedFirstDelivery
+    FirstCommitUnknown => UnknownFirstDelivery
+  }
+  true
 }
 
 ///|
@@ -283,20 +369,39 @@ pub fn[E] prepare_local_sdk_read_delivery_installation_for_source(
 fn[E] check_sdk_read_delivery_installation_slots(
   prepared : LocalSDKReadDeliveryPreparation,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  read_absence? : ((Array[(String, String, Int)]) -> Result[
+    Array[Result[@host.ClientJournalPhysicalRow?, E]],
+    E,
+  ])? = None,
 ) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
-  for contract in [prepared.grant, prepared.attempt, prepared.streaming] {
-    let key = @publication.publication_contract_identity(contract)
-    match read("publication_contract", key) {
+  let targets = [prepared.grant, prepared.attempt, prepared.streaming].map(contract => {
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(contract),
+      0,
+    )
+  })
+  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
+  targets.push(("delivery_record_head", attempt_cid, 0))
+  let rows = match read_absence {
+    None => None
+    Some(observe) =>
+      match observe(targets) {
+        Err(issue) => return Err(Observation(issue))
+        Ok(rows) if rows.length() == targets.length() => Some(rows)
+        Ok(_) => return Err(ChangedObservation)
+      }
+  }
+  for ordinal, (table, key, _) in targets {
+    let observed = match rows {
+      Some(rows) => rows[ordinal]
+      None => read(table, key)
+    }
+    match observed {
       Err(issue) => return Err(Observation(issue))
       Ok(Some(_)) => return Err(UnresolvedUsage)
       Ok(None) => ()
     }
-  }
-  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
-  match read("delivery_record_head", attempt_cid) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(Some(_)) => return Err(UnresolvedUsage)
-    Ok(None) => ()
   }
   Ok(())
 }
@@ -319,6 +424,10 @@ pub fn[E] prepare_local_sdk_read_delivery_group_for_source(
   max_results : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
+  read_absence? : ((Array[(String, String, Int)]) -> Result[
+    Array[Result[@host.ClientJournalPhysicalRow?, E]],
+    E,
+  ])? = None,
 ) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]] {
   let (original, decision) = match
     sdk_read_store_observation(
@@ -335,15 +444,19 @@ pub fn[E] prepare_local_sdk_read_delivery_group_for_source(
     Ok(grant) => grant
     Err(issue) => return Err(Store(Grant(issue)))
   }
+  let evidence = match decision {
+    Append(row) | Retained(row) => row
+  }
   let prepared = match
     prepare_sdk_read_delivery_with_grant(
-      grant, owner, view, result_name, format, attempt_id, observed_at, max_results,
-      read,
+      original, grant, evidence, true, account, view, result_name, format, attempt_id,
+      observed_at, read,
     ) {
     Ok(prepared) => prepared
     Err(issue) => return Err(issue)
   }
-  match check_sdk_read_delivery_installation_slots(prepared, read) {
+  match
+    check_sdk_read_delivery_installation_slots(prepared, read, read_absence~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
@@ -352,13 +465,92 @@ pub fn[E] prepare_local_sdk_read_delivery_group_for_source(
       original, source, account, owner, view, result_name, max_results, current,
     ) {
     Err(issue) => Err(Store(issue))
-    Ok(_) => {
-      let evidence = match decision {
-        Append(row) | Retained(row) => row
-      }
-      Ok({ ..prepared, evidence: Some(evidence), })
-    }
+    Ok(_) => Ok(prepared)
   }
+}
+
+///|
+/// Exact Store keys for the mutable phase of the original first delivery.
+/// The physical supplier bounds each observation before copying its body.
+pub fn sdk_read_delivery_phase_rows(
+  first : LocalSDKReadDeliveryPreparation,
+) -> Array[(String, String, Int)] {
+  let attempt = @publication.publication_contract_identity(first.attempt)
+  [
+    ("delivery_attempt", first.attempt_key, 71),
+    (
+      "client_local_read_evidence",
+      first.evidence.key,
+      first.evidence.body.length(),
+    ),
+    ("result_read_grant_usage", first.usage_key, 65536),
+    (
+      "delivery_record_head",
+      attempt,
+      @utf8.encode(@publication.publication_contract_json(first.streaming)).length(),
+    ),
+  ]
+}
+
+///|
+fn sdk_read_delivery_staged_rows(
+  prepared : LocalSDKReadDeliveryPreparation,
+) -> Array[(String, String, Int64, Bytes)] {
+  let evidence = prepared.evidence
+  let rows = [
+    (
+      "client_local_read_evidence",
+      evidence.key,
+      evidence.revision,
+      evidence.body,
+    ),
+  ]
+  for contract in [prepared.grant, prepared.attempt, prepared.streaming] {
+    rows.push(
+      (
+        "publication_contract",
+        @publication.publication_contract_identity(contract),
+        0L,
+        @utf8.encode(@publication.publication_contract_json(contract)),
+      ),
+    )
+  }
+  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
+  rows.push(
+    ("delivery_attempt", prepared.attempt_key, 0L, @utf8.encode(attempt_cid)),
+  )
+  let usage_revision = match prepared.usage_revision {
+    Some(revision) => revision + 1L
+    None => 0L
+  }
+  rows.push(
+    (
+      "result_read_grant_usage",
+      prepared.usage_key,
+      usage_revision,
+      @utf8.encode(@publication.delivery_grant_usage_claim_wire(prepared.usage)),
+    ),
+  )
+  rows.push(
+    (
+      "delivery_record_head",
+      attempt_cid,
+      0L,
+      @utf8.encode(@publication.publication_contract_json(prepared.streaming)),
+    ),
+  )
+  rows
+}
+
+///|
+/// Exact ordered targets for a bounded read of the seven staged rows.
+pub fn sdk_read_delivery_staged_targets(
+  prepared : LocalSDKReadDeliveryPreparation,
+) -> Array[(String, String, Int)] {
+  sdk_read_delivery_staged_rows(prepared).map(row => {
+    let (table, key, _, body) = row
+    (table, key, body.length())
+  })
 }
 
 ///|
@@ -366,67 +558,16 @@ pub fn[E] observe_sdk_read_delivery_group(
   prepared : LocalSDKReadDeliveryPreparation,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
 ) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
-  guard prepared.evidence is Some(evidence) else {
+  if !prepared.install_evidence {
     return Err(ChangedObservation)
   }
-  match
-    check_sdk_read_delivery_row(
-      "client_local_read_evidence",
-      evidence.key,
-      evidence.revision,
-      evidence.body,
-      read,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  for contract in [prepared.grant, prepared.attempt, prepared.streaming] {
-    match
-      check_sdk_read_delivery_row(
-        "publication_contract",
-        @publication.publication_contract_identity(contract),
-        0L,
-        @utf8.encode(@publication.publication_contract_json(contract)),
-        read,
-      ) {
+  for (table, key, revision, body) in sdk_read_delivery_staged_rows(prepared) {
+    match check_sdk_read_delivery_row(table, key, revision, body, read) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
   }
-  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
-  match
-    check_sdk_read_delivery_row(
-      "delivery_attempt",
-      prepared.attempt_key,
-      0L,
-      @utf8.encode(attempt_cid),
-      read,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  let usage_revision = match prepared.usage_revision {
-    Some(revision) => revision + 1L
-    None => 0L
-  }
-  match
-    check_sdk_read_delivery_row(
-      "result_read_grant_usage",
-      prepared.usage_key,
-      usage_revision,
-      @utf8.encode(@publication.delivery_grant_usage_claim_wire(prepared.usage)),
-      read,
-    ) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  check_sdk_read_delivery_row(
-    "delivery_record_head",
-    attempt_cid,
-    0L,
-    @utf8.encode(@publication.publication_contract_json(prepared.streaming)),
-    read,
-  )
+  Ok(())
 }
 
 ///|
@@ -485,7 +626,8 @@ fn write_sdk_read_delivery_installation(
   prepared : LocalSDKReadDeliveryPreparation,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_array(writer)
-  if prepared.evidence is Some(evidence) {
+  if prepared.install_evidence {
+    let evidence = prepared.evidence
     let body = @utf8.decode(evidence.body) catch {
       _ => raise @encode.OutputLimit
     }

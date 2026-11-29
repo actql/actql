@@ -271,6 +271,8 @@ pub fn effect_program_common_update_normalization_inventory(EffectProgramStaticC
 
 pub fn effect_program_completion_free_inventory(EffectProgramStaticCandidate) -> Result[CompletionFreeInventory, CompletionFreeInventoryIssue]
 
+pub fn effect_program_local_published_file_store_normalization_inventory(EffectProgramStaticCandidate, max_work? : Int, work_out? : @ref.Ref[Int]?) -> Result[LocalPublishedFileStoreNormalizationInventory, CompletionFreeInventoryIssue]
+
 pub fn effect_program_local_update_completion_free_inventory(EffectProgramStaticCandidate) -> Result[LocalUpdateCompletionFreeInventory, CompletionFreeInventoryIssue]
 
 pub fn effect_program_static_checked_computation(EffectProgramStaticCandidate) -> CheckedProgram
@@ -510,6 +512,10 @@ pub fn local_program_common_normalization_inventory(CheckedProgram, Int) -> Resu
 pub fn local_program_completion_free_inventory(CheckedProgram) -> Result[LocalCompletionFreeInventory, CompletionFreeInventoryIssue]
 
 pub fn local_program_sort_normalization_inventory(CheckedProgram) -> Result[LocalSortNormalizationInventory?, CompletionFreeInventoryIssue]
+
+pub fn local_published_file_store_normalization_computation(LocalPublishedFileStoreNormalizationInventory) -> LocalCommonNormalizationInventory
+
+pub fn local_published_file_store_normalization_inventory_matches(LocalPublishedFileStoreNormalizationInventory, EffectProgramStaticCandidate) -> Bool
 
 pub fn local_sort_normalization_entry_at(LocalSortNormalizationInventory, Int) -> (String, String, String)?
 
@@ -779,9 +785,9 @@ pub fn prepare_parsed_views_input(ParsedCheckRegistry) -> Result[ParsedViewsInpu
 
 pub fn prepare_serialization_output_source_policy(CheckedProgram, Int, Int, Int, Int, Int, Int) -> PublicationSourcePolicy? raise UnitBuildFailure
 
-pub fn prepare_source_catalog(CheckEnvironment, SourceCatalogLimits) -> Result[PreparedSourceCatalog, EnvironmentFailure]
+pub fn prepare_source_catalog(CheckEnvironment, SourceCatalogLimits, funding? : ((@check_environment.RegistryConstructionExtent, @check_environment.RegistryConstructionExtent) -> Bool)?) -> Result[PreparedSourceCatalog, EnvironmentFailure]
 
-pub fn prepare_source_catalog_with_contents_limits(CheckEnvironment, SourceCatalogLimits, @check_environment.Limits) -> Result[PreparedSourceCatalog, EnvironmentFailure]
+pub fn prepare_source_catalog_with_contents_limits(CheckEnvironment, SourceCatalogLimits, @check_environment.Limits, funding? : ((@check_environment.RegistryConstructionExtent, @check_environment.RegistryConstructionExtent) -> Bool)?) -> Result[PreparedSourceCatalog, EnvironmentFailure]
 
 pub fn prepare_template_declarations(@stage_syntax.Program, CheckEnvironment, CheckLimits, source_preparation? : @stage_parameters.Source?) -> Result[TemplateDeclarationPreparation, LocalConstructionFailure]
 
@@ -1597,6 +1603,8 @@ pub(all) enum LocalDependencyBodyKind {
   RegistryContract(Int)
 } derive(Eq, @debug.Debug)
 
+type LocalPublishedFileStoreNormalizationInventory
+
 type LocalSortNormalizationInventory
 
 type LocalUpdateCompletionFreeInventory
@@ -2016,5 +2024,6 @@ type WindowInputProof
 type WindowLimit
 
 // Type aliases
+pub type SourceCatalogFunding = (@check_environment.RegistryConstructionExtent, @check_environment.RegistryConstructionExtent) -> Bool
 
 // Traits

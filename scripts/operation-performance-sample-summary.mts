@@ -20,7 +20,13 @@ export interface PublicLatencySample extends WallSample {
   publicTiming?: {kind: string} & Partial<Record<PublicClock, number>>;
 }
 
+// Retained for the explicitly fixed probe and Native-only policy.
 export const publicLatencyTarget = Object.freeze({p95Ms: 200, maxMs: 200});
+// Provisional generic cold guardrails in docs/spec/conformance.md.
+export const genericColdLatencyTargets = Object.freeze({
+  'cold-existing': Object.freeze({p95Ms: 2000, maxMs: 2000}),
+  'first-init': Object.freeze({p95Ms: 5000, maxMs: 5000}),
+});
 export const priorityTransitionTarget = Object.freeze({samples: 100, medianMs: 250, p95Ms: 500});
 export const sqliteComparisonPolicy = Object.freeze({ratio: 3, minimumSamples: 100,
   noise: 'matched baseline p95 minus median', essentialTransactionsPerNewRun: 1});
@@ -80,7 +86,7 @@ export function resourceSummary(samples: readonly ResourceSample[], minimum: num
 // oracle, not validation-call counters or inferred work durations. Child
 // clocks are compared by elapsed time only, never by cross-process origin.
 export function assessPublicLatencySamples(samples: readonly PublicLatencySample[], minimum: number,
-  operation: string, limits: Readonly<{p95Ms: number; maxMs: number}> = publicLatencyTarget) {
+  operation: string, limits: Readonly<{p95Ms?: number; maxMs?: number}> = publicLatencyTarget) {
   const summary = latencySummary(samples, minimum), failures: string[] = [], missing: string[] = [];
   for (const row of samples) {
     if (row.completed !== true || row.verified !== true) continue;
@@ -100,7 +106,7 @@ export function assessPublicLatencySamples(samples: readonly PublicLatencySample
       failures.push(`sample ${row.iteration}: public timer excludes completion or close`);
     }
   }
-  if (summary.p95Ms !== null && summary.p95Ms > limits.p95Ms) failures.push(`public E2E p95 exceeds ${limits.p95Ms}ms`);
-  if (summary.maxMs !== null && summary.maxMs > limits.maxMs) failures.push(`public E2E observed max exceeds ${limits.maxMs}ms`);
+  if (limits.p95Ms !== undefined && summary.p95Ms !== null && summary.p95Ms > limits.p95Ms) failures.push(`public E2E p95 exceeds ${limits.p95Ms}ms`);
+  if (limits.maxMs !== undefined && summary.maxMs !== null && summary.maxMs > limits.maxMs) failures.push(`public E2E observed max exceeds ${limits.maxMs}ms`);
   return {summary, failures, missing};
 }

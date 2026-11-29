@@ -21,19 +21,26 @@ export declare const DuckDBConnection: Readonly<{prototype: DuckDBConnection}>;
 export interface DuckDBConnection {
   closeSync(): void;
   interrupt(): void;
-  run(sql: string): Promise<unknown>;
+  run(sql: string, values?: DuckDBValue[] | Record<string, DuckDBValue>,
+    types?: DuckDBType[] | Record<string, DuckDBType | undefined>): Promise<unknown>;
   runAndReadAll(sql: string): Promise<{
     readonly columnCount: number;
     columnType(index: number): DuckDBType;
     getRows(): DuckDBValue[][];
     getRowObjects(): Record<string, DuckDBValue>[];
   }>;
+  stream(sql: string, values?: DuckDBValue[] | Record<string, DuckDBValue>,
+    types?: DuckDBType[] | Record<string, DuckDBType | undefined>): Promise<DuckDBResult>;
   prepare(sql: string): Promise<DuckDBPreparedStatement>;
   createAppender(table: string, schema?: string | null, catalog?: string | null): Promise<DuckDBAppender>;
-  extractStatements(sql: string): Promise<{
-    readonly count: number;
-    prepare(index: number): Promise<DuckDBPreparedStatement>;
-  }>;
+  extractStatements(sql: string): Promise<DuckDBExtractedStatements>;
+}
+
+export declare const DuckDBExtractedStatements: Readonly<{prototype: DuckDBExtractedStatements}>;
+
+export interface DuckDBExtractedStatements {
+  readonly count: number;
+  prepare(index: number): Promise<DuckDBPreparedStatement>;
 }
 
 export declare const DuckDBAppender: Readonly<{prototype: DuckDBAppender}>;
@@ -102,12 +109,16 @@ export interface DuckDBPreparedStatement {
     getRows(): DuckDBValue[][];
     getRowObjects(): Record<string, DuckDBValue>[];
   }>;
-  stream(): Promise<{
-    readonly columnCount: number;
-    columnName(index: number): string;
-    columnType(index: number): DuckDBType;
-    fetchChunk(): Promise<DuckDBDataChunk | null>;
-  }>;
+  stream(): Promise<DuckDBResult>;
+}
+
+export interface DuckDBResult {
+  readonly columnCount: number;
+  columnName(index: number): string;
+  columnNames(): string[];
+  columnType(index: number): DuckDBType;
+  fetchChunk(): Promise<DuckDBDataChunk | null>;
+  [Symbol.asyncIterator](): AsyncIterableIterator<DuckDBDataChunk>;
 }
 
 export type DuckDBValue = null | boolean | number | bigint | string | object;
@@ -136,6 +147,7 @@ export declare const DuckDBVarCharVector: abstract new (...args: never[]) => Duc
 
 export declare class DuckDBDataChunk {
   static create(types: readonly DuckDBType[], rowCount?: number): DuckDBDataChunk;
+  getRowObjects(columnNames: readonly string[]): Record<string, DuckDBValue>[];
   readonly rowCount: number;
   getColumnVector(index: number): DuckDBVector;
   getColumnValues(index: number): DuckDBValue[];

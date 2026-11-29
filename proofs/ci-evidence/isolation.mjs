@@ -7,7 +7,7 @@ import {constants, openSync, closeSync, readSync, fstatSync, lstatSync, mkdirSyn
 import {join, dirname, relative, isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {hash, mutationSnapshotPaths, mutationSourceInputs, pipelineInventoryBoundary} from './inputs.mjs';
+import {hash, mutationSnapshotPaths, mutationSourceInputs, pipelineInventoryBoundary, proofEvidenceTypeScript} from './inputs.mjs';
 import {snapshotDirectories as pipelineDirectories, snapshotFilePaths, runtimeEmit, pipelineTypeScriptEmits,
   scratchCompilerConfigs, scratchOriginal, scratchRuntime, resourceOriginal, resourceRuntime} from '../relation-pipeline/inventory.mjs';
 export {mutationSnapshotExtras} from './inputs.mjs';
@@ -24,8 +24,16 @@ export const isolatedSourceFiles = Object.freeze(['proofs/ci-evidence/isolated-m
   'proofs/ci-evidence/mutation-inventory.mjs', 'proofs/ci-evidence/mutation-observation.mjs',
   ...inventoryBoundaries.map(({path}) => path)]);
 const child = isolatedSourceFiles[0];
+function selectedEvidenceTypeScript(tree) {
+  return proofEvidenceTypeScript.filter(({path, authoredPath}) => {
+    if (!tree.entries.has(authoredPath)) return false;
+    assert(!tree.entries.has(path), `Ambiguous authored proof evidence input: ${path}`);
+    return true;
+  });
+}
 function selectedIsolatedSourceFiles(tree) {
-  const typed = new Map(inventoryBoundaries.filter(({authoredPath}) => tree.entries.has(authoredPath))
+  const typed = new Map([...inventoryBoundaries.filter(({authoredPath}) => tree.entries.has(authoredPath)),
+    ...selectedEvidenceTypeScript(tree)]
     .map(({path, authoredPath}) => [path, authoredPath]));
   if (typed.size === 0) return isolatedSourceFiles;
   return [...isolatedSourceFiles.map(file => typed.get(file) ?? file), ...scratchCompilerConfigs, 'package-lock.json'];
@@ -79,7 +87,10 @@ function pipelineSourcePaths(tree, profile) {
   const paths = [...new Set([...tree.entries.keys()].filter(path =>
     pipelineDirectories.some(directory => path.startsWith(`${directory}/`)) && path !== generated)
     .concat(snapshotFilePaths(path => tree.entries.has(path)), selectedIsolatedSourceFiles(tree), isolatedChild(profile)))].sort();
-  assert(paths.includes('proofs/relation-pipeline/pristine-replay.mjs'), 'Missing registered pristine executor');
+  const pristine = 'proofs/relation-pipeline/pristine-replay';
+  const pristineSource = paths.includes(`${pristine}.mts`), pristineRuntime = paths.includes(`${pristine}.mjs`);
+  assert(!(pristineSource && pristineRuntime), 'Ambiguous authored pristine executor');
+  assert(pristineSource || pristineRuntime, 'Missing registered pristine executor');
   for (const directory of pipelineDirectories)
     assert(paths.some(path => path.startsWith(`${directory}/`)), 'Missing pipeline snapshot root');
   for (const path of paths) {
@@ -105,6 +116,9 @@ export function proofRuntimeEmits(tree, profile) {
   if (profile !== 'session' && tree.entries.has(scratchOriginal))
     entries.push(runtimeEmit(tree, scratchOriginal, scratchRuntime));
   entries.push(...pipelineTypeScriptEmits(tree, profile === 'session' ? 'inventory' : 'pipeline'));
+  if (profile === 'session') entries.push(...pipelineTypeScriptEmits(tree, 'session'));
+  for (const {path, authoredPath} of selectedEvidenceTypeScript(tree))
+    entries.push(runtimeEmit(tree, authoredPath, path));
   if (tree.entries.has(resourceOriginal))
     entries.push(runtimeEmit(tree, resourceOriginal, resourceRuntime));
   return entries;

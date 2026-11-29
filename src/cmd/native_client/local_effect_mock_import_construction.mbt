@@ -762,15 +762,11 @@ fn LocalNativeMockEffectImportConstruction::resize_result(
   }
   let recipe = basis.copy()
   recipe[0] = fixed
-  let result = @local_values.prepare_installed_effect_capture_recipe_extent(
-    "native.mock.file.capture", recipe,
-  ).bind(input => {
-    @local_values.grow_installed_effect_operation_input(
-      self.operation,
-      input,
-      reuse_execution_peak=true,
-    )
-  })
+  let result = @local_values.fund_installed_effect_capture_recipe_input(
+    self.operation,
+    recipe,
+    grow=true,
+  )
   match result {
     Err(issue) => Err(Managed(issue))
     Ok(_) => {
@@ -1071,15 +1067,18 @@ fn native_mock_effect_proposal_order_capacity(
 }
 
 ///|
-fn LocalNativeMockEffectImportConstruction::prepare_proposal_export(
+fn LocalNativeMockEffectImportConstruction::prepare_result_export_workspace(
   self : Self,
   original : LocalCommandPreparationOriginal,
   result : @strategy.CapturedAnyResultBorrow,
-  limits : @infer.Limits,
   rows : Int,
+  max_workspace : Int,
+  max_rows : Int,
+  max_wire_nodes : Int,
+  values : @execution.ValueLimits,
 ) -> Int64? {
   let order = native_mock_effect_proposal_order_capacity(
-    Int::min(rows, limits.output_workspace),
+    Int::min(rows, max_workspace),
   ).bind(capacity => {
     native_mock_effect_export_schema_workspace(0).bind(workspace => {
       @execution.add_execution_capacity(capacity, workspace)
@@ -1094,9 +1093,9 @@ fn LocalNativeMockEffectImportConstruction::prepare_proposal_export(
   let approved = Ref(0)
   let capacity = @execution.completed_export_reference_capacity(
     @results.port_schema(port),
-    Int::min(rows, limits.output_rows),
-    limits.identity.wire.max_nodes,
-    limits.output_values,
+    Int::min(rows, max_rows),
+    max_wire_nodes,
+    values,
     count => {
       if count > approved.val {
         if !self.prepare_body(

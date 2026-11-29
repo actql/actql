@@ -7009,6 +7009,13 @@ normalization memo and the original journal for retry. After the physical
 return is acknowledged, Common marks the memo retired and drops the retained
 journal reference. The retired owner cannot issue another normalization memo.
 
+Keyed File `STORE` normalization checks the ordered original Effect members
+against their checked result bindings and Catalog-selected File Command and
+Mapping. It admits the same checked Source completions and binds them to a
+dedicated catalog identity. Live issuance and restoration use the same
+inventory and compare the complete journal wire. The normalization proof
+leaves Target permission and approval to their original owners.
+
 Common occurrence records retain their typed Relation/Source original. The
 same Request quotes the record/tag controls before the audit using its cached
 original parsed-check counts and Source inventory length. Two Source frames

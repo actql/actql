@@ -1,5 +1,5 @@
 {
-  "abi_version": 102,
+  "abi_version": 122,
   "import_module": "actql_host",
   "imports": [
     {
@@ -233,6 +233,21 @@
       }
     },
     {
+      "name": "journal_begin_saved_read",
+      "parameters": [
+        {
+          "name": "ticket",
+          "type": "i32",
+          "unit": "original physical callback ticket; no authority or wire identity"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/journal_observation.mbt",
+        "symbol": "physical_journal_begin_saved_read"
+      }
+    },
+    {
       "name": "journal_copy_row",
       "parameters": [
         {
@@ -298,6 +313,86 @@
       }
     },
     {
+      "name": "journal_match_publication",
+      "parameters": [
+        {
+          "name": "ticket",
+          "type": "i32",
+          "unit": "original physical callback ticket; no authority or wire identity"
+        },
+        {
+          "name": "rows_buffer",
+          "type": "i32",
+          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "rows_bytes",
+          "type": "i32",
+          "unit": "bytes; bounds and retention charge remain with original Owner"
+        },
+        {
+          "name": "row_count",
+          "type": "i32",
+          "unit": "2 through 16 consecutive original publication rows in the current read"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/journal_observation.mbt",
+        "symbol": "physical_journal_match_publication"
+      }
+    },
+    {
+      "name": "journal_match_saved_source",
+      "parameters": [
+        {
+          "name": "ticket",
+          "type": "i32",
+          "unit": "original physical callback ticket; no authority or wire identity"
+        },
+        {
+          "name": "mode",
+          "type": "i32",
+          "unit": "0 exact source, 1 closed source read, 2 closed source and bounded descriptor rows"
+        },
+        {
+          "name": "facts_buffer",
+          "type": "i32",
+          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "run_buffer",
+          "type": "i32",
+          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "request_buffer",
+          "type": "i32",
+          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "request_bytes",
+          "type": "i32",
+          "unit": "bytes; bounds and retention charge remain with original Owner"
+        },
+        {
+          "name": "response_buffer",
+          "type": "i32",
+          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "response_capacity",
+          "type": "i32",
+          "unit": "bounded bytes; nonzero only for the closed descriptor bundle"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/journal_observation.mbt",
+        "symbol": "physical_journal_match_saved_source"
+      }
+    },
+    {
       "name": "journal_query_header",
       "parameters": [
         {
@@ -343,7 +438,7 @@
       }
     },
     {
-      "name": "journal_saved_identity_header",
+      "name": "journal_read_body_bundle",
       "parameters": [
         {
           "name": "ticket",
@@ -351,40 +446,35 @@
           "unit": "original physical callback ticket; no authority or wire identity"
         },
         {
-          "name": "ordinal",
-          "type": "i32",
-          "unit": "zero-based Saved Submission then Run under one original physical Reader"
-        },
-        {
-          "name": "keys_buffer",
+          "name": "request_buffer",
           "type": "i32",
           "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
         },
         {
-          "name": "keys_bytes",
+          "name": "request_bytes",
           "type": "i32",
-          "unit": "exactly 142 bytes for the original Submission and Run keys in ordinal order"
+          "unit": "bounded bytes for the same synchronous original-memory observation"
         },
         {
-          "name": "submission_bytes",
-          "type": "i32",
-          "unit": "exact admitted original row bytes, checked before physical body copy"
-        },
-        {
-          "name": "run_bytes",
-          "type": "i32",
-          "unit": "exact admitted original row bytes, checked before physical body copy"
-        },
-        {
-          "name": "header_buffer",
+          "name": "response_buffer",
           "type": "i32",
           "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
+        },
+        {
+          "name": "response_capacity",
+          "type": "i32",
+          "unit": "bounded bytes for the same synchronous original-memory observation"
+        },
+        {
+          "name": "row_count",
+          "type": "i32",
+          "unit": "1 through 8 ordered rows, or up to 10 during original Saved terminal validation"
         }
       ],
       "result": "i32",
       "source": {
         "path": "src/client_host_wasm/journal_observation.mbt",
-        "symbol": "physical_journal_saved_identity_header"
+        "symbol": "physical_journal_read_body_bundle"
       }
     },
     {
@@ -415,41 +505,6 @@
       "source": {
         "path": "src/client_host_wasm/journal_observation.mbt",
         "symbol": "physical_journal_schema"
-      }
-    },
-    {
-      "name": "journal_task_material_header",
-      "parameters": [
-        {
-          "name": "ticket",
-          "type": "i32",
-          "unit": "original physical callback ticket; no authority or wire identity"
-        },
-        {
-          "name": "ordinal",
-          "type": "i32",
-          "unit": "next zero-based slot of the exact original Run; ordinal 3 is the absence sentinel"
-        },
-        {
-          "name": "run_key_buffer",
-          "type": "i32",
-          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
-        },
-        {
-          "name": "run_key_bytes",
-          "type": "i32",
-          "unit": "bytes; bounds and retention charge remain with original Owner"
-        },
-        {
-          "name": "header_buffer",
-          "type": "i32",
-          "unit": "borrowed wasm32 byte-buffer payload offset; lifetime spans the entire synchronous original-memory import"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/journal_observation.mbt",
-        "symbol": "physical_journal_task_material_header"
       }
     },
     {
@@ -2899,6 +2954,36 @@
       }
     },
     {
+      "name": "actql_payload_record_finish_reader_evidence",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_payload_record_finish_reader_evidence.handle"
+        },
+        {
+          "name": "input",
+          "type": "i32",
+          "unit": "same-instance sealed metadata input selected by the one initial preparation"
+        },
+        {
+          "name": "current_configuration",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_payload_record_finish_reader_evidence.current_configuration"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/payload_snapshot.mbt",
+        "symbol": "finish_result_reader_evidence"
+      }
+    },
+    {
       "name": "actql_payload_record_length",
       "parameters": [
         {
@@ -2941,6 +3026,31 @@
       "source": {
         "path": "src/client_host_wasm/payload_record.mbt",
         "symbol": "produce_payload_record"
+      }
+    },
+    {
+      "name": "actql_payload_record_read_saved_descriptor",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_payload_record_read_saved_descriptor.handle"
+        },
+        {
+          "name": "current",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_payload_record_read_saved_descriptor.current"
+        }
+      ],
+      "result": "i64",
+      "source": {
+        "path": "src/client_host_wasm/saved_payload_record.mbt",
+        "symbol": "read_saved_payload_descriptor"
       }
     },
     {
@@ -2996,36 +3106,6 @@
       "source": {
         "path": "src/client_host_wasm/payload_record.mbt",
         "symbol": "validate_payload_record"
-      }
-    },
-    {
-      "name": "actql_payload_record_validate_snapshot",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_payload_record_validate_snapshot.handle"
-        },
-        {
-          "name": "input",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_payload_record_validate_snapshot.input"
-        },
-        {
-          "name": "current_configuration",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_payload_record_validate_snapshot.current_configuration"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/payload_snapshot.mbt",
-        "symbol": "validate_payload_record_snapshot"
       }
     },
     {
@@ -3762,7 +3842,7 @@
           "unit": "logical work units; original Owner bounds"
         }
       ],
-      "result": "i32",
+      "result": "i64",
       "source": {
         "path": "src/client_host_wasm/publication.mbt",
         "symbol": "advance_publication"
@@ -3792,7 +3872,7 @@
           "unit": "logical work units; original Owner bounds"
         }
       ],
-      "result": "i32",
+      "result": "i64",
       "source": {
         "path": "src/client_host_wasm/publication_commit.mbt",
         "symbol": "advance_publication_commit"
@@ -3822,7 +3902,7 @@
           "unit": "logical work units; original Owner bounds"
         }
       ],
-      "result": "i32",
+      "result": "i64",
       "source": {
         "path": "src/client_host_wasm/publication_observation.mbt",
         "symbol": "advance_publication_observation"
@@ -4179,6 +4259,41 @@
       }
     },
     {
+      "name": "actql_publication_commit_export_observe_sdk_first_commit",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_observe_sdk_first_commit.handle"
+        },
+        {
+          "name": "input",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_observe_sdk_first_commit.input"
+        },
+        {
+          "name": "run",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_observe_sdk_first_commit.run"
+        },
+        {
+          "name": "mode",
+          "type": "i32",
+          "unit": "closed selector/flag of actql_publication_commit_export_observe_sdk_first_commit; unknown refused by original Owner"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/publication_sdk_read.mbt",
+        "symbol": "observe_publication_sdk_first_commit"
+      }
+    },
+    {
       "name": "actql_publication_commit_export_observe_sdk_terminal",
       "parameters": [
         {
@@ -4204,7 +4319,7 @@
       }
     },
     {
-      "name": "actql_publication_commit_export_prepare_sdk_payload_codecs",
+      "name": "actql_publication_commit_export_prepare_reader_evidence",
       "parameters": [
         {
           "name": "nonce",
@@ -4212,25 +4327,40 @@
           "unit": "positive instance nonce; identity only, not authority"
         },
         {
-          "name": "handle",
+          "name": "publication",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_codecs.handle"
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_reader_evidence.publication"
         },
         {
-          "name": "clock_input",
+          "name": "payload_record",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_codecs.clock_input"
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_reader_evidence.payload_record"
         },
         {
           "name": "current_configuration",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_codecs.current_configuration"
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_reader_evidence.current_configuration"
+        },
+        {
+          "name": "result",
+          "type": "i32",
+          "unit": "zero-based coordinate in the original Result and binding inventories"
+        },
+        {
+          "name": "binding_index",
+          "type": "i32",
+          "unit": "zero-based coordinate in the original Result and binding inventories"
+        },
+        {
+          "name": "physical_ticket",
+          "type": "i32",
+          "unit": "next positive Host metadata callback ticket; zero checks binding on exhausted ticket allocation"
         }
       ],
       "result": "i32",
       "source": {
-        "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
-        "symbol": "prepare_publication_sdk_payload_codecs"
+        "path": "src/client_host_wasm/publication_commit_payload.mbt",
+        "symbol": "prepare_result_reader_evidence"
       }
     },
     {
@@ -4247,9 +4377,9 @@
           "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_input.first_handle"
         },
         {
-          "name": "clock_input",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_input.clock_input"
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry"
         },
         {
           "name": "current_configuration",
@@ -4261,6 +4391,81 @@
       "source": {
         "path": "src/client_host_wasm/sdk_payload_bytes.mbt",
         "symbol": "prepare_publication_sdk_payload_input"
+      }
+    },
+    {
+      "name": "actql_publication_commit_export_prepare_sdk_payload_selection",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_selection.handle"
+        },
+        {
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry"
+        },
+        {
+          "name": "current_configuration",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_payload_selection.current_configuration"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
+        "symbol": "prepare_publication_sdk_payload_selection"
+      }
+    },
+    {
+      "name": "actql_publication_commit_export_prepare_sdk_saved_payload",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "first_handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_saved_payload.first_handle"
+        },
+        {
+          "name": "payload_record",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_saved_payload.payload_record"
+        },
+        {
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry"
+        },
+        {
+          "name": "current_configuration",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_saved_payload.current_configuration"
+        },
+        {
+          "name": "result",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_saved_payload.result"
+        },
+        {
+          "name": "binding_index",
+          "type": "i32",
+          "unit": "closed selector/flag of actql_publication_commit_export_prepare_sdk_saved_payload; unknown refused by original Owner"
+        }
+      ],
+      "result": "i32",
+      "source": {
+        "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
+        "symbol": "prepare_publication_sdk_saved_payload"
       }
     },
     {
@@ -4562,9 +4767,9 @@
           "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_chunk.input"
         },
         {
-          "name": "clock_input",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_chunk.clock_input"
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry"
         },
         {
           "name": "eof",
@@ -4581,41 +4786,6 @@
       "source": {
         "path": "src/client_host_wasm/sdk_payload_bytes.mbt",
         "symbol": "produce_publication_sdk_payload_chunk"
-      }
-    },
-    {
-      "name": "actql_publication_commit_export_produce_sdk_payload_receipt",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_receipt.handle"
-        },
-        {
-          "name": "first_handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_receipt.first_handle"
-        },
-        {
-          "name": "clock_input",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_receipt.clock_input"
-        },
-        {
-          "name": "current_configuration",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_payload_receipt.current_configuration"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/sdk_payload_bytes.mbt",
-        "symbol": "produce_publication_sdk_payload_receipt"
       }
     },
     {
@@ -4797,9 +4967,9 @@
           "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_terminal_storage.first_handle"
         },
         {
-          "name": "clock_input",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_terminal_storage.clock_input"
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "nonnegative physical Unix epoch milliseconds; the original Owner decides availability and expiry"
         },
         {
           "name": "current_configuration",
@@ -4929,37 +5099,7 @@
       }
     },
     {
-      "name": "actql_publication_commit_export_sdk_payload_ordinal",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "first_handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_sdk_payload_ordinal.first_handle"
-        },
-        {
-          "name": "current_configuration",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_sdk_payload_ordinal.current_configuration"
-        },
-        {
-          "name": "field",
-          "type": "i32",
-          "unit": "closed selector/flag of actql_publication_commit_export_sdk_payload_ordinal; unknown refused by original Owner"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/sdk_payload_record.mbt",
-        "symbol": "publication_sdk_payload_ordinal"
-      }
-    },
-    {
-      "name": "actql_publication_commit_export_validate_payload_binding",
+      "name": "actql_publication_commit_export_validate_live_reader_facts",
       "parameters": [
         {
           "name": "nonce",
@@ -4969,33 +5109,38 @@
         {
           "name": "publication",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_validate_payload_binding.publication"
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_live_reader_facts.publication"
         },
         {
           "name": "payload_record",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_validate_payload_binding.payload_record"
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_live_reader_facts.payload_record"
         },
         {
           "name": "current_configuration",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_validate_payload_binding.current_configuration"
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_live_reader_facts.current_configuration"
         },
         {
           "name": "result",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_export_validate_payload_binding.result"
+          "unit": "zero-based coordinate in the same live Compute Result and binding inventories"
         },
         {
           "name": "binding_index",
           "type": "i32",
-          "unit": "closed selector/flag of actql_publication_commit_export_validate_payload_binding; unknown refused by original Owner"
+          "unit": "zero-based coordinate in the same live Compute Result and binding inventories"
+        },
+        {
+          "name": "observation",
+          "type": "i32",
+          "unit": "same-instance sealed physical observation input handle in the current live reader"
         }
       ],
       "result": "i32",
       "source": {
         "path": "src/client_host_wasm/publication_commit_payload.mbt",
-        "symbol": "validate_publication_commit_payload_binding"
+        "symbol": "validate_live_result_reader_facts"
       }
     },
     {
@@ -5104,7 +5249,7 @@
       }
     },
     {
-      "name": "actql_publication_commit_progress",
+      "name": "actql_publication_commit_export_validate_sealed_reader_facts",
       "parameters": [
         {
           "name": "nonce",
@@ -5112,20 +5257,40 @@
           "unit": "positive instance nonce; identity only, not authority"
         },
         {
-          "name": "handle",
+          "name": "publication",
           "type": "i32",
-          "unit": "same-instance original handle of actql_publication_commit_progress.handle"
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_sealed_reader_facts.publication"
         },
         {
-          "name": "field",
+          "name": "payload_record",
           "type": "i32",
-          "unit": "closed selector/flag of actql_publication_commit_progress; unknown refused by original Owner"
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_sealed_reader_facts.payload_record"
+        },
+        {
+          "name": "current_configuration",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_commit_export_validate_sealed_reader_facts.current_configuration"
+        },
+        {
+          "name": "result",
+          "type": "i32",
+          "unit": "zero-based coordinate in the original Result and binding inventories"
+        },
+        {
+          "name": "binding_index",
+          "type": "i32",
+          "unit": "zero-based coordinate in the original Result and binding inventories"
+        },
+        {
+          "name": "observation",
+          "type": "i32",
+          "unit": "same-instance sealed physical observation input handle in the current original frame"
         }
       ],
-      "result": "i64",
+      "result": "i32",
       "source": {
-        "path": "src/client_host_wasm/publication_commit.mbt",
-        "symbol": "publication_commit_progress"
+        "path": "src/client_host_wasm/publication_commit_payload.mbt",
+        "symbol": "validate_sealed_result_reader_facts"
       }
     },
     {
@@ -5246,31 +5411,6 @@
       "source": {
         "path": "src/client_host_wasm/publication_observation.mbt",
         "symbol": "publication_observation_exact_index"
-      }
-    },
-    {
-      "name": "actql_publication_observation_progress",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_observation_progress.handle"
-        },
-        {
-          "name": "field",
-          "type": "i32",
-          "unit": "closed selector/flag of actql_publication_observation_progress; unknown refused by original Owner"
-        }
-      ],
-      "result": "i64",
-      "source": {
-        "path": "src/client_host_wasm/publication_observation.mbt",
-        "symbol": "publication_observation_progress"
       }
     },
     {
@@ -5599,31 +5739,6 @@
       }
     },
     {
-      "name": "actql_publication_progress",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "handle",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_publication_progress.handle"
-        },
-        {
-          "name": "field",
-          "type": "i32",
-          "unit": "closed selector/flag of actql_publication_progress; unknown refused by original Owner"
-        }
-      ],
-      "result": "i64",
-      "source": {
-        "path": "src/client_host_wasm/publication.mbt",
-        "symbol": "publication_progress"
-      }
-    },
-    {
       "name": "actql_publication_reserve",
       "parameters": [
         {
@@ -5766,6 +5881,26 @@
       "source": {
         "path": "src/client_host_wasm/publication_run_binding.mbt",
         "symbol": "validate_publication_run"
+      }
+    },
+    {
+      "name": "actql_publication_work",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_publication_work.handle"
+        }
+      ],
+      "result": "i64",
+      "source": {
+        "path": "src/client_host_wasm/publication.mbt",
+        "symbol": "publication_work"
       }
     },
     {
@@ -7456,6 +7591,31 @@
       "source": {
         "path": "src/client_host_wasm/submission.mbt",
         "symbol": "produce_submission_projection"
+      }
+    },
+    {
+      "name": "actql_submission_read_attachment",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_submission_read_attachment.handle"
+        },
+        {
+          "name": "current",
+          "type": "i32",
+          "unit": "same-instance original handle of actql_submission_read_attachment.current"
+        }
+      ],
+      "result": "i64",
+      "source": {
+        "path": "src/client_host_wasm/submission_lookup.mbt",
+        "symbol": "read_submission_attachment"
       }
     },
     {

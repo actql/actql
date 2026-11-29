@@ -132,11 +132,14 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_unit_results(
     // receipt. A Carrier without a checked count keeps the original basis.
     let before_metadata = if measure_results &&
       @strategy.captured_any_result_borrow_row_count(borrow) is Some(rows) {
-      guard construction.prepare_proposal_export(
+      guard construction.prepare_result_export_workspace(
           self.original,
           borrow,
-          limits,
           rows,
+          limits.output_workspace,
+          limits.output_rows,
+          limits.identity.wire.max_nodes,
+          limits.output_values,
         )
         is Some(schema_workspace) else {
         stop("LocalOriginalEffectUnitResultsUnavailable")

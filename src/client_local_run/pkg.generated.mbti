@@ -285,7 +285,7 @@ pub fn[E] prepare_local_sdk_read_delivery_for_source(LocalSDKReadSource, @execut
 
 pub fn[E] prepare_local_sdk_read_delivery_from_store(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]]
 
-pub fn[E] prepare_local_sdk_read_delivery_group_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]]
+pub fn[E] prepare_local_sdk_read_delivery_group_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], read_absence? : ((Array[(String, String, Int)]) -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E])?) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]]
 
 pub fn[E] prepare_local_sdk_read_delivery_installation_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKReadDeliveryPreparation, LocalSDKReadDeliveryIssue[E]]
 
@@ -342,6 +342,10 @@ pub fn reuse_local_result_publication(LocalResultPublication, LocalComputeHost, 
 pub fn sdk_read_delivery_installation_transport_capacity(Int) -> Int64?
 
 pub fn sdk_read_delivery_installation_wire(LocalSDKReadDeliveryPreparation, Int) -> String raise @encode_core.EncodeFailure
+
+pub fn sdk_read_delivery_phase_rows(LocalSDKReadDeliveryPreparation) -> Array[(String, String, Int)]
+
+pub fn sdk_read_delivery_staged_targets(LocalSDKReadDeliveryPreparation) -> Array[(String, String, Int)]
 
 pub fn[Store, E] start_local_captured_task_publication_capture(LocalCapturedTaskPublicationManifest[Store, E], @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, Array[@run_publication.CapturedResultSnapshot], LocalPublicationIntentLimits, Int, () -> Result[Unit, LocalCapturedTaskPublicationPreflightIssue[E]], (Int64, Int64) -> Bool) -> Result[(@run_publication.CapturedRunIssuancePreparation, @run_publication.PublicationContract), LocalCapturedTaskPublicationPreflightIssue[E]]
 
@@ -657,7 +661,10 @@ pub enum LocalRunPublicationRows {
 type LocalSDKDeliveryTerminal
 pub fn[E] LocalSDKDeliveryTerminal::observe_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
 pub fn[E] LocalSDKDeliveryTerminal::observe_from_store(Self, LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
+pub fn LocalSDKDeliveryTerminal::staged_successor_targets(Self) -> Array[(String, String, Int)]
 pub fn[E] LocalSDKDeliveryTerminal::storage_from_store(Self, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[String, LocalSDKDeliveryTerminalIssue[E]]
+pub fn LocalSDKDeliveryTerminal::storage_targets(Self) -> Array[(String, String, Int)]
+pub fn[E] LocalSDKDeliveryTerminal::validate_staged_successor_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
 
 pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
   Current(LocalSDKReadPayloadCodecIssue[E])
@@ -670,6 +677,11 @@ pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
   UnresolvedOriginal
   CapacityExceeded
   EncodingFailure
+}
+
+pub(all) enum LocalSDKFirstDeliveryOutcome {
+  FirstCommitConfirmed
+  FirstCommitUnknown
 }
 
 type LocalSDKPayloadEncoding
@@ -695,6 +707,7 @@ pub(all) enum LocalSDKPayloadEncodingIssue {
 } derive(Eq, @debug.Debug)
 
 pub(all) enum LocalSDKPayloadPreparationIssue[E] {
+  FirstDeliveryUnconfirmed
   Codecs(LocalSDKReadPayloadCodecIssue[E])
   Encoding(LocalSDKPayloadEncodingIssue)
 }
@@ -730,6 +743,8 @@ pub(all) enum LocalSDKReadDeliveryObservationIssue[E] {
 }
 
 type LocalSDKReadDeliveryPreparation
+pub fn LocalSDKReadDeliveryPreparation::observe_first_commit(Self, LocalSDKFirstDeliveryOutcome) -> Bool
+pub fn[E] LocalSDKReadDeliveryPreparation::validate_first_commit(Self, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKReadDeliveryIssue[E]]
 
 pub(all) enum LocalSDKReadEvidenceDecision {
   Append(@run_publication_host.ClientJournalPhysicalRow)

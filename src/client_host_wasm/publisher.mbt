@@ -376,29 +376,9 @@ pub fn authorize_publisher(
     _ => return -3
   }
   if stage != 2 {
-    guard value.computes.get(compute) is Some(native_compute) &&
-      stored_compute_original_run(value, native_compute) is Some(original_run) &&
-      value.run_configurations.get(original_run.configuration)
-      is Some(original_configuration) else {
-      return -2
-    }
-    if original_configuration.sdk is Some(_) {
-      guard original_run.outcome is Some(Ok(plan)) &&
-        native_compute.origin is SourceFree(_, start) &&
-        value.physical_starts.get(start) is Some({ sdk_step: Some(step), .. }) else {
-        return -2
-      }
-      // Request and final Commit reobserve the SAME saved start claim. The
-      // physical Host invokes Commit within its original write transaction.
-      // ReturnCommitted and retained lookup cannot become a new write grant.
-      let code = if original_run.restoration is None {
-        validate_live_sdk_started_run_current(value, step, plan)
-      } else {
-        validate_sdk_start_claim(value, step, plan)
-      }
-      if code != 0 {
-        return code
-      }
+    let code = validate_compute_publisher_start(value, compute)
+    if code != 0 {
+      return code
     }
   }
   child.configuration = current_configuration
@@ -408,6 +388,37 @@ pub fn authorize_publisher(
   )
   let result = port.check(request, attempt, child.store, selected_stage, index)
   publisher_check_status(child, result)
+}
+
+///|
+/// Check the exact SDK start belonging to the preflight's Compute. Live Store
+/// transfer can share this check with Request; restored starts keep their
+/// separate original validation path.
+fn validate_compute_publisher_start(
+  value : Instance,
+  compute : Int,
+  live_only? : Bool = false,
+) -> Int {
+  guard value.computes.get(compute) is Some(native_compute) &&
+    stored_compute_original_run(value, native_compute) is Some(original_run) &&
+    value.run_configurations.get(original_run.configuration)
+    is Some(original_configuration) else {
+    return -2
+  }
+  if original_configuration.sdk is None ||
+    (live_only && original_run.restoration is Some(_)) {
+    return 0
+  }
+  guard original_run.outcome is Some(Ok(plan)) &&
+    native_compute.origin is SourceFree(_, start) &&
+    value.physical_starts.get(start) is Some({ sdk_step: Some(step), .. }) else {
+    return -2
+  }
+  if original_run.restoration is None {
+    validate_live_sdk_started_run_current(value, step, plan)
+  } else {
+    validate_sdk_start_claim(value, step, plan)
+  }
 }
 
 ///|

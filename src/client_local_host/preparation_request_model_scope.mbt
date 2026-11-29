@@ -27,20 +27,22 @@ pub fn portable_model_scope_inventory(
 }
 
 ///|
-/// The same Portable physical recipe for a module that owns a Whole Source.
+/// The same Portable physical recipe for a module that owns Whole Sources.
+/// Attempts and holdings are the checked totals for the selected Model group.
 pub fn portable_file_model_scope_inventory(
   original : ClientInstalledManagedCapturePlan,
   model_attempts : Int64,
   model_holdings : Int64,
 ) -> (Int, Int, Int)? {
-  guard original.whole_sources.length() == 1 &&
+  let count = original.whole_sources.length()
+  guard (count == 1 || count == 2) &&
     original.compilation is Some(@publication_host.Tasks(compilation)) &&
-    compilation.infers.length() == 1 else {
+    compilation.infers.length() == count else {
     return None
   }
   portable_model_scope_inventory_from_limits(
     original.limits,
-    1,
+    count,
     model_attempts,
     model_holdings,
   )

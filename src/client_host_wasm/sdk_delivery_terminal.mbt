@@ -22,18 +22,34 @@ fn sdk_terminal_observe(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
+  staged_read? : ((String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ])? = None,
 ) -> Int {
   guard first.sdk_payload_terminal is Some(terminal) &&
     first.state_borrow is Some(input) &&
-    input_cursor(value, input.slot) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
-    ])
-    is Ok(request) &&
+    sdk_read_request_fields(value, input.slot) is Some(request) &&
     required_text(request, "attempt_id") is Some(attempt_id) else {
     return -33
   }
-  match
+  let observation = if staged_read is Some(read) {
+    terminal.validate_staged_successor_for_source(
+      context.source,
+      context.current.account,
+      context.finite,
+      context.selection,
+      context.sdk.adoption_cid,
+      context.owner,
+      context.view,
+      context.result_name,
+      context.format,
+      attempt_id,
+      8,
+      read,
+      context.check_current,
+    )
+  } else {
     terminal.observe_for_source(
       context.source,
       context.current.account,
@@ -50,7 +66,9 @@ fn sdk_terminal_observe(
         sdk_run_journal_port(value, context.current, 1, table, key)
       },
       context.check_current,
-    ) {
+    )
+  }
+  match observation {
     Ok(_) => 0
     Err(issue) => sdk_terminal_issue(issue)
   }
@@ -78,9 +96,7 @@ pub fn observe_publication_sdk_terminal(
       first,
       run,
       current_configuration,
-      same_reader_census=true,
-      targeted_task_material=true,
-      read_only_saved_control=true,
+      saved_use=ReconcileDelivery,
     ) {
     Ok(context) => context
     Err(code) => return code
@@ -99,14 +115,98 @@ pub fn observe_publication_sdk_terminal(
 }
 
 ///|
+/// Observe the original Sealed record, its allocation, and the delivery rows
+/// on the same non-interruptible Reader. The original binding consumes the
+/// first rows before Common can see a delivery row.
+fn[T] with_bound_sdk_terminal_read(
+  value : Instance,
+  output : StoredPublicationCommitExport,
+  first : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  configuration : Int,
+  targets : Array[(String, String, Int)],
+  consume : ((String, String) -> Result[@host.ClientJournalPhysicalRow?, Int]) -> Result[
+    T,
+    Int,
+  ],
+) -> Result[T, Int] {
+  let payload_rows = if context.closed_saved_read &&
+    first.sdk_payload_record is Some((handle, _, _)) &&
+    value.payload_records.get(handle) is Some(payload) {
+    sdk_saved_payload_rows(payload)
+  } else {
+    []
+  }
+  if payload_rows.is_empty() {
+    let current = sdk_payload_record_current(
+      value, first, context, configuration,
+    )
+    if current != 0 {
+      return Err(current)
+    }
+  }
+  let expected = payload_rows.copy()
+  for target in targets {
+    expected.push(target)
+  }
+  with_sdk_ordered_body_bundle(
+    value,
+    output,
+    context,
+    expected,
+    read => {
+      if !payload_rows.is_empty() {
+        let current = sdk_payload_record_current(
+          value,
+          first,
+          context,
+          configuration,
+          read_sealed=Some(read),
+        )
+        if current != 0 {
+          return Err(current)
+        }
+      }
+      consume(read)
+    },
+    oversized_code=ordinal => {
+      if ordinal < payload_rows.length() {
+        -41
+      } else {
+        -32
+      }
+    },
+  )
+}
+
+///|
+fn sdk_terminal_finish_current(
+  value : Instance,
+  first : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  configuration : Int,
+) -> Int {
+  if context.closed_saved_read {
+    // The Host still checks that same Reader at export return and before the
+    // physical COMMIT. The other transaction must admit its own observation.
+    match (context.check_current)() {
+      Ok(_) => 0
+      Err(code) => code
+    }
+  } else {
+    sdk_payload_finish_current(value, first, context, configuration)
+  }
+}
+
+///|
 /// Propose the original terminal CAS rows before physical COMMIT. Cached
-/// revalidation after those writes observes full evidence inside that actual
+/// revalidation after those writes checks the retained successor inside that
 /// transaction; it remains precommit validation, never a durable ACK.
 pub fn produce_publication_sdk_terminal_storage(
   nonce : Int64,
   handle : Int,
   first_handle : Int,
-  clock_input : Int,
+  observed_at_ms : Int64,
   current_configuration : Int,
   mode : Int,
 ) -> Int {
@@ -118,8 +218,7 @@ pub fn produce_publication_sdk_terminal_storage(
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) &&
     first.sdk_payload_outcome is Some(Ok(encoding)) &&
-    first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
-    value.copies.get(clock_input) is Some((clock_slot, physical)) else {
+    first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
   if output.publication != first.publication || handle == first_handle {
@@ -138,29 +237,47 @@ pub fn produce_publication_sdk_terminal_storage(
       first,
       run,
       current_configuration,
-      same_reader_census=output.produced || !output.invoked,
+      closed_read_phase=true,
     ) {
     Ok(context) => context
     Err(code) => return code
   }
-  let source = sdk_payload_record_current(
-    value, first, context, current_configuration,
-  )
-  if source != 0 {
-    return source
-  }
-  let previous = sdk_payload_return_previous_clock(value, output, clock_input)
-  if previous != 0 {
-    return previous
-  }
   if output.produced {
-    let observed = sdk_terminal_observe(value, first, context)
-    if observed != 0 {
-      return observed
+    let targets = match first.sdk_payload_terminal {
+      Some(terminal) => terminal.staged_successor_targets()
+      None => []
     }
-    let current = sdk_payload_finish_current(
-      value, first, context, current_configuration,
+    let staged = with_bound_sdk_terminal_read(
+      value,
+      output,
+      first,
+      context,
+      current_configuration,
+      targets,
+      read => {
+        guard first.sdk_payload_terminal is Some(_) else { return Err(-33) }
+        output.pending = true
+        let observed = sdk_terminal_observe(
+          value,
+          first,
+          context,
+          staged_read=Some(read),
+        )
+        if observed == 0 {
+          Ok(())
+        } else {
+          Err(observed)
+        }
+      },
     )
+    let current = match staged {
+      Ok(_) =>
+        sdk_terminal_finish_current(
+          value, first, context, current_configuration,
+        )
+      Err(code) => code
+    }
+    output.pending = false
     if current == 0 {
       output.projection = Some(
         SDKTerminalStorage(first_handle, cancelled, Validated),
@@ -168,37 +285,15 @@ pub fn produce_publication_sdk_terminal_storage(
     }
     return current
   }
-  if output.invoked {
-    return -33
-  }
-  let clock = match
-    @buffers.borrow_buffer(value.pool, clock_slot, () => {
-      physical_reader_stop(physical, handle) == 0
-    }) {
-    Ok(clock) => clock
-    Err(issue) => return issue_code(issue)
-  }
-  output.sdk_payload_tick_borrow = Some(clock)
-  output.sdk_payload_clock_input = Some(clock_input)
-  output.pending = true
-  output.invoked = true
-  output.projection = Some(projection)
-  output.sdk_payload_parent = Some(first_handle)
   let code = sdk_terminal_prepare_output(
-    value, output, first, context, encoding, clock, cancelled,
+    value, output, first, context, encoding, observed_at_ms, cancelled, current_configuration,
+    first_handle,
   )
-  let stopped = status(@buffers.return_buffer_borrow(value.pool, clock))
-  if stopped == 0 {
-    output.sdk_payload_tick_borrow = None
-  }
   output.pending = false
-  if stopped != 0 {
-    return stopped
-  }
   if code != 0 {
     return code
   }
-  sdk_payload_finish_current(value, first, context, current_configuration)
+  sdk_terminal_finish_current(value, first, context, current_configuration)
 }
 
 ///|
@@ -245,54 +340,87 @@ fn sdk_terminal_prepare_output(
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
   encoding : @local_run.LocalSDKPayloadEncoding,
-  clock : @buffers.BufferBorrow,
+  observed_at_ms : Int64,
   cancelled : Bool,
+  configuration : Int,
+  first_handle : Int,
 ) -> Int {
-  guard first.state_borrow is Some(original_input) &&
-    input_cursor(value, original_input.slot) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
-    ])
-    is Ok(request) &&
-    required_text(request, "attempt_id") is Some(attempt_id) &&
-    input_cursor(value, clock.slot) is Some(tick) &&
-    @decode.closed_object(tick, ["observed_at"]) is Ok(observed) &&
-    required_text(observed, "observed_at") is Some(at) else {
-    return -30
+  let targets = match first.sdk_delivery_first {
+    Some(prepared) => @local_run.sdk_read_delivery_phase_rows(prepared)
+    None => []
   }
   let terminal = match
-    encoding.prepare_terminal_for_source(
-      context.source,
-      context.current.account,
-      context.finite,
-      context.selection,
-      context.sdk.adoption_cid,
-      context.owner,
-      context.view,
-      context.result_name,
-      context.format,
-      attempt_id,
-      at,
-      8,
-      (table, key) => {
-        sdk_run_journal_port(value, context.current, 1, table, key)
+    with_bound_sdk_terminal_read(
+      value,
+      output,
+      first,
+      context,
+      configuration,
+      targets,
+      read => {
+        if output.invoked {
+          return Err(-33)
+        }
+        output.pending = true
+        output.invoked = true
+        output.projection = Some(
+          SDKTerminalStorage(first_handle, cancelled, Staged),
+        )
+        output.sdk_payload_parent = Some(first_handle)
+        guard first.state_borrow is Some(original_input) &&
+          sdk_read_request_fields(value, original_input.slot) is Some(request) &&
+          required_text(request, "attempt_id") is Some(attempt_id) &&
+          sdk_payload_observed_at(observed_at_ms) is Some(at) &&
+          first.sdk_delivery_first is Some(_) else {
+          return Err(-30)
+        }
+        encoding
+        .prepare_terminal_for_source(
+          context.source,
+          context.current.account,
+          context.finite,
+          context.selection,
+          context.sdk.adoption_cid,
+          context.owner,
+          context.view,
+          context.result_name,
+          context.format,
+          attempt_id,
+          at,
+          8,
+          read,
+          context.check_current,
+          cancelled~,
+        )
+        .map_err(sdk_terminal_issue)
       },
-      context.check_current,
-      cancelled~,
     ) {
     Ok(terminal) => terminal
-    Err(issue) => return sdk_terminal_issue(issue)
+    Err(code) => return code
   }
   first.sdk_payload_terminal = Some(terminal)
+  let targets = terminal.storage_targets()
   let packet = match
-    terminal.storage_from_store(
-      (table, key) => {
-        sdk_run_journal_port(value, context.current, 1, table, key)
+    with_sdk_ordered_body_bundle(
+      value,
+      output,
+      context,
+      targets,
+      read => {
+        terminal
+        .storage_from_store(read, context.check_current)
+        .map_err(sdk_terminal_issue)
       },
-      context.check_current,
+      oversized_code=ordinal => {
+        if ordinal == targets.length() - 1 {
+          -32
+        } else {
+          -41
+        }
+      },
     ) {
     Ok(packet) => packet
-    Err(issue) => return sdk_terminal_issue(issue)
+    Err(code) => return code
   }
   let code = status(
     @buffers.supply_buffer_output(value.pool, output.slot, @utf8.encode(packet)),

@@ -88,6 +88,8 @@ pub fn begin_local_csv_whole_response(LocalCsvWholeResponse) -> Result[Unit, Loc
 
 pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]
 
+pub fn begin_row_file_listing_envelope(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
+
 pub fn begin_row_run(RowRun, Int, Int, Int, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]
 
 pub fn begin_row_run_keyed_page(RowRun, Bytes) -> Result[Unit, RowHostIssue]
@@ -150,6 +152,8 @@ pub fn check_row_query_capture_run(RowSourceCapture, RowRun) -> Bool
 
 pub fn check_row_run_response_borrow_current(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]
 
+pub fn check_row_run_response_borrow_ledger(RowRunResponseBorrow, @physical_resources.Ledger) -> Result[Unit, RowHostIssue]
+
 pub fn cleanup_row_capture(RowRun) -> Result[Bool, RowHostIssue]
 
 pub fn close_accounted_row_run(RowRun) -> Result[Unit, RowHostIssue]
@@ -178,7 +182,11 @@ pub fn discard_relation_target_row_original(RelationTargetRow) -> Bool
 
 pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure
 
+pub fn emit_row_file_listing_item(@encode_core.Writer, @value_admission.ReferenceValue, version~ : String, name~ : String, path~ : String?, media_type~ : String, metadata? : (Int64, String)?) -> Unit raise @encode_core.EncodeFailure
+
 pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int, Int, Int, Int) -> Result[String, LocalCsvPageIssue]
+
+pub fn end_row_file_listing_envelope(@encode_core.Writer, String?, String?) -> Unit raise @encode_core.EncodeFailure
 
 pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]
 
@@ -206,13 +214,17 @@ pub fn grow_row_run_response_capacity(RowRunResponseBorrow, @execution_relation.
 
 pub fn grow_row_run_response_construction_capacity(RowRunResponseBorrow, @execution_relation.ExecutionCapacity) -> Result[Unit, RowHostIssue]
 
+pub fn installed_row_read_profile_binding_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?
+
 pub fn installed_row_read_profile_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?
+
+pub fn issue_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, csv_views? : Array[RowRelationViewSpec], before_construction? : ((Int64) -> Result[Unit, RowHostIssue])?) -> Result[(RowDeclaration, String, String), RowHostIssue]
 
 pub fn issue_row_input_source_evidence(RowInputAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
-pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
+pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
-pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
+pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]
 
 pub fn keyed_row_acquisition_target(RowKeyedAcquisition) -> Result[(String, Array[String]), RowHostIssue]
 
@@ -231,6 +243,8 @@ pub fn keyed_row_capture_identity(RowKeyedSourceCapture) -> Result[@execution_re
 pub fn keyed_row_capture_matches_request(RowKeyedSourceCapture, @sourceview_resolution.KeyedRowRequest) -> Bool
 
 pub fn keyed_row_capture_read(RowKeyedSourceCapture) -> Result[@execution_relation.SuppliedRelationRead, RowHostIssue]
+
+pub fn keyed_row_capture_response_work(RowKeyedSourceCapture) -> Int?
 
 pub fn keyed_row_read_facts(RowSourceRead) -> @sourceview_resolution.KeyedSourceFacts?
 
@@ -454,6 +468,8 @@ pub fn row_capture_original_prefix_requirement(RowSourceCapture, @physical_resou
 
 pub fn row_capture_original_read(RowSourceCapture) -> @execution_relation.SuppliedRelationRead?
 
+pub fn row_capture_response_work(RowSourceCapture) -> Int?
+
 pub fn row_capture_schema_columns(RowSourceCapture, @execution_query.CapturedInputSource) -> Int?
 
 pub fn row_capture_source(RowSourceCapture) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]
@@ -538,6 +554,12 @@ pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int, Int, Int,
 
 pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String
 
+pub fn row_listing_canonical_report_capacity(Int) -> @execution_relation.ExecutionCapacity?
+
+pub fn row_listing_evidence_loan_original(RowListingEvidenceLoan, @execution_query.CapturedInputSource) -> (@run_publication.RunEvidenceValue, Int)?
+
+pub fn row_listing_evidence_loan_page(RowListingEvidenceLoan, Int) -> @run_publication.RunEvidenceValue?
+
 pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]
 
 pub fn row_observation_cid(RowObservation) -> String
@@ -563,6 +585,8 @@ pub fn row_run_response_charge_current(RowRunResponseBorrow, RowPageCharge) -> B
 pub fn row_run_response_original(RowRunResponseBorrow) -> Result[(RowRun, RowResponseSelection), RowHostIssue]
 
 pub fn row_run_response_selection(RowRunResponseBorrow) -> Result[RowResponseSelection, RowHostIssue]
+
+pub fn row_run_response_work_bound(RowRun) -> Int?
 
 pub fn row_source_columns(RowSourcePreparation) -> Array[String]
 
@@ -928,6 +952,10 @@ pub enum RowKeyedPagePoll {
 }
 
 type RowKeyedSourceCapture
+
+pub struct RowListingEvidenceLoan {
+  // private fields
+}
 
 pub enum RowListingPagePoll {
   ListingPageContinue(work~ : Int)

@@ -62,7 +62,9 @@ incomplete transport or reread to PASS.
 ## Preserved failures and the local execution repair
 
 The original fixture used unquoted reserved aliases `at` and `current`.
-`preimages/original-temporal-source-input.mjs` preserves those exact bytes.
+The [original JavaScript fixture](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-14-temporal-join-release-matrix/preimages/original-temporal-source-input.mjs)
+preserves those exact bytes. The maintained TypeScript fixture at
+`preimages/original-temporal-source-input.mts` preserves all exported inputs and oracles.
 Only their quoting changed; a Node control compares every other fixture field
 and every independent expected value to the original. Three parser controls
 retain both exact old refusal positions and the quoted positive input.
@@ -97,8 +99,14 @@ aligned-input work. `run-5jj04i` is the actual 8/8 result. These are component
 results, not a new installed public campaign. The final normal release
 Local/HTTPS inventory after this repair is pending.
 
-Pure installed compiler plan projections use the unchanged original archives;
-they create no Host, Run, Source or DB. They are diagnostic evidence only.
+The historical compiler plan projection read compiler artifacts from the
+original archive. The historical interval observation was fixed to a different
+archive. Their source is retained alongside the historical revisions.
+[Compiler plan projection](https://github.com/actql/actql/blob/b6d8285fbdc8c1a58f18a727c1e72581d772f293/reviews/2026-10-14-temporal-join-release-matrix/pure-installed-plan.mjs)
+[Interval observation](https://github.com/actql/actql/blob/b6d8285fbdc8c1a58f18a727c1e72581d772f293/reviews/2026-10-14-temporal-join-release-matrix/one-interval-diagnostic.mjs)
+
+Current lowering controls run the original MoonBit selections through
+`prepared-lowering-control.mjs`.
 The failed whole-prefix diagnostic setup remains under `preimages`; it is not
 used to generate independent expectations. Optional Calendar and other P2
 matrices remain separate. No all-Core, Native/Wasm execution, hosted CI,

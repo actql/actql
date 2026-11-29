@@ -41,7 +41,8 @@ fn run_observation_reuse_fixture(
   )
   .unwrap()
   |> ignore
-  guard journal.operation_run_identity is Some((_, _, _, Some(issued))) else {
+  guard journal.operation_run_identity is Some((_, admitted)) &&
+    admitted.observation_original is Some(issued) else {
     fail("missing first-admission metadata")
   }
   let original = journal.retained(request).unwrap().unwrap()

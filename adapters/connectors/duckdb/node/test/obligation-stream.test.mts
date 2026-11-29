@@ -5,33 +5,8 @@ import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {checked} from '../runtime-result.mjs';
 
-type PhysicalResultLimits = Readonly<{max_rows: number; max_cells: number; max_nodes: number; max_text_bytes: number}>;
-type RowWireLimits = Readonly<{max_columns: number; max_order_work: number; max_bytes: number; max_nodes: number; max_depth: number}>;
-type TransportColumnLimits = Readonly<{max_bytes: number; max_nodes: number; max_columns: number; max_rows: number; max_text_bytes: number}>;
-type GuardMeasureLimits = Readonly<{max_work: number; max_bytes: number; max_nodes: number; max_depth: number}>;
-type LedgerUsage = Readonly<{held_bytes: bigint; reserved_retention_bytes: bigint; reserved_execution_bytes: bigint}>;
-type DemandUsage = Readonly<{rows: number; field_bytes: bigint; predicate_bytes: bigint; physical_work: number; physical_bytes: number}>;
-type FinishReceipt = Readonly<{_0: string; _1: string | undefined; _4: number; _5: unknown}>;
-type ObligationRuntime = Readonly<{
-  obligationRetention(bytes: bigint): unknown;
-  obligationReserveOutput(owner: unknown, bytes: number, metadata: number): unknown;
-  obligationHoldOutput(reservation: unknown, bytes: number, metadata: number): unknown;
-  obligationRetentionUsage(owner: unknown): LedgerUsage;
-  obligationRetentionReleased(owner: unknown): unknown;
-  obligationExecution(bytes: bigint, database: bigint, scratch: bigint, tasks: number): unknown;
-  obligationExecutionUsage(owner: unknown): LedgerUsage;
-  obligationExecutionReleased(owner: unknown): unknown;
-  obligationBegin(names: string[], kinds: number[], nullable: boolean[], physical: PhysicalResultLimits,
-    canonical: RowWireLimits, transport: TransportColumnLimits, budget: unknown, records: boolean,
-    retain: boolean, identity: boolean, metadataBytes: number): unknown;
-  obligationBudget(work: number, bytes: number, nodes: number, rows: number, ceiling: number): unknown;
-  obligationAppend(stream: unknown, rows: number, columns: string): unknown;
-  obligationFinish(stream: unknown): unknown;
-  obligationReuseMeasurement(summary: unknown, budget: unknown): boolean;
-  obligationComparison(stream: unknown, column: string, rhs: string, ceiling: number, limits: GuardMeasureLimits,
-    resolve: boolean): unknown;
-  obligationComparisonFinish(comparison: unknown, column: number): unknown;
-}>;
+import type {DemandUsage, FinishReceipt, ObligationRuntime} from '../bench/equivalent-obligations.mjs';
+
 type BeginOptions = Readonly<{
   work?: number;
   ceiling?: number;

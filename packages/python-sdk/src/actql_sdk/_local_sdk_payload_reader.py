@@ -25,14 +25,13 @@ class OriginalSDKPayloadReader:
     durable Store ACK, permission to replay or a Run cancellation.
     """
     def __init__(self, storage: OriginalSDKDeliveryStore, request: _Input,
-                 clock: _Input, fact: OriginalReaderFacts) -> None:
+                 observed_at_ms: int, fact: OriginalReaderFacts) -> None:
         if type(storage) is not OriginalSDKDeliveryStore:
             raise ValueError('Invalid original SDK payload storage')
         core = storage._core
         with core._lock:
             storage._nominal()
             core._owned_input(request)
-            core._owned_input(clock)
             storage.original_first_output(request)
             if (type(fact) is not OriginalReaderFacts
                     or not any(original is fact for original in storage._observation._facts)
@@ -58,8 +57,7 @@ class OriginalSDKPayloadReader:
             self._confirmed: int | None = None
             storage._payload_reader_borrows[request.ticket] = self
             try:
-                storage.bind_original_payload(request, clock, fact)
-                storage.prepare_original_input(request, clock)
+                storage.bind_original_payload(request, observed_at_ms, fact, before_descriptor=True)
                 with self._root._lock:
                     expected = fact._observe_reader()
                     try:
@@ -74,7 +72,9 @@ class OriginalSDKPayloadReader:
                     except (LocalReaderAcquisitionError, LocalOriginalAcquisitionError) as error:
                         self._reader = error.original_reader
                         raise
-                storage.prepare_original_input(request, clock)
+                # Match the acquired descriptor before returning custody. The
+                # next advance obtains fresh delivery authority before reading.
+                self.check_transfer_current()
             except BaseException as error:
                 raise SDKPayloadReaderCleanupPending(self) from error
 
@@ -85,7 +85,7 @@ class OriginalSDKPayloadReader:
         if self._storage._payload_reader_borrows.get(self._request.ticket) is not self:
             raise ValueError('Retired or foreign original SDK payload reader')
 
-    def offer(self, clock: _Input) -> tuple[_Output, bytes]:
+    def offer(self, observed_at_ms: int) -> tuple[_Output, bytes]:
         """Offer one encoded chunk without advancing physical source or sink.
 
         Call accept() only after this exact output was physically accepted.
@@ -100,7 +100,11 @@ class OriginalSDKPayloadReader:
                 raise RuntimeError('Original SDK payload reader is unavailable or cleanup is pending')
             self._active = True
             try:
-                self._storage.prepare_original_input(self._request, clock)
+                # A retained verified chunk needs no descriptor advance. The
+                # Core's fresh chunk phase checks current and sink backpressure
+                # before feeding these already held bytes to the encoder.
+                if not self._borrows_verified_payload:
+                    self._storage.prepare_original_input(self._request, observed_at_ms)
                 self._reading = True
                 try:
                     if isinstance(self._reader, _OriginalFileReader):
@@ -131,7 +135,7 @@ class OriginalSDKPayloadReader:
                 if self._input.length:
                     self._core.fill_input(self._input, 0, self._input.length)
                 self._output, payload = self._storage.produce_original_chunk(
-                    self._request, self._input, clock, eof=chunk.eof)
+                    self._request, self._input, observed_at_ms, eof=chunk.eof)
                 if isinstance(self._reader, _OriginalFileReader):
                     self._root._validate_original(self._reader)
                 else:

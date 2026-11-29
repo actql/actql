@@ -113,6 +113,7 @@ typedef struct {
   bool cancelled;
   bool create_conflict;
   bool preserve_names;
+  bool effect_seal_attempted;
   // 0: not attempted, 1: retired, -1: consumed/unconfirmed; never reclose.
   int32_t close_result;
   char *close_error;
@@ -167,6 +168,7 @@ typedef struct {
   uint64_t root_device;
   uint64_t root_inode;
   int32_t issue_kind;
+  bool ordinary;
 } actql_native_observed_file_stat;
 
 typedef struct {
@@ -355,12 +357,18 @@ static bool actql_census_frame_valid(
   return offset == length;
 }
 
-static void actql_census_unconfirmed(
+static void actql_census_record_unconfirmed(
   actql_native_filesystem_root *root, const char *operation, int error_number
 ) {
   root->census_cleanup_unconfirmed = true;
   actql_replace_bounded_errno_error(&root->census_cleanup_error,
     root->diagnostic_ceiling, operation, error_number);
+}
+
+static void actql_census_unconfirmed(
+  actql_native_filesystem_root *root, const char *operation, int error_number
+) {
+  actql_census_record_unconfirmed(root, operation, error_number);
   actql_replace_bounded_error(&root->error, root->diagnostic_ceiling,
     root->census_cleanup_error);
 }
@@ -485,6 +493,21 @@ int32_t actql_native_filesystem_directory_census(
 }
 
 #include "command_directory_census.inc"
+
+int32_t actql_native_filesystem_command_directory_inventory_stamp_bytes(void) {
+  return (int32_t)ACTQL_COMMAND_DIRECTORY_STAMP_BYTES;
+}
+
+int32_t actql_native_filesystem_command_directory_inventory_current(
+    actql_native_filesystem_root *root, moonbit_bytes_t frame) {
+#if defined(__APPLE__) && defined(ACTQL_SCOPED_READ_ALLOCATOR)
+  if (actql_command_directory_selected(root))
+    return actql_command_directory_inventory_current(root, frame);
+#else
+  (void)root; (void)frame;
+#endif
+  return -6;
+}
 
 void actql_native_filesystem_test_fail_census_close(
   actql_native_filesystem_root *root, int32_t failures
@@ -648,6 +671,10 @@ int32_t actql_native_filesystem_root_close(
       root->namespace_cleanup_error);
     return -1;
   }
+  // Path custody ends with the confirmed Root close. A retained Root alias
+  // can still observe that ACK without holding a live Read allocation.
+  free(root->custody_path);
+  root->custody_path = NULL;
   root->close_result = 1;
   return 0;
 }
@@ -1260,6 +1287,18 @@ static bool actql_observed_file_matches(
 #endif
 }
 
+int32_t actql_native_filesystem_observed_ordinary_generation_matches(
+  const actql_native_observed_file_stat *original,
+  const actql_native_observed_file_stat *candidate
+) {
+  return original != NULL && candidate != NULL &&
+    original->issue_kind == 0 && candidate->issue_kind == 0 &&
+    original->ordinary && candidate->ordinary &&
+    original->root_device == candidate->root_device &&
+    original->root_inode == candidate->root_inode &&
+    actql_observed_file_matches(&original->original, &candidate->original);
+}
+
 static bool actql_observed_file_root_matches(
   actql_native_filesystem_root *root, actql_native_observed_file_stat *original
 ) {
@@ -1271,8 +1310,14 @@ static bool actql_observed_file_root_matches(
     (uint64_t)current.st_ino == original->root_inode;
 }
 
-void *actql_native_filesystem_observe_file(
-  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+static bool actql_observed_file_name_valid(
+  const char *name, size_t length, bool ordinary
+) {
+  return ordinary ? actql_valid_file_component(name, length) : actql_valid_name(name, length);
+}
+
+static void *actql_native_filesystem_observe_named_file(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length, bool ordinary
 ) {
   actql_native_observed_file_stat *observation = moonbit_make_external_object(
     actql_observed_file_stat_finalize, sizeof(*observation));
@@ -1286,7 +1331,8 @@ void *actql_native_filesystem_observe_file(
     return observation;
   }
   char *text = actql_copy_text(name, length);
-  if (text == NULL || length <= 0 || !actql_valid_name(text, (size_t)length)) {
+  if (text == NULL || length <= 0 ||
+      !actql_observed_file_name_valid(text, (size_t)length, ordinary)) {
     free(text); return observation;
   }
   struct stat parent;
@@ -1296,8 +1342,21 @@ void *actql_native_filesystem_observe_file(
   if (!captured || observation->original.st_nlink == 0) return observation;
   observation->root_device = (uint64_t)parent.st_dev;
   observation->root_inode = (uint64_t)parent.st_ino;
+  observation->ordinary = ordinary;
   observation->issue_kind = 0;
   return observation;
+}
+
+void *actql_native_filesystem_observe_file(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  return actql_native_filesystem_observe_named_file(root, name, length, false);
+}
+
+void *actql_native_filesystem_observe_ordinary_file(
+  actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length
+) {
+  return actql_native_filesystem_observe_named_file(root, name, length, true);
 }
 
 int32_t actql_native_filesystem_observed_file_kind(actql_native_observed_file_stat *value) {
@@ -1316,6 +1375,25 @@ int32_t actql_native_filesystem_observed_file_mode(actql_native_observed_file_st
   return (int32_t)(value->original.st_mode & 07777);
 }
 
+int64_t actql_native_filesystem_observed_file_modified_seconds(
+  actql_native_observed_file_stat *value
+) {
+  return (int64_t)value->original.st_mtime;
+}
+
+int32_t actql_native_filesystem_observed_file_modified_nanoseconds(
+  actql_native_observed_file_stat *value
+) {
+#ifdef __APPLE__
+  return (int32_t)value->original.st_mtimespec.tv_nsec;
+#elif defined(__linux__)
+  return (int32_t)value->original.st_mtim.tv_nsec;
+#else
+  (void)value;
+  return -1;
+#endif
+}
+
 int32_t actql_native_filesystem_observed_file_current(
   actql_native_filesystem_root *root, moonbit_bytes_t name, int32_t length,
   actql_native_observed_file_stat *original
@@ -1327,7 +1405,8 @@ int32_t actql_native_filesystem_observed_file_current(
   }
   if (!actql_observed_file_root_matches(root, original)) return 1;
   char *text = actql_copy_text(name, length);
-  if (text == NULL || length <= 0 || !actql_valid_name(text, (size_t)length)) {
+  if (text == NULL || length <= 0 ||
+      !actql_observed_file_name_valid(text, (size_t)length, original->ordinary)) {
     free(text); return 1;
   }
   struct stat current;
@@ -2004,7 +2083,7 @@ int32_t actql_native_filesystem_writer_append(
   return 0;
 }
 
-int32_t actql_native_filesystem_writer_seal(
+static int32_t actql_writer_seal_named_file(
   actql_native_filesystem_writer *writer,
   moonbit_bytes_t name,
   int32_t length
@@ -2138,6 +2217,35 @@ int32_t actql_native_filesystem_writer_seal(
   return 0;
 }
 
+int32_t actql_native_filesystem_writer_seal(
+  actql_native_filesystem_writer *writer,
+  moonbit_bytes_t name,
+  int32_t length
+) {
+  if (writer != NULL && writer->effect_seal_attempted) return 3;
+  return actql_writer_seal_named_file(writer, name, length);
+}
+
+int32_t actql_native_filesystem_writer_seal_effect_file_once(
+  actql_native_filesystem_writer *writer,
+  moonbit_bytes_t name,
+  int32_t length
+) {
+  if (writer == NULL || !writer->ready || writer->fd < 0 ||
+      writer->effect_seal_attempted || writer->cleanup_requested ||
+      writer->cancelled || writer->sealed || writer->final_name != NULL)
+    return 3;
+
+  writer->effect_seal_attempted = true;
+  int32_t result = actql_writer_seal_named_file(writer, name, length);
+  // EEXIST confirms this exclusive link did not publish a new name.
+  // For any other outcome, cancellation and finalization may not unlink
+  // names from this attempt. The original Effect owner resolves custody.
+  writer->preserve_names = result != 1;
+  if (result != 0) writer->cleanup_requested = true;
+  return result;
+}
+
 static bool actql_observed_replacement_lock_matches(
   actql_native_filesystem_root *root, const char *target,
   actql_native_filesystem_lock *lock
@@ -2181,7 +2289,7 @@ int32_t actql_native_filesystem_replace_observed_file(
     return 3;
   if (writer->root != root || lock == NULL || lock->root != root ||
       !lock->ready || lock->fd < 0 || lock->close_result != 0 ||
-      !actql_observed_file_root_matches(root, original)) return 2;
+      !actql_observed_file_root_matches(root, original) || original->ordinary) return 2;
   char *text = actql_copy_text(name, length);
   if (text == NULL || !actql_valid_file_component(text, (size_t)length) ||
       strcmp(text, writer->staging_name) == 0) {
@@ -2387,6 +2495,12 @@ int32_t actql_native_filesystem_writer_cancel(
   if (writer->close_result < 0) return -1;
   if (!writer->ready) return 0;
   if (writer->cancelled) return 0;
+  if (writer->effect_seal_attempted && writer->preserve_names) {
+    actql_replace_bounded_error(&writer->error,
+      writer->root == NULL ? 0 : writer->root->diagnostic_ceiling,
+      "effect writer must retain its original names");
+    return -1;
+  }
   writer->cleanup_requested = true;
   writer->sealed = false;
   actql_replace_bounded_error(&writer->error,
@@ -2422,6 +2536,17 @@ int64_t actql_native_filesystem_writer_written(
   return writer == NULL ? 0 : writer->written;
 }
 
+int64_t actql_native_filesystem_writer_fresh_staging_capacity(
+  actql_native_filesystem_writer *writer
+) {
+  if (writer == NULL || !writer->ready || writer->fd < 0 ||
+      !writer->staging_present || writer->written != 0 ||
+      writer->cleanup_requested || writer->cancelled || writer->sealed ||
+      writer->effect_seal_attempted || writer->final_name != NULL)
+    return -1;
+  return writer->max_bytes;
+}
+
 int32_t actql_native_filesystem_writer_sealed(
   actql_native_filesystem_writer *writer
 ) {
@@ -2435,6 +2560,8 @@ int32_t actql_native_filesystem_writer_pending_cleanup(
   if (writer->close_result < 0) return 1;
   if (writer->preserve_names && writer->fd >= 0) return 1;
   if (!writer->ready || writer->cancelled) return 0;
+  if (writer->effect_seal_attempted && writer->sealed)
+    return writer->staging_present;
   if (writer->cleanup_requested) {
     return writer->staging_present || writer->final_present;
   }
@@ -3123,6 +3250,7 @@ int64_t actql_native_filesystem_read_layout_field(int32_t field) {
       sizeof(void (*)(void *)));
     case 3: return (int64_t)sizeof(actql_native_observed_file_stat);
     case 4: return (int64_t)sizeof(actql_filesystem_scoped_acquisition);
+    case 5: return (int64_t)sizeof(actql_native_observed_directory_stat);
     default: return -1;
   }
 }

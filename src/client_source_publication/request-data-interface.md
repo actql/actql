@@ -39,6 +39,30 @@
   representation tariff, added before the same Request capacity grow. The
   installing Host must separately fund original publication parsing, each
   copied input, Catalog/Mapping/Context construction and retained lifetime.
+  The managed File installer funds the publication root and two member indexes
+  before constructing them. A single Source cursor supplies measured preflight
+  geometry and then runs the ordinary grammar. Decoder construction coexists
+  with the parsed tree. The retained root cursor and member index bounds
+  contribute working capacity during Catalog construction. The prior Catalog
+  prefix remains held and each stage funds its own increment and scratch.
+  Inspectors with their own temporary backing take a separate quote. The caller
+  keeps the reservation and its original refusal or cleanup debt if a stage
+  cannot be funded. A Captured input quotes the original request emitter and
+  measuring writer when a literal request is present. Without a request, the
+  three complete escaped strings and fixed punctuation bound the text writer.
+  Only the completed string overlaps Source preflight, grammar and the
+  decoder. The returned index retains its original strings and spans on the
+  Read. A relation alias reserves its exact supplied field shape and the
+  original lexer. The position index, tokens and identifier normalization
+  may coexist during the parse. The returned path holds only its NameParts
+  and spelling. The original schema reader borrows indexed fields in source
+  order. A separately funded inspection derives the contract construction
+  from those same fields. The schema and visible field array stay with the
+  Context while reader scratch returns. The alias collection and final
+  Context have separate quotes because the temporary alias array and both
+  output arrays coexist during binding. Resource slicing and the Captured
+  constructor share one working scope. This covers the alias-only File
+  publication before physical Source and target preparation.
   A literal-copy quantity is not a whole-publication constructor quote.
 - Extension: no new Run, ledger, manager, policy authority, serializer or query
   lowering behavior is added. The existing builder quantity API owns its own

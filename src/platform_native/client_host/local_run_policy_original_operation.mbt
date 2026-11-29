@@ -274,7 +274,7 @@ pub fn NativeLocalJournalCapture::accept_issued_effect_policy_run_in_original_re
   request : @host.ClientRequestIdentity,
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  issued : @host.ClientEffectIssuedNormalizationMaterials,
+  issued : NativeClientIssuedEffectMaterial,
   retention : @publication.PublicationContract,
   issued_at : String,
   now : Double,

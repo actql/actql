@@ -397,6 +397,10 @@ fn clear_keyed_lookup_identity_bodies(lookup : ClientKeyedLookupInput) -> Unit {
     state.retention_base = None
     state.dependency_bodies = None
     state.physical_source = None
+    if state.staged_listing is Some(receipt) {
+      receipt.marker.live = false
+    }
+    state.staged_listing = None
     state.request = None
   }
   lookup.native_sources = None

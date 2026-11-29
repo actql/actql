@@ -113,6 +113,7 @@ fn request_lookup_fixture(
     record_limit: 8,
     snapshot_bytes: 8388608L,
     installation_files: [],
+    file_connections_file: None,
     source_file: None,
     run_file: None,
     read_file: None,

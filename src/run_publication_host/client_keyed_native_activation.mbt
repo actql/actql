@@ -69,6 +69,9 @@ pub fn prepare_client_keyed_native_activation(
   if max_bytes < 1 || max_nodes < 1 || max_depth < 1 || issuer_id.is_empty() {
     return Err(Assembly("native_activation_limits"))
   }
+  guard state.native_issuer == Some(issuer_id) else {
+    return Err(Assembly("foreign_native_activation_issuer"))
+  }
   guard !state.closed &&
     !state.growing &&
     !state.identifying &&
@@ -366,6 +369,29 @@ pub fn client_effect_keyed_native_activation_matches(
     parent.compiled,
     parent.definition,
   )
+}
+
+///|
+/// Select the actual declared Content grant for a Source-only activation.
+/// An equal Source CID without this installed profile cannot stand in for it.
+pub fn client_effect_keyed_native_activation_matches_file_declaration(
+  value : ClientKeyedNativeActivation,
+  request : ClientRequestIdentity,
+  parent : ClientEffectKeyedOriginal,
+  declaration : @row_host.RowDeclaration,
+) -> Bool {
+  guard client_effect_keyed_native_activation_matches(value, request, parent) &&
+    value.original.native_read_profile is Some(profile) &&
+    @publication.read_profile_uses_installed_rows(profile) &&
+    client_keyed_acquisition_source_evidence_facts(parent.keyed) is Some(facts) &&
+    @row_host.row_declaration_view(declaration, facts.source_ref) is Some(view) &&
+    @row_host.row_declaration_file_read_profile(declaration, facts.source_ref)
+    is Some(declared) else {
+    return false
+  }
+  view.resource == "contents" &&
+  view.view_cid == facts.source_view_contract_cid &&
+  physical_equal(declared, profile)
 }
 
 ///|

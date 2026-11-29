@@ -19331,7 +19331,29 @@
     },
     {
       "requirement_id": "actql.protocol.run/runtime-source-evidence.completed-listing-original-report-correlation",
-      "statement_sha256": "a44e3f447d19992383b52173b43239ab0e2f6a1b11cd27027486106f68ed77ba",
+      "statement_sha256": "bb73594675ad6a35859d214d55ad29dab78d884df518859edc7d087f229cacba",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "runtime-source-evidence",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.protocol.run/runtime-source-evidence.completed-listing-report-page-closure",
+      "statement_sha256": "277b3327cdc4ac8359a84eda661f09ab0c286b38c343a9c31fd38f2cb676adfa",
+      "status": "pending",
+      "reason": "implementation_evidence_required",
+      "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
+      "source": {
+        "anchor": "runtime-source-evidence",
+        "kind": "prose"
+      }
+    },
+    {
+      "requirement_id": "actql.protocol.run/runtime-source-evidence.completed-listing-report-page",
+      "statement_sha256": "b6bc3b660532bd8ac8c7e4bad1f9f7ea040076d0e8ed4e76b953377e32e246f3",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",
@@ -20112,7 +20134,7 @@
     },
     {
       "requirement_id": "actql.protocol.run/machine-contracts.exact-artifacts",
-      "statement_sha256": "d0b53c6b6b75c7ef7c13b492bcea4306f899d66e9d42a7cf9841c4163ec764bc",
+      "statement_sha256": "9234e53fd59c38468e91f233fb1238377da22cb74b79855c9f4dea7071e21648",
       "status": "pending",
       "reason": "implementation_evidence_required",
       "next_action": "Verify this requirement against the MoonBit implementation with independent positive and negative evidence.",

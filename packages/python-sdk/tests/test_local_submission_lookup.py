@@ -226,7 +226,7 @@ class LocalSubmissionLookupTests(unittest.TestCase):
         self.addCleanup(host.close)
         reference = fixture.reference(host)
         base = core._call
-        outputs, sources = {}, {}
+        outputs, sources, saved_planning = {}, {}, {}
         counters = {'produce': 0, 'validate': 0}
 
         def current():
@@ -251,8 +251,17 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 return handle
             if family == 'submission' and name == 'produce' and args[0] in sources:
                 counters['produce'] += 1
+                handle = args[0]
+                if result_name is not None and handle in saved_planning:
+                    pending = saved_planning[handle]
+                    if pending is not None:
+                        callbacks = core._journal_callbacks(host._installation.binding._current.ticket)
+                        self.assertIsNone(callbacks.reader)
+                        self.assertFalse(host._installation._store._connection.in_transaction)
+                        saved_planning[handle] = pending - 1 if pending else None
+                        return 1 if pending else 2
                 current()
-                source = core._inputs[sources[args[0]] - 100].payload
+                source = core._inputs[sources[handle] - 100].payload
                 expected = ({'reference': json.dumps(reference, ensure_ascii=False, separators=(',', ':'))}
                             if run_reference is None else run_reference if result_name is None else
                             {**run_reference, "resultName": result_name})
@@ -264,7 +273,8 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                     self.assertEqual(json.loads(transported['intent']),
                         {key: submitted[key] for key in ('kind', 'input', 'parameters')})
                 self.assertEqual(json.loads(source), expected)
-                if pending_saved_result is not None and counters['produce'] <= pending_saved_result:
+                if result_name is not None and handle not in saved_planning:
+                    saved_planning[handle] = pending_saved_result or 0
                     return 1
                 outputs[args[0]] = (observed if isinstance(observed, bytes) else
                                      json.dumps(observed, separators=(',', ':')).encode())
@@ -482,6 +492,8 @@ class LocalSubmissionLookupTests(unittest.TestCase):
             with patch.object(store, 'compare_exchange_many_inspected',
                               side_effect=AssertionError('Metadata read must not write or deliver')):
                 output, definition = host._reserve_original_result_read(reference, 'answer')
+                host._begin_original_result_projection(output)
+                self.assertTrue(core.advance_saved_result(output))
                 metadata = host._read_original_result_projection(output, definition, 'answer')
             result, binding, control = metadata
             self.assertEqual((result, binding), (2, 7))
@@ -491,7 +503,7 @@ class LocalSubmissionLookupTests(unittest.TestCase):
             self.assertIs(host._projections[-1], output)
             self.assertFalse(host._run_loans)
             self.assertFalse(host._prepared_inputs)
-            self.assertEqual(counts, {'produce': 1, 'validate': 0})
+            self.assertEqual(counts, {'produce': 3, 'validate': 0})
             self.assertFalse(any(family in ('program', 'compute', 'publication')
                                  for family, _, _ in calls))
             with patch.object(core, 'close_submission_lookup', return_value=False):
@@ -514,6 +526,8 @@ class LocalSubmissionLookupTests(unittest.TestCase):
                 host, core, _, _, _ = self.fixture(directory, packet,
                     run_reference=reference, result_name='answer')
                 output, definition = host._reserve_original_result_read(reference, 'answer')
+                host._begin_original_result_projection(output)
+                self.assertTrue(core.advance_saved_result(output))
                 with self.assertRaisesRegex(ValueError, 'Foreign original saved Local Result'):
                     host._read_original_result_projection(output, definition, 'answer')
                 self.assertIs(host._projections[-1], output)

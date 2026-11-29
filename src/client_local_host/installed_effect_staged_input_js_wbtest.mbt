@@ -9,6 +9,7 @@ fn staged_effect_input_fixture(
   empty_header_limit? : Int? = None,
   selected_environment? : @checked.CheckEnvironment? = None,
   row_constructor? : Bool = false,
+  capture_operation? : String = "capture",
 ) -> (
   @publication_host.PreparedClientEffectComputation,
   @publication_host.ClientRequestIdentity,
@@ -22,12 +23,12 @@ fn staged_effect_input_fixture(
   )
   let capture = prepare_installed_effect_staged_extent(
     prepare_installed_effect_capture_extent(
-      "capture",
+      capture_operation,
       @execution.execution_capacity(10L, 20L).unwrap(),
       @execution.execution_capacity(2L, 3L).unwrap(),
     ).unwrap(),
     prepare_installed_effect_capture_extent(
-      "capture",
+      capture_operation,
       @execution.execution_capacity(1000000000L, 2000000000L).unwrap(),
       @execution.execution_capacity(1000000L, 2000000L).unwrap(),
     ).unwrap(),
@@ -1017,4 +1018,88 @@ test "nested constructor growth preserves full-budget refusal without spending o
   assert_true(retire_installed_effect_operation(child, true).unwrap())
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+}
+
+///|
+test "File and Mock capture grow the same selected operation without accepting a foreign recipe" {
+  for
+    roles in [
+      ("files.write.capture", "native.mock.file.capture"),
+      ("native.mock.file.capture", "files.write.capture"),
+    ] {
+    let checks = Ref(0)
+    let (prepared, request, plan, owner, ledger) = staged_effect_input_fixture(
+      capture_operation=roles.0,
+      current=() => checks.val += 1,
+    )
+    let child = retain_installed_effect_operation_construction(
+      owner,
+      prepared,
+      request,
+      plan,
+      0,
+      false,
+      0,
+      0,
+      roles.0,
+    ).unwrap()
+    let empty = @execution.execution_capacity(0L, 0L).unwrap()
+    let initial = [
+      @execution.execution_capacity(20L, 30L).unwrap(),
+      @execution.execution_capacity(3L, 5L).unwrap(),
+      empty,
+      empty,
+      empty,
+      empty,
+    ]
+    assert_true(
+      fund_installed_effect_capture_recipe_input(child, initial, grow=true)
+      is Err(AlreadyBound),
+    )
+    fund_installed_effect_capture_recipe_input(child, initial).unwrap()
+    let before = @resources.ledger_usage(ledger)
+    let larger = initial.copy()
+    larger[0] = @execution.execution_capacity(30L, 50L).unwrap()
+    let foreign = prepare_installed_effect_capture_recipe_extent(
+      roles.1,
+      larger,
+    ).unwrap()
+    assert_true(
+      grow_installed_effect_operation_input(
+        child,
+        foreign,
+        reuse_execution_peak=true,
+      )
+      is Err(ForeignOriginal),
+    )
+    assert_eq(@resources.ledger_usage(ledger), before)
+    let prior_checks = checks.val
+    fund_installed_effect_capture_recipe_input(child, larger, grow=true).unwrap()
+    assert_true(checks.val > prior_checks)
+    let grown = @resources.ledger_usage(ledger)
+    assert_eq(grown, {
+      ..before,
+      reserved_retention_bytes: before.reserved_retention_bytes + 10L,
+      reserved_execution_bytes: before.reserved_execution_bytes + 20L,
+      peak_retention_bytes: Int64::max(
+        before.peak_retention_bytes,
+        before.held_bytes + before.reserved_retention_bytes + 10L,
+      ),
+    })
+    let oversized = larger.copy()
+    oversized[0] = @execution.execution_capacity(3000000000L, 3000000000L).unwrap()
+    assert_true(
+      fund_installed_effect_capture_recipe_input(child, oversized, grow=true)
+      is Err(InsufficientCapacity),
+    )
+    assert_eq(@resources.ledger_usage(ledger), grown)
+    complete_installed_effect_operation_construction(child).unwrap()
+    assert_true(retire_installed_effect_operation(child, true).unwrap())
+    assert_true(
+      fund_installed_effect_capture_recipe_input(child, larger, grow=true)
+      is Err(Retired),
+    )
+    retire_installed_managed_run(owner).unwrap()
+    assert_eq(@resources.ledger_usage(ledger).live_reservations, 0)
+  }
 }

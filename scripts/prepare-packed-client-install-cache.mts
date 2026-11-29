@@ -26,7 +26,7 @@ export function lockedClientTransport(manifest: {
   return {specifier: `undici@${version}`, file, integrity: selected.integrity};
 }
 
-async function readLockedClientTransport() {
+export async function readLockedClientTransport() {
   const [manifest, lock] = await Promise.all([
     readFile(join(repository, 'packages/local-node/package.json'), 'utf8'),
     readFile(join(repository, 'package-lock.json'), 'utf8'),

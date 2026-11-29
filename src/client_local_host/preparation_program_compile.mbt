@@ -557,6 +557,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
       command_targets,
       source_input,
       submitted_program=owner.submitted_program,
+      retained_query_intent=owner.retained_query_intent,
       debug_graph_work=Some(remaining),
     )
     let known = effect_compilation_lowering_work(compiled)
@@ -593,6 +594,7 @@ fn[I, P] compile_effect_program_check_preparation_owned(
       command_targets,
       source_input,
       submitted_program=owner.submitted_program,
+      retained_query_intent=owner.retained_query_intent,
     )
     let known = effect_compilation_lowering_work(compiled)
     owner.compilation_known_work = known
@@ -659,6 +661,7 @@ fn observe_effect_program_compilation(
   command_targets : @update_targets.CommandTargetPublication?,
   source_input : @publication_host.ClientSourceInput?,
   submitted_program? : @publication_host.ClientSubmittedIntent? = None,
+  retained_query_intent? : @publication_host.ClientSubmittedIntent? = None,
   debug_graph_work? : Int? = None,
 ) -> Result[
   (
@@ -680,6 +683,7 @@ fn observe_effect_program_compilation(
           store_targets~,
           command_targets~,
           submitted_program~,
+          retained_query_intent~,
           debug_graph_work~,
         ),
       )

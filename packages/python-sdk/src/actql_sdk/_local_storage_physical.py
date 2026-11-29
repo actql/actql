@@ -8,12 +8,19 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from typing import Any, Protocol, cast
+from typing import Any, Literal as _Literal, Protocol, cast
 
 
 _SQLITE_STATEMENT_CACHE = 64
 _TARGET_READ_KEYS = 8
+# Terminal validation includes the Sealed record and allocation before its eight rows.
+_TERMINAL_BODY_BUNDLE_KEYS = _TARGET_READ_KEYS + 2
 _TARGET_READ_KEY_BYTES = 8192
+# Ordinary Host fences hold adoption, a settings manifest and up to eight
+# selected files, and the existing submission epoch.
+_METADATA_FENCE_KEYS = 11
+_PUBLICATION_FENCE_BATCH = 16
+_EXACT_INVENTORY_MEMBERS = 9
 
 _SCAN_RECORD_SQL = {
     relation: f"""SELECT
@@ -32,17 +39,135 @@ _SCAN_NAME_SQL = {
         ORDER BY key COLLATE BINARY LIMIT 1"""
     for relation in ('>=', '>')
 }
-_TARGET_HEADERS_SQL = tuple(
-    """SELECT requested.ordinal, stored.key IS NOT NULL,
-       CASE WHEN typeof(stored.generation) = 'integer' THEN stored.generation END,
-       typeof(stored.payload),
-       CASE WHEN typeof(stored.payload) = 'blob' THEN length(stored.payload) END
-       FROM (WITH requested(ordinal, key) AS (VALUES """
-    + ', '.join(f'({ordinal}, ?)' for ordinal in range(count))
-    + """) SELECT ordinal, key FROM requested) AS requested
-       LEFT JOIN main.core_bytes AS stored ON stored.key = requested.key COLLATE BINARY"""
-    for count in range(1, _TARGET_READ_KEYS + 1)
+# The first keyed search materializes only metadata. SQLite evaluates the
+# guarded body lookup only when every extent and the aggregate response fit.
+_SAVED_SOURCE_COMPARISON_SQL = """SELECT
+    EXISTS(SELECT 1 FROM main.core_bytes WHERE key = ? COLLATE BINARY
+        AND typeof(generation) = 'integer' AND generation = ?
+        AND typeof(payload) = 'blob' AND payload = ?)
+    AND EXISTS(SELECT 1 FROM main.core_bytes WHERE key = ? COLLATE BINARY
+        AND typeof(generation) = 'integer' AND generation = ?
+        AND typeof(payload) = 'blob' AND payload = ?)"""
+
+# The headers contain only metadata. SQL selects each body after its own
+# bound and the aggregate response extent have both been checked.
+def _target_body_bundle_sql(count: int, *, saved_source: bool = False) -> str:
+    originals = f'source AS MATERIALIZED ({_SAVED_SOURCE_COMPARISON_SQL} AS matches), ' if saved_source else ''
+    request = ', '.join(f'({ordinal}, ?, ?, ?)' for ordinal in range(count))
+    gate = '(SELECT 1 FROM source WHERE matches = 1) CROSS JOIN ' if saved_source else ''
+    rows = """SELECT ordinal, status,
+        CASE WHEN status = 1 THEN generation END,
+        CASE WHEN status = 1 THEN extent END,
+        required,
+        CASE WHEN status = 1 AND required <= ?
+            THEN (SELECT payload FROM main.core_bytes AS original
+                  WHERE original.key = headers.key COLLATE BINARY)
+        END
+        FROM headers CROSS JOIN geometry"""
+    bundle = (f', bundled AS ({rows}) '
+              'SELECT matches, bundled.* FROM source LEFT JOIN bundled ON matches = 1'
+              if saved_source else ' ' + rows)
+    return f"""WITH {originals}requested(ordinal, key, body_limit, key_bytes) AS (VALUES {request}),
+    headers AS MATERIALIZED (
+        SELECT ordinal, requested.key, key_bytes, stored.generation,
+            CASE WHEN typeof(stored.payload) = 'blob' THEN length(stored.payload) END AS extent,
+            CASE WHEN stored.key IS NULL THEN 0
+                 WHEN typeof(stored.generation) <> 'integer' OR stored.generation < 0
+                    OR typeof(stored.payload) <> 'blob' THEN 2
+                 WHEN length(stored.payload) > body_limit THEN 3
+                 ELSE 1 END AS status
+        FROM {gate}requested LEFT JOIN main.core_bytes AS stored
+            ON stored.key = requested.key COLLATE BINARY
+    ), geometry AS (
+        SELECT SUM(24 + key_bytes + CASE WHEN status = 1 THEN extent ELSE 0 END) AS required
+        FROM headers
+    ){bundle}"""
+
+
+_TARGET_BODY_BUNDLE_SQL = tuple(_target_body_bundle_sql(count)
+    for count in range(1, _TERMINAL_BODY_BUNDLE_KEYS + 1))
+_SAVED_TARGET_BODY_BUNDLE_SQL = tuple(_target_body_bundle_sql(count, saved_source=True)
+    for count in range(1, _TARGET_READ_KEYS + 1))
+_SavedSourceRows = tuple[tuple[str, int, bytes | bytearray], tuple[str, int, bytes]]
+
+_ORIGINAL_FENCE_SQL = tuple(
+    """WITH expected(ordinal, key, generation, payload) AS (VALUES """
+    + ', '.join(f'({ordinal}, ?, ?, ?)' for ordinal in range(count))
+    + """)
+        SELECT CASE
+            WHEN stored.key IS NULL THEN 'changed'
+            WHEN typeof(stored.generation) != 'integer' OR stored.generation < 0
+                OR typeof(stored.payload) != 'blob' OR length(stored.payload) > ? THEN 'malformed'
+            WHEN stored.generation != expected.generation
+                OR stored.payload != expected.payload THEN 'changed'
+        END AS difference
+        FROM expected
+        LEFT JOIN main.core_bytes AS stored ON stored.key = expected.key COLLATE BINARY
+        WHERE difference IS NOT NULL ORDER BY expected.ordinal LIMIT 1"""
+    for count in range(1, _PUBLICATION_FENCE_BATCH + 1)
 )
+
+# Known-row equality and namespace completeness belong to one SQLite snapshot.
+# A bounded count detects an extra member without copying any member BLOB.
+_INSTALLATION_FENCE_SQL = tuple(
+    f"""WITH observed AS MATERIALIZED (SELECT ({metadata}) AS difference)
+        SELECT difference,
+          CASE WHEN difference IS NULL THEN
+            (SELECT count(*) FROM (SELECT key FROM main.core_bytes
+                WHERE key >= ? COLLATE BINARY AND key < ? COLLATE BINARY LIMIT 2)) = 1
+            AND (SELECT count(*) FROM (SELECT key FROM main.core_bytes
+                WHERE key >= ? COLLATE BINARY AND key < ? COLLATE BINARY LIMIT ?)) = ?
+          ELSE 0 END
+        FROM observed"""
+    for metadata in _ORIGINAL_FENCE_SQL[:_METADATA_FENCE_KEYS]
+)
+
+# Compare the ordered bounded key prefix without returning any member BLOB.
+# The extra ordinal distinguishes an unexpected trailing row from a mismatch.
+_ORDERED_INVENTORY_SQL = tuple(
+    """WITH expected(ordinal, key, payload, body_limit) AS (VALUES """
+    + ', '.join(f'({ordinal}, ?, ?, ?)' for ordinal in range(count))
+    + """), found AS MATERIALIZED (
+          SELECT key FROM main.core_bytes
+          WHERE key >= ? COLLATE BINARY AND key < ? COLLATE BINARY
+          ORDER BY key COLLATE BINARY LIMIT """
+    + str(count + 1)
+    + """), ordered AS (
+          SELECT key, row_number() OVER (ORDER BY key COLLATE BINARY) - 1 AS ordinal
+          FROM found
+        ), compared AS (
+          SELECT actual.ordinal, CASE
+            WHEN length(CAST(actual.key AS BLOB)) > 4096
+              OR typeof(stored.generation) <> 'integer' OR stored.generation < 0
+              OR typeof(stored.payload) <> 'blob'
+              OR length(stored.payload) > coalesce(expected.body_limit, ?) THEN 'row'
+            WHEN actual.key = ? COLLATE BINARY THEN 'key'
+            WHEN expected.ordinal IS NULL THEN 'incomplete'
+            WHEN actual.key <> expected.key COLLATE BINARY OR stored.generation <> 0
+              OR stored.payload <> expected.payload THEN 'changed'
+          END AS issue
+          FROM ordered AS actual
+          JOIN main.core_bytes AS stored ON stored.key = actual.key COLLATE BINARY
+          LEFT JOIN expected ON expected.ordinal = actual.ordinal
+        )
+        SELECT (SELECT issue FROM compared WHERE issue IS NOT NULL ORDER BY ordinal LIMIT 1) AS issue,
+               (SELECT count(*) FROM found) AS found_count"""
+    for count in range(1, _EXACT_INVENTORY_MEMBERS + 1)
+)
+
+_InventoryIssue = _Literal['row', 'key', 'incomplete', 'changed']
+_OrderedInventory = tuple[str, str, tuple[tuple[str, bytes, int], ...], int]
+_ORDERED_INVENTORY_ISSUE_SQL = tuple(
+    f"SELECT coalesce(issue, CASE WHEN found_count <> {count} THEN 'changed' END) FROM ({sql})"
+    for count, sql in enumerate(_ORDERED_INVENTORY_SQL, 1)
+)
+
+
+def _inventory_parameters(
+        namespace_start: str, namespace_end: str,
+        expected: tuple[tuple[str, bytes, int], ...], last_body_limit: int) -> tuple[object, ...]:
+    return tuple(field for member in expected for field in member) + (
+        namespace_start, namespace_end, last_body_limit, namespace_start)
 
 
 class _TrackedSQLiteConnection(sqlite3.Connection):
@@ -337,6 +462,101 @@ class _SQLiteByteDatabase:
             FROM main.core_bytes WHERE key = ?''', (max_bytes, key)).fetchone()
         return cast(tuple[object, object, object, object] | None, raw)
 
+    def first_metadata_fence_difference(
+            self, expected: tuple[tuple[str, int, bytes], ...],
+            max_bytes: int) -> _Literal['changed', 'malformed'] | None:
+        """Compare original opaque bytes in one SQLite statement snapshot."""
+        if not 1 <= len(expected) <= _METADATA_FENCE_KEYS:
+            raise ValueError('Invalid original Local metadata fence count')
+        return self._first_original_difference(expected, max_bytes)
+
+    def observe_installation_fences(
+            self, expected: tuple[tuple[str, int, bytes], ...], max_bytes: int,
+            adoption: tuple[str, str], settings: tuple[str, str], settings_count: int,
+    ) -> tuple[_Literal['changed', 'malformed'] | None, bool]:
+        if (not self._ordinary_catalog or not self._connection.in_transaction
+                or not 2 <= len(expected) <= _METADATA_FENCE_KEYS
+                or not 1 <= settings_count <= _EXACT_INVENTORY_MEMBERS):
+            raise ValueError('Invalid original Local installation fence')
+        parameters = tuple(field for member in expected for field in member)
+        result = self._connection.execute(_INSTALLATION_FENCE_SQL[len(expected) - 1],
+            (*parameters, max_bytes, *adoption, *settings, settings_count + 1,
+             settings_count)).fetchone()
+        if (type(result) is not tuple or len(result) != 2
+                or result[0] not in (None, 'changed', 'malformed')
+                or type(result[1]) is not int or result[1] not in (0, 1)
+                or result[0] is not None and result[1] != 0):
+            raise ValueError('Invalid original Local installation fence comparison')
+        return cast(_Literal['changed', 'malformed'] | None, result[0]), result[1] == 1
+
+    def first_publication_fence_difference(
+            self, expected: tuple[tuple[str, int, bytes], ...],
+            max_bytes: int) -> _Literal['changed', 'malformed'] | None:
+        """Compare an ordered batch of already-held originals in the caller's transaction."""
+        if not self._connection.in_transaction or not 1 <= len(expected) <= _PUBLICATION_FENCE_BATCH:
+            raise ValueError('Invalid original Local publication fence batch')
+        return self._first_original_difference(expected, max_bytes)
+
+    def matches_saved_delivery_source(self, source: _SavedSourceRows) -> bool:
+        """Compare the exact original Run and index inside the active Read."""
+        if not self._connection.in_transaction:
+            raise ValueError('Original Saved delivery needs its physical transaction')
+        observed = self._connection.execute(_SAVED_SOURCE_COMPARISON_SQL,
+                                            (*source[0], *source[1])).fetchone()
+        if type(observed) is not tuple or observed not in ((0,), (1,)):
+            raise ValueError('Invalid original Saved delivery source comparison')
+        return observed == (1,)
+
+    def exact_ordered_inventory(
+            self, namespace_start: str, namespace_end: str,
+            expected: tuple[tuple[str, bytes, int], ...], last_body_limit: int,
+            ) -> _InventoryIssue | None:
+        if not self._connection.in_transaction or not 1 <= len(expected) <= _EXACT_INVENTORY_MEMBERS:
+            raise ValueError('Invalid original Local ordered inventory')
+        parameters = _inventory_parameters(namespace_start, namespace_end, expected, last_body_limit)
+        result = self._connection.execute(
+            _ORDERED_INVENTORY_SQL[len(expected) - 1], parameters).fetchone()
+        if (type(result) is not tuple or len(result) != 2
+                or type(result[1]) is not int or not 0 <= result[1] <= len(expected) + 1
+                or result[0] not in (None, 'row', 'key', 'incomplete', 'changed')):
+            raise ValueError('Invalid original Local inventory comparison')
+        issue, count = result
+        if issue is not None:
+            return cast(_InventoryIssue, issue)
+        return None if count == len(expected) else 'changed'
+
+    def exact_installation_inventory(self, first: _OrderedInventory,
+                                     second: _OrderedInventory) -> _InventoryIssue | None:
+        first_count, second_count = len(first[2]), len(second[2])
+        if (not self._connection.in_transaction or not self._ordinary_catalog
+                or not 1 <= first_count <= _EXACT_INVENTORY_MEMBERS
+                or not 1 <= second_count <= _EXACT_INVENTORY_MEMBERS):
+            raise ValueError('Invalid original Local installation inventory')
+        # SQLite's coalesce evaluates the second bounded prefix only after the
+        # first matches. Keep the caller's original failure precedence.
+        first_sql = _ORDERED_INVENTORY_ISSUE_SQL[first_count - 1]
+        second_sql = _ORDERED_INVENTORY_ISSUE_SQL[second_count - 1]
+        result = self._connection.execute(
+            f'SELECT coalesce(({first_sql}), ({second_sql}))',
+            (*_inventory_parameters(*first), *_inventory_parameters(*second))).fetchone()
+        if (type(result) is not tuple or len(result) != 1
+                or result[0] not in (None, 'row', 'key', 'incomplete', 'changed')):
+            raise ValueError('Invalid original Local installation inventory comparison')
+        return cast(_InventoryIssue | None, result[0])
+
+    def _first_original_difference(
+            self, expected: tuple[tuple[str, int, bytes], ...],
+            max_bytes: int) -> _Literal['changed', 'malformed'] | None:
+        parameters = tuple(field for member in expected for field in member) + (max_bytes,)
+        raw = self._connection.execute(_ORIGINAL_FENCE_SQL[len(expected) - 1], parameters).fetchone()
+        if raw is None:
+            return None
+        if raw == ('changed',):
+            return 'changed'
+        if raw == ('malformed',):
+            return 'malformed'
+        raise ValueError('Invalid original Local metadata comparison result')
+
     def read_header(self, key: str) -> tuple[int, int] | None:
         return cast(tuple[int, int] | None, self._connection.execute(
             'SELECT generation, length(payload) FROM main.core_bytes WHERE key = ?',
@@ -372,14 +592,28 @@ class _SQLiteByteDatabase:
         row = self._connection.execute(_SCAN_NAME_SQL[relation], (lower, upper)).fetchone()
         return cast(tuple[object, object, object, object] | None, row)
 
-    def read_target_headers(self, keys: tuple[str, ...]
-                            ) -> list[tuple[object, object, object, object, object]]:
-        # The only input relation is the small set of original primary keys.
-        # Observe SQLite's BLOB extents without materializing their bodies.
-        if not 0 < len(keys) <= _TARGET_READ_KEYS:
-            raise ValueError('Invalid Local target read count')
-        rows = self._connection.execute(_TARGET_HEADERS_SQL[len(keys) - 1], keys).fetchall()
-        return cast(list[tuple[object, object, object, object, object]], rows)
+    def read_target_body_bundle(
+            self, targets: tuple[tuple[str, int, int], ...], capacity: int,
+            ) -> list[tuple[object, ...]]:
+        if not self._connection.in_transaction or not 0 < len(targets) <= _TERMINAL_BODY_BUNDLE_KEYS:
+            raise ValueError('Invalid original Local body bundle')
+        params = (*[value for target in targets for value in target], capacity)
+        return self._connection.execute(_TARGET_BODY_BUNDLE_SQL[len(targets) - 1],
+                                        params).fetchall()
+
+    def read_saved_target_body_bundle(
+            self, source: _SavedSourceRows, targets: tuple[tuple[str, int, int], ...],
+            capacity: int) -> list[tuple[object, ...]] | None:
+        if not self._connection.in_transaction or not 0 < len(targets) <= _TARGET_READ_KEYS:
+            raise ValueError('Invalid original Saved body bundle')
+        params = (*source[0], *source[1], *[value for target in targets for value in target], capacity)
+        rows = self._connection.execute(_SAVED_TARGET_BODY_BUNDLE_SQL[len(targets) - 1],
+                                       params).fetchall()
+        if rows == [(0, None, None, None, None, None, None)]:
+            return None
+        if len(rows) != len(targets) or any(type(row[0]) is not int or row[0] != 1 for row in rows):
+            raise ValueError('Invalid original Saved body bundle source')
+        return [row[1:] for row in rows]
 
     def read_capacity(self, namespace: str, key: str) -> tuple[int, int] | None:
         return cast(tuple[int, int] | None, self._connection.execute(

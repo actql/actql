@@ -13,10 +13,11 @@ original independent Values fixture; contracts come from its independently
 authored f32 Source declaration. `client_source_publication/publication.mbt`
 reads visible fields from the declared canonical schema body, giving embedding,
 note, request_id, then neighbor. No observed product rows, describe output or
-lowered Program supplies an expected value. The old fixture is retained under
-`preimages/`. Original texts, JSON Program and expected JSON, labels, keys,
-nullable note, vector dimension/element type, metric, K, source counts, limits,
-thirteen-case inventory and refusal checks remain unchanged.
+lowered Program supplies an expected value. The original texts, JSON Program,
+expected values, labels, keys, nullable note, vector dimension and element
+type, metric, K, source counts, limits, thirteen-case inventory and refusal
+checks were preserved in the review.
+[original fixture](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-15-peer-default-keep-oracle/preimages/carrier-peer-scope-public-input.mjs)
 
 The original normal4 receipt is retained at
 `/private/tmp/actql-b-peer-ef5606fe-20261015-consumer.json`, source

@@ -10,87 +10,19 @@ fn native_mock_effect_record_bytes(
 }
 
 ///|
-// Open only the Store selected by the same adopted installation, and bind its
-// actual location to the accepted Run BEFORE first physical start. The existing
-// Store operation retains every partial Root/SQLite/return responsibility.
-fn LocalCommandBusinessPreparation::prepare_mock_effect_store(
-  self : LocalCommandBusinessPreparation,
-  installation : LocalRunInstallation,
-) -> Unit raise ClientStop {
-  guard self.original.business is Some(business) &&
-    business.effect_model is Some(state) &&
-    business.operation is Some(operation) &&
-    self.original.host is Some(host) &&
-    self.original.pair is Some(pair) else {
-    stop("LocalBusinessOriginalUnavailable")
-  }
-  let library = match host.borrow_local_host_sqlite(pair) {
-    Ok(value) => value
-    Err(issue) => {
-      self.original.retain_primary(CommandPair(issue))
-      stop("LocalOriginalStoreLibraryUnavailable")
-    }
-  }
-  let managed = match self.capture.managed_root_path_in_original_read() {
-    Ok(Some(value)) => value
-    Ok(None) => stop("LocalManagedRootRequired")
-    Err(issue) => {
-      self.original.retain_primary(CommandAdoption(issue))
-      stop("LocalManagedRootRequired")
-    }
-  }
-  // The caller accepted these same Effect originals before this boundary.
-  // Activate the retained route while its original Journal Read is current;
-  // borrowing the SQLite original cannot stand in for that checked activation.
-  command_preparation_result(
-    operation.activate().map_err(issue => CommandStoreOperation(issue)),
-    stage=Some("effect-store-activation"),
-  )
-  let store = self.open_store(library, managed, installation)
-  let publication = match
-    @local_host.install_native_client_cancellation_publication(
-      store,
-      installation.namespace_id,
-      native_mock_effect_record_bytes(installation),
-      8192,
-      64,
-    ) {
-    Ok(value) => value
-    Err(issue) => {
-      self.original.retain_primary(
-        CommandBusinessEffectAcceptance(@local_host.Journal(issue)),
-      )
-      stop("LocalPublicationBindingUnavailable")
-    }
-  }
-  match
-    self.capture.bind_installed_publication_in_original_read(
-      self.principal,
-      self.connection,
-      state.first.request,
-      publication,
-    ) {
-    Ok(_) => ()
-    Err(issue) => {
-      self.original.retain_primary(CommandAdoption(issue))
-      stop("LocalPublicationBindingUnavailable")
-    }
-  }
-}
-
-///|
 // Existing installed-local policy identities, not grants or evidence that an
 // I/O completed. Actual Store persistence/confirmation supplies availability.
-fn native_mock_content_binding(
+fn native_effect_content_binding(
   installation : LocalRunInstallation,
-  first : LocalEffectFirstCompilation,
+  request : @run_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
   keyed : @run_host.ClientKeyedAcquisition,
 ) -> String raise ClientStop {
-  let scope = @run_host.client_request_authority_scope_cid(first.request)
-  let definition = @decode.open_object(
-    local_input_cursor(@publication.publication_contract_json(first.definition)),
+  let scope = @run_host.client_request_authority_scope_cid(request)
+  let definition_fields = @decode.open_object(
+    local_input_cursor(@publication.publication_contract_json(definition)),
   ).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
-  let until = run_text(definition, "valid_until")
+  let until = run_text(definition_fields, "valid_until")
   let facts = @run_host.client_keyed_acquisition_source_evidence_facts(keyed).unwrap_or_else(() => {
       stop("LocalOriginalContentBindingUnavailable")
     },
@@ -100,7 +32,7 @@ fn native_mock_content_binding(
     "name": "content-availability",
     "storeAuthorityCid": Json::string(installation.store_authority_cid),
     "runDefinitionCid": Json::string(
-      @publication.publication_contract_identity(first.definition),
+      @publication.publication_contract_identity(definition),
     ),
     "expiresAt": Json::string(until),
   }).unwrap_or_else(() => stop("LocalOriginalContentBindingUnavailable"))
@@ -343,7 +275,12 @@ fn LocalCommandBusinessPreparation::capture_mock_effect_content(
       (
         lookup,
         rows,
-        native_mock_content_binding(installation, first, keyed),
+        native_effect_content_binding(
+          installation,
+          first.request,
+          first.definition,
+          keyed,
+        ),
         response_bytes.to_int(),
       )
     },

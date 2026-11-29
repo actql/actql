@@ -123,7 +123,7 @@ class SavedDeliveryLookupTests(unittest.TestCase):
                 stream, = host._response_streams
                 request, = refused
                 self.assertIs(held._request, request)
-                self.assertIsNone(held._clock)
+                self.assertIn(request, host._inputs)
                 self.assertFalse(stream._attached)
                 self.assertIs(core._loans[stream._loan.ticket], stream._loan)
                 source = held._source

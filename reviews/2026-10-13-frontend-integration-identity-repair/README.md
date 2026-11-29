@@ -6,4 +6,7 @@ The policy candidate body differs only at array slot 1, the Program Definition C
 
 The Graph Plan assertion names the governing AoA contract, not the Graph law manifest. Independent canonical UTF-8 hashing of the current `spec/contracts/actql-aoa.json` yields `sha256:5fd1c3389aea2156a0cc35ae3bf02ea655e9899f21946fe20ff5e02baf44bb89`. The original pin remains recorded, and the original d676 Git source/full raw failure archive are unchanged. Keyed parallel edges, task/port contracts, all Graph admission/refusal assertions, and Result names are retained.
 
-`identity-controls.test.mjs` uses Node's own SHA256 and a fixture-local sorted JSON serializer over ASCII-keyed synthetic preimages. It does not import product canonicalizers, compilation manifests or identity emitters. It checks full old/current bodies and expression/AoA contract inputs. Limited JS execution and public/installed E2E must be recorded separately at their actual source; preparing this unit is not execution evidence.
+The historical identity check used Node's SHA256 and a fixture-local sorted
+JSON serializer over ASCII-keyed synthetic preimages. It checked the full
+old and new bodies and the expression and AoA contract inputs.
+[recorded identity check](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-integration-identity-repair/identity-controls.test.mjs)

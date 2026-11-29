@@ -36,9 +36,7 @@ Original exact source `2577d95d0f92f3ac02d2725de52db0b996b8f73e` and its
 26-case receipt remain outside Git with actual Owner ±31324/own-lock closure;
 that failed run is not promoted to PASS. Final clean-source results are separate.
 
-Reproduce the selected six files plus independent Node controls using
-`node reviews/2026-10-13-frontend-core-checkpoint/join-continuation-prepared-checks.mjs`
-under the pinned toolchain and existing nonzero 60s/TERM5 non-Heavy guard.
+The [archived JOIN continuation runner](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-core-checkpoint/join-continuation-prepared-checks.mjs) selected the six MoonBit files and the independent Node controls under the pinned toolchain and 60s/TERM5 guard.
 New installed E2E0; full Core, Heavy, Native/Wasm execution, package/provider
 campaign and Hosted CI0. Remaining original checkpoint cases are not closed by
 this fixture migration and require their own evidence.

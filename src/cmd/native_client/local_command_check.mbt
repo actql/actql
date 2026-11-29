@@ -518,6 +518,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   child : @argparse.Matches,
   public_run? : Bool = false,
   preparation_runtime? : LocalPackagedRuntime? = None,
+  adopted_file_checkpoint_approval? : Bool = false,
 ) -> String raise ClientStop {
   let settings = configuration.settings
   let name = configuration.configuration_name
@@ -635,6 +636,12 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
               stop("LocalBusinessOriginalUnavailable")
             }),
             capture,
+            settings.principal,
+          )
+          self.prepare_adopted_file_inputs(
+            capture,
+            root,
+            settings.file_connections_file,
             settings.principal,
           )
           let context = local_check_context(
@@ -771,7 +778,8 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             operation,
             child,
             capture=Some(capture),
-            prepared=Some((self, configuration)),
+            prepared=Some((self, configuration, root)),
+            adopted_file_only=adopted_file_checkpoint_approval,
           )
         } else if operation == "reconcile" {
           self.reconcile_saved_file_by_ref(
@@ -803,6 +811,9 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             }),
           )
         } else if local_quick_query_requested(operation, child) {
+          if public_run && settings.file_connections_file is Some(_) {
+            stop("LocalProjectBindingsUnavailable")
+          }
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
           })
@@ -869,6 +880,15 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
           })
+          if settings.file_connections_file is Some(_) {
+            // Select fresh File inputs only after returning any retained Run.
+            self.prepare_adopted_file_inputs(
+              capture,
+              root,
+              settings.file_connections_file,
+              settings.principal,
+            )
+          }
           let selection = self.prepare_business_submission(
             host,
             capture,

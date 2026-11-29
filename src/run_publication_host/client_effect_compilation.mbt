@@ -221,6 +221,7 @@ fn issue_client_effect_compilation_internal(
   infer? : ClientInferPlanGraph? = None,
   infers? : Array[ClientInferPlanGraph] = [],
   source_free_policy? : @publication.CapturedEffectDependencyBody? = None,
+  plan_encoding_nodes_out? : Ref[Int64]? = None,
 ) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
   if (infer is Some(_) && !infers.is_empty()) ||
     (source_free_policy is Some(_) && (infer is Some(_) || !infers.is_empty())) {
@@ -530,6 +531,7 @@ fn issue_client_effect_compilation_internal(
       max_depth,
       required_profiles~,
       result_plans=task_graph.result_plans,
+      plan_encoding_nodes_out~,
     ) {
     Ok(plan) => plan
     Err(issue) => return Err(Plan(issue))

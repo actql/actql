@@ -16,6 +16,7 @@ struct NativeLocalSavedEffectReview {
   mut retained_persisted : @checkpoint.PersistedCheckpoint?
   mut _retained_checkpoint : @publication_store.EffectCheckpointCustody?
   mut _retained_continuation : String?
+  mut file_projection : NativeRestoredFileEffectProjection?
   mut _retained_original : NativeClientOriginalCheckpointMetadata?
   mut _retained_store_location : (String, UInt64, UInt64)?
   mut _retained_restoration : NativeLocalSavedEffectRestoration?
@@ -48,11 +49,12 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
         // Receiver, returned Some/Result and the restoration callback. All
         // input identity/Store/String fields remain original borrowed values.
         // The restoration child retains one original material reference.
-        // Approval alone adds the retained input proof and Some (2H/3R/1W)
+        // Approval adds its retained input proof and Some (2H/4R/1W)
         // plus the restoration slot (1R). The current reread coholds its
-        // own proof and Some (2H/3R/1W) and returned pair (1H/2R).
+        // own proof and Some (2H/4R/1W) and returned pair (1H/2R).
         record_headers: 14L,
-        reference_slots: 46L,
+        // The optional protected File Capture is one retained reference.
+        reference_slots: 50L,
         scalar_words: 10L,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -75,6 +77,7 @@ pub fn NativeLocalJournalCapture::prepare_saved_effect_review(
     retained_persisted: None,
     _retained_checkpoint: None,
     _retained_continuation: None,
+    file_projection: None,
     _retained_original: None,
     _retained_store_location: None,
     _retained_restoration: None,
@@ -114,7 +117,7 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  capture.with_current_adoption_material_in_original_read((
+  let selected = capture.with_current_adoption_material_in_original_read((
     host,
     material,
     operations,
@@ -221,6 +224,16 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }
+    let file_projection = match
+      self.read_file_effect_projection_packet(
+        continuation,
+        record.definition,
+        persisted,
+        key,
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
     self._retained_continuation = Some(continuation)
     self.retained_persisted = Some(persisted)
     self._retained_original = Some(metadata)
@@ -246,12 +259,20 @@ pub fn NativeLocalSavedEffectReview::restore_in_original_read(
         !actual.cancellation_requested &&
         current() => {
         self._retained_store_location = Some(location)
-        Ok(())
+        Ok(file_projection.map(value => (record.definition, value.0, value.1)))
       }
       Err(Journal(issue)) => Err(Journal(issue))
       _ => Err(Journal(CustodyLost))
     }
   })
+  match selected {
+    Ok(None) => Ok(())
+    Ok(Some((definition, packet, locator))) =>
+      self
+      .expand_file_effect_projection(definition, packet, locator, now)
+      .map(value => self.file_projection = Some(value))
+    Err(issue) => Err(issue)
+  }
 }
 
 ///|
@@ -263,6 +284,7 @@ pub fn NativeLocalSavedEffectReview::retire_read_aliases(
   self.retired = true
   self._retained_checkpoint = None
   self._retained_continuation = None
+  self.file_projection = None
   self._retained_original = None
   self._retained_store_location = None
   self.retained_persisted = None

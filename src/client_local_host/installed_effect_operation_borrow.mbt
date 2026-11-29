@@ -945,6 +945,31 @@ pub fn grow_installed_effect_operation_input(
 }
 
 ///|
+/// Fund the recipe of the original capture constructor already selected by
+/// this borrow. Initial admission and later growth use that same operation.
+pub fn fund_installed_effect_capture_recipe_input(
+  value : ClientInstalledEffectOperationBorrow,
+  recipe : Array[@execution.ExecutionCapacity],
+  grow? : Bool = false,
+) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  guard value.original is Some(original) && physical_equal(original, value) else {
+    return Err(ForeignOriginal)
+  }
+  guard !value.retired && value.extent is Some(extent) else {
+    return Err(Retired)
+  }
+  prepare_installed_effect_capture_recipe_extent(extent.operation, recipe).bind(input => {
+      resize_installed_effect_operation_input(
+        value,
+        input,
+        grow,
+        reuse_execution_peak=grow,
+      )
+    },
+  )
+}
+
+///|
 fn resize_installed_effect_operation_input(
   value : ClientInstalledEffectOperationBorrow,
   input : ClientInstalledEffectOperationExtent,

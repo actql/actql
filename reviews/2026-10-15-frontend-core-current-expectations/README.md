@@ -34,11 +34,7 @@ The same prior focused Moon budget is retained: non-Heavy270 seconds/TERM5,
 child240, JS-j1, exactly one original named test per mode (`calendar`/`graph`).
 The independent preimage Node control uses non-Heavy60/TERM5/child30 (`oracle`).
 
-```sh
-node reviews/2026-10-15-frontend-core-current-expectations/prepared-checks.mjs <clean-sha> oracle
-node reviews/2026-10-15-frontend-core-current-expectations/prepared-checks.mjs <clean-sha> calendar
-node reviews/2026-10-15-frontend-core-current-expectations/prepared-checks.mjs <clean-sha> graph
-```
+The [archived review runner](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-15-frontend-core-current-expectations/prepared-checks.mjs) records the `oracle`, `calendar` and `graph` commands for a historical checkout.
 
 These current-source focused checks are not yet executed at preparation. They
 are separate from the next shared release cohort and are not new gates for

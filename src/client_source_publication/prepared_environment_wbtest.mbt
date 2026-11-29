@@ -65,6 +65,134 @@ test "new queries retain one original public Environment preparation" {
 }
 
 ///|
+test "prepared public Environment prices the original root and both indexes beside Catalog" {
+  let environment = prepared_publication_source_environment()
+  let wire = "\uFEFF" +
+    prepared_publication_source_wire(environment).replace(
+      old="\"records\"",
+      new="\"`café`\"",
+    )
+  let quotes = []
+  let built = prepare_published_query_environment(
+    environment,
+    wire,
+    construction_funding=Some((hold, peak) => {
+      quotes.push((hold, peak))
+      true
+    }),
+  )
+  let prepared = match built {
+    Ok(value) => value
+    Err(issue) => {
+      let kind = match issue {
+        Publication => "Publication"
+        Limit => "Limit"
+        UnsupportedCarrier => "UnsupportedCarrier"
+        Declarations => "Declarations"
+        Alias(_) => "Alias"
+      }
+      fail("publication failed at \{quotes.length()} quotes with \{kind}")
+    }
+  }
+  let query = "SELECT id FROM `café`"
+  let (lowered, catalog) = lower_prepared_published_query(
+    prepared,
+    environment,
+    query,
+    @source_frontend.Sql,
+    None,
+  ).unwrap()
+  let (plain, _) = lower_prepared_published_query(
+    prepare_published_query_environment(environment, wire).unwrap(),
+    environment,
+    query,
+    @source_frontend.Sql,
+    None,
+  ).unwrap()
+  assert_eq(lowered.document, plain.document)
+  assert_true(
+    physical_equal(@program_check.source_catalog_owner(catalog), environment),
+  )
+  assert_true(quotes.length() > 6)
+  for index in 0..<6 {
+    assert_eq(quotes[index].0, publication_no_extent)
+  }
+  // Registry allocation coexists with the complete first map and root.
+  let registry_count = @check_environment.member_count(
+    @program_check.checking_environment_wire(environment),
+    @check_environment.ContractRegistry,
+  )
+  let registry = publication_members_extent(registry_count).unwrap()
+  assert_eq(quotes[5].1, add_publication_extent(quotes[4].1, registry))
+  // Subtract independently observed Catalog work at the original leaf; the
+  // combined next phase must cover exactly the preceding live backing too.
+  let catalog_quotes = []
+  ignore(
+    publication_read_catalog(
+      environment,
+      {
+        max_work: 10000000,
+        max_bytes: 1048576,
+        max_nodes: 65536,
+        max_depth: 64,
+      },
+      None,
+      catalog_funding=Some((hold, peak) => {
+        catalog_quotes.push((hold, peak))
+        true
+      }),
+    ).unwrap(),
+  )
+  let collection = 6 + catalog_quotes.length()
+  let alias_start = collection + 1
+  let inputs_start = alias_start + 5
+  assert_eq(quotes.length(), inputs_start + 5)
+  for index, (hold, peak) in catalog_quotes {
+    assert_eq(
+      quotes[6 + index],
+      (hold, add_publication_extent(quotes[5].1, peak)),
+    )
+  }
+  assert_true(quotes[collection].0.reference_slots > 0L)
+  assert_eq(quotes[alias_start].0, publication_no_extent)
+  assert_true(quotes[alias_start + 1].0.record_headers > 0L)
+  assert_true(quotes[alias_start + 1].0.owned_utf16_units > 0L)
+  assert_eq(quotes[alias_start + 2].0, publication_no_extent)
+  assert_true(quotes[alias_start + 3].0.reference_slots > 0L)
+  assert_eq(quotes[alias_start + 4].0, publication_no_extent)
+  // The absent-request Captured input takes a writer, preflight, grammar and
+  // decoder quote. Only its original returned index enters retained custody.
+  for index in inputs_start..<(inputs_start + 3) {
+    assert_eq(quotes[index].0, publication_no_extent)
+  }
+  assert_true(quotes[inputs_start + 3].0.record_headers > 0L)
+  assert_true(quotes[inputs_start + 4].0.reference_slots > 0L)
+  for rejected in 0..<quotes.length() {
+    let mut position = 0
+    let mut matched = true
+    assert_true(
+      prepare_published_query_environment(
+        environment,
+        wire,
+        construction_funding=Some((hold, peak) => {
+          matched = matched && (hold, peak) == quotes[position]
+          let ceiling = if position == rejected {
+            peak.reference_slots - 1L
+          } else {
+            peak.reference_slots
+          }
+          position += 1
+          peak.reference_slots <= ceiling
+        }),
+      )
+      is Err(Limit),
+    )
+    assert_true(matched)
+    assert_eq(position, rejected + 1)
+  }
+}
+
+///|
 test "prepared public Environment rejects an equal-CID foreign checker owner" {
   let environment = prepared_publication_source_environment()
   let prepared = prepare_published_query_environment(
@@ -228,6 +356,7 @@ test "publication constructor shares Catalog indices only under proven target bo
   let contents_depths : Array[Int] = []
   let admission : PublicationEnvironmentAdmission = {
     environment,
+    construction: None,
     read_catalog: (owner, limits, contents_limits) => {
       reads.val += 1
       depths.push(limits.max_depth)
@@ -251,7 +380,10 @@ test "publication constructor shares Catalog indices only under proven target bo
   assert_eq(reads.val, 1)
   let source_only : PublicationEnvironmentAdmission = {
     environment,
-    read_catalog: publication_read_catalog,
+    construction: None,
+    read_catalog: (owner, limits, contents) => {
+      publication_read_catalog(owner, limits, contents)
+    },
     catalog: None,
     catalog_contents_bounded: false,
     mappings: None,

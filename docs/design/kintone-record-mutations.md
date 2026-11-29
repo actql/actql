@@ -387,7 +387,7 @@ select UPDATE.
   missing matching runtime exports refuse before physical I/O. The generic
   Effect child still needs its original Effect response supplier. Source RowRun
   fixture units are not that supplier, normal funding or installed UPSERT.
-- Verification: `kintone-key-lookup.test.mjs` drives actual Common, Account,
+- Verification: `kintone-key-lookup.test.mts` drives actual Common, Account,
   Credential Site, SQLite and loopback TLS for original present/empty responses,
   refusal, scope/current/rotation, lost reply and cleanup. Its independent
   request and locator expectations do not derive from product output. The

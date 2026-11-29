@@ -38,7 +38,10 @@ pub fn bind_published_query_parts(
   PublicationIssue,
 ] {
   bind_published_query_parts_with_reader(
-    environment, publication, declarations, source_publication_cursor,
+    environment,
+    publication,
+    declarations,
+    wire => source_publication_cursor(wire),
   ).map(parts => {
     let (context, table, update, store, command, _) = parts
     (context, table, update, store, command)
@@ -64,7 +67,10 @@ pub fn bind_published_query_parts_with_catalog(
   PublicationIssue,
 ] {
   bind_published_query_parts_with_reader(
-    environment, publication, declarations, source_publication_cursor,
+    environment,
+    publication,
+    declarations,
+    wire => source_publication_cursor(wire),
   )
 }
 
@@ -91,6 +97,12 @@ fn bind_published_query_parts_with_reader(
   try {
     let root = read(publication)
     // Preserve the complete unused-section checks and their original order.
+    if admission is Some(original) && original.construction is Some(scope) {
+      let extent = publication_root_validation_extent(root).unwrap_or_else(() => {
+        raise PublicationStop(Limit)
+      })
+      scope.require(extent)
+    }
     source_publication_closed(root)
     let admission = Some(
       admission.unwrap_or_else(() => {
@@ -107,12 +119,18 @@ fn bind_published_query_parts_with_reader(
       Ok(value) => value
       Err(issue) => raise PublicationStop(issue)
     }
+    let construction = admission.bind(a => a.construction)
+    let root_live = construction.map(scope => scope.live)
     let (context, catalog) = client_source_context_from_root(
       environment,
       root,
       declarations,
       admission~,
     )
+    if construction is Some(scope) && root_live is Some(root_live) {
+      // Source's two lookup indexes are local to the returned binder frame.
+      scope.live = root_live
+    }
     let table = table_write_publication_from_root(environment, root, admission~)
     let update = match
       published_update_targets_from_root(environment, root, admission~) {
@@ -144,15 +162,73 @@ pub fn read_publication_data(
 ///|
 fn source_publication_cursor(
   wire : String,
+  construction? : PublicationConstruction? = None,
+  retain_index? : Bool = false,
 ) -> @decode.Cursor raise PublicationStop {
   let (source_limits, tree_limits) = source_publication_input_limits()
-  let node = @source.parse_json_bytes(@utf8.encode(wire), source_limits).unwrap_or_else(() => {
-      raise PublicationStop(Publication)
-    },
+  let (node, quote) = parse_source_publication(
+    wire, source_limits, construction,
   )
-  @decode.admit(node, tree_limits).unwrap_or_else(() => {
+  if construction is Some(scope) && quote is Some(quote) {
+    scope.require(
+      quote.decoder,
+      retained=if retain_index { quote.returned } else { publication_no_extent },
+    )
+  }
+  let root = @decode.admit(node, tree_limits).unwrap_or_else(() => {
     raise PublicationStop(Publication)
   })
+  if !retain_index && construction is Some(scope) && quote is Some(quote) {
+    scope.live = add_publication_extent(scope.live, quote.returned)
+  }
+  root
+}
+
+///|
+fn parse_source_publication(
+  wire : String,
+  limits : @source.ParseLimits,
+  construction : PublicationConstruction?,
+) -> (@source.Node, PublicationRootQuote?) raise PublicationStop {
+  let (parser, quote) = match construction {
+    None =>
+      (
+        @source.start_json_parse(wire, limits).unwrap_or_else(() => {
+          raise PublicationStop(Publication)
+        }),
+        None,
+      )
+    Some(scope) => {
+      let preflight = @source.start_json_source_preflight(wire, limits).unwrap_or_else(() => {
+          raise PublicationStop(Publication)
+        },
+      )
+      errdefer @source.cancel_json_source_preflight(preflight)
+      let geometry = while true {
+        match @source.advance_json_source_preflight(preflight, 4096).unwrap() {
+          @source.JsonSourceContinue(..) => continue
+          @source.JsonSourceReady(geometry, ..) => break geometry
+          @source.JsonSourceFailed(_, ..) => raise PublicationStop(Publication)
+        }
+      } nobreak {
+        raise PublicationStop(Publication)
+      }
+      let quote = publication_root_quote(geometry, limits).unwrap_or_else(() => {
+        raise PublicationStop(Limit)
+      })
+      scope.require(quote.grammar)
+      (@source.take_json_source_parser(preflight).unwrap(), Some(quote))
+    }
+  }
+  while true {
+    match @source.advance_json_parse(parser, 4096).unwrap() {
+      @source.JsonParseContinue(..) => continue
+      @source.JsonParseComplete(parsed, ..) => break (parsed.node, quote)
+      @source.JsonParseFailed(_, ..) => raise PublicationStop(Publication)
+    }
+  } nobreak {
+    raise PublicationStop(Publication)
+  }
 }
 
 ///|
@@ -160,12 +236,28 @@ fn source_publication_field(
   value : @decode.Cursor,
   name : String,
 ) -> @decode.Cursor raise PublicationStop {
-  let object = @decode.open_object(value).unwrap_or_else(() => {
+  guard source_publication_child(value, name) is Some(field) &&
+    !@decode.is_null(field) else {
     raise PublicationStop(Publication)
-  })
-  @decode.required(object, name).unwrap_or_else(() => {
-    raise PublicationStop(Publication)
-  })
+  }
+  field
+}
+
+///|
+fn source_publication_child(
+  value : @decode.Cursor,
+  name : String,
+) -> @decode.Cursor? {
+  // Admission supplies unique field names. The original required/non-null
+  // rule needs a single indexed child, without a second field Map.
+  guard @decode.object_length(value) is Some(count) else { return None }
+  for index in 0..<count {
+    let (key, field) = @decode.field_at(value, index).unwrap()
+    if key == name {
+      return Some(field)
+    }
+  }
+  None
 }
 
 ///|
@@ -183,10 +275,18 @@ fn source_publication_members(
   environment : @check_environment.WireEnvironment,
   section : @check_environment.Section,
   key : String,
+  construction? : PublicationConstruction? = None,
 ) -> Map[String, @decode.Cursor] raise PublicationStop {
   let count = @check_environment.member_count(environment, section)
   if count > 32768 {
     raise PublicationStop(Limit)
+  }
+  if construction is Some(scope) {
+    let extent = publication_members_extent(count).unwrap_or_else(() => {
+      raise PublicationStop(Limit)
+    })
+    scope.require(extent)
+    scope.live = add_publication_extent(scope.live, extent)
   }
   let entries : Map[String, @decode.Cursor] = Map([])
   for index in 0..<count {
@@ -263,25 +363,27 @@ fn client_source_context_from_root(
   if source_publication_text(root, "environmentCid") != environment_cid {
     raise PublicationStop(Publication)
   }
-  let aliases = @decode.elements(source_publication_field(root, "aliases")).unwrap_or_else(() => {
-      raise PublicationStop(Publication)
-    },
-  )
-  if aliases.length() > 1024 {
+  let aliases = source_publication_field(root, "aliases")
+  guard @decode.array_length(aliases) is Some(alias_count) else {
+    raise PublicationStop(Publication)
+  }
+  if alias_count > 1024 {
     raise PublicationStop(Limit)
   }
   let wire = @program_check.checking_environment_wire(environment)
+  let construction = admission.bind(a => a.construction)
   let views = source_publication_members(
     wire,
     @check_environment.SourceViews,
     "contract_cid",
+    construction~,
   )
   let registry = source_publication_members(
     wire,
     @check_environment.ContractRegistry,
     "cid",
+    construction~,
   )
-  let published : Array[@source_frontend.PublishedAlias] = []
   let mut field_count = 0
   let prepared_catalog = match admission {
     Some(admission) => publication_admission_catalog(admission)
@@ -300,22 +402,29 @@ fn client_source_context_from_root(
       }
   }
 
+  if construction is Some(scope) {
+    scope.prepare_alias_collection(alias_count)
+  }
+  let published : Array[@source_frontend.PublishedAlias] = []
   let input_schemas = []
   let mut schema_work = 1000000
-  for index, entry in aliases {
+  for index in 0..<alias_count {
+    let entry = @decode.element_at(aliases, index).unwrap()
+    if construction is Some(scope) {
+      let extent = @decode.closed_object_construction_extent(entry, 5, 2).unwrap_or_else(() => {
+          raise PublicationStop(Limit)
+        },
+      )
+      scope.require(publication_collection_extent(extent))
+    }
     @decode.closed_object(entry, [
       "name", "sourceRef", "sourceViewContractCid", "schemaContractCid", "request",
     ]).unwrap_or_else(() => raise PublicationStop(Publication))
     |> ignore
-    let name = @query_syntax.parse_relation_path(
+    let name = parse_publication_relation_path(
       source_publication_text(entry, "name"),
-      {
-        max_source_bytes: 1024,
-        max_tokens: 256,
-        max_literal_bytes: 1024,
-        max_work: 16384,
-      },
-    ).unwrap_or_else(() => raise PublicationStop(Publication))
+      construction,
+    )
     let source_ref = source_publication_text(entry, "sourceRef")
     guard views.get(source_publication_text(entry, "sourceViewContractCid"))
       is Some(view) else {
@@ -341,42 +450,34 @@ fn client_source_context_from_root(
     if source_publication_text(policy, "source_ref") != source_ref {
       raise PublicationStop(Publication)
     }
-    let fields = @decode.object_field_names(
-      source_publication_field(schema, "fields"),
-    ).unwrap_or_else(() => raise PublicationStop(Publication))
-    if fields.length() > 8192 || fields.length() > 65536 - field_count {
-      raise PublicationStop(Limit)
-    }
-    field_count += fields.length()
-    let (checked_schema, used_work) = @check_environment.read_relation_schema_fields(
-      source_publication_field(schema, "fields"),
-      65536,
-      8192,
-      64,
-      schema_work,
-    ).unwrap_or_else(() => raise PublicationStop(Publication))
-    schema_work -= used_work
-    input_schemas.push(("source_\{index}", checked_schema))
-    let connector = source_publication_text(view, "connector_id")
-    let view_id = source_publication_text(view, "view_id")
-    let prefix = "connector://" + connector + "/"
-    let suffix = "#" + view_id
-    if !source_ref.has_prefix(prefix) ||
-      !source_ref.has_suffix(suffix) ||
-      source_ref.length() <= prefix.length() + suffix.length() {
+    let root = source_publication_field(schema, "fields")
+    guard @decode.object_length(root) is Some(count) else {
       raise PublicationStop(Publication)
     }
-    let resource = source_ref[prefix.length():source_ref.length() -
-    suffix.length()].to_owned()
-    let request = source_publication_request(entry)
-    let input = source_publication_input(connector, resource, view_id, request)
+    if count > 8192 || count > 65536 - field_count {
+      raise PublicationStop(Limit)
+    }
+    field_count += count
+    if construction is Some(scope) {
+      scope.prepare_alias_schema(root, count)
+    }
+    let fields = @decode.object_field_names(root).unwrap()
+    let (checked_schema, used_work) = @check_environment.read_relation_schema_fields(
+      root, 65536, 8192, 64, schema_work,
+    ).unwrap_or_else(() => raise PublicationStop(Publication))
+    schema_work -= used_work
+    let input_name = "source_\{index}"
+    input_schemas.push((input_name, checked_schema))
+    let input = source_publication_alias_input(
+      view, entry, source_ref, construction,
+    )
     published.push({
       name,
       source_ref,
       environment_cid,
       input: @source_frontend.Relation({
         relation: name,
-        name: "source_\{index}",
+        name: input_name,
         source: @query_program.Captured(input),
         visible_fields: fields,
         graph_bindings: [],
@@ -384,6 +485,9 @@ fn client_source_context_from_root(
     })
   }
   let parameter_declarations = client_source_declarations(declarations)
+  if construction is Some(scope) {
+    scope.prepare_alias_context(alias_count)
+  }
   match
     @source_frontend.bind_query_context(
       published,
@@ -401,6 +505,48 @@ fn client_source_context_from_root(
     Ok(value) => (value, prepared_catalog)
     Err(issue) => raise PublicationStop(Alias(issue))
   }
+}
+
+///|
+fn source_publication_alias_input(
+  view : @decode.Cursor,
+  entry : @decode.Cursor,
+  source_ref : String,
+  construction : PublicationConstruction?,
+) -> @decode.Cursor raise PublicationStop {
+  let connector = source_publication_text(view, "connector_id")
+  let view_id = source_publication_text(view, "view_id")
+  let previous = construction.map(scope => scope.live)
+  defer (if construction is Some(scope) && previous is Some(original) {
+    scope.live = original
+  })
+  if construction is Some(scope) {
+    // Two connector concatenations, the suffix and the detached resource
+    // slice may still coexist with the original input construction.
+    let text = {
+      ..publication_no_extent,
+      record_headers: 5L,
+      reference_slots: 2L,
+      scalar_words: 7L,
+      owned_utf16_units: 2L * connector.length().to_int64() +
+      view_id.length().to_int64() +
+      source_ref.length().to_int64() +
+      26L,
+    }
+    scope.require(text)
+    scope.live = add_publication_extent(scope.live, text)
+  }
+  let prefix = "connector://" + connector + "/"
+  let suffix = "#" + view_id
+  if !source_ref.has_prefix(prefix) ||
+    !source_ref.has_suffix(suffix) ||
+    source_ref.length() <= prefix.length() + suffix.length() {
+    raise PublicationStop(Publication)
+  }
+  let resource = source_ref[prefix.length():source_ref.length() -
+  suffix.length()].to_owned()
+  let request = source_publication_request(entry)
+  source_publication_input(connector, resource, view_id, request, construction~)
 }
 
 ///|
@@ -480,10 +626,10 @@ pub fn[T] admit_captured_query_declarations(
 fn source_publication_request(
   entry : @decode.Cursor,
 ) -> @decode.Cursor? raise PublicationStop {
-  let object = @decode.open_object(entry).unwrap_or_else(() => {
+  if @decode.object_length(entry) is None {
     raise PublicationStop(Publication)
-  })
-  let request = @decode.lookup(object, "request")
+  }
+  let request = source_publication_child(entry, "request")
   if request is Some(value) {
     guard @decode.object_length(value) is Some(count) else {
       raise PublicationStop(Publication)
@@ -538,20 +684,102 @@ fn source_publication_input(
   view : String,
   request : @decode.Cursor?,
   max_bytes? : Int = 1048576,
+  construction? : PublicationConstruction? = None,
 ) -> @decode.Cursor raise PublicationStop {
+  let wire = source_publication_input_wire(
+    connector, resource, view, request, max_bytes, construction,
+  )
+  if construction is Some(scope) {
+    let previous = scope.live
+    defer {
+      scope.live = previous
+    }
+    // The completed writer has returned. Only its actual String stays alive
+    // beside the next preflight, grammar and decoder stages.
+    let held_wire = {
+      ..publication_no_extent,
+      record_headers: 1L,
+      scalar_words: 1L,
+      owned_utf16_units: wire.length().to_int64(),
+    }
+    scope.require(
+      add_publication_extent(held_wire, publication_preflight_extent),
+    )
+    scope.live = add_publication_extent(previous, held_wire)
+    return source_publication_cursor(wire, construction~, retain_index=true)
+  }
+  source_publication_cursor(wire)
+}
+
+///|
+fn source_publication_input_wire(
+  connector : String,
+  resource : String,
+  view : String,
+  request : @decode.Cursor?,
+  max_bytes : Int,
+  construction : PublicationConstruction?,
+) -> String raise PublicationStop {
+  // The exact subtree size borrows the existing cursor and allocates only the
+  // fixed result. Retain no scanner tree or second request representation.
+  let request_nodes = if construction is Some(_) && request is Some(original) {
+    @decode.observe_subtree_size(original).0
+  } else {
+    0
+  }
+  let emitter = if construction is Some(_) {
+    publication_input_emitter_extent(request_nodes).unwrap_or_else(() => {
+      raise PublicationStop(Limit)
+    })
+  } else {
+    publication_no_extent
+  }
   try {
     // Preserve the old absent-request bounds, including its failure behavior.
     let (bytes, nodes, depth) = if request is None {
       (Int::min(max_bytes, 16384), 32, 8)
     } else {
+      if construction is Some(scope) {
+        let extent = publication_input_measure_extent(request_nodes, emitter).unwrap_or_else(() => {
+            raise PublicationStop(Limit)
+          },
+        )
+        scope.require(extent)
+      }
       let measure = @encode.measuring_writer(max_bytes, 16384, 32)
       emit_source_publication_input(measure, connector, resource, view, request)
       @encode.finish_measurement_usage(measure)
     }
+    if construction is Some(scope) {
+      let (bytes, nodes, depth) = if request is None {
+        let mut width = "{\"connector\":,\"resource\":,\"view\":}"
+          .length()
+          .to_int64()
+        for value in [connector, resource, view] {
+          guard @encode.quoted_string_construction_extent(value)
+            is Some((quoted, _)) else {
+            raise PublicationStop(Publication)
+          }
+          width += quoted
+        }
+        if width > bytes.to_int64() {
+          raise PublicationStop(Publication)
+        }
+        (width.to_int(), 4, 1)
+      } else {
+        (bytes, nodes, depth)
+      }
+      let extent = publication_input_writer_extent(bytes, nodes, depth, emitter).unwrap_or_else(() => {
+          raise PublicationStop(Limit)
+        },
+      )
+      scope.require(extent)
+    }
     let writer = @encode.writer(bytes, nodes, depth)
     emit_source_publication_input(writer, connector, resource, view, request)
-    source_publication_cursor(@encode.finish(writer))
+    @encode.finish(writer)
   } catch {
+    PublicationStop(issue) => raise PublicationStop(issue)
     _ => raise PublicationStop(Publication)
   }
 }

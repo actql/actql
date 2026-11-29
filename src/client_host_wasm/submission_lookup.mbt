@@ -37,6 +37,205 @@ fn submission_lookup_current(
 }
 
 ///|
+// A lexically scoped synchronous journal read. Only the closed physical
+// Reader can lend its observation. Physical effects end that proof.
+priv struct SavedJournalReadPhase {
+  check : () -> Result[Unit, Int]
+  finish : (() -> Result[Unit, Int])?
+  closed_points : Bool
+}
+
+///|
+fn open_saved_journal_read_phase(
+  value : Instance,
+  record : StoredSubmissionProjection,
+  configuration : StoredRunConfiguration,
+  permission : () -> Result[Unit, Int],
+  eligible : Bool,
+  grouped_points? : Bool = false,
+) -> Result[SavedJournalReadPhase, Int] {
+  match permission() {
+    Err(code) => return Err(code)
+    Ok(_) => ()
+  }
+  if !eligible {
+    return Ok({ check: permission, finish: None, closed_points: false, })
+  }
+  guard configuration.host_current is Some(handle) &&
+    value.host_currents.get(handle) is Some(current) else {
+    return Err(-32)
+  }
+  let serial = if grouped_points {
+    physical_journal_begin_saved_read(current.physical).to_int64()
+  } else {
+    physical_journal_saved_reader(current.physical)
+  }
+  if serial == 0L {
+    return Ok({ check: permission, finish: None, closed_points: false, })
+  }
+  if serial < 0L {
+    return Err(-41)
+  }
+  let check = saved_journal_phase_current(
+    value, record, configuration, handle, current,
+  )
+  // The closed physical imports guard the original snapshot and statement
+  // epoch. This callback only consumes their result under the same holders.
+  if grouped_points {
+    // The actual Host guard forbids effects for the remainder of this export
+    // and checks the original Reader again before returning its result.
+    return Ok({ check, finish: Some(check), closed_points: true, })
+  }
+  let finish = () => {
+    check().bind(_ => {
+      if physical_journal_saved_reader(current.physical) != serial {
+        Err(-41)
+      } else {
+        check()
+      }
+    })
+  }
+  Ok({ check, finish: Some(finish), closed_points: false, })
+}
+
+///|
+// Same holders must survive the physical read that qualified the closed phase.
+fn saved_journal_phase_current(
+  value : Instance,
+  record : StoredSubmissionProjection,
+  configuration : StoredRunConfiguration,
+  handle : Int,
+  current : StoredHostCurrent,
+) -> () -> Result[Unit, Int] {
+  let saved = record.saved_result
+  () => {
+    if value.closing ||
+      value.runtime_closing ||
+      record.output_closed ||
+      current.closing ||
+      current.output_closed {
+      return Err(-5)
+    }
+    guard value.run_configurations.get(record.configuration) is Some(installed) &&
+      physical_equal(installed, configuration) &&
+      value.host_currents.get(handle) is Some(active) &&
+      physical_equal(active, current) &&
+      physical_equal(record.saved_result, saved) else {
+      return Err(-32)
+    }
+    Ok(())
+  }
+}
+
+///|
+type SavedLookupRow = Result[@host.ClientJournalPhysicalRow?, Int]
+
+///|
+fn[T] with_saved_lookup_workspace(
+  value : Instance,
+  record : StoredSubmissionProjection,
+  inspect : () -> Result[T, Int],
+) -> Result[T, Int] {
+  guard record.lookup_capacity is None else { return Err(-4) }
+  let capacity = match
+    @resources.reserve_capacity(value.root, 0L, 2L * 524288L + 24576L) {
+    Ok(capacity) => capacity
+    Err(_) => return Err(-4)
+  }
+  record.lookup_capacity = Some(capacity)
+  let result = inspect()
+  match @resources.settle_capacity(value.root, capacity) {
+    Ok(_) => record.lookup_capacity = None
+    Err(_) => if result is Ok(_) { return Err(-4) }
+  }
+  result
+}
+
+///|
+/// Bounded rows from the original closed Saved lookup Reader. The caller
+/// chooses the keys from admitted coordinates and admits the returned bytes.
+fn read_saved_lookup_rows(
+  physical : Int,
+  targets : Array[(String, String, Int)],
+  oversized_code : (Int) -> Int,
+) -> Result[Array[SavedLookupRow], Int] {
+  let keys = targets.map(row => {
+    (@utf8.encode(row.0), @utf8.encode(row.1), row.2)
+  })
+  let mut request = 0
+  let mut maximum = 0
+  for (table, key, cap) in keys {
+    request += 12 + table.length() + key.length()
+    maximum += 24 + key.length() + cap
+  }
+  if request > 8192 || maximum > 524288 {
+    return Err(-4)
+  }
+  let capacity = Int::min(16384, maximum)
+  match
+    read_sdk_delivery_body_bundle(
+      physical, keys, request, capacity, oversized_code,
+    ) {
+    Err(code) if code < -1048576 => {
+      let required = -1048576 - code
+      if required <= capacity || required > maximum {
+        return Err(-41)
+      }
+      read_sdk_delivery_body_bundle(
+        physical, keys, request, required, oversized_code,
+      )
+    }
+    result => result
+  }
+}
+
+///|
+fn saved_lookup_task_rows(
+  physical : Int,
+  check : () -> Result[Unit, Int],
+) -> (String, Int) -> SavedLookupRow {
+  let saved : Ref[(String, Array[SavedLookupRow])?] = Ref(None)
+  (run, ordinal) => {
+    match check() {
+      Err(code) => return Err(code)
+      Ok(_) => ()
+    }
+    if ordinal < 0 || ordinal >= 4 {
+      return Err(-41)
+    }
+    if saved.val is None {
+      if ordinal != 0 {
+        return Err(-41)
+      }
+      let targets = @host.client_task_material_read_keys(run).mapi((
+        ordinal,
+        key,
+      ) => {
+        // Slot three must be absent. If present, its body is never needed.
+        ("client_task_run_materials", key, if ordinal < 3 { 131072 } else { 0 })
+      })
+      match
+        read_saved_lookup_rows(physical, targets, ordinal => {
+          if ordinal == 3 {
+            -31
+          } else {
+            -41
+          }
+        }) {
+        Err(code) => return Err(code)
+        Ok(rows) => saved.val = Some((run, rows))
+      }
+    }
+    guard saved.val is Some((original, rows)) &&
+      original == run &&
+      rows.length() == 4 else {
+      return Err(-41)
+    }
+    rows[ordinal]
+  }
+}
+
+///|
 /// A reference-only read of the original same-Store history. The physical
 /// Host authenticates its retained epoch before entering this snapshot. No
 /// intent, preparation, candidate row, clock issuance or write is accepted.
@@ -45,16 +244,39 @@ fn observe_submission_lookup(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   original? : @host.ClientSavedSubmissionSnapshot? = None,
-  catalog_checked? : Bool = false,
+  saved_result_name? : String? = None,
   effect_state? : Ref[Bytes?]? = None,
   effect_read_fences? : Array[(String, String, Int64, Bytes)]? = None,
-  read_task_slots? : ((String, Int) -> Result[
-    @host.ClientJournalPhysicalRow?,
-    Int,
-  ])? = None,
+  selected_index? : Ref[(String, SavedLookupRow)?]? = None,
 ) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
-  match submission_lookup_current(value, record, configuration) {
-    Ok(_) => ()
+  // The ordinary reference and Saved result paths perform only closed
+  // journal reads. Effectful Project lookup keeps its original checks.
+  let eligible = configuration.sdk is Some(_) &&
+    configuration.mock_project is None &&
+    (
+      record.kind == 5 ||
+      record.kind == 7 ||
+      record.kind == 8 ||
+      record.kind == INCREMENTAL_SAVED_RESULT_KIND
+    )
+  let permission = () => {
+    match saved_result_name {
+      Some(name) =>
+        saved_result_read_current(value, record, configuration, name)
+      None => submission_lookup_current(value, record, configuration)
+    }
+  }
+  let phase = match
+    open_saved_journal_read_phase(
+      value,
+      record,
+      configuration,
+      permission,
+      eligible,
+      grouped_points=record.kind == 5 ||
+        record.kind == INCREMENTAL_SAVED_RESULT_KIND,
+    ) {
+    Ok(phase) => phase
     Err(code) => return Err(code)
   }
   let borrow = match record.borrow {
@@ -66,12 +288,23 @@ fn observe_submission_lookup(
     value.host_currents.get(current_handle) is Some(current) else {
     return Err(-31)
   }
-  let check = () => submission_lookup_current(value, record, configuration)
+  let check = phase.check
+  let finish = phase.finish.unwrap_or(check)
   let scan = (table, cursor) => {
     physical_journal_row(current.physical, check, 0, table, cursor)
   }
   let read = (table, key) => {
-    physical_journal_row(current.physical, check, 1, table, key)
+    if phase.closed_points {
+      check().bind(_ => {
+        read_saved_lookup_rows(current.physical, [(table, key, 262144)], _ => {
+          -41
+        })
+        .map(rows => rows[0])
+        .bind(row => row)
+      })
+    } else {
+      physical_journal_row(current.physical, check, 1, table, key)
+    }
   }
   let cancellation = () => submission_cancellation_inventory(scan, read)
   // Saved readers require only their own head. Writers and explicit
@@ -84,18 +317,20 @@ fn observe_submission_lookup(
       record.kind == 8 ||
       saved_result_projection_kind(record.kind)
     )
-  // Incremental Saved can reuse the catalog check already made on this
-  // same current Reader. Authorization and original row checks still run.
-  if !(record.kind == INCREMENTAL_SAVED_RESULT_KIND && catalog_checked) &&
-    physical_journal_schema(current.physical) != 1 {
+  if physical_journal_schema(current.physical) != 1 {
     return Err(-41)
+  }
+  let read_task_slots = if phase.closed_points {
+    Some(saved_lookup_task_rows(current.physical, check))
+  } else {
+    None
   }
   // Reuse only immutable request/Definition DATA from this already completed
   // saved source. Initial inventory rows and selected revalidation rows are
   // still physically read; foreign/changed identity takes full admission.
   // Nested policies/evidence and all current/cancellation checks remain fresh.
   let identity = record.saved_result.bind(saved => {
-    if saved.advances_remaining == 0 {
+    if saved.metadata is Available {
       saved.source.map(@local_run.local_sdk_read_source_run_identity)
     } else {
       None
@@ -171,19 +406,69 @@ fn observe_submission_lookup(
       scope != configuration.authority_scope_cid {
       return Err(-32)
     }
-    let observed = submission_run_reference_snapshot(
-      run_namespace,
-      scope,
-      definition,
-      original,
-      read,
-      inspect_run,
-      cancellation,
-      original_identity=identity,
-      target_cancellation~,
-      read_task_slots~,
-    )
-    return match check() {
+    fn resolve(
+      take : (String, String) -> SavedLookupRow,
+    ) -> Result[@host.ClientSavedSubmissionSnapshot?, Int] {
+      submission_run_reference_snapshot(
+        run_namespace,
+        scope,
+        definition,
+        original,
+        take,
+        inspect_run,
+        cancellation,
+        original_identity=identity,
+        target_cancellation~,
+        read_task_slots~,
+      )
+    }
+    let observed = if phase.closed_points {
+      with_saved_lookup_workspace(value, record, () => {
+        if selected_index is Some(index) && original is None {
+          let locator = @host.client_saved_run_reference_locator_key(
+            run_namespace, scope, definition,
+          )
+          guard @publication.publication_index_scope_storage_key(
+              run_namespace, scope, definition, 262144, 65536, 64,
+            )
+            is Ok(key) else {
+            // The earlier locator/Run validation owns the primary failure.
+            return resolve(read)
+          }
+          let targets = [
+            ("client_run_reference_index", locator, 262144),
+            ("public_index", key, 71),
+          ]
+          let rows = match
+            read_saved_lookup_rows(current.physical, targets, ordinal => {
+              if ordinal == 1 {
+                -31
+              } else {
+                -41
+              }
+            }) {
+            Ok(rows) => rows
+            Err(code) => return Err(code)
+          }
+          let snapshot = resolve((table, key) => {
+            if table == "client_run_reference_index" && key == locator {
+              rows[0]
+            } else {
+              read(table, key)
+            }
+          })
+          if snapshot is Ok(Some(_)) {
+            index.val = Some((key, rows[1]))
+          }
+          snapshot
+        } else {
+          resolve(read)
+        }
+      })
+    } else {
+      resolve(read)
+    }
+    return match finish() {
       Ok(_) => observed
       Err(code) => Err(code)
     }
@@ -231,7 +516,7 @@ fn observe_submission_lookup(
       return Err(-32)
     }
   }
-  match check() {
+  match finish() {
     Ok(_) => observed
     Err(code) => Err(code)
   }
@@ -647,6 +932,42 @@ fn produce_submission_lookup(
 }
 
 ///|
+/// Observe and make the immutable attachment wire available from one Read.
+/// The offset and extent describe the existing output slot for an immediate
+/// copy by the same Host. They carry no authority into a later operation.
+pub fn read_submission_attachment(
+  nonce : Int64,
+  handle : Int,
+  current : Int,
+) -> Int64 {
+  guard selected(nonce) is Some(value) &&
+    value.submissions.get(handle) is Some(record) &&
+    record.kind == 5 &&
+    value.run_configurations.get(record.configuration) is Some(configuration) &&
+    configuration.host_current == Some(current) &&
+    configuration.sdk is Some(_) else {
+    return -2L
+  }
+  if record.invoked || record.produced {
+    return -33L
+  }
+  let code = produce_submission_lookup(value, record, configuration)
+  if code != 0 {
+    return code.to_int64()
+  }
+  guard @buffers.buffer_wire(value.pool, record.slot) is Some(bytes) &&
+    bytes.length() > 0 &&
+    bytes.length() <= SAVED_RUN_ATTACHMENT_WIRE_BYTES else {
+    return -33L
+  }
+  let offset = journal_bytes_offset(bytes)
+  if offset <= 0 {
+    return -5L
+  }
+  (bytes.length().to_int64() << 32) | offset.to_int64()
+}
+
+///|
 fn validate_submission_lookup(
   nonce : Int64,
   handle : Int,
@@ -747,7 +1068,7 @@ fn validate_submission_lookup(
       return -32
     }
     return match
-      observe_saved_result_run_control(value, record, configuration, saved) {
+      validate_saved_delivery_source(value, record, configuration, saved) {
       Ok(_) => 0
       Err(code) => code
     }

@@ -98,6 +98,49 @@ class StoreInventoryTests(unittest.TestCase):
                              StoredBytes(0, identities[7]))
             self.assertFalse(any(f in ('run', 'source', 'task', 'model', 'effect') for f, _, _ in calls))
 
+    def test_prepared_writer_routes_all_ordinals_after_one_count_of_each_kind(self):
+        _, _, publisher, projection, calls, state, identities, wires, key = self.bridge()
+        state['results'] = 2
+        with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
+            originals = self.original(store)
+            with projection.serialized():
+                count, results, project = projection._prepare_storage_entries()
+                self.assertEqual((count, results), (17, 2))
+                self.assertEqual(store.store_publication_projected_attached(
+                    count, project, originals,
+                    before_commit=lambda: projection.authorize_commit(publisher)), (0,) * 17)
+            counts = [name for family, name, _ in calls if family == 'publication_commit_export'
+                      and name in ('count', 'result_count')]
+            self.assertEqual(counts, ['count', 'result_count'])
+            self.assertEqual(store.read('namespace:12:public_index:' + key.decode('ascii')),
+                             StoredBytes(0, identities[7]))
+            self.assertEqual(store.read('namespace:20:publication_contract:' + identities[0].decode('ascii')),
+                             StoredBytes(0, wires[0]))
+            self.assertTrue(projection.close())
+            with self.assertRaises(RuntimeError):
+                project(0, lambda _: self.fail('A retired projection cannot produce a row'))
+
+    def test_prepared_writer_retains_fresh_field_refusal_and_rolls_back_prefix(self):
+        _, _, _, projection, calls, state, identities, _, _ = self.bridge()
+        with TemporaryDirectory() as directory, self.store(Path(directory) / 'core.sqlite') as store:
+            originals = self.original(store)
+            with projection.serialized():
+                count, _, project = projection._prepare_storage_entries()
+
+                def refuse_second(ordinal, consume):
+                    if ordinal == 1:
+                        state['produce'] = -32
+                    project(ordinal, consume)
+
+                with self.assertRaises(LocalCoreError) as refused:
+                    store.store_publication_projected_attached(
+                        count, refuse_second, originals,
+                        before_commit=lambda: self.fail('Refused field cannot commit'))
+            self.assertEqual(refused.exception.code, -32)
+            self.assertIsNone(store.read('namespace:20:publication_contract:' + identities[0].decode('ascii')))
+            self.assertEqual([name for _, name, _ in calls].count('count'), 1)
+            self.assertTrue(projection.close())
+
     def test_shared_schema_occurrences_reuse_exact_bytes_without_generation_change(self):
         _, _, publisher, projection, _, state, _, _, _ = self.bridge()
         state['results'] = 2
@@ -196,7 +239,7 @@ class StoreInventoryTests(unittest.TestCase):
         projection.project_storage_entry(14, schema)
         projection.project_storage_entry(15, index)
         self.assertEqual(consumed, ['schema', 'index'])
-        self.assertIn(('publication_commit_export', 'produce_schema', (208, 31, 0, 0)), calls)
+        self.assertIn(('publication_commit_export', 'produce_schema', (208, 31, 0, 2)), calls)
         with self.assertRaises(ValueError):
             projection.project_storage_entry(16, lambda _: None)
         with self.assertRaises(ValueError):
@@ -276,11 +319,13 @@ class StoreInventoryTests(unittest.TestCase):
                                 return -9
                             del inputs[args[0]]
                         return 0
-                    if family == 'payload_record' and name == 'validate_snapshot':
+                    if family == 'payload_record' and name == 'finish_reader_evidence':
                         self.assertEqual(args, (71, 511, 31))
                         return 0
-                    if family == 'publication_commit_export' and name == 'validate_payload_binding':
-                        self.assertEqual(args, (23, 71, 31, 0, 0))
+                    if family == 'publication_commit_export' and name in (
+                            'prepare_reader_evidence', 'validate_sealed_reader_facts'):
+                        self.assertEqual(args, (23, 71, 31, 0, 0,
+                                                11 if name == 'prepare_reader_evidence' else 511))
                         return 0
                     if family == 'publisher':
                         if outcome == 'mutate':

@@ -51,6 +51,63 @@ test "Source publication contents bounds preserve separate carrier bounds" {
 }
 
 ///|
+test "Source Catalog funding preserves one original and stops at any unpaid phase" {
+  let environment = checking_environment(
+    keyed_sourceview_environment(),
+    { text_time: false, veca: false, },
+    { rela: true, sga: false, tea: false, calendar: false, text_rank: false, },
+  )
+  let limits : SourceCatalogLimits = {
+    max_work: 10000000,
+    max_bytes: 1048576,
+    max_nodes: 65536,
+    max_depth: 64,
+  }
+  let baseline = prepare_source_catalog(environment, limits).unwrap()
+  let quotes : Array[
+    (
+      @environment.RegistryConstructionExtent,
+      @environment.RegistryConstructionExtent,
+    ),
+  ] = []
+  let funded = prepare_source_catalog(
+    environment,
+    limits,
+    funding=Some((hold, peak) => {
+      quotes.push((hold, peak))
+      true
+    }),
+  ).unwrap()
+  assert_true(physical_equal(source_catalog_owner(funded), environment))
+  assert_eq(funded.usage, baseline.usage)
+  assert_eq(funded.depth_limit, baseline.depth_limit)
+  // Four quote-time inspectors need independent temporary backing. No
+  // inspector attaches its temporary inventory to the retained Catalog.
+  assert_eq(
+    quotes.filter(quote => quote.0 == empty_environment_extent).length(),
+    4,
+  )
+  assert_eq(quotes.length(), 13)
+  for refused in 0..<quotes.length() {
+    let observed = []
+    let result = prepare_source_catalog(
+      environment,
+      limits,
+      funding=Some((hold, peak) => {
+        let index = observed.length()
+        observed.push((hold, peak))
+        index < refused
+      }),
+    )
+    assert_true(result is Err(BudgetExceeded))
+    assert_eq(observed.length(), refused + 1)
+    for index in 0..<observed.length() {
+      assert_eq(observed[index], quotes[index])
+    }
+  }
+}
+
+///|
 test "source Catalog preparation retains the exact configured and wire owners" {
   let wire = keyed_sourceview_environment()
   let environment = checking_environment(

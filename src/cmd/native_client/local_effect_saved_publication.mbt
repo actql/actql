@@ -36,6 +36,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
   guard self.business is Some(business) &&
     business.saved_effect_files is Some(work) &&
     work.child is None &&
+    work.file_store_row is None &&
     work.reservation is None &&
     !work.response_pending &&
     work.publication is None &&
@@ -107,7 +108,7 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
         // Each retained terminal is appended ONLY after its SAME child close
         // acknowledged and its attempt reservation settled. A pending child
         // or unrecorded response above prevents this publication boundary.
-        active.push(work.child is Some(_))
+        active.push(work.child is Some(_) || work.file_store_row is Some(_))
         receipts.push(Some(terminal.receipt))
       }
     }
@@ -253,7 +254,12 @@ fn LocalCommandPreparationOriginal::publish_saved_effect_files(
     )
   }
   let preparation = @local_publication.prepare_effectful_run_publication_native(
-      service, evidence, intent, occurrence, material_generations,
+      service,
+      evidence,
+      intent,
+      occurrence,
+      material_generations,
+      file_projection=original.file_capture_locator(),
     ).map_err(issue => CommandSavedEffectPublication(Service(issue)))
     |> command_preparation_result
   for index in 0..<count {

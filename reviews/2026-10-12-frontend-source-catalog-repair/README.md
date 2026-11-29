@@ -6,6 +6,11 @@ was using a Connector Source Context with no admitted Source Catalog. The new
 WITH static check correctly rejected that metadata omission before the original
 predicate, JOIN ceiling and aggregate could be checked.
 
+After the root TypeScript build, run
+`node reviews/2026-10-12-frontend-source-catalog-repair/check-catalog.mjs` to
+recheck the retained Catalog preimages against the registered MoonBit fixture.
+The [typed checker](check-catalog.mts) preserves the independent canonicalization.
+
 ## Change and independent evidence
 
 The test-only Context retains `crm/main`, resource `records`, no authored view,

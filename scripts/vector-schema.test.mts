@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {verifyIdentity} from './check-canonical-json.mjs';
+import {project} from './generate-client-publication-wire.mjs';
+import {structuralWireValidator} from './templates/structural-wire-validator.mjs';
 import {vectorSchemas, checkVectorSchemas} from './vector-schema.mjs';
 import {parameterPrograms} from './parameter-schema.mjs';
 
@@ -61,4 +65,22 @@ test('composite Bridge roles retain a closed ordered field list beside the exact
   assert.deepEqual((vectorSchemas().nearest.properties as Record<string, unknown>).candidate_id, legacy,
     'direct nearest scalar-role restatement is unchanged');
   assert.deepEqual((vectorSchemas().nearest.properties as Record<string, unknown>).query_id, legacy);
+});
+
+
+test('the generated structural validator admits only closed, ordered Bridge roles', () => {
+  const {bridgeNodes}: {bridgeNodes: {cid: string; body: unknown; canonicalPreimage: string}[]} = JSON.parse(
+    gunzipSync(readFileSync('scripts/fixtures/composite-vector-bridge/signed64-identities.json.gz')).toString('utf8'));
+  const validate = structuralWireValidator({extended: true});
+  const schema = project(vectorSchemas().to_vectors);
+  for (const id of ['tenant', ['tenant'], ['product_id', 'tenant'], ['tenant', 'product_id']]) {
+    assert(validate({id, vector: 'embedding'}, schema));
+  }
+  for (const id of [[], ['tenant', 'tenant'], ['tenant', null], [''], 1, null, [['tenant']]]) {
+    assert(!validate({id, vector: 'embedding'}, schema));
+  }
+  assert(!validate({id: ['tenant'], vector: 'embedding', extra: true}, schema));
+  assert.equal(bridgeNodes.length, 2);
+  for (const {body, cid, canonicalPreimage} of bridgeNodes) verifyIdentity(body, cid, canonicalPreimage);
+  assert.notEqual(bridgeNodes[0].cid, bridgeNodes[1].cid);
 });

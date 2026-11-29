@@ -9,6 +9,10 @@ fn sdk_payload_record_binding_current(
   result : Int,
   binding_index : Int,
   current_configuration : Int,
+  read_sealed? : ((String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ])? = None,
 ) -> Int {
   if value.payload_records.get(payload_record) is Some(payload) {
     if payload.source is SavedResult(parent, saved) {
@@ -33,33 +37,22 @@ fn sdk_payload_record_binding_current(
       if ordinals != (result, binding_index) {
         return -32
       }
-      // The enclosing export already completed its first census. The nested
-      // binding still reads its original rows. The physical owner must prove
-      // the reader unchanged before reusing task material or the census.
+      // Compare the selected Sealed record and allocation against the
+      // retained publication. This does not reload its dependency graph.
       match
-        saved_payload_binding(
+        sdk_saved_payload_selected_binding(
           value,
           payload,
+          context,
           current_configuration,
-          same_reader_census=context.same_reader_census,
-          task_material_proof=context.task_material_proof,
-          read_only_saved_control=context.read_only_saved_control,
+          binding_index,
+          read_sealed~,
         ) {
-        Ok(binding) => {
-          let selected = match
-            context.owner.view_binding(context.view, binding_index) {
-            Ok(value) => value
-            Err(_) => return -32
-          }
-          if @publication.publication_contract_json(binding) !=
-            @publication.publication_contract_json(selected) {
-            return -32
-          }
-        }
+        Ok(_) => ()
         Err(code) => return code
       }
     } else {
-      let code = validate_publication_commit_payload_binding(
+      let code = validate_original_publication_payload_binding(
         value.nonce,
         first.publication,
         payload_record,
@@ -95,17 +88,144 @@ fn sdk_payload_record_binding_current(
 }
 
 ///|
+fn sdk_saved_payload_selected_binding(
+  value : Instance,
+  payload : StoredPayloadRecord,
+  context : OriginalSDKReadContext,
+  current_configuration : Int,
+  binding_index : Int,
+  read_sealed? : ((String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ])? = None,
+) -> Result[Unit, Int] {
+  // The caller has matched this record to the same nominal Saved source.
+  // The context reuses its exact synchronous Reader or reobserves the source
+  // when effects have retired that phase. Sealed rows are still compared below.
+  let source_current = if context.retained_saved_delivery {
+    Some(context.check_current)
+  } else {
+    None
+  }
+  let binding = match
+    saved_payload_binding(
+      value,
+      payload,
+      current_configuration,
+      read_sealed~,
+      source_current~,
+    ) {
+    Ok(value) => value
+    Err(code) => return Err(code)
+  }
+  let selected = match context.owner.view_binding(context.view, binding_index) {
+    Ok(value) => value
+    Err(_) => return Err(-32)
+  }
+  if @publication.publication_contract_json(binding) !=
+    @publication.publication_contract_json(selected) {
+    return Err(-32)
+  }
+  Ok(())
+}
+
+///|
+fn sdk_saved_payload_rows(
+  payload : StoredPayloadRecord,
+) -> Array[(String, String, Int)] {
+  guard payload.source is SavedResult(_, _) &&
+    payload.record is Some(record) &&
+    payload.saved_row is Some((_, body)) &&
+    payload.saved_allocation is Some((_, allocation, _)) else {
+    return []
+  }
+  let key = @payload.publication_payload_material_identity(
+    @payload.publication_payload_record_request(record),
+  )
+  [
+    ("payload_record", key, body.length()),
+    ("publication_payload_allocation", key, allocation.length()),
+  ]
+}
+
+///|
+// Admit the payload already selected by the original reader evidence. Keep
+// the same record on the first delivery holder before an external effect.
+fn admit_sdk_saved_first_payload(
+  value : Instance,
+  first : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  current_configuration : Int,
+) -> Result[Unit, Int] {
+  guard saved_result_export_parent(value, first.publication) is Some((parent, saved)) &&
+    saved.reader_payload is Some(handle) &&
+    value.payload_records.get(handle) is Some(payload) &&
+    payload.source is SavedResult(actual_parent, actual_saved) &&
+    physical_equal(actual_parent, parent) &&
+    physical_equal(actual_saved, saved) else {
+    return Err(-32)
+  }
+  let (result, binding) = match
+    @local_run.local_sdk_saved_result_coordinates(
+      context.source, context.current.account, context.owner, context.view, context.result_name,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(-32)
+  }
+  first.sdk_payload_record = Some((handle, result, binding))
+  observe_sdk_saved_first_payload(value, first, context, current_configuration)
+}
+
+///|
+fn observe_sdk_saved_first_payload(
+  value : Instance,
+  first : StoredPublicationCommitExport,
+  context : OriginalSDKReadContext,
+  current_configuration : Int,
+) -> Result[Unit, Int] {
+  guard saved_result_export_parent(value, first.publication) is Some((parent, saved)) &&
+    first.sdk_payload_record is Some((handle, _, binding)) &&
+    saved.reader_payload == Some(handle) &&
+    value.payload_records.get(handle) is Some(payload) &&
+    payload.source is SavedResult(actual_parent, actual_saved) &&
+    physical_equal(actual_parent, parent) &&
+    physical_equal(actual_saved, saved) else {
+    return Err(-32)
+  }
+  let expected = sdk_saved_payload_rows(payload)
+  if expected.length() != 2 {
+    return Err(-32)
+  }
+  with_sdk_ordered_body_bundle(value, first, context, expected, read => {
+    sdk_saved_payload_selected_binding(
+      value, payload, context, current_configuration, binding, read_sealed=Some(read),
+    )
+  })
+}
+
+///|
 fn sdk_payload_record_current(
   value : Instance,
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
   current_configuration : Int,
+  read_sealed? : ((String, String) -> Result[
+    @host.ClientJournalPhysicalRow?,
+    Int,
+  ])? = None,
 ) -> Int {
   guard first.sdk_payload_record is Some((record, result, binding)) else {
     return -33
   }
   sdk_payload_record_binding_current(
-    value, first, context, record, result, binding, current_configuration,
+    value,
+    first,
+    context,
+    record,
+    result,
+    binding,
+    current_configuration,
+    read_sealed~,
   )
 }
 
@@ -116,9 +236,11 @@ fn sdk_payload_finish_current(
   context : OriginalSDKReadContext,
   current_configuration : Int,
 ) -> Int {
-  match (context.check_current)() {
-    Err(code) => return code
-    Ok(_) => ()
+  if !context.retained_saved_delivery {
+    match (context.check_current)() {
+      Err(code) => return code
+      Ok(_) => ()
+    }
   }
   sdk_payload_record_current(value, first, context, current_configuration)
 }
@@ -149,14 +271,7 @@ pub fn bind_publication_sdk_payload_record(
     return -33
   }
   let context = match
-    original_sdk_read_context(
-      value,
-      first,
-      run,
-      current_configuration,
-      same_reader_census=true,
-      read_only_saved_control=true,
-    ) {
+    original_sdk_read_context(value, first, run, current_configuration) {
     Ok(context) => context
     Err(code) => return code
   }
@@ -213,13 +328,7 @@ pub fn produce_publication_sdk_live_return_control(
   output.pending = true
   let result = with_sdk_export_transport_capacity(value, output, 4096L, () => {
     let context = match
-      original_sdk_read_context(
-        value,
-        first,
-        run,
-        current_configuration,
-        same_reader_census=true,
-      ) {
+      original_sdk_read_context(value, first, run, current_configuration) {
       Ok(context) => context
       Err(code) => return Err(code)
     }
@@ -275,91 +384,5 @@ pub fn produce_publication_sdk_live_return_control(
       output.produced = true
       0
     }
-  }
-}
-
-///|
-/// Routing coordinates only, rechecked under the original Run/current Owner.
-/// The physical Host must bind the exact original record and current six facts
-/// before byte access. Field 0 selects Result and 1 its durable binding.
-/// Field 2 selects both from the same original Saved read.
-pub fn publication_sdk_payload_ordinal(
-  nonce : Int64,
-  first_handle : Int,
-  current_configuration : Int,
-  field : Int,
-) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
-    first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
-    return -2
-  }
-  if field != 0 &&
-    field != 1 &&
-    (field != 2 || saved_result_export_parent(value, first.publication) is None) {
-    return -3
-  }
-  if first.pending {
-    return -5
-  }
-  let context = match
-    original_sdk_read_context(
-      value,
-      first,
-      run,
-      current_configuration,
-      same_reader_census=field == 2,
-      read_only_saved_control=true,
-    ) {
-    Ok(context) => context
-    Err(code) => return code
-  }
-  first.pending = true
-  let before = (context.check_current)()
-  first.pending = false
-  match before {
-    Err(code) => return code
-    Ok(_) => ()
-  }
-  let selected = match value.publications.get(first.publication) {
-    Some(parent) =>
-      encoding.original_payload_ordinals(
-        context.owner,
-        context.view,
-        parent.publications,
-        context.result_name,
-        8,
-      )
-    None =>
-      encoding.stored_payload_ordinals(
-        context.owner,
-        context.view,
-        context.result_name,
-        8,
-        256,
-      )
-  }
-  let (result, binding) = match selected {
-    Ok(value) => value
-    Err(_) => return -32
-  }
-  first.pending = true
-  let after = (context.check_current)()
-  first.pending = false
-  match after {
-    Err(code) => return code
-    Ok(_) => ()
-  }
-  match field {
-    0 => result
-    1 => binding
-    // Both coordinates are independently bounded by this read profile.
-    _ =>
-      if result >= 0 && result < 8 && binding >= 0 && binding < 8 {
-        result * 8 + binding
-      } else {
-        -32
-      }
   }
 }

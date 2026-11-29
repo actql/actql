@@ -1,17 +1,17 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "ca3440274fe2d24d5d3f011069a8432d9e92d48f654177e0284667a3101c02df",
+  "syntaxProjectionSha256": "0db9a1c79b8c32a7980b046da508857bf6205cd69dbafc3ed52ded873f7b5747",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
       "module": "packages/python-sdk/src/actql_sdk/_duckdb_environment.py",
       "sha256": "23c0704887bd927ceef9b67e060dc37dff950396c7df8b50aeddde812cbfbab8",
       "generator": {
-        "path": "scripts/check-duckdb-environment-contract.mjs",
+        "path": "scripts/check-duckdb-environment-contract.mts",
         "anchor": "const python = ["
       },
       "freshness": {
-        "path": "scripts/check-duckdb-environment-contract.mjs",
+        "path": "scripts/check-duckdb-environment-contract.mts",
         "anchor": "assert.equal(await readFile(pythonUrl, 'utf8'), python)"
       }
     },
@@ -65,7 +65,7 @@
     },
     {
       "module": "packages/python-sdk/src/actql_sdk/_local_wasm_abi.py",
-      "sha256": "891da233097d4d4186b43834f09dc669b9f3aff31d6bc9102723794b2f548ee4",
+      "sha256": "05b7f1cbdcff762b19bdf9ce653eed0e62a5f3dbcd2a0760dedec7fb8ebcb5aa",
       "generator": {
         "path": "scripts/generate-local-wasm-abi.py",
         "anchor": "def render("
@@ -2603,7 +2603,7 @@
                 "anchor": "{"
               },
               {
-                "path": "scripts/check-duckdb-environment-contract.mjs",
+                "path": "scripts/check-duckdb-environment-contract.mts",
                 "anchor": "const python = ["
               }
             ],
@@ -4225,7 +4225,8 @@
             "core",
             "publication",
             "current_configuration",
-            "cleanup"
+            "cleanup",
+            "live_compute"
           ]
         },
         {
@@ -4344,6 +4345,21 @@
         },
         {
           "async": false,
+          "name": "OriginalCommitProjection/_prepare_storage_entries",
+          "parameters": [
+            "self"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalCommitProjection/_prepare_storage_entries/project",
+          "parameters": [
+            "ordinal",
+            "consume"
+          ]
+        },
+        {
+          "async": false,
           "name": "OriginalCommitProjection/_project",
           "parameters": [
             "self",
@@ -4363,6 +4379,17 @@
             "original_run",
             "kind",
             "consume"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalCommitProjection/_project_storage_entry",
+          "parameters": [
+            "self",
+            "ordinal",
+            "consume",
+            "expected_generation",
+            "counts"
           ]
         },
         {
@@ -4438,6 +4465,17 @@
           "name": "OriginalCommitProjection/pending_outputs",
           "parameters": [
             "self"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalCommitProjection/prepare_reader_evidence",
+          "parameters": [
+            "self",
+            "record",
+            "result",
+            "binding_index",
+            "ticket"
           ]
         },
         {
@@ -4606,16 +4644,6 @@
         },
         {
           "async": false,
-          "name": "OriginalCommitProjection/validate_payload_binding",
-          "parameters": [
-            "self",
-            "record",
-            "result",
-            "binding_index"
-          ]
-        },
-        {
-          "async": false,
           "name": "OriginalCommitProjection/validate_reader_facts",
           "parameters": [
             "self",
@@ -4626,7 +4654,7 @@
           ]
         }
       ],
-      "sha256": "ba31ea3b6a8cbb387455bfdf7a671dfc7e096715b0a0006dde616176395ab441",
+      "sha256": "880e2d3dd5661c9c20c02f3aa338a55f4f5057abb3406ed6c681a6a0f9d968ea",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -4668,12 +4696,15 @@
             "OriginalCommitProjection/project_sdk_read_grant",
             "OriginalCommitProjection/project_sdk_read_original",
             "OriginalCommitProjection/project_storage_entry",
+            "OriginalCommitProjection/_prepare_storage_entries",
+            "OriginalCommitProjection/_prepare_storage_entries/project",
+            "OriginalCommitProjection/_project_storage_entry",
             "OriginalCommitProjection/project_stored_contract_lookup_key",
             "OriginalCommitProjection/retain_sdk_delivery_custody",
             "OriginalCommitProjection/retire_outputs",
             "OriginalCommitProjection/serialized",
             "OriginalCommitProjection/storage_count",
-            "OriginalCommitProjection/validate_payload_binding",
+            "OriginalCommitProjection/prepare_reader_evidence",
             "OriginalCommitProjection/validate_reader_facts",
             "OriginalCommitProjection/_storage_extent"
           ],
@@ -4883,6 +4914,10 @@
               {
                 "path": "packages/python-sdk/tests/test_local_closed_reconciliation_prepare.py",
                 "anchor": "class ClosedReconciliationPrepareTests(unittest.TestCase):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_store_inventory.py",
+                "anchor": "def test_prepared_writer_routes_all_ordinals_after_one_count_of_each_kind("
               }
             ]
           }
@@ -5155,7 +5190,8 @@
         "json",
         "pack_into",
         "secrets",
-        "sys"
+        "sys",
+        "unpack_from"
       ],
       "imports": [
         "._local_distribution",
@@ -5168,6 +5204,7 @@
         "._local_native_vm",
         "._local_run",
         "._local_storage",
+        "._local_storage_physical",
         "._local_wasm_abi",
         "._local_work",
         "._local_worker_child_control",
@@ -5261,17 +5298,6 @@
           "async": false
         },
         {
-          "name": "LocalCore/_call_with_task_material",
-          "parameters": [
-            "self",
-            "callbacks",
-            "family",
-            "name",
-            "*arguments"
-          ],
-          "async": false
-        },
-        {
           "name": "LocalCore/_capture_saved_read_operation",
           "parameters": [
             "self"
@@ -5288,6 +5314,19 @@
           "parameters": [
             "operation",
             "code"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalCore/_check_reader_evidence_originals",
+          "parameters": [
+            "self",
+            "publication",
+            "record",
+            "configuration",
+            "result",
+            "binding",
+            "saved"
           ],
           "async": false
         },
@@ -5427,6 +5466,14 @@
           "async": false
         },
         {
+          "async": false,
+          "name": "LocalCore/_journal_begin_saved_read",
+          "parameters": [
+            "self",
+            "ticket"
+          ]
+        },
+        {
           "name": "LocalCore/_journal_byte",
           "parameters": [
             "self",
@@ -5443,6 +5490,14 @@
             "ticket"
           ],
           "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalCore/_journal_can_begin_saved_read",
+          "parameters": [
+            "self",
+            "span"
+          ]
         },
         {
           "name": "LocalCore/_journal_copy",
@@ -5510,6 +5565,34 @@
           "async": false
         },
         {
+          "async": false,
+          "name": "LocalCore/_journal_match_publication",
+          "parameters": [
+            "self",
+            "caller",
+            "ticket",
+            "offset",
+            "size",
+            "count"
+          ]
+        },
+        {
+          "name": "LocalCore/_journal_match_saved_source",
+          "parameters": [
+            "self",
+            "caller",
+            "ticket",
+            "mode",
+            "offset",
+            "run_offset",
+            "request_offset",
+            "request_bytes",
+            "response_offset",
+            "response_capacity"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/_journal_memory_ranges",
           "parameters": [
             "self",
@@ -5565,6 +5648,21 @@
           "async": false
         },
         {
+          "name": "LocalCore/_journal_read_body_bundle",
+          "parameters": [
+            "self",
+            "caller",
+            "ticket",
+            "request_offset",
+            "request_bytes",
+            "response_offset",
+            "response_capacity",
+            "count",
+            "source"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/_journal_release",
           "parameters": [
             "self",
@@ -5593,25 +5691,11 @@
           "async": false
         },
         {
-          "name": "LocalCore/_journal_saved_identity_header",
-          "parameters": [
-            "self",
-            "caller",
-            "ticket",
-            "ordinal",
-            "keys_offset",
-            "keys_bytes",
-            "submission_bytes",
-            "run_bytes",
-            "header_offset"
-          ],
-          "async": false
-        },
-        {
           "name": "LocalCore/_journal_saved_reader",
           "parameters": [
             "self",
-            "ticket"
+            "ticket",
+            "evidence_serial"
           ],
           "async": false
         },
@@ -5620,31 +5704,6 @@
           "parameters": [
             "self",
             "ticket"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/_journal_target_take_header",
-          "parameters": [
-            "self",
-            "caller",
-            "ticket",
-            "ordinal",
-            "header_offset",
-            "maximum"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/_journal_task_material_header",
-          "parameters": [
-            "self",
-            "caller",
-            "ticket",
-            "ordinal",
-            "run_key_offset",
-            "run_key_bytes",
-            "header_offset"
           ],
           "async": false
         },
@@ -5881,6 +5940,16 @@
           "async": false
         },
         {
+          "name": "LocalCore/_publication_step_result",
+          "parameters": [
+            "cls",
+            "operation",
+            "packed",
+            "quantum"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/_publisher_begin",
           "parameters": [
             "self",
@@ -5943,6 +6012,18 @@
             "index"
           ],
           "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalCore/_read_closed_projection",
+          "parameters": [
+            "self",
+            "value",
+            "current",
+            "family",
+            "operation",
+            "issue"
+          ]
         },
         {
           "name": "LocalCore/_read_output",
@@ -6099,6 +6180,19 @@
           "async": false
         },
         {
+          "name": "LocalCore/_try_live_reader_facts",
+          "parameters": [
+            "self",
+            "publication",
+            "record",
+            "observation",
+            "configuration",
+            "result",
+            "binding"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/_try_saved_reader_facts",
           "parameters": [
             "self",
@@ -6136,15 +6230,6 @@
             "value",
             "kind",
             "input"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/advance_and_read_saved_result",
-          "parameters": [
-            "self",
-            "value",
-            "current"
           ],
           "async": false
         },
@@ -6194,6 +6279,14 @@
             "self",
             "result",
             "quantum"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalCore/advance_saved_result",
+          "parameters": [
+            "self",
+            "value"
           ],
           "async": false
         },
@@ -6305,6 +6398,15 @@
           "parameters": [
             "self",
             "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalCore/begin_saved_result",
+          "parameters": [
+            "self",
+            "value",
+            "current"
           ],
           "async": false
         },
@@ -6902,10 +7004,29 @@
           "async": false
         },
         {
+          "name": "LocalCore/finish_reader_evidence",
+          "parameters": [
+            "self",
+            "value",
+            "observation",
+            "current_configuration"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/finish_result_export_preparation",
           "parameters": [
             "self",
             "result"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalCore/finish_saved_result",
+          "parameters": [
+            "self",
+            "value",
+            "current"
           ],
           "async": false
         },
@@ -7077,6 +7198,17 @@
           "async": false
         },
         {
+          "name": "LocalCore/observe_publication_sdk_first_commit",
+          "parameters": [
+            "self",
+            "value",
+            "request",
+            "original_run",
+            "confirmed"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/observe_publication_sdk_terminal",
           "parameters": [
             "self",
@@ -7146,22 +7278,49 @@
           "async": false
         },
         {
-          "name": "LocalCore/prepare_publication_sdk_payload_codecs",
+          "name": "LocalCore/prepare_publication_sdk_payload_input",
           "parameters": [
             "self",
-            "value",
-            "clock",
+            "first",
+            "observed_at_ms",
             "current_configuration"
           ],
           "async": false
         },
         {
-          "name": "LocalCore/prepare_publication_sdk_payload_input",
+          "name": "LocalCore/prepare_publication_sdk_payload_selection",
           "parameters": [
             "self",
             "first",
-            "clock",
+            "observed_at_ms",
             "current_configuration"
+          ],
+          "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalCore/prepare_publication_sdk_saved_payload",
+          "parameters": [
+            "self",
+            "first",
+            "record",
+            "observed_at_ms",
+            "current_configuration",
+            "result",
+            "binding_index"
+          ]
+        },
+        {
+          "name": "LocalCore/prepare_reader_evidence",
+          "parameters": [
+            "self",
+            "publication",
+            "record",
+            "configuration",
+            "result",
+            "binding",
+            "ticket",
+            "saved"
           ],
           "async": false
         },
@@ -7450,20 +7609,9 @@
             "value",
             "first",
             "chunk",
-            "clock",
+            "observed_at_ms",
             "current_configuration",
             "eof"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/produce_publication_sdk_payload_receipt",
-          "parameters": [
-            "self",
-            "value",
-            "first",
-            "clock",
-            "current_configuration"
           ],
           "async": false
         },
@@ -7521,7 +7669,7 @@
             "self",
             "value",
             "first",
-            "clock",
+            "observed_at_ms",
             "current_configuration",
             "cancelled"
           ],
@@ -7650,6 +7798,15 @@
           "async": false
         },
         {
+          "name": "LocalCore/project_saved_payload_descriptor",
+          "parameters": [
+            "self",
+            "value",
+            "current"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalCore/publication_commit_material_count",
           "parameters": [
             "self",
@@ -7682,16 +7839,6 @@
             "self",
             "value",
             "current_configuration"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/publication_sdk_payload_ordinal",
-          "parameters": [
-            "self",
-            "first",
-            "current_configuration",
-            "field"
           ],
           "async": false
         },
@@ -7985,6 +8132,15 @@
             "current"
           ],
           "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalCore/read_submission_attachment",
+          "parameters": [
+            "self",
+            "value",
+            "current"
+          ]
         },
         {
           "name": "LocalCore/read_submission_lookup",
@@ -8656,28 +8812,6 @@
           "async": false
         },
         {
-          "name": "LocalCore/validate_payload_snapshot",
-          "parameters": [
-            "self",
-            "value",
-            "observation",
-            "current_configuration"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalCore/validate_publication_commit_payload_binding",
-          "parameters": [
-            "self",
-            "publication",
-            "record",
-            "current_configuration",
-            "result",
-            "binding_index"
-          ],
-          "async": false
-        },
-        {
           "name": "LocalCore/validate_publication_run",
           "parameters": [
             "self",
@@ -8717,18 +8851,6 @@
           "async": false
         },
         {
-          "name": "LocalCore/validate_saved_payload_binding",
-          "parameters": [
-            "self",
-            "original",
-            "record",
-            "current_configuration",
-            "result",
-            "binding_index"
-          ],
-          "async": false
-        },
-        {
           "name": "LocalCore/validate_sdk_publication_binding",
           "parameters": [
             "self",
@@ -8743,6 +8865,20 @@
             "self",
             "value",
             "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalCore/validate_sealed_reader_facts",
+          "parameters": [
+            "self",
+            "publication",
+            "record",
+            "observation",
+            "configuration",
+            "result",
+            "binding",
+            "saved"
           ],
           "async": false
         },
@@ -8925,6 +9061,13 @@
           "async": false
         },
         {
+          "name": "_sdk_observed_at_ms",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
           "name": "_signature",
           "parameters": [
             "value"
@@ -8951,7 +9094,7 @@
           "async": false
         }
       ],
-      "sha256": "afff5a7da68409f43d84abcb6e74de154a1676e975176e6b9aa83f81aa0f6f45",
+      "sha256": "0d6a61b7f08edbf653e6a415b47c7a312bfd813d164f2aec819f3b489fc2215a",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -8986,7 +9129,6 @@
             "LocalCore/_journal_revision",
             "LocalCore/_journal_row_current",
             "LocalCore/_journal_schema",
-            "LocalCore/_journal_task_material_header",
             "LocalCore/_journal_transfer_bytes",
             "LocalCore/_journal_write_row_header",
             "LocalCore/_native_cleaned",
@@ -9024,6 +9166,7 @@
             "LocalCore/_unavailable_execution_child",
             "LocalCore/_validate_original_native_projection",
             "LocalCore/accept_native_event",
+            "LocalCore/_publication_step_result",
             "LocalCore/advance_publication",
             "LocalCore/advance_publication_commit",
             "LocalCore/advance_publication_observation",
@@ -9100,7 +9243,9 @@
             "LocalCore/prepare_publication_lookup",
             "LocalCore/prepare_publication_observation",
             "LocalCore/prepare_publication_preflight",
-            "LocalCore/prepare_publication_sdk_payload_codecs",
+            "LocalCore/prepare_publication_sdk_payload_selection",
+            "_sdk_observed_at_ms",
+            "LocalCore/prepare_publication_sdk_saved_payload",
             "LocalCore/prepare_publication_sdk_payload_input",
             "LocalCore/prepare_source_free_invocation",
             "LocalCore/prepare_source_publication",
@@ -9127,7 +9272,6 @@
             "LocalCore/produce_publication_observed_run_state",
             "LocalCore/produce_publication_sdk_delivery_lookup",
             "LocalCore/produce_publication_sdk_payload_chunk",
-            "LocalCore/produce_publication_sdk_payload_receipt",
             "LocalCore/_sdk_read_delivery_storage",
             "LocalCore/measure_publication_sdk_read_delivery_storage",
             "LocalCore/emit_publication_sdk_read_delivery_storage",
@@ -9145,7 +9289,6 @@
             "LocalCore/publication_commit_material_count",
             "LocalCore/publication_commit_result_count",
             "LocalCore/publication_preflight_result_count",
-            "LocalCore/publication_sdk_payload_ordinal",
             "LocalCore/publication_work",
             "LocalCore/read_bootstrap",
             "LocalCore/read_host_current",
@@ -9158,6 +9301,7 @@
             "LocalCore/read_payload_chunk",
             "LocalCore/read_payload_names",
             "LocalCore/read_payload_record",
+            "LocalCore/project_saved_payload_descriptor",
             "LocalCore/read_payload_request",
             "LocalCore/read_payload_reservation",
             "LocalCore/read_payload_writing",
@@ -9225,8 +9369,8 @@
             "LocalCore/start_result_export",
             "LocalCore/start_task",
             "LocalCore/validate_host_current",
-            "LocalCore/validate_payload_snapshot",
-            "LocalCore/validate_publication_commit_payload_binding",
+            "LocalCore/finish_reader_evidence",
+            "LocalCore/prepare_reader_evidence",
             "LocalCore/validate_publication_run",
             "LocalCore/validate_sdk_publication_binding",
             "LocalCore/validate_sdk_start_step",
@@ -9241,7 +9385,11 @@
             "LocalCore/produce_publication_sdk_live_return_control",
             "LocalCore/publication_observation_exact_index",
             "LocalCore/retire_publication_exact_observation_transport",
-            "LocalCore/validate_payload_binding"
+            "LocalCore/validate_payload_binding",
+            "LocalCore/_try_live_reader_facts",
+            "LocalCore/validate_sealed_reader_facts",
+            "LocalCore/_check_reader_evidence_originals",
+            "LocalCore/observe_publication_sdk_first_commit"
           ],
           "exports": [
             "LocalCore"
@@ -9406,11 +9554,11 @@
               },
               {
                 "path": "src/client_host_wasm/publication.mbt",
-                "anchor": "pub fn publication_progress("
+                "anchor": "pub fn publication_work("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_progress:actql_publication_progress\""
+                "anchor": "\"publication_work:actql_publication_work\""
               },
               {
                 "path": "src/client_host_wasm/publication.mbt",
@@ -9429,28 +9577,12 @@
                 "anchor": "\"reserve_result_binding:actql_result_binding_reserve\""
               },
               {
-                "path": "src/client_host_wasm/publication_commit.mbt",
-                "anchor": "pub fn publication_commit_progress("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_commit_progress:actql_publication_commit_progress\""
-              },
-              {
                 "path": "src/client_host_wasm/publication_lookup.mbt",
                 "anchor": "pub fn retire_publication_lookup("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
                 "anchor": "\"retire_publication_lookup:actql_publication_retire_lookup\""
-              },
-              {
-                "path": "src/client_host_wasm/publication_observation.mbt",
-                "anchor": "pub fn publication_observation_progress("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_observation_progress:actql_publication_observation_progress\""
               },
               {
                 "path": "src/client_host_wasm/publication_observation.mbt",
@@ -9502,19 +9634,11 @@
               },
               {
                 "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
-                "anchor": "pub fn prepare_publication_sdk_payload_codecs("
+                "anchor": "pub fn prepare_publication_sdk_payload_selection("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"prepare_publication_sdk_payload_codecs:actql_publication_commit_export_prepare_sdk_payload_codecs\""
-              },
-              {
-                "path": "src/client_host_wasm/sdk_payload_record.mbt",
-                "anchor": "pub fn publication_sdk_payload_ordinal("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_sdk_payload_ordinal:actql_publication_commit_export_sdk_payload_ordinal\""
+                "anchor": "\"prepare_publication_sdk_payload_selection:actql_publication_commit_export_prepare_sdk_payload_selection\""
               },
               {
                 "path": "src/client_host_wasm/sdk_payload_record.mbt",
@@ -9547,14 +9671,6 @@
               {
                 "path": "src/client_host_wasm/moon.pkg",
                 "anchor": "\"confirm_publication_sdk_payload_chunk:actql_publication_commit_export_confirm_sdk_payload_chunk\""
-              },
-              {
-                "path": "src/client_host_wasm/sdk_payload_bytes.mbt",
-                "anchor": "pub fn produce_publication_sdk_payload_receipt("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"produce_publication_sdk_payload_receipt:actql_publication_commit_export_produce_sdk_payload_receipt\""
               },
               {
                 "path": "src/client_host_wasm/sdk_delivery_terminal.mbt",
@@ -10102,11 +10218,11 @@
               },
               {
                 "path": "src/client_host_wasm/publication_commit_payload.mbt",
-                "anchor": "pub fn validate_publication_commit_payload_binding("
+                "anchor": "pub fn prepare_result_reader_evidence("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"validate_publication_commit_payload_binding:actql_publication_commit_export_validate_payload_binding\""
+                "anchor": "\"prepare_result_reader_evidence:actql_publication_commit_export_prepare_reader_evidence\""
               },
               {
                 "path": "src/client_host_wasm/payload_request.mbt",
@@ -10174,11 +10290,11 @@
               },
               {
                 "path": "src/client_host_wasm/payload_snapshot.mbt",
-                "anchor": "pub fn validate_payload_record_snapshot("
+                "anchor": "pub fn finish_result_reader_evidence("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"validate_payload_record_snapshot:actql_payload_record_validate_snapshot\""
+                "anchor": "\"finish_result_reader_evidence:actql_payload_record_finish_reader_evidence\""
               },
               {
                 "path": "src/client_host_wasm/payload_reservation.mbt",
@@ -10463,6 +10579,22 @@
               {
                 "path": "docs/design/python-local-abi.md",
                 "anchor": "### Closed original reconciliation preparation"
+              },
+              {
+                "path": "docs/design/python-local-abi.md",
+                "anchor": "### Original Result reader evidence"
+              },
+              {
+                "path": "src/client_host_wasm/publication_sdk_read.mbt",
+                "anchor": "pub fn observe_publication_sdk_first_commit("
+              },
+              {
+                "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
+                "anchor": "pub fn prepare_publication_sdk_saved_payload("
+              },
+              {
+                "path": "src/client_host_wasm/moon.pkg",
+                "anchor": "\"prepare_publication_sdk_saved_payload:actql_publication_commit_export_prepare_sdk_saved_payload\""
               }
             ],
             "inputsOutputs": [
@@ -10624,11 +10756,11 @@
               },
               {
                 "path": "src/client_host_wasm/publication.mbt",
-                "anchor": "pub fn publication_progress("
+                "anchor": "pub fn publication_work("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_progress:actql_publication_progress\""
+                "anchor": "\"publication_work:actql_publication_work\""
               },
               {
                 "path": "src/client_host_wasm/publication.mbt",
@@ -10647,28 +10779,12 @@
                 "anchor": "\"reserve_result_binding:actql_result_binding_reserve\""
               },
               {
-                "path": "src/client_host_wasm/publication_commit.mbt",
-                "anchor": "pub fn publication_commit_progress("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_commit_progress:actql_publication_commit_progress\""
-              },
-              {
                 "path": "src/client_host_wasm/publication_lookup.mbt",
                 "anchor": "pub fn retire_publication_lookup("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
                 "anchor": "\"retire_publication_lookup:actql_publication_retire_lookup\""
-              },
-              {
-                "path": "src/client_host_wasm/publication_observation.mbt",
-                "anchor": "pub fn publication_observation_progress("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_observation_progress:actql_publication_observation_progress\""
               },
               {
                 "path": "src/client_host_wasm/publication_observation.mbt",
@@ -10720,19 +10836,11 @@
               },
               {
                 "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
-                "anchor": "pub fn prepare_publication_sdk_payload_codecs("
+                "anchor": "pub fn prepare_publication_sdk_payload_selection("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"prepare_publication_sdk_payload_codecs:actql_publication_commit_export_prepare_sdk_payload_codecs\""
-              },
-              {
-                "path": "src/client_host_wasm/sdk_payload_record.mbt",
-                "anchor": "pub fn publication_sdk_payload_ordinal("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"publication_sdk_payload_ordinal:actql_publication_commit_export_sdk_payload_ordinal\""
+                "anchor": "\"prepare_publication_sdk_payload_selection:actql_publication_commit_export_prepare_sdk_payload_selection\""
               },
               {
                 "path": "src/client_host_wasm/sdk_payload_record.mbt",
@@ -10765,14 +10873,6 @@
               {
                 "path": "src/client_host_wasm/moon.pkg",
                 "anchor": "\"confirm_publication_sdk_payload_chunk:actql_publication_commit_export_confirm_sdk_payload_chunk\""
-              },
-              {
-                "path": "src/client_host_wasm/sdk_payload_bytes.mbt",
-                "anchor": "pub fn produce_publication_sdk_payload_receipt("
-              },
-              {
-                "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"produce_publication_sdk_payload_receipt:actql_publication_commit_export_produce_sdk_payload_receipt\""
               },
               {
                 "path": "src/client_host_wasm/sdk_delivery_terminal.mbt",
@@ -11320,11 +11420,11 @@
               },
               {
                 "path": "src/client_host_wasm/publication_commit_payload.mbt",
-                "anchor": "pub fn validate_publication_commit_payload_binding("
+                "anchor": "pub fn prepare_result_reader_evidence("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"validate_publication_commit_payload_binding:actql_publication_commit_export_validate_payload_binding\""
+                "anchor": "\"prepare_result_reader_evidence:actql_publication_commit_export_prepare_reader_evidence\""
               },
               {
                 "path": "src/client_host_wasm/payload_request.mbt",
@@ -11392,11 +11492,11 @@
               },
               {
                 "path": "src/client_host_wasm/payload_snapshot.mbt",
-                "anchor": "pub fn validate_payload_record_snapshot("
+                "anchor": "pub fn finish_result_reader_evidence("
               },
               {
                 "path": "src/client_host_wasm/moon.pkg",
-                "anchor": "\"validate_payload_record_snapshot:actql_payload_record_validate_snapshot\""
+                "anchor": "\"finish_result_reader_evidence:actql_payload_record_finish_reader_evidence\""
               },
               {
                 "path": "src/client_host_wasm/payload_reservation.mbt",
@@ -11681,6 +11781,14 @@
               {
                 "path": "docs/design/python-local-abi.md",
                 "anchor": "### Closed original reconciliation preparation"
+              },
+              {
+                "path": "src/client_host_wasm/sdk_payload_codecs.mbt",
+                "anchor": "pub fn prepare_publication_sdk_saved_payload("
+              },
+              {
+                "path": "src/client_host_wasm/moon.pkg",
+                "anchor": "\"prepare_publication_sdk_saved_payload:actql_publication_commit_export_prepare_sdk_saved_payload\""
               }
             ],
             "identity": [
@@ -11727,6 +11835,22 @@
               {
                 "path": "docs/design/python-local-abi.md",
                 "anchor": "### Closed original reconciliation preparation"
+              },
+              {
+                "path": "src/client_host_wasm/publication_commit_payload.mbt",
+                "anchor": "pub fn validate_live_result_reader_facts("
+              },
+              {
+                "path": "src/client_host_wasm/moon.pkg",
+                "anchor": "\"validate_live_result_reader_facts:actql_publication_commit_export_validate_live_reader_facts\""
+              },
+              {
+                "path": "src/client_host_wasm/publication_commit_payload.mbt",
+                "anchor": "pub fn validate_sealed_result_reader_facts("
+              },
+              {
+                "path": "src/client_host_wasm/moon.pkg",
+                "anchor": "\"validate_sealed_result_reader_facts:actql_publication_commit_export_validate_sealed_reader_facts\""
               }
             ],
             "ownership": [
@@ -11822,11 +11946,11 @@
               },
               {
                 "path": "packages/python-sdk/src/actql_sdk/_local_core.py",
-                "anchor": "callbacks.task_material_scope is not original.task_material_scope"
+                "anchor": "span.reader is not reader or span.current.ticket != ticket"
               },
               {
                 "path": "packages/python-sdk/src/actql_sdk/_local_core.py",
-                "anchor": "Foreign original Local task-material key"
+                "anchor": "Invalid original Local body-bundle frame"
               }
             ],
             "failure": [
@@ -12165,6 +12289,18 @@
               {
                 "path": "packages/python-sdk/tests/test_local_journal_row_transport.py",
                 "anchor": "test_real_wasmtime_and_sqlite_copy_exact_large_revision_and_bytes"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_sdk_delivery_storage.py",
+                "anchor": "def test_actual_commit_with_refused_common_outcome_keeps_original_for_lookup(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_sdk_payload_bytes.py",
+                "anchor": "def test_initial_saved_payload_passes_exact_originals_in_one_call("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_sdk_payload_bytes.py",
+                "anchor": "def test_saved_descriptor_transfers_only_the_two_bounded_originals("
               }
             ]
           }
@@ -14862,7 +14998,8 @@
             "pack_into",
             "AbstractContextManager",
             "Enum",
-            "NoReturn"
+            "NoReturn",
+            "unpack_from"
           ],
           "attributes": {
             "responsibility": [
@@ -15136,7 +15273,6 @@
         {
           "operations": [
             "LocalCore/_call_sdk_payload_read",
-            "LocalCore/_call_with_task_material",
             "LocalCore/_reserve_original_payload_record",
             "LocalCore/_reserve_publication_read_export",
             "LocalCore/close_submission_lookup",
@@ -15145,13 +15281,16 @@
             "LocalCore/read_submission_lookup",
             "LocalCore/reserve_saved_payload_record",
             "LocalCore/reserve_saved_result_export",
-            "LocalCore/validate_saved_payload_binding",
             "LocalCore/_try_saved_reader_facts",
             "LocalCore/validate_submission_lookup",
-            "LocalCore/advance_and_read_saved_result",
+            "LocalCore/begin_saved_result",
+            "LocalCore/advance_saved_result",
+            "LocalCore/finish_saved_result",
             "LocalCore/retire_saved_result_transport",
             "LocalCore/_capture_saved_read_operation",
-            "LocalCore/_capture_saved_read_operation/resume"
+            "LocalCore/_capture_saved_read_operation/resume",
+            "LocalCore/read_submission_attachment",
+            "LocalCore/_read_closed_projection"
           ],
           "exports": [],
           "attributes": {
@@ -15252,7 +15391,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_abort_does_not_take_or_copy_a_later_slot("
+                "anchor": "def test_task_material_bundle_preserves_slots_without_copying_the_sentinel("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_saved_read_ports.py",
@@ -15285,6 +15424,10 @@
               {
                 "path": "packages/python-sdk/tests/test_local_snapshot_transport.py",
                 "anchor": "class SnapshotTransportTests(unittest.TestCase):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_snapshot_transport.py",
+                "anchor": "def test_attachment_copy_keeps_the_original_reader_and_bounds("
               }
             ]
           }
@@ -15696,9 +15839,12 @@
         {
           "operations": [
             "LocalCore/_journal_current_operation",
-            "LocalCore/_journal_saved_identity_header",
             "LocalCore/_journal_saved_reader",
-            "LocalCore/_journal_target_take_header"
+            "LocalCore/_journal_match_publication",
+            "LocalCore/_journal_match_saved_source",
+            "LocalCore/_journal_read_body_bundle",
+            "LocalCore/_journal_begin_saved_read",
+            "LocalCore/_journal_can_begin_saved_read"
           ],
           "exports": [],
           "attributes": {
@@ -15793,7 +15939,7 @@
               },
               {
                 "path": "docs/design/python-local-abi.md",
-                "anchor": "An incremental Saved read admits the immutable original material once."
+                "anchor": "An incremental Saved read admits the immutable original material in the"
               }
             ],
             "verification": [
@@ -15815,7 +15961,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
-                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_receipt_export("
+                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_live_reader_export("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
@@ -15824,6 +15970,22 @@
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
                 "anchor": "def test_saved_codec_census_proof_expires_at_reader_stop("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_first_saved_reader_evidence_tracks_its_original_read("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_owned_saved_phase_refuses_an_effect_before_calling_the_host("
               }
             ]
           }
@@ -30700,6 +30862,15 @@
         },
         {
           "async": false,
+          "name": "OriginalHostBinding/_installation_inventory",
+          "parameters": [
+            "self",
+            "reader",
+            "settings_first"
+          ]
+        },
+        {
+          "async": false,
           "name": "OriginalHostBinding/_new_invocation_observation",
           "parameters": [
             "self",
@@ -30738,6 +30909,13 @@
         },
         {
           "async": false,
+          "name": "OriginalHostBinding/_physical_files_current",
+          "parameters": [
+            "self"
+          ]
+        },
+        {
+          "async": false,
           "name": "OriginalHostBinding/_require_observation_frame",
           "parameters": [
             "self",
@@ -30760,6 +30938,13 @@
           "parameters": [
             "self",
             "reader"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalHostBinding/_settings_inventory_members",
+          "parameters": [
+            "self"
           ]
         },
         {
@@ -30889,6 +31074,13 @@
         },
         {
           "async": false,
+          "name": "_InvocationObservation/delivery_read_baseline",
+          "parameters": [
+            "self"
+          ]
+        },
+        {
+          "async": false,
           "name": "_InvocationObservation/enter",
           "parameters": [
             "self"
@@ -30913,13 +31105,6 @@
         {
           "async": false,
           "name": "_InvocationObservation/supports_saved_census_read",
-          "parameters": [
-            "self"
-          ]
-        },
-        {
-          "async": false,
-          "name": "_InvocationObservation/terminal_read_baseline",
           "parameters": [
             "self"
           ]
@@ -31009,7 +31194,7 @@
           ]
         }
       ],
-      "sha256": "3cfcd831acdeef2861f057822a6badc34c0df900133ccdf1bd9526061d9e347a",
+      "sha256": "ec9c6bfe61d3935df6c84a78c90172fe7820bc3ffafa4413ebebccbe394e6b56",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -31151,6 +31336,7 @@
             "OriginalHostBinding/_new_invocation_observation",
             "OriginalHostBinding/_nominal",
             "OriginalHostBinding/_physical_current",
+            "OriginalHostBinding/_physical_files_current",
             "OriginalHostBinding/_reserve",
             "OriginalHostBinding/_settings_inventory",
             "OriginalHostBinding/close",
@@ -31181,7 +31367,9 @@
             "_OriginalPublisherPort/authorize",
             "_OriginalPublisherPort/current",
             "_InvocationObservation/supports_saved_census_read",
-            "_InvocationObservation/terminal_read_baseline"
+            "_InvocationObservation/delivery_read_baseline",
+            "OriginalHostBinding/_installation_inventory",
+            "OriginalHostBinding/_settings_inventory_members"
           ],
           "exports": [
             "OriginalHostBinding"
@@ -31442,7 +31630,7 @@
               },
               {
                 "path": "docs/design/python-local-abi.md",
-                "anchor": "An incremental Saved read admits the immutable original material once."
+                "anchor": "An incremental Saved read admits the immutable original material in the"
               }
             ],
             "verification": [
@@ -31540,7 +31728,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
-                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_receipt_export("
+                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_live_reader_export("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
@@ -31585,6 +31773,10 @@
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
                 "anchor": "def test_saved_terminal_precommit_proves_only_its_fresh_same_reader("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_first_delivery_read_proof_starts_after_all_seven_original_rows("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
@@ -35705,17 +35897,14 @@
     {
       "exports": [
         "Callable",
-        "Iterator",
         "LocalByteStore",
         "NamedTuple",
         "StoredBytes",
-        "contextmanager",
         "dataclass"
       ],
       "imports": [
         "._local_storage",
         "collections.abc",
-        "contextlib",
         "dataclasses",
         "typing"
       ],
@@ -35750,31 +35939,6 @@
           "parameters": [
             "self",
             "row"
-          ]
-        },
-        {
-          "async": false,
-          "name": "_JournalCallbacks/_target_rows",
-          "parameters": [
-            "self",
-            "requests",
-            "max_bytes"
-          ]
-        },
-        {
-          "async": false,
-          "name": "_JournalCallbacks/_target_rows/require_scope",
-          "parameters": [
-            "original_reader",
-            "original_current",
-            "original_store"
-          ]
-        },
-        {
-          "async": false,
-          "name": "_JournalCallbacks/_target_rows/take",
-          "parameters": [
-            "ordinal"
           ]
         },
         {
@@ -35869,29 +36033,9 @@
         },
         {
           "async": false,
-          "name": "_JournalCallbacks/saved_identity_rows",
-          "parameters": [
-            "self",
-            "submission",
-            "run",
-            "sizes",
-            "max_bytes"
-          ]
-        },
-        {
-          "async": false,
           "name": "_JournalCallbacks/schema",
           "parameters": [
             "self"
-          ]
-        },
-        {
-          "async": false,
-          "name": "_JournalCallbacks/task_material_rows",
-          "parameters": [
-            "self",
-            "run_key",
-            "max_bytes"
           ]
         },
         {
@@ -35900,7 +36044,7 @@
           "parameters": []
         }
       ],
-      "sha256": "95c0bfa181c1df9d26c303b64222a12aa981c86ac6d998208e638e47f122c037",
+      "sha256": "4e9878271fd948182c68344e8bb359be9b803b170d2702c0f82afbbb6cdfba1a",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -35920,12 +36064,7 @@
             "_JournalCallbacks/revision",
             "_JournalCallbacks/row_byte",
             "_JournalCallbacks/schema",
-            "_JournalCallbacks/task_material_rows",
-            "_JournalRowTransfer",
-            "_JournalCallbacks/_target_rows",
-            "_JournalCallbacks/_target_rows/require_scope",
-            "_JournalCallbacks/_target_rows/take",
-            "_JournalCallbacks/saved_identity_rows"
+            "_JournalRowTransfer"
           ],
           "exports": [],
           "attributes": {
@@ -36048,7 +36187,7 @@
               },
               {
                 "path": "packages/python-sdk/src/actql_sdk/_local_journal_port.py",
-                "anchor": "self.task_material_scope is not scope"
+                "anchor": "reader is None or reader.owner is not self.store"
               }
             ],
             "failure": [
@@ -36100,7 +36239,7 @@
               },
               {
                 "path": "packages/python-sdk/src/actql_sdk/_local_journal_port.py",
-                "anchor": "active = None"
+                "anchor": "if self.failure is not None:"
               }
             ],
             "resources": [
@@ -36198,19 +36337,15 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_take_uses_original_row_transfer_and_confirmed_misses("
+                "anchor": "def test_task_material_bundle_preserves_slots_without_copying_the_sentinel("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_abort_does_not_take_or_copy_a_later_slot("
+                "anchor": "def test_body_bundle_retains_row_refusals_in_original_ordinal_order("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_take_reports_original_later_capacity_refusal("
-              },
-              {
-                "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_batch_preserves_indivisible_statement_failure("
+                "anchor": "def test_body_bundle_keeps_the_first_sql_failure_and_never_retries("
               }
             ]
           }
@@ -36224,9 +36359,7 @@
             "LocalByteStore",
             "StoredBytes",
             "dataclass",
-            "NamedTuple",
-            "Iterator",
-            "contextmanager"
+            "NamedTuple"
           ],
           "attributes": {
             "responsibility": [
@@ -59598,6 +59731,14 @@
           ]
         },
         {
+          "name": "InstalledLocalHost/_begin_original_result_projection",
+          "parameters": [
+            "self",
+            "output"
+          ],
+          "async": false
+        },
+        {
           "async": false,
           "name": "InstalledLocalHost/_bind_original_publication",
           "parameters": [
@@ -60052,6 +60193,15 @@
           "name": "InstalledLocalHost/_current_execution",
           "parameters": [
             "self"
+          ]
+        },
+        {
+          "async": false,
+          "name": "InstalledLocalHost/_decode_original_result_projection",
+          "parameters": [
+            "packet",
+            "definition",
+            "result_name"
           ]
         },
         {
@@ -60556,7 +60706,21 @@
         },
         {
           "async": false,
+          "name": "InstalledLocalHost/_original_model_clock_input",
+          "parameters": [
+            "self"
+          ]
+        },
+        {
+          "async": false,
           "name": "InstalledLocalHost/_original_physical_observed_at",
+          "parameters": [
+            "self"
+          ]
+        },
+        {
+          "async": false,
+          "name": "InstalledLocalHost/_original_physical_observed_at_ms",
           "parameters": [
             "self"
           ]
@@ -60591,14 +60755,6 @@
           "name": "InstalledLocalHost/_original_run_response/consume",
           "parameters": [
             "raw"
-          ]
-        },
-        {
-          "async": false,
-          "name": "InstalledLocalHost/_original_sdk_delivery_clock",
-          "parameters": [
-            "self",
-            "execution"
           ]
         },
         {
@@ -62323,7 +62479,7 @@
           ]
         }
       ],
-      "sha256": "1260683563391bfd7296211ca0d6f783f602af942e42a11dc8a1a7e245d2e4b7",
+      "sha256": "2113e64139403c2d161efc6700c27bba429680709e78f78c9f2cad6c558eaa7a",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -62386,7 +62542,7 @@
             "InstalledLocalHost/_original_run_projection",
             "InstalledLocalHost/_original_run_response",
             "InstalledLocalHost/_original_run_response/consume",
-            "InstalledLocalHost/_original_sdk_delivery_clock",
+            "InstalledLocalHost/_original_model_clock_input",
             "InstalledLocalHost/_original_sdk_delivery_store",
             "InstalledLocalHost/_original_sdk_read_evidence",
             "InstalledLocalHost/_original_sdk_read_observation",
@@ -63722,6 +63878,7 @@
             "InstalledLocalHost/_reserve_mock_effect_source",
             "InstalledLocalHost/_advance_original_mock_effect_tasks",
             "InstalledLocalHost/_original_physical_observed_at",
+            "InstalledLocalHost/_original_physical_observed_at_ms",
             "InstalledLocalHost/_seal_original_mock_effect_sources",
             "InstalledLocalHost/_step_original_mock_effect",
             "InstalledLocalHost/_step_original_mock_effect/advance",
@@ -64139,8 +64296,10 @@
             "InstalledLocalHost/_read_original_reference",
             "InstalledLocalHost/_read_original_reference/observe",
             "InstalledLocalHost/_read_original_result_projection",
+            "InstalledLocalHost/_decode_original_result_projection",
             "InstalledLocalHost/_reserve_original_result_read",
-            "InstalledLocalHost/_open_ordinary_saved"
+            "InstalledLocalHost/_open_ordinary_saved",
+            "InstalledLocalHost/_begin_original_result_projection"
           ],
           "exports": [
             "OriginalSavedResultRead"
@@ -64316,10 +64475,6 @@
               {
                 "path": "packages/python-sdk/tests/test_local_saved_read_ports.py",
                 "anchor": "def test_saved_metadata_uses_same_admitted_packet_without_a_second_current_parse("
-              },
-              {
-                "path": "packages/python-sdk/tests/test_local_saved_read_ports.py",
-                "anchor": "def test_real_saved_descriptor_keeps_original_metadata_loan_and_current_refusal("
               },
               {
                 "path": "src/run_publication_host/client_submitted_intent_observation_test.mbt",
@@ -67377,7 +67532,8 @@
           "async": false,
           "name": "OriginalReaderFacts/observe_original_material",
           "parameters": [
-            "self"
+            "self",
+            "require_original"
           ]
         },
         {
@@ -67409,7 +67565,7 @@
           ]
         }
       ],
-      "sha256": "10d266fcf4ed24ae3a25cd38317468ac8609b8fdc51cb1a8e3aa2a9f6d290b66",
+      "sha256": "1d26b26d51291e6355e5568e0324cccb56d84b6967372e8b8d8c1fa18c8d08c2",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -69970,6 +70126,14 @@
         },
         {
           "async": false,
+          "name": "OriginalSavedResultRead/_admit_verified_reader",
+          "parameters": [
+            "self",
+            "selection"
+          ]
+        },
+        {
+          "async": false,
           "name": "OriginalSavedResultRead/_begin_terminal_cleanup",
           "parameters": [
             "self"
@@ -69979,8 +70143,14 @@
           "async": false,
           "name": "OriginalSavedResultRead/_check_transfer_current",
           "parameters": [
-            "self"
+            "self",
+            "finish"
           ]
+        },
+        {
+          "async": false,
+          "name": "OriginalSavedResultRead/_check_transfer_current/observe",
+          "parameters": []
         },
         {
           "async": false,
@@ -69988,7 +70158,8 @@
           "parameters": [
             "self",
             "action",
-            "selection"
+            "selection",
+            "finish"
           ]
         },
         {
@@ -70003,7 +70174,16 @@
           "name": "OriginalSavedResultRead/_current/inspect",
           "parameters": [
             "current",
-            "take_capacity"
+            "take_capacity",
+            "reader"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalSavedResultRead/_current/inspect_capacity",
+          "parameters": [
+            "reader",
+            "take"
           ]
         },
         {
@@ -70070,7 +70250,8 @@
             "self",
             "scope",
             "reference",
-            "name"
+            "name",
+            "finish"
           ]
         },
         {
@@ -70079,41 +70260,33 @@
           "parameters": [
             "self",
             "source",
-            "coordinates"
-          ]
-        },
-        {
-          "async": false,
-          "name": "OriginalSavedResultRead/_prepare_payload/inspect_selection",
-          "parameters": [
+            "coordinates",
             "reader",
-            "take"
-          ]
-        },
-        {
-          "async": false,
-          "name": "OriginalSavedResultRead/_prepare_payload/inspect_selection/open_original",
-          "parameters": [
             "current"
           ]
         },
         {
           "async": false,
-          "name": "OriginalSavedResultRead/_prepare_payload/project_record_and_names",
-          "parameters": []
-        },
-        {
-          "async": false,
-          "name": "OriginalSavedResultRead/_prepare_payload/take_capacity",
+          "name": "OriginalSavedResultRead/_prepare_payload_projection",
           "parameters": [
-            "capacity"
+            "self",
+            "source",
+            "definition",
+            "name"
           ]
         },
         {
           "async": false,
-          "name": "OriginalSavedResultRead/_prepare_payload/take_row",
+          "name": "OriginalSavedResultRead/_prepare_payload_projection/inspect",
           "parameters": [
-            "row"
+            "reader"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalSavedResultRead/_prepare_payload_projection/inspect/prepare",
+          "parameters": [
+            "current"
           ]
         },
         {
@@ -70122,14 +70295,6 @@
           "parameters": [
             "self",
             "scope"
-          ]
-        },
-        {
-          "async": false,
-          "name": "OriginalSavedResultRead/_public_terminal_current",
-          "parameters": [
-            "self",
-            "operation"
           ]
         },
         {
@@ -70158,6 +70323,14 @@
             "reference",
             "name",
             "attempt_id"
+          ]
+        },
+        {
+          "async": false,
+          "name": "OriginalSavedResultRead/prepare_lookup_incremental/finish",
+          "parameters": [
+            "source",
+            "definition"
           ]
         },
         {
@@ -70210,7 +70383,7 @@
           ]
         }
       ],
-      "sha256": "04f4c11fc0ca0c48ef3d3c97adfe2ba4da2f66faa70e8b17571be865260490f8",
+      "sha256": "cfc8eda71e7e6a94ce91fa216db2686dbf36cd33b32b1b1538cb92e6266ecf2c",
       "responsibilityFacet": "primary",
       "role": "physical-io",
       "owner": "Existing Python Local Host, Core read, File and Store Owners",
@@ -70222,28 +70395,29 @@
             "OriginalSavedResultRead/__init__",
             "OriginalSavedResultRead/_begin_terminal_cleanup",
             "OriginalSavedResultRead/_check_transfer_current",
+            "OriginalSavedResultRead/_check_transfer_current/observe",
             "OriginalSavedResultRead/_current",
             "OriginalSavedResultRead/_current/confirm",
             "OriginalSavedResultRead/_current/inspect",
+            "OriginalSavedResultRead/_current/inspect_capacity",
             "OriginalSavedResultRead/_ensure_active",
             "OriginalSavedResultRead/_ensure_physical_preparation",
             "OriginalSavedResultRead/_finish_lookup",
             "OriginalSavedResultRead/_finish_payload",
+            "OriginalSavedResultRead/_admit_verified_reader",
             "OriginalSavedResultRead/_hash_next_original_chunk",
             "OriginalSavedResultRead/_hash_next_original_chunk/hash_chunk",
             "OriginalSavedResultRead/_lookup_response",
             "OriginalSavedResultRead/_prepare_incremental_metadata",
             "OriginalSavedResultRead/_prepare_payload",
-            "OriginalSavedResultRead/_prepare_payload/inspect_selection",
-            "OriginalSavedResultRead/_prepare_payload/inspect_selection/open_original",
-            "OriginalSavedResultRead/_prepare_payload/project_record_and_names",
-            "OriginalSavedResultRead/_prepare_payload/take_capacity",
-            "OriginalSavedResultRead/_prepare_payload/take_row",
+            "OriginalSavedResultRead/_prepare_payload_projection",
+            "OriginalSavedResultRead/_prepare_payload_projection/inspect",
+            "OriginalSavedResultRead/_prepare_payload_projection/inspect/prepare",
             "OriginalSavedResultRead/_prepare_turn",
-            "OriginalSavedResultRead/_public_terminal_current",
             "OriginalSavedResultRead/close",
             "OriginalSavedResultRead/prepare_incremental",
             "OriginalSavedResultRead/prepare_lookup_incremental",
+            "OriginalSavedResultRead/prepare_lookup_incremental/finish",
             "_SavedRunControl",
             "_SavedRunControl/from_wire",
             "_original_decimal",
@@ -70443,10 +70617,6 @@
                 "anchor": "def test_saved_metadata_uses_same_admitted_packet_without_a_second_current_parse("
               },
               {
-                "path": "packages/python-sdk/tests/test_local_saved_read_ports.py",
-                "anchor": "def test_real_saved_descriptor_keeps_original_metadata_loan_and_current_refusal("
-              },
-              {
                 "path": "packages/python-sdk/tests/test_local_sdk_response.py",
                 "anchor": "def test_saved_parent_retires_after_reader_ack_and_allows_sequential_area_restore("
               },
@@ -70483,6 +70653,7 @@
         "Literal",
         "LocalByteStore",
         "LocalCoreError",
+        "LocalStorageCommitUnknown",
         "LocalStorageError",
         "OriginalReaderFacts",
         "OriginalSDKDeliveryStore",
@@ -70554,13 +70725,21 @@
           "async": false
         },
         {
+          "name": "OriginalSDKDeliveryStore/_observe_saved_material",
+          "parameters": [
+            "self",
+            "fact"
+          ],
+          "async": false
+        },
+        {
           "name": "OriginalSDKDeliveryStore/_payload_observation",
           "parameters": [
             "self",
             "request",
-            "clock",
             "action",
-            "original"
+            "original",
+            "saved_descriptor"
           ],
           "async": false
         },
@@ -70582,8 +70761,7 @@
           "name": "OriginalSDKDeliveryStore/_selected_original_payload",
           "parameters": [
             "self",
-            "first",
-            "configuration"
+            "pair"
           ],
           "async": false
         },
@@ -70592,8 +70770,9 @@
           "parameters": [
             "self",
             "request",
-            "clock",
-            "fact"
+            "observed_at_ms",
+            "fact",
+            "before_descriptor"
           ],
           "async": false
         },
@@ -70641,8 +70820,7 @@
           "name": "OriginalSDKDeliveryStore/observe_original_terminal",
           "parameters": [
             "self",
-            "request",
-            "clock"
+            "request"
           ],
           "async": false
         },
@@ -70666,6 +70844,13 @@
         {
           "name": "OriginalSDKDeliveryStore/persist/before_commit",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "OriginalSDKDeliveryStore/persist/check_reader",
+          "parameters": [
+            "before_lookup"
+          ],
           "async": false
         },
         {
@@ -70708,7 +70893,7 @@
           "parameters": [
             "self",
             "request",
-            "clock",
+            "observed_at_ms",
             "cancelled"
           ],
           "async": false
@@ -70717,6 +70902,11 @@
           "name": "OriginalSDKDeliveryStore/persist_original_terminal/before_commit",
           "parameters": [],
           "async": false
+        },
+        {
+          "async": false,
+          "name": "OriginalSDKDeliveryStore/persist_original_terminal/confirm_reader",
+          "parameters": []
         },
         {
           "name": "OriginalSDKDeliveryStore/persist_original_terminal/inspect",
@@ -70746,7 +70936,7 @@
           "parameters": [
             "self",
             "request",
-            "clock"
+            "observed_at_ms"
           ],
           "async": false
         },
@@ -70759,42 +70949,11 @@
           "async": false
         },
         {
-          "name": "OriginalSDKDeliveryStore/prepare_original_codecs",
-          "parameters": [
-            "self",
-            "request",
-            "clock"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/prepare_original_codecs/prepare",
-          "parameters": [],
-          "async": false
-        },
-        {
           "name": "OriginalSDKDeliveryStore/prepare_original_input",
           "parameters": [
             "self",
             "request",
-            "clock"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/prepare_original_payload",
-          "parameters": [
-            "self",
-            "request",
-            "clock"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/prepare_original_payload/prepare",
-          "parameters": [
-            "first",
-            "configuration"
+            "observed_at_ms"
           ],
           "async": false
         },
@@ -70804,7 +70963,7 @@
             "self",
             "request",
             "chunk",
-            "clock",
+            "observed_at_ms",
             "eof"
           ],
           "async": false
@@ -70814,32 +70973,6 @@
           "parameters": [
             "first",
             "configuration"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/produce_original_receipt",
-          "parameters": [
-            "self",
-            "request",
-            "clock"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/produce_original_receipt/produce",
-          "parameters": [
-            "first",
-            "configuration"
-          ],
-          "async": false
-        },
-        {
-          "name": "OriginalSDKDeliveryStore/selected_original_payload",
-          "parameters": [
-            "self",
-            "request",
-            "clock"
           ],
           "async": false
         },
@@ -70888,7 +71021,7 @@
           "async": false
         }
       ],
-      "sha256": "a2289852e15652aac8e2b36c3b9a6818961486496497f9d1374bffe91274f1c3",
+      "sha256": "0a4c2795d23377dea6983777b3824d88dd83f1acfa2b34af1543194054bf0b38",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -70900,6 +71033,7 @@
             "OriginalSDKDeliveryStore/_close_payload_output",
             "OriginalSDKDeliveryStore/_nominal",
             "OriginalSDKDeliveryStore/_observe_bound_material",
+            "OriginalSDKDeliveryStore/_observe_saved_material",
             "OriginalSDKDeliveryStore/_payload_observation",
             "OriginalSDKDeliveryStore/_payload_observation/inspect",
             "OriginalSDKDeliveryStore/_reserve_payload_output",
@@ -70912,6 +71046,7 @@
             "OriginalSDKDeliveryStore/observe_original_terminal",
             "OriginalSDKDeliveryStore/original_first_output",
             "OriginalSDKDeliveryStore/persist",
+            "OriginalSDKDeliveryStore/persist/check_reader",
             "OriginalSDKDeliveryStore/persist/before_commit",
             "OriginalSDKDeliveryStore/persist/inspect",
             "OriginalSDKDeliveryStore/persist/inspect/prepare",
@@ -70919,17 +71054,13 @@
             "OriginalSDKDeliveryStore/persist/project",
             "OriginalSDKDeliveryStore/persist_original_terminal",
             "OriginalSDKDeliveryStore/persist_original_terminal/before_commit",
+            "OriginalSDKDeliveryStore/persist_original_terminal/confirm_reader",
             "OriginalSDKDeliveryStore/persist_original_terminal/inspect",
             "OriginalSDKDeliveryStore/persist_original_terminal/inspect/prepare",
             "OriginalSDKDeliveryStore/persist_original_terminal/project",
-            "OriginalSDKDeliveryStore/prepare_original_codecs",
-            "OriginalSDKDeliveryStore/prepare_original_codecs/prepare",
             "OriginalSDKDeliveryStore/prepare_original_input",
             "OriginalSDKDeliveryStore/produce_original_chunk",
             "OriginalSDKDeliveryStore/produce_original_chunk/produce",
-            "OriginalSDKDeliveryStore/produce_original_receipt",
-            "OriginalSDKDeliveryStore/produce_original_receipt/produce",
-            "OriginalSDKDeliveryStore/selected_original_payload",
             "OriginalSDKDeliveryStore/_selected_original_payload",
             "OriginalSDKDeliveryStore/persist/inspect/prepare/require_frame"
           ],
@@ -71078,7 +71209,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_public_saved_material_compatibility.py",
-                "anchor": "def test_bound_saved_precommit_reobserves_file_and_still_runs_full_final_validation("
+                "anchor": "def test_bound_saved_precommit_reobserves_file_and_rolls_back_on_guest_refusal("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_sdk_delivery_storage.py",
@@ -71634,7 +71765,8 @@
             "OriginalReaderFacts",
             "OriginalStoreReconciliation",
             "TypeVar",
-            "json"
+            "json",
+            "LocalStorageCommitUnknown"
           ],
           "attributes": {
             "responsibility": [
@@ -71735,8 +71867,6 @@
         },
         {
           "operations": [
-            "OriginalSDKDeliveryStore/prepare_original_payload",
-            "OriginalSDKDeliveryStore/prepare_original_payload/prepare",
             "OriginalSDKDeliveryStore/prepare_live_payload",
             "OriginalSDKDeliveryStore/prepare_live_payload/prepare"
           ],
@@ -71874,8 +72004,8 @@
                 "anchor": "### Adjacent payload preparation observations"
               },
               {
-                "path": "packages/python-sdk/src/actql_sdk/_local_sdk_delivery_storage.py",
-                "anchor": "def prepare_original_payload("
+                "path": "packages/python-sdk/tests/test_local_public_saved_material_compatibility.py",
+                "anchor": "def test_saved_descriptor_admission_shares_one_reader_then_reopens_current("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_sdk_payload_selection.py",
@@ -71917,7 +72047,7 @@
             "self",
             "storage",
             "request",
-            "clock",
+            "observed_at_ms",
             "fact"
           ]
         },
@@ -71955,7 +72085,7 @@
           "name": "OriginalSDKPayloadReader/offer",
           "parameters": [
             "self",
-            "clock"
+            "observed_at_ms"
           ]
         },
         {
@@ -71972,7 +72102,7 @@
           ]
         }
       ],
-      "sha256": "2d947f8b1245ee52301994ef51f278535495aa7f195c72213d783420a9fc5513",
+      "sha256": "055ecdc6d88cbbd01d23853aee96239aa9921110d77e990a201fad45bbc85cf8",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -72152,6 +72282,10 @@
               {
                 "path": "docs/design/python-local-abi.md",
                 "anchor": "### Saved Run observations and Result reads"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_public_saved_material_compatibility.py",
+                "anchor": "def test_verified_single_chunk_checks_fresh_current_without_reading_the_file("
               }
             ]
           }
@@ -73161,7 +73295,6 @@
         "httpx"
       ],
       "imports": [
-        "._local_core",
         "._local_product",
         "._local_saved_read",
         "._local_sdk_payload_reader",
@@ -73220,6 +73353,13 @@
           "async": false
         },
         {
+          "name": "OriginalLocalSDKResponseStream/_bind_public_terminal",
+          "parameters": [
+            "self"
+          ],
+          "async": false
+        },
+        {
           "name": "OriginalLocalSDKResponseStream/_cancel_original_delivery",
           "parameters": [
             "self"
@@ -73248,13 +73388,6 @@
           "async": false
         },
         {
-          "name": "OriginalLocalSDKResponseStream/_close_clock",
-          "parameters": [
-            "self"
-          ],
-          "async": false
-        },
-        {
           "name": "OriginalLocalSDKResponseStream/_close_original",
           "parameters": [
             "self"
@@ -73262,10 +73395,15 @@
           "async": false
         },
         {
-          "name": "OriginalLocalSDKResponseStream/_new_clock",
+          "name": "OriginalLocalSDKResponseStream/_finish_public_terminal",
           "parameters": [
             "self"
           ],
+          "async": false
+        },
+        {
+          "name": "OriginalLocalSDKResponseStream/_finish_public_terminal/retire",
+          "parameters": [],
           "async": false
         },
         {
@@ -73297,7 +73435,7 @@
           "async": true
         }
       ],
-      "sha256": "c8fe5082c56b57b66a8c7503eb5f1f10290fa6ea4a3b97bb7f6263f5d083e547",
+      "sha256": "4a94ba7a8a7cfffa7ca00ee32d1f2766e01438614b76979d0469d7aee171abf5",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -73434,13 +73572,14 @@
             "OriginalLocalSDKResponseStream/__aiter__",
             "OriginalLocalSDKResponseStream/__init__",
             "OriginalLocalSDKResponseStream/_bind_operation",
+            "OriginalLocalSDKResponseStream/_bind_public_terminal",
+            "OriginalLocalSDKResponseStream/_finish_public_terminal",
+            "OriginalLocalSDKResponseStream/_finish_public_terminal/retire",
             "OriginalLocalSDKResponseStream/_cancel_original_delivery",
             "OriginalLocalSDKResponseStream/_check_transfer_current",
             "OriginalLocalSDKResponseStream/_chunks",
             "OriginalLocalSDKResponseStream/_close",
-            "OriginalLocalSDKResponseStream/_close_clock",
             "OriginalLocalSDKResponseStream/_close_original",
-            "OriginalLocalSDKResponseStream/_new_clock",
             "OriginalLocalSDKResponseStream/_nominal",
             "OriginalLocalSDKResponseStream/_original_chunks",
             "OriginalLocalSDKResponseStream/_request_reader_cancellation",
@@ -73762,6 +73901,7 @@
         "get_ident",
         "inspect_retained_catalog",
         "os",
+        "pack_into",
         "sha256",
         "sqlite3",
         "stat"
@@ -73778,6 +73918,7 @@
         "pathlib",
         "sqlite3",
         "stat",
+        "struct",
         "threading",
         "typing"
       ],
@@ -73915,11 +74056,19 @@
           "async": false
         },
         {
+          "async": false,
           "name": "LocalByteStore/_fences_match_locked",
           "parameters": [
             "self",
             "fences",
-            "successors"
+            "successors",
+            "after_commit"
+          ]
+        },
+        {
+          "name": "LocalByteStore/_fences_match_locked/expected",
+          "parameters": [
+            "fence"
           ],
           "async": false
         },
@@ -73960,6 +74109,7 @@
           "async": false
         },
         {
+          "async": false,
           "name": "LocalByteStore/_inspect_namespace_locked",
           "parameters": [
             "self",
@@ -73972,9 +74122,11 @@
             "_projected_prewrite",
             "_retain_task_points",
             "_effect_points",
-            "_terminal_read_baseline"
-          ],
-          "async": false
+            "_delivery_read_baseline",
+            "_terminal_prewrite",
+            "_first_delivery_prewrite",
+            "_metadata"
+          ]
         },
         {
           "name": "LocalByteStore/_inspect_namespace_locked/check_fences",
@@ -74001,6 +74153,17 @@
           "async": false
         },
         {
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/check_installation_inventory",
+          "parameters": [
+            "view",
+            "adoption",
+            "settings",
+            "required_current",
+            "settings_first"
+          ]
+        },
+        {
           "name": "LocalByteStore/_inspect_namespace_locked/check_inventory",
           "parameters": [
             "view",
@@ -74008,11 +74171,6 @@
             "expected",
             "required_current"
           ],
-          "async": false
-        },
-        {
-          "name": "LocalByteStore/_inspect_namespace_locked/check_inventory/inventory_fence",
-          "parameters": [],
           "async": false
         },
         {
@@ -74044,6 +74202,13 @@
           "async": false
         },
         {
+          "name": "LocalByteStore/_inspect_namespace_locked/delivery_original_epoch",
+          "parameters": [
+            "required_current"
+          ],
+          "async": false
+        },
+        {
           "name": "LocalByteStore/_inspect_namespace_locked/fence",
           "parameters": [
             "required_current",
@@ -74052,22 +74217,20 @@
           "async": false
         },
         {
-          "name": "LocalByteStore/_inspect_namespace_locked/get_many",
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/inventory_fence",
           "parameters": [
-            "view",
-            "requests",
-            "max_bytes",
             "required_current"
-          ],
-          "async": false
+          ]
         },
         {
-          "name": "LocalByteStore/_inspect_namespace_locked/get_many/take",
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/inventory_plan",
           "parameters": [
-            "original",
-            "ordinal"
-          ],
-          "async": false
+            "namespace",
+            "expected",
+            "remaining"
+          ]
         },
         {
           "name": "LocalByteStore/_inspect_namespace_locked/invocation_candidate",
@@ -74106,11 +74269,30 @@
           "async": false
         },
         {
-          "name": "LocalByteStore/_inspect_namespace_locked/metadata_fence",
+          "name": "LocalByteStore/_inspect_namespace_locked/match_publication",
           "parameters": [
-            "reuse_snapshot"
+            "view",
+            "originals",
+            "required_current"
           ],
           "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/match_saved_delivery_source",
+          "parameters": [
+            "view",
+            "source",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/metadata_fence",
+          "parameters": [
+            "reuse_snapshot",
+            "after_effect"
+          ]
         },
         {
           "name": "LocalByteStore/_inspect_namespace_locked/observe",
@@ -74122,6 +74304,19 @@
             "required_current",
             "inventory_only",
             "name_key_only"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/observe_body_bundle",
+          "parameters": [
+            "view",
+            "requests",
+            "capacity",
+            "required_current",
+            "staged_delivery",
+            "initial_publication",
+            "saved_source"
           ],
           "async": false
         },
@@ -74146,8 +74341,80 @@
           "async": false
         },
         {
+          "name": "LocalByteStore/_inspect_namespace_locked/read_body_bundle",
+          "parameters": [
+            "view",
+            "requests",
+            "capacity",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/read_initial_publication_bundle",
+          "parameters": [
+            "view",
+            "requests",
+            "capacity",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/read_reserved_capacity",
+          "parameters": [
+            "view",
+            "namespace",
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/read_saved_delivery_bundle",
+          "parameters": [
+            "view",
+            "source",
+            "requests",
+            "capacity",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/read_staged_delivery_body_bundle",
+          "parameters": [
+            "view",
+            "requests",
+            "capacity",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/require_inventory_match",
+          "parameters": [
+            "issue"
+          ]
+        },
+        {
           "name": "LocalByteStore/_inspect_namespace_locked/require_task_snapshot",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/saved_source_baseline",
+          "parameters": [
+            "view",
+            "required_current"
+          ],
+          "async": false
+        },
+        {
+          "name": "LocalByteStore/_inspect_namespace_locked/saved_source_targets",
+          "parameters": [
+            "source"
+          ],
           "async": false
         },
         {
@@ -74162,16 +74429,18 @@
         {
           "name": "LocalByteStore/_inspect_namespace_locked/target_fence",
           "parameters": [
-            "required_current"
+            "required_current",
+            "baseline"
           ],
           "async": false
         },
         {
-          "name": "LocalByteStore/_inspect_namespace_locked/terminal_original_epoch",
+          "async": false,
+          "name": "LocalByteStore/_inspect_namespace_locked/validate_inventory",
           "parameters": [
-            "required_current"
-          ],
-          "async": false
+            "namespace",
+            "expected"
+          ]
         },
         {
           "name": "LocalByteStore/_inspect_publication_projected",
@@ -74219,6 +74488,47 @@
             "self"
           ],
           "async": false
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_namespace_fences",
+          "parameters": [
+            "self",
+            "fences"
+          ]
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_namespace_fences/compare",
+          "parameters": []
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_namespace_fences/installation_matches",
+          "parameters": [
+            "adoption_body",
+            "selected"
+          ]
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_transaction_fence",
+          "parameters": [
+            "self",
+            "compare"
+          ]
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_transaction_fence/snapshot",
+          "parameters": []
+        },
+        {
+          "async": false,
+          "name": "LocalByteStore/_observe_transaction_fence/verify",
+          "parameters": [
+            "refresh"
+          ]
         },
         {
           "name": "LocalByteStore/_open",
@@ -74270,7 +74580,7 @@
           "async": false
         },
         {
-          "name": "LocalByteStore/_projected_attached/capture_terminal_baseline",
+          "name": "LocalByteStore/_projected_attached/capture_delivery_baseline",
           "parameters": [],
           "async": false
         },
@@ -74294,7 +74604,7 @@
           "async": false
         },
         {
-          "name": "LocalByteStore/_projected_attached/terminal_read_baseline",
+          "name": "LocalByteStore/_projected_attached/delivery_read_baseline",
           "parameters": [
             "export_name"
           ],
@@ -74727,28 +75037,6 @@
           "async": false
         },
         {
-          "name": "LocalByteStore/inspect_record_capacity_inspected",
-          "parameters": [
-            "self",
-            "namespace",
-            "key",
-            "max_bytes",
-            "fences",
-            "inspect",
-            "consume_record",
-            "consume_capacity",
-            "current"
-          ],
-          "async": false
-        },
-        {
-          "name": "LocalByteStore/inspect_record_capacity_inspected/take",
-          "parameters": [
-            "row"
-          ],
-          "async": false
-        },
-        {
           "name": "LocalByteStore/namespaced_key",
           "parameters": [
             "namespace",
@@ -74978,12 +75266,17 @@
           "async": false
         },
         {
+          "async": false,
+          "name": "_NamespaceMetadataObservation",
+          "parameters": []
+        },
+        {
           "name": "_NamespaceReader",
           "parameters": [],
           "async": false
         }
       ],
-      "sha256": "db6095565dc06dbf9982b005d389b43fe5983502fb027d147ffb3958a420e716",
+      "sha256": "3f4807fbc44c6da02562f105309052c9176fe6642915627aed722d0f0a858ad7",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -75545,14 +75838,11 @@
             "LocalByteStore/_inspect_namespace_locked/check_fences_and_current",
             "LocalByteStore/_inspect_namespace_locked/check_frame",
             "LocalByteStore/_inspect_namespace_locked/check_inventory",
-            "LocalByteStore/_inspect_namespace_locked/check_inventory/inventory_fence",
             "LocalByteStore/_inspect_namespace_locked/check_invocation_snapshot",
             "LocalByteStore/_inspect_namespace_locked/check_unchanged",
             "LocalByteStore/_inspect_namespace_locked/closed_baseline",
             "LocalByteStore/_inspect_namespace_locked/current_snapshot",
             "LocalByteStore/_inspect_namespace_locked/fence",
-            "LocalByteStore/_inspect_namespace_locked/get_many",
-            "LocalByteStore/_inspect_namespace_locked/get_many/take",
             "LocalByteStore/_inspect_namespace_locked/invocation_candidate",
             "LocalByteStore/_inspect_namespace_locked/invocation_check",
             "LocalByteStore/_inspect_namespace_locked/invocation_frame",
@@ -75573,11 +75863,11 @@
             "LocalByteStore/_originals_match_locked",
             "LocalByteStore/_prepare_physical_path",
             "LocalByteStore/_projected_attached",
-            "LocalByteStore/_projected_attached/capture_terminal_baseline",
+            "LocalByteStore/_projected_attached/capture_delivery_baseline",
             "LocalByteStore/_projected_attached/consume_all",
             "LocalByteStore/_projected_attached/consume_ordinal",
             "LocalByteStore/_projected_attached/consume_ordinal/consume",
-            "LocalByteStore/_projected_attached/terminal_read_baseline",
+            "LocalByteStore/_projected_attached/delivery_read_baseline",
             "LocalByteStore/_read_bytes_locked",
             "LocalByteStore/_read_capacity_locked",
             "LocalByteStore/_read_exchange_many",
@@ -75624,11 +75914,32 @@
             "LocalByteStore/store_publication_projected_inspected",
             "LocalByteStore/_require_rollback_header",
             "LocalByteStore/_inspect_namespace_locked/require_task_snapshot",
-            "LocalByteStore/_inspect_namespace_locked/terminal_original_epoch",
+            "LocalByteStore/_inspect_namespace_locked/delivery_original_epoch",
             "LocalByteStore/compare_exchange_journal_projected_inspected",
-            "LocalByteStore/inspect_record_capacity_inspected",
-            "LocalByteStore/inspect_record_capacity_inspected/take",
-            "_DurableStoreLimits"
+            "LocalByteStore/_inspect_namespace_locked/read_reserved_capacity",
+            "_DurableStoreLimits",
+            "LocalByteStore/_fences_match_locked/expected",
+            "LocalByteStore/_inspect_namespace_locked/match_publication",
+            "LocalByteStore/_inspect_namespace_locked/match_saved_delivery_source",
+            "LocalByteStore/_inspect_namespace_locked/saved_source_baseline",
+            "LocalByteStore/_inspect_namespace_locked/saved_source_targets",
+            "LocalByteStore/_inspect_namespace_locked/read_body_bundle",
+            "LocalByteStore/_inspect_namespace_locked/read_saved_delivery_bundle",
+            "LocalByteStore/_inspect_namespace_locked/read_staged_delivery_body_bundle",
+            "LocalByteStore/_inspect_namespace_locked/observe_body_bundle",
+            "LocalByteStore/_inspect_namespace_locked/read_initial_publication_bundle",
+            "LocalByteStore/_inspect_namespace_locked/check_installation_inventory",
+            "LocalByteStore/_inspect_namespace_locked/inventory_fence",
+            "LocalByteStore/_inspect_namespace_locked/inventory_plan",
+            "LocalByteStore/_inspect_namespace_locked/require_inventory_match",
+            "LocalByteStore/_inspect_namespace_locked/validate_inventory",
+            "LocalByteStore/_observe_transaction_fence",
+            "LocalByteStore/_observe_namespace_fences",
+            "_NamespaceMetadataObservation",
+            "LocalByteStore/_observe_transaction_fence/snapshot",
+            "LocalByteStore/_observe_transaction_fence/verify",
+            "LocalByteStore/_observe_namespace_fences/compare",
+            "LocalByteStore/_observe_namespace_fences/installation_matches"
           ],
           "exports": [
             "LocalByteStore"
@@ -76155,6 +76466,10 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_first_delivery_read_proof_starts_after_all_seven_original_rows("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
                 "anchor": "def test_saved_terminal_precommit_refuses_same_size_mutation_and_rolls_back("
               },
               {
@@ -76171,19 +76486,55 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_orders_exact_rows_and_refreshes_same_revision_bytes("
+                "anchor": "def test_body_bundle_refreshes_exact_same_revision_bytes_in_the_next_read("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_one_short_refuses_only_the_reached_body("
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_refuses_same_revision_mutation_inside_original_snapshot("
+                "anchor": "def test_body_bundle_rejects_changed_reader_before_exposing_rows("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_owned_store.py",
                 "anchor": "def test_unsupported_wal_is_preserved_before_writable_sqlite_open("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_retains_row_refusals_in_original_ordinal_order(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_settings_inventory_matches_all_originals_in_one_indexed_comparison(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_initial_publication_size_report_reuses_the_same_original_reader("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_installed_read_keeps_one_fence_until_a_physical_effect("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_installation_inventory_reuses_only_the_original_sqlite_read("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_ordinary_fences_share_only_their_original_physical_transaction("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_fenced.py",
+                "anchor": "def test_postcommit_fences_use_one_fresh_statement_after_the_actual_write("
               }
             ]
           }
@@ -76988,7 +77339,8 @@
             "stat",
             "TYPE_CHECKING",
             "inspect_retained_catalog",
-            "sha256"
+            "sha256",
+            "pack_into"
           ],
           "attributes": {
             "responsibility": [
@@ -77958,6 +78310,15 @@
         },
         {
           "async": false,
+          "name": "_SQLiteByteDatabase/_first_original_difference",
+          "parameters": [
+            "self",
+            "expected",
+            "max_bytes"
+          ]
+        },
+        {
+          "async": false,
           "name": "_SQLiteByteDatabase/_journal_schema",
           "parameters": [
             "self"
@@ -78059,9 +78420,47 @@
         },
         {
           "async": false,
+          "name": "_SQLiteByteDatabase/exact_installation_inventory",
+          "parameters": [
+            "self",
+            "first",
+            "second"
+          ]
+        },
+        {
+          "name": "_SQLiteByteDatabase/exact_ordered_inventory",
+          "parameters": [
+            "self",
+            "namespace_start",
+            "namespace_end",
+            "expected",
+            "last_body_limit"
+          ],
+          "async": false
+        },
+        {
+          "async": false,
           "name": "_SQLiteByteDatabase/finish_read",
           "parameters": [
             "self"
+          ]
+        },
+        {
+          "async": false,
+          "name": "_SQLiteByteDatabase/first_metadata_fence_difference",
+          "parameters": [
+            "self",
+            "expected",
+            "max_bytes"
+          ]
+        },
+        {
+          "async": false,
+          "name": "_SQLiteByteDatabase/first_publication_fence_difference",
+          "parameters": [
+            "self",
+            "expected",
+            "max_bytes"
           ]
         },
         {
@@ -78076,6 +78475,26 @@
           "name": "_SQLiteByteDatabase/in_transaction",
           "parameters": [
             "self"
+          ]
+        },
+        {
+          "name": "_SQLiteByteDatabase/matches_saved_delivery_source",
+          "parameters": [
+            "self",
+            "source"
+          ],
+          "async": false
+        },
+        {
+          "async": false,
+          "name": "_SQLiteByteDatabase/observe_installation_fences",
+          "parameters": [
+            "self",
+            "expected",
+            "max_bytes",
+            "adoption",
+            "settings",
+            "settings_count"
           ]
         },
         {
@@ -78114,12 +78533,23 @@
           ]
         },
         {
-          "async": false,
-          "name": "_SQLiteByteDatabase/read_target_headers",
+          "name": "_SQLiteByteDatabase/read_saved_target_body_bundle",
           "parameters": [
             "self",
-            "keys"
-          ]
+            "source",
+            "targets",
+            "capacity"
+          ],
+          "async": false
+        },
+        {
+          "name": "_SQLiteByteDatabase/read_target_body_bundle",
+          "parameters": [
+            "self",
+            "targets",
+            "capacity"
+          ],
+          "async": false
         },
         {
           "async": false,
@@ -78249,13 +78679,31 @@
         },
         {
           "async": false,
+          "name": "_inventory_parameters",
+          "parameters": [
+            "namespace_start",
+            "namespace_end",
+            "expected",
+            "last_body_limit"
+          ]
+        },
+        {
+          "async": false,
           "name": "_require_write_applied",
           "parameters": [
             "cursor"
           ]
+        },
+        {
+          "name": "_target_body_bundle_sql",
+          "parameters": [
+            "count",
+            "saved_source"
+          ],
+          "async": false
         }
       ],
-      "sha256": "9fd96e85e6761292522daf8252982379be29ee75d44bdf47750f1fc6f313a537",
+      "sha256": "136feedf5afa4fb09d107afda23f9a875df81eec149f94c4cc0201110cff7ec0",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -78661,12 +79109,12 @@
             "_SQLiteByteDatabase/close",
             "_SQLiteByteDatabase/commit",
             "_SQLiteByteDatabase/finish_read",
+            "_SQLiteByteDatabase/first_metadata_fence_difference",
             "_SQLiteByteDatabase/has_records_or_capacity",
             "_SQLiteByteDatabase/in_transaction",
             "_SQLiteByteDatabase/read_capacity",
             "_SQLiteByteDatabase/read_header",
             "_SQLiteByteDatabase/read_row",
-            "_SQLiteByteDatabase/read_target_headers",
             "_SQLiteByteDatabase/release_capacity_in_transaction",
             "_SQLiteByteDatabase/reserve_capacity_in_transaction",
             "_SQLiteByteDatabase/rollback",
@@ -78695,7 +79143,17 @@
             "_SQLiteByteDatabase/read_run_definition_owner",
             "_SQLiteByteDatabase/require_usage_mode",
             "_SQLiteByteDatabase/_control",
-            "_TrackedSQLiteConnection/_closed_statement_epoch"
+            "_TrackedSQLiteConnection/_closed_statement_epoch",
+            "_SQLiteByteDatabase/_first_original_difference",
+            "_SQLiteByteDatabase/first_publication_fence_difference",
+            "_SQLiteByteDatabase/matches_saved_delivery_source",
+            "_SQLiteByteDatabase/read_target_body_bundle",
+            "_SQLiteByteDatabase/read_saved_target_body_bundle",
+            "_target_body_bundle_sql",
+            "_SQLiteByteDatabase/exact_ordered_inventory",
+            "_SQLiteByteDatabase/exact_installation_inventory",
+            "_SQLiteByteDatabase/observe_installation_fences",
+            "_inventory_parameters"
           ],
           "exports": [],
           "attributes": {
@@ -79100,15 +79558,31 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_orders_exact_rows_and_refreshes_same_revision_bytes("
+                "anchor": "def test_body_bundle_refreshes_exact_same_revision_bytes_in_the_next_read("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_one_short_refuses_only_the_reached_body("
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_target_read_refuses_same_revision_mutation_inside_original_snapshot("
+                "anchor": "def test_body_bundle_rejects_changed_reader_before_exposing_rows("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_retains_row_refusals_in_original_ordinal_order(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_settings_inventory_matches_all_originals_in_one_indexed_comparison(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
               }
             ]
           }
@@ -79270,7 +79744,8 @@
             "publisher",
             "lookup",
             "response",
-            "effect_points"
+            "effect_points",
+            "live_sdk_transfer"
           ]
         },
         {
@@ -79544,7 +80019,7 @@
           ]
         }
       ],
-      "sha256": "2d19e245ef8c953caa0981755117b6570890e0ccfb4fb3f54cd0913c6d23aed0",
+      "sha256": "9b140b0eeaf8409b15e32392411f326caf0eb4b56303b77c83db580980f91e7a",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -81381,7 +81856,7 @@
       "module": "packages/python-sdk/src/actql_sdk/_local_wasm_abi.py",
       "responsibilityFacet": "primary",
       "operations": [],
-      "sha256": "891da233097d4d4186b43834f09dc669b9f3aff31d6bc9102723794b2f548ee4",
+      "sha256": "05b7f1cbdcff762b19bdf9ce653eed0e62a5f3dbcd2a0760dedec7fb8ebcb5aa",
       "role": "generated-binding",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -88475,7 +88950,7 @@
     },
     {
       "module": "scripts/check-python-local-core.mjs",
-      "sha256": "812ab5856068af641d67294968c87e45bde2ac2290777e2d68e000b0bada2dd0",
+      "sha256": "e2badbc55bf333ba5300b71e3cf3e8a3c3f8611de5e798d421332479ab4be4cb",
       "exports": [],
       "operations": [],
       "imports": [
@@ -88507,7 +88982,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88517,7 +88992,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88527,7 +89002,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88537,7 +89012,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88547,7 +89022,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88557,7 +89032,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88567,7 +89042,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88577,7 +89052,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -88587,7 +89062,7 @@
                 "anchor": "### Platform VM capacity and input-pool binding"
               },
               {
-                "path": "scripts/check-python-local-core.mjs",
+                "path": "scripts/check-python-local-core.mts",
                 "anchor": "function run("
               }
             ],
@@ -89728,6 +90203,14 @@
           ]
         },
         {
+          "name": "PhysicalFixture/journal_match_publication",
+          "parameters": [
+            "self",
+            "*args"
+          ],
+          "async": false
+        },
+        {
           "async": false,
           "name": "PhysicalFixture/journal_query_header",
           "parameters": [
@@ -89736,24 +90219,16 @@
           ]
         },
         {
+          "name": "PhysicalFixture/journal_read_body_bundle",
+          "parameters": [
+            "self",
+            "*args"
+          ],
+          "async": false
+        },
+        {
           "async": false,
           "name": "PhysicalFixture/journal_refuse",
-          "parameters": [
-            "self",
-            "*args"
-          ]
-        },
-        {
-          "async": false,
-          "name": "PhysicalFixture/journal_saved_identity_header",
-          "parameters": [
-            "self",
-            "*args"
-          ]
-        },
-        {
-          "async": false,
-          "name": "PhysicalFixture/journal_task_material_header",
           "parameters": [
             "self",
             "*args"
@@ -89863,7 +90338,7 @@
           ]
         }
       ],
-      "sha256": "89d850e16cd09c3de05e283613592e1f202e5b3bf3087cda954b5956ccd62fb3",
+      "sha256": "3194ca67c58a4e0b64d9c4ee084726baf5653a67d0138f0a200abf4e17fde92b",
       "responsibilityFacet": "primary",
       "role": "physical-io",
       "owner": "Existing Local Core scalar generator and physical diagnostic fixture owners",
@@ -89895,8 +90370,8 @@
             "PhysicalFixture/unexpected_native",
             "PhysicalFixture/journal_copy_row",
             "PhysicalFixture/journal_query_header",
-            "PhysicalFixture/journal_saved_identity_header",
-            "PhysicalFixture/journal_task_material_header"
+            "PhysicalFixture/journal_match_publication",
+            "PhysicalFixture/journal_read_body_bundle"
           ],
           "exports": [
             "LOCAL_CORE_ABI",
@@ -90021,6 +90496,7 @@
         "PUBLIC",
         "Path",
         "ROOT",
+        "RUST_OUTPUT",
         "SCALAR",
         "annotations",
         "argparse",
@@ -90038,6 +90514,7 @@
         "render",
         "render_compiler_header",
         "render_contract",
+        "render_rust",
         "rendered",
         "unit"
       ],
@@ -90142,6 +90619,13 @@
         },
         {
           "async": false,
+          "name": "render_rust",
+          "parameters": [
+            "root"
+          ]
+        },
+        {
+          "async": false,
           "name": "unit",
           "parameters": [
             "symbol",
@@ -90149,7 +90633,7 @@
           ]
         }
       ],
-      "sha256": "96a727eb8c473347dda66c8f4d739bcc5ae61d4920dfcfacabbda80e42bc8556",
+      "sha256": "cfc55e5712e81e6b1e2eda4f7bb7dbf623c73619858b22ac617dc40ede555555",
       "responsibilityFacet": "primary",
       "role": "physical-io",
       "owner": "Existing Local Core scalar generator and physical diagnostic fixture owners",
@@ -90170,7 +90654,8 @@
             "render",
             "render_compiler_header",
             "render_contract",
-            "unit"
+            "unit",
+            "render_rust"
           ],
           "exports": [
             "BORROWED_IMPORTS",
@@ -90341,10 +90826,6 @@
               {
                 "path": "scripts/test_local_abi_generation.py",
                 "anchor": "def test_common_contract_preserves_existing_scalar_roles_and_borrows("
-              },
-              {
-                "path": "scripts/test_local_abi_generation.py",
-                "anchor": "def test_neutral_check_refuses_each_stale_or_missing_neutral_output("
               },
               {
                 "path": "scripts/test_local_abi_generation.py",
@@ -91946,7 +92427,7 @@
     },
     {
       "module": "src/client_host_wasm/journal_observation.mbt",
-      "sha256": "7865854a04272382ae506a432759c12dbc677dd855a2ba70a41c115189fa6e68",
+      "sha256": "2d8df33254f4195bf8c758a9c6cd8e5b4eb762bf7236c7d09e8d6829bfb9e056",
       "exports": [],
       "operations": [
         {
@@ -91994,6 +92475,10 @@
           "declaration": "journal_row_header ( header : Bytes ) - > Result [ ( Int , Int , Int64 ) , Int ]"
         },
         {
+          "name": "physical_journal_begin_saved_read",
+          "declaration": "physical_journal_begin_saved_read ( ticket : Int ) - > Int"
+        },
+        {
           "name": "physical_journal_copy_row",
           "declaration": "physical_journal_copy_row ( ticket : Int , key_buffer : FixedArray [ Byte ] , key_bytes : Int , body_buffer : FixedArray [ Byte ] , body_bytes : Int , ) - > Int"
         },
@@ -92006,36 +92491,36 @@
           "declaration": "physical_journal_current_operation ( ticket : Int ) - > Int64"
         },
         {
+          "name": "physical_journal_match_publication",
+          "declaration": "physical_journal_match_publication ( ticket : Int , rows_buffer : FixedArray [ Byte ] , rows_bytes : Int , row_count : Int , ) - > Int"
+        },
+        {
+          "name": "physical_journal_match_saved_source",
+          "declaration": "physical_journal_match_saved_source ( ticket : Int , mode : Int , facts_buffer : FixedArray [ Byte ] , run_buffer : Bytes , request_buffer : FixedArray [ Byte ] , request_bytes : Int , response_buffer : FixedArray [ Byte ] , response_capacity : Int , ) - > Int"
+        },
+        {
           "name": "physical_journal_query_header",
           "declaration": "physical_journal_query_header ( ticket : Int , mode : Int , namespace_buffer : Bytes , namespace_bytes : Int , key_buffer : Bytes , key_bytes : Int , header_buffer : FixedArray [ Byte ] , ) - > Int"
+        },
+        {
+          "name": "physical_journal_read_body_bundle",
+          "declaration": "physical_journal_read_body_bundle ( ticket : Int , request_buffer : FixedArray [ Byte ] , request_bytes : Int , response_buffer : FixedArray [ Byte ] , response_capacity : Int , row_count : Int , ) - > Int"
         },
         {
           "name": "physical_journal_row",
           "declaration": "physical_journal_row ( physical : Int , current : ( ) - > Result [ Unit , Int ] , mode : Int , table_name : String , key : String , expected_body_length ? : Int ?"
         },
         {
-          "name": "physical_journal_saved_identity_header",
-          "declaration": "physical_journal_saved_identity_header ( ticket : Int , ordinal : Int , keys_buffer : Bytes , keys_bytes : Int , submission_bytes : Int , run_bytes : Int , header_buffer : FixedArray [ Byte ] , ) - > Int"
-        },
-        {
-          "name": "physical_journal_saved_identity_row",
-          "declaration": "physical_journal_saved_identity_row ( physical : Int , current : ( ) - > Result [ Unit , Int ] , keys : Bytes , ordinal : Int , submission_bytes : Int , run_bytes : Int , ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ]"
-        },
-        {
           "name": "physical_journal_saved_reader",
           "declaration": "physical_journal_saved_reader ( ticket : Int ) - > Int64"
         },
         {
+          "name": "physical_journal_saved_reader_status",
+          "declaration": "physical_journal_saved_reader_status ( ticket : Int ) - > Int64"
+        },
+        {
           "name": "physical_journal_schema",
           "declaration": "physical_journal_schema ( ticket : Int ) - > Int"
-        },
-        {
-          "name": "physical_journal_task_material_header",
-          "declaration": "physical_journal_task_material_header ( ticket : Int , ordinal : Int , run_key_buffer : Bytes , run_key_bytes : Int , header_buffer : FixedArray [ Byte ] , ) - > Int"
-        },
-        {
-          "name": "physical_journal_task_material_row",
-          "declaration": "physical_journal_task_material_row ( physical : Int , current : ( ) - > Result [ Unit , Int ] , run_key : String , ordinal : Int , ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ]"
         },
         {
           "name": "prepare_journal_observation_close",
@@ -92073,8 +92558,7 @@
             "begin_journal_observation_close",
             "prepare_journal_observation_close",
             "settle_journal_observation_close_capacity",
-            "finish_physical_journal_row",
-            "physical_journal_task_material_row"
+            "finish_physical_journal_row"
           ],
           "exports": [],
           "attributes": {
@@ -92193,10 +92677,12 @@
             "journal_row_header",
             "physical_journal_copy_row",
             "physical_journal_query_header",
-            "physical_journal_task_material_header",
-            "physical_journal_saved_identity_header",
-            "physical_journal_saved_identity_row",
-            "physical_journal_saved_reader"
+            "physical_journal_saved_reader",
+            "physical_journal_begin_saved_read",
+            "physical_journal_match_publication",
+            "physical_journal_match_saved_source",
+            "physical_journal_read_body_bundle",
+            "physical_journal_saved_reader_status"
           ],
           "exports": [],
           "attributes": {
@@ -92294,6 +92780,18 @@
               {
                 "path": "scripts/fixtures/python-local-public-cancellation-abi.py",
                 "anchor": "assert final['status'] == 'cancelled' and not final['result_available']"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_journal_port.py",
+                "anchor": "def test_body_bundle_reads_only_selected_payloads_and_checks_capacity_before_copy(self):"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_first_saved_reader_evidence_tracks_its_original_read("
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
               }
             ]
           }
@@ -96757,12 +97255,12 @@
     },
     {
       "module": "src/client_host_wasm/saved_result_read.mbt",
-      "sha256": "81f30dec8ba2b7de573ff561d217960ec71bbbae8f5148ee2216049c4cd602c8",
+      "sha256": "fa5d9876459a1bed403183a044047d616976ca475980d753edf49a4a26d6dbb0",
       "exports": [],
       "operations": [
         {
           "name": "advance_saved_result_read",
-          "declaration": "advance_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , ) - > Result [ Bool , Int ]"
+          "declaration": "advance_saved_result_read ( retained : StoredSavedResultRead , owner : @ publication . PublicationCommitPreparation , remaining : Int , ) - > Result [ Int , Int ]"
         },
         {
           "name": "begin_saved_result_commit_observation",
@@ -96781,8 +97279,16 @@
           "declaration": "finish_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , ) - > Result [ Bytes , Int ]"
         },
         {
-          "name": "observe_saved_result_run_control",
-          "declaration": "observe_saved_result_run_control ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , retained : StoredSavedResultRead , ) - > Result [ Unit , Int ]"
+          "name": "match_saved_publication_group",
+          "declaration": "match_saved_publication_group ( retained : StoredSavedResultRead , start : Int , ticket : Int , current : ( ) - > Result [ Unit , Int ] , ) - > Result [ Int , Int ]"
+        },
+        {
+          "name": "observe_changed_saved_run",
+          "declaration": "observe_changed_saved_run ( physical : Int , original : @ host . ClientJournalPhysicalRow , check : ( ) - > Result [ Unit , Int ] , ) - > Result [ Unit , Int ]"
+        },
+        {
+          "name": "observe_saved_result_source_points",
+          "declaration": "observe_saved_result_source_points ( value : Instance , parent : StoredSubmissionProjection , current : StoredRunConfiguration , retained : StoredSavedResultRead , closed_read_phase : Bool , ) - > Result [ Bool , Int ]"
         },
         {
           "name": "produce_incremental_saved_result",
@@ -96790,15 +97296,19 @@
         },
         {
           "name": "rebind_saved_result_originals",
-          "declaration": "rebind_saved_result_originals ( retained : StoredSavedResultRead , catalog_status : Int , scan : ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ] , read : ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ] , read_identity ? : ( ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ] ) ?"
+          "declaration": "rebind_saved_result_originals ( retained : StoredSavedResultRead , catalog_status : Int , scan : ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ] , read : ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int ] , read_identity ? : ( ( String , String ) - > Result [ @ host . ClientJournalPhysicalRow ? , Int , ] ) ?"
         },
         {
           "name": "reobserve_saved_result_read",
-          "declaration": "reobserve_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , retained : StoredSavedResultRead , targeted_task_material ? : Bool"
+          "declaration": "reobserve_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , retained : StoredSavedResultRead , ) - > Result [ Unit , Int ]"
         },
         {
           "name": "retire_saved_result_transport",
           "declaration": "retire_saved_result_transport ( value : Instance , handle : Int , record : StoredSubmissionProjection , ) - > Int"
+        },
+        {
+          "name": "saved_delivery_source_facts",
+          "declaration": "saved_delivery_source_facts ( run : @ host . ClientJournalPhysicalRow , index_key : String , index_revision : Int64 , index_body : Bytes , ) - > FixedArray [ Byte ] ?"
         },
         {
           "name": "saved_result_coordinates_header",
@@ -96809,12 +97319,20 @@
           "declaration": "saved_result_read_current ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , result_name : String , ) - > Result [ Unit , Int ]"
         },
         {
+          "name": "saved_result_source_coordinates",
+          "declaration": "saved_result_source_coordinates ( retained : StoredSavedResultRead , ) - > ( @ host . ClientJournalPhysicalRow , String , String , Int64 , Bytes ) ?"
+        },
+        {
           "name": "supply_saved_result_read",
           "declaration": "supply_saved_result_read ( value : Instance , record : StoredSubmissionProjection , wire : Bytes , ) - > Int"
         },
         {
+          "name": "validate_saved_delivery_source",
+          "declaration": "validate_saved_delivery_source ( value : Instance , parent : StoredSubmissionProjection , current : StoredRunConfiguration , retained : StoredSavedResultRead , closed_read_phase ? : Bool"
+        },
+        {
           "name": "validate_saved_result_read",
-          "declaration": "validate_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , targeted_task_material ? : Bool"
+          "declaration": "validate_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , ) - > Result [ Unit , Int ]"
         }
       ],
       "role": "physical-io",
@@ -96837,7 +97355,12 @@
             "rebind_saved_result_originals",
             "retire_saved_result_transport",
             "saved_result_coordinates_header",
-            "observe_saved_result_run_control"
+            "observe_changed_saved_run",
+            "match_saved_publication_group",
+            "validate_saved_delivery_source",
+            "observe_saved_result_source_points",
+            "saved_result_source_coordinates",
+            "saved_delivery_source_facts"
           ],
           "exports": [],
           "attributes": {
@@ -96888,7 +97411,7 @@
               },
               {
                 "path": "src/client_host_wasm/saved_result_read.mbt",
-                "anchor": "for (table, key, revision, body) in retained.fences"
+                "anchor": "let (table, key, revision, body) = retained.fences[index]"
               }
             ],
             "failure": [
@@ -96932,7 +97455,7 @@
               },
               {
                 "path": "docs/design/python-local-abi.md",
-                "anchor": "An incremental Saved read admits the immutable original material once."
+                "anchor": "An incremental Saved read admits the immutable original material in the"
               }
             ],
             "verification": [
@@ -96962,7 +97485,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
-                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_receipt_export("
+                "anchor": "def test_saved_chunk_census_proof_expires_at_effect_and_refuses_live_reader_export("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
@@ -96979,6 +97502,10 @@
               {
                 "path": "src/client_host_wasm/submission_targeted_lookup_wbtest.mbt",
                 "anchor": "test \"saved rebind keeps census and fences after ordered task reads\""
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
+                "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
               }
             ]
           }
@@ -98066,7 +98593,7 @@
     },
     {
       "module": "src/client_host_wasm/submission.mbt",
-      "sha256": "4905de681911e1eb5a7fa7676cb4c627c46b35ca7e58ee7074bcedc001f9e19b",
+      "sha256": "cfe9b0fc0ddbd6739ddefa9d4430c737c4c5425b05e1ba98b698b84db4f76c15",
       "exports": [],
       "operations": [
         {
@@ -99529,9 +100056,13 @@
     },
     {
       "module": "src/client_host_wasm/submission_lookup.mbt",
-      "sha256": "6a2a1cc4279c3b6c63cdc4c240072e1d6881705ebf40dc0f21d41e829a0e27a3",
+      "sha256": "c588a4a1477c0759796945d9da0d10fddc7dbd832f21c430a9727a480cc89f81",
       "exports": [],
       "operations": [
+        {
+          "name": "[T]with_saved_lookup_workspace",
+          "declaration": "[ T ] with_saved_lookup_workspace ( value : Instance , record : StoredSubmissionProjection , inspect : ( ) - > Result [ T , Int ] , ) - > Result [ T , Int ]"
+        },
         {
           "name": "admit_submission_lookup_intent",
           "declaration": "admit_submission_lookup_intent ( wire : String , identity : String , ) - > Result [ @ host . ClientSubmittedIntent , Int ]"
@@ -99545,8 +100076,28 @@
           "declaration": "observe_submission_lookup ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , original ? : @ host . ClientSavedSubmissionSnapshot ?"
         },
         {
+          "name": "open_saved_journal_read_phase",
+          "declaration": "open_saved_journal_read_phase ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , permission : ( ) - > Result [ Unit , Int ] , eligible : Bool , grouped_points ? : Bool"
+        },
+        {
           "name": "produce_submission_lookup",
           "declaration": "produce_submission_lookup ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , ) - > Int"
+        },
+        {
+          "name": "read_saved_lookup_rows",
+          "declaration": "read_saved_lookup_rows ( physical : Int , targets : Array [ ( String , String , Int ) ] , oversized_code : ( Int ) - > Int , ) - > Result [ Array [ SavedLookupRow ] , Int ]"
+        },
+        {
+          "name": "read_submission_attachment",
+          "declaration": "read_submission_attachment ( nonce : Int64 , handle : Int , current : Int , ) - > Int64"
+        },
+        {
+          "name": "saved_journal_phase_current",
+          "declaration": "saved_journal_phase_current ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , handle : Int , current : StoredHostCurrent , ) - > ( ) - > Result [ Unit , Int ]"
+        },
+        {
+          "name": "saved_lookup_task_rows",
+          "declaration": "saved_lookup_task_rows ( physical : Int , check : ( ) - > Result [ Unit , Int ] , ) - > ( String , Int ) - > SavedLookupRow"
         },
         {
           "name": "saved_sdk_original_descriptor_wire",
@@ -99581,6 +100132,12 @@
           "operations": [
             "<module>",
             "observe_submission_lookup",
+            "[T]with_saved_lookup_workspace",
+            "read_saved_lookup_rows",
+            "read_submission_attachment",
+            "saved_lookup_task_rows",
+            "open_saved_journal_read_phase",
+            "saved_journal_phase_current",
             "produce_submission_lookup",
             "saved_sdk_original_descriptor_wire",
             "submission_lookup_current",
@@ -99798,7 +100355,7 @@
     },
     {
       "module": "src/client_host_wasm/version.mbt",
-      "sha256": "02530588efaa6170fd313e0e4cb6c886c670ae552b3073b63fd98d94f9550935",
+      "sha256": "484478051b99767b0a90a418ea19b8abb8c9ffb3b2f419a14fc58a15829766d6",
       "exports": [],
       "operations": [
         {
@@ -101074,7 +101631,7 @@
     },
     {
       "module": "src/cmd/native_client/local_adoption.mbt",
-      "sha256": "39190f357b4d6a8dcbbc09425289847c58d3d8e7fa9fdc4de4f588a4376c3d4e",
+      "sha256": "75733b0b1a45ac27d404354a140b4e4adfc6689881139ff32a30b977cdc21b34",
       "exports": [],
       "operations": [
         {
@@ -101273,7 +101830,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_check.mbt",
-      "sha256": "3813db0207bcc837d67621aa746fa8fd89af069df8a7618ae128b863aaa9448f",
+      "sha256": "1db1293cae1acd200ad0ea5e14e59a963ec9901af5b793ef3aed4dcf27fed308",
       "exports": [],
       "operations": [
         {
@@ -101567,7 +102124,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "9d53d50673cd448c74d38e2f96c63d18ed9be397b6286b4cb0dca4e77b72bc12",
+      "sha256": "bc3b47746960e6088e146ac0400677b6b34c7af1b033bd975ae517fa5b7e74f5",
       "exports": [],
       "operations": [
         {
@@ -101918,7 +102475,7 @@
     },
     {
       "module": "src/cmd/native_client/local_host_settings_preparation.mbt",
-      "sha256": "d8e7145040e6012c7ed7d85ade781c05ee9f5ad7f0c9fe1c78023b09f415d255",
+      "sha256": "598e4c77c9d9b8683021c76be889d1e0b466f554c698c46284c6d0d00774fe4d",
       "exports": [],
       "operations": [
         {
@@ -104563,7 +105120,7 @@
     },
     {
       "module": "src/run_publication_host/client_checkpoint_journal.mbt",
-      "sha256": "419881f795dc68021fcf4085fbec7e10d5861552eb8241083e48cfefe76d89e2",
+      "sha256": "92f339d181616a9dfc713d42e0788ffb76fb16f3f954e23c548f11018a93d9e5",
       "exports": [],
       "operations": [
         {
@@ -104620,7 +105177,7 @@
         },
         {
           "name": "client_checkpoint_texts",
-          "declaration": "client_checkpoint_texts ( object : @ decode . ObjectView , key : String , ) - > Array [ String ] ?"
+          "declaration": "client_checkpoint_texts ( object : @ decode . ObjectView , key : String , max_items ? : Int"
         },
         {
           "name": "client_checkpoint_wrapper_identity_valid",
@@ -104641,6 +105198,10 @@
         {
           "name": "decode_client_checkpoint_resume_row_for_state",
           "declaration": "decode_client_checkpoint_resume_row_for_state ( wire : String , binding : @ checkpoint . ResumeBinding , completed : Bool , ) - > @ checkpoint . ResumeIntentView ?"
+        },
+        {
+          "name": "native_client_checkpoint_companion_bounds",
+          "declaration": "native_client_checkpoint_companion_bounds ( ) - > ( Int , Int )"
         },
         {
           "name": "write_client_checkpoint_journal",
@@ -104750,6 +105311,104 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "[E]decode_client_checkpoint_journal_companion_row",
+            "[E]decode_client_checkpoint_journal_row_in_format",
+            "client_checkpoint_journal_companion_row_body",
+            "client_checkpoint_journal_row_body_in_format",
+            "decode_client_checkpoint_resume_row_for_state",
+            "native_client_checkpoint_companion_bounds",
+            "write_client_checkpoint_journal"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/shared-cli-host.md",
+                "anchor": "## Canonical checkpoint row codec"
+              },
+              {
+                "path": "src/run_publication_host/client_checkpoint_journal.mbt",
+                "anchor": "pub fn native_client_checkpoint_companion_bounds("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_checkpoint_journal.mbt",
+                "anchor": "pub fn native_client_checkpoint_companion_bounds("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger.mbt",
+                "anchor": "fn confirm_effect_ledger_custody("
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion reopens 101 original chains beyond the old expanded Checkpoint bound\""
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/platform_native/client_host/run_journal.mbt",
+                "anchor": "struct NativeClientRunJournal {"
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger.mbt",
+                "anchor": "fn confirm_effect_ledger_custody("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion dispatch admits the same pre-CAS Run before changing its witness\""
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion dispatch admits the same pre-CAS Run before changing its witness\""
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native successor funding refuses before durable dispatch and admits the exact quote\""
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_checkpoint_journal.mbt",
+                "anchor": "pub fn native_client_checkpoint_companion_bounds("
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion reopens 101 original chains beyond the old expanded Checkpoint bound\""
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native successor funding refuses before durable dispatch and admits the exact quote\""
+              }
+            ]
+          }
         }
       ]
     },
@@ -104850,11 +105509,11 @@
     },
     {
       "module": "src/run_publication_host/client_effect_material_journal_packet.mbt",
-      "sha256": "a679b140c9cba7b974246a58932e4770f67353c0cb0e793d6b8ae508eb3d9d96",
+      "sha256": "17bf941f2c7f6d472662b157073f1dc3d19f13beadd24ec51643e47b738fb1da",
       "operations": [
         {
           "name": "client_effect_material_journal_packet_wire",
-          "declaration": "client_effect_material_journal_packet_wire ( packet : ClientEffectMaterialJournalPacket , ) - > Result [ String , ClientJournalEncodingIssue ]"
+          "declaration": "client_effect_material_journal_packet_wire ( packet : ClientEffectMaterialJournalPacket , before_construction ? : ( ( Int , Int , Int ) - > Bool ) ?"
         },
         {
           "name": "effect_material_journal_text",
@@ -105197,7 +105856,7 @@
             "resources": [
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "for index in 0..<4"
+                "anchor": "for index, chunk_key in client_task_material_read_keys(key)"
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
@@ -105295,7 +105954,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "for index in 0..<4"
+                "anchor": "for index, chunk_key in client_task_material_read_keys(key)"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -105378,7 +106037,7 @@
     },
     {
       "module": "src/run_publication_host/client_journal_row_decoding.mbt",
-      "sha256": "0e1c3f6228cff35cb936f624642c37a267ab82fb944ba437e636409be622e19e",
+      "sha256": "11c3c871985a2cdc95db84493a9f5d00d353f6fd1a01eb701caf1e3667479650",
       "exports": [],
       "operations": [
         {
@@ -105544,12 +106203,104 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "decode_native_client_run_journal_row_with_checkpoint_companion"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/shared-cli-host.md",
+                "anchor": "## Canonical checkpoint row codec"
+              },
+              {
+                "path": "src/run_publication_host/client_journal_row_decoding.mbt",
+                "anchor": "pub fn decode_native_client_run_journal_row_with_checkpoint_companion("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_row_decoding.mbt",
+                "anchor": "pub fn decode_native_client_run_journal_row_with_checkpoint_companion("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger.mbt",
+                "anchor": "fn confirm_effect_ledger_custody("
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion reopens 101 original chains beyond the old expanded Checkpoint bound\""
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/platform_native/client_host/run_journal.mbt",
+                "anchor": "struct NativeClientRunJournal {"
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger.mbt",
+                "anchor": "fn confirm_effect_ledger_custody("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion dispatch admits the same pre-CAS Run before changing its witness\""
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion dispatch admits the same pre-CAS Run before changing its witness\""
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native successor funding refuses before durable dispatch and admits the exact quote\""
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_row_decoding.mbt",
+                "anchor": "pub fn decode_native_client_run_journal_row_with_checkpoint_companion("
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion reopens 101 original chains beyond the old expanded Checkpoint bound\""
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native companion refuses each superseded envelope with its original entries intact\""
+              },
+              {
+                "path": "src/platform_native/client_host/run_effect_ledger_entries_wbtest.mbt",
+                "anchor": "test \"Native successor funding refuses before durable dispatch and admits the exact quote\""
+              }
+            ]
+          }
         }
       ]
     },
     {
       "module": "src/run_publication_host/client_journal_row_encoding.mbt",
-      "sha256": "e507f7f99dc9de042b5ad3ac31eb519fcbdfc2cecdc8a01995d05b31423729ae",
+      "sha256": "5c07ce7dbc466da78fdf0b54892137a1b156ee2fb73276c99c86e2dd3196d6e8",
       "exports": [],
       "operations": [
         {
@@ -105569,6 +106320,10 @@
           "declaration": "client_submitted_intent_journal_row_body ( reference_wire : String , intent : ClientSubmittedIntent , run_admission ? : ( ClientRequestIdentity , String , Int64 ) ?"
         },
         {
+          "name": "ClientRunJournalEncoding::cancellation_requested",
+          "declaration": "ClientRunJournalEncoding : : cancellation_requested ( self : ClientRunJournalEncoding , ) - > Bool"
+        },
+        {
           "name": "write_original_client_run_journal_row",
           "declaration": "write_original_client_run_journal_row ( writer : @ encode . Writer , record : ClientRunJournalEncoding , request : String , definition : String , local_run_policy_originals : String ? , run_observation_originals : String ? , legacy_cancellation : Bool ? , version : String , maximum : Int , construction_base : Int64 , before_construction : ( ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue , ] ) ? , ) - > Result [ Int , ClientJournalEncodingIssue ] raise @ encode . EncodeFailure"
         }
@@ -105584,7 +106339,8 @@
             "client_run_journal_row_body_from_wires",
             "client_submitted_intent_journal_row_body",
             "[Plan]client_submitted_run_candidate_wire",
-            "write_original_client_run_journal_row"
+            "write_original_client_run_journal_row",
+            "ClientRunJournalEncoding::cancellation_requested"
           ],
           "exports": [],
           "attributes": {
@@ -106590,7 +107346,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "for index in 0..<4"
+                "anchor": "for index, chunk_key in client_task_material_read_keys(key)"
               },
               {
                 "path": "src/run_publication_host/client_saved_submission_snapshot.mbt",
@@ -107173,7 +107929,7 @@
     },
     {
       "module": "src/run_publication_host/client_task_material_original.mbt",
-      "sha256": "bd6621fadfd8214e723650ea191354a445bae98356f7c53ca0b2afaceaa10082",
+      "sha256": "90263febc52d8a3a91e8e3a61a4e3b0ec083ddb57dd587385649769711704643",
       "exports": [],
       "operations": [
         {
@@ -107237,6 +107993,10 @@
           "declaration": "client_task_material_original_read_workspace ( total : Int , count : Int , ) - > Int64 ?"
         },
         {
+          "name": "client_task_material_read_keys",
+          "declaration": "client_task_material_read_keys ( key : String ) - > Array [ String ]"
+        },
+        {
           "name": "task_material_continuation",
           "declaration": "task_material_continuation ( value : Byte ) - > Bool"
         },
@@ -107263,6 +108023,7 @@
             "[E]read_saved_task_material_original",
             "[E]read_task_material_original_details",
             "[Plan,E]read_task_material_original_slots",
+            "client_task_material_read_keys",
             "<module>",
             "client_task_material_original_chunks",
             "client_task_material_original_cid",
@@ -107338,7 +108099,7 @@
             "resources": [
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "for index in 0..<4"
+                "anchor": "for index, chunk_key in client_task_material_read_keys(key)"
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
@@ -107378,7 +108139,7 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_journal_port.py",
-                "anchor": "def test_task_material_abort_does_not_take_or_copy_a_later_slot("
+                "anchor": "def test_task_material_bundle_preserves_slots_without_copying_the_sentinel("
               }
             ]
           }
@@ -107448,7 +108209,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "for index in 0..<4"
+                "anchor": "for index, chunk_key in client_task_material_read_keys(key)"
               }
             ],
             "failure": [
@@ -107523,7 +108284,7 @@
     },
     {
       "module": "src/client_host_wasm/sdk_run_state.mbt",
-      "sha256": "9f8c9da922216d47290b187c53a0a3c837d1f86eb2f805e1a0ccc71c7a649749",
+      "sha256": "cbfa328a84d9d36e8e8598de97432d18e782abdbaf26c1c6d373f7bad5ae3436",
       "operations": [
         {
           "name": "[T]with_sdk_file_state_snapshot",
@@ -107700,6 +108461,591 @@
           }
         }
       ]
+    },
+    {
+      "module": "src/cmd/native_client/local_project_file_inputs.mbt",
+      "sha256": "b527a175ca8bba58e29e4d566d7cd7432066c9bfb068e0831b45eeb994b3bdcb",
+      "exports": [],
+      "operations": [
+        {
+          "name": "check_project_file_catalog_read",
+          "declaration": "check_project_file_catalog_read ( files : LocalProjectFileInputs , principal : String , authorize : ( @ authorization . AccessTuple ) - > Result [ @ authorization . AccountOutcome , @ local_host . NativeLocalAdoptionIssue , ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+        },
+        {
+          "name": "local_project_connections_retained_extent",
+          "declaration": "local_project_connections_retained_extent ( original : @ run_host . ClientProjectConnections , ) - > Int64 ?"
+        },
+        {
+          "name": "local_project_file_declaration_retained_extent",
+          "declaration": "local_project_file_declaration_retained_extent ( declaration : @ row_host . RowDeclaration , scope : String , version : String , ) - > Int64 ?"
+        },
+        {
+          "name": "local_project_file_path_extent",
+          "declaration": "local_project_file_path_extent ( parent : String , authored : String , ) - > ( Int64 , Int64 ) ?"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::admit_project_connections",
+          "declaration": "LocalCommandPreparationOriginal : : admit_project_connections ( self : Self , wire : String , ) - > @ run_host . ClientProjectConnections raise ClientStop"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::prepare_adopted_file_inputs",
+          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_file_inputs ( self : Self , capture : @ local_host . NativeLocalJournalCapture , root : String , selected : String ? , principal : String , ) - > Unit raise ClientStop"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::prepare_project_file_declarations",
+          "declaration": "LocalCommandPreparationOriginal : : prepare_project_file_declarations ( self : Self , files : LocalProjectFileInputs , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::select_project_file_inputs",
+          "declaration": "LocalCommandPreparationOriginal : : select_project_file_inputs ( self : Self , parent : String , capture : @ local_host . NativeLocalJournalCapture , selected_name : String , connections : @ run_host . ClientProjectConnections , ) - > LocalProjectFileInputs raise ClientStop"
+        },
+        {
+          "name": "LocalProjectFileInputs::holds_journal",
+          "declaration": "LocalProjectFileInputs : : holds_journal ( self : Self , capture : @ local_host . NativeLocalJournalCapture , ) - > Bool"
+        },
+        {
+          "name": "LocalProjectFileInputs::matches_original",
+          "declaration": "LocalProjectFileInputs : : matches_original ( self : Self , capture : @ local_host . NativeLocalJournalCapture , name : String , ) - > Bool"
+        },
+        {
+          "name": "LocalProjectFileInputs::owns_file",
+          "declaration": "LocalProjectFileInputs : : owns_file ( self : Self , entry : LocalProjectFileInput , ) - > Bool"
+        },
+        {
+          "name": "LocalProjectFileInputs::return_journal_after_cleanup",
+          "declaration": "LocalProjectFileInputs : : return_journal_after_cleanup ( self : Self , capture : @ local_host . NativeLocalJournalCapture , ) - > Bool"
+        }
+      ],
+      "role": "physical-io",
+      "owner": "Existing Native adopted configuration Read and File metadata selection",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "check_project_file_catalog_read",
+            "local_project_connections_retained_extent",
+            "local_project_file_declaration_retained_extent",
+            "local_project_file_path_extent",
+            "LocalCommandPreparationOriginal::admit_project_connections",
+            "LocalCommandPreparationOriginal::prepare_adopted_file_inputs",
+            "LocalCommandPreparationOriginal::prepare_project_file_declarations",
+            "LocalCommandPreparationOriginal::select_project_file_inputs",
+            "LocalProjectFileInputs::matches_original",
+            "LocalProjectFileInputs::owns_file",
+            "LocalProjectFileInputs::holds_journal",
+            "LocalProjectFileInputs::return_journal_after_cleanup"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "identity": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              },
+              {
+                "path": "src/cmd/native_client/local_file_connection_selection_wbtest.mbt",
+                "anchor": "CLI selects Project File connections only from the adopted installation members"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/cmd/native_client/local_command_preparation.mbt",
+                "anchor": "project-originals"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_declarations("
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/cmd/native_client/local_project_file_inputs.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_adopted_file_inputs("
+              },
+              {
+                "path": "src/cmd/native_client/local_file_connection_selection_wbtest.mbt",
+                "anchor": "CLI selects Project File connections only from the adopted installation members"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Exact declaration or captured Read scope. Normal installed File execution is qualified separately."
+    },
+    {
+      "module": "src/cmd/native_client/local_project_file_environment.mbt",
+      "sha256": "a0caa501e3fc8c1f9c7f422f041dd19a9f6be07e350d95933ad40cbc08a6e1ec",
+      "exports": [],
+      "operations": [
+        {
+          "name": "local_project_file_admit_environment_wire",
+          "declaration": "local_project_file_admit_environment_wire ( base : @ checked . CheckEnvironment , files : LocalProjectFileInputs , supply_lookup : Bool , transfer_ceiling : Int64 ? , ) - > @ compiler_environment . WireEnvironment raise ClientStop"
+        },
+        {
+          "name": "local_project_file_environment_assembly_quote",
+          "declaration": "local_project_file_environment_assembly_quote ( base : @ compiler_environment . WireEnvironment , files : LocalProjectFileInputs , supply_lookup : Bool , ) - > Int64 ?"
+        },
+        {
+          "name": "local_project_file_environment_geometry",
+          "declaration": "local_project_file_environment_geometry ( wire : String , shape : LocalProjectFileEnvironmentShape , ) - > @ compiler_environment . WireAdmissionConstructionGeometry raise ClientStop"
+        },
+        {
+          "name": "local_project_file_environment_owner_current",
+          "declaration": "local_project_file_environment_owner_current ( owner : LocalCommandPreparationOriginal , files : LocalProjectFileInputs , ) - > Bool"
+        },
+        {
+          "name": "local_project_file_environment_wire",
+          "declaration": "local_project_file_environment_wire ( base : @ checked . CheckEnvironment , files : LocalProjectFileInputs , lookup : Json ? , ) - > ( String , String , LocalProjectFileEnvironmentShape ) raise"
+        },
+        {
+          "name": "local_project_file_lookup_omitted",
+          "declaration": "local_project_file_lookup_omitted ( base : @ compiler_environment . WireEnvironment , ) - > Bool raise ClientStop"
+        },
+        {
+          "name": "local_project_file_lookup_policy",
+          "declaration": "local_project_file_lookup_policy ( transfer_ceiling : Int64 ? , ) - > Json raise ClientStop"
+        },
+        {
+          "name": "local_project_registry_cost",
+          "declaration": "local_project_registry_cost ( extent : @ compiler_environment . RegistryConstructionExtent , ) - > Int64 ?"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::prepare_project_file_check_environment",
+          "declaration": "LocalCommandPreparationOriginal : : prepare_project_file_check_environment ( self : Self , files : LocalProjectFileInputs , base : @ checked . CheckEnvironment , capture : @ local_host . NativeLocalJournalCapture , principal : String , lookup_runtime ~ : @ local_host . NativeLocalPackagedRuntime ? , ) - > @ checked . CheckEnvironment raise ClientStop"
+        },
+        {
+          "name": "LocalProjectFileInputs::environment_declaration",
+          "declaration": "LocalProjectFileInputs : : environment_declaration ( self : Self , entry : LocalProjectFileInput , ) - > @ row_host . RowDeclaration ?"
+        }
+      ],
+      "role": "physical-io",
+      "owner": "Existing Native original File Read and bounded checker environment",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "local_project_file_admit_environment_wire",
+            "local_project_file_environment_assembly_quote",
+            "local_project_file_environment_geometry",
+            "local_project_file_environment_owner_current",
+            "local_project_file_environment_wire",
+            "local_project_registry_cost",
+            "LocalCommandPreparationOriginal::prepare_project_file_check_environment",
+            "LocalProjectFileInputs::environment_declaration",
+            "local_project_file_lookup_omitted",
+            "local_project_file_lookup_policy"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "identity": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration_wbtest.mbt",
+                "anchor": "Local declaration refuses each exact construction phase before moving to the next"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/cmd/native_client/local_command_preparation.mbt",
+                "anchor": "project-originals"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn local_project_file_environment_assembly_quote("
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Selected Native Host configuration construction"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_project_file_check_environment("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration_wbtest.mbt",
+                "anchor": "Local declaration refuses each exact construction phase before moving to the next"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Exact declaration or captured Read scope. Normal installed File execution is qualified separately."
+    },
+    {
+      "module": "src/cmd/native_client/local_project_file_aliases.mbt",
+      "sha256": "9d6331660ef4ea797306f54412b4a4f93f8a774d3ee4336d1b974a97b8653d12",
+      "operations": [
+        {
+          "name": "emit_project_file_publication",
+          "declaration": "emit_project_file_publication ( writer : @ encode . Writer , files : LocalProjectFileInputs , environment_cid : String , aliases : Array [ Json ] , updates : Array [ Json ] , ) - > Unit raise"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::prepare_project_file_publication",
+          "declaration": "LocalCommandPreparationOriginal : : prepare_project_file_publication ( self : Self , files : LocalProjectFileInputs , environment : @ checked . CheckEnvironment , capture : @ local_host . NativeLocalJournalCapture , principal : String , aliases : Array [ Json ] , updates : Array [ Json ] , ) - > ( @ source_publication . PreparedPublishedQueryEnvironment , String ) raise ClientStop"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::require_project_file_publication",
+          "declaration": "LocalCommandPreparationOriginal : : require_project_file_publication ( self : Self , files : LocalProjectFileInputs , environment : @ checked . CheckEnvironment , capture : @ local_host . NativeLocalJournalCapture , principal : String , ) - > Unit raise ClientStop"
+        },
+        {
+          "name": "prepare_project_file_alias_wire",
+          "declaration": "prepare_project_file_alias_wire ( files : LocalProjectFileInputs , environment_cid : String , aliases : Array [ Json ] , updates : Array [ Json ] , reserve : ( Int64 , Int64 ) - > Unit raise ClientStop , ) - > String raise ClientStop"
+        },
+        {
+          "name": "project_file_publication_extent",
+          "declaration": "project_file_publication_extent ( bytes : Int , keys : Int , depth : Int , ) - > Int64 ?"
+        },
+        {
+          "name": "visit_project_file_aliases",
+          "declaration": "visit_project_file_aliases ( files : LocalProjectFileInputs , visit : ( String , String , @ row_host . RowDeclaredView ) - > Unit raise , ) - > Unit raise"
+        }
+      ],
+      "exports": [],
+      "owner": "Existing Native adopted command Read and checked File publication",
+      "role": "physical-io",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "emit_project_file_publication",
+            "LocalCommandPreparationOriginal::prepare_project_file_publication",
+            "LocalCommandPreparationOriginal::require_project_file_publication",
+            "prepare_project_file_alias_wire",
+            "project_file_publication_extent",
+            "visit_project_file_aliases"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/cmd/native_client/local_command_business_request.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_business_request("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/cmd/native_client/local_command_business_request.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_business_request("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn prepare_project_file_alias_wire("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              },
+              {
+                "path": "src/cmd/native_client/local_command_business_request.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_business_request("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn prepare_project_file_alias_wire("
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/cmd/native_client/local_command_business_request.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_business_request("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn prepare_project_file_alias_wire("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::require_project_file_publication("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_aliases.mbt",
+                "anchor": "fn prepare_project_file_alias_wire("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_source_publication/prepared_environment_wbtest.mbt",
+                "anchor": "prepared public Environment prices the original root and both indexes beside Catalog"
+              },
+              {
+                "path": "src/cmd/native_client/local_command_business_request.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::prepare_business_request("
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Source-only publication and original Native Read authority. Common construction tests and ordinary Native acceptance are independently accounted."
+    },
+    {
+      "module": "src/cmd/native_client/local_project_file_store_installation.mbt",
+      "sha256": "8f4b944a0fd6fb398f358b206d94fcc92712424c7ca43ee93ae571412419af20",
+      "operations": [
+        {
+          "name": "LocalCommandPreparationOriginal::bind_project_file_store_installations",
+          "declaration": "LocalCommandPreparationOriginal : : bind_project_file_store_installations ( self : Self , files : LocalProjectFileInputs , capture : @ local_host . NativeLocalJournalCapture , runtime : @ local_host . NativeLocalPackagedRuntime , principal : String , ) - > Array [ LocalProjectFileStoreInstallation ] raise ClientStop"
+        }
+      ],
+      "exports": [],
+      "owner": "Existing Native adopted command Read and File STORE installation target",
+      "role": "physical-io",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "LocalCommandPreparationOriginal::bind_project_file_store_installations"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              },
+              {
+                "path": "src/platform_native/client_host/local_effect_target_authorization.mbt",
+                "anchor": "pub fn native_local_file_store_installation_binding("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              },
+              {
+                "path": "src/platform_native/client_host/local_effect_target_authorization.mbt",
+                "anchor": "pub fn native_local_file_store_installation_binding("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              },
+              {
+                "path": "src/platform_native/client_host/local_effect_target_authorization.mbt",
+                "anchor": "pub fn native_local_file_store_installation_binding("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn local_project_file_environment_owner_current("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn local_project_file_environment_owner_current("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              },
+              {
+                "path": "src/platform_native/client_host/local_effect_target_authorization.mbt",
+                "anchor": "pub fn native_local_file_store_installation_binding("
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/cmd/native_client/local_project_file_environment.mbt",
+                "anchor": "fn local_project_file_environment_owner_current("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/platform_native/client_host/local_effect_target_authorization.mbt",
+                "anchor": "pub fn native_local_file_store_installation_binding("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_published_store_selection_wbtest.mbt",
+                "anchor": "published STORE current facts refuse UPDATE purpose foreign original and changed generation"
+              },
+              {
+                "path": "src/cmd/native_client/local_project_file_store_installation.mbt",
+                "anchor": "fn LocalCommandPreparationOriginal::bind_project_file_store_installations("
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Installation metadata only. Physical Root admission, dispatch and its receipt are owned by the existing Effect path."
     }
   ],
   "syntaxProjectionBasis": "SHA256 of UTF-8 JSON.stringify over sorted declared {module,operations,exports,imports}; source inventory only."

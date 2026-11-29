@@ -7,7 +7,8 @@ export {createInstalledConnectorTable} from './adapters/host-node/installed-conn
 type ConnectOptions = Parameters<typeof import('./index.d.ts').connect>[0];
 type PublishSourceOptions = Parameters<typeof import('./index.d.ts').publishSource>[0];
 type PublishEffectOptions = Parameters<typeof import('./index.d.ts').publishEffect>[0];
-type HttpChatFactory = typeof import('./adapters/host-node/model-http/normal-http-chat.mjs').createHttpChatProvider;
+// Use the authored type even when a previous pack left its staged copy on disk.
+type HttpChatFactory = typeof import('../provider-http/_internal/normal-http-chat.mjs').createHttpChatProvider;
 const requireOriginal = createRequire(import.meta.url);
 
 // The protected Host calls this only after the original package image has

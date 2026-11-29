@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {lstat,realpath} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 import {join,relative,isAbsolute,sep} from 'node:path';
-export async function resolveInstalledCompletionModules(consumerRoot: string, {observation = false} = {}) {
+type InstalledCompletionModules = Readonly<{node: string; host: string; sdk: string; observation?: string}>;
+export async function resolveInstalledCompletionModules(consumerRoot: string, {observation = false} = {}): Promise<InstalledCompletionModules> {
  assert(isAbsolute(consumerRoot));
  const modules=join(consumerRoot,'node_modules');
  assert(!(await lstat(modules)).isSymbolicLink(),'CompletionWorkspaceAliasRefused');

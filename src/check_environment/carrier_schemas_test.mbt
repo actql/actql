@@ -78,6 +78,40 @@ test "Relation schema declaration preserves presence independently from nullable
   assert_true(q.contract.nullable)
   assert_true(@row.as_object(schema) is None)
   assert_true(@row.lookup_reference(schema, "extra") is None)
+  let original = carrier_schema_envelope(
+    carrier_schema_at(admitted, 0).unwrap(),
+  )
+  let fields = @decode.lookup(
+    @decode.open_object(contract_body(original)).unwrap(),
+    "fields",
+  ).unwrap()
+  let (standalone, work) = read_relation_schema_fields(
+    fields, 65536, 8192, 64, 100000,
+  ).unwrap()
+  assert_eq(@row.field_count(standalone), 3)
+  assert_eq(
+    @row.lookup_reference(standalone, "id").unwrap().presence,
+    @row.Required,
+  )
+  let optional = @row.lookup_reference(standalone, "p").unwrap()
+  assert_eq(optional.presence, @row.Conditional)
+  assert_true(optional.contract.nullable)
+  assert_true(
+    optional.contract.shape is @value_contract.Text(extent) &&
+    extent.max_utf8_bytes == Some(32L),
+  )
+  assert_eq(
+    @row.lookup_reference(standalone, "q").unwrap().presence,
+    @row.Required,
+  )
+  assert_true(
+    read_relation_schema_fields(fields, 65536, 8192, 64, work) is Ok(_),
+  )
+  guard read_relation_schema_fields(fields, 65536, 8192, 64, work - 1)
+    is Err(issue) else {
+    fail("standalone Schema accepted one-short work")
+  }
+  assert_eq(issue.kind, WorkLimit)
 }
 
 ///|

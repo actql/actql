@@ -4,7 +4,7 @@
     {
       "module": "src/client_row_source_host/relation_restore_construction.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "88cf2ebaf9731e0f43cf313f617a304011b650bd0f2e316715c94ac6e8c10525",
+      "sha256": "1c0f93248d0147eaf5701f9cd882d134e8026cc781ae36d2999857065b5b1b62",
       "role": "common-semantics",
       "owner": "Existing Common full Relation declaration and original SourceInitialization construction owners",
       "exports": [],
@@ -32,6 +32,18 @@
         {
           "name": "relation_restore_emission",
           "declaration": "relation_restore_emission ( bytes : Int64 , nodes : Int64 , depth : Int , hash : Bool , ) - > @ execution . PreparationRepresentationUnits ?"
+        },
+        {
+          "name": "relation_restore_inputs_inventory",
+          "declaration": "relation_restore_inputs_inventory ( connector_id : String , registration : String , version : String , count : Int , view_at : ( Int ) - > ( String , String , String , String ? , String ? , String ? , String ? , ) , local_file_root ? : String ?"
+        },
+        {
+          "name": "relation_restore_inputs_quote_inventory",
+          "declaration": "relation_restore_inputs_quote_inventory ( views : Int , ) - > @ execution . PreparationRepresentationUnits"
+        },
+        {
+          "name": "relation_restore_inputs_read_inventory",
+          "declaration": "relation_restore_inputs_read_inventory ( outer : RelationRestoreWireGeometry , ) - > @ execution . PreparationRepresentationUnits ?"
         },
         {
           "name": "relation_restore_raw_json",
@@ -68,7 +80,10 @@
             "relation_restore_scale",
             "relation_restore_shape_validator",
             "relation_restore_source",
-            "relation_restore_wire_geometry"
+            "relation_restore_wire_geometry",
+            "relation_restore_inputs_inventory",
+            "relation_restore_inputs_quote_inventory",
+            "relation_restore_inputs_read_inventory"
           ],
           "exports": [],
           "attributes": {

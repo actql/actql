@@ -8,6 +8,6 @@
     "@actql/local-node": "0.0.0-development",
     "@actql/sdk": "0.0.0-development"
   },
-  "files": ["moon.mod", "src", "adapters"],
+  "files": ["moon.mod", "src", "adapters/connectors/external_read/host/installation.mjs"],
   "scripts": {"prepack": "node --check adapters/connectors/external_read/host/installation.mjs"}
 }

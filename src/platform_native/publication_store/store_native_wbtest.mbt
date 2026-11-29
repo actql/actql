@@ -1129,6 +1129,7 @@ test "native File publication preparation retains the original occurrence and st
     receipt: fixture.receipt,
     committed_at: @publication.public_index_committed_at(fixture.index).unwrap(),
     material_generations: [fixture.material_generation_cid, later_generation],
+    file_projection_cid: None,
   }
   store.retain_prepared_file_publication(preparation, 65536, 4096, 32).unwrap()
   store.retain_prepared_file_publication(preparation, 65536, 4096, 32).unwrap()

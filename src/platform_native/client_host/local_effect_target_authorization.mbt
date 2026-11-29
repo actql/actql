@@ -60,6 +60,47 @@ fn bind_saved_effect_target_authorization(
 }
 
 ///|
+/// The installed collection, Command and Mapping are from one issued File
+/// declaration. The digest is identity DATA, not a permit or write receipt.
+pub fn native_local_file_store_installation_binding(
+  declaration : @rows.RowDeclaration,
+  source : String,
+  authority : String,
+) -> String? {
+  guard @rows.local_file_store_target_identity(declaration) is Some(target) else {
+    return None
+  }
+  let fields = [
+    ("account_scope", authority),
+    ("collection", target.resource_identity_cid),
+    ("command", target.command_cid),
+    ("mapping", target.mapping_cid),
+    ("source_scope", source),
+  ]
+  try {
+    let writer = @encode.hashing_writer(512, 6, 2)
+    @encode.begin_ordered_object(writer)
+    for (key, cid) in fields {
+      if !saved_effect_capture_cid_valid(cid) {
+        return None
+      }
+      @encode.ordered_key(writer, key)
+      @encode.string_value(writer, cid)
+    }
+    @encode.end_object(writer)
+    Some("sha256:" + @encode.finish_hash(writer))
+  } catch {
+    _ => None
+  }
+}
+
+///|
+priv enum NativeSavedEffectFileTarget {
+  SavedFileMapping(@rows.RowMapping, String)
+  SavedFileStoreCommand(String)
+}
+
+///|
 /// Re-evaluate the actual target's Effect tuple and bind only this claim's
 /// original authenticated approval to its sealed Set/member. This is not a
 /// Provider capability: the caller still checks the SAME live row/claim fence
@@ -73,6 +114,52 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
   installation_binding_cid : String,
   operation : String,
 ) -> Result[Unit, NativeLocalInitialHostAttestationIssue] {
+  self
+  .authorize_saved_file_target(
+    capture,
+    member_index,
+    declaration,
+    SavedFileMapping(mapping, operation),
+    installation_binding_cid,
+  )
+  .map(_ => ())
+}
+
+///|
+/// Authorize a published File STORE Command against its current installed
+/// File Collection and approved original. The row still needs its own fence.
+pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_store_command_in_original_read(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  member_index : Int,
+  declaration : @rows.RowDeclaration,
+  source_scope : String,
+  installation_binding_cid : String,
+) -> Result[
+  @authorization.DispatchAuthorization,
+  NativeLocalInitialHostAttestationIssue,
+] {
+  self.authorize_saved_file_target(
+    capture,
+    member_index,
+    declaration,
+    SavedFileStoreCommand(source_scope),
+    installation_binding_cid,
+  )
+}
+
+///|
+fn NativeLocalEffectResumeOriginal::authorize_saved_file_target(
+  self : Self,
+  capture : NativeLocalJournalCapture,
+  member_index : Int,
+  declaration : @rows.RowDeclaration,
+  target : NativeSavedEffectFileTarget,
+  installation_binding_cid : String,
+) -> Result[
+  @authorization.DispatchAuthorization,
+  NativeLocalInitialHostAttestationIssue,
+] {
   guard self.prepared &&
     !self.retired &&
     !self.settlement_only &&
@@ -97,6 +184,24 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
   if member_index < 0 || member_index >= members {
     return Err(HostAttestationUnavailable)
   }
+  let resource = match target {
+    SavedFileMapping(mapping, _) => mapping.resource
+    SavedFileStoreCommand(_) => "files"
+  }
+  let extra = match target {
+    SavedFileMapping(_, _) => None
+    SavedFileStoreCommand(_) => @encode.hash_writer_live_key_inventory(5, 2)
+  }
+  if target is SavedFileStoreCommand(_) && extra is None {
+    return Err(HostAttestationUnavailable)
+  }
+  let hash_headers = extra.map(value => value.record_headers + 8L).unwrap_or(0L)
+  let hash_refs = extra.map(value => value.reference_slots + 35L).unwrap_or(0L)
+  let hash_words = extra.map(value => value.scalar_words + 10L).unwrap_or(0L)
+  let hash_units = extra
+    .map(value => value.owned_utf16_units + 71L)
+    .unwrap_or(0L)
+  let hash_bytes = extra.map(value => value.owned_wire_bytes).unwrap_or(0L)
   // Decision subject/request/answer/binding and their Result/Option/closure
   // frames; one authority and at most the two sealed Effect claims. Bounded
   // descriptor walks keep their temporary wrappers until this call returns.
@@ -105,15 +210,16 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
     capture.prepare_model_entry_construction(
       None,
       additional_controls=Some({
-        record_headers: 64L + 16L * members.to_int64(),
-        reference_slots: 128L + 32L * members.to_int64(),
-        scalar_words: 32L + 8L * members.to_int64(),
+        record_headers: 64L + 16L * members.to_int64() + hash_headers,
+        reference_slots: 128L + 32L * members.to_int64() + hash_refs,
+        scalar_words: 32L + 8L * members.to_int64() + hash_words,
         // All intermediate canonical target concatenations overlap the final
         // comparison; neither borrowed identifier is encoded or reparsed.
         owned_utf16_units: 64L +
         6L * declaration.connector_id.length().to_int64() +
-        2L * mapping.resource.length().to_int64(),
-        owned_wire_bytes: 0L,
+        2L * resource.length().to_int64() +
+        hash_units,
+        owned_wire_bytes: hash_bytes,
       }),
     ) {
     Err(issue) => return Err(HostAttestationOriginal(issue))
@@ -128,9 +234,7 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
     @publication.effect_preview_member_source_binding_cid(preview, member_index) ==
     Some(installation_binding_cid) &&
     @publication.effect_preview_member_resolved_contract(preview, member_index)
-    is Some(@publication.Mapping(reference, mapping_cid)) &&
-    reference == mapping.mapping_ref &&
-    mapping_cid == mapping.mapping_cid else {
+    is Some(contract) else {
     return Err(HostAttestationUnavailable)
   }
   let headers = @checked.effect_program_static_headers(
@@ -147,18 +251,38 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
     )
     is Ok(descriptor) &&
     descriptor.0 == member_index &&
-    descriptor.2 == operation &&
-    (match operation {
-      "delete" => mapping.write_fields.is_empty()
-      "create" | "update" | "upsert" => !mapping.write_fields.is_empty()
-      _ => false
-    }) &&
     @publication.effect_preview_member_kind(preview, member_index) ==
-    Some(descriptor.2) &&
-    descriptor.3 ==
-    "connector://" + declaration.connector_id + "/" + mapping.resource &&
-    descriptor.4 == mapping.mapping_ref &&
-    descriptor.5 == mapping.mapping_cid else {
+    Some(descriptor.2) else {
+    return Err(HostAttestationUnavailable)
+  }
+  let selected = match (target, contract) {
+    (SavedFileMapping(mapping, operation), @publication.Mapping(reference, cid)) =>
+      reference == mapping.mapping_ref &&
+      cid == mapping.mapping_cid &&
+      descriptor.2 == operation &&
+      (match operation {
+        "delete" => mapping.write_fields.is_empty()
+        "create" | "update" | "upsert" => !mapping.write_fields.is_empty()
+        _ => false
+      }) &&
+      descriptor.3 ==
+      "connector://" + declaration.connector_id + "/" + mapping.resource &&
+      descriptor.4 == reference &&
+      descriptor.5 == cid
+    (SavedFileStoreCommand(_), @publication.Command(reference, cid)) =>
+      @rows.local_file_store_target_identity(declaration) is Some(store) &&
+      descriptor.2 == "command" &&
+      descriptor.3 == "file_collection" &&
+      descriptor.4 == reference &&
+      descriptor.5 == cid &&
+      store.command_cid == cid &&
+      @publication.effect_preview_member_authority_scope_cid(
+        preview, member_index,
+      ) ==
+      Some(@host.client_request_authority_scope_cid(self.request))
+    _ => false
+  }
+  if !selected {
     return Err(HostAttestationUnavailable)
   }
   let decision_issue : Ref[@authorization.DispatchBindingIssue?] = Ref(None)
@@ -177,10 +301,28 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
       configuration.configuration_cid() == self.authentication.policy_cid else {
       return Err(CustodyLost)
     }
+    if target is SavedFileStoreCommand(source_scope) {
+      let actual_scope = match
+        capture.operation_scope(
+          host,
+          material,
+          self.principal,
+          declaration.connector_id,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      if native_local_file_store_installation_binding(
+          declaration, source_scope, actual_scope,
+        ) !=
+        Some(installation_binding_cid) {
+        return Err(CustodyLost)
+      }
+    }
     let tuple : @authorization.AccessTuple = {
       principal: self.principal,
       connection: declaration.connector_id,
-      resource: mapping.resource,
+      resource,
       operation: "effect",
     }
     let bound = bind_saved_effect_target_authorization(
@@ -197,18 +339,18 @@ pub fn NativeLocalEffectResumeOriginal::authorize_saved_file_effect_in_original_
       // Read. Its separate return/cleanup issue remains on that owner.
       decision_issue.val = Some(issue)
     }
-    Ok(bound.map(_ => ()))
+    Ok(bound)
   })
   if decision_issue.val is Some(issue) {
     return Err(HostAttestationAuthorization(issue))
   }
   match result {
-    Ok(Ok(_)) =>
+    Ok(Ok(authorization)) =>
       if !self.retired &&
         self.action is Some(Claimed(current_claim)) &&
         physical_equal(current_claim, claim) &&
         read.owner.saved_approval_original_live(original) {
-        Ok(())
+        Ok(authorization)
       } else {
         Err(HostAttestationUnavailable)
       }

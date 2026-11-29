@@ -65,6 +65,14 @@ extern "C" fn observe_file_ffi(
 ) -> NativeObservedFileStat = "actql_native_filesystem_observe_file"
 
 ///|
+#borrow(root, name)
+extern "C" fn observe_ordinary_file_ffi(
+  root : Root,
+  name : Bytes,
+  length : Int,
+) -> NativeObservedFileStat = "actql_native_filesystem_observe_ordinary_file"
+
+///|
 #borrow(stat)
 extern "C" fn observed_file_kind_ffi(stat : NativeObservedFileStat) -> Int = "actql_native_filesystem_observed_file_kind"
 
@@ -79,6 +87,18 @@ extern "C" fn observed_file_inode_ffi(stat : NativeObservedFileStat) -> UInt64 =
 ///|
 #borrow(stat)
 extern "C" fn observed_file_size_ffi(stat : NativeObservedFileStat) -> Int64 = "actql_native_filesystem_observed_file_size"
+
+///|
+#borrow(stat)
+extern "C" fn observed_file_modified_seconds_ffi(
+  stat : NativeObservedFileStat,
+) -> Int64 = "actql_native_filesystem_observed_file_modified_seconds"
+
+///|
+#borrow(stat)
+extern "C" fn observed_file_modified_nanoseconds_ffi(
+  stat : NativeObservedFileStat,
+) -> Int = "actql_native_filesystem_observed_file_modified_nanoseconds"
 
 ///|
 #borrow(stat)
@@ -118,8 +138,21 @@ pub fn Root::observe_file(
   if !valid_object_name(name) {
     return Err(InvalidName)
   }
+  self.observe_named_file(name, ordinary=false)
+}
+
+///|
+fn Root::observe_named_file(
+  self : Root,
+  name : String,
+  ordinary~ : Bool,
+) -> Result[NativeFileObservation, NativeFilesystemIssue] {
   let bytes = @utf8.encode(name)
-  let stat = observe_file_ffi(self, bytes, bytes.length())
+  let stat = if ordinary {
+    observe_ordinary_file_ffi(self, bytes, bytes.length())
+  } else {
+    observe_file_ffi(self, bytes, bytes.length())
+  }
   let kind = observed_file_kind_ffi(stat)
   if kind == 0 {
     Ok({ root: self, name, stat, })
@@ -172,18 +205,42 @@ pub fn NativeFileObservation::check_current(
 pub fn NativeFileObservation::open_reader_with_custody(
   self : NativeFileObservation,
 ) -> Result[Reader, NativeReaderOpenFailure] {
-  if self.check_current() is Err(issue) {
+  self.open_observation_reader(None)
+}
+
+///|
+fn NativeFileObservation::check_current_with_directory(
+  self : NativeFileObservation,
+  directory : NativeDirectoryObservation?,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if directory is Some(original) {
+    if !physical_equal(original.root, self.root) {
+      return Err(GenerationMismatch)
+    }
+    if original.check_current() is Err(issue) {
+      return Err(issue)
+    }
+  }
+  self.check_current()
+}
+
+///|
+fn NativeFileObservation::open_observation_reader(
+  self : NativeFileObservation,
+  directory : NativeDirectoryObservation?,
+) -> Result[Reader, NativeReaderOpenFailure] {
+  if self.check_current_with_directory(directory) is Err(issue) {
     return Err(reader_open_failure(issue))
   }
   let generation = match self.generation() {
     Ok(value) => value
     Err(issue) => return Err(reader_open_failure(issue))
   }
-  match self.root.open_reader_with_custody(self.name, generation) {
+  match self.root.open_named_file_reader_with_custody(self.name, generation) {
     Err(failure) => Err(failure)
     Ok(reader) => {
       let matches = observed_file_reader_ffi(self.root, reader, self.stat)
-      let issue = match self.check_current() {
+      let issue = match self.check_current_with_directory(directory) {
         Err(issue) => Some(issue)
         Ok(_) => if matches { None } else { Some(GenerationMismatch) }
       }
@@ -215,6 +272,115 @@ pub fn NativeFileObservation::check_reader(
   } else {
     Err(GenerationMismatch)
   }
+}
+
+///|
+/// An observed ordinary basename borrows the same Root for metadata and read.
+struct NativeOrdinaryFileObservation {
+  directory : NativeDirectoryObservation
+  original : NativeFileObservation
+}
+
+///|
+/// Physical facts retained across a listing Root's close. Comparing them
+/// requires a separately opened, current ordinary file observation.
+struct NativeOrdinaryFileGeneration {
+  name : String
+  stat : NativeObservedFileStat
+}
+
+///|
+#borrow(original, candidate)
+extern "C" fn observed_ordinary_generation_matches_ffi(
+  original : NativeObservedFileStat,
+  candidate : NativeObservedFileStat,
+) -> Bool = "actql_native_filesystem_observed_ordinary_generation_matches"
+
+///|
+pub fn NativeDirectoryObservation::observe_ordinary_file(
+  self : NativeDirectoryObservation,
+  name : String,
+) -> Result[NativeOrdinaryFileObservation, NativeFilesystemIssue] {
+  if !valid_file_component(name) {
+    return Err(InvalidName)
+  }
+  if self.check_current() is Err(issue) {
+    return Err(issue)
+  }
+  self.root
+  .observe_named_file(name, ordinary=true)
+  .map(original => { directory: self, original, })
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::metadata(
+  self : NativeOrdinaryFileObservation,
+) -> Result[NativeOrdinaryFileMetadata, NativeFilesystemIssue] {
+  if self.check_current() is Err(issue) {
+    return Err(issue)
+  }
+  let stat = self.original.stat
+  let size = observed_file_size_ffi(stat)
+  let nanoseconds = observed_file_modified_nanoseconds_ffi(stat)
+  if size < 0L || nanoseconds < 0 || nanoseconds >= 1000000000 {
+    return Err(GenerationMismatch)
+  }
+  Ok({
+    size,
+    modified_seconds: observed_file_modified_seconds_ffi(stat),
+    modified_nanoseconds: nanoseconds,
+  })
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_current(
+  self : NativeOrdinaryFileObservation,
+) -> Result[Unit, NativeFilesystemIssue] {
+  self.original.check_current_with_directory(Some(self.directory))
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::remember_generation(
+  self : NativeOrdinaryFileObservation,
+) -> Result[NativeOrdinaryFileGeneration, NativeFilesystemIssue] {
+  if self.check_current() is Err(issue) {
+    return Err(issue)
+  }
+  Ok({ name: self.original.name, stat: self.original.stat, })
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_original_generation(
+  self : NativeOrdinaryFileObservation,
+  original : NativeOrdinaryFileGeneration,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if self.check_current() is Err(issue) {
+    return Err(issue)
+  }
+  if self.original.name == original.name &&
+    observed_ordinary_generation_matches_ffi(original.stat, self.original.stat) {
+    Ok(())
+  } else {
+    Err(GenerationMismatch)
+  }
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::open_reader_with_custody(
+  self : NativeOrdinaryFileObservation,
+) -> Result[Reader, NativeReaderOpenFailure] {
+  self.original.open_observation_reader(Some(self.directory))
+}
+
+///|
+pub fn NativeOrdinaryFileObservation::check_reader(
+  self : NativeOrdinaryFileObservation,
+  reader : Reader,
+) -> Result[Unit, NativeFilesystemIssue] {
+  if self.directory.check_current() is Err(issue) {
+    return Err(issue)
+  }
+  self.original.check_reader(reader)
 }
 
 ///|

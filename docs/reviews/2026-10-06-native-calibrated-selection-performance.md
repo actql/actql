@@ -516,6 +516,11 @@ JS files `19/19` (`run-PL1pPN`, `focused-test-I99YGy`), and selected Native
 cursor/raw-string/fragment integrity `6/6` (`run-X4TLjE`, `focused-test-DSYYfD`).
 These preserve contract evidence; performance is unmeasured at this point.
 
+The commands below recorded fixed experiments. The archived preparation
+controller is in commit `b605234b4e4fcf667e8d4016dcbaaf067a3bf076` at
+`benchmarks/retained-results/run-native-preparation-comparison.mjs`. It used
+the source revisions and binary digests recorded in this review.
+
 Before measurement, fix the same 21 alternating 100-row resident pairs and one
 fully admitted prelaunch per binary. Compare the unchanged release compiled at
 `fe0b68242` with the new clean-source release; only canonical emitter and its

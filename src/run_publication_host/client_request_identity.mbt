@@ -118,10 +118,12 @@ fn valid_client_request_cid(value : String) -> Bool {
 
 ///|
 fn valid_sha256_hex_from(value : String, start : Int) -> Bool {
-  if value.length() != start + 64 {
-    return false
-  }
-  for index = start; index < value.length(); index = index + 1 {
+  value.length() == start + 64 && valid_sha256_hex_at(value, start)
+}
+
+///|
+fn valid_sha256_hex_at(value : String, start : Int) -> Bool {
+  for index = start; index < start + 64; index = index + 1 {
     let unit = value[index].to_int()
     if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
       return false
@@ -232,9 +234,11 @@ pub fn prepare_client_original_effect_request_identity(
 }
 
 ///|
-/// Exact input identity from an independently retained Submission and Run.
-/// This holds no authored body and grants no current permission or authority.
+/// Exact input identity borrowed from an independently retained Submission
+/// and Run. Only keyed File restoration consumes its retained input body.
+/// This grants no current permission or authority.
 struct ClientEffectRetainedSubmissionInput {
+  intent : ClientSubmittedIntent
   request : ClientRequestIdentity
   run_definition_cid : String
 } derive(Eq)
@@ -255,7 +259,15 @@ pub fn prepare_client_effect_retained_submission_input(
     request.caller_input_intent_cid != client_submitted_intent_cid(intent) {
     return Err(IdentityMismatch)
   }
-  Ok({ request, run_definition_cid, })
+  Ok({ intent, request, run_definition_cid, })
+}
+
+///|
+/// Size the original input held by the same authenticated recovery selection.
+pub fn ClientEffectRetainedSubmissionInput::intent_original(
+  self : ClientEffectRetainedSubmissionInput,
+) -> ClientSubmittedIntent {
+  self.intent
 }
 
 ///|

@@ -501,3 +501,61 @@ fn installed_standard_create_constructor_capacity(
   }
   Ok(capacity)
 }
+
+///|
+// The digest-verified expanded File wire uses the preserving contract codec,
+// with a canonical tree and original Preview identity surviving into the
+// chain. Keep the entire standard saved Receipt/Ledger allowance as another
+// floor for the same body and its later validation.
+fn installed_file_effect_restoration_body_capacity(
+  geometry : @source.JsonSourceGeometry,
+  preview : Bool,
+) -> @execution.ExecutionCapacity? {
+  guard @publication.file_effect_restoration_codec_construction_inventory(
+      geometry, preview,
+    )
+    is Some((retained, peak)) &&
+    installed_effect_publication_inventory_bytes(retained)
+    is Some(retained_bytes) &&
+    installed_effect_publication_inventory_bytes(peak) is Some(peak_bytes) &&
+    standard_create_saved_receipt_capacity(
+      geometry.input_bytes,
+      geometry.node_upper,
+      geometry.depth_upper,
+    )
+    is Some(family) else {
+    return None
+  }
+  let retained = Int64::max(
+    retained_bytes,
+    @execution.execution_capacity_retained_bytes(family),
+  )
+  let execution = Int64::max(
+    peak_bytes,
+    @execution.execution_capacity_execution_bytes(family),
+  )
+  @execution.execution_capacity(retained, Int64::max(retained, execution))
+}
+
+///|
+/// Typed materials escape their constructor before Capture or Preview intake.
+/// The preserving Capture parser returns its canonical value before the
+/// Preview parser starts. The later evidence chain borrows both returns and
+/// uses the captured body's saved-family workspace; it does not parse the
+/// Preview again. Co-hold all three retained inventories, including Preview
+/// identities. Only those sequential constructor workspaces can overlap
+/// the resulting retained sum one at a time.
+pub fn installed_file_effect_restoration_capacity(
+  material : @execution.ExecutionCapacity,
+  capture : @source.JsonSourceGeometry,
+  preview : @source.JsonSourceGeometry,
+) -> @execution.ExecutionCapacity? {
+  guard installed_file_effect_restoration_body_capacity(capture, false)
+    is Some(captured) &&
+    installed_file_effect_restoration_body_capacity(preview, true)
+    is Some(review) &&
+    standard_create_sequence_pair_capacity(captured, review) is Some(contracts) else {
+    return None
+  }
+  standard_create_sequence_pair_capacity(material, contracts)
+}

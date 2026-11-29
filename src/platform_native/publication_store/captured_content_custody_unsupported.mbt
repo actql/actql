@@ -158,6 +158,34 @@ pub fn CapturedContentCustody::confirm(
 }
 
 ///|
+pub fn native_captured_content_staging_reader_bound(
+  _diagnostics : Int,
+  _chunk_bytes : Int,
+) -> (Int64, Int64)? {
+  None
+}
+
+///|
+pub fn CapturedContentCustody::stage_original_content(
+  _self : Self,
+  _original : @publication.CapturedContentReference,
+  _writer : @filesystem.Writer,
+  _chunk_bytes : Int,
+  _observed_read_bytes : Ref[Int64],
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn CapturedContentCustody::staging_reader_capacity(
+  _self : Self,
+  _original : @publication.CapturedContentReference,
+  _chunk_bytes : Int,
+) -> (Int64, Int64)? {
+  None
+}
+
+///|
 pub fn CapturedContentCustody::matches_confirmed(
   _self : Self,
   _original : @publication.CapturedContentReference,
@@ -180,8 +208,24 @@ pub fn CapturedContentCustody::retry_cleanup(
 }
 
 ///|
+pub fn CapturedContentCustody::retry_content_shutdown_cleanup(
+  _self : Self,
+) -> Result[Bool, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn CapturedContentCustody::retained_inventory(
   _self : Self,
 ) -> @execution.PreparationRepresentationUnits? {
   None
+}
+
+///|
+pub fn Store::verify_file_effect_projection_store_original(
+  _self : Store,
+  _original : @publication.FileEffectProjectionStoreOriginal,
+  _current : () -> Bool,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
 }

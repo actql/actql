@@ -162,6 +162,151 @@ fn publication_local_source_identity_inventory(
 }
 
 ///|
+let publication_local_source_empty_inventory : EffectPreviewIdentityConstructionInventory = {
+  record_headers: 0L,
+  reference_slots: 0L,
+  scalar_words: 0L,
+  owned_utf16_units: 0L,
+  owned_wire_bytes: 0L,
+}
+
+///|
+// The same normalized Source parser and canonical conversion used by
+// parse_contract_wire. The caller owns both the raw wire and any earlier
+// Canonical views. Only the returned view survives this synchronous parse.
+fn publication_local_source_parse_inventory(
+  geometry : @encode.EncodingConstructionGeometry,
+) -> (
+  EffectPreviewIdentityConstructionInventory,
+  EffectPreviewIdentityConstructionInventory,
+)? {
+  let { bytes, nodes, depth, fields, objects, arrays, .. } = geometry
+  let containers = objects.to_int64() + arrays.to_int64()
+  guard containers <= nodes.to_int64() &&
+    @source.json_shaped_construction_extent(
+      bytes,
+      nodes,
+      depth,
+      fields,
+      containers.to_int(),
+      objects,
+      geometry.largest_object,
+      geometry.strings,
+      normalize_keys=true,
+    )
+    is Some(parse) &&
+    @canonical.nfc_lf_retained_output_units(bytes.to_int64())
+    is Some(normalized_text) &&
+    normalized_text <= 2147483647L &&
+    @json.source_conversion_construction_extent(
+      nodes,
+      fields,
+      objects,
+      arrays,
+      depth,
+      normalized_text.to_int(),
+    )
+    is Some(convert) else {
+    return None
+  }
+  // The Source tree can still own decoded value strings borrowed by the
+  // Canonical view. Keep the normalized bound with the output: releasing the
+  // Source controls does not release those strings.
+  let retained : EffectPreviewIdentityConstructionInventory = {
+    record_headers: convert.retained.record_headers,
+    reference_slots: convert.retained.reference_slots,
+    scalar_words: convert.retained.scalar_words,
+    owned_utf16_units: convert.retained_utf16_units,
+    owned_wire_bytes: 0L,
+  }
+  // Parsing and conversion are synchronous; the Source tree and conversion
+  // overlap. The borrowed input wire is not a construction output.
+  let workspace : EffectPreviewIdentityConstructionInventory = {
+    record_headers: parse.record_headers + convert.scratch.record_headers,
+    reference_slots: parse.reference_slots + convert.scratch.reference_slots,
+    scalar_words: parse.scalar_words + convert.scratch.scalar_words,
+    owned_utf16_units: parse.owned_utf16_units + convert.scratch_utf16_units,
+    owned_wire_bytes: 0L,
+  }
+  Some((retained, workspace))
+}
+
+///|
+// Validation of one already constructed physical/local Source pair. The
+// borrowed inputs and construction of local_value are owned by the caller.
+fn publication_local_source_member_validation_inventory(
+  physical : @json.CanonicalValue,
+  local_value : @json.CanonicalValue,
+  max_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+  work? : ((Int) -> Bool)? = None,
+) -> EffectPreviewIdentityConstructionInventory? {
+  guard @json.object_field_count(local_value) == Some(7) &&
+    publication_canonical_construction_geometry(
+      physical,
+      max_bytes,
+      max_nodes,
+      max_depth,
+      work~,
+    )
+    is Some(geometry) &&
+    publication_local_source_contract_inventory(geometry)
+    is Some((retained, active)) else {
+    return None
+  }
+  let mut retained = retained
+  let mut active = active
+  let mut identity = publication_local_source_empty_inventory
+  for field in ["definition", "invocation", "manifest"] {
+    if work is Some(charge) && !charge(1) {
+      return None
+    }
+    guard @json.object_field(local_value, field) is Some(value) &&
+      publication_canonical_construction_geometry(
+        value,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        work~,
+      )
+      is Some(geometry) &&
+      publication_local_source_identity_inventory(
+        geometry.fields,
+        geometry.depth,
+      )
+      is Some(value) else {
+      return None
+    }
+    identity = publication_inventory_max(identity, value)
+  }
+  for field in ["artifact", "derivation", "ordering", "retention"] {
+    if work is Some(charge) && !charge(1) {
+      return None
+    }
+    guard @json.object_field(local_value, field) is Some(value) &&
+      publication_canonical_construction_geometry(
+        value,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        work~,
+      )
+      is Some(geometry) &&
+      publication_local_source_contract_inventory(geometry)
+      is Some((output, codec)) &&
+      publication_inventory_add(retained, output) is Some(next) else {
+      return None
+    }
+    retained = next
+    active = publication_inventory_max(active, codec)
+  }
+  publication_inventory_add(retained, active).bind(peak => {
+    publication_inventory_add(peak, identity)
+  })
+}
+
+///|
 // Workspace of the existing strict local_value Source admission only. Outer name
 // inventories belong to the caller. One member's physical Source and four
 // semantic contracts coexist; their parser/validator/hash packets are a
@@ -173,13 +318,6 @@ fn publication_local_source_construction_inventory(
   max_depth : Int,
   work? : ((Int) -> Bool)? = None,
 ) -> EffectPreviewIdentityConstructionInventory? {
-  let zero : EffectPreviewIdentityConstructionInventory = {
-    record_headers: 0L,
-    reference_slots: 0L,
-    scalar_words: 0L,
-    owned_utf16_units: 0L,
-    owned_wire_bytes: 0L,
-  }
   guard max_bytes > 0 &&
     max_nodes > 0 &&
     max_depth > 0 &&
@@ -189,74 +327,22 @@ fn publication_local_source_construction_inventory(
     locals is @json.Object(_) else {
     return None
   }
-  let mut peak = zero
+  let mut peak = publication_local_source_empty_inventory
   for index in 0..<@json.array_count(sources) {
     if work is Some(charge) && !charge(1) {
       return None
     }
     let (name, physical) = @json.array_at(sources, index).unwrap()
     guard @json.object_field(locals, name) is Some(local_value) &&
-      @json.object_field_count(local_value) == Some(7) &&
-      publication_canonical_construction_geometry(
+      publication_local_source_member_validation_inventory(
         physical,
+        local_value,
         max_bytes,
         max_nodes,
         max_depth,
         work~,
       )
-      is Some(geometry) &&
-      publication_local_source_contract_inventory(geometry)
-      is Some((retained, active)) else {
-      return None
-    }
-    let mut retained = retained
-    let mut active = active
-    let mut identity = zero
-    for field in ["definition", "invocation", "manifest"] {
-      if work is Some(charge) && !charge(1) {
-        return None
-      }
-      guard @json.object_field(local_value, field) is Some(value) &&
-        publication_canonical_construction_geometry(
-          value,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          work~,
-        )
-        is Some(geometry) &&
-        publication_local_source_identity_inventory(
-          geometry.fields,
-          geometry.depth,
-        )
-        is Some(value) else {
-        return None
-      }
-      identity = publication_inventory_max(identity, value)
-    }
-    for field in ["artifact", "derivation", "ordering", "retention"] {
-      if work is Some(charge) && !charge(1) {
-        return None
-      }
-      guard @json.object_field(local_value, field) is Some(value) &&
-        publication_canonical_construction_geometry(
-          value,
-          max_bytes,
-          max_nodes,
-          max_depth,
-          work~,
-        )
-        is Some(geometry) &&
-        publication_local_source_contract_inventory(geometry)
-        is Some((output, codec)) &&
-        publication_inventory_add(retained, output) is Some(next) else {
-        return None
-      }
-      retained = next
-      active = publication_inventory_max(active, codec)
-    }
-    guard publication_inventory_add(retained, active) is Some(member_peak) &&
-      publication_inventory_add(member_peak, identity) is Some(member_peak) else {
+      is Some(member_peak) else {
       return None
     }
     peak = publication_inventory_max(peak, member_peak)

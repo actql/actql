@@ -28,7 +28,7 @@ pub(all) enum ClientEffectComputationIssue {
 /// The ordinary checked computation and its exact static Effect inventory
 /// share one Program owner. This is not an executable Effect Run or permit.
 struct PreparedClientEffectComputation {
-  source_intent : ClientSubmittedIntent?
+  mut source_intent : ClientSubmittedIntent?
   target_selections : ClientEffectUpdateTargetSelections?
   command_targets : @update_targets.CommandTargetPublication?
   mut normalization : ClientEffectNormalization?
@@ -246,6 +246,7 @@ pub fn observe_prepare_checked_client_effect_computation(
   command_targets? : @update_targets.CommandTargetPublication? = None,
   submitted_program? : ClientSubmittedIntent? = None,
   debug_graph_work? : Int? = None,
+  retained_query_intent? : ClientSubmittedIntent? = None,
 ) -> (
   Result[PreparedClientEffectComputation, ClientEffectComputationIssue],
   Int64,
@@ -267,6 +268,7 @@ pub fn observe_prepare_checked_client_effect_computation(
     lowering_work_out=Some(work),
     source_intent=submitted_program,
     debug_graph_work~,
+    retained_query_intent~,
   )
   (result, work.val)
 }
@@ -281,6 +283,7 @@ fn prepare_checked_client_effect_computation_owned(
   lowering_work_out? : Ref[Int64]? = None,
   source_intent? : ClientSubmittedIntent? = None,
   debug_graph_work? : Int? = None,
+  retained_query_intent? : ClientSubmittedIntent? = None,
 ) -> Result[PreparedClientEffectComputation, ClientEffectComputationIssue] {
   let mappings = match
     @checked.check_effect_computation_mappings(
@@ -299,6 +302,14 @@ fn prepare_checked_client_effect_computation_owned(
     ) {
     Ok(value) => value
     Err(issue) => return Err(Static(issue))
+  }
+  // A typed Query has no ClientSourceInput carrier. Its checked Request
+  // supplies the same borrowed original for the published File STORE family.
+  let source_intent = if source_intent is None &&
+    checked_effect_has_first_published_file_store(candidate) {
+    retained_query_intent
+  } else {
+    source_intent
   }
   compile_static_client_effect_computation(
     candidate,

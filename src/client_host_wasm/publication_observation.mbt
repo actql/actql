@@ -200,6 +200,7 @@ fn publication_observation_publisher(
   current_configuration : Int,
   index : @publication.PublicationContract?,
   file_state? : (Int, @host.ClientSavedRunStateUpdate)? = None,
+  fresh_sdk_transfer? : Bool = false,
 ) -> Int {
   guard value.publishers.get(publisher) is Some(child) &&
     child.port is Some(port) &&
@@ -287,11 +288,17 @@ fn publication_observation_publisher(
     )
   }
   guard parent.origin
-    is ComputePublicationPreflight({ prepared: Some(preflight), .. }) else {
+    is ComputePublicationPreflight({ prepared: Some(preflight), compute, .. }) else {
     return -2
   }
   if !publication_current(value, record, current.account) {
     return -32
+  }
+  if fresh_sdk_transfer && record.publications.length() == 1 {
+    let code = validate_compute_publisher_start(value, compute, live_only=true)
+    if code != 0 {
+      return code
+    }
   }
   child.configuration = current_configuration
   child.unknown = false
@@ -416,6 +423,7 @@ fn prepare_original_publication_observation(
     publisher,
     current_configuration,
     None,
+    fresh_sdk_transfer=exact,
   )
   if auth != 0 {
     return auth
@@ -506,38 +514,38 @@ pub fn advance_publication_observation(
   handle : Int,
   current_configuration : Int,
   quantum : Int,
-) -> Int {
+) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
+    return -2L
   }
   let (commit, view) = match
     publication_commit_export_view(value, record, current.account) {
     Ok(original) => original
-    Err(code) => return code
+    Err(code) => return code.to_int64()
   }
   if record.observation_closing || record.lookup_closing {
-    return -5
+    return -5L
   }
   if quantum <= 0 {
-    return -3
+    return -3L
   }
   if record.pending || record.observation_failed || record.observation_checked {
-    return -33
+    return -33L
   }
-  guard record.observation is Some(observation) else { return -33 }
+  guard record.observation is Some(observation) else { return -33L }
   match observation {
     ObservedStored(_, _, _) => ()
-    _ => return 0
+    _ => return 1L // The prepared no-I/O observation is already ready.
   }
   if record.observation_progress is Some((true, _)) {
-    return -33
+    return -33L
   }
   let remaining = record.max_work - record.work
   if remaining <= 0L {
     record.observation_failed = true
-    return -32
+    return -32L
   }
   let selected_quantum = if remaining < quantum.to_int64() {
     remaining.to_int()
@@ -550,42 +558,21 @@ pub fn advance_publication_observation(
   match result {
     Err(_) => {
       record.observation_failed = true
-      -32
+      -32L
     }
     Ok((done, work)) => {
       if work < 0 || work > selected_quantum {
         record.observation_failed = true
-        return -33
+        return -33L
       }
       record.work += work.to_int64()
       record.observation_progress = Some((done, work))
       if !publication_current(value, record, current.account) {
         record.observation_failed = true
-        return -32
+        return -32L
       }
-      0
+      work.to_int64() * 2L + (if done { 1L } else { 0L })
     }
-  }
-}
-
-///|
-pub fn publication_observation_progress(
-  nonce : Int64,
-  handle : Int,
-  field : Int,
-) -> Int64 {
-  guard selected(nonce) is Some(value) &&
-    value.publications.get(handle) is Some(record) else {
-    return -2L
-  }
-  if field == 2 {
-    return record.work
-  }
-  guard record.observation_progress is Some((done, work)) else { return -33L }
-  match field {
-    0 => if done { 1L } else { 0L }
-    1 => work.to_int64()
-    _ => -3L
   }
 }
 

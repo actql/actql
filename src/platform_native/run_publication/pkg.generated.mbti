@@ -20,7 +20,7 @@ pub fn commit_prepared_effect_free_run_publication_native(NativeRunPublicationSe
 
 pub fn commit_prepared_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, NativeEffectfulRunPublicationPreparation) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
 
-pub fn commit_recovered_effectful_index_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, () -> Bool) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
+pub fn commit_recovered_effectful_index_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, @actql/actql/run_publication.PublicationContract, () -> Bool, file_projection? : @publication_store.NativeFileEffectProjectionLocator?) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue]
 
 pub fn install_native_run_publication_authority((NativeRunPublicationAuthorization) -> Bool) -> NativeRunPublicationAuthority
 
@@ -36,13 +36,13 @@ pub fn prepare_captured_effect_free_run_publication_native(NativeRunPublicationS
 
 pub fn prepare_effect_free_run_publication_native(NativeRunPublicationService, @actql/actql/run_publication.PublicationContract, Array[@actql/actql/run_publication.PublicationContract], NativeRunPublicationIntent, NativeRunPublicationOccurrence) -> Result[NativeRunPublicationPreparation, NativeRunPublicationIssue]
 
-pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, Array[String]) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue]
+pub fn prepare_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, Array[String], file_projection? : @publication_store.NativeFileEffectProjectionLocator?) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue]
 
 pub fn prepare_exported_effect_free_run_publication_native(NativeRunPublicationService, @physical_strategy_host.CapturedDAG, NativeEffectFreeRunContext, Array[@run_publication_host.PublicationOutputExport], Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, publication? : @client_local_host.ClientProgramPublication?) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
 pub fn prepare_native_terminal_serialization_publication(NativeRunPublicationService, @client_local_host.ClientInstalledManagedRun, @run_publication_host.ClientRequestIdentity, @run_publication_host.PreparedClientProgram, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationGeneration, NativeTerminalSerializationRunContext, Array[NativeCapturedResultPublicationContext], NativeRunPublicationIntent, NativeRunPublicationOccurrence, @client_local_host.ClientSerializationOutputDemand, Int) -> Result[NativePreparedCapturedRunPublication, NativeCapturedRunPublicationPreparationIssue]
 
-pub fn prepare_recovered_effectful_run_state_candidate(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, String, Int, Int, Int) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
+pub fn prepare_recovered_effectful_run_state_candidate(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, @actql/actql/run_publication.PublicationContract, String, Int, Int, Int, file_projection? : @publication_store.NativeFileEffectProjectionLocator?) -> Result[NativeRunStateCandidate, NativeRunStateCandidateIssue]
 
 pub fn prepare_retained_effectful_run_publication_native(NativeRunPublicationService, NativeEffectfulPublicationEvidence, NativeRunPublicationIntent, NativeRunPublicationOccurrence, NativeEffectfulRunPublicationPreparation) -> Result[NativePreparedEffectfulRunPublication, NativeRunPublicationIssue]
 

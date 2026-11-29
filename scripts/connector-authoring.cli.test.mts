@@ -190,7 +190,9 @@ test('the packed author toolkit runs outside the checkout and binds its runner t
   // Stage the exact producer tool closure with a test-owned validator rather
   // than building or executing the compiled Local Host in this port test.
   writeFileSync(join(stage, 'connector-authoring.mjs'), 'export const validateRestReadDeclaration = wire => wire;\n');
-  buildConnectorAuthoring(root, stage);
+  const {inputs} = buildConnectorAuthoring(root, stage);
+  assert.ok(inputs.includes('adapters/host-common/http-exchange.mjs'));
+  assert.ok(!inputs.includes('scripts/fixtures/external-rest/fixture-source/adapters/host-common/http-exchange.mjs'));
   const packResult = parseNpmPackJson(execFileSync('npm', ['pack', '--offline', '--ignore-scripts', '--json',
     '--pack-destination', scratch, '--cache', join(scratch, 'npm-cache')], {cwd: stage, encoding: 'utf8'}));
   const packed = Array.isArray(packResult) ? packResult : Object.values(packResult as Record<string, {filename: string}>);

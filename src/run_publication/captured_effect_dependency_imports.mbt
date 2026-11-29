@@ -73,7 +73,17 @@ fn validate_effect_dependency_import_bindings(
       return Err(ReferenceLimit)
     }
     let value = body.value
-    if body.node.kind == "result_import_observation" {
+    if body.node.kind == "source_evidence" {
+      match
+        validate_completed_file_listing_report_pages(
+          value,
+          (_, cid) => index.get(dependency_key("file_listing_report_page", cid)),
+          work,
+        ) {
+        Err(issue) => return Err(issue)
+        Ok(_) => ()
+      }
+    } else if body.node.kind == "result_import_observation" {
       guard referenced(value, "import_interface_cid", "result_import_interface")
         is Some(interface) &&
         referenced(value, "consumer_unit_definition_cid", "local_dependencies")

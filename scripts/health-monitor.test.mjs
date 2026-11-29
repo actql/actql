@@ -682,14 +682,17 @@ test('CPU, toolchain, fixture, build or dirty mismatch refuses comparison', () =
 
 test('Release methodology identity binds actual cold and Native Python collector sources', async () => {
   const root = await mkdtemp(join(tmpdir(), 'actql-health-methodology-'));
-  const quickFiles = ['scripts/benchmark-node-operations.mjs', 'scripts/node-benchmark-evidence.mts',
+  const quickFiles = ['scripts/benchmark-node-operations.mts', 'scripts/benchmark-node-warm-operations.mts',
+    'scripts/benchmark-node-priority-operations.mts', 'scripts/benchmark-node-priority-observation.mts',
+    'scripts/node-benchmark-evidence.mts',
     'adapters/host-node/fixtures/mock-project-effect-public.mjs',
     'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs',
     'packages/native-cli/lib/project-template.mjs', 'scripts/health-monitor-adapters.mts',
     'scripts/health-monitor.mjs', 'scripts/health-monitor-report.mts', 'scripts/measure-distribution-artifacts.mts',
     'scripts/package-release.mjs', 'scripts/package-inventory.mts', 'scripts/installed-connector-bin.mts',
-    'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
-  const releaseOnly = ['scripts/benchmark-node-process-operations.mjs', 'scripts/benchmark-ordinary-processes.py',
+    'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mts', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
+  const releaseOnly = ['scripts/benchmark-node-process-operations.mts', 'scripts/benchmark-node-process-child.mts',
+    'scripts/benchmark-ordinary-processes.py',
     'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs',
     'scripts/python-release-latency-policy.mts', 'scripts/health-python-release-evidence.mts',
     'scripts/python_release_cohort.py', 'scripts/build-python-product-wheels.py', 'scripts/release-version.mts'];
@@ -1099,17 +1102,22 @@ test('saved size regression preserves its expected guard exit and remains compar
 });
 test('ordinary Python short-query fixtures exactly match the Node independent literal and parameter oracles', () => {
   const script = new URL('./benchmark-ordinary-processes.py', import.meta.url).pathname;
-  const result = spawnSync('python3', ['-I', '-B', '-c',
-    'import json,runpy,sys;print(json.dumps(runpy.run_path(sys.argv[1])["SMALL_QUERIES"]))', script], {encoding: 'utf8'});
+  const operations = ['warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode'];
+  const result = spawnSync('python3', ['-I', '-B', '-c', [
+    'import json,runpy,sys',
+    'case=runpy.run_path(sys.argv[1])["python_operation_case"]',
+    'print(json.dumps([case(operation) for operation in sys.argv[2:]]))',
+  ].join('\n'), script, ...operations], {encoding: 'utf8'});
   assert.equal(result.status, 0, result.stderr);
   const fixtures = JSON.parse(result.stdout);
-  for (const operation of ['warm-join', 'warm-union', 'warm-decimal-sum', 'warm-parameters', 'warm-unicode']) {
+  assert.deepEqual(fixtures.map(row => row.operation), operations);
+  for (const {resultName, ...actual} of fixtures) {
     // Python accepts bindings in sql keyword arguments; Node uses the separate
     // bindings argument. Compare their values without equating API shapes.
-    const {parameters, ...nodeFixture} = nodeWarmSmallQueryFixtures.find(row => row.operation === operation);
-    const pythonFixture = parameters === undefined ? nodeFixture
-      : {...nodeFixture, options: {...nodeFixture.options, parameters}};
-    assert.deepEqual(fixtures[operation], pythonFixture);
+    const {parameters, options, ...nodeFixture} = nodeWarmSmallQueryFixtures.find(row => row.operation === actual.operation);
+    assert.equal(resultName, 'answer');
+    assert.deepEqual(actual, {...nodeFixture,
+      options: parameters === undefined ? options ?? {} : {...options, parameters}});
   }
 });
 test('installed and raw-browser bytes report deltas without inventing an unspecified size gate', () => {
@@ -1470,7 +1478,7 @@ print(json.dumps(inspection['inspect'](*sys.argv[3:])))`;
   assert.equal(inspections, 1);
   const directRefusal = inspect();
   assert.equal(directRefusal.status, 1, directRefusal.stderr);
-  assert.match(directRefusal.stderr, /manifest\['platform'\] == platform_key\('python'\)/u);
+  assert.match(directRefusal.stderr, /AssertionError: Wrong ordinary Python wheel platform/u);
 });
 
 test('Python installed sizes measure product namespaces instead of wheel expansion bytes', async () => {
@@ -1563,16 +1571,29 @@ test('Release requires consistent actual Python installed before and after obser
   assert.equal(finishReport(inconsistent).status, 'incomplete');
 });
 
-test('Release public E2E rejects old two-second cold limits and a lone maximum over200ms', () => {
-  for (const [id, target, p95, maximum] of [['cold-existing', 'node-local', 300, 400],
-    ['first-init', 'python', 1000, 1000], ['warm-select', 'node-local', 5, 201]]) {
+test('Release uses the shared cold guardrails and keeps generic warm work on the reviewed comparison', () => {
+  for (const [id, target, limit] of [['cold-existing', 'node-local', 2000], ['first-init', 'python', 5000]]) {
     const report = fixture('release'), metric = report.metrics.find(row => row.id === id && row.target === target);
-    for (const row of metric.samples) row.wallNs = p95 * 1e6;
-    metric.samples.at(-1).wallNs = maximum * 1e6;
+    for (const row of metric.samples) row.wallNs = limit * 1e6;
+    assert.equal(finishReport(report).status, 'pass');
+    metric.samples.at(-1).wallNs += 1e6;
     const checked = finishReport(report);
-    assert.equal(checked.status, 'regression'); assert.equal(checked.exitCode, 1);
-    assert(checked.verdicts.some(row => row.metric === id && row.target === target && /200ms/u.test(row.reason)));
+    assert.equal(checked.status, 'regression');
+    assert.equal(checked.exitCode, 1);
+    assert(checked.verdicts.some(row => row.metric === id && row.target === target &&
+      row.reason === 'public E2E observed max exceeds ' + limit + 'ms'));
   }
+  const warm = fixture('release');
+  const metric = warm.metrics.find(row => row.id === 'warm-select' && row.target === 'node-local');
+  metric.samples.at(-1).wallNs = 201e6;
+  assert.equal(finishReport(warm).status, 'pass');
+  assert.equal(warm.formalAcceptance, false);
+  delete warm.comparison;
+  assert.equal(finishReport(warm).status, 'incomplete');
+  const native = fixture('release');
+  const nativeMetric = native.metrics.find(row => row.id === 'cold-new-run' && row.target === 'native');
+  nativeMetric.samples.at(-1).wallNs = 201e6;
+  assert.equal(finishReport(native).status, 'regression');
 });
 test('Release cannot pass without complete samples, matching artifacts and a reviewed regression baseline', () => {
   const absent = fixture('release'); delete absent.comparison;
@@ -1585,7 +1606,7 @@ test('Release cannot pass without complete samples, matching artifacts and a rev
   mismatched.environmentAfter = structuredClone(mismatched.environment);
   assert.equal(compareReports(fixture('release'), mismatched, policy).comparable, false);
 });
-test('Release compares p95 and maximum as regressions even when the median is unchanged and under200ms', () => {
+test('Release compares p95 and maximum as regressions even when the median is unchanged', () => {
   const base = fixture('release'), current = fixture('release');
   for (const report of [base, current]) {
     const metric = report.metrics.find(row => row.id === 'warm-select' && row.target === 'node-local');

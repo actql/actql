@@ -9,6 +9,13 @@ operation originally fails at the source entry: run-Y4kMs3, one control pass
 and two source failures. Earlier invalid author-Values String bounds and later
 fixture/signature/alias failures remain raw evidence, not product regressions.
 
+The [original final-checks launcher](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-window-group-source/final-checks.mjs)
+is preserved with the recorded source. The current checks use the repository's
+[local verification entry](../../scripts/local-checks.mts) for the
+[window expression tests](../../src/query_syntax/window_group_expression_test.mbt),
+[window source tests](../../src/query_program/window_group_source_test.mbt), and
+[published Source fixture tests](../../scripts/window-group-source-input.test.mts).
+
 ## Connection and common ownership
 
 The named Pipe call uses the original SgaArgument roles and the Sequence

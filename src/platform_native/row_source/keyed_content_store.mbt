@@ -1,4 +1,15 @@
 ///|
+priv enum NativeFileContentProjection {
+  DocumentContent(
+    NativeRelationFileListingFields,
+    String,
+    (@admitted.ReferenceValue) -> String?,
+    NativeRelationFileKeyedReadProfile?
+  )
+  ListedContent
+}
+
+///|
 /// Original per-occurrence inputs, not another Run, Store or cleanup owner.
 /// The installing Source supplies its nominal resolver and the Host's original
 /// clocks. Source/Account authorization remains the installing Host's duty.
@@ -12,15 +23,12 @@ struct NativeRelationFileContentInput {
   request : @publication_host.ClientKeyedRequest
   original_request : @sourceviews.KeyedRowRequest
   store : @store.Store
-  fields : NativeRelationFileListingFields
-  content_utf8 : String
+  projection : NativeFileContentProjection
   binding_wire : String
   reference_limits : @admitted.ReferenceLimits
   max_content_bytes : Int
   now_ms : () -> Int64
   now_utc : () -> String
-  resolve_identity : (@admitted.ReferenceValue) -> String?
-  read_profile : NativeRelationFileKeyedReadProfile?
 }
 
 ///|
@@ -40,8 +48,69 @@ pub fn prepare_native_relation_file_content_input(
   resolve_identity : (@admitted.ReferenceValue) -> String?,
   read_profile? : NativeRelationFileKeyedReadProfile? = None,
 ) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue] {
+  if !file_capture_text(content_utf8, 64) {
+    return Err(ForeignOriginal)
+  }
+  prepare_native_file_content_input_original(
+    compiled,
+    definition,
+    keyed,
+    request,
+    store,
+    binding_wire,
+    reference_limits,
+    max_content_bytes,
+    now_ms,
+    now_utc,
+    DocumentContent(fields, content_utf8, resolve_identity, read_profile),
+  )
+}
+
+///|
+/// Use the physical bytes of the ordinary File selected by the original keyed
+/// Request. The managed capture still has to resolve and reopen its listing.
+pub fn prepare_native_listed_file_content_input(
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : @publication_host.ClientKeyedAcquisition,
+  request : @publication_host.ClientKeyedRequest,
+  store : @store.Store,
+  binding_wire : String,
+  reference_limits : @admitted.ReferenceLimits,
+  max_content_bytes : Int,
+  now_ms : () -> Int64,
+  now_utc : () -> String,
+) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue] {
+  prepare_native_file_content_input_original(
+    compiled,
+    definition,
+    keyed,
+    request,
+    store,
+    binding_wire,
+    reference_limits,
+    max_content_bytes,
+    now_ms,
+    now_utc,
+    ListedContent,
+  )
+}
+
+///|
+fn prepare_native_file_content_input_original(
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : @publication_host.ClientKeyedAcquisition,
+  request : @publication_host.ClientKeyedRequest,
+  store : @store.Store,
+  binding_wire : String,
+  reference_limits : @admitted.ReferenceLimits,
+  max_content_bytes : Int,
+  now_ms : () -> Int64,
+  now_utc : () -> String,
+  projection : NativeFileContentProjection,
+) -> Result[NativeRelationFileContentInput, NativeRelationFileIssue] {
   if max_content_bytes < 0 ||
-    !file_capture_text(content_utf8, 64) ||
     @publication_host.check_client_compiled_run_definition(compiled, definition)
     is Err(_) {
     return Err(ForeignOriginal)
@@ -57,15 +126,12 @@ pub fn prepare_native_relation_file_content_input(
     request,
     original_request,
     store,
-    fields,
-    content_utf8,
+    projection,
     binding_wire,
     reference_limits,
     max_content_bytes,
     now_ms,
     now_utc,
-    resolve_identity,
-    read_profile,
   })
 }
 
@@ -178,25 +244,32 @@ fn file_storage_capacity_inventory(
 ///|
 fn native_relation_file_content_capacity(
   input : NativeRelationFileContentInput,
-  provider : NativeRelationFilePreparedProvider,
+  limits : NativeRelationFileLimits,
+  provider? : NativeRelationFilePreparedProvider? = None,
   response_bytes? : Int? = None,
   storage? : NativeFileStorageCapacity? = None,
   raw_storage? : NativeFileStorageCapacity? = None,
   workspace? : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
+  let profile_extra = match (input.projection, provider) {
+    (DocumentContent(fields, _, _, profile), Some(provider)) if file_listing_fields_valid(
+        provider, fields,
+      ) => if profile is Some(_) { 1L } else { 0L }
+    (ListedContent, None) => 0L
+    _ => return None
+  }
   guard file_storage_capacity_inventory(
       input.store,
-      provider.limits.chunk_bytes,
+      limits.chunk_bytes,
       storage,
     )
     is Some(storage) &&
     file_storage_capacity_inventory(
       input.store,
-      provider.limits.chunk_bytes,
+      limits.chunk_bytes,
       raw_storage,
     )
     is Some(raw_storage) &&
-    file_listing_fields_valid(provider, input.fields) &&
     @publication_host.client_captured_content_workspace_capacity(
       input.reference_limits.max_bytes,
     )
@@ -206,17 +279,24 @@ fn native_relation_file_content_capacity(
   let phase : @execution.PreparationRepresentationUnits = match workspace {
     NoContentWorkspace => no_file_content_workspace
     ProjectContentWorkspace =>
-      match
-        file_content_projection_workspace(
-          provider,
-          response_bytes
-          .map(bytes => Int::min(input.max_content_bytes, Int::max(1, bytes)))
-          .unwrap_or(input.max_content_bytes),
-          response_bytes,
-        ) {
-        Some(inventory) => inventory
-        None => return None
+      if provider is Some(provider) {
+        match
+          file_content_projection_workspace(
+            provider,
+            response_bytes
+            .map(bytes => Int::min(input.max_content_bytes, Int::max(1, bytes)))
+            .unwrap_or(input.max_content_bytes),
+            response_bytes,
+          ) {
+          Some(inventory) => inventory
+          None => return None
+        }
+      } else {
+        // Ordinary Content aliases the original already-funded raw Bytes.
+        no_file_content_workspace
       }
+    RetainProjectedContentBytes(_) if input.projection is ListedContent =>
+      no_file_content_workspace
     RetainProjectedContentBytes(bytes) =>
       // The same projected Bytes leave the constructor and stay with the
       // Source through Content Store persist and verification.
@@ -227,9 +307,9 @@ fn native_relation_file_content_capacity(
       }
     BuildContentPageWorkspace => {
       guard @encode.text_writer_construction_inventory(
-          provider.limits.page.max_bytes,
-          provider.limits.page.max_nodes,
-          provider.limits.page.max_depth,
+          limits.page.max_bytes,
+          limits.page.max_nodes,
+          limits.page.max_depth,
         )
         is Some(writer) else {
         return None
@@ -239,7 +319,7 @@ fn native_relation_file_content_capacity(
         reference_slots: writer.reference_slots,
         scalar_words: writer.scalar_words,
         owned_utf16_units: writer.owned_utf16_units,
-        owned_wire_bytes: provider.limits.page.max_bytes.to_int64(),
+        owned_wire_bytes: limits.page.max_bytes.to_int64(),
       }
     }
   }
@@ -265,16 +345,8 @@ fn native_relation_file_content_capacity(
         // references, one workspace variant, and resize/quote frames
         // and results H9/R16/W14.
         // Dynamic identity/protocol bodies are backed by the original lookup.
-        record_headers: 11L +
-        1L +
-        8L +
-        7L +
-        2L +
-        24L +
-        9L +
-        9L +
-        (if input.read_profile is Some(_) { 1L } else { 0L }),
-        reference_slots: 21L +
+        record_headers: 12L + 1L + 8L + 7L + 2L + 24L + 9L + 9L + profile_extra,
+        reference_slots: 22L +
         8L +
         8L +
         10L +
@@ -282,15 +354,8 @@ fn native_relation_file_content_capacity(
         5L +
         1L +
         16L +
-        (if input.read_profile is Some(_) { 1L } else { 0L }),
-        scalar_words: 16L +
-        4L +
-        8L +
-        3L +
-        24L +
-        93L +
-        14L +
-        (if input.read_profile is Some(_) { 1L } else { 0L }),
+        profile_extra,
+        scalar_words: 17L + 4L + 8L + 3L + 24L + 93L + 14L + profile_extra,
         // The original raw Bytes are already included in the provider's
         // transport/document overlap. Retaining their alias makes no copy;
         // the one raw digest is additional to the later Content digest.
@@ -395,7 +460,6 @@ fn NativeRelationFileCapture::advance_content(
 ) -> Result[Unit, NativeRelationFileIssue] {
   guard self.retained_keyed_original() &&
     content.input is Some(input) &&
-    self.document is Some(document) &&
     self.acquisition
     is Some(ManagedFileKeyedAcquisition(acquisition, read, provider, _)) &&
     @local.installed_keyed_source_read_request_matches(
@@ -408,15 +472,32 @@ fn NativeRelationFileCapture::advance_content(
     ) else {
     return Err(ForeignOriginal)
   }
-  let request = input.original_request
-  guard @sourceviews.keyed_row_request_field(request, "resource")
-    is Some(resource) &&
-    resource.value is @admitted.Reference(reference) &&
+  guard keyed_file_request_keys(input.original_request)
+    is Some((resource, reference, version)) &&
     @admitted.reference_available(reference) &&
-    @sourceviews.keyed_row_request_field(request, "version")
-    is Some(version_value) &&
-    version_value.value is @admitted.Text(version) &&
     self.retained_keyed_original() else {
+    return Err(ForeignOriginal)
+  }
+  let received = match (input.projection, provider) {
+    (DocumentContent(_, _, _, _), KeyedDocument(_)) =>
+      match self.document {
+        Some(document) => KeyedDocumentBody(document)
+        None => return Err(ForeignOriginal)
+      }
+    (ListedContent, KeyedListed(_)) => {
+      guard self.listed_file is Some(loan) &&
+        content.raw_snapshot is Some(bytes) else {
+        return Err(ForeignOriginal)
+      }
+      if loan.check_current() is Err(issue) {
+        return Err(issue)
+      }
+      KeyedListedBody(loan, bytes)
+    }
+    _ => return Err(ForeignOriginal)
+  }
+  if !self.retained_keyed_original() ||
+    !self.received_keyed_file_matches(received) {
     return Err(ForeignOriginal)
   }
   match content.phase {
@@ -439,22 +520,40 @@ fn NativeRelationFileCapture::advance_content(
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
-      let identity = (input.resolve_identity)(reference)
-      guard self.retained_keyed_original() && identity is Some(identity) else {
-        return Err(ForeignOriginal)
-      }
-      let (media_type, bytes) = match
-        project_native_relation_file_content_bytes(
-          provider,
-          document,
-          input.fields,
-          input.content_utf8,
-          identity,
-          version,
-          input.max_content_bytes,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+      let (media_type, bytes, cid) = match
+        (received, input.projection, provider) {
+        (
+          KeyedDocumentBody(document),
+          DocumentContent(fields, content_utf8, resolve, _),
+          KeyedDocument(provider),
+        ) => {
+          let identity = resolve(reference)
+          guard self.retained_keyed_original() && identity is Some(identity) else {
+            return Err(ForeignOriginal)
+          }
+          match
+            project_native_relation_file_content_bytes(
+              provider,
+              document,
+              fields,
+              content_utf8,
+              identity,
+              version,
+              input.max_content_bytes,
+            ) {
+            Ok((media, bytes)) => (media, bytes, "sha256:" + @sha.hex(bytes))
+            Err(issue) => return Err(issue)
+          }
+        }
+        (KeyedListedBody(loan, bytes), ListedContent, KeyedListed(_)) => {
+          guard loan.file is Some(file) &&
+            file.size == bytes.length().to_int64() &&
+            content.raw_snapshot_cid is Some(cid) else {
+            return Err(ForeignOriginal)
+          }
+          (file.media_type, bytes, cid)
+        }
+        _ => return Err(ForeignOriginal)
       }
       content.bytes = Some(bytes)
       let candidate = match
@@ -465,7 +564,7 @@ fn NativeRelationFileCapture::advance_content(
           input.request,
           input.binding_wire,
           media_type,
-          "sha256:" + @sha.hex(bytes),
+          cid,
           bytes.length(),
           input.reference_limits,
         ) {
@@ -606,6 +705,13 @@ fn NativeRelationFileCapture::advance_content(
         @admitted.emit_checked_wire_value(resource, writer)
         @encode.key(writer, "version")
         @encode.string_value(writer, version)
+        if received is KeyedListedBody(loan, _) {
+          let file = loan.file.unwrap()
+          @encode.key(writer, "path")
+          @encode.string_value(writer, file.name)
+          @encode.key(writer, "media_type")
+          @encode.string_value(writer, file.media_type)
+        }
         @encode.key(writer, "content")
         @admitted.emit_checked_wire_value(content.value.unwrap(), writer)
         @encode.end_object(writer)
@@ -614,7 +720,12 @@ fn NativeRelationFileCapture::advance_content(
       } catch {
         _ => return Err(FileLimit)
       }
-      match self.complete_keyed_content_page_original(document, body) {
+      if received is KeyedListedBody(loan, _) {
+        if loan.check_current() is Err(issue) {
+          return Err(issue)
+        }
+      }
+      match self.complete_keyed_content_page_original(received, body) {
         Ok(_) => ()
         Err(failure) => return Err(failure.issue())
       }
@@ -730,6 +841,10 @@ fn NativeRelationFileCapture::retire_keyed_content_construction(
     self.metadata is Some(metadata) &&
     file_capture_keyed_retained_capacity(content) is Some((retained, execution)) else {
     return Err(Unavailable)
+  }
+  if self.listed_file is Some(loan) {
+    loan.return_after_cleanup()
+    self.listed_file = None
   }
   self.buffer = None
   self.bytes = None

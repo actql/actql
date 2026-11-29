@@ -299,7 +299,13 @@ fn decode_client_run_journal_row_originals(
     keys.push("run_observation_originals")
   }
   let observed = before_construction is Some(_)
-  let row_bytes = if observed { body.length() } else { 131072 }
+  let row_bytes = if observed {
+    body.length()
+  } else if checkpoint_companion is Some(_) {
+    131072 + native_client_checkpoint_companion_element_limit()
+  } else {
+    131072
+  }
   if row_bytes <= 0 || row_bytes >= 2147483519 {
     return Err(CustodyLost)
   }
@@ -373,8 +379,8 @@ fn decode_client_run_journal_row_originals(
   }
   let has_checkpoint_companion = match text("version") {
     Some("actql-native-client-run-row/0.1") => false
-    Some("actql-native-client-run-row-with-effect-ledger/0.1") if checkpoint_companion
-      is Some(_) => true
+    Some(version) if version == native_client_run_item_chain_checkpoint_version &&
+      checkpoint_companion is Some(_) => true
     _ => return Err(CustodyLost)
   }
   guard text("request") is Some(request_wire) &&

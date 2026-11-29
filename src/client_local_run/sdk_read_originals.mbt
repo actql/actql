@@ -85,6 +85,33 @@ fn validate_sdk_read_original_binding(
 }
 
 ///|
+fn sdk_read_original_available(
+  materials : @publication.ObservedResultReadMaterials,
+  result_name : String,
+  expires_at : String,
+  observed_at : String,
+) -> Result[Unit, LocalSDKReadOriginalsIssue] {
+  match
+    @publication.result_read_availability(
+      materials.manifest,
+      result_name,
+      materials.retention,
+      observed_at,
+    ) {
+    Err(issue) => return Err(Projection(issue))
+    Ok("available") => ()
+    Ok(_) => return Err(Expired)
+  }
+  // Retention availability includes its endpoint; the selected read/grant
+  // endpoint is exclusive, as in the original Native read binding. Both
+  // timestamps are canonical UTC values validated by the existing Owners.
+  if observed_at >= expires_at {
+    return Err(Expired)
+  }
+  Ok(())
+}
+
+///|
 /// Select original read evidence through the existing current Account,
 /// checked source, saved finite packet and complete stored-chain Owners.
 /// No grant, attempt, write, renewal or authority registry is created here.
@@ -165,25 +192,13 @@ pub fn prepare_local_sdk_read_originals_for_source(
     }) else {
     return Err(PolicyUnavailable)
   }
-  match
-    @publication.result_read_availability(
-      materials.manifest,
-      result_name,
-      materials.retention,
-      observed_at,
-    ) {
-    Err(issue) => return Err(Projection(issue))
-    Ok("available") => ()
-    Ok(_) => return Err(Expired)
-  }
   let expires_at = @host.client_local_run_policy_original_read_expires_at(
     original,
   )
-  // Retention availability includes its endpoint; the selected read/grant
-  // endpoint is exclusive, as in the original Native read binding. Both
-  // timestamps are canonical UTC values validated by the existing Owners.
-  if observed_at >= expires_at {
-    return Err(Expired)
+  match
+    sdk_read_original_available(materials, result_name, expires_at, observed_at) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let authorization = match
     sdk_read_preimage([

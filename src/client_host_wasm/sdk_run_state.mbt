@@ -328,7 +328,7 @@ fn sdk_run_state_candidate(
     if selected.any(item => item.0 == record || item.1 == result) {
       return Err(-30)
     }
-    let code = validate_publication_commit_payload_binding(
+    let code = validate_original_publication_payload_binding(
       value.nonce,
       output.publication,
       record,

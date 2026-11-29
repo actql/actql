@@ -1193,7 +1193,7 @@ fn native_mock_readme_content_join_adopt(
       native_read_profile=@run_host.client_infer_plan_native_keyed_read_profile(
         graph,
       ),
-      native_start=if @env.get_env_var("ACTQL_TEST_NATIVE_LOOKUP_COMPLETION") ==
+      native_start=if @env.get_env_var("ACTQL_TEST_NATIVE_ACTIVATION") ==
         Some("1") {
         Some(
           (

@@ -13,6 +13,7 @@ import {moonGraphCandidate, readMoonTestPlan, validateMoonTestPlan, nonMoonRequi
 import type {MoonTestPlan} from './ci-moon-test-plan.mjs';
 import {readmeQuickstart} from './readme-quickstart.mjs';
 import {readCiInput} from './ci-input.mjs';
+import {releaseVersion} from './release-version.mjs';
 
 type GitRead = (args: string[]) => string;
 type ChangeInventory = Parameters<typeof validateFocusedTests>[1];
@@ -93,11 +94,11 @@ export const maintenanceFiles = Object.freeze([
   'scripts/worktree-inventory.mts', 'scripts/worktree-inventory.test.mts',
   // Reviewed callback-only units. Their implementation helpers are also used
   // by packed/public consumers and deliberately remain full-coverage inputs.
-  'examples/infer-evaluation/evaluate.test.mjs',
-  'examples/infer-evaluation/compare-source-instructions.test.mjs',
+  'examples/infer-evaluation/evaluate.test.mts',
+  'examples/infer-evaluation/compare-source-instructions.test.mts',
   // Pure report assessment and synthetic oracle tests, all owned by lint.
   // No runtime, compiler, normal producer or proof imports this implementation.
-  'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts',
+  'scripts/operation-performance.mts', 'scripts/operation-performance-sample-summary.mts',
   'scripts/operation-performance.test.mjs',
   'scripts/operation-performance-policy.test.mjs',
 ]);
@@ -166,9 +167,11 @@ export function gateJobRequired(selection: Selection, name: string) {
 // Shared core changes still receive full applicable verification when Ready/main.
 const pythonWheelInputs = new Set([
   '.github/workflows/ci.yml', '.github/actions/setup-toolchain/action.yml',
-  'scripts/ci-targets.mjs', 'scripts/ci-targets.mts', 'scripts/ci-targets.test.mjs', 'scripts/ci-preflight.mts',
+  'scripts/ci-targets.mjs', 'scripts/ci-targets.mts', 'scripts/ci-targets.test.mts', 'scripts/ci-preflight.mts',
   'scripts/ci-preflight.test.mts', 'scripts/ci-focused-tests.mts',
-  'scripts/ci-python-wheels.py', 'scripts/test_ci_python_wheels.py',
+  'scripts/ci-python-wheels.py', 'scripts/test_ci_python_wheels.py', 'scripts/prepare-python-model-crypto.py',
+  'scripts/ordinary-python-ordered-parity.mts', 'scripts/release-install-child.mts',
+  'scripts/fixtures/ordinary-parity-python.py', 'scripts/fixtures/ordinary-parity-compatibility-corpus.json',
   'scripts/ci-supported-python.py', 'scripts/test_ci_supported_python.py',
   'scripts/fixtures/ci-python-installed-audit.py', 'scripts/fixtures/ci-python-installed-health.py',
   'scripts/fixtures/ci-python-installed-run.py',
@@ -183,7 +186,8 @@ const pythonWheelInputs = new Set([
   'scripts/compile-python-local-image.py', 'scripts/python_release_cohort.py',
   'scripts/prepare-python-local-runtime.py', 'scripts/generate-local-wasm-abi.py',
   'scripts/python_interface_inventory.py', 'scripts/release-version.mjs', 'scripts/release-version.mts',
-  'scripts/setup-moonbit.mjs', 'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
+  'scripts/setup-moonbit.mts', 'scripts/moonbit-installation.mts',
+  'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
 ]);
 const wheelPlatforms = Object.freeze([
   Object.freeze({platform: 'linux-x64', runner: 'ubuntu-24.04', system: 'Linux', architecture: 'x86_64'}),
@@ -191,11 +195,11 @@ const wheelPlatforms = Object.freeze([
 ]);
 const platformBuildInputs = new Set([
   '.github/actions/setup-toolchain/action.yml',
-  'scripts/setup-moonbit.mjs', 'scripts/moonbit-installation.mjs',
+  'scripts/setup-moonbit.mts', 'scripts/moonbit-installation.mts',
   'toolchain.json', 'moon.mod', 'moon.lock',
 ]);
 const wheelBuildInputs = new Set([
-  'scripts/ci-python-wheels.py', 'scripts/ci-supported-python.py',
+  'scripts/ci-python-wheels.py', 'scripts/ci-supported-python.py', 'scripts/prepare-python-model-crypto.py',
   'scripts/build-python-product-wheels.py', 'scripts/produce-python-local-runtime.py',
   'scripts/compile-python-local-image.py', 'scripts/python_release_cohort.py',
   'scripts/prepare-python-local-runtime.py', 'scripts/generate-local-wasm-abi.py',
@@ -224,7 +228,7 @@ function darwinWorkloadInput(path: string) {
 }
 
 // The shared workflow also changes when unrelated job routing is edited. Check
-// the exact old/new runners, execution steps and environment of the two Mac consumers.
+// the exact old/new inputs of the Mac consumers and the paired wheel producers.
 function readDarwinWorkflowChanges(base: string, head: string, git: GitRead) {
   try {
     const {parse}: typeof import('yaml') = createRequire(import.meta.url)('yaml');
@@ -237,16 +241,29 @@ function readDarwinWorkflowChanges(base: string, head: string, git: GitRead) {
       };
       return !isDeepStrictEqual(inputs(before), inputs(after));
     };
-    return {wheels: changed('python-wheels'), workloads: changed('native-macos-workloads')};
+    const pairedProducerChanged = ['python-runtime-preparation', 'python-shared-wheels']
+      .some(job => !isDeepStrictEqual(before.jobs[job], after.jobs[job]));
+    return {wheels: changed('python-wheels') || pairedProducerChanged, workloads: changed('native-macos-workloads')};
   } catch {
     // Unsupported, removed or unavailable workflow preimages retain both jobs.
     return {wheels: true, workloads: true};
   }
 }
 
-export function pythonWheelMatrix(selection: Selection) {
+function requiresPairedPythonWheels(packageVersion: string | undefined) {
+  return packageVersion?.split('-')[0] === '0.0.3';
+}
+
+export function pythonWheelPreparationOnly(selection: Selection, packageVersion?: string) {
+  return requiresPairedPythonWheels(packageVersion) && selection.profile.startsWith('draft')
+    && pythonWheelAcceptanceRequired(selection);
+}
+
+export function pythonWheelMatrix(selection: Selection, packageVersion?: string) {
   if (!pythonWheelAcceptanceRequired(selection)) return {include: []};
-  return {include: selection.darwinWheels ? wheelPlatforms : wheelPlatforms.slice(0, 1)};
+  const paired = !pythonWheelPreparationOnly(selection, packageVersion)
+    && (selection.darwinWheels || selection.profile === 'full' && requiresPairedPythonWheels(packageVersion));
+  return {include: paired ? wheelPlatforms : wheelPlatforms.slice(0, 1)};
 }
 
 export function pythonWheelAcceptanceRequired(selection: Selection) {
@@ -430,9 +447,9 @@ export function validateSelection(value: unknown): Selection {
   }
   return selection;
 }
-type GateContext = {event?: string; sourceRevision?: string; draft?: boolean | null};
+type GateContext = {event?: string; sourceRevision?: string; draft?: boolean | null; pythonPackageVersion?: string};
 
-function verifySelectedJobs(plan: CiPlan, needs: GateResults, {event, sourceRevision}: GateContext) {
+function verifySelectedJobs(plan: CiPlan, needs: GateResults, {event, sourceRevision, pythonPackageVersion}: GateContext) {
   assert.deepEqual(Object.keys(plan ?? {}).sort(), ['selection', 'sourceRevision'], 'Invalid plan envelope');
   assert(sha.test(sourceRevision!) && plan.sourceRevision === sourceRevision, 'Selection belongs to another checkout');
   const selection = validateSelection(plan.selection);
@@ -444,9 +461,12 @@ function verifySelectedJobs(plan: CiPlan, needs: GateResults, {event, sourceRevi
     const expected = required ? 'success' : 'skipped';
     assert.equal(needs[name]?.result, expected, `${name}: expected ${expected}`);
     if (name === 'python-wheels' && required) {
-      const selected = pythonWheelMatrix(selection).include;
+      const preparationOnly = pythonWheelPreparationOnly(selection, pythonPackageVersion);
+      const selected = pythonWheelMatrix(selection, pythonPackageVersion).include;
+      assert.equal(needs[name]!.outputs?.['linux-prepared'] ?? '', preparationOnly ? sourceRevision : '',
+        `${name} (linux-x64 preparation): missing, foreign or unexpected preparation result`);
       for (const row of wheelPlatforms) {
-        const requiredRevision: string | undefined = selected.includes(row) ? sourceRevision : '';
+        const requiredRevision: string | undefined = !preparationOnly && selected.includes(row) ? sourceRevision : '';
         assert.equal(needs[name]!.outputs?.[row.platform] ?? '', requiredRevision,
           `${name} (${row.platform}): missing, foreign or unexpected acceptance result`);
       }
@@ -561,6 +581,11 @@ export function readPushChanges(payload: GitHubEvent, testedRevision: string, gi
     ? readModificationIdentities(paths, payload.before!, testedRevision, git) : null;
   return {paths, maintenanceChanges};
 }
+function sourcePythonPackageVersion() {
+  const original = execFileSync('git', ['show', 'HEAD:package.json'], {encoding: 'utf8'});
+  return releaseVersion(JSON.parse(original).version).version;
+}
+
 async function main() {
   if (process.argv[2] === 'gate') {
     const event = process.env.GITHUB_EVENT_NAME;
@@ -569,8 +594,13 @@ async function main() {
     // Match the job's display name so a Draft result cannot publish the
     // required Ready/main check. Both modes validate the exact tested selection.
     const verify = draft === true ? verifyDraftPreparation : verifyGate;
+    const pythonPackageVersion = sourcePythonPackageVersion();
+    if (requiresPairedPythonWheels(pythonPackageVersion)) {
+      assert.equal(execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
+        process.env.GITHUB_SHA, 'Unexpected tested checkout for the paired Python release');
+    }
     const lines = verify(readCiInput('CI_PLAN') as CiPlan, readCiInput('RESULTS') as GateResults,
-      {event, sourceRevision: process.env.GITHUB_SHA, draft});
+      {event, sourceRevision: process.env.GITHUB_SHA, draft, pythonPackageVersion});
     console.log(lines.join('\n'));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join('\n') + '\n');
     return;
@@ -620,10 +650,14 @@ async function main() {
   const sourceRevision = execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
   assert(sha.test(sourceRevision) && sourceRevision === process.env.GITHUB_SHA, 'Unexpected tested checkout');
   const plan = {sourceRevision, selection: selected};
-  const wheelMatrix = pythonWheelMatrix(selected);
-  appendFileSync(process.env.GITHUB_OUTPUT!, `targets=${JSON.stringify(selected.targets)}\nmacos=${selected.macos}\nprofile=${selected.profile}\nmoon_test_selection=${Boolean(selected.moonTests)}\ndeep_proofs=${deepProofRequired(selected)}\npython_wheels=${wheelMatrix.include.length > 0}\npython_wheel_matrix=${JSON.stringify(wheelMatrix)}\nplan=${JSON.stringify(plan)}\n`);
+  const pythonPackageVersion = sourcePythonPackageVersion();
+  const wheelMatrix = pythonWheelMatrix(selected, pythonPackageVersion);
+  const preparationOnly = pythonWheelPreparationOnly(selected, pythonPackageVersion);
+  const pairedWheelRelease = requiresPairedPythonWheels(pythonPackageVersion) && !preparationOnly
+    && wheelMatrix.include.length === wheelPlatforms.length;
+  appendFileSync(process.env.GITHUB_OUTPUT!, `targets=${JSON.stringify(selected.targets)}\nmacos=${selected.macos}\nprofile=${selected.profile}\nmoon_test_selection=${Boolean(selected.moonTests)}\ndeep_proofs=${deepProofRequired(selected)}\npython_wheels=${wheelMatrix.include.length > 0}\npython_wheel_matrix=${JSON.stringify(wheelMatrix)}\npython_runtime_only=${preparationOnly}\npython_wheel_pair=${pairedWheelRelease}\nplan=${JSON.stringify(plan)}\n`);
   console.log(JSON.stringify(selected, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    `Job profile: ${selected.profile}\n\nCore targets when selected: ${selected.targets.join(', ')}\n\nNative macOS workloads: ${selected.macos ? 'required' : 'not applicable for this run'}\n\nPython wheel acceptance: ${wheelMatrix.include.map(row => row.platform).join(", ") || "not selected"}\n\n${selected.reason}\n\nDeep proof campaigns: ${deepProofRequired(selected) ? "required" : "not applicable to changed inputs"}.\n\nUnselected families produce no execution evidence. Selected proof campaigns retain all three targets.\n`);
+    `Job profile: ${selected.profile}\n\nCore targets when selected: ${selected.targets.join(', ')}\n\nNative macOS workloads: ${selected.macos ? 'required' : 'not applicable for this run'}\n\n${preparationOnly ? "Python runtime preparation" : "Python wheel acceptance"}: ${wheelMatrix.include.map(row => row.platform).join(", ") || "not selected"}\n\n${selected.reason}\n\nDeep proof campaigns: ${deepProofRequired(selected) ? "required" : "not applicable to changed inputs"}.\n\nUnselected families produce no execution evidence. Selected proof campaigns retain all three targets.\n`);
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

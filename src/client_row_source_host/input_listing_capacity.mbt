@@ -47,9 +47,11 @@ fn row_input_phase_capacity(
     @shape.collection_construction_extent({
       // Progress/page/selection/equality, quota, parser slots and alternatives.
       // Literal glob tokens/component String headers use actual pattern units.
-      records: 32L + 2L * pattern,
+      // A captured response keeps one original Work word; its observation
+      // admits an optional scalar result in the same phase.
+      records: 33L + 2L * pattern,
       record_references: 56L + pattern,
-      record_words: 59L + pattern,
+      record_words: 62L + pattern,
       // One synchronous publication Request writer borrows a sorted field
       // reference array. Reserve it on THIS Source before its first callback,
       // retain it through page growth and reuse it only after a writer returns.

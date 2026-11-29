@@ -12,7 +12,18 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard epoch_text(fields, "review_wire") is Some(wire) &&
+  let projection = self.file_projection
+  let selected = match projection {
+    None => epoch_text(fields, "review_wire")
+    Some(original) =>
+      if epoch_text(fields, "file_projection_cid") ==
+        Some(original.packet.digest()) {
+        Some(original.preview)
+      } else {
+        None
+      }
+  }
+  guard selected is Some(wire) &&
     epoch_text(fields, "authoring_context_cid") is Some(authoring) &&
     persisted.artifact.checkpoint.run_definition_cid() == Some(definition_cid) else {
     return Err(Journal(CustodyLost))
@@ -23,10 +34,14 @@ fn NativeLocalSavedEffectReview::saved_effect_display_preview(
   }
   let usage = @decode.admission_usage(cursor)
   let bytes = @decode.cursor_span(cursor).end_byte
-  if bytes > 65536 ||
-    wire.length() > 65536 ||
-    usage.nodes > 8192 ||
-    usage.depth > 64 {
+  let bound = match projection {
+    None => (65536, 8192, 64)
+    Some(_) => (limits.max_wire_bytes, limits.max_nodes, limits.max_depth)
+  }
+  if bytes > bound.0 ||
+    wire.length() > bound.0 ||
+    usage.nodes > bound.1 ||
+    usage.depth > bound.2 {
     return Err(Journal(CapacityExceeded))
   }
   match
@@ -212,7 +227,7 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
     original.artifact.checkpoint.checkpoint_id == checkpoint_id &&
     original.artifact.checkpoint_cid == checkpoint_cid &&
     saved.checkpoint is Some(checkpoint) &&
-    saved.preview is Some(preview) &&
+    (saved.preview is Some(_) || saved.file_projection is Some(_)) &&
     saved.checkpoint_confirmed &&
     saved.preview_confirmed else {
     return Err(Journal(CustodyLost))
@@ -267,9 +282,27 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
       Ok(value) => value
       Err(issue) => return Err(Journal(PublicationObservation(issue)))
     }
-    let (identity, wire) = match preview.confirm() {
-      Ok(value) => value
-      Err(issue) => return Err(Journal(PublicationObservation(issue)))
+    let (identity, wire) = match saved.file_projection {
+      Some((packet, identity, wire)) => {
+        guard saved.capture is Some(captured) &&
+          packet.preview_digest ==
+          persisted.artifact.checkpoint.review_projection_cid else {
+          return Err(Journal(CustodyLost))
+        }
+        match captured.confirm() {
+          Ok(_) => (identity, wire)
+          Err(issue) => return Err(Journal(PublicationObservation(issue)))
+        }
+      }
+      None => {
+        guard saved.preview is Some(preview) else {
+          return Err(Journal(CustodyLost))
+        }
+        match preview.confirm() {
+          Ok(value) => value
+          Err(issue) => return Err(Journal(PublicationObservation(issue)))
+        }
+      }
     }
     if persisted.artifact.checkpoint_cid != checkpoint_cid ||
       @publication.effect_preview_run_identity(identity) !=
@@ -279,10 +312,9 @@ pub fn NativeMockEffectReview::display_preview_in_original_read(
       !current() {
       return Err(Journal(CustodyLost))
     }
-    let limits : @checkpoint.WireLimits = {
-      max_wire_bytes: 65536,
-      max_nodes: 8192,
-      max_depth: 64,
+    let limits : @checkpoint.WireLimits = match saved.file_projection {
+      None => { max_wire_bytes: 65536, max_nodes: 8192, max_depth: 64, }
+      Some(_) => { max_wire_bytes: 1048576, max_nodes: 100000, max_depth: 64, }
     }
     let preflight = match
       @source.start_json_source_preflight(

@@ -95,6 +95,7 @@ fn prepare_environment_with_contents_limits(
   environment : @environment.WireEnvironment,
   budget : IdentityBudget,
   contents_limits : @environment.Limits?,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
   let b = IdentityBudget::{
     work: budget.work,
@@ -102,8 +103,13 @@ fn prepare_environment_with_contents_limits(
     nodes: budget.nodes,
     depth: budget.depth,
   }
-  let registry = prepare_environment_registry(environment, b, contents_limits)
-  finish_environment_registry(registry, b, budget, contents_limits)
+  let registry = prepare_environment_registry(
+    environment,
+    b,
+    contents_limits,
+    funding~,
+  )
+  finish_environment_registry(registry, b, budget, contents_limits, funding~)
 }
 
 ///|
@@ -111,8 +117,19 @@ fn prepare_environment_registry(
   environment : @environment.WireEnvironment,
   b : IdentityBudget,
   contents_limits : @environment.Limits?,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.ContractRegistry raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    let geometry = @environment.observe_registry_construction_geometry(
+      environment,
+    )
+    fund_environment_construction(
+      fund,
+      @environment.registry_retained_construction_extent(geometry.members),
+      @environment.registry_construction_extent(geometry),
+    )
+  }
   let registry = match
     @environment.check_contract_registry(
       environment,
@@ -132,9 +149,15 @@ fn finish_environment_registry(
   b : IdentityBudget,
   budget : IdentityBudget,
   contents_limits : @environment.Limits?,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  let contents = prepare_environment_contents(registry, b, contents_limits)
-  finish_environment_contents(contents, b, budget)
+  let contents = prepare_environment_contents(
+    registry,
+    b,
+    contents_limits,
+    funding~,
+  )
+  finish_environment_contents(contents, b, budget, funding~)
 }
 
 ///|
@@ -142,8 +165,17 @@ fn prepare_environment_contents(
   registry : @environment.ContractRegistry,
   b : IdentityBudget,
   contents_limits : @environment.Limits?,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.CatalogContents raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    let geometry = @environment.observe_catalog_construction_geometry(registry)
+    fund_environment_construction(
+      fund,
+      @environment.catalog_contents_retained_extent(geometry),
+      @environment.catalog_contents_construction_extent(geometry),
+    )
+  }
   let contents = match
     @environment.check_catalog_contents(
       registry,
@@ -162,17 +194,29 @@ fn finish_environment_contents(
   contents : @environment.CatalogContents,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  let references = prepare_environment_references(contents, b)
-  finish_environment_references(references, b, budget)
+  let references = prepare_environment_references(contents, b, funding~)
+  finish_environment_references(references, b, budget, funding~)
 }
 
 ///|
 fn prepare_environment_references(
   contents : @environment.CatalogContents,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.CatalogReferences raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    let geometry = @environment.observe_reference_construction_geometry(
+      contents,
+    )
+    fund_environment_construction(
+      fund,
+      @environment.catalog_reference_retained_extent(geometry),
+      @environment.catalog_reference_construction_extent(geometry),
+    )
+  }
   let (result, spent) = @environment.observe_catalog_references(contents, {
     max_work: b.work,
     max_references: b.work,
@@ -189,17 +233,29 @@ fn finish_environment_references(
   references : @environment.CatalogReferences,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  let policies = prepare_environment_policies(references, b)
-  finish_environment_policies(policies, b, budget)
+  let policies = prepare_environment_policies(references, b, funding~)
+  finish_environment_policies(policies, b, budget, funding~)
 }
 
 ///|
 fn prepare_environment_policies(
   references : @environment.CatalogReferences,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.SourceDataPolicies raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    let geometry = @environment.observe_data_policy_construction_geometry(
+      references,
+    )
+    fund_environment_construction(
+      fund,
+      @environment.data_policy_retained_extent(geometry),
+      @environment.data_policy_construction_extent(geometry),
+    )
+  }
   let (result, spent) = @environment.observe_source_data_policies(references, {
     max_work: b.work,
     max_policies: b.work,
@@ -216,17 +272,28 @@ fn finish_environment_policies(
   policies : @environment.SourceDataPolicies,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  let values = prepare_environment_values(policies, b)
-  finish_environment_values(values, b, budget)
+  let values = prepare_environment_values(policies, b, funding~)
+  finish_environment_values(values, b, budget, funding~)
 }
 
 ///|
 fn prepare_environment_values(
   policies : @environment.SourceDataPolicies,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.ProtocolValueContracts raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    fund_environment_inspection(fund, parsed_values_inspection_extent())
+    let inventory = @environment.observe_protocol_value_construction(policies)
+    fund_environment_construction(
+      fund,
+      Some(@environment.protocol_value_retained_extent(inventory)),
+      Some(@environment.protocol_value_construction_extent(inventory)),
+    )
+  }
   let caps = environment_body_caps(b)
   let (result, nodes, text, entries) = @environment.observe_protocol_value_contracts(
     policies,
@@ -251,17 +318,28 @@ fn finish_environment_values(
   values : @environment.ProtocolValueContracts,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  let modes = prepare_environment_views(values, b)
-  finish_environment_modes(modes, b, budget)
+  let modes = prepare_environment_views(values, b, funding~)
+  finish_environment_modes(modes, b, budget, funding~)
 }
 
 ///|
 fn prepare_environment_views(
   values : @environment.ProtocolValueContracts,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.SourceReadModes raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    fund_environment_inspection(fund, parsed_views_inspection_extent())
+    let inventory = @environment.observe_protocol_view_construction(values)
+    fund_environment_construction(
+      fund,
+      Some(@environment.protocol_view_retained_extent(inventory)),
+      Some(@environment.protocol_view_construction_extent(inventory)),
+    )
+  }
   let (result, spent) = @environment.observe_source_view_shapes(values, {
     max_work: b.work,
     max_views: b.work,
@@ -285,16 +363,35 @@ fn finish_environment_modes(
   modes : @environment.SourceReadModes,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
-  finish_environment_carriers(prepare_environment_carriers(modes, b), b, budget)
+  finish_environment_carriers(
+    prepare_environment_carriers(modes, b, funding~),
+    b,
+    budget,
+    funding~,
+  )
 }
 
 ///|
 fn prepare_environment_carriers(
   modes : @environment.SourceReadModes,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.CarrierSchemas raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    fund_environment_inspection(
+      fund,
+      @environment.protocol_carrier_construction_inspection_extent(modes),
+    )
+    let inventory = @environment.observe_protocol_carrier_construction(modes)
+    fund_environment_construction(
+      fund,
+      Some(@environment.protocol_carrier_retained_extent(inventory)),
+      Some(@environment.protocol_carrier_construction_extent(inventory)),
+    )
+  }
   let caps = environment_body_caps(b)
   let (result, bytes, nodes, work, entries) = @environment.observe_carrier_schemas(
     modes,
@@ -328,9 +425,10 @@ fn finish_environment_carriers(
   carriers : @environment.CarrierSchemas,
   b : IdentityBudget,
   budget : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> (@environment.SourceRequestContracts, @environment.CatalogReferences) raise EnvironmentFailure {
   finish_environment_requests(
-    prepare_environment_requests(carriers, b),
+    prepare_environment_requests(carriers, b, funding~),
     b,
     budget,
   )
@@ -340,8 +438,23 @@ fn finish_environment_carriers(
 fn prepare_environment_requests(
   carriers : @environment.CarrierSchemas,
   b : IdentityBudget,
+  funding? : SourceCatalogFunding? = None,
 ) -> @environment.SourceRequestContracts raise EnvironmentFailure {
   environment_begin(b)
+  if funding is Some(fund) {
+    fund_environment_inspection(
+      fund,
+      @environment.source_request_construction_inspection_extent(carriers),
+    )
+    let inventory = @environment.observe_source_request_construction_geometry(
+      carriers,
+    )
+    fund_environment_construction(
+      fund,
+      @environment.source_request_retained_construction_extent(inventory),
+      @environment.source_request_construction_extent(inventory),
+    )
+  }
   let (result, spent, _) = @environment.observe_source_request_contracts(
     carriers,
     { max_work: b.work, max_roles: b.work, },

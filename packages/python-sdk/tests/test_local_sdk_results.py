@@ -136,8 +136,9 @@ class SDKResultAssemblyTests(unittest.TestCase):
                         handle = 100 + args[2]
                         publications[handle] = [args[2], 0]
                         return handle
-                    if name == 'advance': publications[args[0]][1] += 1
-                    elif name == 'progress': return (int(publications[args[0]][1] >= 2), 1)[args[1]]
+                    if name == 'advance':
+                        publications[args[0]][1] += 1
+                        return 2 + int(publications[args[0]][1] >= 2)
                     elif name in ('retire_output', 'close'): return core._cleanup(publications[args[0]][0])
                     elif name not in ('prepare', 'finish'): self.fail('Unexpected publication operation ' + name)
                     return 0

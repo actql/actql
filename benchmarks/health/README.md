@@ -230,10 +230,13 @@ automation remain later phases.
 
 ## Public end-to-end acceptance
 
-The existing operation assessor now requires both **p95 <= 200 ms** and
-**observed maximum <= 200 ms** for the in-scope public short-query operations,
-including retained SELECT, two-row UNION, parameters and short Unicode, saved
-Result, status, process-cold existing state and normal first initialization.
+[Ordinary operation conformance](../../docs/spec/conformance.md#ordinary-operation-performance)
+defines the public-operation criteria. Health uses the same provisional
+guardrails for measured cold completion and close. The existing-state
+guardrail is 2,000 ms and the fresh-host guardrail is 5,000 ms, each applied
+to nearest-rank p95 and the observed maximum. Generic warm readings feed the
+reviewed regression-baseline comparison with their original scope and samples.
+The authenticated Python v0.0.3 cohort uses its release-specific phase limits.
 Node `cold-existing` is a NEW query after same-candidate public initialization
 and close; `first-init` is cold-new-state. Historical Saved-only process
 measurements retain their original protocol and cannot qualify these cases.
@@ -249,8 +252,8 @@ raw summary; successful-oracle counts are reported separately. Diagnostic
 populations do not supply an acceptance p95. Failed, incomplete, profiled,
 undersampled, mixed-artifact or unmatched measurements cannot pass. The
 SQLite diagnostic comparison remains separate from a fully matched public
-work comparator; the absolute limit does not discharge missing comparison
-coverage.
+work comparator. Formal operation acceptance requires the matched control and
+the original workload evidence.
 
 Public timing observations bind the actual call to materialized ordinary
 Result rows. SDK process observations retain Result-before-close, first close

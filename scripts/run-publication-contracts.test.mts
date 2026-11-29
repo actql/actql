@@ -229,7 +229,8 @@ test('CapturedRun generated contract retains existing Native Lookup dependency k
     'native_file_lookup_batch_plan', 'native_file_lookup_request',
     'native_file_lookup_call_slot', 'native_file_lookup_activation',
     'native_file_lookup_raw_response', 'native_file_lookup_attempt_event',
-    'native_file_lookup_adoption', 'installed_row_source_read']) assert.ok(generated.includes(kind), kind);
+    'native_file_lookup_adoption', 'installed_row_source_read',
+    'file_listing_report_page']) assert.ok(generated.includes(kind), kind);
   for (const kind of ['lookup_capacity_proof', 'arbitrary_dependency', '']) {
     assert.ok(!generated.includes(kind), kind);
   }
@@ -595,11 +596,11 @@ test('corrected schemas have independently fixed canonical identities', () => {
       result_manifest:
         'sha256:bd718c411677e83cdf33258176d09c6dd690789b3cc7bb897cbff2b629290e02',
       run_receipt:
-        'sha256:62f9011e9e702f3d620f70513eac6260a21b980687b7574c1bdce55984b1aba8',
+        'sha256:cde5da7e156303ac9c648e9d6ba0d18c786c9ae5a55fe964efc0ed4477bbb8e0',
       run_state:
         'sha256:3fbfc2cc5a79449fd05fce58e0fad25f6eef0ecde8314a222417a2e233db28c2',
       captured_run:
-        'sha256:aa479d8c10e61bd10667a81df180bdf17a58c474b09ab3fa298fef6b96afe4b5',
+        'sha256:e502b3a73ad687ee1123d613cf6598c8990a5b481acb588c1e0328a70a936a7c',
     },
   );
 });

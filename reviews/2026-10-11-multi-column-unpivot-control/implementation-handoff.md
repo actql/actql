@@ -53,7 +53,7 @@ records 3,882 full-corpus occurrences with digest
 The preceding complete Values identity preimages are retained in
 `scripts/fixtures/pre-unpivot-multicolumn-values-identities.json`. Current fixed
 CIDs are derived from normative preimages by the existing independent oracle;
-`identity-preimage-preparation.mjs` records that data-only preparation. No
+[The archived preparation](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-multi-column-unpivot-control/identity-preimage-preparation.mjs) records that data-only preparation. No
 compiler-issued CID or actual Result supplied an expectation. Grammar changes
 alter containing invocation/plan/Run identities, not the Values Unit contract.
 

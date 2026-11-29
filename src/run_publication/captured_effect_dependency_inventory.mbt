@@ -34,7 +34,9 @@ pub fn admit_captured_effect_dependency_body(
     admit_catalog_effect_dependency_body(
       kind, wire, max_bytes, max_nodes, max_depth,
     )
-  } else if kind == "source_input_logical" || kind == "source_evidence" {
+  } else if kind == "source_input_logical" ||
+    kind == "source_evidence" ||
+    kind == "file_listing_report_page" {
     admit_source_effect_dependency_body(
       kind, wire, max_bytes, max_nodes, max_depth,
     )

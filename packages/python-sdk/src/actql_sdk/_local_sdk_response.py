@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from ._local_core import _Input
 from ._local_sdk_payload_reader import OriginalSDKPayloadReader
 from ._local_storage import LocalStorageCommitUnknown
 
@@ -54,8 +53,9 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
         self._terminal_current: Callable[[], None] | None = None
         self._payload_closed = False
         self._terminal_started = False
+        self._terminal_committed = False
+        self._public_terminal = False
         self._reader_cancel_requested = False
-        self._clock: _Input | None = None
         self._iterator: AsyncGenerator[bytes, None] | None = None
         self._closing = self._reading = self._attached = False
         self._closed = False
@@ -78,29 +78,40 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
         if self._operation is not None or self._closing or self._iterator is not None:
             raise RuntimeError('Original Local response operation is unavailable')
         self._operation = self._host._core._capture_saved_read_operation()
-        if self._saved_read is not None:
-            self._terminal_current = self._saved_read._public_terminal_current(self._operation)
-        elif self._live_control is not None:
+        if self._live_control is not None:
             from ._local_saved_read import _public_run_current
             self._terminal_current = _public_run_current(self._host, self._live_control, self._operation)
-        else:
+        elif self._saved_read is None:
             raise RuntimeError('Original Local response current control is unavailable')
 
-    def _new_clock(self) -> _Input:
-        if self._clock is not None:
-            raise RuntimeError('Original Local SDK clock cleanup is pending')
-        # This supplies physical time only. Core validates original availability,
-        # current grant and immutable attempt; it issues no renewed permission.
-        self._clock = self._host._original_sdk_delivery_clock()
-        return self._clock
-
-    def _close_clock(self) -> bool:
-        if self._clock is not None:
-            if not self._host._core.close_input(self._clock):
-                return False
-            self._host._inputs.remove(self._clock)
-            self._clock = None
+    def _bind_public_terminal(self) -> bool:
+        self._nominal()
+        if self._saved_read is None:
+            return False
+        if (self._operation is None or self._iterator is not None
+                or self._closing or not self._attached or self._public_terminal):
+            raise RuntimeError('Original Saved terminal return is unavailable')
+        self._public_terminal = True
         return True
+
+    def _finish_public_terminal(self) -> None:
+        self._nominal()
+        saved_read, operation = self._saved_read, self._operation
+        if (not self._public_terminal or not self._terminal_committed
+                or self._closing or self._reading or saved_read is None or operation is None):
+            raise RuntimeError('Original Saved terminal return is unavailable')
+
+        def retire() -> None:
+            try:
+                if not self._close():
+                    raise LocalSDKResponseCleanupPending(self)
+            except LocalSDKResponseCleanupPending:
+                raise
+            except Exception as error:
+                raise LocalSDKResponseCleanupPending(self) from error
+
+        with operation():
+            saved_read._check_transfer_current(finish=retire)
 
     def _check_transfer_current(self) -> None:
         saved_read = self._saved_read
@@ -135,8 +146,11 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
                 await _asyncio.sleep(0)
                 if self._closing:
                     raise RuntimeError('Original Local SDK response is closing')
-                # The offered bytes or terminal marker can survive an await.
-                self._check_transfer_current()
+                # The private EOF marker is consumed by the SDK. Its outer
+                # caller checks current and retires the reader after the await.
+                # Every payload chunk still needs the transfer observation.
+                if not (self._public_terminal and self._terminal_committed):
+                    self._check_transfer_current()
                 yield payload
         finally:
             # The original generator only returns its iteration flag here.
@@ -151,29 +165,28 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
                 self._nominal()
                 if self._closing:
                     raise RuntimeError('Original Local SDK response is closing')
-                clock = self._new_clock()
-                output, payload = self._reader.offer(clock)
+                observed_at_ms = self._host._original_physical_observed_at_ms()
+                output, payload = self._reader.offer(observed_at_ms)
                 # Backpressure keeps the same offered chunk/input/descriptor.
                 # There is no sink confirmation if this yield is interrupted.
                 yield payload
                 if self._closing:
                     raise RuntimeError('Original Local SDK response is closing')
                 self._reader.accept(output)
-                if not self._close_clock():
-                    raise LocalSDKResponseCleanupPending(self)
                 descriptor = self._reader._reader
                 if descriptor is None:
                     raise RuntimeError('Original Local SDK descriptor is unavailable')
                 if descriptor.eof:
                     break
-            clock = self._new_clock()
+            observed_at_ms = self._host._original_physical_observed_at_ms()
             storage = self._reader._storage
             self._terminal_started = True
-            storage.persist_original_terminal(self._reader._request, clock)
+            storage.persist_original_terminal(self._reader._request, observed_at_ms)
             if self._closing:
                 raise RuntimeError('Original Local SDK response is closing')
             # The same prevalidated terminal group received physical COMMIT
             # and Core confirmation. Unknown never reaches the terminal marker.
+            self._terminal_committed = True
             yield b'\x1e'
         finally:
             self._reading = False
@@ -195,17 +208,17 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
                 return False
             if self._saved_read is not None and not self._saved_read._begin_terminal_cleanup():
                 return False
-            if not self._reader.close() or not self._close_clock():
+            if not self._reader.close():
                 return False
         self._terminal_started = True
         with operation():
-            clock = self._new_clock()
+            observed_at_ms = self._host._original_physical_observed_at_ms()
             storage, request = self._reader._storage, self._reader._request
             try:
-                storage.persist_original_terminal(request, clock, cancelled=True)
+                storage.persist_original_terminal(request, observed_at_ms, cancelled=True)
             except LocalStorageCommitUnknown as primary:
                 try:
-                    storage.observe_original_terminal(request, clock)
+                    storage.observe_original_terminal(request)
                 except Exception as failed_lookup:
                     raise primary from failed_lookup
         return True
@@ -228,16 +241,14 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
                 return False
             saved_read = self._saved_read
             if not self._payload_closed:
-                # A trapped input export can still own the first output and
-                # its clock borrow. Start terminal retirement on the same Saved
+                # A trapped input export can still own the first output.
+                # Start terminal retirement on the same Saved
                 # original before asking those children for their real closes.
                 if saved_read is not None and not saved_read._begin_terminal_cleanup():
                     return False
                 if not self._reader.close():
                     return False
                 if not self._reader._storage.close_original_first(self._reader._request):
-                    return False
-                if not self._close_clock():
                     return False
                 self._payload_closed = True
             # The response has returned its actual child loans. Retire this
@@ -257,6 +268,8 @@ class OriginalLocalSDKResponseStream(httpx.AsyncByteStream):
 
     async def aclose(self) -> None:
         self._nominal()
+        if self._closed:
+            return
         self._closing = True
         if self._iterator is not None:
             await self._iterator.aclose()

@@ -361,13 +361,19 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   }
   let run = start()
   @rowhost.begin_keyed_row_run(run, reference_issuer=Some(issuer)).unwrap()
+  assert_eq(
+    @rowhost.row_run_response_work_bound(run),
+    Some(keyed_file_run_limits().request.max_work),
+  )
   assert_true(@rowhost.capture_row_run(run) is Err(@rowhost.InvalidState))
   @rowhost.begin_row_run_keyed_page(run, body).unwrap()
   let mut complete = false
+  let mut observed_work = 0
   for _ in 0..<10000 {
     match @rowhost.advance_row_run_keyed_page(run, 1).unwrap() {
-      KeyedPageContinue(..) => ()
-      KeyedPageComplete(rows=1, ..) => {
+      KeyedPageContinue(work~) => observed_work += work
+      KeyedPageComplete(rows=1, work~) => {
+        observed_work += work
         complete = true
         break
       }
@@ -387,6 +393,15 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   assert_eq(before.held_bytes, 0L)
   settled.push(@rowhost.row_run_attempt(run))
   let capture = @rowhost.retain_keyed_row_run(run).unwrap()
+  assert_true(observed_work > 0)
+  // The reader spends 19 units admitting p/resource/version in schema order,
+  // then 27 and 40 locating the resource and version correlation columns.
+  // Page polls begin after that debit and report their own exact deltas.
+  let reader_setup_work = 19 + 27 + 40
+  assert_eq(
+    @rowhost.keyed_row_capture_response_work(capture),
+    Some(reader_setup_work + observed_work),
+  )
   let right = @rowhost.keyed_row_capture_read(capture).unwrap()
   assert_true(@execution.supplied_relation_read_available(right))
   assert_eq(@execution.supplied_relation_read_row_count(right), 1)
@@ -396,7 +411,8 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   let retained_usage = @resources.ledger_usage(ledger)
   // The authored body is canonical in schema-name order. One response is
   // retained, not a replayed JOIN output or one copy per left occurrence.
-  assert_eq(retained_usage.held_bytes, body.length().to_int64())
+  // One additional Work word belongs to this same retained response owner.
+  assert_eq(retained_usage.held_bytes, body.length().to_int64() + 8L)
   assert_eq(retained_usage.holdings, 1)
   assert_eq(retained_usage.reserved_retention_bytes, 0L)
   assert_eq(retained_usage.reserved_execution_bytes, 0L)
@@ -482,6 +498,7 @@ test "keyed physical RowRun retains exact right input and pending cleanup on the
   assert_true(@execution.cleanup_bounded_join(session).unwrap())
   @rowhost.close_accounted_row_run(run).unwrap()
   assert_false(@execution.supplied_relation_read_available(right))
+  assert_eq(@rowhost.keyed_row_capture_response_work(capture), None)
   assert_true(
     @rowhost.keyed_row_capture_read(capture) is Err(@rowhost.InvalidState),
   )
@@ -550,19 +567,20 @@ test "keyed physical RowRun reserves the independent workspace bound and preserv
   ).unwrap()
   // Independent overlapping workspace: wire 4096 + page 4096 + retained
   // text 10000 + request text 100000 + physical scratch 4096 = 122288.
+  // The response Work word and its temporary optional result add 32 units.
   // These are canonical/workspace units, not a whole-process heap/RSS bound.
   let budget : @resources.LedgerLimits = {
     planning_work: 0,
     attempts: 1,
     holdings: 1,
     transfer_bytes: 4096L,
-    retained_bytes: 4096L,
-    execution_bytes: 122288L,
+    retained_bytes: 4104L,
+    execution_bytes: 122320L,
   }
   for
     (limits, expected) in [
-      ({ ..budget, execution_bytes: 122287L, }, @resources.ExecutionLimit),
-      ({ ..budget, retained_bytes: 4095L, }, @resources.RetentionLimit),
+      ({ ..budget, execution_bytes: 122319L, }, @resources.ExecutionLimit),
+      ({ ..budget, retained_bytes: 4103L, }, @resources.RetentionLimit),
     ] {
     let ledger = @resources.create_ledger(limits).unwrap()
     let before = @resources.ledger_usage(ledger)
@@ -595,8 +613,8 @@ test "keyed physical RowRun reserves the independent workspace bound and preserv
       _ => stopped.val,
     ).unwrap()
     let reserved = @resources.ledger_usage(ledger)
-    assert_eq(reserved.reserved_execution_bytes, 122288L)
-    assert_eq(reserved.reserved_retention_bytes, 4096L)
+    assert_eq(reserved.reserved_execution_bytes, 122320L)
+    assert_eq(reserved.reserved_retention_bytes, 4104L)
     assert_eq(reserved.reserved_transfer_bytes, 4096L)
     @rowhost.begin_keyed_row_run(run, reference_issuer=Some(issuer)).unwrap()
     let body = @utf8.encode(
@@ -626,8 +644,8 @@ test "keyed physical RowRun reserves the independent workspace bound and preserv
     assert_eq((done, refused), (version == "v1", version == "v2"))
     let observed = @resources.ledger_usage(ledger)
     assert_eq(observed.transferred_bytes, body.length().to_int64())
-    assert_eq(observed.reserved_execution_bytes, 122288L)
-    assert_eq(observed.reserved_retention_bytes, 4096L)
+    assert_eq(observed.reserved_execution_bytes, 122320L)
+    assert_eq(observed.reserved_retention_bytes, 4104L)
     if done {
       @rowhost.finish_row_run(run).unwrap()
       settled.val = true
@@ -636,7 +654,7 @@ test "keyed physical RowRun reserves the independent workspace bound and preserv
       let reader = @rowhost.keyed_row_capture_read(capture).unwrap()
       assert_eq(
         @resources.ledger_usage(ledger).held_bytes,
-        body.length().to_int64(),
+        body.length().to_int64() + 8L,
       )
       @rowhost.close_accounted_row_run(run).unwrap()
       assert_false(@execution.supplied_relation_read_available(reader))

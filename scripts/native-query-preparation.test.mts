@@ -178,7 +178,7 @@ test('Query reuse retains the actual selected compiler override bytes and refuse
 });
 
 test('the Query coverage runner retains its prepared software handoff',()=>{
-  const caller=readFileSync(new URL('./native-query-coverage.mjs',import.meta.url),'utf8');
+  const caller=readFileSync(new URL('./native-query-coverage.mts',import.meta.url),'utf8');
   assert(caller.indexOf('selectNativeQueryTests(owner, readNativeQuerySources(root), env)')<
     caller.indexOf('preparedNativeQuerySoftware(root, env)'));
   assert(caller.includes('moon = prepared.moon; env = prepared.environment; targetDirectory = prepared.targetDirectory;'));

@@ -2793,6 +2793,7 @@ pub fn Store::commit_publication(
   capture? : @local.ClientProgramCapture? = None,
   effectful? : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared? : (() -> Bool)? = None,
+  file_projection? : NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     self.commit_publication_in_scope(
@@ -2817,6 +2818,7 @@ pub fn Store::commit_publication(
       capture~,
       effectful~,
       recover_prepared~,
+      file_projection~,
     )
   })
 }
@@ -2845,6 +2847,7 @@ fn Store::commit_publication_in_scope(
   capture? : @local.ClientProgramCapture? = None,
   effectful? : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared? : (() -> Bool)? = None,
+  file_projection? : NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   if self.closed {
     return Err(Closed)
@@ -2934,7 +2937,33 @@ fn Store::commit_publication_in_scope(
   }
   let identity = @publication.publication_contract_identity(index)
   let body = @utf8.encode(identity)
-  if recovering {
+  let projected_capture = match file_projection {
+    None => None
+    Some(locator) => {
+      let cid = @publication.publication_contract_identity(captured_run)
+      guard effectful is Some(_) &&
+        @publication.publication_receipt_capture_cid(receipt) == Some(cid) &&
+        @publication.project_publication_request_context(request) is Ok(context) &&
+        locator.capture_digest ==
+        "sha256:" +
+        @sha.hex(
+          @utf8.encode(@publication.publication_contract_json(captured_run)),
+        ) else {
+        return Err(StateCollision)
+      }
+      match
+        self.file_effect_projection_locator_wire_in_scope(
+          locator,
+          context.run_definition_cid,
+          context.authority_scope_cid,
+          cid,
+        ) {
+        Ok(wire) => Some((cid, wire))
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  if recovering || file_projection is Some(_) {
     let material_generations = []
     for binding in bindings {
       guard @publication.project_durable_result_binding_read(binding)
@@ -2952,6 +2981,7 @@ fn Store::commit_publication_in_scope(
         material_generations,
         Int::min(max_wire_bytes, self.max_record_bytes),
         max_nodes,
+        file_projection_cid=file_projection.map(value => value.packet_identity()),
       )
       is Ok(wire) else {
       return Err(PublicationCommitConflict)
@@ -2965,8 +2995,21 @@ fn Store::commit_publication_in_scope(
     }
   }
   let contracts : Array[@publication.PublicationContract] = [
-    run_definition, invocation, manifest, receipt, captured_run, request, attempt,
+    run_definition, invocation, manifest, receipt, request, attempt,
   ]
+  match projected_capture {
+    None => contracts.push(captured_run)
+    Some((cid, wire)) =>
+      match
+        self.retain_exact_publication_body(
+          "publication_contract",
+          cid,
+          @utf8.encode(wire),
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+  }
   for
     values in [
       definitions, artifacts, derivations, orderings, retentions, bindings,
@@ -4424,15 +4467,17 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     return Err(DigestMismatch)
   }
   let delivered_sha256 = summary.delivery_digest[7:].to_owned()
-  let receipt = match
+  let (receipt, succeeded) = match
     delivery_issuance(
-      @publication.issue_result_delivery_receipt(
+      @publication.prepare_result_delivery_success(
         self.index,
         self.manifest,
         self.grant,
         self.attempt,
+        self.streaming,
         summary.bytes.to_int(),
         delivered_sha256,
+        self.terminal_observed_at,
         self.max_wire_bytes,
         self.max_nodes,
         self.max_depth,
@@ -4445,28 +4490,6 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let succeeded = match
-    delivery_issuance(
-      @publication.issue_delivery_record(
-        self.attempt,
-        Some(self.streaming),
-        "succeeded",
-        summary.bytes.to_int(),
-        "exact",
-        None,
-        Some(delivered_sha256),
-        Some(receipt),
-        None,
-        self.terminal_observed_at,
-        [],
-        self.max_wire_bytes,
-        self.max_nodes,
-        self.max_depth,
-      ),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
   self.record_revision = match
     append_next_delivery_record(
       self.store,
@@ -4475,17 +4498,6 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
       succeeded,
     ) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  match
-    delivery_issuance(
-      @publication.validate_delivery_success_evidence(
-        self.attempt,
-        receipt,
-        succeeded,
-      ),
-    ) {
-    Ok(_) => ()
     Err(issue) => return Err(issue)
   }
   let result : NativeResultDeliverySuccess = {

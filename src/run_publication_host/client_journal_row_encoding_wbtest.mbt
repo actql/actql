@@ -52,6 +52,40 @@ test "original journal row codec preserves raw originals checkpoint Unicode and 
 }
 
 ///|
+test "Native Run row marks only the current item-chain envelope" {
+  let original = {
+    ..journal_encoding_original(),
+    checkpoint: Some("original checkpoint"),
+  }
+  let identity = Some((original.request, original.definition))
+  let body = client_run_journal_row_body(original, checkpoint_companion=true).unwrap()
+  let current = @utf8.decode(body)
+  let superseded = current.replace(
+    old="actql-native-client-run-row-with-item-chain-checkpoint/0.1",
+    new="actql-native-client-run-row-with-effect-ledger/0.1",
+  )
+  assert_false(current == superseded)
+  let (decoded, _, _, companion, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
+    body, identity,
+  ).unwrap()
+  assert_true(companion)
+  assert_eq(decoded.checkpoint, original.checkpoint)
+  assert_true(physical_equal(decoded.request, original.request))
+  assert_true(physical_equal(decoded.definition, original.definition))
+  assert_true(
+    decode_client_run_journal_row_with_observation_originals(body)
+    is Err(CustodyLost),
+  )
+  assert_true(
+    decode_native_client_run_journal_row_with_checkpoint_companion(
+      @utf8.encode(superseded),
+      identity,
+    )
+    is Err(CustodyLost),
+  )
+}
+
+///|
 test "original journal codecs retain capacity refusal without admission or dispatch" {
   for field in ["checkpoint", "effect", "policy", "binding"] {
     let original = "x".repeat(131073)

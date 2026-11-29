@@ -6,8 +6,9 @@ import os
 from pathlib import Path
 import sqlite3
 import stat
+from struct import pack_into
 from threading import RLock, get_ident
-from typing import TYPE_CHECKING, Literal as _Literal
+from typing import TYPE_CHECKING, Literal as _Literal, cast as _cast
 
 if TYPE_CHECKING:
     from ._local_host_binding import _InvocationObservation
@@ -19,7 +20,9 @@ from ._local_storage_physical import (
     _PhysicalCapacityCollision, _PhysicalCapacityExceeded, _RUN_DEFINITION_INDEX,
     _PhysicalPrimaryKeyConflict, _PhysicalRunDefinitionConflict, _PhysicalWriteConflict, _RUN_DEFINITION_PREFIX,
     _APPLICATION_ID, _SCHEMA, _CAPACITY_SCHEMA, _CAPACITY_USAGE_SCHEMA, _STORE_USAGE_SCHEMA,
-    _MODEL_CALL_JOURNAL, _SQLITE_STATEMENT_CACHE, _TARGET_READ_KEYS, _TARGET_READ_KEY_BYTES)
+    _MODEL_CALL_JOURNAL, _SQLITE_STATEMENT_CACHE, _TARGET_READ_KEYS, _TARGET_READ_KEY_BYTES,
+    _InventoryIssue, _OrderedInventory, _SavedSourceRows, _METADATA_FENCE_KEYS, _PUBLICATION_FENCE_BATCH,
+    _TERMINAL_BODY_BUNDLE_KEYS, _EXACT_INVENTORY_MEMBERS)
 
 
 
@@ -35,13 +38,36 @@ _MODEL_RAW_JOURNAL = 'client_model_raw_responses'
 
 
 _NamespaceConsumer = Callable[[tuple[str, StoredBytes] | None], object]
-_TargetKey = tuple[str, str] | tuple[str, str, int]
-# False records a reached, valid header whose admitted original extent changed.
-_TargetRead = Callable[['_NamespaceReader', int], StoredBytes | _Literal[False] | None]
+_InventoryMembers = tuple[tuple[str, bytes], ...]
+
+
+@dataclass(frozen=True, slots=True)
+class _NamespaceMetadataObservation:
+    matches: Callable[[bool], bool]
+    installation_matches: Callable[[bytes, _InventoryMembers], bool] | None = None
+
+
+_BodyTarget = tuple[str, str, int]
+_BODY_BUNDLE_MAX = 512 * 1024
+# Raw SQLite rows, packed response, and Wasmtime's synchronous copy coexist.
+_BODY_BUNDLE_WORKSPACE = 3 * _BODY_BUNDLE_MAX + 16384
+# At most two 64 KiB rows and two bounded digest keys, plus transfer headers.
+_SAVED_PAYLOAD_DESCRIPTOR_BODY_WORKSPACE = 3 * (2 * 65536 + 640) + 16384
+_BODY_BUNDLE_REQUIRED_OFFSET = 1 << 20
+_BODY_BUNDLE_ENTRY = 24
+_BODY_MISSING, _BODY_PRESENT, _BODY_MALFORMED, _BODY_OVERSIZED = range(4)
 _SQLiteSnapshot = tuple[sqlite3.Connection, int, int, tuple[int, int] | None]
 _ClosedReadBaseline = tuple[_SQLiteSnapshot, int]
 _SAVED_READER_FACTS_EXPORT = 'actql_publication_commit_export_validate_saved_reader_facts'
 _TERMINAL_STORAGE_EXPORT = 'actql_publication_commit_export_produce_sdk_terminal_storage'
+_FIRST_STORAGE_MEASURE_EXPORT = 'actql_publication_commit_export_measure_sdk_read_delivery_storage'
+_FIRST_STORAGE_VALIDATION_EXPORT = 'actql_publication_commit_export_validate_sdk_read_delivery_storage'
+_DELIVERY_RUN_CONTROL_EXPORTS = (
+    'actql_publication_commit_export_produce_sdk_read_evidence_decision',
+    _FIRST_STORAGE_MEASURE_EXPORT,
+    'actql_publication_commit_export_emit_sdk_read_delivery_storage',
+    _FIRST_STORAGE_VALIDATION_EXPORT, _TERMINAL_STORAGE_EXPORT, _SAVED_READER_FACTS_EXPORT,
+)
 # Three Task body chunks and the terminal absence slot. Allow one physical
 # row during cache population alongside the retained originals and controls.
 _TASK_POINT_MAX_BYTES = 131072
@@ -57,11 +83,11 @@ _TASK_MATERIAL_TABLE = 'client_task_run_materials'
 # At most 1,024 Runs and three chunks per Run can reach the journal census.
 _TASK_MATERIAL_COUNT_LIMIT = 3 * 1024
 _JOURNAL_NAME_CONTROL = 'client_submission_name_custody'
-_TERMINAL_ORIGINAL_TABLES = ('client_runs', 'client_submitted_intents', 'publication_contract')
-_TERMINAL_ORIGINAL_POINT_BYTES = 262144
-_TERMINAL_ORIGINAL_POINT_SLOTS = 64
-_TERMINAL_ORIGINAL_POINT_WORKSPACE = (_TERMINAL_ORIGINAL_POINT_BYTES
-                                     + 512 * _TERMINAL_ORIGINAL_POINT_SLOTS)
+_DELIVERY_ORIGINAL_TABLES = ('client_runs', 'client_submitted_intents', 'publication_contract')
+_DELIVERY_ORIGINAL_POINT_BYTES = 262144
+_DELIVERY_ORIGINAL_POINT_SLOTS = 64
+_DELIVERY_ORIGINAL_POINT_WORKSPACE = (_DELIVERY_ORIGINAL_POINT_BYTES
+                                     + 512 * _DELIVERY_ORIGINAL_POINT_SLOTS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,11 +107,21 @@ class _NamespaceReader:
     # Arbitrary consumers keep read/scan_after and their post-consumer fence.
     query_current: Callable[['_NamespaceReader', int, str, str,
                              Callable[[], object]], tuple[str, StoredBytes] | None] | None = None
+    match_saved_delivery_source: Callable[
+        ['_NamespaceReader', _SavedSourceRows, Callable[[], object]], int] | None = None
+    read_saved_delivery_bundle: Callable[
+        ['_NamespaceReader', _SavedSourceRows, tuple[_BodyTarget, ...], int, Callable[[], object]],
+        bytearray | int] | None = None
+
+    read_reserved_capacity: Callable[['_NamespaceReader', str, str], 'CapacityReservation | None'] | None = None
 
     # Closed bounded membership comparison; no row or caller callback escapes
     # between the before/after physical-current fences.
     check_inventory: Callable[['_NamespaceReader', str, tuple[tuple[str, bytes], ...],
                                Callable[[], object]], None] | None = None
+    check_installation_inventory: Callable[[
+        '_NamespaceReader', bytes, tuple[tuple[str, bytes], ...], Callable[[], object], bool,
+    ], bool] | None = None
 
     # Check the closed catalog in this same transaction. A Journal consumer
     # must have this check; it does not provide authority for any row.
@@ -108,12 +144,25 @@ class _NamespaceReader:
 
     # A Store-owned Saved projection can supply this prewrite lifetime.
     _projected_prewrite: Callable[[], bool] | None = None
-    _terminal_read_baseline: Callable[[str], _ClosedReadBaseline | None] | None = None
+    _delivery_read_baseline: Callable[[str], _ClosedReadBaseline | None] | None = None
 
     # Ordered exact-key DATA under this read-only snapshot. No authority or
     # reusable currentness token leaves the reader along with the observations.
-    get_many: Callable[['_NamespaceReader', tuple[_TargetKey, ...], int,
-                        Callable[[], object]], _TargetRead] | None = None
+    read_body_bundle: Callable[[
+        '_NamespaceReader', tuple[_BodyTarget, ...], int, Callable[[], object],
+    ], bytearray] | None = None
+    read_initial_publication_bundle: Callable[[
+        '_NamespaceReader', tuple[_BodyTarget, ...], int, Callable[[], object],
+    ], bytearray | int] | None = None
+    # Delivery rows come from the original staged frame or the terminal
+    # proposal's original prewrite frame. Both require the live Store owner.
+    read_staged_delivery_body_bundle: Callable[[
+        '_NamespaceReader', tuple[_BodyTarget, ...], int, Callable[[], object],
+    ], bytearray] | None = None
+    # Compare the ordered original rows in this physical phase. An exact
+    # result and the first refusal are both conclusive for this snapshot.
+    match_publication: Callable[['_NamespaceReader', tuple[tuple[str, int, bytes], ...],
+                                 Callable[[], object]], int] | None = None
 
 
 _InventoryInspection = Callable[[_NamespaceReader], object]
@@ -1234,12 +1283,14 @@ class LocalByteStore:
             database = self._physical
             database.begin_read()
             try:
+                metadata = self._observe_namespace_fences(fences)
                 self._fenced_current(current)
-                if not self._fences_match_locked(fences, ()):
+                if not metadata.matches(False):
                     raise LocalStorageError('Original Local namespace fences changed')
-                self._inspect_namespace_locked(inspect, fences, current, _readonly=True)
+                self._inspect_namespace_locked(inspect, fences, current, _readonly=True,
+                                               _metadata=metadata)
                 self._fenced_current(current)
-                if not self._fences_match_locked(fences, ()):
+                if not metadata.matches(False):
                     raise LocalStorageError('Original Local namespace fences changed')
             except BaseException:
                 database.cleanup_read()
@@ -1338,28 +1389,6 @@ class LocalByteStore:
 
         self.inspect_namespaces(fences, inspect=observe, current=current)
 
-    def inspect_record_capacity_inspected(
-            self, namespace: str, key: str, max_bytes: int, fences: tuple[ByteFence, ...], *,
-            inspect: Callable[[_NamespaceReader, Callable[[], None]], object],
-            consume_record: Callable[[StoredBytes | None], object],
-            consume_capacity: Callable[[CapacityReservation | None], object],
-            current: Callable[[], object]) -> None:
-        """Borrow the bounded row and its reservation from one physical snapshot."""
-        self._capacity_name(namespace)
-        self._capacity_name(key)
-        if not callable(consume_record) or not callable(consume_capacity):
-            raise ValueError('Invalid original Local record and capacity observation')
-
-        def take(row: StoredBytes | None) -> None:
-            if consume_record(row) is not None:
-                raise ValueError('Invalid original Local record consumer result')
-            capacity = self._read_capacity_locked(namespace, key)
-            if consume_capacity(capacity) is not None:
-                raise ValueError('Invalid original Local capacity consumer result')
-
-        self.inspect_bounded_record_inspected(key, max_bytes, fences, inspect=inspect,
-                                             consume=take, current=current)
-
     def _inspect_namespace_locked(
             self, inspect: _InventoryInspection | None, fences: tuple[ByteFence, ...],
             current: Callable[[], object] | None, *,
@@ -1368,14 +1397,15 @@ class LocalByteStore:
             _projected_prewrite: Callable[[], bool] | None = None,
             _retain_task_points: bool = False,
             _effect_points: tuple[ByteFence, ...] = (),
-            _terminal_read_baseline: Callable[[str], _ClosedReadBaseline | None] | None = None) -> None:
+            _delivery_read_baseline: Callable[[str], _ClosedReadBaseline | None] | None = None,
+            _terminal_prewrite: bool = False, _first_delivery_prewrite: bool = False,
+            _metadata: _NamespaceMetadataObservation | None = None) -> None:
         # This callback borrows the enclosing physical transaction. It cannot
         # commit, acknowledge Core adoption, repair metadata or survive cleanup.
         active = True
         reading = False
         thread = get_ident()
         reads = copied = 0
-        target_read_active = False
         failure: BaseException | None = None
         observing_current: Callable[[], object] | None = None
         observing_invocation = False
@@ -1407,16 +1437,16 @@ class LocalByteStore:
         effect_points = {fence.key: fence for fence in _effect_points}
         task_key: str | None = None
         task_points: dict[str, tuple[str, StoredBytes] | None] = {}
-        # Only the original saved-delivery terminal projection can borrow
+        # Only the original SDK delivery projection can borrow
         # these selected exact points. An intervening SQLite statement that
         # changes the closed epoch invalidates the whole borrow, even when
         # the mutation counter or physical row generation would stay equal.
-        terminal_points: dict[str, tuple[str, StoredBytes]] = {}
-        terminal_point_epoch: tuple[int, int] | None = None
-        terminal_point_bytes = 0
+        delivery_points: dict[str, tuple[str, StoredBytes]] = {}
+        delivery_point_epoch: tuple[int, int] | None = None
+        delivery_point_bytes = 0
 
-        def terminal_original_epoch(required_current: Callable[[], object]) -> tuple[int, int] | None:
-            if (_terminal_read_baseline is None or required_current is not current
+        def delivery_original_epoch(required_current: Callable[[], object]) -> tuple[int, int] | None:
+            if (_delivery_read_baseline is None or required_current is not current
                     or original_snapshot is None or last_fenced_snapshot is None
                     or self._physical is not database or self._connection is not original_snapshot[0]
                     or type(self._connection) is not _TrackedSQLiteConnection
@@ -1445,9 +1475,9 @@ class LocalByteStore:
                 return None
             if _projected_prewrite is None or _projected_prewrite():
                 return original_snapshot, original_statement_epoch
-            return span.terminal_read_baseline()
+            return span.delivery_read_baseline()
 
-        def metadata_fence(*, reuse_snapshot: bool) -> None:
+        def metadata_fence(*, reuse_snapshot: bool, after_effect: bool = False) -> None:
             nonlocal last_fenced_snapshot
             if self._physical is not database:
                 raise LocalStorageError('Original Local physical reader changed')
@@ -1470,7 +1500,9 @@ class LocalByteStore:
                     or snapshot[3] != original_snapshot[3]):
                 raise LocalStorageError('Original Local transaction or schema snapshot was replaced')
             if not reuse_snapshot or snapshot is None or snapshot != last_fenced_snapshot:
-                if not self._fences_match_locked(fences, successors):
+                matches = (_metadata.matches(after_effect) if _metadata is not None
+                           else self._fences_match_locked(fences, successors))
+                if not matches:
                     raise LocalStorageError('Original Local inventory metadata changed')
                 if (snapshot is not None and type(database) is _SQLiteByteDatabase
                         and database._snapshot_identity() != snapshot):
@@ -1592,9 +1624,12 @@ class LocalByteStore:
                     else database._snapshot_identity())
                 check_invocation_snapshot(span, snapshot, baseline)
                 if span.checking_physical and span.wasm_export is not None:
-                    # Force actual metadata at entry/effect/return, even if the
-                    # preceding full check saw identical mutation counters.
-                    metadata_fence(reuse_snapshot=False)
+                    # The installed read-only frame already compared these
+                    # originals in this SQLite snapshot. An effect still
+                    # forces a new observation at its physical boundary.
+                    reuse = (_readonly and self._ordinary and database._ordinary_catalog
+                             and not span.effect_seen)
+                    metadata_fence(reuse_snapshot=reuse, after_effect=span.effect_seen)
             except BaseException as error:
                 if failure is None:
                     failure = error
@@ -1646,9 +1681,9 @@ class LocalByteStore:
                 baseline, statement_epoch = original_snapshot, original_statement_epoch
                 span = self._connection._closed_invocation
                 if span is not None and span.reader is view and span._reuse_sql_snapshot():
-                    terminal = span.terminal_read_baseline()
-                    if terminal is not None:
-                        baseline, statement_epoch = terminal
+                    staged = span.delivery_read_baseline()
+                    if staged is not None:
+                        baseline, statement_epoch = staged
                 if self._connection._closed_statement_epoch != statement_epoch:
                     raise LocalStorageError('Original Local read-only statements changed')
                 snapshot = database._snapshot_identity()
@@ -1713,7 +1748,7 @@ class LocalByteStore:
                     inventory_only: bool = False, name_key_only: bool = False
                     ) -> tuple[str, StoredBytes] | None:
             nonlocal reading, reads, copied, failure, task_key
-            nonlocal terminal_point_epoch, terminal_point_bytes
+            nonlocal delivery_point_epoch, delivery_point_bytes
             entered = False
             try:
                 if failure is not None:
@@ -1743,15 +1778,15 @@ class LocalByteStore:
                     and (task_key is None or after[:-2] == task_key))
                 if task_point:
                     require_task_snapshot()
-                terminal_epoch = None
+                delivery_epoch = None
                 if (not scan and not inventory_only and required_current is not None
-                        and namespace in _TERMINAL_ORIGINAL_TABLES
+                        and namespace in _DELIVERY_ORIGINAL_TABLES
                         and len(after) == 71 and after.startswith('sha256:')):
-                    terminal_epoch = terminal_original_epoch(required_current)
-                    if terminal_epoch != terminal_point_epoch:
-                        terminal_points.clear()
-                        terminal_point_bytes = 0
-                        terminal_point_epoch = terminal_epoch
+                    delivery_epoch = delivery_original_epoch(required_current)
+                    if delivery_epoch != delivery_point_epoch:
+                        delivery_points.clear()
+                        delivery_point_bytes = 0
+                        delivery_point_epoch = delivery_epoch
                 reads += 1
                 effect_point = (effect_points.get(lower) if not scan and not inventory_only
                                 and required_current is not None else None)
@@ -1776,8 +1811,19 @@ class LocalByteStore:
                         copied += extent
                         observation = (logical, StoredBytes(generation, body))
                 elif namespace == _SAVED_RUN_CURRENT:
+                    # A delivery proposal and its precommit check read the
+                    # original Run without changing it. Admit only these
+                    # actual Wasm calls inside the Store-owned write phases.
+                    span = (self._connection._closed_invocation
+                            if type(self._connection) is _TrackedSQLiteConnection else None)
+                    delivery = (span is not None and span.reader is reader
+                        and span.wasm_export in _DELIVERY_RUN_CONTROL_EXPORTS
+                        and _delivery_read_baseline is not None
+                        and span._reuse_sql_snapshot()
+                        and (_projected_prewrite is not None and _projected_prewrite()
+                             or span.delivery_read_baseline() is not None))
                     if (scan or inventory_only or required_current is None or not self._ordinary
-                            or not _readonly or type(database) is not _SQLiteByteDatabase
+                            or not (_readonly or delivery) or type(database) is not _SQLiteByteDatabase
                             or len(after) != 71 or not after.startswith('sha256:')
                             or any(unit not in '0123456789abcdef' for unit in after[7:])):
                         raise ValueError('Invalid original Saved Run header query')
@@ -1835,8 +1881,8 @@ class LocalByteStore:
                     observation = (after, StoredBytes(effect_point.generation, effect_point.payload))
                 elif task_point and after in task_points:
                     observation = task_points[after]
-                elif terminal_epoch is not None and lower in terminal_points:
-                    observation = terminal_points[lower]
+                elif delivery_epoch is not None and lower in delivery_points:
+                    observation = delivery_points[lower]
                 else:
                     # A malformed empty logical key must be observed and refused,
                     # not silently excluded from the original namespace inventory.
@@ -1870,16 +1916,16 @@ class LocalByteStore:
                     fence(required_current, reuse_snapshot=required_current is not None)
                 if task_point:
                     require_task_snapshot()
-                if terminal_epoch is not None:
+                if delivery_epoch is not None:
                     assert required_current is not None
-                    if terminal_original_epoch(required_current) != terminal_epoch:
-                        raise LocalStorageError('Original Local terminal point snapshot changed')
-                    if (lower not in terminal_points and observation is not None
-                            and len(terminal_points) < _TERMINAL_ORIGINAL_POINT_SLOTS
+                    if delivery_original_epoch(required_current) != delivery_epoch:
+                        raise LocalStorageError('Original Local delivery point snapshot changed')
+                    if (lower not in delivery_points and observation is not None
+                            and len(delivery_points) < _DELIVERY_ORIGINAL_POINT_SLOTS
                             and len(observation[1].payload)
-                                <= _TERMINAL_ORIGINAL_POINT_BYTES - terminal_point_bytes):
-                        terminal_points[lower] = observation
-                        terminal_point_bytes += len(observation[1].payload)
+                                <= _DELIVERY_ORIGINAL_POINT_BYTES - delivery_point_bytes):
+                        delivery_points[lower] = observation
+                        delivery_point_bytes += len(observation[1].payload)
                 if consume is None:
                     # No caller callback runs between the SQL read and return.
                     # The returned row is bounded immutable DATA, not current
@@ -1921,61 +1967,72 @@ class LocalByteStore:
                     failure = error
                 raise failure
 
-        def target_fence(required_current: Callable[[], object]) -> None:
+        def target_fence(required_current: Callable[[], object],
+                         baseline: _ClosedReadBaseline | None = None) -> None:
+            snapshot, statement_epoch = ((original_snapshot, original_statement_epoch)
+                                         if baseline is None else baseline)
             fence(required_current, reuse_snapshot=True)
             if failure is not None:
                 raise failure
-            if (last_fenced_snapshot is None or last_fenced_snapshot != original_snapshot
+            if (last_fenced_snapshot is None or last_fenced_snapshot != snapshot
                     or self._connection is not last_fenced_snapshot[0]
                     or self._connection._transaction_epoch != original_control_epoch
-                    or self._connection._closed_statement_epoch != original_statement_epoch):
+                    or self._connection._closed_statement_epoch != statement_epoch):
                 raise LocalStorageError('Original Local target snapshot changed')
 
-        def get_many(view: _NamespaceReader, requests: tuple[_TargetKey, ...],
-                     max_bytes: int, required_current: Callable[[], object]) -> _TargetRead:
-            nonlocal failure, reading, target_read_active
+        def saved_source_baseline(view: _NamespaceReader,
+                                  required_current: Callable[[], object]) -> _ClosedReadBaseline:
+            connection = self._connection
+            span = (connection._closed_invocation
+                    if type(connection) is _TrackedSQLiteConnection else None)
+            if (type(database) is not _SQLiteByteDatabase or not self._ordinary
+                    or span is None or span.reader is not view
+                    or required_current is not current or not span._reuse_sql_snapshot()
+                    or (not span.supports_saved_census_read()
+                        and not (_readonly and span.wasm_export in (
+                            'actql_submission_produce', 'actql_submission_validate_append')))):
+                raise ValueError('Invalid original Saved delivery source frame')
+            baseline = closed_baseline(span)
+            if baseline is None:
+                raise LocalStorageError('Original Saved delivery source baseline is unavailable')
+            return baseline
+
+        def saved_source_targets(source: _SavedSourceRows) -> tuple[_SavedSourceRows, int] | None:
+            (run_key, run_revision, run_body), (index_key, index_revision, index_body) = source
+            expected_bytes = len(run_body) + len(index_body)
+            if (len(run_key) != 71 or not run_key.startswith('sha256:')
+                    or any(unit not in '0123456789abcdef' for unit in run_key[7:])
+                    or len(index_key) != 64
+                    or any(unit not in '0123456789abcdef' for unit in index_key)
+                    or len(index_body) != 71 or not index_body.startswith(b'sha256:')
+                    or not 0 <= run_revision < 2**63 or not 0 <= index_revision < 2**63
+                    or not 0 < len(run_body) <= min(self._max_record_bytes, 262144)
+                    or len(index_body) > self._max_record_bytes
+                    or 2 > self._max_inspection_queries - reads
+                    or expected_bytes > self._max_payload_bytes - copied):
+                return None
+            return ((self.namespaced_key('client_runs', run_key), run_revision, run_body),
+                    (self.namespaced_key('public_index', index_key), index_revision, index_body)), expected_bytes
+
+        def match_saved_delivery_source(view: _NamespaceReader, source: _SavedSourceRows,
+                                        required_current: Callable[[], object]) -> int:
+            nonlocal reading, failure, reads, copied
             entered = False
             try:
                 check_frame(view)
-                if (type(database) is not _SQLiteByteDatabase or not _readonly
-                        or target_read_active or view.owner is not self or view.get_many is not get_many
-                        or not callable(required_current) or type(max_bytes) is not int
-                        or not 0 <= max_bytes <= self._max_payload_bytes
-                        or type(requests) is not tuple or not 0 < len(requests) <= _TARGET_READ_KEYS):
-                    raise ValueError('Invalid original Local target read')
-                remaining = self._max_inspection_queries - reads
-                if remaining == 0:
-                    raise LocalStorageError('Local inventory inspection capacity exceeded')
-                keys = []
-                key_bytes = 0
-                for request in requests:
-                    if (type(request) is not tuple or len(request) not in (2, 3)
-                            or any(type(part) is not str or len(part) > _TARGET_READ_KEY_BYTES
-                                   for part in request[:2])
-                            or len(request) == 3 and (type(request[2]) is not int
-                                or not 0 < request[2] <= self._max_record_bytes)):
-                        raise ValueError('Invalid original Local target key')
-                    key = self.namespaced_key(request[0], request[1])
-                    key_bytes += len(key.encode('utf-8'))
-                    if key in keys or key_bytes > _TARGET_READ_KEY_BYTES:
-                        raise ValueError('Invalid original Local target key set')
-                    keys.append(key)
-
+                baseline = saved_source_baseline(view, required_current)
+                targets = saved_source_targets(source)
+                if targets is None:
+                    return 0
+                originals, expected_bytes = targets
+                assert type(database) is _SQLiteByteDatabase
                 reading = entered = True
-                target_fence(required_current)
-                request_count = len(keys)
-                wanted = tuple(keys[:remaining])
-                rows = database.read_target_headers(wanted)
-                headers: dict[int, tuple[object, object, object, object]] = {}
-                for ordinal, present, generation, kind, extent in rows:
-                    if (type(ordinal) is not int or not 0 <= ordinal < len(wanted)
-                            or ordinal in headers):
-                        raise LocalStorageError('Invalid original Local target header')
-                    headers[ordinal] = (present, generation, kind, extent)
-                if len(headers) != len(wanted):
-                    raise LocalStorageError('Incomplete original Local target read')
-                target_fence(required_current)
-                target_read_active = True
+                target_fence(required_current, baseline)
+                reads += 2
+                copied += expected_bytes
+                matched = database.matches_saved_delivery_source(originals)
+                target_fence(required_current, baseline)
+                return int(matched)
             except BaseException as error:
                 if failure is None:
                     failure = error
@@ -1984,96 +2041,374 @@ class LocalByteStore:
                 if entered:
                     reading = False
 
-            next_ordinal = batch_bytes = 0
+        def match_publication(view: _NamespaceReader, originals: tuple[tuple[str, int, bytes], ...],
+                              required_current: Callable[[], object]) -> int:
+            nonlocal reading, failure, reads, copied
+            entered = False
+            try:
+                check_frame(view)
+                if (required_current is not current or view.match_publication is not match_publication
+                        or type(originals) is not tuple
+                        or not 1 <= len(originals) <= _PUBLICATION_FENCE_BATCH):
+                    raise ValueError('Invalid original Local publication comparison')
+                baseline = None
+                if not _readonly:
+                    span = self._connection._closed_invocation
+                    if (_delivery_read_baseline is None or span is None
+                            or span.reader is not view or not span._reuse_sql_snapshot()
+                            or not span.supports_saved_census_read()):
+                        raise ValueError('Invalid original Local delivery publication comparison')
+                    baseline = closed_baseline(span)
+                    if baseline is None:
+                        raise LocalStorageError('Original Local delivery publication baseline is unavailable')
+                expected = []
+                extent = 0
+                for cid, revision, body in originals:
+                    if (type(cid) is not str or len(cid) != 71 or not cid.startswith('sha256:')
+                            or any(char not in '0123456789abcdef' for char in cid[7:])
+                            or type(revision) is not int or not 0 <= revision < 2**63
+                            or type(body) is not bytes):
+                        raise ValueError('Invalid original Local publication row')
+                    if len(body) > self._max_record_bytes:
+                        return -41
+                    extent += len(body)
+                    expected.append((self.namespaced_key('publication_contract', cid), revision, body))
+                if (len(expected) > self._max_inspection_queries - reads
+                        or extent > self._max_payload_bytes - copied):
+                    return -41
+                reading = entered = True
+                target_fence(required_current, baseline)
+                difference = database.first_publication_fence_difference(tuple(expected), self._max_record_bytes)
+                target_fence(required_current, baseline)
+                if difference == 'malformed':
+                    return -41
+                if difference == 'changed':
+                    return -32
+                reads += len(expected)
+                copied += extent
+                return 1
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+                raise failure
+            finally:
+                if entered:
+                    reading = False
 
-            def take(original: _NamespaceReader, ordinal: int) -> StoredBytes | _Literal[False] | None:
-                nonlocal failure, reading, reads, copied, batch_bytes, next_ordinal, target_read_active
-                entered = False
-                try:
-                    check_frame(original)
-                    if (original is not view or original.get_many is not get_many
-                            or type(ordinal) is not int or ordinal != next_ordinal
-                            or not 0 <= ordinal < request_count):
-                        raise ValueError('Invalid original Local target ordinal')
-                    if reads >= self._max_inspection_queries or ordinal >= len(wanted):
-                        raise LocalStorageError('Local inventory inspection capacity exceeded')
-                    reading = entered = True
-                    target_fence(required_current)
-                    present, generation, kind, extent = headers[ordinal]
-                    value = None
-                    if (type(present) is int and present == 1 and type(generation) is int
-                            and 0 <= generation < 2**63 and kind == 'blob' and type(extent) is int):
-                        budget = min(self._max_record_bytes, self._max_payload_bytes - copied,
-                                     max_bytes - batch_bytes)
-                        if not 0 <= extent <= budget:
-                            raise LocalStorageError('Over-budget original Local target row')
-                        request = requests[ordinal]
-                        if len(request) == 3 and extent != request[2]:
-                            # A completed physical observation can disprove the
-                            # original without failing the Reader or taking a body.
-                            value = False
-                        else:
-                            value = self._read_bytes_locked(wanted[ordinal], max_bytes=extent)
-                            if (value is None or value.generation != generation
-                                    or len(value.payload) != extent):
-                                raise LocalStorageError('Original Local target row changed')
-                            batch_bytes += extent
-                            copied += extent
-                    elif (type(present) is not int
-                            or (present, generation, kind, extent) != (0, None, 'null', None)):
-                        raise LocalStorageError('Invalid original Local target row')
-                    reads += 1
-                    target_fence(required_current)
-                    next_ordinal = request_count if value is False else next_ordinal + 1
-                    target_read_active = next_ordinal != request_count
-                    return value
-                except BaseException as error:
-                    if failure is None:
-                        failure = error
+        def observe_body_bundle(view: _NamespaceReader, requests: tuple[_BodyTarget, ...],
+                                capacity: int, required_current: Callable[[], object], *,
+                                staged_delivery: bool = False,
+                                initial_publication: bool = False,
+                                saved_source: _SavedSourceRows | None = None) -> bytearray | int:
+            nonlocal failure, reading, reads, copied
+            entered = False
+            try:
+                check_frame(view)
+                baseline = None
+                preparing_first = False
+                maximum_targets = _TARGET_READ_KEYS
+                saved_targets = None
+                source_bytes = 0
+                source_reads = 0
+                if saved_source is not None:
+                    span = self._connection._closed_invocation
+                    if (not _readonly or view.read_saved_delivery_bundle is not read_saved_delivery_bundle
+                            or span is None or not span.saved_read_phase
+                            or span.wasm_export != 'actql_payload_record_read_saved_descriptor'):
+                        raise ValueError('Invalid original Saved descriptor bundle frame')
+                    baseline = saved_source_baseline(view, required_current)
+                    targets = saved_source_targets(saved_source)
+                    if targets is None:
+                        return 0
+                    saved_targets, source_bytes = targets
+                    source_reads = 2
+                elif staged_delivery:
+                    span = self._connection._closed_invocation
+                    if (view.read_staged_delivery_body_bundle is not read_staged_delivery_body_bundle
+                            or span is None or span.wasm_export not in (
+                                _FIRST_STORAGE_MEASURE_EXPORT,
+                                _FIRST_STORAGE_VALIDATION_EXPORT, _TERMINAL_STORAGE_EXPORT)
+                            or span.reader is not view or not span._reuse_sql_snapshot()):
+                        raise ValueError('Invalid original Local staged delivery bundle frame')
+                    preparing_first = span.wasm_export == _FIRST_STORAGE_MEASURE_EXPORT
+                    baseline = span.delivery_read_baseline()
+                    if (len(requests) > _TARGET_READ_KEYS and baseline is not None and span.saved_read_phase
+                            and span.wasm_export == _TERMINAL_STORAGE_EXPORT):
+                        maximum_targets = _TERMINAL_BODY_BUNDLE_KEYS
+                    if baseline is None:
+                        preparing_terminal = (_terminal_prewrite
+                                              and span.wasm_export == _TERMINAL_STORAGE_EXPORT)
+                        if (not (preparing_terminal or (preparing_first and _first_delivery_prewrite))
+                                or _projected_prewrite is None or not _projected_prewrite()):
+                            raise ValueError('Invalid original Local staged delivery bundle frame')
+                elif (not _readonly or (initial_publication
+                        and view.read_initial_publication_bundle is not read_initial_publication_bundle)
+                        or (not initial_publication and view.read_body_bundle is not read_body_bundle)):
+                    raise ValueError('Invalid original Local body-bundle frame')
+                if (type(database) is not _SQLiteByteDatabase
+                        or view.owner is not self
+                        or required_current is not current
+                        or type(capacity) is not int or not 0 < capacity <= _BODY_BUNDLE_MAX
+                        or type(requests) is not tuple or not 0 < len(requests) <= maximum_targets):
+                    raise ValueError('Invalid original Local body bundle')
+                if len(requests) + source_reads > self._max_inspection_queries - reads:
+                    raise LocalStorageError('Local inventory inspection capacity exceeded')
+                wanted = []
+                keys: list[bytes] = []
+                seen: set[str] = set()
+                for namespace, key, limit in requests:
+                    if (type(namespace) is not str or type(key) is not str
+                            or type(limit) is not int or not 0 <= limit <= _BODY_BUNDLE_MAX):
+                        raise ValueError('Invalid original Local body-bundle key')
+                    if initial_publication and namespace != 'publication_contract':
+                        span = self._connection._closed_invocation
+                        if (span is None or span.reader is not view or not span.saved_read_phase
+                                or namespace not in ('client_run_reference_index', 'public_index',
+                                    'client_submitted_intents', 'client_runs', 'client_task_run_materials',
+                                    'client_cancellations', 'client_cancel_originals')):
+                            raise ValueError('Invalid original Local publication dependency target')
+                    physical = self.namespaced_key(namespace, key)
+                    if physical in seen:
+                        raise ValueError('Repeated original Local body-bundle key')
+                    seen.add(physical)
+                    encoded = key.encode('utf-8')
+                    keys.append(encoded)
+                    wanted.append((physical, min(limit, self._max_record_bytes), len(encoded)))
+                if saved_targets is not None or preparing_first or len(requests) > _TARGET_READ_KEYS:
+                    absence = (preparing_first
+                               and tuple(target[0] for target in requests) ==
+                               ('publication_contract', 'publication_contract',
+                                'publication_contract', 'delivery_record_head')
+                               and all(limit == 0 for _, _, limit in requests))
+                    if not absence and (len(requests) < 2
+                            or (preparing_first or saved_targets is not None) and len(requests) != 2
+                            or requests[0][0] != 'payload_record'
+                            or requests[1][0] != 'publication_payload_allocation'
+                            or requests[0][1] != requests[1][1]):
+                        raise ValueError('Invalid original Local delivery payload targets')
+                overhead = sum(_BODY_BUNDLE_ENTRY + len(key) for key in keys)
+                cap = min(capacity, overhead + self._max_payload_bytes - copied - source_bytes)
+                if overhead > cap:
+                    raise LocalStorageError('Over-budget original Local body bundle')
+                reading = entered = True
+                target_fence(required_current, baseline)
+                rows = (database.read_target_body_bundle(tuple(wanted), cap) if saved_targets is None
+                        else database.read_saved_target_body_bundle(saved_targets, tuple(wanted), cap))
+                target_fence(required_current, baseline)
+                reads += source_reads
+                copied += source_bytes
+                if rows is None:
+                    return 0
+                rows.sort(key=lambda row: row[0])
+                if len(rows) != len(wanted):
+                    raise LocalStorageError('Incomplete original Local body bundle')
+                required = rows[0][4]
+                if (type(required) is not int or not overhead <= required <= overhead + sum(
+                        row_limit for _, row_limit, _ in wanted)
+                        or any(row[4] != required for row in rows)):
+                    raise LocalStorageError('Over-budget original Local body bundle')
+                if required > cap:
+                    if initial_publication and required - overhead <= self._max_payload_bytes - copied:
+                        # SQLite returned only geometry. The same synchronous
+                        # reader can reduce this page or increase output space.
+                        reads += len(requests)
+                        return required
+                    raise LocalStorageError('Over-budget original Local body bundle')
+                response = bytearray(required)
+                pos = 0
+                for expected, (row, key) in enumerate(zip(rows, keys, strict=True)):
+                    ordinal, status, generation, extent, _, body = row
+                    if type(ordinal) is not int or ordinal != expected or type(status) is not int:
+                        raise LocalStorageError('Invalid original Local body-bundle ordinal')
+                    if (status in (_BODY_MISSING, _BODY_MALFORMED, _BODY_OVERSIZED)
+                            and (generation, extent, body) == (None, None, None)):
+                        # Leave row refusal in ordinal order for the original
+                        # consumer. A rejected row supplies no bytes or revision.
+                        generation, body = 0, b''
+                    elif (status != _BODY_PRESENT or type(generation) is not int or not 0 <= generation < 2**63
+                          or type(extent) is not int or type(body) is not bytes
+                          or len(body) != extent or extent > wanted[expected][1]):
+                        raise LocalStorageError('Invalid original Local body-bundle row')
+                    end = pos + _BODY_BUNDLE_ENTRY + len(key) + len(body)
+                    if end > required:
+                        raise LocalStorageError('Invalid original Local body-bundle extent')
+                    pack_into('<IIIIq', response, pos, expected, status, len(key), len(body), generation)
+                    pos += _BODY_BUNDLE_ENTRY
+                    response[pos:pos + len(key)] = key
+                    response[pos + len(key):end] = body
+                    pos = end
+                if pos != required:
+                    raise LocalStorageError('Incomplete original Local body-bundle extent')
+                reads += len(requests)
+                copied += required - overhead
+                return response
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+                raise failure
+            finally:
+                if entered:
+                    reading = False
+
+        def read_body_bundle(view: _NamespaceReader, requests: tuple[_BodyTarget, ...],
+                             capacity: int, required_current: Callable[[], object]) -> bytearray:
+            return _cast(bytearray, observe_body_bundle(view, requests, capacity, required_current))
+
+        def read_saved_delivery_bundle(view: _NamespaceReader, source: _SavedSourceRows,
+                                       requests: tuple[_BodyTarget, ...], capacity: int,
+                                       required_current: Callable[[], object]) -> bytearray | int:
+            return observe_body_bundle(view, requests, capacity, required_current, saved_source=source)
+
+        def read_initial_publication_bundle(view: _NamespaceReader, requests: tuple[_BodyTarget, ...],
+                                            capacity: int, required_current: Callable[[], object]) -> bytearray | int:
+            return observe_body_bundle(view, requests, capacity, required_current, initial_publication=True)
+
+        def read_staged_delivery_body_bundle(view: _NamespaceReader, requests: tuple[_BodyTarget, ...],
+                                             capacity: int, required_current: Callable[[], object]) -> bytearray:
+            return _cast(bytearray, observe_body_bundle(view, requests, capacity, required_current, staged_delivery=True))
+
+        read_body_rows = (_readonly and original_control_epoch is not None
+                          and original_statement_epoch is not None)
+
+        def inventory_fence(required_current: Callable[[], object]) -> None:
+            nonlocal reading
+            reading = True
+            try:
+                fence(required_current, reuse_snapshot=True)
+                if failure is not None:
                     raise failure
-                finally:
-                    if entered:
+            finally:
+                reading = False
+
+        def validate_inventory(namespace: str, expected: tuple[tuple[str, bytes], ...]) -> int:
+            self._capacity_name(namespace)
+            if type(expected) is not tuple or len(expected) > 9:
+                raise ValueError('Invalid original Local bounded inventory')
+            previous = ''
+            extent = 0
+            for member in expected:
+                if (type(member) is not tuple or len(member) != 2
+                        or type(member[0]) is not str or member[0] <= previous
+                        or type(member[1]) is not bytes
+                        or len(member[1]) > self._max_record_bytes):
+                    raise ValueError('Invalid original Local inventory member')
+                self._key(member[0])
+                previous = member[0]
+                extent += len(member[1])
+            return extent
+
+        def inventory_plan(namespace: str, expected: tuple[tuple[str, bytes], ...],
+                           remaining: int) -> _OrderedInventory:
+            prefix = f'namespace:{len(namespace.encode("utf-8"))}:{namespace}:'
+            originals = []
+            for key, payload in expected:
+                originals.append((self.namespaced_key(namespace, key), payload,
+                                  min(self._max_record_bytes, remaining)))
+                remaining -= len(payload)
+            return prefix, prefix[:-1] + ';', tuple(originals), min(self._max_record_bytes, remaining)
+
+        def require_inventory_match(issue: _InventoryIssue | None) -> None:
+            if issue == 'row':
+                raise LocalStorageError('Invalid retained Local inventory row')
+            if issue == 'key':
+                self._key('')
+            if issue == 'incomplete':
+                raise LocalStorageError('Original Local inventory membership is incomplete')
+            if issue is not None:
+                raise LocalStorageError('Original Local inventory membership changed')
+
+        installation_inventory: tuple[_SQLiteSnapshot, bytes, tuple[tuple[str, bytes], ...]] | None = None
+
+        def check_installation_inventory(view: _NamespaceReader, adoption: bytes,
+                                         settings: tuple[tuple[str, bytes], ...],
+                                         required_current: Callable[[], object],
+                                         settings_first: bool) -> bool:
+            nonlocal failure, reading, reads, copied, installation_inventory
+            try:
+                check_frame(view)
+                if type(database) is not _SQLiteByteDatabase or required_current is not current:
+                    raise ValueError('Foreign original Local installation inventory')
+                adopt = (('adoption', adoption),)
+                adopt_namespace, settings_namespace = 'client_local_adoption', 'client_local_settings'
+                adopt_extent = validate_inventory(adopt_namespace, adopt)
+                settings_extent = validate_inventory(settings_namespace, settings)
+                remaining = self._max_payload_bytes - copied
+                extent = adopt_extent + settings_extent
+                queries = len(settings) + 3
+                if not settings or queries > self._max_inspection_queries - reads or extent > remaining:
+                    # Preserve the existing ordered, per-inventory admission
+                    # when the two logical budgets do not fit together.
+                    return False
+                inventory_fence(required_current)
+                snapshot = database._snapshot_identity()
+                original = (snapshot, adoption, settings)
+                covered = None if _metadata is None else _metadata.installation_matches
+                if installation_inventory != original and (covered is None or not covered(adoption, settings)):
+                    if settings_first:
+                        first = inventory_plan(settings_namespace, settings, remaining)
+                        second = inventory_plan(adopt_namespace, adopt, remaining - settings_extent)
+                    else:
+                        first = inventory_plan(adopt_namespace, adopt, remaining)
+                        second = inventory_plan(settings_namespace, settings, remaining - adopt_extent)
+                    reading = True
+                    try:
+                        issue = database.exact_installation_inventory(first, second)
+                    finally:
                         reading = False
-
-            return take
-
-        read_targets = (get_many if _readonly and original_control_epoch is not None
-                        and original_statement_epoch is not None else None)
+                    check_frame(view)
+                else:
+                    issue = None
+                inventory_fence(required_current)
+                require_inventory_match(issue)
+                if database._snapshot_identity() != snapshot:
+                    raise LocalStorageError('Original Local snapshot changed during inventory read')
+                # Only successful, complete membership survives in THIS Reader.
+                # Even on reuse, charge the original bounded logical reads and
+                # recheck physical files with the existing current callback.
+                installation_inventory = original
+                reads += queries
+                copied += extent
+                check_frame(view)
+                return True
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+                raise failure
 
         def check_inventory(view: _NamespaceReader, namespace: str,
                             expected: tuple[tuple[str, bytes], ...],
                             required_current: Callable[[], object]) -> None:
-            nonlocal failure, reading
-            def inventory_fence() -> None:
-                nonlocal reading
-                reading = True
-                try:
-                    fence(required_current, reuse_snapshot=True)
-                    if failure is not None:
-                        raise failure
-                finally:
-                    reading = False
+            nonlocal failure, reading, reads, copied
             try:
                 check_frame(view)
-                self._capacity_name(namespace)
-                if (type(expected) is not tuple or len(expected) > 9
-                        or not callable(required_current)):
+                if not callable(required_current):
                     raise ValueError('Invalid original Local bounded inventory')
-                previous = ''
-                for member in expected:
-                    if (type(member) is not tuple or len(member) != 2
-                            or type(member[0]) is not str or member[0] <= previous
-                            or type(member[1]) is not bytes
-                            or len(member[1]) > self._max_record_bytes):
-                        raise ValueError('Invalid original Local inventory member')
-                    self._key(member[0])
-                    previous = member[0]
+                extent = validate_inventory(namespace, expected)
                 # Only this closed comparison on the original SQLite adapter
                 # groups physical file observations. Every row still checks the
                 # actual transaction/schema/metadata and the same IO budgets.
                 # Arbitrary physical suppliers retain their per-query fences.
                 grouped = type(database) is _SQLiteByteDatabase and required_current is current
-                inventory_fence()
+                inventory_fence(required_current)
+                remaining = self._max_payload_bytes - copied
+                if (grouped and expected and namespace in ('client_local_adoption', 'client_local_settings')
+                        and original_snapshot is not None
+                        and type(original_snapshot[0]) is _TrackedSQLiteConnection
+                        and original_snapshot[0]._closed_eligible()
+                        and len(expected) + 1 <= self._max_inspection_queries - reads
+                        and extent <= remaining):
+                    reading = True
+                    try:
+                        issue = database.exact_ordered_inventory(*inventory_plan(namespace, expected, remaining))
+                    finally:
+                        reading = False
+                    check_frame(view)
+                    inventory_fence(required_current)
+                    require_inventory_match(issue)
+                    reads += len(expected) + 1
+                    copied += extent
+                    check_frame(view)
+                    return
                 cursor = ''
                 for key, payload in expected:
                     found = observe(namespace, cursor, None, scan=True,
@@ -2094,7 +2429,7 @@ class LocalByteStore:
                 # consumer runs here. A changed file/schema or swallowed failure
                 # refuses before any subsequent Core decision or callback.
                 check_frame(view)
-                inventory_fence()
+                inventory_fence(required_current)
                 check_frame(view)
             except BaseException as error:
                 if failure is None:
@@ -2129,6 +2464,35 @@ class LocalByteStore:
                 if entered:
                     reading = False
 
+        def read_reserved_capacity(view: _NamespaceReader, namespace: str,
+                                   key: str) -> CapacityReservation | None:
+            # The guest already observed the bounded record on this Reader.
+            # This port supplies only the physical reservation for that record.
+            nonlocal reading, reads, failure
+            entered = False
+            try:
+                check_frame(view)
+                self._capacity_name(namespace)
+                self._capacity_name(key)
+                if (not _readonly or view.read_reserved_capacity is not read_reserved_capacity
+                        or self._physical is not database):
+                    raise ValueError('Invalid original Local reserved capacity read')
+                if reads >= self._max_inspection_queries:
+                    raise LocalStorageError('Local inventory inspection capacity exceeded')
+                reading = entered = True
+                fence(reuse_snapshot=True)
+                capacity = self._read_capacity_locked(namespace, key)
+                reads += 1
+                fence(reuse_snapshot=True)
+                return capacity
+            except BaseException as error:
+                if failure is None:
+                    failure = error
+                raise failure
+            finally:
+                if entered:
+                    reading = False
+
         def scan_after(namespace: str, after: str, consume: _NamespaceConsumer) -> None:
             observe(namespace, after, consume, scan=True)
 
@@ -2146,14 +2510,29 @@ class LocalByteStore:
                 owner=self, current=current_snapshot, check_fences=check_fences,
                 check_fences_and_current=check_fences_and_current,
                 check_frame=check_frame, query_current=query_current,
+                read_reserved_capacity=read_reserved_capacity if _readonly else None,
+                match_saved_delivery_source=match_saved_delivery_source if closed_reader else None,
+                read_saved_delivery_bundle=(read_saved_delivery_bundle
+                    if closed_reader and read_body_rows else None),
                 journal_schema=journal_schema, check_inventory=check_inventory,
+                check_installation_inventory=(check_installation_inventory if closed_reader
+                    and self._ordinary and type(database) is _SQLiteByteDatabase
+                    and database._ordinary_catalog else None),
                 check_unchanged=(check_unchanged if original_snapshot is not None
                     and type(original_snapshot[0]) is _TrackedSQLiteConnection else None),
                 _invocation_check=invocation_check if closed_reader else None,
                 _invocation_candidate=invocation_candidate if closed_reader else None,
                 _projected_prewrite=_projected_prewrite if closed_reader else None,
-                _terminal_read_baseline=_terminal_read_baseline if closed_reader else None,
-                get_many=read_targets)
+                _delivery_read_baseline=_delivery_read_baseline if closed_reader else None,
+                read_body_bundle=(read_body_bundle if read_body_rows
+                    and type(database) is _SQLiteByteDatabase else None),
+                read_initial_publication_bundle=(read_initial_publication_bundle
+                    if read_body_rows and type(database) is _SQLiteByteDatabase else None),
+                read_staged_delivery_body_bundle=(read_staged_delivery_body_bundle if closed_reader
+                    and _delivery_read_baseline is not None else None),
+                match_publication=(match_publication if type(database) is _SQLiteByteDatabase
+                    and (read_body_rows or (closed_reader
+                         and _delivery_read_baseline is not None)) else None))
             result = inspect(reader) if inspect is not None else None
             if failure is not None:
                 raise failure
@@ -2162,8 +2541,9 @@ class LocalByteStore:
             fence()
         finally:
             active = False
+            installation_inventory = None
             task_points.clear()
-            terminal_points.clear()
+            delivery_points.clear()
 
     def inspect_publication_projected_attached(
             self, inspect: Callable[[Callable[[str, Callable[[StoredBytes | None], object]], None]], object],
@@ -2245,11 +2625,11 @@ class LocalByteStore:
             failure: BaseException | None = None
 
             def fence() -> None:
-                if not self._originals_match_locked(originals):
+                if not originals_match(False):
                     raise LocalStorageError('Original Local publication observation changed')
                 if current() is not None:
                     raise ValueError('Invalid Local publication current callback result')
-                if not self._originals_match_locked(originals):
+                if not originals_match(False):
                     raise LocalStorageError('Original Local publication observation changed')
 
             def read(key: str, consume: Callable[[StoredBytes | None], object]) -> None:
@@ -2285,6 +2665,9 @@ class LocalByteStore:
                         reading = False
 
             try:
+                metadata = self._observe_namespace_fences(fences)
+                originals_match = self._observe_transaction_fence(
+                    lambda: self._originals_match_locked(originals))
                 consumed = complete = False
                 consumption_failure: BaseException | None = None
 
@@ -2312,13 +2695,14 @@ class LocalByteStore:
                 else:
                     self._inspect_namespace_locked(
                         lambda reader: namespace(reader, consume_all), fences, physical_current,
-                        _readonly=True, _retain_task_points=_retain_task_points, _effect_points=_effect_points)
+                        _readonly=True, _retain_task_points=_retain_task_points, _effect_points=_effect_points,
+                        _metadata=metadata)
                 if consumption_failure is not None:
                     raise consumption_failure
                 if not complete:
                     raise ValueError('Incomplete original Local publication current inspection')
                 self._fenced_current(physical_current)
-                if fences and not self._fences_match_locked(fences, ()):
+                if fences and not metadata.matches(False):
                     raise LocalStorageError('Original Local publication metadata changed')
             except BaseException:
                 database.cleanup_read()
@@ -2402,7 +2786,7 @@ class LocalByteStore:
             raise ValueError('Invalid Local projected CAS inspection')
         if _sdk_terminal_precommit and (not _sdk_delivery_prewrite or count not in (2, 3)):
             raise ValueError('Invalid Local Saved terminal Store projection')
-        if _sdk_first_evidence and (count != 7 or _sdk_terminal_precommit):
+        if _sdk_first_evidence and (not _sdk_delivery_prewrite or count != 7 or _sdk_terminal_precommit):
             raise ValueError('Invalid Local SDK first delivery projection')
         self._validate_metadata_fences(fences, ())
         return self._projected_attached(
@@ -2501,11 +2885,15 @@ class LocalByteStore:
         with self._lock:
             self._open()
             database = self._physical
+            direct_delivery_cas = ((_sdk_first_evidence or _sdk_terminal_precommit)
+                                   and self._ordinary and type(database) is _SQLiteByteDatabase
+                                   and database._ordinary_catalog and database._retained_limits is None)
             commit_attempted = commit_confirmed = False
             try:
                 database.begin_immediate()
+                metadata = self._observe_namespace_fences(fences)
                 self._fenced_current(current)
-                if fences and not self._fences_match_locked(fences, ()):
+                if fences and not metadata.matches(False):
                     raise LocalStorageError('Original Local publication metadata changed')
                 if not self._originals_match_locked(originals):
                     raise _PhysicalWriteConflict()
@@ -2514,16 +2902,21 @@ class LocalByteStore:
                 keys: set[str] = set()
                 thread = get_ident()
                 write_attempted = False
-                terminal_baseline: _ClosedReadBaseline | None = None
-                terminal_precommit = False
+                delivery_baseline: _ClosedReadBaseline | None = None
+                validating_delivery = False
+                delivery_export = None
+                if _sdk_first_evidence:
+                    delivery_export = _FIRST_STORAGE_VALIDATION_EXPORT
+                elif _sdk_terminal_precommit:
+                    delivery_export = _TERMINAL_STORAGE_EXPORT
 
-                def terminal_read_baseline(export_name: str) -> _ClosedReadBaseline | None:
+                def delivery_read_baseline(export_name: str) -> _ClosedReadBaseline | None:
                     if (export_name == _SAVED_READER_FACTS_EXPORT
-                            or terminal_precommit and export_name == _TERMINAL_STORAGE_EXPORT):
-                        return terminal_baseline
+                            or validating_delivery and export_name == delivery_export):
+                        return delivery_baseline
                     return None
 
-                def capture_terminal_baseline() -> _ClosedReadBaseline | None:
+                def capture_delivery_baseline() -> _ClosedReadBaseline | None:
                     connection = self._connection
                     if (type(database) is not _SQLiteByteDatabase
                             or type(connection) is not _TrackedSQLiteConnection
@@ -2544,7 +2937,7 @@ class LocalByteStore:
 
                     def consume(write: ByteWrite) -> None:
                         nonlocal delivered, failure, batch_bytes, write_attempted
-                        nonlocal terminal_baseline
+                        nonlocal delivery_baseline
                         try:
                             if not active or get_ident() != thread or delivered:
                                 raise ValueError('Local physical projection consumer is not active')
@@ -2555,7 +2948,7 @@ class LocalByteStore:
                                 raise LocalStorageError(
                                     f'{purpose} writes require the original prewrite invocation to return')
                             # End the old observation before entering physical CAS.
-                            terminal_baseline = None
+                            delivery_baseline = None
                             write_attempted = True
                             self._exchange_write_keys((write,))
                             if (write.key in original_keys
@@ -2569,7 +2962,11 @@ class LocalByteStore:
                             reusable = reuse_identical or first_evidence
                             if reusable and write.expected_generation is not None:
                                 raise ValueError('Publication physical projection is insert-only')
-                            existing = database.read_header(write.key)
+                            # The strict SQLite INSERT and generation-qualified
+                            # UPDATE report the actual CAS result at this position.
+                            # Only retained evidence needs an earlier byte equality.
+                            observe_previous = reusable or not direct_delivery_cas
+                            existing = database.read_header(write.key) if observe_previous else None
                             if reusable and existing is not None:
                                 if first_evidence and existing[0] != 0:
                                     raise _PhysicalWriteConflict()
@@ -2590,11 +2987,11 @@ class LocalByteStore:
                                 generations.append(existing[0])
                                 delivered = True
                                 return
-                            if ((existing is None) != (write.expected_generation is None)
-                                    or (existing is not None
-                                        and existing[0] != write.expected_generation)):
+                            if observe_previous and (
+                                    (existing is None) != (write.expected_generation is None)
+                                    or (existing is not None and existing[0] != write.expected_generation)):
                                 raise _PhysicalWriteConflict()
-                            generation = 0 if existing is None else existing[0] + 1
+                            generation = 0 if write.expected_generation is None else write.expected_generation + 1
                             batch_bytes += len(write.payload)
                             if batch_bytes > self._max_payload_bytes:
                                 raise LocalStorageError('Local physical payload capacity exceeded')
@@ -2604,8 +3001,8 @@ class LocalByteStore:
                             keys.add(write.key)
                             generations.append(generation)
                             delivered = True
-                            if _sdk_terminal_precommit:
-                                terminal_baseline = capture_terminal_baseline()
+                            if _sdk_terminal_precommit or _sdk_first_evidence and ordinal == count - 1:
+                                delivery_baseline = capture_delivery_baseline()
                         except BaseException as error:
                             failure = error
                             raise
@@ -2626,7 +3023,7 @@ class LocalByteStore:
 
                 def consume_all() -> None:
                     nonlocal consumed, complete, consumption_failure
-                    nonlocal terminal_baseline, terminal_precommit
+                    nonlocal delivery_baseline, validating_delivery
                     try:
                         if consumed:
                             raise ValueError('Original Local projection was already consumed')
@@ -2635,11 +3032,11 @@ class LocalByteStore:
                                 and self._connection._closed_invocation is not None):
                             raise LocalStorageError('Delivery writes require the original prewrite invocation to return')
                         if _sdk_terminal_precommit:
-                            terminal_baseline = capture_terminal_baseline()
+                            delivery_baseline = capture_delivery_baseline()
                         for ordinal in range(count):
                             consume_ordinal(ordinal)
-                        # Only the final validation can admit the terminal export.
-                        terminal_precommit = _sdk_terminal_precommit
+                        # Only the final validation can observe the staged group.
+                        validating_delivery = delivery_export is not None
                         if before_commit() is not None:
                             raise ValueError('Invalid Local physical precommit callback result')
                         complete = True
@@ -2647,8 +3044,8 @@ class LocalByteStore:
                         consumption_failure = error
                         raise
                     finally:
-                        terminal_baseline = None
-                        terminal_precommit = False
+                        delivery_baseline = None
+                        validating_delivery = False
 
                 if inspect is None:
                     consume_all()
@@ -2661,14 +3058,16 @@ class LocalByteStore:
                         _projected_prewrite=(
                             (lambda: not (write_attempted if reuse_identical else consumed))
                             if _sdk_delivery_prewrite else None),
-                        _terminal_read_baseline=terminal_read_baseline if _sdk_terminal_precommit else None,
-                        _effect_points=_effect_points)
+                        _delivery_read_baseline=delivery_read_baseline if delivery_export is not None else None,
+                        _terminal_prewrite=_sdk_terminal_precommit,
+                        _first_delivery_prewrite=_sdk_first_evidence,
+                        _effect_points=_effect_points, _metadata=metadata)
                 if consumption_failure is not None:
                     raise consumption_failure
                 if not complete:
                     raise ValueError('Incomplete original Local projected inspection')
                 self._fenced_current(current)
-                if fences and not self._fences_match_locked(fences, ()):
+                if fences and not metadata.matches(False):
                     raise LocalStorageError('Original Local publication metadata changed')
                 if not self._originals_match_locked(originals):
                     raise _PhysicalWriteConflict()
@@ -2676,7 +3075,7 @@ class LocalByteStore:
                 database.commit()
                 commit_confirmed = True
                 self._fenced_current(current)
-                if fences and not self._fences_match_locked(fences, ()):
+                if fences and not self._fences_match_locked(fences, (), after_commit=True):
                     raise LocalStorageError('Original Local publication metadata changed')
                 return tuple(generations)
             except BaseException as failure:
@@ -2776,17 +3175,117 @@ class LocalByteStore:
                 if write.key == fence.key and write.expected_generation != fence.generation:
                     raise ValueError('Local physical write has another metadata generation')
 
+    def _observe_namespace_fences(self, fences: tuple[ByteFence, ...]) -> _NamespaceMetadataObservation:
+        database, connection = self._physical, self._connection
+        adoption_namespace, settings_namespace = 'client_local_adoption', 'client_local_settings'
+        adoption = f'namespace:{len(adoption_namespace)}:{adoption_namespace}:'
+        settings = f'namespace:{len(settings_namespace)}:{settings_namespace}:'
+        if (type(self) is LocalByteStore and self._ordinary
+                and type(database) is _SQLiteByteDatabase and database._ordinary_catalog
+                and type(connection) is _TrackedSQLiteConnection and database._connection is connection
+                and connection._closed_eligible() and 2 <= len(fences) <= _METADATA_FENCE_KEYS
+                and sum(len(fence.payload) for fence in fences) <= self._max_record_bytes):
+            adopts = tuple(fence for fence in fences if fence.key.startswith(adoption))
+            members = tuple(fence for fence in fences if fence.key.startswith(settings))
+            if (len(adopts) == 1 and adopts[0].key == adoption + 'adoption'
+                    and 1 <= len(members) <= _EXACT_INVENTORY_MEMBERS
+                    and all(fence.generation == 0 for fence in (*adopts, *members))):
+                expected_members = tuple(sorted(
+                    (fence.key.removeprefix(settings), fence.payload) for fence in members))
+                rows = tuple((fence.key, fence.generation, fence.payload) for fence in fences)
+                complete = False
+
+                def compare() -> bool:
+                    nonlocal complete
+                    complete = False
+                    difference, complete = database.observe_installation_fences(
+                        rows, self._max_record_bytes, (adoption, adoption[:-1] + ';'),
+                        (settings, settings[:-1] + ';'), len(members))
+                    if difference == 'malformed':
+                        raise LocalStorageError('Invalid retained Local physical bytes')
+                    return difference is None
+
+                matches = self._observe_transaction_fence(compare)
+
+                def installation_matches(adoption_body: bytes, selected: _InventoryMembers) -> bool:
+                    return (adoption_body == adopts[0].payload and selected == expected_members
+                            and matches(False) and complete)
+
+                return _NamespaceMetadataObservation(matches, installation_matches)
+        return _NamespaceMetadataObservation(self._observe_transaction_fence(
+            lambda: self._fences_match_locked(fences, ())))
+
+    def _observe_transaction_fence(self, compare: Callable[[], bool]) -> Callable[[bool], bool]:
+        """Share a physical equality observation within its owning transaction."""
+        database, connection = self._physical, self._connection
+        if (type(self) is not LocalByteStore or not self._ordinary
+                or type(database) is not _SQLiteByteDatabase or not database._ordinary_catalog
+                or type(connection) is not _TrackedSQLiteConnection
+                or database._connection is not connection or not connection._closed_eligible()):
+            return lambda _: compare()
+        original_epoch = connection._transaction_epoch
+        owner = get_ident()
+        observed_changes: int | None = None
+
+        def snapshot() -> int:
+            if (get_ident() != owner or self._physical is not database
+                    or self._connection is not connection or database._connection is not connection
+                    or not database._ordinary_catalog or not connection._closed_eligible()
+                    or not connection.in_transaction or connection._transaction_epoch != original_epoch):
+                raise LocalStorageError('Original Local fence transaction changed')
+            return connection.total_changes
+
+        def verify(refresh: bool) -> bool:
+            nonlocal observed_changes
+            changes = snapshot()
+            if not refresh and observed_changes == changes:
+                return True
+            observed_changes = None
+            matched = compare()
+            if snapshot() != changes:
+                raise LocalStorageError('Original Local snapshot changed during fence comparison')
+            if matched:
+                observed_changes = changes
+            return matched
+
+        return verify
+
     def _fences_match_locked(self, fences: tuple[ByteFence, ...],
-                             successors: tuple[ByteWrite, ...] = ()) -> bool:
-        for fence in fences:
-            generation, payload = fence.generation, fence.payload
+                             successors: tuple[ByteWrite, ...] = (), *,
+                             after_commit: bool = False) -> bool:
+        database, connection = self._physical, self._connection
+        def expected(fence: ByteFence) -> tuple[str, int, bytes]:
             for write in successors:
                 if write.key == fence.key:
-                    generation = fence.generation + 1
-                    payload = write.payload
-                    break
-            original = self._read_bytes_locked(fence.key)
-            if original != StoredBytes(generation, payload):
+                    return fence.key, fence.generation + 1, write.payload
+            return fence.key, fence.generation, fence.payload
+
+        if (2 <= len(fences)
+                and type(database) is _SQLiteByteDatabase and database._ordinary_catalog
+                and type(connection) is _TrackedSQLiteConnection and database._connection is connection
+                and connection._closed_eligible()
+                and (connection.in_transaction or after_commit and len(fences) <= _METADATA_FENCE_KEYS)):
+            # After writes, compare the exact successor only for the keys that
+            # this transaction wrote. Keep the original fence order and bound.
+            # After COMMIT, a single statement opens a fresh read snapshot.
+            for start in range(0, len(fences), _METADATA_FENCE_KEYS):
+                batch = fences[start:start + _METADATA_FENCE_KEYS]
+                rows = tuple(expected(fence) for fence in batch)
+                if (sum(len(body) for _, _, body in rows) <= self._max_record_bytes
+                        and all(generation < 2**63 for _, generation, _ in rows)):
+                    difference = database.first_metadata_fence_difference(rows, self._max_record_bytes)
+                    if difference == 'malformed':
+                        raise LocalStorageError('Invalid retained Local physical bytes')
+                    if difference is not None:
+                        return False
+                else:
+                    for key, generation, payload in rows:
+                        if self._read_bytes_locked(key) != StoredBytes(generation, payload):
+                            return False
+            return True
+        for fence in fences:
+            key, generation, payload = expected(fence)
+            if self._read_bytes_locked(key) != StoredBytes(generation, payload):
                 return False
         return True
 

@@ -36,7 +36,7 @@ priv enum NativeLocalSavedEffectRestorationPhase {
 // computation material uses the complete conservative compiler recovery recipe.
 let native_saved_restoration_control_bytes : Int64 = @execution.preparation_representation_cost({
     record_headers: 136L,
-    reference_slots: 538L,
+    reference_slots: 539L,
     scalar_words: 268L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
@@ -89,12 +89,17 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
+  if (@decode.lookup(fields, "file_projection_cid") is Some(_)) !=
+    (self.file_projection is Some(_)) {
+    return Err(Journal(CustodyLost))
+  }
   let geometry = @decode.observe_subtree_construction_geometry(cursor)
   guard saved_effect_restoration_capacity(
       packet.materials_wire,
       wire,
       geometry,
       wire_limits.max_depth,
+      retained_submission_input~,
     )
     is Some(capacity) else {
     return Err(ConfigurationLimit)
@@ -199,7 +204,8 @@ pub fn NativeLocalSavedEffectReview::prepare_approval_restoration_in_original_re
       restoration.capacity = combined
     }
   }
-  if @decode.lookup(fields, "captured_run_cid") is Some(_) {
+  if @decode.lookup(fields, "captured_run_cid") is Some(_) &&
+    self.file_projection is None {
     match self.prepare_saved_capture_reference_key(fields, packet, now) {
       Ok(key) => restoration.capture_reference_key = Some(key)
       Err(issue) => return Err(issue)
@@ -418,8 +424,7 @@ pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     return Ok(restoration.capacity)
   }
   let capture = self.capture
-  guard restoration.capture_reference_key is Some(key) &&
-    restoration.capture_wire is None &&
+  guard restoration.capture_wire is None &&
     physical_equal(journal.receiver.capture, capture) &&
     journal.receiver.domain is StoreRunObservationDomain &&
     capture.original_resources is Some(resources) &&
@@ -430,17 +435,33 @@ pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
     !self.store.matches_original_operation(bridge) else {
     return Err(StoreOperationForeignOriginal)
   }
-  // Consume the original key/attempt before either physical Store callback.
-  // Refusal never reopens the Capture or substitutes an inline original.
-  restoration.capture_reference_key = None
-  let read = self.read_saved_effect_capture(
-    restoration.packet.definition,
-    cid,
-    key,
-  )
-  let captured = match read {
-    Ok(value) => value
-    Err(issue) => return Err(StoreOperationCapture(issue))
+  let projected = self.file_projection
+  let (captured, capture_limits) = match projected {
+    Some(original) => {
+      guard epoch_text(restoration.fields, "file_projection_cid") ==
+        Some(original.packet.digest()) &&
+        cid == original.packet.capture_cid &&
+        restoration.capture_reference_key is None else {
+        return Err(StoreOperationCapture(Journal(CustodyLost)))
+      }
+      let (max_wire_bytes, max_nodes, max_depth) = original.packet.logical_limits
+      (
+        original.captured,
+        ({ max_wire_bytes, max_nodes, max_depth, } : @checkpoint.WireLimits),
+      )
+    }
+    None => {
+      guard restoration.capture_reference_key is Some(key) else {
+        return Err(StoreOperationForeignOriginal)
+      }
+      // Consume the original key before either physical Store callback.
+      restoration.capture_reference_key = None
+      match
+        self.read_saved_effect_capture(restoration.packet.definition, cid, key) {
+        Ok(value) => (value, wire_limits)
+        Err(issue) => return Err(StoreOperationCapture(issue))
+      }
+    }
   }
   // Keep the funded wire with the original Read across every fallible handoff.
   // The constructor cannot consume it until the original return and quote succeed.
@@ -463,18 +484,36 @@ pub fn NativeLocalSavedEffectReview::finish_approval_capture_in_original_read(
   guard !self.retired && restoration.phase is Prepared else {
     return Err(StoreOperationCapture(OriginalResourceScopePending))
   }
-  let geometry = match saved_effect_capture_geometry(captured, wire_limits) {
+  let geometry = match saved_effect_capture_geometry(captured, capture_limits) {
     Ok(value) => value
     Err(issue) => return Err(StoreOperationCapture(issue))
   }
-  guard @local.installed_effect_contract_response_construction_capacity(
-      geometry.input_bytes,
-      geometry.node_upper,
-      geometry.depth_upper,
-    )
-    is Some(construction) &&
-    @execution.add_execution_capacity(restoration.capacity, construction)
-    is Some(combined) else {
+  let capacity = match projected {
+    None =>
+      @local.installed_effect_contract_response_construction_capacity(
+        geometry.input_bytes,
+        geometry.node_upper,
+        geometry.depth_upper,
+      ).bind(construction => {
+        @execution.add_execution_capacity(restoration.capacity, construction)
+      })
+    Some(original) => {
+      // Both immutable expanded wires already passed their authenticated
+      // projection digests. The exact measured wire borrows the same Read
+      // through the preserving Capture and Preview constructors.
+      let preview = match
+        saved_effect_capture_geometry(original.preview, wire_limits) {
+        Ok(value) => value
+        Err(issue) => return Err(StoreOperationCapture(issue))
+      }
+      @local.installed_file_effect_restoration_capacity(
+        restoration.capacity,
+        geometry,
+        preview,
+      )
+    }
+  }
+  guard capacity is Some(combined) else {
     return Err(StoreOperationCapture(ConfigurationLimit))
   }
   restoration.capacity = combined
@@ -586,7 +625,30 @@ fn saved_effect_restoration_capacity(
   review : String,
   geometry : @decode.SubtreeConstructionGeometry,
   depth : Int,
+  retained_submission_input? : @host.ClientEffectRetainedSubmissionInput? = None,
 ) -> @execution.ExecutionCapacity? {
+  // The independently selected submission contributes one retained body
+  // and its original CID. The compiler borrows it without parsing it again.
+  let source_bytes = match retained_submission_input {
+    None => 0L
+    Some(input) => {
+      let intent = input.intent_original()
+      guard @execution.preparation_representation_cost({
+          record_headers: 3L,
+          reference_slots: 2L,
+          scalar_words: 2L,
+          owned_utf16_units: @host.client_submitted_intent_wire(intent)
+          .length()
+          .to_int64() +
+          @host.client_submitted_intent_cid(intent).length().to_int64(),
+          owned_wire_bytes: 0L,
+        })
+        is Some(bytes) else {
+        return None
+      }
+      bytes
+    }
+  }
   guard @execution.checked_preparation_add_product(
       0L,
       material.length().to_int64(),
@@ -597,9 +659,11 @@ fn saved_effect_restoration_capacity(
     @local.request_model_recovery_material_capacity(review, geometry, depth, 1)
     is Some(metadata) &&
     @execution.add_execution_capacity(computation, metadata) is Some(combined) &&
-    @execution.execution_capacity(
-      native_saved_restoration_control_bytes, native_saved_restoration_control_bytes,
+    @execution.checked_preparation_add_product(
+      native_saved_restoration_control_bytes, source_bytes, 1L,
     )
+    is Some(control_bytes) &&
+    @execution.execution_capacity(control_bytes, control_bytes)
     is Some(controls) else {
     return None
   }
@@ -726,6 +790,7 @@ pub fn NativeLocalSavedEffectReview::construct_approval_in_entered_constructor(
       publication_present,
       schema_cursors=restoration.schema_cursors,
       capture_wire=restoration.capture_wire,
+      file_projection=self.file_projection,
     )
   })()
   restoration.candidate = Some(result)

@@ -96,10 +96,11 @@ test "ordinary listing101 residual uses the original finite policy while explici
       retained_bytes: retained,
       execution_bytes: execution + body.length().to_int64(),
     }).unwrap()
+    let transport_stopped = Ref(false)
     let run = @row_source_host.start_accounted_row_acquisition(
       acquisition,
       "listing101-original",
-      _ => true,
+      _ => transport_stopped.val,
       ledger,
       body.length().to_int64(),
       body.length().to_int64(),
@@ -112,6 +113,8 @@ test "ordinary listing101 residual uses the original finite policy while explici
       101,
       reference_issuer=Some(issuer),
     ).unwrap()
+    let response_bound = @row_source_host.row_run_response_work_bound(run).unwrap()
+    assert_true(response_bound >= 405)
     @row_source_host.begin_row_run_listing_request(run, None, 0L).unwrap()
     @row_source_host.begin_row_run_listing_page(run, body, 0L).unwrap()
     let mut page_complete = false
@@ -128,6 +131,12 @@ test "ordinary listing101 residual uses the original finite policy while explici
     }
     assert_true(page_complete)
     @row_source_host.finish_row_run(run).unwrap()
+    assert_eq(@row_source_host.row_run_response_work_bound(run), None)
+    assert_true(
+      @row_source_host.begin_row_capture(run)
+      is Err(Evidence(UnverifiedTransport)),
+    )
+    transport_stopped.val = true
     @row_source_host.begin_row_capture(run).unwrap()
     let mut captured = false
     let mut refused = false
@@ -192,10 +201,16 @@ test "ordinary listing101 residual uses the original finite policy while explici
     }
     assert_eq(captured, !explicit)
     assert_eq(refused, explicit)
-    if !explicit {
+    let original = if !explicit {
       let capture = @row_source_host.capture_row_run(run).unwrap()
       let source = @row_source_host.row_capture_source(capture).unwrap()
       assert_eq(@query.captured_source_row_count(source), Some(101))
+      // Each item admits cells, installs and resolves a selector, then
+      // appends. One final transition completes the page.
+      assert_eq(@row_source_host.row_capture_response_work(capture), Some(405))
+      Some(capture)
+    } else {
+      None
     }
     // Close/reclaim only this original component; pending cleanup retains its
     // reservation, rather than treating a stopped constructor as physical ACK.
@@ -210,6 +225,9 @@ test "ordinary listing101 residual uses the original finite policy while explici
       }
       assert_true(cleaned)
       @row_source_host.close_accounted_row_run(run).unwrap()
+    }
+    if original is Some(capture) {
+      assert_eq(@row_source_host.row_capture_response_work(capture), None)
     }
     assert_eq(@resources.ledger_usage(ledger).held_bytes, 0L)
     assert_eq(@resources.ledger_usage(ledger).reserved_retention_bytes, 0L)

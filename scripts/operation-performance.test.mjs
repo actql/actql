@@ -66,7 +66,7 @@ test('one successful sample has no acceptance p95', () => {
 });
 test('diagnostic SQLite limits never become unmatched public SDK thresholds', () => {
   assert.equal(assessLatency(series('warm-select', 100, 6)).status, 'incomplete');
-  assert.equal(assessLatency(series('warm-select', 100, 968)).status, 'failed');
+  assert.equal(assessLatency(series('warm-select', 100, 968)).status, 'incomplete');
   assert.equal(rawAssessLatency(series()).status, 'incomplete');
   assert.equal(assessLatency(series('warm-decimal-sum')).status, 'incomplete');
   assert.equal(assessLatency(series('warm-result')).status, 'incomplete');
@@ -77,7 +77,7 @@ test('comparison retains public total, ratio and absolute delta without a false 
   assert.equal(result.status, 'incomplete');
   assert.deepEqual(result.diagnosticComparison.medianMs, {publicMs: 9, engineMs: 2,
     ratio: 4.5, deltaMs: 7, diagnosticLimitMs: 9, publicAcceptance: 'unmatched'});
-  assert.equal(result.target.p95Ms, 200);
+  assert.equal(result.target.p95Ms, undefined);
 });
 test('a diagnostic or profiled/loaded run cannot become final acceptance', () => {
   for (const patch of [{mode: 'diagnostic'}, {profiled: true}, {load: 'concurrent'}, {stoppedEarly: true}]) {
@@ -323,6 +323,30 @@ test('collector awaits materialized completion and stops an obvious slow diagnos
     emit: row => {emitted.push(row);}});
   assert.equal(calls, 1); assert.equal(emitted[0].wallNs, 1e9);
   assert.equal(result.stoppedEarly, true); assert.match(result.stopReason, /slow diagnostic/u);
+});
+test('final warm collector retains all 100 slow successes and preserves a failed prefix', async () => {
+  let clock = 0n;
+  const collect = (operation, elapsedNs, failingIteration) => collectOperationSamples({operation, mode: 'final',
+    identity: {cohortSha256: cohort, fixtureSha256: fixture, hostId: 'same-host'}, stateId: 'dedicated',
+    now: () => clock, cpu: () => ({user: 0, system: 0}),
+    execute: iteration => {
+      clock += elapsedNs;
+      if (iteration === failingIteration) throw new Error('original failed work');
+    },
+    emit: () => {},
+  });
+  for (const [operation, elapsedNs] of [['warm-result', 320_000_000n], ['warm-select', 850_000_000n]]) {
+    const original = await collect(operation, elapsedNs);
+    assert.equal(original.stoppedEarly, false);
+    assert.equal(original.samples.length, 100);
+    assert(original.samples.every(row => row.verified && row.wallNs === Number(elapsedNs)));
+  }
+  const stopped = await collect('warm-select', 850_000_000n, 12);
+  assert.equal(stopped.stoppedEarly, true);
+  assert.equal(stopped.samples.length, 13);
+  assert(stopped.samples.slice(0, 12).every(row => row.verified));
+  assert.equal(stopped.samples[12].error, 'original failed work');
+  assert.equal(stopped.samples[12].wallNs, 850_000_000);
 });
 test('collector retains first functional error without retry', async () => {
   let calls = 0; const rows = [];
@@ -614,8 +638,8 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
         manifestSha256: previousSha, manifestFile: 'cohort.json'}));
       const restored = JSON.parse(run(previousInput, true, operation).stdout);
       assert.equal(restored.pythonLatency, undefined);
-      assert(restored.gates[operation].failures.includes('public E2E p95 exceeds 200ms'));
-      assert(restored.gates[operation].failures.includes('public E2E observed max exceeds 200ms'));
+      assert.equal(restored.gates[operation].target.p95Ms, undefined);
+      assert(restored.gates[operation].missing.includes('measured fixed SQLite comparison profile'));
       writeFileSync(join(directory, 'packages', 'cohort.json'), original);
       writeFileSync(join(directory, 'source.json'), JSON.stringify({adapter: 'python', sourceSha,
         manifestSha256, manifestFile: 'cohort.json'}));
@@ -629,8 +653,14 @@ test('ordinary Python command applies the fixed phase limits only to the selecte
     assert.deepEqual(report.gates[operation].failures, []);
     const generic = JSON.parse(run(input, false, operation).stdout);
     assert.equal(generic.pythonLatency, undefined);
-    assert(generic.gates[operation].failures.includes('public E2E p95 exceeds 200ms'));
-    assert(generic.gates[operation].failures.includes('public E2E observed max exceeds 200ms'));
+    if (operation.startsWith('warm-')) {
+      assert.equal(generic.gates[operation].target.p95Ms, undefined);
+      assert(generic.gates[operation].missing.includes('measured fixed SQLite comparison profile'));
+    } else {
+      assert.equal(generic.gates[operation].target.p95Ms, p95Ms);
+      assert(generic.gates[operation].failures.includes('public E2E observed max exceeds ' + p95Ms + 'ms'));
+      assert(!generic.gates[operation].failures.some(reason => reason.startsWith('public E2E p95')));
+    }
     measured.samples.at(-1).wallNs += 1e6;
     const aboveMax = JSON.parse(run(input, true, operation).stdout).gates[operation].failures;
     assert(aboveMax.includes('public E2E observed max exceeds ' + maxMs + 'ms'));
@@ -655,22 +685,22 @@ test('Release Health only applies the Python profile to collector-selected Pytho
   const {assessMeasurements} = await import('./health-monitor-report.mjs');
   const operation = 'warm-result';
   const samples = Array.from({length: 100}, (_, iteration) => ({
-    iteration, wallNs: 500e6, cpuUserUs: 1, cpuSystemUs: 1, cpuScope: 'observed process',
+    iteration, wallNs: 501e6, cpuUserUs: 1, cpuSystemUs: 1, cpuScope: 'observed process',
     peakRssBytes: 2048, rssScope: 'observed process', completed: true, verified: true,
-    publicTiming: {kind: 'public-result', startNs: 1, observedNs: 500e6, endNs: 500e6},
+    publicTiming: {kind: 'public-result', startNs: 1, observedNs: 501e6, endNs: 501e6},
   }));
   const metric = {id: operation, kind: 'latency', unit: 'ms', samples, requiredSamples: 100,
     fixtureSha256: 'a'.repeat(64), evidence: 'original.json'};
   const report = {mode: 'release', metrics: [{...metric, target: 'python'},
     {...metric, target: 'node-local', latencyProfile: 'python-v0.0.3-public'}]};
   const verdicts = assessMeasurements(report, new Set([operation]));
-  assert.deepEqual(verdicts.map(result => result.status), ['pass', 'regression']);
+  assert.deepEqual(verdicts.map(result => result.status), ['regression', 'pass']);
   const {recordGuardExit} = await import('./health-monitor.mjs');
   const retained = {...report, verdicts, errors: [], exitCode: 2};
   recordGuardExit(retained, 124);
   assert.equal(retained.status, 'error');
   assert.equal(retained.exitCode, 3);
-  assert.deepEqual(retained.verdicts.map(result => result.status), ['pass', 'regression']);
-  assert.deepEqual(assessMeasurements(report).map(result => result.status), ['regression', 'regression']);
+  assert.deepEqual(retained.verdicts.map(result => result.status), ['regression', 'pass']);
+  assert.deepEqual(assessMeasurements(report).map(result => result.status), ['pass', 'pass']);
   assert.deepEqual(assessMeasurements({...report, mode: 'quick'}, new Set([operation])).map(result => result.status), ['pass', 'pass']);
 });

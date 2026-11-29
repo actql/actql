@@ -398,6 +398,7 @@ fn run_original_source_completion(
         retention_leaf("retention_contract"),
         "2099-01-01T00:00:00.000Z",
         "2099-01-02T00:00:00.000Z",
+        "2099-01-02T12:00:00.000Z",
         "2099-01-03T00:00:00.000Z",
         retention_leaf("metadata_retention_policy"),
         retention_leaf("clock_contract"),
@@ -833,6 +834,59 @@ fn run_original_source_completion(
     assert_eq(@resources.ledger_usage(ledger), before_refusal)
   }
   let before_cached = @resources.ledger_usage(ledger)
+  if installed_rows {
+    let wire = @publication.publication_contract_json(retention)
+    assert_true(
+      wire.contains("\"extension_ceiling_at\":\"2099-01-02T12:00:00.000Z\""),
+    )
+    assert_true(
+      wire.contains("\"metadata_delete_by\":\"2099-01-03T00:00:00.000Z\""),
+    )
+    let publication_retention = @publication.issue_result_retention_for_data_policy(
+      retention,
+      "sha256:" + "b".repeat(64),
+      1000000,
+      100000,
+      100,
+    ).unwrap()
+    assert_true(
+      physical_equal(
+        bodies,
+        client_effect_keyed_cached_dependency_bodies(
+          parent, lookup, publication_retention,
+        ).unwrap(),
+      ),
+    )
+    let own_cid = @publication.publication_contract_identity(retention)
+    let preimage = wire.replace(
+      old="\"effective_retention_policy_cid\":\"" + own_cid + "\",",
+      new="",
+    )
+    assert_false(wire == preimage)
+    for
+      (old, replacement) in [
+        ("2099-01-02T12:00:00.000Z", "2099-01-02T13:00:00.000Z"),
+        ("2099-01-03T00:00:00.000Z", "2099-01-03T01:00:00.000Z"),
+        (retention_leaf("retention_contract"), "sha256:" + "a".repeat(64)),
+      ] {
+      let foreign = match
+        @publication.seal_publication_contract(
+          "result_retention_policy",
+          preimage.replace(old~, new=replacement),
+          1000000,
+          100000,
+          100,
+        ) {
+        Ok(value) => value
+        Err(issue) =>
+          fail("foreign retention fixture: " + @debug.to_string(issue))
+      }
+      assert_true(
+        client_effect_keyed_cached_dependency_bodies(parent, lookup, foreign)
+        is None,
+      )
+    }
+  }
   assert_true(
     physical_equal(
       bodies,

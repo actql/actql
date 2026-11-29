@@ -560,21 +560,21 @@ pub fn advance_publication(
   handle : Int,
   current_configuration : Int,
   quantum : Int,
-) -> Int {
+) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) &&
     record.prepared &&
     value.run_configurations.get(current_configuration) is Some(current) else {
-    return -2
+    return -2L
   }
   if value.closing || record.closing || record.produced {
-    return -5
+    return -5L
   }
   if quantum <= 0 {
-    return -3
+    return -3L
   }
   if record.pending || record.failed || record.progress is Some((true, _)) {
-    return -33
+    return -33L
   }
   let checked = publication_capture_current_status(
     value,
@@ -582,12 +582,12 @@ pub fn advance_publication(
     current.account,
   )
   if checked != 0 {
-    return checked
+    return checked.to_int64()
   }
   let remaining = record.max_work - record.work
   if remaining <= 0L {
     record.failed = true
-    return -32
+    return -32L
   }
   let quantum = if remaining < quantum.to_int64() {
     remaining.to_int()
@@ -605,12 +605,12 @@ pub fn advance_publication(
   match progress {
     Err(code) => {
       record.failed = true
-      code
+      code.to_int64()
     }
     Ok((done, work)) => {
       if work < 0 || work > quantum {
         record.failed = true
-        return -33
+        return -33L
       }
       record.work += work.to_int64()
       record.progress = Some((done, work))
@@ -621,28 +621,21 @@ pub fn advance_publication(
       )
       if checked != 0 {
         record.failed = true
-        return checked
+        return checked.to_int64()
       }
-      0
+      work.to_int64() * 2L + (if done { 1L } else { 0L })
     }
   }
 }
 
 ///|
-pub fn publication_progress(nonce : Int64, handle : Int, field : Int) -> Int64 {
+/// Total charged work across capture, commit preparation and observation.
+pub fn publication_work(nonce : Int64, handle : Int) -> Int64 {
   guard selected(nonce) is Some(value) &&
     value.publications.get(handle) is Some(record) else {
     return -2L
   }
-  if field == 2 {
-    return record.work
-  }
-  guard record.progress is Some((done, work)) else { return -33L }
-  match field {
-    0 => if done { 1L } else { 0L }
-    1 => work.to_int64()
-    _ => -3L
-  }
+  record.work
 }
 
 ///|

@@ -1,5 +1,7 @@
 ///|
-fn saved_run_reference_locator_key(
+/// The same key used by the original writer and targeted reader. Deriving it
+/// selects physical metadata only, without authenticating the stored locator.
+pub fn client_saved_run_reference_locator_key(
   namespace_id : String,
   authority_scope_cid : String,
   definition_cid : String,
@@ -33,7 +35,7 @@ pub fn client_saved_run_reference_locator(
   }
   Ok(
     (
-      saved_run_reference_locator_key(
+      client_saved_run_reference_locator_key(
         namespace_id,
         client_request_authority_scope_cid(request),
         @publication.publication_contract_identity(definition),
@@ -60,7 +62,7 @@ pub fn[E] read_client_saved_run_reference(
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
-  let key = saved_run_reference_locator_key(
+  let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
   )
   let locator = match read("client_run_reference_index", key) {

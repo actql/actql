@@ -21,6 +21,11 @@ execution. At that earlier fixed source, remaining SGA callers and normative
 coherence were unfinished; the finite closures are recorded below. The rest of
 P2 and Local/HTTPS acceptance remain incomplete. No Heavy, producer or hosted CI ran.
 
+The [pre-dedupe refusal script](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-with-carrier-cutover/pre-dedupe-refusal-classification-test.mjs)
+records the old five-gap fixture policy. Its sibling fixtures have been retired.
+[Public query refusal classifications](../../scripts/public-query-refusal-classifications.test.mts)
+checks the current fixture inputs and the three remaining gaps.
+
 ## P2-A remaining caller coherence
 
 [Remaining caller evidence](p2-sga-remaining-caller-execution.json) records
@@ -444,7 +449,10 @@ the independently reconstructed main23697 closure. The current WITH fixture
 uses that same dependency/Program closure with the newly authored query grammar.
 At that earlier phase the Run CID was independently hashed as
 `sha256:64f2fe7915e5a42f8e14904f8b24cb085d12107a5161241f7c0b61c8f0689183`.
-The recorded authoring recipe is [p1-scalar-independent-preimages.mjs](p1-scalar-independent-preimages.mjs); it imports normative-input oracles only, never runtime outputs.
+The historical authoring recipe used normative-input oracles. The VectorPool
+execution receipt names its format check.
+[Authoring recipe](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-with-carrier-cutover/p1-scalar-independent-preimages.mjs)
+[VectorPool format check](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-with-carrier-cutover/p2-vector-pool-format-check.mjs)
 
 E owns the diagnostic projection, now adopted and locally verified. Four-Carrier/P2
 and current caller/docs cutover remain incomplete. No package producer/public Host/provider/Heavy,

@@ -40,7 +40,7 @@ refunds consumed transfer or treats cancellation as physical cleanup.
 Observed runtime: Node `v22.23.2`, DuckDB Node API `1.5.5-r.4`, macOS
 `darwin/arm64`. This is not a Linux or Cloudflare performance measurement.
 
-`adapters/connectors/duckdb/node/bench/import-probe.mjs` isolates insertion into a temporary
+The recorded `adapters/connectors/duckdb/node/bench/import-probe.mjs` isolated insertion into a temporary
 DuckDB table: 10000 exact Double integers, one column, three rotated rounds,
 single native thread, 128 MiB configured engine limit, one transaction per run.
 Each run verifies count, minimum, maximum and sum before rollback. Appender
@@ -65,14 +65,14 @@ must preserve failure cleanup responsibility, bounded buffering, exact physical
 types, cancellation and actual transfer accounting. The probe is not evidence
 that those contracts are already implemented for Appender.
 
-Run the diagnostic (requires the connector's pinned SDK):
+The recorded run used the connector's pinned SDK and this command.
 
 ```sh
 node adapters/connectors/duckdb/node/bench/import-probe.mjs
 ```
 
-`ACTQL_IMPORT_PROBE_ROWS` and `ACTQL_IMPORT_PROBE_ROUNDS` select bounded diagnostic
-sizes only. They do not alter the registered experiment or its workload limits.
+`ACTQL_IMPORT_PROBE_ROWS` and `ACTQL_IMPORT_PROBE_ROUNDS` selected bounded sizes
+for the diagnostic. The registered experiment and workload limits were unchanged.
 
 ## Still unproven
 

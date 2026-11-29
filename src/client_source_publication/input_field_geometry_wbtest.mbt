@@ -5,7 +5,7 @@ test "input geometry counts original fields without copying or rereading Catalog
   let prepared = prepare_published_query_environment_with_readers(
     environment,
     prepared_publication_source_wire(environment),
-    source_publication_cursor,
+    wire => source_publication_cursor(wire),
     (original, limits, contents) => {
       reads.val += 1
       publication_read_catalog(original, limits, contents)

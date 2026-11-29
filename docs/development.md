@@ -27,10 +27,6 @@ MoonBit formatter. Complete the MoonBit setup below before running `check:spec`.
 
 ### Tracked JavaScript exceptions for the TypeScript cutover
 
-- The `focused-tests` job installs the pinned MoonBit toolchain before
-  `npm ci`. Its checkout bootstrap runs `scripts/setup-moonbit.mjs` and
-  imports `scripts/moonbit-installation.mjs` using Node built-ins.
-  [CI workflow](../.github/workflows/ci.yml)
 - The compiler binding generator emits the six
   `compiler-binding.generated.mjs` copies in its target list. The copies let
   independently installed packages use the same binding without resolving
@@ -62,8 +58,8 @@ intent and cleanup records; it does not grant new execution authority.
 ### MoonBit
 
 Development supports Apple Silicon macOS and x86-64 Linux, with Linux CI on
-Ubuntu 24.04. Git, curl and tar are required. Install the exact stable toolchain
-and matching core from [toolchain.json](../toolchain.json):
+Ubuntu 24.04. Git, curl and tar are required. Run the root `npm ci` above to
+emit the setup command. Install the exact stable toolchain and matching core from [toolchain.json](../toolchain.json):
 
 ```sh
 node scripts/setup-moonbit.mjs
@@ -834,8 +830,8 @@ Local Compute dependency used by its handwritten carrier and Program bridges.
 
 ### Focused Connector source checks
 
-From a prepared development checkout, select the Connector and the affected
-test files in one command:
+Run `npm ci` in a fresh development checkout to prepare the command. The
+following example selects a Connector and two affected test files.
 
 ```sh
 node scripts/check-connector.mjs notion --stage source \

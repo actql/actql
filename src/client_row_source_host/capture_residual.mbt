@@ -133,6 +133,9 @@ pub fn advance_row_capture(
 /// A failed or stopped child remains owned and retryable until cleanup confirms.
 /// Do not return its reservation merely because the physical reader has stopped.
 pub fn cleanup_row_capture(run : RowRun) -> Result[Bool, RowHostIssue] {
+  if row_run_listing_reports_borrowed(run) {
+    return Ok(false)
+  }
   if run.configuration is InputConfiguration(_) {
     return Ok(cleanup_input_row_capture(run, 64))
   }
@@ -166,6 +169,9 @@ pub fn advance_row_capture_cleanup(
 ) -> Result[Bool, RowHostIssue] {
   if !run.closed || quantum <= 0 {
     return Err(InvalidState)
+  }
+  if row_run_listing_reports_borrowed(run) {
+    return Ok(false)
   }
   if run.configuration is InputConfiguration(_) {
     return Ok(cleanup_input_row_capture(run, quantum))

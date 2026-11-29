@@ -254,6 +254,131 @@ test "Source-only original binds the same compiled Effect Request and census onc
       original, prepared, compiled, definition, foreign_request, graph, keyed, ledger,
     ),
   )
+  let intent_cid = client_request_input_cid(request)
+  let submission_reference = "original-submission"
+  let mut quoted = 0
+  assert_true(
+    issue_client_effect_keyed_original_run_materials(
+      original,
+      allowed,
+      intent_cid~,
+      submission_reference~,
+      (_, _, _, _) => {
+        quoted += 1
+        false
+      },
+    )
+    is Err(_),
+  )
+  assert_eq(quoted, 1)
+  assert_true(original.start is KeyedReady)
+  let digest_quotes = []
+  assert_true(
+    issue_client_effect_keyed_original_run_materials(
+      original,
+      allowed,
+      intent_cid~,
+      submission_reference~,
+      (purpose, bytes, nodes, depth) => {
+        if purpose == "run_materials_digest" {
+          digest_quotes.push((bytes, nodes, depth))
+          false
+        } else {
+          true
+        }
+      },
+    )
+    is Err(Input(MaterialsConstructionRefused("run_materials_digest"))),
+  )
+  assert_eq(digest_quotes, [(71, 1, 1)])
+  assert_true(original.start is KeyedReady)
+  let wrong_start = Ref(false)
+  let issued = issue_client_effect_keyed_original_run_materials(
+    original,
+    allowed,
+    intent_cid~,
+    submission_reference~,
+    (_, _, _, _) => {
+      let started = start_client_effect_keyed_capture_lookup_input(
+        original,
+        [],
+        10000,
+        10000,
+        10000,
+        10000,
+      )
+      if !(started is Err(ForeignLeft)) {
+        wrong_start.val = true
+      }
+      true
+    },
+  ).unwrap()
+  assert_false(wrong_start.val)
+  assert_true(
+    client_effect_issued_keyed_materials_match(
+      issued,
+      allowed,
+      definition,
+      request,
+      intent_cid~,
+      submission_reference~,
+    ),
+  )
+  assert_false(
+    client_effect_issued_keyed_materials_match(
+      issued,
+      allowed,
+      definition,
+      foreign_request,
+      intent_cid~,
+      submission_reference~,
+    ),
+  )
+  let other_request = prepare_client_effect_request_identity(
+    prepared,
+    "sha256:" + "c".repeat(64),
+    "source-only-request",
+    source_free_caller_input_intent_cid(),
+  ).unwrap()
+  assert_eq(other_request, request)
+  assert_false(physical_equal(other_request, request))
+  assert_false(
+    client_effect_issued_keyed_materials_match(
+      issued,
+      allowed,
+      definition,
+      other_request,
+      intent_cid~,
+      submission_reference~,
+    ),
+  )
+  assert_false(
+    client_effect_issued_keyed_materials_match(
+      issued,
+      allowed,
+      definition,
+      request,
+      intent_cid~,
+      submission_reference="foreign-submission",
+    ),
+  )
+  let packet = read_client_effect_material_journal_packet(
+    client_effect_issued_keyed_materials_journal_wire(issued),
+  ).unwrap()
+  assert_eq(packet.intent_cid, intent_cid)
+  assert_eq(packet.submission_reference, submission_reference)
+  assert_eq(
+    packet.materials_cid,
+    "sha256:" + @sha.hex(@utf8.encode(packet.materials_wire)),
+  )
+  assert_eq(
+    packet.materials_wire,
+    issue_prepared_client_effect_run_materials(
+      allowed,
+      definition,
+      request=Some(request),
+    ).unwrap(),
+  )
   assert_true(
     bind_client_effect_keyed_original(
       prepared, compilation, compiled, definition, request, graph, keyed, ledger,
@@ -277,7 +402,32 @@ test "Source-only original binds the same compiled Effect Request and census onc
     )
     is Err(ForeignLeft),
   )
-  assert_true(original.started)
+  assert_true(original.start is KeyedStarted)
+  assert_false(
+    client_effect_issued_keyed_materials_match(
+      issued,
+      allowed,
+      definition,
+      request,
+      intent_cid~,
+      submission_reference~,
+    ),
+  )
+  let after_start = quoted
+  assert_true(
+    issue_client_effect_keyed_original_run_materials(
+      original,
+      allowed,
+      intent_cid~,
+      submission_reference~,
+      (_, _, _, _) => {
+        quoted += 1
+        true
+      },
+    )
+    is Err(RunMismatch),
+  )
+  assert_eq(quoted, after_start)
   assert_true(
     client_effect_keyed_capture_start_construction_inventory(original) is None,
   )

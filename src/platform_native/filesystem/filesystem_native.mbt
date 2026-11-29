@@ -146,6 +146,14 @@ extern "C" fn writer_seal_ffi(
 ) -> Int = "actql_native_filesystem_writer_seal"
 
 ///|
+#borrow(writer, name)
+extern "C" fn writer_seal_effect_file_once_ffi(
+  writer : Writer,
+  name : Bytes,
+  length : Int,
+) -> Int = "actql_native_filesystem_writer_seal_effect_file_once"
+
+///|
 #borrow(writer)
 extern "C" fn writer_cancel_ffi(writer : Writer) -> Int = "actql_native_filesystem_writer_cancel"
 
@@ -561,9 +569,15 @@ pub fn Writer::seal(
 fn Writer::seal_named_file(
   self : Writer,
   final_name : String,
+  effect_once? : Bool = false,
 ) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
   let encoded = @utf8.encode(final_name)
-  match writer_seal_ffi(self, encoded, encoded.length()) {
+  let result = if effect_once {
+    writer_seal_effect_file_once_ffi(self, encoded, encoded.length())
+  } else {
+    writer_seal_ffi(self, encoded, encoded.length())
+  }
+  match result {
     0 =>
       Ok({
         device: writer_device_ffi(self),

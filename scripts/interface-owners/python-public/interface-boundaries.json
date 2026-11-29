@@ -1,7 +1,7 @@
 {
   "source": "10ec17c17958aa84fab133abc3aac398e3130a1d",
   "qualification": "existing public Python Owner references; not fresh runtime or wheel admission",
-  "syntaxProjectionSha256": "ab5d1698ecaa36dd7e2a2bc7c361a357e763e96c5f944d8071e7d29bcfb3cf9a",
+  "syntaxProjectionSha256": "7136137df3c907e843e6d84cf64cc8caa91f7afb5dee7f94a40d432970d61522",
   "declarations": [
     {
       "exports": [
@@ -5292,7 +5292,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -6203,7 +6203,7 @@
     },
     {
       "module": "packages/python-sdk/src/actql_sdk/_query.py",
-      "sha256": "0381267b4fd5c849d5d342076c462cc42f5253944ba72a9e03825788504fa7cc",
+      "sha256": "02dea7e39e5a505896f0368740222d524a5d7403869f83ab7c2ee49b5574c4db",
       "exports": [
         "AsyncQuery",
         "AsyncQueryReader",
@@ -6833,6 +6833,15 @@
           "async": true
         },
         {
+          "name": "AsyncReader/_finish_saved_terminal",
+          "parameters": [
+            "self",
+            "stream",
+            "rows"
+          ],
+          "async": true
+        },
+        {
           "name": "AsyncReader/_iterate",
           "parameters": [
             "self"
@@ -6867,7 +6876,7 @@
             "self",
             "aggregate"
           ],
-          "async": false
+          "async": true
         },
         {
           "name": "AsyncReader/aclose",
@@ -6986,7 +6995,7 @@
           "async": false
         }
       ],
-      "sha256": "1b74d5c124cd381e5923d6bac8cef2e43598ebd47437db6c4051498c5e5e0898",
+      "sha256": "5249444f6c259503f15f43e8f2469c7a64a934dbfec8a20dbeaf26b81a307a48",
       "role": "physical-io",
       "owner": "existing public Python Client / wire / reader boundary",
       "rationale": "Existing same Client, immutable original values or wire DTO facade; local lifetime and Unknown remain separate from Host execution, permission and durable cleanup.",
@@ -7006,6 +7015,7 @@
             "AsyncReader/_release",
             "AsyncReader/_return_row",
             "AsyncReader/_verify_terminal",
+            "AsyncReader/_finish_saved_terminal",
             "AsyncReader/aclose",
             "AsyncReader/attempt_id",
             "AsyncReader/delivery_attempt",
@@ -9539,7 +9549,7 @@
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -9657,7 +9667,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -9687,7 +9697,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -9697,11 +9707,11 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -9709,8 +9719,8 @@
                 "anchor": "const retained: WireNamedSubmissionAttempt = value;"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
-                "anchor": "export function pythonTypes(schemas) {"
+                "path": "scripts/generate-python-client-wire.mts",
+                "anchor": "export function pythonTypes(schemas: Schemas) {"
               }
             ]
           }
@@ -10152,7 +10162,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {
@@ -10582,7 +10592,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {
@@ -10598,7 +10608,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {

@@ -138,14 +138,16 @@ test "saved continuation refuses an unsupported catalog before reading originals
     source: None,
     policy_capacity: None,
     selection_capacity: None,
+    metadata_transfer_capacity: None,
     coordinates_capacity: None,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     // Indexed admission, then the actual observed phase of the same read.
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   let queries : Array[(String, String)] = []
   let read = (table, key) => {
@@ -172,7 +174,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
     is Err(-71),
   )
   assert_true(physical_equal(retained.snapshot, snapshot))
-  assert_eq(retained.advances_remaining, 1)
+  assert_true(retained.metadata is Planning(1))
 }
 
 ///|
@@ -209,13 +211,15 @@ test "saved rebind keeps census and fences after ordered task reads" {
     source: None,
     policy_capacity: None,
     selection_capacity: None,
+    metadata_transfer_capacity: None,
     coordinates_capacity: None,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   rows.push(
     ("publication_attempt", { key: "original", revision: 0L, body: b"fence", }),

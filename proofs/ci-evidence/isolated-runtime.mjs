@@ -160,7 +160,7 @@ export function snapshotFromGit(tree, profile = 'session') {
     : (profile === 'pipeline-pristine' ? pipelinePristineSourcePaths(tree) : pipelineFixedJsSourcePaths(tree))
       .filter(path => !path.startsWith('proofs/ci-evidence/'));
   tree.prefetch?.(paths);
-  const derivedOutputs = profile === 'session' ? [] : pipelineTypeScriptEmits(tree);
+  const derivedOutputs = pipelineTypeScriptEmits(tree, profile === 'session' ? 'session' : 'pipeline');
   if (tree.entries.has(resourceOriginal)) derivedOutputs.push(runtimeEmit(tree, resourceOriginal, resourceRuntime));
   const emitted = new Map(derivedOutputs.map(entry => [entry.path, entry.bytes]));
   const sources = Object.fromEntries([...paths, ...emitted.keys()].sort()

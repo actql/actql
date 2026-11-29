@@ -11,21 +11,47 @@ pub(all) struct ClientEffectMaterialJournalPacket {
 }
 
 ///|
+const EFFECT_MATERIAL_JOURNAL_PACKET_MAX_BYTES : Int = 131072
+
+///|
 pub fn client_effect_material_journal_packet_wire(
   packet : ClientEffectMaterialJournalPacket,
+  before_construction? : ((Int, Int, Int) -> Bool)? = None,
 ) -> Result[String, ClientJournalEncodingIssue] {
+  let fields = [
+    ("intent_cid", packet.intent_cid),
+    ("materials_cid", packet.materials_cid),
+    ("materials_wire", packet.materials_wire),
+    ("request_scope_cid", packet.request_scope_cid),
+    ("run_definition_cid", packet.run_definition_cid),
+    ("submission_reference", packet.submission_reference),
+  ]
+  let maximum = EFFECT_MATERIAL_JOURNAL_PACKET_MAX_BYTES
+  if before_construction is Some(fund) {
+    let mut bytes = 2L + (fields.length() - 1).to_int64()
+    for (key, value) in fields {
+      // These fixed keys need only quotes and a colon. A quoted value uses
+      // at least one UTF-8 byte per UTF-16 unit, plus its two quotes.
+      bytes += key.length().to_int64() + 3L
+      if bytes + value.length().to_int64() + 2L > maximum.to_int64() {
+        return Err(CapacityExceeded)
+      }
+      guard @encode.quoted_string_construction_extent(value) is Some((size, _)) else {
+        return Err(Encoding)
+      }
+      bytes += size
+      if bytes > maximum.to_int64() {
+        return Err(CapacityExceeded)
+      }
+    }
+    if !fund(bytes.to_int(), fields.length() + 1, 1) {
+      return Err(CapacityExceeded)
+    }
+  }
   try {
-    let writer = @encode.writer(131072, 16, 2)
+    let writer = @encode.writer(maximum, 16, 2)
     @encode.begin_object(writer)
-    for
-      (key, value) in [
-        ("intent_cid", packet.intent_cid),
-        ("materials_cid", packet.materials_cid),
-        ("materials_wire", packet.materials_wire),
-        ("request_scope_cid", packet.request_scope_cid),
-        ("run_definition_cid", packet.run_definition_cid),
-        ("submission_reference", packet.submission_reference),
-      ] {
+    for (key, value) in fields {
       @encode.key(writer, key)
       @encode.string_value(writer, value)
     }
@@ -43,7 +69,7 @@ pub fn read_client_effect_material_journal_packet(
 ) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue] {
   let source = match
     @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: 131072,
+      max_input_bytes: EFFECT_MATERIAL_JOURNAL_PACKET_MAX_BYTES,
       max_nodes: 16,
       max_depth: 2,
     }) {
@@ -54,8 +80,8 @@ pub fn read_client_effect_material_journal_packet(
     @decode.admit(source, {
       max_nodes: 16,
       max_depth: 2,
-      max_string_bytes: 131072,
-      max_total_string_bytes: 131072,
+      max_string_bytes: EFFECT_MATERIAL_JOURNAL_PACKET_MAX_BYTES,
+      max_total_string_bytes: EFFECT_MATERIAL_JOURNAL_PACKET_MAX_BYTES,
     }) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)

@@ -104,7 +104,7 @@ type ApplicationDocuments = readonly [
 type RetainedCosts = [nativeMs: bigint, bytes: bigint, retainedMs: bigint];
 type MaterializingCosts = [...RetainedCosts, localImportMs: bigint];
 type LocalCosts = [...MaterializingCosts, localExportMs: bigint];
-type ExampleRuntime = Readonly<{
+export type ExampleRuntime = Readonly<{
   // Raising exports return the pinned compiler's Result representation.
   prepareApplication(...documents: ApplicationDocuments): unknown;
   prepareApplicationWithData(...arguments_: [...ApplicationDocuments, DataProfile]): unknown;

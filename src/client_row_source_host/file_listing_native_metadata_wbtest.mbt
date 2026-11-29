@@ -177,3 +177,49 @@ test "listing native metadata obeys full declared type presence and byte admissi
   )
   assert_true(finish_row_source_read(limited) is Err(_))
 }
+
+///|
+test "Native File page writer preserves its original signed-64 and nullable columns" {
+  let read = native_listing_read_fixture()
+  let resource_contract = @schema.field_contract(
+    @schema.field_at(read.schema, read.columns.search("resource").unwrap()).unwrap(),
+  )
+  let resource = @admitted.issue_reference(
+    read.reference_issuer.unwrap(),
+    resource_contract,
+    selection_reference_wire("d"),
+    { max_bytes: 4096, max_nodes: 256, max_depth: 16, max_text_units: 4096, },
+  ).unwrap()
+  guard resource.value is @admitted.Reference(resource) else {
+    fail("missing reference")
+  }
+  let writer = @encode.writer(4096, 256, 16)
+  begin_row_file_listing_envelope(writer)
+  emit_row_file_listing_item(
+    writer,
+    resource,
+    version="v1",
+    name="a.csv",
+    path=Some("a.csv"),
+    media_type="text/csv",
+    metadata=Some((9007199254740993L, "2026-10-20T00:00:00.000000001Z")),
+  )
+  end_row_file_listing_envelope(writer, None, None)
+  let raw = @encode.finish(writer)
+  assert_true(raw.contains("\"size_bytes\":null"))
+  assert_true(raw.contains("\"size\":\"9007199254740993\""))
+  begin_row_listing_request(read, None, 0L).unwrap()
+  assert_eq(
+    accept_row_source_listing_page(read, @utf8.encode(raw), 0L).unwrap(),
+    1,
+  )
+  let captured = finish_row_source_read(read).unwrap()
+  assert_true(
+    @execution.captured_presence_cell(
+      captured,
+      0,
+      read.columns.search("size").unwrap(),
+    )
+    is Ok(@execution.Present(@admitted.Signed64(9007199254740993L))),
+  )
+}

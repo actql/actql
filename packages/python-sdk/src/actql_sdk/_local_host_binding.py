@@ -11,7 +11,8 @@ from ._local_core import (LocalCore, _Input, _Output, _Workspace, _PhysicalInput
                           _PublisherCallbacks, _PublisherFact)
 from ._local_host_files import LocalHostFiles, _HostFile
 from ._local_storage import (ByteFence, LocalByteStore, LocalStorageError, StoredBytes,
-                             _ClosedReadBaseline, _NamespaceReader, _SAVED_READER_FACTS_EXPORT,
+                             _ClosedReadBaseline, _FIRST_STORAGE_VALIDATION_EXPORT, _NamespaceReader,
+                             _SAVED_READER_FACTS_EXPORT,
                              _TERMINAL_STORAGE_EXPORT)
 from ._local_submission import LocalSubmissionAuthority
 from ._local_storage_physical import _TrackedSQLiteConnection
@@ -138,7 +139,7 @@ class _InvocationObservation:
                  'epoch', 'thread', 'operation', 'failure', 'suspended', 'active',
                  'admitted', 'disabled', 'checking_physical', 'platform', 'publisher',
                  'publisher_buffer', 'publisher_received', 'wasm_export', 'closed_import',
-                 'statement_epoch', 'effect_seen')
+                 'statement_epoch', 'effect_seen', 'saved_read_phase')
 
     def __init__(self, binding: 'OriginalHostBinding', reader: _NamespaceReader,
                  connection: _TrackedSQLiteConnection) -> None:
@@ -156,6 +157,7 @@ class _InvocationObservation:
         self.closed_import = False
         self.statement_epoch = connection._closed_statement_epoch
         self.effect_seen = False
+        self.saved_read_phase = False
         self.failure: BaseException | None = None
         self.suspended = False
         self.active = True
@@ -195,8 +197,8 @@ class _InvocationObservation:
         self._guard_sql()
         return True
 
-    def terminal_read_baseline(self) -> _ClosedReadBaseline | None:
-        baseline = self.reader._terminal_read_baseline
+    def delivery_read_baseline(self) -> _ClosedReadBaseline | None:
+        baseline = self.reader._delivery_read_baseline
         if baseline is not None and self.wasm_export is not None:
             return baseline(self.wasm_export)
         return None
@@ -206,16 +208,26 @@ class _InvocationObservation:
                 or self.suspended or self.effect_seen):
             return False
         name = self.wasm_export
+        if name == _FIRST_STORAGE_VALIDATION_EXPORT:
+            return self.delivery_read_baseline() is not None
         if name in ('actql_publication_commit_export_produce_sdk_read_evidence_decision',
                     'actql_publication_commit_export_measure_sdk_read_delivery_storage',
                     'actql_publication_commit_export_emit_sdk_read_delivery_storage',
                     _TERMINAL_STORAGE_EXPORT):
             prewrite = self.reader._projected_prewrite
             return (prewrite is not None and prewrite()
-                    or self.terminal_read_baseline() is not None)
+                    or self.delivery_read_baseline() is not None)
+        if name in ('actql_publication_commit_export_validate_sealed_reader_facts',
+                    'actql_publication_commit_export_prepare_reader_evidence',
+                    'actql_payload_record_finish_reader_evidence',
+                    'actql_payload_record_read_saved_descriptor', 'actql_payload_record_validate',
+                    'actql_payload_names_produce', 'actql_payload_names_validate'):
+            # These exports also serve writer preparation. Only the original
+            # write-free Store reader can cover the entire Saved read phase.
+            return self.reader.read_body_bundle is not None
         return name in (
-            'actql_publication_commit_export_prepare_sdk_payload_codecs',
-            'actql_publication_commit_export_sdk_payload_ordinal',
+            'actql_publication_commit_export_prepare_sdk_payload_selection',
+            'actql_publication_commit_export_prepare_sdk_saved_payload',
             'actql_publication_commit_export_bind_sdk_payload_record',
             _SAVED_READER_FACTS_EXPORT,
             'actql_publication_commit_export_prepare_sdk_payload_input',
@@ -338,6 +350,8 @@ class _InvocationObservation:
         try:
             if self.failure is not None:
                 raise self.failure
+            if self.saved_read_phase:
+                raise ValueError('Original closed Saved read encountered a physical effect')
             self.effect_seen = True
             if self.admitted:
                 self.check(physical=True)
@@ -355,6 +369,7 @@ class _InvocationObservation:
     def leave(self) -> None:
         self.suspended = True
         self.active = False
+        self.saved_read_phase = False
         self.closed_import = False
         self.wasm_export = None
         self.publisher = None
@@ -519,7 +534,7 @@ class OriginalHostBinding:
         if self._original is not self:
             raise ValueError('Copied original Local Host supplier')
 
-    def _physical_current(self) -> None:
+    def _physical_files_current(self) -> None:
         self._nominal()
         if self._closing:
             raise ValueError('Original Local Host supplier is closing')
@@ -543,6 +558,9 @@ class OriginalHostBinding:
             self._state.require_current_originals(state_values)
         for projection in self._expected:
             self._core._owned_output(projection, 'original')
+
+    def _physical_current(self) -> None:
+        self._physical_files_current()
         if self._active:
             if self._frame_epoch is None:
                 raise ValueError('Original Local epoch snapshot is unavailable')
@@ -656,13 +674,35 @@ class OriginalHostBinding:
         original, = seen
         return original
 
-    def _settings_inventory(self, reader: _NamespaceReader) -> None:
+    def _settings_inventory_members(self) -> dict[str, bytes]:
         # This is the same bounded raw membership fence as Native's retained
         # settings port, not a scope or authorization decision. Core-issued
         # originals supply every expected name/body; nothing is discovered.
         # Use the literal original logical names, including colons in file keys.
-        expected = {'manifest': self._fences[1].payload} | {
+        return {'manifest': self._fences[1].payload} | {
             'file:' + value.name: value.body for value in self._selected}
+
+    def _installation_inventory(self, reader: _NamespaceReader, *, settings_first: bool) -> None:
+        from ._local_installation import OriginalLocalInstallation
+
+        installation = self._source._installation
+        inventory = reader.check_installation_inventory
+        if (inventory is not None and type(installation) is OriginalLocalInstallation
+                and installation is self._state._installation
+                and self._source._observe_roots is None and self._state._observe_roots is None):
+            expected = self._settings_inventory_members()
+            if len(expected) <= 9 and inventory(reader, self._fences[0].payload,
+                    tuple(sorted(expected.items())), self._current_observer, settings_first):
+                return
+        if settings_first:
+            self._settings_inventory(reader)
+            self._adoption_inventory(reader)
+        else:
+            self._adoption_inventory(reader)
+            self._settings_inventory(reader)
+
+    def _settings_inventory(self, reader: _NamespaceReader) -> None:
+        expected = self._settings_inventory_members()
         inventory = reader.check_inventory
         # The ordinary closed batch accepts nine rows. An explicit approval
         # installation borrows the same current scan for its selected inventory.
@@ -711,7 +751,7 @@ class OriginalHostBinding:
             self._nominal()
             if self._active or self._current is None or self._closing:
                 raise ValueError('Original Local Host snapshot is unavailable')
-            self._physical_current()
+            self._physical_files_current()
             self._frame_epoch = self._epoch.custody_fence()
             self._active = True
             try:
@@ -766,8 +806,8 @@ class OriginalHostBinding:
                 or self._source._observe_roots is not None or self._state._observe_roots is not None
                 or reader is None or reader._invocation_check is None
                 or (reader._projected_prewrite is not None and not reader._projected_prewrite()
-                    and (reader._terminal_read_baseline is None
-                         or reader._terminal_read_baseline(export_name) is None))
+                    and (reader._delivery_read_baseline is None
+                         or reader._delivery_read_baseline(export_name) is None))
                 or reader._invocation_candidate is None
                 or type(connection) is not _TrackedSQLiteConnection
                 or not connection._closed_eligible()):
@@ -796,8 +836,7 @@ class OriginalHostBinding:
         self._physical_current()
         required = (*self._fences, self._frame_epoch)
         reader.check_fences(reader, required)
-        self._adoption_inventory(reader)
-        self._settings_inventory(reader)
+        self._installation_inventory(reader, settings_first=False)
         operation = getattr(self._core, '_host_operation_id', 0)
         normal = (getattr(self._core, '_ordinary_host', False)
                   and self._core._host_fuel_phase == 'operation'
@@ -820,8 +859,7 @@ class OriginalHostBinding:
                     self._core.validate_host_current(self._current)
                 if normal and self._core._host_operation_id != operation:
                     raise ValueError('Original Host operation changed during current binding')
-            self._settings_inventory(reader)
-            self._adoption_inventory(reader)
+            self._installation_inventory(reader, settings_first=True)
             reader.check_fences(reader, required)
         finally:
             self._observed_reader = None

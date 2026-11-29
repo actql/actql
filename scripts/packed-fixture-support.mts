@@ -98,11 +98,7 @@ export function rewritePackedFixtureSource(text: string, {repository, path, supp
         path === 'adapters/host-node/client-cancellation-public.fixture.mjs' ||
         path === 'adapters/host-node/submission-epoch-public.test.mjs') {
       text = text.replace(
-        "import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from './embedded-local.mjs';",
-        "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
-        "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
-      text = text.replace(
-        "import {connectEmbeddedLocal,openInstalledRemoteHttpHost} from './embedded-local.mjs';",
+        /import\s+\{\s*connectEmbeddedLocal\s*,\s*openInstalledRemoteHttpHost\s*\}\s+from\s+(['"])\.\/embedded-local\.mjs\1;/gu,
         "import {connect as connectEmbeddedLocal} from '@actql/local-node';\n" +
         "import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';");
     }

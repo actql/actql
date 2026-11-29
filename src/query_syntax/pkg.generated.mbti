@@ -2,6 +2,7 @@
 package "actql/actql/query_syntax"
 
 import {
+  "actql/actql/decode_shape",
   "actql/actql/frontend_source_map",
   "actql/actql/source_span",
   "moonbitlang/core/debug",
@@ -127,6 +128,8 @@ pub fn query_work(Query) -> Int
 pub fn relation(Query) -> Array[NamePart]
 
 pub fn relation_alias(Query) -> NamePart?
+
+pub fn relation_path_construction(String, LexicalLimits) -> RelationPathConstruction?
 
 pub fn rollup_item_count(Query) -> Int
 
@@ -588,6 +591,14 @@ pub(all) enum QueryOperation {
 }
 
 type QueryScript
+
+pub(all) struct RelationPathConstruction {
+  retained : @decode_shape.CollectionConstructionExtent
+  retained_utf16_units : Int64
+  execution : @decode_shape.CollectionConstructionExtent
+  execution_utf16_units : Int64
+  execution_wire_bytes : Int64
+}
 
 pub(all) enum Resource {
   Tokens

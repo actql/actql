@@ -88,7 +88,7 @@ Both predecessor grammar bodies and complete Values preimages are retained:
 and [adopted main](../../scripts/fixtures/pre-grouped-rows-main-values-identities.json).
 Their Runs remain respectively `sha256:6acb90ffeedbff7215c077d01d5c2b5ce346dce5221ada232dde95565c986258`
 and `sha256:eb21384725cf00fd1f92cd651308d9918cd713547fce1aacdd35fb0b34212290`.
-[Independent oracle preparation](identity-preimage-preparation.mjs) uses only
+[The archived oracle preparation](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-11-grouped-rows-boundaries-control/identity-preimage-preparation.mjs) used only
 normative declarations; [current preimages](current-values-preimages.json)
 determine the new grammar-bound template/executable/compiled/Run expectations.
 The current Run is `sha256:03dd34dc87a2964c94ab03991ba517faba7863ae2faef43cce7664a1b7e4ca8d`.

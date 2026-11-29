@@ -106,6 +106,7 @@ int main(int argc, char **argv) {
     assert(root->namespace_cleanup_unconfirmed && probe_faults == 1);
     assert(root->fd == -1 && root->close_result == -1 && close_calls == 1);
     assert(root->namespace_cleanup_error && root->close_error);
+    assert(root->custody_path != NULL);
     int replacement = open("/dev/null", O_RDONLY); assert(replacement >= 0);
     if (replacement != original_fd) {
       assert(dup2(replacement, original_fd) == original_fd); assert(close(replacement) == 0);
@@ -115,7 +116,10 @@ int main(int argc, char **argv) {
     assert(close(original_fd) == 0);
   } else if (success) {
     assert(close_calls == 0 && root->fd >= 0);
+    if (custody) assert(root->custody_path && strcmp(root->custody_path, directory) == 0);
     assert(actql_native_filesystem_root_close(root) == 0);
+    // A retained Root can observe the same ACK after its path storage retires.
+    assert(root->custody_path == NULL);
     assert(actql_native_filesystem_root_close(root) == 0 && close_calls == 1);
   } else if (!close_error) {
     // No acquired FD, or the constructor's own confirmed rejection cleanup.

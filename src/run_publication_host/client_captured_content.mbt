@@ -129,6 +129,32 @@ pub fn prepare_client_run_captured_content(
 }
 
 ///|
+/// The admitted saved File STORE supplies the same checked keyed Source port.
+/// This projection borrows its reconstructed compilation and authorization;
+/// it creates no physical acquisition, new input or replacement Run.
+pub fn client_stored_file_effect_content_source(
+  materials : ClientEffectRunMaterials,
+  request : ClientRequestIdentity,
+) -> Result[
+  (ClientCompiledRun, ClientKeyedAcquisition),
+  @publication.GeneratedContentReferenceIssue,
+] {
+  guard materials.request == Some(request) &&
+    client_effect_run_materials_has_keyed_file_store_profile(materials) &&
+    restore_client_effect_run_normalization(materials) is Ok(_) &&
+    select_client_effect_single_keyed_acquisition(materials.prepared)
+    is Ok(Some(acquisition)) else {
+    return Err(InvalidBinding("source_run"))
+  }
+  let compiled = client_effect_allowed_component_run(materials.allowed, None)
+  if check_client_compiled_run_definition(compiled, materials.run_definition)
+    is Err(_) {
+    return Err(InvalidBinding("source_run"))
+  }
+  Ok((compiled, acquisition))
+}
+
+///|
 /// Restore only the reference metadata bound to this reconstructed original
 /// Run and checked Source port. Authenticated inventory and physical byte
 /// custody still belong to the installing Host/Store and ReferenceIssuer.
@@ -320,4 +346,15 @@ pub fn issue_client_captured_content(
     return Err(InvalidBinding("source_run"))
   }
   @publication.issue_captured_content_reference(value.candidate, issuer, limits)
+}
+
+///|
+/// Identify this original compilation's nominal File STORE profile. It
+/// supplies no current authority, acquisition or typed application evidence.
+pub fn client_effect_run_materials_has_keyed_file_store_profile(
+  original : ClientEffectRunMaterials,
+) -> Bool {
+  physical_equal(original.compilation, original.allowed.compilation) &&
+  physical_equal(original.compilation.owner, original.prepared) &&
+  original.compilation.normalization_profile is Some(KeyedFileStore(_))
 }

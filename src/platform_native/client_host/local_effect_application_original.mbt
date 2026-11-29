@@ -457,13 +457,10 @@ fn retained_effect_application_row_basis(
     @publication.effect_preview_ordered_row_identity(
       preview, member_index, row_ordinal,
     )
-    is Some(row) &&
-    @publication.effect_preview_ordered_row_correlation_wire(
-      preview, member_index, row_ordinal,
-    )
-    is Some(correlation) else {
+    is Some(row) else {
     return Err(())
   }
+  let correlation = @effect.effect_dispatch_key_correlation_wire(key)
   let (item_bytes, item_nodes, item_depth) = @effect.effect_dispatch_key_codec_limits()
   let locator = match
     @effect.prepare_logical_item_locator(
@@ -1003,6 +1000,9 @@ pub fn NativeLocalEffectResumeOriginal::prepare_file_application_controls_in_ori
   let original = match self.application_original_in_original_read() {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if !native_effect_companion_accepts_approved_rows(original) {
+    return Err(HostAttestationJournal(CapacityExceeded))
   }
   guard self.subject is Some(SavedSigningSubject(read)) &&
     read.owner.capture.original_resources is Some(resources) &&

@@ -326,14 +326,17 @@ export async function fixtureIdentities(mode = 'quick', {root = repository} = {}
   if (!['quick', 'release'].includes(mode)) throw new Error('Unknown measurement methodology mode');
   // Bind the actual selected entry collectors, timing/statistics and artifact
   // inspection code. This is a fixed source inventory, not a dependency scanner.
-  const files = ['scripts/benchmark-node-operations.mjs', 'scripts/node-benchmark-evidence.mts',
+  const files = ['scripts/benchmark-node-operations.mts', 'scripts/benchmark-node-warm-operations.mts',
+    'scripts/benchmark-node-priority-operations.mts', 'scripts/benchmark-node-priority-observation.mts',
+    'scripts/node-benchmark-evidence.mts',
     'adapters/host-node/fixtures/mock-project-effect-public.mjs',
     'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs',
     'packages/native-cli/lib/project-template.mjs', 'scripts/health-monitor-adapters.mts',
     'scripts/health-monitor.mjs', 'scripts/health-monitor-report.mts', 'scripts/measure-distribution-artifacts.mts',
     'scripts/package-release.mjs', 'scripts/package-inventory.mts', 'scripts/installed-connector-bin.mts',
-    'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mjs', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
-  if (mode === 'release') files.push('scripts/benchmark-node-process-operations.mjs', 'scripts/benchmark-ordinary-processes.py',
+    'scripts/connector-authoring-toolkit.mts', 'scripts/operation-performance.mts', 'scripts/operation-performance-sample-summary.mts', 'scripts/ordinary-operation-packages.mjs'];
+  if (mode === 'release') files.push('scripts/benchmark-node-process-operations.mts', 'scripts/benchmark-node-process-child.mts',
+    'scripts/benchmark-ordinary-processes.py',
     'scripts/health-monitor-release.mjs', 'scripts/health-release-artifacts.py', 'scripts/native-cli-release.mjs',
     'scripts/python-release-latency-policy.mts', 'scripts/health-python-release-evidence.mts',
     'scripts/python_release_cohort.py', 'scripts/build-python-product-wheels.py', 'scripts/release-version.mts');

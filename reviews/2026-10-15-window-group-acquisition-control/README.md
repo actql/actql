@@ -17,7 +17,7 @@ column order, expected values and schemas, bounds, and nine-normal/nine-refusal
 inventory are unchanged. SQL and AQL-text are byte unchanged. No compiler,
 Common Owner, acquisition classifier, runtime, parameter or limit is changed.
 
-`preimages/window-group-source-input.mjs` retains the complete original fixture
+[The typed preimage](preimages/window-group-source-input.mts) retains the complete original fixture
 at `1f70a6d84851712e4b541238bae9571c168cdc96` (unchanged from `ef5606fe`).
 The independent Node regression reads the declared acquisition contract and
 compares every corrected Program against that preimage after removing only the

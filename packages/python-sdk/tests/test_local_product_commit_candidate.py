@@ -20,7 +20,7 @@ class ProductCommitCandidateTests(unittest.TestCase):
         previous = core._call
         requests, advances, faults = [], [], {}
         def call(family, name, *args):
-            if family == 'publication' and name in ('prepare_commit', 'advance_commit', 'commit_progress', 'finish_commit'):
+            if family == 'publication' and name in ('prepare_commit', 'advance_commit', 'finish_commit'):
                 calls.append((family, name, args))
                 if name in faults: return faults[name]
                 if name == 'prepare_commit':
@@ -32,8 +32,9 @@ class ProductCommitCandidateTests(unittest.TestCase):
                     self.assertTrue(packet['committed_at'].endswith('Z'))
                     held.reader.root.observe_completed_reader(held.reader)
                     requests.append(handle)
-                if name == 'advance_commit': advances.append(args[-1])
-                if name == 'commit_progress': return int(len(advances) >= 2) if args[-1] == 0 else 16
+                if name == 'advance_commit':
+                    advances.append(args[-1])
+                    return 32 + int(len(advances) >= 2)
                 return 0
             if family == 'publication_commit_export' and name == 'count': return 8
             return previous(family, name, *args)

@@ -31,9 +31,10 @@ let program_check_quote_controls : @execution.PreparationRepresentationUnits = {
 // record H/2R, result Some H/R/W, Result H/R/W and its worst-case typed issue
 // wrapper H/R/W: 5H/7R/4W = 168 bytes. Variable Mapping/candidate is backed separately
 // by the SAME existing compilation envelope before that constructor.
+// The checked Query handoff borrows one more original intent reference.
 let program_check_driver_controls : @execution.PreparationRepresentationUnits = {
   record_headers: 1L + 1L + 24L + 5L + 1L + 2L + 2L + 4L + 5L,
-  reference_slots: 25L + 7L + 24L + 1L + 2L + 1L + 2L + 7L,
+  reference_slots: 25L + 7L + 24L + 1L + 2L + 1L + 2L + 7L + 1L,
   scalar_words: 9L + 24L + 10L + 9L + 3L + 2L + 2L + 4L + 3L + 4L,
   owned_utf16_units: 0L,
   owned_wire_bytes: 0L,

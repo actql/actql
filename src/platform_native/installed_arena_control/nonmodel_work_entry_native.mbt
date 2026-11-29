@@ -548,6 +548,88 @@ pub fn InstalledArenaNonModelWorkEntry::prepare_constructor_in_entered_scope(
 }
 
 ///|
+/// Back one separately owned child on the entered original Ledger. The
+/// entry's own reservation is unchanged; the returned child holds only its
+/// additional capacity and must be retained before a later check can refuse.
+pub fn InstalledArenaNonModelWorkEntry::reserve_constructor_child_in_entered_scope(
+  self : Self,
+  entered_ledger : @resources.Ledger,
+  retained_bytes : Int64,
+  execution_bytes : Int64,
+  contiguous_bytes : Int64,
+) -> Result[
+  @resources.CapacityReservation,
+  InstalledArenaNonModelWorkEntryIssue,
+] {
+  guard self.is_original() &&
+    !self.closed &&
+    !self.growing &&
+    !self.finished &&
+    !self.settled &&
+    contiguous_bytes > 0L &&
+    self.constructor_capacity_original(Some(entered_ledger)) &&
+    self.host.nonmodel_entry_scopes_match(
+      self.pair,
+      self.read,
+      self.execution,
+      true,
+      false,
+    ) &&
+    self.execution.live is Some(live) else {
+    return Err(Unavailable)
+  }
+  let usage = @resources.ledger_usage(entered_ledger)
+  if usage.held_bytes < 0L ||
+    usage.reserved_retention_bytes < 0L ||
+    usage.reserved_execution_bytes < 0L ||
+    retained_bytes < 0L ||
+    execution_bytes < 0L ||
+    usage.held_bytes > 9223372036854775807L - usage.reserved_retention_bytes ||
+    execution_bytes > 9223372036854775807L - usage.reserved_execution_bytes {
+    return Err(Resource(@resources.InvalidCharge))
+  }
+  let original_retained = usage.held_bytes + usage.reserved_retention_bytes
+  if retained_bytes > 9223372036854775807L - original_retained {
+    return Err(Resource(@resources.InvalidCharge))
+  }
+  let total_retained = original_retained + retained_bytes
+  let total_execution = usage.reserved_execution_bytes + execution_bytes
+  self.growing = true
+  defer {
+    self.growing = false
+  }
+  match
+    self.execution.domain.backing.prepare_backed_original_read_working(
+      self.host,
+      live,
+      self.execution,
+      total_retained,
+      total_execution,
+      contiguous_bytes,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Domain(issue))
+  }
+  if self.closed ||
+    self.finished ||
+    self.settled ||
+    !self.constructor_capacity_original(Some(entered_ledger)) ||
+    !self.host.nonmodel_entry_scopes_match(
+      self.pair,
+      self.read,
+      self.execution,
+      true,
+      false,
+    ) {
+    return Err(Unavailable)
+  }
+  @resources.reserve_capacity(entered_ledger, retained_bytes, execution_bytes).map_err(issue => {
+      Resource(issue)
+    },
+  )
+}
+
+///|
 /// Match the original Host/Read tuple only inside this already retained
 /// constructor's business scope. No callback or new admission is performed.
 /// A copied token, other Read or later IO/Ledger borrower cannot use this view.

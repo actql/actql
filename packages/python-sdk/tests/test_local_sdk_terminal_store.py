@@ -15,15 +15,16 @@ from local_abi_declaration_fixture import original_byte_fixture_port
 
 class SDKTerminalPortTests(unittest.TestCase):
     def test_exact_signatures_loans_and_no_boolean_status(self):
-        core, clock, first, calls, status = nominal_fixture.SDKReadOriginalTests.bridge(self)
+        core, _, first, calls, status = nominal_fixture.SDKReadOriginalTests.bridge(self)
+        clock = 1791849605000
         output = _Output(core._identity, 8, 31, 1048576, 'publication_commit_export')
         core._loans[8] = output
         self.assertEqual(_PUBLICATION_COMMIT_EXPORT_SIGNATURES['produce_sdk_terminal_storage'],
-                         ('i64 i32 i32 i32 i32', 'i32'))
+                         ('i64 i32 i32 i64 i32 i32', 'i32'))
         self.assertEqual(_PUBLICATION_COMMIT_EXPORT_SIGNATURES['observe_sdk_terminal'],
                          ('i64 i32 i32', 'i32'))
         for child, original, tick, config in ((copy.copy(output), first, clock, 23),
-                (output, copy.copy(first), clock, 23), (output, first, copy.copy(clock), 23),
+                (output, copy.copy(first), clock, 23), (output, first, -1, 23),
                 (first, first, clock, 23), (output, first, clock, True)):
             with self.assertRaises(ValueError):
                 core.produce_publication_sdk_terminal_storage(child, original, tick, config)
@@ -32,7 +33,7 @@ class SDKTerminalPortTests(unittest.TestCase):
         core.confirm_publication_sdk_terminal_commit(output, first)
         core.observe_publication_sdk_terminal(first, 23)
         self.assertEqual(calls, [('publication_commit_export', 'produce_sdk_terminal_storage',
-                                (31, 19, 17, 23)),
+                                (31, 19, clock, 23, 0)),
                                ('publication_commit_export', 'confirm_sdk_terminal_commit', (31, 19)),
                                ('publication_commit_export', 'observe_sdk_terminal', (19, 23))])
         for result in (True, False, None, 0.0):
@@ -46,13 +47,12 @@ class SDKTerminalPortTests(unittest.TestCase):
             self.assertIs(core._loans[first.ticket], first)
 
     def test_callback_cannot_close_original_then_return_success(self):
-        core, clock, first, _, _ = nominal_fixture.SDKReadOriginalTests.bridge(self)
+        core, _, first, _, _ = nominal_fixture.SDKReadOriginalTests.bridge(self)
         def close(*_):
             del core._loans[first.ticket]
             return 0
         core._call = original_byte_fixture_port(close)
         with self.assertRaises(ValueError): core.observe_publication_sdk_terminal(first, 23)
-        self.assertIs(core._loans[clock.ticket], clock)
 
 
 class SDKTerminalStoreTests(unittest.TestCase):
@@ -109,10 +109,11 @@ class SDKTerminalStoreTests(unittest.TestCase):
         with files.file() as (_, root, _, final):
             holder, store, core, request, first, clock, _, calls, rows = self.bridge(root, files.transfer_ready(root, final))
             changes = store._connection.total_changes
-            observation = holder._observation
-            with patch.object(observation, '_validate_facts', wraps=observation._validate_facts) as facts:
+            database = type(store._physical)
+            with patch.object(database, 'begin_read', autospec=True,
+                              side_effect=database.begin_read) as read:
                 holder.persist_original_terminal(request, clock)
-                self.assertEqual(facts.call_count, 4)
+                read.assert_not_called()
             self.assertEqual(store._connection.total_changes - changes, 3)
             self.assertEqual([name for name, _ in calls], ['produce_sdk_terminal_storage'] * 2 + ['confirm_sdk_terminal_commit'])
             self.assertEqual(calls[0], calls[1])
@@ -121,7 +122,6 @@ class SDKTerminalStoreTests(unittest.TestCase):
                     StoredBytes(1 if row['table'] == 'delivery_record_head' else 0, row['body'].encode()))
             self.assertFalse(store._connection.in_transaction)
             self.assertIs(core._loans[first.ticket], first)
-            self.assertIs(core._loans[clock.ticket], clock)
             self.assertTrue(holder.close())
 
     def test_commit_lost_ack_lookup_only_and_cleanup_retains_same_child(self):
@@ -135,7 +135,7 @@ class SDKTerminalStoreTests(unittest.TestCase):
             with patch.object(store, 'compare_exchange_projected_inspected', side_effect=lose) as write:
                 with self.assertRaises(LocalStorageCommitUnknown): holder.persist_original_terminal(request, clock)
                 with self.assertRaises(LocalStorageError): holder.persist_original_terminal(request, clock)
-                holder.observe_original_terminal(request, clock)
+                holder.observe_original_terminal(request)
                 self.assertEqual(write.call_count, 1)
             self.assertNotIn('confirm_sdk_terminal_commit', [name for name, _ in calls])
             child = holder._payload_outputs[request.ticket]
@@ -156,12 +156,12 @@ class SDKTerminalStoreTests(unittest.TestCase):
             holder.persist_original_terminal(request, clock)
             changes = store._connection.total_changes
             state['on_terminal'] = lambda: (_ for _ in ()).throw(sqlite3.OperationalError('query failed'))
-            with self.assertRaises(sqlite3.OperationalError): holder.observe_original_terminal(request, clock)
+            with self.assertRaises(sqlite3.OperationalError): holder.observe_original_terminal(request)
             self.assertEqual(store._connection.total_changes, changes)
             state['on_terminal'] = lambda: None
             key = store.namespaced_key(rows[2]['table'], rows[2]['key'])
             store.compare_exchange(key, 1, b'foreign-terminal')
-            with self.assertRaises(LocalCoreError) as error: holder.observe_original_terminal(request, clock)
+            with self.assertRaises(LocalCoreError) as error: holder.observe_original_terminal(request)
             self.assertEqual(error.exception.code, -41)
             with self.assertRaises(LocalStorageError): holder.persist_original_terminal(request, clock)
             self.assertEqual(sum(name == 'produce_sdk_terminal_storage' for name, _ in calls), 2)

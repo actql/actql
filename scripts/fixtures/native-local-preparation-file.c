@@ -47,23 +47,55 @@ static actql_native_private_file_projection *adopt(void *root, const char *name)
   return result;
 }
 
-static bool read_original(actql_native_private_file_projection *original) {
+static actql_native_http_client *fixture_client(void) {
+  moonbit_bytes_t ca = bytes("fixture-unused-ca"), bearer = bytes("fixture-unused-bearer");
+  actql_native_http_client *client = actql_native_http_create_authenticated_client(
+    original_http_library, ca, 17, NULL, 0, NULL, 0, bearer, 21, 64, 10, 20
+  );
+  moonbit_decref(ca); moonbit_decref(bearer);
+  assert(actql_native_http_client_ready(client));
+  return client;
+}
+
+static void close_fixture_client(actql_native_http_client *client) {
+  assert(actql_native_http_client_close_checked(client) == 0);
+  moonbit_decref(client);
+  assert(actql_native_http_test_live_children(original_http_library) == 0);
+}
+
+static bool read_authorization_with_client(
+  actql_native_http_client *client,
+  const char *path,
+  actql_native_private_file_projection *original
+) {
   char *authorization = NULL;
   size_t length = 0;
   bool accepted = actql_read_bearer_authorization(
-    NULL, original, 8192, true, &authorization, &length
+    client, path, original, 8192, original != NULL, &authorization, &length
   );
   if (accepted) assert(strcmp(authorization, "Authorization: Bearer fixture-token") == 0);
-  actql_forget_authorization(authorization, length);
+  actql_forget_authorization(client->library, authorization, length);
   return accepted;
+}
+
+static bool read_authorization(const char *path, actql_native_private_file_projection *original) {
+  actql_native_http_client *client = fixture_client();
+  bool accepted = read_authorization_with_client(client, path, original);
+  close_fixture_client(client);
+  return accepted;
+}
+
+static bool read_original(actql_native_private_file_projection *original) {
+  return read_authorization(NULL, original);
 }
 
 // A replaced FIFO must be refused before opening can block. Isolate the probe
 // so the diagnostic can reap a defective implementation instead of hanging.
 static void assert_fifo_refused(actql_native_private_file_projection *original) {
+  actql_native_http_client *client = fixture_client();
   pid_t child = fork();
   assert(child >= 0);
-  if (child == 0) _exit(read_original(original) ? 1 : 0);
+  if (child == 0) _exit(read_authorization_with_client(client, NULL, original) ? 1 : 0);
   int status = 0;
   struct timespec interval = {0, 10000000};
   for (int tick = 0; tick < 100; tick += 1) {
@@ -71,6 +103,7 @@ static void assert_fifo_refused(actql_native_private_file_projection *original) 
     assert(observed >= 0);
     if (observed == child) {
       assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+      close_fixture_client(client);
       return;
     }
     assert(nanosleep(&interval, NULL) == 0);
@@ -110,12 +143,7 @@ static int request_with_deadline(
   // Real same-namespace constructors establish the Library/Client relation.
   // Callback transport remains test-only; no manual current/holder flags and
   // no fake Library pointer can bypass the production lifecycle preflight.
-  moonbit_bytes_t ca = bytes("fixture-unused-ca"), bearer = bytes("fixture-unused-bearer");
-  actql_native_http_client *client = actql_native_http_create_authenticated_client(
-    original_http_library, ca, 17, NULL, 0, NULL, 0, bearer, 21, 64, 10, 20
-  );
-  moonbit_decref(ca); moonbit_decref(bearer);
-  assert(actql_native_http_client_ready(client));
+  actql_native_http_client *client = fixture_client();
   moonbit_bytes_t method = bytes("GET"), url = bytes("https://example.invalid/observe");
   moonbit_bytes_t headers = bytes("accept: application/json\n"), body = bytes("");
   lose_response = unknown;
@@ -125,9 +153,7 @@ static int request_with_deadline(
   );
   moonbit_decref(method); moonbit_decref(url);
   moonbit_decref(headers); moonbit_decref(body);
-  assert(actql_native_http_client_close_checked(client) == 0);
-  moonbit_decref(client);
-  assert(actql_native_http_test_live_children(original_http_library) == 0);
+  close_fixture_client(client);
   return result;
 }
 
@@ -162,12 +188,8 @@ int main(int argc, char **argv) {
 
   assert(rename(original_path, replacement_path) == 0);
   write_secret(original_path, "fixture-token\n");
-  char *authorization = NULL; size_t length = 0;
-  // Actual old rotation branch accepts the replacement, even with equal bytes.
-  assert(actql_read_bearer_authorization(
-    original_path, NULL, 8192, false, &authorization, &length
-  ));
-  actql_forget_authorization(authorization, length);
+  // The ordinary rotation branch accepts the replacement, even with equal bytes.
+  assert(read_authorization(original_path, NULL));
   assert(!read_original(original));
   assert(request(original, false) == 5 && sends == 1);
   passed("same-byte replacement keeps ordinary rotation but refuses original preparation");

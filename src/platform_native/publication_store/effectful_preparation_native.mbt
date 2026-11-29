@@ -2,6 +2,9 @@
 let prepared_file_publication_format : String = "actql-native-prepared-file-publication/0.1"
 
 ///|
+let prepared_file_projection_format = "actql-native-prepared-file-publication-projection/0.1"
+
+///|
 fn prepared_file_publication_cid(value : String) -> Bool {
   if value.length() != 71 || !value.has_prefix("sha256:") {
     return false
@@ -24,6 +27,7 @@ fn prepared_file_publication_wire(
   generations : Array[String],
   max_bytes : Int,
   max_nodes : Int,
+  file_projection_cid? : String? = None,
 ) -> Result[String, NativePublicationStoreIssue] {
   if generations.is_empty() ||
     committed_at.is_empty() ||
@@ -35,10 +39,23 @@ fn prepared_file_publication_wire(
     @encode.begin_array(writer)
     for
       field in [
-        prepared_file_publication_format, request_cid, attempt_cid, receipt_cid,
+        if file_projection_cid is Some(_) {
+          prepared_file_projection_format
+        } else {
+          prepared_file_publication_format
+        },
+        request_cid,
+        attempt_cid,
+        receipt_cid,
         committed_at,
       ] {
       @encode.string_value(writer, field)
+    }
+    if file_projection_cid is Some(cid) {
+      if !prepared_file_publication_cid(cid) {
+        return Err(InvalidConfiguration)
+      }
+      @encode.string_value(writer, cid)
     }
     let seen : Map[String, Bool] = Map([])
     for generation in generations {
@@ -64,6 +81,7 @@ pub fn Store::retain_prepared_file_publication(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
+  file_projection? : NativeFileEffectProjectionLocator? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
     if self.closed {
@@ -96,6 +114,26 @@ pub fn Store::retain_prepared_file_publication(
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
+    if prepared.file_projection_cid !=
+      file_projection.map(value => value.packet_identity()) {
+      return Err(StateCollision)
+    }
+    if file_projection is Some(locator) {
+      guard @publication.publication_receipt_capture_cid(prepared.receipt)
+        is Some(cid) else {
+        return Err(StateCollision)
+      }
+      match
+        self.file_effect_projection_locator_wire_in_scope(
+          locator,
+          context.run_definition_cid,
+          context.authority_scope_cid,
+          cid,
+        ) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
     let wire = match
       prepared_file_publication_wire(
         @publication.publication_contract_identity(prepared.request),
@@ -105,6 +143,7 @@ pub fn Store::retain_prepared_file_publication(
         prepared.material_generations,
         Int::min(max_wire_bytes, self.max_record_bytes),
         max_nodes,
+        file_projection_cid=prepared.file_projection_cid,
       ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
@@ -209,16 +248,28 @@ fn Store::read_prepared_file_publication(
   let attempt_cid = fields[2]
   let receipt_cid = fields[3]
   let committed_at = fields[4]
-  let material_generations = fields[5:].to_owned()
-  if format != prepared_file_publication_format ||
-    !prepared_file_publication_cid(request_cid) ||
+  let (start, file_projection_cid) = match format {
+    "actql-native-prepared-file-publication/0.1" => (5, None)
+    "actql-native-prepared-file-publication-projection/0.1" if fields.length() >
+      6 &&
+      prepared_file_publication_cid(fields[5]) => (6, Some(fields[5]))
+    _ => return Err(StateCollision)
+  }
+  let material_generations = fields[start:].to_owned()
+  if !prepared_file_publication_cid(request_cid) ||
     !prepared_file_publication_cid(attempt_cid) ||
     !prepared_file_publication_cid(receipt_cid) {
     return Err(StateCollision)
   }
   guard prepared_file_publication_wire(
-      request_cid, attempt_cid, receipt_cid, committed_at, material_generations,
-      max_bytes, max_nodes,
+      request_cid,
+      attempt_cid,
+      receipt_cid,
+      committed_at,
+      material_generations,
+      max_bytes,
+      max_nodes,
+      file_projection_cid~,
     )
     is Ok(wire) &&
     @utf8.encode(wire) == stored.body else {
@@ -239,5 +290,14 @@ fn Store::read_prepared_file_publication(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  Ok(Some({ request, attempt, receipt, committed_at, material_generations, }))
+  Ok(
+    Some({
+      request,
+      attempt,
+      receipt,
+      committed_at,
+      material_generations,
+      file_projection_cid,
+    }),
+  )
 }

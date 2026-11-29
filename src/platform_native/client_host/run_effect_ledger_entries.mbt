@@ -109,12 +109,65 @@ fn native_effect_ledger_entry_admission_quote(
 }
 
 ///|
+// Native permits at most one Unknown and one terminal successor of this
+// exact dispatch. Both entries retain their own canonical wire. Each
+// constructor has the same body writer, hash, full writer and admission.
+fn prepare_native_effect_ledger_successors(
+  dispatch : @effect.EffectLedgerEntry,
+  reserve : ((Int64, Int64, Int64) -> Result[Unit, NativeClientRunJournalIssue])?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let limits = native_client_effect_ledger_limits()
+  // Dispatching has the longest state spelling. Fence 2 through 4 are
+  // one digit, and the predecessor is already a CID. Only replacing
+  // the outcome's null with a quoted 71-byte receipt CID can grow it.
+  let outcome_delta = 2 + 71 - "null".length()
+  guard dispatch.fence == 2L &&
+    @effect.effect_ledger_entry_state_code(dispatch) == 1 &&
+    dispatch.prior_entry_cid is Some(_) &&
+    dispatch.outcome_receipt_cid is None &&
+    @scalar.admit_utf8_length(
+      dispatch.wire,
+      limits.max_wire_bytes - outcome_delta,
+    )
+    is Ok(dispatch_bytes) else {
+    return Err(CapacityExceeded)
+  }
+  guard reserve is Some(before) else { return Ok(()) }
+  let bytes = dispatch_bytes + outcome_delta
+  guard native_effect_ledger_entry_admission_quote(bytes, limits)
+    is Some((retained, admission, admit_raw)) &&
+    native_metadata_string_writer_working(
+      bytes,
+      bytes.to_int64(),
+      limits.max_nodes,
+      limits.max_depth,
+    )
+    is Some((_, writer, writer_raw)) &&
+    @execution.preparation_representation_cost({
+      record_headers: 12L,
+      reference_slots: 30L,
+      scalar_words: 10L,
+      owned_utf16_units: 71L,
+      owned_wire_bytes: bytes.to_int64(),
+    })
+    is Some(hash_input) else {
+    return Err(CapacityExceeded)
+  }
+  before(
+    2L * retained,
+    retained + admission + 2L * writer + hash_input,
+    Int64::max(admit_raw, writer_raw),
+  )
+}
+
+///|
 fn read_native_client_effect_ledger_entry(
   database : @sqlite.Database,
   scope : String,
   checkpoint : String,
   entry : String,
   reads : NativeClientJournalReadAccess?,
+  admitted_entry? : @effect.EffectLedgerEntry? = None,
 ) -> Result[@effect.EffectLedgerEntry, NativeClientRunJournalIssue] {
   let reserve = run_metadata_construction(database, reads)
   match prepare_native_effect_ledger_entry_key(reserve) {
@@ -143,6 +196,26 @@ fn read_native_client_effect_ledger_entry(
     Ok(value) if value.revision == 0L => value.body
     Ok(_) => return Err(CustodyLost)
     Err(issue) => return effect_ledger_entry_read_issue(issue)
+  }
+  if admitted_entry is Some(original) {
+    // Ledger wire fields are closed ASCII tags, CIDs, and finite integers.
+    // Compare the bounded physical generation-0 value without re-encoding or
+    // retaining a second typed value. An exact CID locator alone is not proof.
+    let wire = @effect.effect_ledger_entry_wire(original)
+    guard @effect.effect_ledger_entry_cid(original) == entry &&
+      @effect.effect_ledger_entry_scope_cid(original) == scope &&
+      body.length() > 0 &&
+      body.length() <= limits.max_wire_bytes &&
+      body.length() == wire.length() else {
+      return Err(CustodyLost)
+    }
+    for index in 0..<body.length() {
+      let unit = wire.code_unit_at(index).to_int()
+      if unit > 127 || body[index].to_int() != unit {
+        return Err(CustodyLost)
+      }
+    }
+    return Ok(original)
   }
   guard native_effect_ledger_entry_admission_quote(body.length(), limits)
     is Some((retained, execution, raw)) else {
@@ -238,8 +311,8 @@ fn confirm_native_effect_ledger_entry_inventory(
 }
 
 ///|
-// Only the suffix to the exact admitted original is inserted. Upgrading an
-// inline row copies its existing originals in order in the same transaction.
+// Only the suffix to the exact admitted original is inserted. Native
+// nonempty inline history is outside the current physical format.
 // The caller validates the next independent witness before this call and owns
 // the Run CAS, rollback and uncertain COMMIT. No result here permits a send.
 fn persist_native_client_effect_ledger_entries(
@@ -259,7 +332,7 @@ fn persist_native_client_effect_ledger_entries(
   let entries = checkpoint.effect_ledger
   let scope = @host.client_request_scope_cid(next.request)
   let checkpoint_cid = checkpoint.artifact.checkpoint_cid
-  if entries.length() > 128 ||
+  if entries.length() > native_effect_companion_entry_limit() ||
     scope != @host.client_request_scope_cid(before.request) ||
     @publication.publication_contract_identity(next.definition) !=
     @publication.publication_contract_identity(before.definition) {
@@ -267,6 +340,7 @@ fn persist_native_client_effect_ledger_entries(
   }
   guard before.checkpoint is Some(prior) &&
     prior.artifact.checkpoint_cid == checkpoint_cid &&
+    (before.checkpoint_companion || prior.effect_ledger.is_empty()) &&
     prior.effect_ledger.length() <= entries.length() else {
     return Err(CustodyLost)
   }
@@ -276,11 +350,7 @@ fn persist_native_client_effect_ledger_entries(
       return Err(CustodyLost)
     }
   }
-  let start = if before.checkpoint_companion {
-    prior.effect_ledger.length()
-  } else {
-    0
-  }
+  let start = prior.effect_ledger.length()
   let limits = native_client_effect_ledger_limits()
   let reserve = run_metadata_construction(
     database,

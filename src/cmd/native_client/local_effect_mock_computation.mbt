@@ -361,38 +361,13 @@ fn LocalNativeMockEffectPlan::build_mock_effect_computation(
     )
   }
   let manifest_funding = if measured_capture {
-    let mut inventory = 0L
-    let before_inventory = fn(count) {
-      let capacity = native_mock_effect_public_manifest_inventory(
-        count, max_depth,
-      )
-      if construction
-        .prepare_body_result(
-          capacity.bind(bytes => @execution.execution_capacity(0L, bytes)),
-        )
-        .retain_mock_effect_proposal_issue(report) {
-        inventory = capacity.unwrap()
-        true
-      } else {
-        false
-      }
-    }
-    let before_material = fn(bytes, nodes, depth) {
-      construction
-      .prepare_body_result(
-        native_mock_effect_public_manifest_capacity(
-          held.definitions.length(),
-          bytes,
-          nodes,
-          depth,
-          max_bytes,
-          max_nodes,
-          inventory,
-        ),
-      )
-      .retain_mock_effect_proposal_issue(report)
-    }
-    Some((before_inventory, before_material))
+    Some(
+      construction.public_manifest_funding(
+        held.definitions.length(),
+        (max_bytes, max_nodes, max_depth),
+        report,
+      ),
+    )
   } else {
     None
   }
@@ -1044,6 +1019,42 @@ fn native_mock_effect_public_manifest_capacity(
   // Only the new root/skeleton and its final wire are charged on retention.
   // Nested Artifacts remain the original already-backed borrows.
   @execution.add_execution_capacity(skeleton, extra)
+}
+
+///|
+fn LocalNativeMockEffectImportConstruction::public_manifest_funding(
+  construction : Self,
+  results : Int,
+  limits : (Int, Int, Int),
+  report : (LocalNativeMockEffectProposalIssue) -> Unit,
+) -> ((Int) -> Bool, (Int, Int, Int) -> Bool) {
+  let (max_bytes, max_nodes, max_depth) = limits
+  let mut inventory = 0L
+  let before_inventory = fn(count) {
+    let capacity = native_mock_effect_public_manifest_inventory(
+      count, max_depth,
+    )
+    if construction
+      .prepare_body_result(
+        capacity.bind(bytes => @execution.execution_capacity(0L, bytes)),
+      )
+      .retain_mock_effect_proposal_issue(report) {
+      inventory = capacity.unwrap()
+      true
+    } else {
+      false
+    }
+  }
+  let before_material = fn(bytes, nodes, depth) {
+    construction
+    .prepare_body_result(
+      native_mock_effect_public_manifest_capacity(
+        results, bytes, nodes, depth, max_bytes, max_nodes, inventory,
+      ),
+    )
+    .retain_mock_effect_proposal_issue(report)
+  }
+  (before_inventory, before_material)
 }
 
 ///|

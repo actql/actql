@@ -2,7 +2,7 @@
 
 This prepares the existing F05 named `window_group` public completion unit for
 the normal four release packages. The original nine normal cases and nine
-refusals in `scripts/fixtures/window-group-source-input.mjs` retain their inventory,
+refusals in `scripts/fixtures/window-group-source-input.mts` retain their inventory,
 rows and ordered schemas. The JSON capture wrapper now explicitly uses the
 adopted scan/filter/select acquisition shape; its former select-only Programs
 and failed installed cohort are retained separately. SQL and AQL-text are byte

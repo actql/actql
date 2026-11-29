@@ -1,0 +1,58 @@
+{
+  "id": "source-free-named-numeric-domains",
+  "format": "aql-text",
+  "text": "SELECT 1 AS id, CAST('9007199254740993' AS INT64) AS exact_i64, CAST('2.30' AS DECIMAL(4,2)) AS exact_decimal, CAST(NULL AS INT64) AS nullable_i64, '9007199254740993' AS text_control |> RESULT answer",
+  "expected": {
+    "status": "succeeded",
+    "resultName": "answer",
+    "columns": [
+      {
+        "name": "id",
+        "contract": {
+          "type": "number",
+          "nullable": false
+        }
+      },
+      {
+        "name": "exact_i64",
+        "contract": {
+          "type": "int64",
+          "nullable": false
+        }
+      },
+      {
+        "name": "exact_decimal",
+        "contract": {
+          "type": "decimal",
+          "precision": 4,
+          "scale": 2,
+          "nullable": false
+        }
+      },
+      {
+        "name": "nullable_i64",
+        "contract": {
+          "type": "int64",
+          "nullable": true
+        }
+      },
+      {
+        "name": "text_control",
+        "contract": {
+          "type": "string",
+          "nullable": false,
+          "max_utf8_bytes": 16
+        }
+      }
+    ],
+    "rows": [
+      {
+        "id": 1,
+        "exact_i64": "9007199254740993",
+        "exact_decimal": "2.30",
+        "nullable_i64": null,
+        "text_control": "9007199254740993"
+      }
+    ]
+  }
+}

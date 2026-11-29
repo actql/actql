@@ -326,10 +326,12 @@ pub fn Store::commit_publication(
   capture? : @local.ClientProgramCapture? = None,
   effectful? : @publication.EffectfulFinalRunEvidence? = None,
   recover_prepared? : (() -> Bool)? = None,
+  file_projection? : NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativePublicationCommit, NativePublicationStoreIssue] {
   ignore(capture)
   ignore(effectful)
   ignore(recover_prepared)
+  ignore(file_projection)
   Err(UnsupportedTarget)
 }
 
@@ -353,7 +355,9 @@ pub fn Store::retain_prepared_file_publication(
   _max_wire_bytes : Int,
   _max_nodes : Int,
   _max_depth : Int,
+  file_projection? : NativeFileEffectProjectionLocator? = None,
 ) -> Result[Unit, NativePublicationStoreIssue] {
+  ignore(file_projection)
   Err(UnsupportedTarget)
 }
 

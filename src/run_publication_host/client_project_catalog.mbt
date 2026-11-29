@@ -78,8 +78,9 @@ pub fn ClientProjectCatalog::mock_source_at(
 ) -> (String, String, String)? {
   guard self.entries.get(index) is Some((name, entry)) else { return None }
   for candidate in connections.entries {
-    if candidate.0 == name {
-      return Some((name, candidate.1, entry))
+    let (candidate_name, connector, _) = candidate.original
+    if candidate_name == name {
+      return Some((name, connector, entry))
     }
   }
   None

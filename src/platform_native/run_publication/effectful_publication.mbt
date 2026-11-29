@@ -48,6 +48,7 @@ struct NativeEffectfulRunPublicationPreparation {
   request : @publication.PublicationContract
   attempt : @publication.PublicationContract
   material_generations : Array[String]
+  file_projection : @store.NativeFileEffectProjectionLocator?
 }
 
 ///|
@@ -66,6 +67,7 @@ pub fn prepare_effectful_run_publication_native(
   intent : NativeRunPublicationIntent,
   occurrence : NativeRunPublicationOccurrence,
   material_generations : Array[String],
+  file_projection? : @store.NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativeEffectfulRunPublicationPreparation, NativeRunPublicationIssue] {
   match require_effectful_publication_materials(service, evidence) {
     Ok(_) => ()
@@ -116,6 +118,7 @@ pub fn prepare_effectful_run_publication_native(
     receipt: evidence.receipt,
     committed_at: occurrence.committed_at,
     material_generations,
+    file_projection_cid: file_projection.map(value => value.packet_identity()),
   }
   match
     service.store.retain_prepared_file_publication(
@@ -123,12 +126,14 @@ pub fn prepare_effectful_run_publication_native(
       service.max_wire_bytes,
       service.max_nodes,
       service.max_depth,
+      file_projection~,
     ) {
     Ok(_) =>
       Ok({
         request,
         attempt,
         material_generations: material_generations.copy(),
+        file_projection,
       })
     Err(issue) => Err(Store(issue))
   }
@@ -253,6 +258,7 @@ fn commit_new_effectful_run_native(
   request : @publication.PublicationContract,
   attempt : @publication.PublicationContract,
   committed_at : String,
+  file_projection? : @store.NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   match require_effectful_publication_materials(service, evidence) {
     Ok(_) => ()
@@ -279,7 +285,13 @@ fn commit_new_effectful_run_native(
     Err(issue) => return Err(issue)
   }
   commit_effectful_index_native(
-    service, evidence, intent, request, attempt, index,
+    service,
+    evidence,
+    intent,
+    request,
+    attempt,
+    index,
+    file_projection~,
   )
 }
 
@@ -292,6 +304,7 @@ fn commit_effectful_index_native(
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
   recover_prepared? : (() -> Bool)? = None,
+  file_projection? : @store.NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   (service.commit_guard)(() => {
     match
@@ -327,6 +340,7 @@ fn commit_effectful_index_native(
       service.max_depth,
       effectful=Some(evidence.final_evidence),
       recover_prepared~,
+      file_projection~,
     )
     match committed {
       Ok(value) =>
@@ -366,6 +380,7 @@ pub fn commit_recovered_effectful_index_native(
   attempt : @publication.PublicationContract,
   index : @publication.PublicationContract,
   lease_current : () -> Bool,
+  file_projection? : @store.NativeFileEffectProjectionLocator? = None,
 ) -> Result[NativeRunPublicationResult, NativeRunPublicationIssue] {
   commit_effectful_index_native(
     service,
@@ -375,6 +390,7 @@ pub fn commit_recovered_effectful_index_native(
     attempt,
     index,
     recover_prepared=Some(lease_current),
+    file_projection~,
   )
 }
 
@@ -458,6 +474,7 @@ pub fn commit_prepared_effectful_run_publication_native(
     preparation.request,
     preparation.attempt,
     occurrence.committed_at,
+    file_projection=preparation.file_projection,
   )
 }
 

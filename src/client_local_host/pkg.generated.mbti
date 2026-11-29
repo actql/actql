@@ -628,6 +628,8 @@ pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I) -> Resu
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
+pub fn fund_installed_effect_capture_recipe_input(ClientInstalledEffectOperationBorrow, Array[@execution_relation.ExecutionCapacity], grow? : Bool) -> Result[Unit, ClientInstalledManagedRunIssue]
+
 pub fn[P, C, I] fund_platform_vm_request_effect_plan(ClientRequestPreparation[I], I, @physical_resources.BackedExecutionLiveAccess[P, C, I]) -> Result[Unit, @physical_resources.BackedExecutionIssue]
 
 pub fn[P, C, I] fund_platform_vm_request_whole_file_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @physical_resources.BackedExecutionLiveAccess[P, C, I]) -> Result[Unit, @physical_resources.BackedExecutionIssue]
@@ -718,6 +720,8 @@ pub fn installed_effect_keyed_lookup_original(ClientInstalledManagedRun, @run_pu
 
 pub fn installed_effect_keyed_original(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[@run_publication_host.ClientEffectKeyedOriginal, ClientInstalledManagedRunIssue]
 
+pub fn installed_effect_keyed_run_materials(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity) -> Result[(ClientRequestEffectKeyedRun, @run_publication_host.ClientEffectIssuedKeyedMaterials), ClientInstalledManagedRunIssue]
+
 pub fn installed_effect_local_manifest_inventory(Int, Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_effect_managed_duckdb_capture(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int) -> Result[(@query_planning.QueryRequirement, ClientInstalledCaptureCapacity), ClientInstalledManagedRunIssue]
@@ -781,6 +785,8 @@ pub fn installed_effect_public_result_capacity(Array[(String, @encode_core.Encod
 pub fn installed_effect_response_buffer_construction_capacity(Int, response_read_quantum? : Int) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_file_effect_constructor_capacity(@execution_relation.ExecutionCapacity, Int, Int, Int) -> Result[@execution_relation.ExecutionCapacity, ClientInstalledManagedRunIssue]
+
+pub fn installed_file_effect_restoration_capacity(@execution_relation.ExecutionCapacity, @source_value.JsonSourceGeometry, @source_value.JsonSourceGeometry) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_gmail_thread_reader_capacity(Array[Int], Int, Int, Int, Int) -> @execution_relation.ExecutionCapacity?
 
@@ -941,6 +947,8 @@ pub fn installed_source_inspection_construction_capacity(@execution_relation.Exe
 pub fn installed_source_json_construction_capacity(Int64, Int64, Int64, Int64, Int64) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_read_provider_matches(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition, @execution_relation.ExecutionCapacity) -> Bool
+
+pub fn installed_source_read_provider_original(ClientInstalledSourceRead, @client_row_source_host.RowAcquisition) -> @execution_relation.ExecutionCapacity?
 
 pub fn installed_source_reader_policy() -> Array[Int]
 
@@ -1348,9 +1356,15 @@ pub fn[I] prepare_request_effect_check_preparation(ClientRequestPreparation[I], 
 
 pub fn[I, E] prepare_request_effect_journal_append(ClientRequestPreparation[I], I, @physical_resources.PreparationBodyBorrow[ClientInstalledEffectManagedPlan], @run_publication_host.ClientEffectRunMaterials, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyProfile, @run_publication.PublicationContract, String, String, Double, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], () -> Result[Unit, E], E, stage_wire? : ((Int64) -> Result[Unit, E], (String) -> Result[Unit, E])?, indexed_store? : Bool) -> Result[@run_publication_host.ClientEffectRunJournalAppend, @run_publication_host.ClientRunJournalAppendIssue[E]]
 
+pub fn[I] prepare_request_effect_keyed_compilation(ClientRequestPreparation[I], I, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientCompilationManifests, @run_publication_host.ClientPureCompilationLimits) -> Result[@run_publication_host.ClientEffectCompilation, ClientRequestProgramPlanIssue]
+
+pub fn[I] prepare_request_effect_keyed_materials(ClientRequestPreparation[I], I, ClientRequestEffectKeyedRun, intent_cid~ : String, submission_reference~ : String) -> Result[Unit, ClientRequestProgramPlanIssue]
+
 pub fn[I] prepare_request_effect_keyed_original(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, @run_publication_host.ClientEffectCompilation, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition) -> Result[Unit, ClientInstalledManagedRunIssue]
 
 pub fn[I] prepare_request_effect_keyed_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientKeyedAcquisition, ClientInstalledSequenceContracts, Array[@client_row_source_host.RowDeclaration]) -> Result[@run_publication_host.ClientEffectKeyedPlanGraph, ClientRequestProgramPlanIssue]
+
+pub fn[I] prepare_request_effect_keyed_run(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, String, String, String, String) -> Result[ClientRequestEffectKeyedRun, ClientRequestProgramPlanIssue]
 
 pub fn[I] prepare_request_effect_model_read_scope(ClientRequestPreparation[I], I, ClientInstalledEffectManagedPlan, quantity_limits? : @physical_resources.QuantityAmounts?) -> Result[@run_publication_host.ClientModelReadScope, ClientInstalledManagedRunIssue]
 
@@ -1451,6 +1465,8 @@ pub fn[I] prepare_request_serialization_graph(ClientRequestPreparation[I], I, In
 pub fn[I] prepare_request_serialization_output_limits(ClientRequestPreparation[I], I, @run_publication_host.ClientCompiledRun, @run_publication_host.ClientSerializationPlanGraph, Int, () -> ClientSerializationWorkspaceLimits?, terminal? : Bool) -> Result[ClientSerializationOutputDemand, ClientRequestPreparationIssue]
 
 pub fn[I] prepare_request_serialization_plan(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.ExecutionCapacity?, whole_plan? : ClientInstalledManagedCapturePlan?) -> Result[ClientInstalledManagedSerializationPreparation, ClientInstalledManagedRunIssue]
+
+pub fn[I] prepare_request_source_free_terminal_serialization_compilation(ClientRequestPreparation[I], I, String, String, ClientInstalledSequenceContracts, manifests~ : @run_publication_host.ClientCompilationManifests, compilation_limits~ : @run_publication_host.ClientPureCompilationLimits) -> Result[@run_publication_host.ClientTaskCompilation, ClientRequestTerminalSerializationIssue]
 
 pub fn[I] prepare_request_source_input(ClientRequestPreparation[I], I, @program_check.CheckEnvironment, String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -1740,6 +1756,8 @@ pub fn[I] reserve_request_portable_model_run_metadata(ClientRequestPreparation[I
 
 pub fn[I] reserve_request_portable_model_whole_file(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[ClientRequestWholeFileInput[I], ClientRequestProgramPlanIssue]
 
+pub fn[I] reserve_request_portable_models_whole_files(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(ClientRequestWholeFileInput[I], ClientRequestWholeFileInput[I]), ClientRequestProgramPlanIssue]
+
 pub fn[I] reserve_request_program_plan(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_query_time_invocation(ClientRequestPreparation[I], I, @run_publication_host.ClientRunCompilation) -> Result[Unit, ClientRequestProgramPlanIssue]
@@ -1864,6 +1882,8 @@ pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @ru
 
 pub fn single_captured_local_ledger_limits(@run_publication_host.PreparedClientProgram, @host.NativeHostConfiguration, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.LedgerLimits?
 
+pub fn source_free_terminal_serialization_occurrence(@run_publication_host.PreparedClientProgram) -> (Int, Int)?
+
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
 
 pub fn start_client_acquired_infer_input(@run_publication_host.PreparedClientProgram, Int, Int, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
@@ -1918,7 +1938,7 @@ pub fn start_client_serialization_prefix(@run_publication_host.PreparedClientPro
 
 pub fn start_client_serialized_infer_input(@run_publication_host.ClientInferOccurrence, @execution_relation.GeneratedSequence, Int, @execution_relation.CompletedOutput, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.InferPreparationLimits) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
-pub fn start_installed_effect_keyed_capture_input(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], Int, Int, Int, Int) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
+pub fn start_installed_effect_keyed_capture_input(ClientInstalledManagedRun, @run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract, @run_publication_host.ClientEffectKeyedPlanGraph, @run_publication_host.ClientKeyedAcquisition, Array[@client_row_source_host.RowSourceCapture], Int, Int, Int, Int, retain_native_file_metadata~ : Bool) -> Result[@run_publication_host.ClientKeyedLookupInput, ClientInstalledManagedRunIssue]
 
 pub fn start_installed_effect_operation(ClientInstalledEffectOperationBorrow) -> Result[Unit, ClientInstalledManagedRunIssue]
 
@@ -2104,6 +2124,13 @@ pub suberror ClientRequestTerminalIssue {
   Publication(@client_source_publication.PreparedPublicationIssue)
   QuerySyntax(ClientRequestQuerySyntaxIssue)
   QueryLowering(ClientRequestQueryLoweringIssue)
+}
+
+pub suberror ClientRequestTerminalSerializationIssue {
+  Selection(ClientRequestPreparationIssue)
+  LimitUnavailable
+  Graph(ClientRequestProgramPlanIssue)
+  Compilation(ClientRequestProgramPlanIssue)
 }
 
 // Types and methods
@@ -2466,6 +2493,13 @@ pub(all) enum ClientRequestComputationKind {
   Pure
   Effect
 } derive(Eq, @debug.Debug)
+
+pub struct ClientRequestEffectKeyedRun {
+  request : @run_publication_host.ClientRequestIdentity
+  allowed : @run_publication_host.ClientEffectAllowedRun
+  compiled : @run_publication_host.ClientCompiledRun
+  definition : @run_publication.PublicationContract
+}
 
 type ClientRequestEffectRunExplanation[I]
 

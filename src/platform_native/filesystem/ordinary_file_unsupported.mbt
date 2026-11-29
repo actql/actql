@@ -7,6 +7,14 @@ pub fn Writer::seal_file(
 }
 
 ///|
+pub fn Writer::seal_effect_file_once(
+  _self : Writer,
+  _name : String,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Root::inspect_file_generation(
   _self : Root,
   _name : String,

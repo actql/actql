@@ -35,7 +35,7 @@ type CapturedSource = Readonly<{
   }>;
   sourceEvidenceWire?: string;
 }>;
-type ProgramRetentionTimes = Readonly<{availableUntil: string; deleteBy: string; metadataDeleteBy: string}>;
+type ProgramRetentionTimes = Readonly<{availableUntil: string; deleteBy: string; extensionCeilingAt: string; metadataDeleteBy: string}>;
 type EffectRetentionSelection = ProgramRetentionTimes & Readonly<{
   retentionContractCid: string; metadataRetentionPolicyCid: string; clockContractCid: string;
 }>;
@@ -428,7 +428,7 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
       }
       limits = captureContractLimits(limits, 'Initial Program retention');
       return inspect(checked(moon.clientProgramIssueProgramInitialRetention(owner, prepared, request,
-        contracts[0].cid, policy, selection.availableUntil, selection.deleteBy, selection.metadataDeleteBy,
+        contracts[0].cid, policy, selection.availableUntil, selection.deleteBy, selection.extensionCeilingAt,
         contracts[1].cid, selection.metadataDeleteBy, contracts[2].cid,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
     },
@@ -439,7 +439,7 @@ export function createEffectPreparationControls(moon: CommonEffectPreparationBin
       }
       limits = captureContractLimits(limits, 'Initial Effect retention');
       return inspect(checked(moon.clientProgramIssueInstalledEffectInitialRetention(owner, prepared, request, plan,
-        selection.retentionContractCid, policy, selection.availableUntil, selection.deleteBy, selection.metadataDeleteBy,
+        selection.retentionContractCid, policy, selection.availableUntil, selection.deleteBy, selection.extensionCeilingAt,
         selection.metadataRetentionPolicyCid, selection.metadataDeleteBy, selection.clockContractCid,
         limits.maxWireBytes, limits.maxNodes, limits.maxDepth)), limits);
     },

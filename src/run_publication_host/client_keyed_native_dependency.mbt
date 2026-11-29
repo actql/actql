@@ -528,6 +528,11 @@ fn keyed_lookup_native_dependency_bodies_from_original(
     for index, source in native.sources {
       evidence("source_input_logical", source.logical)
       evidence("source_evidence", source.observation)
+      if source.listing_pages is Some(pages) {
+        for page in pages {
+          evidence("file_listing_report_page", page)
+        }
+      }
       contract("acquisition_relation", source.relation, false)
       contract("ordering_evidence", source.ordering, false)
       contract("acquisition_scope", source.scope, false)

@@ -96,15 +96,25 @@ fn client_checkpoint_wrapper_identity_valid(wire : String) -> Bool {
 }
 
 ///|
+/// The private Native index admits four transitions per original item:
+/// Prepared, Dispatching, optional Unknown, then terminal. The largest
+/// ordered index (512 CIDs) fits with the two other 128-item arrays under
+/// the original 1024-node compact codec. Entry bodies have their own limits.
+pub fn native_client_checkpoint_companion_bounds() -> (Int, Int) {
+  (128, 4)
+}
+
+///|
 fn client_checkpoint_texts(
   object : @decode.ObjectView,
   key : String,
+  max_items? : Int = 128,
 ) -> Array[String]? {
   @decode.lookup(object, key).bind(value => {
     @decode.elements(value)
     .to_option()
     .bind(values => {
-      if values.length() > 128 {
+      if values.length() > max_items {
         return None
       }
       let texts : Array[String] = []
@@ -140,19 +150,15 @@ fn client_checkpoint_journal_row_body_in_format(
   record : ClientCheckpointJournalRecord,
   companion : Bool,
 ) -> Result[String, ClientCheckpointJournalIssue] {
+  let (items, transitions) = native_client_checkpoint_companion_bounds()
+  let max_entries = if companion { items * transitions } else { 128 }
   if record.declared_results.length() > 128 ||
     record.unknown_effects.length() > 128 ||
-    record.effect_ledger.length() > 128 ||
+    record.effect_ledger.length() > max_entries ||
     (companion && record.effect_ledger.is_empty()) {
     return Err(InvalidMaterial)
   }
   try {
-    if companion {
-      // Keep the original expanded Checkpoint limit without making a copy of
-      // its embedded entry wires. The Run row still has its own legacy cap.
-      let measured = @encode.measuring_writer(262144, 1024, 4)
-      write_client_checkpoint_journal(record, measured, false)
-    }
     let writer = @encode.writer(262144, 1024, 4)
     write_client_checkpoint_journal(record, writer, companion)
     Ok(@encode.finish(writer))
@@ -225,7 +231,7 @@ fn write_client_checkpoint_journal(
   @encode.string_value(
     writer,
     if companion {
-      "actql-native-client-checkpoint-row-with-effect-ledger/0.1"
+      native_client_checkpoint_item_chain_index_version
     } else {
       "actql-native-client-checkpoint-row/0.1"
     },
@@ -246,6 +252,84 @@ pub fn decode_client_checkpoint_journal_row(
     InvalidMaterial,
     None,
   )
+}
+
+///|
+let native_client_checkpoint_item_chain_index_version = "actql-native-client-checkpoint-item-chain-index/0.1"
+
+///|
+let native_client_checkpoint_item_chain_index_version_suffix : String = ",\"version\":\"" +
+  native_client_checkpoint_item_chain_index_version +
+  "\"}"
+
+///|
+fn native_client_checkpoint_companion_element_limit() -> Int {
+  let (items, transitions) = native_client_checkpoint_companion_bounds()
+  // Each CID adds 71 ASCII bytes, two escaped quotes and its separator.
+  76 * items * transitions - 1
+}
+
+///|
+fn native_client_checkpoint_companion_elements_start(wire : String) -> Int? {
+  let marker = ",\"effect_ledger\":["
+  let mut depth = 0
+  let mut in_string = false
+  let mut escaped = false
+  for offset in 0..<wire.length() {
+    let unit = wire.code_unit_at(offset).to_int()
+    if in_string {
+      if escaped {
+        escaped = false
+      } else {
+        match unit {
+          34 => in_string = false
+          92 => escaped = true
+          _ => ()
+        }
+      }
+    } else {
+      match unit {
+        34 => in_string = true
+        91 | 123 => depth += 1
+        93 | 125 => depth -= 1
+        44 if depth == 1 && wire[offset:].has_prefix(marker) =>
+          return Some(offset + marker.length())
+        _ => ()
+      }
+    }
+  }
+  None
+}
+
+///|
+// Project only the exact top-level CID elements in the canonical private
+// index. Keep the key and brackets in the legacy subtotal. The original
+// Journal still reads the complete Checkpoint against the exact entries.
+fn native_client_checkpoint_companion_element_bytes(wire : String) -> Int? {
+  guard @scalar.admit_utf8_length(wire, 131072) is Ok(_) &&
+    wire.has_prefix("{\"authorization_context_cid\":") &&
+    wire.has_suffix(native_client_checkpoint_item_chain_index_version_suffix) &&
+    native_client_checkpoint_companion_elements_start(wire) is Some(start) else {
+    return None
+  }
+  let (items, transitions) = native_client_checkpoint_companion_bounds()
+  let mut offset = start
+  for count in 1..<(items * transitions + 1) {
+    let end = offset + 73
+    guard end < wire.length() &&
+      wire[offset:end].has_prefix("\"sha256:") &&
+      valid_sha256_hex_at(wire, offset + 8) &&
+      wire.code_unit_at(end - 1).to_int() == 34 else {
+      return None
+    }
+    match wire.code_unit_at(end).to_int() {
+      93 if wire[end + 1:].has_prefix(",\"resolution_cid\":") =>
+        return Some(76 * count - 1)
+      44 => offset = end + 1
+      _ => return None
+    }
+  }
+  None
 }
 
 ///|
@@ -276,8 +360,10 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
   invalid : E,
   load_entry : ((String, String) -> Result[@effect.EffectLedgerEntry, E])?,
 ) -> Result[ClientCheckpointJournalRecord, E] {
-  guard client_checkpoint_cursor(wire, companion=load_entry is Some(_))
-    is Some(cursor) &&
+  let (items, transitions) = native_client_checkpoint_companion_bounds()
+  let companion = load_entry is Some(_)
+  let max_entries = if companion { items * transitions } else { 128 }
+  guard client_checkpoint_cursor(wire, companion~) is Some(cursor) &&
     @decode.closed_object(cursor, [
       "version", "checkpoint", "declared_results", "unknown_effects", "state", "updated_at",
       "authorization_context_cid", "environment_binding_cid", "resolution_cid", "verified_wire",
@@ -286,8 +372,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     is Ok(object) &&
     client_checkpoint_text(object, "version") ==
     Some(
-      if load_entry is Some(_) {
-        "actql-native-client-checkpoint-row-with-effect-ledger/0.1"
+      if companion {
+        native_client_checkpoint_item_chain_index_version
       } else {
         "actql-native-client-checkpoint-row/0.1"
       },
@@ -302,7 +388,8 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     client_checkpoint_texts(object, "declared_results")
     is Some(declared_results) &&
     client_checkpoint_texts(object, "unknown_effects") is Some(unknown_effects) &&
-    client_checkpoint_texts(object, "effect_ledger") is Some(ledger_wires) else {
+    client_checkpoint_texts(object, "effect_ledger", max_items=max_entries)
+    is Some(ledger_wires) else {
     return Err(invalid)
   }
   let limits = client_checkpoint_journal_limits()
@@ -437,6 +524,7 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     return Err(invalid)
   }
   let effect_ledger : Array[@effect.EffectLedgerEntry] = []
+  let mut chains = 0
   for stored in ledger_wires {
     let entry = match load_entry {
       Some(load) => {
@@ -473,6 +561,21 @@ fn[E] decode_client_checkpoint_journal_row_in_format(
     )
     if !@effect.effect_ledger_entry_follows(prior, entry) {
       return Err(invalid)
+    }
+    if companion {
+      if prior is None {
+        chains += 1
+        if chains > items {
+          return Err(invalid)
+        }
+      }
+      if entry.fence > transitions.to_int64() ||
+        (
+          @effect.effect_ledger_entry_state_code(entry) == 5 &&
+          prior.map(@effect.effect_ledger_entry_state_code) == Some(5)
+        ) {
+        return Err(invalid)
+      }
     }
     effect_ledger.push(entry)
   }

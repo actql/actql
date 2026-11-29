@@ -1231,7 +1231,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
@@ -1536,7 +1536,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
@@ -2100,7 +2100,7 @@
                 "anchor": "test('Local Content"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {

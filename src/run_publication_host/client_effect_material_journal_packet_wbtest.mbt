@@ -21,6 +21,23 @@ test "portable Effect material envelope retains all six exact original fields" {
     client_effect_material_journal_packet_wire(original),
     Ok(effect_material_packet_test_wire),
   )
+  let expected_bytes = @utf8.encode(effect_material_packet_test_wire).length()
+  let quotes = []
+  for allowed in [expected_bytes - 1, expected_bytes] {
+    let result = client_effect_material_journal_packet_wire(
+      original,
+      before_construction=Some((bytes, nodes, depth) => {
+        quotes.push((bytes, nodes, depth))
+        bytes <= allowed
+      }),
+    )
+    if allowed < expected_bytes {
+      assert_eq(result, Err(CapacityExceeded))
+    } else {
+      assert_eq(result, Ok(effect_material_packet_test_wire))
+    }
+  }
+  assert_eq(quotes, [(expected_bytes, 7, 1), (expected_bytes, 7, 1)])
   let decoded = read_client_effect_material_journal_packet(
     effect_material_packet_test_wire,
   ).unwrap()

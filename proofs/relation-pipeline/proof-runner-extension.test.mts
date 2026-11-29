@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {checkBaseline} from './inventory.mjs';
-import {checkProofRunnerExtension, custodyChecker} from './proof-runner-extension.mjs';
+import {custodyChecker} from './proof-runner-extension.mjs';
 import type {ProofRunnerExtension} from './proof-runner-extension.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const baseline: {runnerExtension: ProofRunnerExtension} =
@@ -22,7 +22,8 @@ const changes: [string, (extension: ProofRunnerExtension) => void][] = [
 ];
 for (const [name, alter] of changes) test(`runner custody extension rejects ${name}`, () => {
   const changed = structuredClone(baseline.runnerExtension); alter(changed);
-  assert.throws(() => checkProofRunnerExtension(root, changed, read));
+  assert.throws(() => checkBaseline(root, {read: path => path === 'proofs/relation-pipeline/baseline.json'
+    ? JSON.stringify({...baseline, runnerExtension: changed}) : read(path)}));
 });
 test('checker mechanical extension cannot hide a weakened claim or changed audit', () => {
   const current = read('proofs/relation-chain/check.mjs').toString();
@@ -30,8 +31,11 @@ test('checker mechanical extension cannot hide a weakened claim or changed audit
     assert(current.includes(from));
   }
   assert.throws(() => custodyChecker(current), /Missing unique original checker boundary/);
-  assert.throws(() => checkProofRunnerExtension(root, baseline.runnerExtension,
-    path => path === 'proofs/relation-chain/check.mjs'
-      ? Buffer.from(current.replace('if (result.status !== 0', 'if (false && result.status !== 0')) : read(path)),
-    /Changed reviewed runner extension/);
+  assert.throws(() => checkBaseline(root, {read: path => path === 'proofs/relation-chain/check.mjs'
+    ? Buffer.from(current.replace('if (result.status !== 0', 'if (false && result.status !== 0')) : read(path)}),
+  /Changed reviewed model extension/);
+  const authored = read('proofs/relation-chain/check.mts').toString();
+  assert.throws(() => checkBaseline(root, {read: path => path === 'proofs/relation-chain/check.mts'
+    ? Buffer.from(authored.replace('if (result.status !== 0', 'if (false && result.status !== 0')) : read(path)}),
+  /Changed reviewed runner extension/);
 });

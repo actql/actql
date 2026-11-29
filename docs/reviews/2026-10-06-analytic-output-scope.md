@@ -50,6 +50,9 @@ hand authored, not rewritten from compiler output.
 
 ## Focused and public evidence
 
+The commands below record the historical review. The fixed-source packed run
+identifies its checkout in the next section.
+
 The repaired tree passed selected JS 34/34 in `run-9IaoWX`:
 
 ```sh

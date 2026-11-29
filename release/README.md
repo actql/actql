@@ -456,6 +456,26 @@ The detached file is local integrity DATA, not an approval. Use
 and JSON summary come from that same manifest. A changed digest is a new
 candidate; it does not inherit any previous approval.
 
+After publication, the existing **Published release check** uses the original
+candidate SHA, successful run and attempt, and Node/Native artifact IDs and
+manifest digests. For v0.0.3, select that version and supply the externally
+approved `reviewed_fixed_set` JSON.
+
+- `repository`, `workflow`, `workflowSha`, `runId`, `attempt`, `jobId` and
+  `uploadStep` identify the protected producer and its exact upload step.
+- `artifactId`, `artifactName`, `archiveSha256` and `manifestSha256` identify
+  the reviewed artifact and its independently retained upper manifest digest.
+- `pythonPairArtifactId` identifies the original Python pair from the
+  successful candidate attempt. `targets` holds the exact `node`, `native`
+  and `python` target IDs selected by the owner.
+
+Use string IDs and lowercase hexadecimal digests. The protected upload holds
+the original fixed directory contents with `release-set.json` at its root.
+The workflow checks the protected origin and all three candidate child digests,
+then passes the same upper digest to the original public consumers. Python
+checks the Linux x64 and macOS arm64 cohorts. The external approval supplies
+these pins before dispatch. The workflow only reads published artifacts.
+
 `resume-plan <directory> <SHA256> <observations.json>` only classifies explicitly
 supplied registry observations. An observation identifies `targetId`, `file`
 and `state` (`absent`, `present`, `unknown`, `conflict`); a present observation also carries

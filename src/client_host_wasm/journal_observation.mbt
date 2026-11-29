@@ -9,6 +9,20 @@ fn physical_journal_current_operation(ticket : Int) -> Int64 = "actql_host" "jou
 fn physical_journal_saved_reader(ticket : Int) -> Int64 = "actql_host" "journal_saved_reader"
 
 ///|
+// One closed delivery read. The Host refuses effects until this export exits.
+fn physical_journal_begin_saved_read(ticket : Int) -> Int = "actql_host" "journal_begin_saved_read"
+
+///|
+fn physical_journal_saved_reader_status(ticket : Int) -> Int64 {
+  let observed = physical_journal_saved_reader(ticket)
+  if observed > 0L {
+    1L
+  } else {
+    observed
+  }
+}
+
+///|
 // Check the one current catalog on the original Reader. 1 acknowledges
 // the check; it carries no authority or supported-format selection.
 fn physical_journal_schema(ticket : Int) -> Int = "actql_host" "journal_schema"
@@ -30,31 +44,47 @@ fn physical_journal_query_header(
 ) -> Int = "actql_host" "journal_query_header"
 
 ///|
-// Use the original Reader and the same 16-byte row header. The first ordinal
-// selects the exact Run's four slots, and later ordinals borrow that read.
+// Each entry contains the original ASCII CID, little-endian revision and
+// byte count, then the original opaque body. One bounded synchronous borrow.
 #unsafe_skip_stub_check
-#borrow(run_key_buffer, header_buffer)
-fn physical_journal_task_material_header(
+#borrow(rows_buffer)
+fn physical_journal_match_publication(
   ticket : Int,
-  ordinal : Int,
-  run_key_buffer : Bytes,
-  run_key_bytes : Int,
-  header_buffer : FixedArray[Byte],
-) -> Int = "actql_host" "journal_task_material_header"
+  rows_buffer : FixedArray[Byte],
+  rows_bytes : Int,
+  row_count : Int,
+) -> Int = "actql_host" "journal_match_publication"
 
 ///|
-// The ordered pair locates the two exact rows of one admitted Saved snapshot.
+// An exact Saved Run/index comparison under the original Reader. Mode 1
+// can hold that read through export return. Mode 2 also returns the bounded
+// Sealed record and allocation, gated on the same physical source match.
 #unsafe_skip_stub_check
-#borrow(keys_buffer, header_buffer)
-fn physical_journal_saved_identity_header(
+#borrow(facts_buffer, run_buffer, request_buffer, response_buffer)
+fn physical_journal_match_saved_source(
   ticket : Int,
-  ordinal : Int,
-  keys_buffer : Bytes,
-  keys_bytes : Int,
-  submission_bytes : Int,
-  run_bytes : Int,
-  header_buffer : FixedArray[Byte],
-) -> Int = "actql_host" "journal_saved_identity_header"
+  mode : Int,
+  facts_buffer : FixedArray[Byte],
+  run_buffer : Bytes,
+  request_buffer : FixedArray[Byte],
+  request_bytes : Int,
+  response_buffer : FixedArray[Byte],
+  response_capacity : Int,
+) -> Int = "actql_host" "journal_match_saved_source"
+
+///|
+/// Return a closed, ordered list of raw SQLite rows in one bounded response.
+/// Buffer ranges and original physical Read custody end with this import.
+#unsafe_skip_stub_check
+#borrow(request_buffer, response_buffer)
+fn physical_journal_read_body_bundle(
+  ticket : Int,
+  request_buffer : FixedArray[Byte],
+  request_bytes : Int,
+  response_buffer : FixedArray[Byte],
+  response_capacity : Int,
+  row_count : Int,
+) -> Int = "actql_host" "journal_read_body_bundle"
 
 ///|
 #unsafe_skip_stub_check
@@ -222,89 +252,6 @@ fn physical_journal_row(
     expected_body_length~,
     maximum_body_length~,
     expected_successor_lengths~,
-  )
-}
-
-///|
-// The caller supplies the original checked Run key and next slot in its
-// synchronous Reader frame. Use the same physical row transfer and fences.
-fn physical_journal_task_material_row(
-  physical : Int,
-  current : () -> Result[Unit, Int],
-  run_key : String,
-  ordinal : Int,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
-  match current() {
-    Ok(_) => ()
-    Err(code) => return Err(code)
-  }
-  if ordinal < 0 || ordinal >= 4 || run_key.length() != 71 {
-    return Err(-41)
-  }
-  let bytes = @utf8.encode(run_key)
-  if bytes.length() != 71 {
-    return Err(-41)
-  }
-  let header : FixedArray[Byte] = FixedArray::make(16, 0)
-  let code = physical_journal_task_material_header(
-    physical,
-    ordinal,
-    bytes,
-    bytes.length(),
-    header,
-  )
-  finish_physical_journal_row(physical, current, code, header)
-}
-
-///|
-fn physical_journal_saved_identity_row(
-  physical : Int,
-  current : () -> Result[Unit, Int],
-  keys : Bytes,
-  ordinal : Int,
-  submission_bytes : Int,
-  run_bytes : Int,
-) -> Result[@host.ClientJournalPhysicalRow?, Int] {
-  match current() {
-    Ok(_) => ()
-    Err(code) => return Err(code)
-  }
-  if keys.length() != 142 ||
-    ordinal < 0 ||
-    ordinal > 1 ||
-    submission_bytes <= 0 ||
-    submission_bytes > 262144 ||
-    run_bytes <= 0 ||
-    run_bytes > 262144 {
-    return Err(-41)
-  }
-  let header : FixedArray[Byte] = FixedArray::make(16, 0)
-  let code = physical_journal_saved_identity_header(
-    physical,
-    ordinal,
-    keys,
-    keys.length(),
-    submission_bytes,
-    run_bytes,
-    header,
-  )
-  if code == 2 {
-    // The physical Reader checked a valid, changed extent without copying
-    // its body. Preserve the same original-custody refusal as point reading.
-    return current().bind(_ => Err(-32))
-  }
-  finish_physical_journal_row(
-    physical,
-    current,
-    code,
-    header,
-    expected_body_length=Some(
-      if ordinal == 0 {
-        submission_bytes
-      } else {
-        run_bytes
-      },
-    ),
   )
 }
 

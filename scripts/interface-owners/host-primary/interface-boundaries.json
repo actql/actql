@@ -4638,7 +4638,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               }
             ]
@@ -6563,7 +6563,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-host-custody.test.mjs",
+                "path": "adapters/host-node/preparation-host-custody.test.mts",
                 "anchor": "Host holder uses exact original and returns once after clearing local aliases"
               },
               {
@@ -8287,7 +8287,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mjs",
+                "path": "adapters/host-common/captured-effect-dependency-schemas.test.mts",
                 "anchor": "captured Effect schema projection refuses missing foreign or malformed inventory"
               }
             ]
@@ -11149,7 +11149,7 @@
                 "anchor": "test('state revision persists independently of control and unchanged rereads across reopen'"
               },
               {
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs",
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts",
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'"
               },
               {
@@ -11777,7 +11777,7 @@
                 "anchor": "test('graceful drain retains the original Host identity without reopening preparation'"
               },
               {
-                "path": "adapters/host-node/client-publication-capacity.test.mjs",
+                "path": "adapters/host-node/client-publication-capacity.test.mts",
                 "anchor": "test('normal Local close preserves accepted publication through immediate prewait and sibling paths'"
               }
             ]
@@ -13331,7 +13331,7 @@
               },
               {
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'",
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs"
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts"
               },
               {
                 "anchor": "test \"Run wait accepts only stable original observations above since\"",
@@ -14083,7 +14083,7 @@
                 "anchor": "test('only the original pure preparation Unsupported is a typed refusal', () => {"
               },
               {
-                "path": "adapters/host-node/client-pre-admission-refusal.test.mjs",
+                "path": "adapters/host-node/client-pre-admission-refusal.test.mts",
                 "anchor": "capacity refusal retains its original submission through reopen"
               },
               {
@@ -14421,7 +14421,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -17431,7 +17431,7 @@
               },
               {
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'",
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs"
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts"
               },
               {
                 "anchor": "test \"Run wait accepts only stable original observations above since\"",
@@ -18138,7 +18138,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -19105,7 +19105,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-initial-failure-public.test.mjs",
+                "path": "adapters/host-node/preparation-initial-failure-public.test.mts",
                 "anchor": "Ready initial preparations retire before Run adoption after Result refusal"
               },
               {
@@ -21678,7 +21678,7 @@
                 "anchor": "test('state revision persists independently of control and unchanged rereads across reopen'"
               },
               {
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs",
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts",
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'"
               },
               {
@@ -23527,7 +23527,7 @@
                 "anchor": "test('state revision persists independently of control and unchanged rereads across reopen'"
               },
               {
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs",
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts",
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'"
               },
               {
@@ -24813,7 +24813,7 @@
                 "anchor": "test('state revision persists independently of control and unchanged rereads across reopen'"
               },
               {
-                "path": "adapters/host-node/client-run-state-revision-public.test.mjs",
+                "path": "adapters/host-node/client-run-state-revision-public.test.mts",
                 "anchor": "test('actual Local Run state revision survives Host release and attach without another computation'"
               },
               {
@@ -25118,11 +25118,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -25174,15 +25174,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -26421,7 +26421,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],

@@ -13,6 +13,11 @@ struct NativeMockEffectReview {
   _retained_store : @publication_store.Store
   mut capture : @publication_store.EffectCaptureCustody?
   mut preview : @publication_store.EffectPreviewCustody?
+  file_projection : (
+    @publication.FileEffectProjectionPacket,
+    @publication.EffectPreviewIdentity,
+    String,
+  )?
   mut checkpoint : @publication_store.EffectCheckpointCustody?
   mut capture_confirmed : Bool
   mut preview_confirmed : Bool
@@ -50,12 +55,16 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
   max_nodes : Int,
   max_depth : Int,
   retained_metadata : Int64,
+  projection : @publication.FileEffectProjectionPacket?,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     let saved : NativeMockEffectReview = {
       _retained_store: store,
       capture: None,
       preview: None,
+      file_projection: projection.map(packet => {
+        (packet, preview_identity, review_wire)
+      }),
       checkpoint: None,
       capture_confirmed: false,
       preview_confirmed: false,
@@ -81,16 +90,28 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
     )
     let retained_construction = mock_model_require(
       self.prepare_private_store_layouts_construction(
-        4,
+        if projection is Some(_) {
+          3
+        } else {
+          4
+        },
         index => {
-          store.private_evidence_custody_construction(
-            match index {
-              0 => capture_wire
-              1 => review_wire
-              2 => continuation_wire
-              _ => checkpoint.wire
-            },
-          )
+          let wire = match projection {
+            Some(packet) =>
+              match index {
+                0 => packet.wire
+                1 => continuation_wire
+                _ => checkpoint.wire
+              }
+            None =>
+              match index {
+                0 => capture_wire
+                1 => review_wire
+                2 => continuation_wire
+                _ => checkpoint.wire
+              }
+          }
+          store.private_evidence_custody_construction(wire)
         },
         additional_retained=retained_metadata,
       ),
@@ -181,7 +202,12 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
       let persist = fn() -> Result[Unit, NativeClientMockModelIssue] raise NativeMockModelStop {
         let capture = mock_model_require(
           store
-          .prepare_effect_capture_custody(binding, self.crypto, key)
+          .prepare_effect_capture_custody(
+            binding,
+            self.crypto,
+            key,
+            projection~,
+          )
           .map_err(issue => Store(issue)),
         )
         saved.capture = Some(capture)
@@ -196,28 +222,30 @@ fn NativeLocalJournalCapture::save_effect_review_original_in_scope(
         if !current() {
           return Err(Review(Journal(AuthorizationDenied)))
         }
-        let preview = mock_model_require(
-          store
-          .prepare_effect_preview_custody(
-            preview_identity,
-            review_wire,
-            authoring_cid,
-            authority,
-            self.crypto,
-            key,
-            max_bytes,
-            max_nodes,
-            max_depth,
+        if projection is None {
+          let preview = mock_model_require(
+            store
+            .prepare_effect_preview_custody(
+              preview_identity,
+              review_wire,
+              authoring_cid,
+              authority,
+              self.crypto,
+              key,
+              max_bytes,
+              max_nodes,
+              max_depth,
+            )
+            .map_err(issue => Store(issue)),
           )
-          .map_err(issue => Store(issue)),
-        )
-        saved.preview = Some(preview)
-        mock_model_require(preview.persist().map_err(issue => Store(issue)))
-        let (_, actual) = mock_model_require(
-          preview.confirm().map_err(issue => Store(issue)),
-        )
-        if actual != review_wire {
-          return Err(ForeignOriginal)
+          saved.preview = Some(preview)
+          mock_model_require(preview.persist().map_err(issue => Store(issue)))
+          let (_, actual) = mock_model_require(
+            preview.confirm().map_err(issue => Store(issue)),
+          )
+          if actual != review_wire {
+            return Err(ForeignOriginal)
+          }
         }
         saved.preview_confirmed = true
         if !current() {

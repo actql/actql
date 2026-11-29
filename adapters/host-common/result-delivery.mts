@@ -48,9 +48,10 @@ type Control = FrameControl & Readonly<{
   resultReadGrantValidAt(grant: PublicationContract, observedAt: string): boolean;
   issueDeliveryRecord(attempt: PublicationContract, previous: PublicationContract | undefined,
     record: RecordData, limits: Limits): PublicationContract;
-  issueResultDeliveryReceipt(index: PublicationContract, manifest: PublicationContract,
-    grant: PublicationContract, attempt: PublicationContract,
-    summary: Readonly<{byteCount: number; sha256: string}>, limits: Limits): PublicationContract;
+  prepareResultDeliverySuccess(index: PublicationContract, manifest: PublicationContract,
+    grant: PublicationContract, attempt: PublicationContract, streaming: PublicationContract,
+    summary: Readonly<{byteCount: number; sha256: string}>, observedAt: string, limits: Limits):
+    Readonly<{receipt: PublicationContract; record: PublicationContract}>;
   prepareResultDeliverySerializer(format: Format, schema: string, fields: readonly string[], limits: Limits): unknown;
   beginResultDelivery(serializer: unknown): string;
   nextResultDeliveryRow(serializer: unknown, row: string): string;
@@ -155,7 +156,7 @@ function validateControl(control: Control) {
   if (control === null || typeof control !== 'object' ||
       !['admit', 'issueDeliveryAttempt', 'deliveryResultDefinitionCid',
         'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
-        'issueDeliveryRecord', 'issueResultDeliveryReceipt',
+        'issueDeliveryRecord', 'prepareResultDeliverySuccess',
         'prepareResultDeliverySerializer', 'beginResultDelivery',
         'nextResultDeliveryRow', 'finishResultDelivery',
         'existingDeliveryAttemptAction', 'deliveryFailureTerminalAction',
@@ -777,28 +778,19 @@ export async function deliverPublishedResult(
     if (!digestPattern.test(deliveredSha256)) {
       fail('InvalidResultDeliveryDigest');
     }
-    const receipt = control.issueResultDeliveryReceipt(
+    const {receipt, record: succeeded} = control.prepareResultDeliverySuccess(
       index,
       manifest,
       grant,
       attempt,
+      streaming,
       {byteCount: confirmedByteCount, sha256: deliveredSha256},
+      committedAt,
       limits,
     );
     if (appendCompletion === undefined) {
       await store.putPublicationContract(receipt.name, receipt.wire);
     }
-    const succeeded = control.issueDeliveryRecord(attempt, streaming, {
-      state: 'succeeded',
-      confirmedByteCount,
-      exposure: 'exact',
-      possibleUnconfirmedMaxBytes: undefined,
-      deliveredSha256,
-      receipt,
-      failureCid: undefined,
-      observedAt: committedAt,
-      cleanupOwnerCids: [],
-    }, limits);
     const appendSucceeded = appendCompletion === undefined ? undefined : (record: PublicationContract) =>
       Reflect.apply(appendCompletion, store, [attempt, receipt, record]);
     try {

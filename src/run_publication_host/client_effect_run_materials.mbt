@@ -442,6 +442,21 @@ pub fn admit_client_effect_run_materials(
       }
     }
   }
+  // The checked File STORE family carries its original submitted source.
+  // The wire-only restorer can recover it only from the independently
+  // selected durable submission, not from the material packet's input CID.
+  if normalization_profile is Some(KeyedFileStore(_)) &&
+    prepared.source_intent is None {
+    guard original_compilation is None &&
+      original_source is None &&
+      expected_request is Some(request) &&
+      retained_submission_input is Some({ intent, .. }) &&
+      client_submitted_intent_cid(intent) == client_request_input_cid(request) &&
+      client_submitted_intent_effect_compatible(intent, prepared) else {
+      return Err(Request(IdentityMismatch))
+    }
+    prepared.source_intent = Some(intent)
+  }
   // The original parser/checker/Model preparation has already completed.
   // A caller may grow its SAME current construction holding here, before
   // the single artifact compiler. Failure retains that caller's responsibility.

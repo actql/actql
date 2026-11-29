@@ -333,3 +333,65 @@ pub fn effect_review_projection_sealing_inventory(
     owned_utf16_units: codec.owned_utf16_units + measured.bytes.to_int64(),
   })
 }
+
+///|
+/// Quote a protected File projection's reconstructed canonical body. The
+/// caller holds the exact digest-verified wire and its own bounded preflight.
+/// These are the existing preserving parser, canonical tree, validation,
+/// and text/hash writer roles, including conditional refusal. For Preview
+/// the original contextual identity constructor also retains member/row data.
+pub fn file_effect_restoration_codec_construction_inventory(
+  original : @source.JsonSourceGeometry,
+  preview : Bool,
+) -> (
+  EffectPreviewIdentityConstructionInventory,
+  EffectPreviewIdentityConstructionInventory,
+)? {
+  let geometry : @encode.EncodingConstructionGeometry = {
+    bytes: original.input_bytes,
+    nodes: original.node_upper,
+    depth: original.depth_upper,
+    arrays: original.arrays,
+    objects: original.objects,
+    fields: original.fields,
+    largest_object: original.fields,
+    strings: Int::min(original.node_upper, original.quoted_tokens),
+    text_units: original.input_bytes,
+  }
+  guard geometry.fields >= 0 &&
+    geometry.fields < geometry.nodes &&
+    geometry.objects >= 0 &&
+    geometry.arrays >= 0 &&
+    geometry.objects.to_int64() + geometry.arrays.to_int64() <=
+    geometry.nodes.to_int64() &&
+    geometry.strings >= 0 &&
+    publication_returned_contract_inventory(
+      geometry.bytes,
+      geometry.nodes,
+      geometry.depth,
+      geometry=Some(geometry),
+    )
+    is Some(retained) &&
+    protocol_wire_codec_construction_inventory(
+      geometry.bytes,
+      geometry.nodes,
+      geometry.depth,
+      geometry=Some(geometry),
+      // The captured contract emits ordered frames. The Preview identity
+      // uses the actual root/member/row unordered overlay vocabulary.
+      live_keys=Some(if preview { 17 + 27 + 7 } else { 0 }),
+    )
+    is Some(work) else {
+    return None
+  }
+  if !preview {
+    return Some((retained, work))
+  }
+  guard preview_identity_member_row_inventory(geometry.nodes.to_int64())
+    is Some(identity) &&
+    publication_inventory_add(retained, identity) is Some(retained) &&
+    publication_inventory_add(work, identity) is Some(work) else {
+    return None
+  }
+  Some((retained, work))
+}

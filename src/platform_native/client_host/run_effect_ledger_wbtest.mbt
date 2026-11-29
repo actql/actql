@@ -744,7 +744,8 @@ test "Native row storage capacity refusal leaves both original history and custo
   let (journal, request, _) = resume_test_approved(database)
   let claim = effect_row_test_claim(journal, request)
   let mut refused = false
-  for row = 0; row < 128; row = row + 1 {
+  let (items, _) = @host.native_client_checkpoint_companion_bounds()
+  for row in 0..<(items + 1) {
     let (locator, key, basis) = effect_row_test_binding(
       request,
       row="row-" + row.to_string(),
@@ -768,6 +769,7 @@ test "Native row storage capacity refusal leaves both original history and custo
       Err(Physical(@sqlite.BodyTooLarge))
       | Err(CapacityExceeded)
       | Err(Encoding) => {
+        assert_eq(row, items)
         refused = true
         assert_true(
           journal.lookup_effect_row(request, locator, () => true) is Ok(None),

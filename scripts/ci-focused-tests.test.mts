@@ -296,11 +296,11 @@ test('focused runner prepares typed tooling and MoonBit while preserving upstrea
   assert(!focused.some(step => step.uses === './.github/actions/setup-toolchain'));
   assert(!focused.some(step => /duckdb\/node/u.test(step.run ?? '')));
   const prepare = focused.findIndex(step => step.run === 'npm ci');
+  const install = focused.findIndex(step => step.run?.includes('node scripts/setup-moonbit.mjs'));
   const consumer = focused.findIndex(step => step.run?.includes('node scripts/ci-focused-tests.mjs'));
-  assert(prepare >= 0 && prepare < consumer);
+  assert(prepare >= 0 && prepare < install && install < consumer);
   assert.equal(focused[prepare].if, undefined);
   assert.equal(focused[prepare]['continue-on-error'], undefined);
-  assert(focused.some(step => step.run?.includes('node scripts/setup-moonbit.mjs')));
   const artifact = 'node --test proofs/relation-pipeline/ci-artifacts.test.mjs';
   assert.equal(jobs.preflight.steps.filter(step => step.run === artifact).length, 1);
   assert(jobs['pipeline-validation'].steps.some(step => step.run?.includes('if [[ "$test" != proofs/relation-pipeline/ci-artifacts.test.mjs ]]')));

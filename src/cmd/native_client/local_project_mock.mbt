@@ -604,6 +604,7 @@ fn local_command_project_environment(
   base : @checked.CheckEnvironment,
   capture : @local_host.NativeLocalJournalCapture?,
   settings : LocalHostSettings,
+  lookup_runtime? : @local_host.NativeLocalPackagedRuntime? = None,
 ) -> @checked.CheckEnvironment raise ClientStop {
   guard command_preparation_invocation.val is Some(original) else {
     return base
@@ -627,25 +628,79 @@ fn local_command_project_environment(
         }
       }
   }
-  guard original.project is Some(project) else { return base }
+  let base = if original.file_inputs is Some(files) {
+    guard capture is Some(capture) else {
+      stop("LocalProjectBindingsUnavailable")
+    }
+    original.prepare_project_file_check_environment(
+      files,
+      base,
+      capture,
+      settings.principal,
+      lookup_runtime~,
+    )
+  } else {
+    base
+  }
+  let environment = original.finish_project_environment(base, capture, settings)
+  if original.file_inputs is Some(files) {
+    guard capture is Some(capture) &&
+      local_project_file_environment_owner_current(original, files) &&
+      files.holds_journal(capture) &&
+      original.runtime is Some(runtime) &&
+      files.publication is None else {
+      stop("LocalBusinessOriginalUnavailable")
+    }
+    let stores = original.bind_project_file_store_installations(
+      files,
+      capture,
+      runtime,
+      settings.principal,
+    )
+    let extent = local_host_metadata_price(
+      local_host_metadata_units(2L, 5L, 0L, 0L),
+    )
+    local_host_metadata_prepare(extent, extent)
+    if capture.check_current_in_original_read() is Err(issue) {
+      original.retain_primary(CommandAdoption(issue))
+      stop("LocalProjectBindingsUnavailable")
+    }
+    files.publication = Some({
+      environment,
+      runtime,
+      principal: settings.principal,
+      stores,
+    })
+  }
+  environment
+}
+
+///|
+fn LocalCommandPreparationOriginal::finish_project_environment(
+  self : Self,
+  base : @checked.CheckEnvironment,
+  capture : @local_host.NativeLocalJournalCapture?,
+  settings : LocalHostSettings,
+) -> @checked.CheckEnvironment raise ClientStop {
+  guard self.project is Some(project) else { return base }
   if project.portable_model is Some(model) {
     guard capture is Some(capture) else {
       stop("LocalProjectBindingsUnavailable")
     }
-    return model.checked_environment(original, base, capture, settings)
+    return model.checked_environment(self, base, capture, settings)
   }
   guard project.mock_declarations is Some(mock) else { return base }
   let source = match mock.prepare_source_environment(base) {
     Ok(value) => value
     Err(issue) => {
-      original.retain_primary(CommandProjectMock(issue))
+      self.retain_primary(CommandProjectMock(issue))
       stop("InvalidProjectBindings")
     }
   }
   match mock.prepare_model_environment(source) {
     Ok(value) => value
     Err(issue) => {
-      original.retain_primary(CommandProjectMock(issue))
+      self.retain_primary(CommandProjectMock(issue))
       stop("InvalidProjectBindings")
     }
   }

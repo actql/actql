@@ -64,8 +64,8 @@ try:
         left.store, left.nonce, handle, handle, handle) == -2
     assert left.exports['actql_publication_advance_commit'](
         left.store, left.nonce, handle, handle, 1) == -2
-    assert left.exports['actql_publication_commit_progress'](
-        left.store, left.nonce, handle, 0) == -2
+    assert left.exports['actql_publication_work'](
+        left.store, left.nonce, handle) == -2
     assert left.exports['actql_publication_finish_commit'](
         left.store, left.nonce, handle, handle) == -2
     assert left.exports['actql_publication_commit_export_reserve'](

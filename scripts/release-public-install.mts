@@ -10,6 +10,10 @@ import {readPythonReleasePair} from './release-python-wheel-pair.mjs';
 import {releaseVersion} from './release-version.mjs';
 
 type NodeManifest = Awaited<ReturnType<typeof verifyPackageRelease>>;
+type NativePublicManifest = {
+  sourceSha: string; cohort: Pick<NodeManifest['cohort'], 'packageVersion' | 'registry'>;
+  packages: Pick<NodeManifest['packages'][number], 'name' | 'version' | 'file' | 'bytes' | 'sha256' | 'integrity'>[];
+};
 type FixedSelection = {directory: string; manifestSha256: string; targetId: string};
 type PublicSelection = {kind: 'public-npm'; directory: string; manifestSha256: string; releaseSet?: FixedSelection};
 type InstallSelection = PublicSelection | {kind: 'private-loopback'; directory: string};
@@ -150,7 +154,14 @@ export function releaseInstallSelection(args: string[]): InstallSelection {
 
 export async function verifyPublicNodeReleaseBinding(selection: PublicSelection) {
   assert.equal(selection.kind, 'public-npm');
-  if (!selection.releaseSet) return null; // Historical child-only scope remains explicit.
+  if (!selection.releaseSet) {
+    const original = await readFile(join(selection.directory, 'release.json'));
+    assert.equal(createHash('sha256').update(original).digest('hex'), selection.manifestSha256,
+      'Original Node child digest differs from the selected cohort');
+    const {version} = releaseVersion(JSON.parse(original.toString('utf8')).cohort.packageVersion);
+    assert.notEqual(version, '0.0.3', 'Published v0.0.3 Node verification requires the exact fixed release set and target');
+    return null;
+  }
   const supplied = selection.releaseSet, fixed = await verifyReleaseSet(supplied.directory,
     {expectedSha256: supplied.manifestSha256});
   const target = fixed.manifest.request.targets.find(value => value.id === supplied.targetId);
@@ -180,6 +191,33 @@ export async function verifyPublicNodeReleaseBinding(selection: PublicSelection)
     requestedPlatforms: [...target.platforms], requestedProfiles: [...target.profiles],
     artifacts: manifest.packages.map(({name, version, file, bytes, sha256, integrity}) => ({name, version, file, bytes, sha256, integrity})),
     qualification: 'full original Node cohort byte/lineage binding to exact upper set only; not runtime, approval, platform or release acceptance'};
+}
+
+export async function verifyPublicNativeReleaseBinding(selection: {manifestSha256: string; releaseSet?: FixedSelection},
+  manifest: NativePublicManifest, platform: string) {
+  const {version} = releaseVersion(manifest.cohort.packageVersion);
+  if (!selection.releaseSet) {
+    assert.equal(version, '0.0.2', 'Published Native verification requires the exact fixed release set and target');
+    return null;
+  }
+  const supplied = selection.releaseSet;
+  const fixed = await verifyReleaseSet(supplied.directory, {expectedSha256: supplied.manifestSha256});
+  const target = fixed.manifest.request.targets.find(value => value.id === supplied.targetId);
+  assert.equal(target?.ecosystem, 'npm', 'Select the original Native npm target');
+  const child = fixed.manifest.cohorts.find(value => value.targetId === target.id);
+  assert.equal(child?.kind, 'native-npm', 'Select the original Native npm cohort');
+  assert.equal(child.sha256, selection.manifestSha256, 'Original Native child digest differs from the fixed selected target');
+  assert.equal(manifest.sourceSha, fixed.manifest.request.source.commit);
+  assert.equal(version, fixed.manifest.release.version);
+  assert.equal(manifest.cohort.registry, target.destination);
+  assert(target.platforms.includes(platform) && target.profiles.includes('local'), 'Native consumer platform or profile differs from fixed target');
+  const artifacts = manifest.packages.map(({name, version, file, bytes, sha256, integrity}) => ({name, version, file, bytes, sha256, integrity}));
+  assert.deepEqual(target.packages, artifacts.map(value => value.name));
+  const upper = fixed.manifest.artifacts.filter(value => value.targetId === target.id)
+    .map(({name, version, file, bytes, sha256, integrity}) => ({name, version, file, bytes, sha256, integrity}));
+  assert.deepEqual(artifacts, upper, 'Native manifest artifacts differ from the fixed selected target');
+  return {manifestSha256: fixed.sha256, targetId: target.id, cohortManifestSha256: child.sha256,
+    sourceSha: manifest.sourceSha, version, requestedPlatforms: target.platforms, requestedProfiles: target.profiles, artifacts};
 }
 
 export function publicConsumerEnvironment(parent: NodeJS.ProcessEnv, root: string, node = process.execPath) {

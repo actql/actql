@@ -68,6 +68,19 @@ fn read_effect_material_original_packet(
 }
 
 ///|
+/// Effect material variants issued by the original Common preparation.
+pub(all) enum NativeClientIssuedEffectMaterial {
+  NormalizedEffectMaterial(@host.ClientEffectIssuedNormalizationMaterials)
+  KeyedEffectMaterial(@host.ClientEffectIssuedKeyedMaterials)
+}
+
+///|
+priv enum NativeClientBoundEffectMaterial {
+  NormalizedEffectBody(String, String)
+  KeyedEffectPacket(String)
+}
+
+///|
 /// Accept the original Run and already-issued packet in the same transaction.
 /// Material binding and current submit authorization are existing Owners.
 /// An existing equal packet is reused; missing accepted custody is not backfilled
@@ -101,7 +114,7 @@ pub fn NativeLocalHostConnection::accept_submitted_effect_material_original(
     request,
     allowed,
     definition,
-    issued,
+    NormalizedEffectMaterial(issued),
     now,
     source_free_run_file,
     None,
@@ -122,7 +135,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
   request : @host.ClientRequestIdentity,
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  issued : @host.ClientEffectIssuedNormalizationMaterials,
+  issued : NativeClientIssuedEffectMaterial,
   now : Double,
   source_free_run_file : String?,
   local_policy : (
@@ -168,19 +181,56 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     ) else {
     return Err(ForeignPreparation)
   }
-  let materials = match
-    @host.bind_prepared_client_effect_original_materials(
+  let original_keyed_material_current = fn(
+    value : @host.ClientEffectIssuedKeyedMaterials,
+  ) {
+    @host.client_effect_issued_keyed_materials_match(
+      value,
       allowed,
       definition,
-      issued,
-      request=Some(request),
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Materials(issue))
+      request,
+      intent_cid=preparation.intent_cid,
+      submission_reference=reference.wire,
+    )
   }
-  guard @host.client_effect_normalization_materials_cid(materials)
-    is Some(materials_cid) else {
-    return Err(Materials(Normalization(UnverifiedOriginalMaterials)))
+  let materials : NativeClientBoundEffectMaterial = match issued {
+    NormalizedEffectMaterial(value) => {
+      let bound = match
+        @host.bind_prepared_client_effect_original_materials(
+          allowed,
+          definition,
+          value,
+          request=Some(request),
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(Materials(issue))
+      }
+      guard @host.client_effect_normalization_materials_cid(bound) is Some(cid) else {
+        return Err(Materials(Normalization(UnverifiedOriginalMaterials)))
+      }
+      NormalizedEffectBody(
+        cid,
+        @host.client_effect_issued_normalization_materials_wire(value),
+      )
+    }
+    KeyedEffectMaterial(value) => {
+      guard capture is Some(_) &&
+        operations is Some(_) &&
+        local_policy is Some(_) &&
+        source_free_run_file is None &&
+        original_keyed_material_current(value) else {
+        return Err(Materials(RunMismatch))
+      }
+      // This Native issuer is the real File STORE route. Verify its same
+      // live normalization before entering acceptance or starting Source.
+      match @host.client_effect_issued_keyed_live_materials(value) {
+        Err(issue) => return Err(Materials(issue))
+        Ok(_) => ()
+      }
+      KeyedEffectPacket(
+        @host.client_effect_issued_keyed_materials_journal_wire(value),
+      )
+    }
   }
   let observation = match
     @host.capture_client_effect_run_observation_originals(
@@ -203,19 +253,25 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  let packet : NativeClientEffectMaterialOriginalPacket = {
-    intent_cid: preparation.intent_cid,
-    materials_cid,
-    materials_wire: @host.client_effect_issued_normalization_materials_wire(
-      issued,
-    ),
-    request_scope_cid: @host.client_request_scope_cid(request),
-    run_definition_cid: @publication.publication_contract_identity(definition),
-    submission_reference: reference.wire,
-  }
-  let wire = match effect_material_original_packet_wire(packet) {
-    Ok(value) => value
-    Err(issue) => return Err(Journal(issue))
+  let wire = match materials {
+    // The Request already funded and encoded this exact body. Keep the
+    // normalized route's existing construction order relative to Plan evidence.
+    KeyedEffectPacket(value) => value
+    NormalizedEffectBody(materials_cid, materials_wire) =>
+      match
+        effect_material_original_packet_wire({
+          intent_cid: preparation.intent_cid,
+          materials_cid,
+          materials_wire,
+          request_scope_cid: @host.client_request_scope_cid(request),
+          run_definition_cid: @publication.publication_contract_identity(
+            definition,
+          ),
+          submission_reference: reference.wire,
+        }) {
+        Ok(value) => value
+        Err(issue) => return Err(Journal(issue))
+      }
   }
   let (policy_wire, policy_selection) = match source_free_run_file {
     None =>
@@ -285,6 +341,10 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
   }
   let current = () => {
     authority.current_for(self.journal, request) &&
+    (match issued {
+      NormalizedEffectMaterial(_) => true
+      KeyedEffectMaterial(value) => original_keyed_material_current(value)
+    }) &&
     (match policy_selection {
       None => true
       Some(selection) => selection.current(capture~)
@@ -326,7 +386,7 @@ fn NativeLocalHostConnection::accept_submitted_effect_material_with_policy(
 /// selected. The caller admits the packet's construction before entering here.
 /// The outer result preserves Read/current/return failure independently of
 /// the inner material/acceptance result, including a committed-but-lost return.
-pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_original_read(
+fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_original_read(
   self : NativeLocalJournalCapture,
   principal : String,
   connection : String,
@@ -336,7 +396,7 @@ pub fn NativeLocalJournalCapture::accept_submitted_effect_material_original_in_o
   request : @host.ClientRequestIdentity,
   allowed : @host.ClientEffectAllowedRun,
   definition : @publication.PublicationContract,
-  issued : @host.ClientEffectIssuedNormalizationMaterials,
+  issued : NativeClientIssuedEffectMaterial,
   now : Double,
   local_policy? : (
     NativeLocalRunPolicyBinding,

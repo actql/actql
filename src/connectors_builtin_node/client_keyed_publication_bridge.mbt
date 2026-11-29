@@ -143,6 +143,7 @@ pub fn client_program_keyed_lookup_prepare_retention(
   retention_contract : String,
   available_until : String,
   delete_by : String,
+  extension_ceiling_at : String,
   metadata_delete_by : String,
   metadata_policy : String,
   clock_contract : String,
@@ -152,8 +153,8 @@ pub fn client_program_keyed_lookup_prepare_retention(
   @publication_host.ClientKeyedRequestIssue,
 ] {
   @publication_host.prepare_client_keyed_declared_file_retention(
-    lookup, request, retention_contract, available_until, delete_by, metadata_delete_by,
-    metadata_policy, clock_contract, max_bytes,
+    lookup, request, retention_contract, available_until, delete_by, extension_ceiling_at,
+    metadata_delete_by, metadata_policy, clock_contract, max_bytes,
   )
 }
 

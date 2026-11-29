@@ -1,4 +1,9 @@
 ///|
+pub fn Writer::fresh_staging_capacity(_self : Writer) -> Int64? {
+  None
+}
+
+///|
 pub fn Writer::close_retaining_files(
   _self : Writer,
 ) -> Result[Unit, NativeFilesystemIssue] {

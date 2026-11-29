@@ -48,6 +48,9 @@ priv struct LocalCommandBusinessOriginal {
   mut request_input : LocalCommandBusinessInput?
   mut request_intent : @run_host.ClientSubmittedIntent?
   mut request_intake_units : Int64
+  mut project_file_read : @local_values.ClientInstalledSourceRead?
+  mut project_file_projection : LocalProjectFileSourceProjection?
+  mut project_file_construction : LocalProjectFileListingConstruction?
   mut request_read_failure : @files.NativeBoundedTextFailure?
   mut request_initial : @initial_resources.BackedPreparationAdmission[
     LocalCommandBusinessInput,
@@ -346,6 +349,11 @@ fn LocalCommandPreparationOriginal::close_business_execution(
     } else {
       Err(CommandUnavailable)
     }
+  }
+  if business.project_file_read is Some(_) ||
+    business.project_file_projection is Some(_) ||
+    business.project_file_construction is Some(_) {
+    return Err(CommandBusinessChildren)
   }
   if (business.request_parent is Some(_) || business.request_run is Some(_)) &&
     !business.request_retiring {

@@ -3,6 +3,22 @@
 extern "C" fn writer_close_retaining_files_ffi(writer : Writer) -> Int = "actql_native_filesystem_writer_close_retaining_files"
 
 ///|
+#borrow(writer)
+extern "C" fn writer_fresh_staging_capacity_ffi(writer : Writer) -> Int64 = "actql_native_filesystem_writer_fresh_staging_capacity"
+
+///|
+/// The existing capacity of an empty, open staging writer. This query
+/// does not stage bytes, issue an attempt or expand the original allowance.
+pub fn Writer::fresh_staging_capacity(self : Writer) -> Int64? {
+  let capacity = writer_fresh_staging_capacity_ffi(self)
+  if capacity < 0L {
+    None
+  } else {
+    Some(capacity)
+  }
+}
+
+///|
 /// Preserve partial names even on finalization. Ok acknowledges only this
 /// original FD and directory sync, never complete contents or namespace cleanup.
 /// Write/seal are fenced; explicit cancellation is a separate original operation.

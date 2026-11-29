@@ -35,8 +35,14 @@ pub struct PreparedSourceCatalog {
 pub fn prepare_source_catalog(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
+  funding? : SourceCatalogFunding? = None,
 ) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
-  prepare_source_catalog_with_reader(environment, limits, prepare_environment)
+  prepare_source_catalog_with_optional_contents(
+    environment,
+    limits,
+    None,
+    funding,
+  )
 }
 
 ///|
@@ -47,12 +53,34 @@ pub fn prepare_source_catalog_with_contents_limits(
   environment : CheckEnvironment,
   limits : SourceCatalogLimits,
   contents_limits : @environment.Limits,
+  funding? : SourceCatalogFunding? = None,
 ) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+  prepare_source_catalog_with_optional_contents(
+    environment,
+    limits,
+    Some(contents_limits),
+    funding,
+  )
+}
+
+///|
+fn prepare_source_catalog_with_optional_contents(
+  environment : CheckEnvironment,
+  limits : SourceCatalogLimits,
+  contents_limits : @environment.Limits?,
+  funding : SourceCatalogFunding?,
+) -> Result[PreparedSourceCatalog, EnvironmentFailure] {
+  if funding is Some(fund) {
+    fund_environment_entry(fund) catch {
+      failure => return Err(failure)
+    }
+  }
   prepare_source_catalog_with_reader(environment, limits, (wire, budget) => {
     prepare_environment_with_contents_limits(
       wire,
       budget,
-      Some(contents_limits),
+      contents_limits,
+      funding~,
     )
   })
 }

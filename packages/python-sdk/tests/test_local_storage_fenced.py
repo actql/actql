@@ -8,6 +8,7 @@ from unittest.mock import patch
 from actql_sdk._local_storage import (ByteFence, ByteWrite, LocalByteStore,
                                       LocalStorageError, LocalStorageCommitUnknown,
                                       LocalStorageWriteCleanupPending, StoredBytes)
+from actql_sdk._local_storage_physical import _SQLiteByteDatabase
 
 # Independent opaque byte fixtures. The physical adapter neither parses their
 # labels nor issues phase, identity, permission or execution facts.
@@ -35,6 +36,122 @@ class LocalFencedBatchTests(unittest.TestCase):
         # A trusted Host calls the typed Core/current port here. This test only
         # checks callback ordering; None cannot itself issue any authority.
         return None
+
+    def test_ordinary_metadata_fence_compares_once_inside_the_existing_snapshot(self) -> None:
+        with TemporaryDirectory(prefix='actql-local-ordinary-fence-') as directory:
+            with LocalByteStore(Path(directory)/'core.sqlite', max_records=8,
+                                max_record_bytes=256, max_payload_bytes=1024, ordinary=True) as store:
+                self.initialize(store)
+                physical, connection = store._physical, store._connection
+                statements = []
+                original_execute = type(connection).execute
+
+                def execute(connection, sql, parameters=()):
+                    statements.append(sql)
+                    return original_execute(connection, sql, parameters)
+
+                physical.begin_read()
+                try:
+                    with patch.object(type(connection), 'execute', new=execute):
+                        self.assertTrue(store._fences_match_locked(_FENCES))
+                    self.assertTrue(connection.in_transaction)
+                    comparison, = statements
+                    self.assertIn('LEFT JOIN main.core_bytes', comparison)
+                    self.assertIn('END AS difference', comparison)
+                    stale = (ByteFence('epoch', 1, _EPOCH), *_FENCES[1:])
+                    self.assertFalse(store._fences_match_locked(stale))
+                    missing = (ByteFence('missing', 0, _EPOCH), *_FENCES[1:])
+                    self.assertFalse(store._fences_match_locked(missing))
+                    changed = (ByteFence('epoch', 0, _EPOCH+b'\0'), *_FENCES[1:])
+                    self.assertFalse(store._fences_match_locked(changed))
+                finally:
+                    physical.finish_read()
+                self.assertFalse(connection.in_transaction)
+
+    def test_ordinary_successor_fences_keep_order_across_sql_batches(self):
+        with TemporaryDirectory() as directory:
+            with LocalByteStore(Path(directory) / 'core.sqlite', max_records=24,
+                                max_record_bytes=256, max_payload_bytes=4096, ordinary=True) as store:
+                fences = tuple(ByteFence(f'key-{i}', 0, bytes([i])) for i in range(13))
+                for fence in fences:
+                    self.assertEqual(store.compare_exchange(fence.key, None, fence.payload), 0)
+                writes = (ByteWrite(fences[0].key, 0, b'written'),)
+                db = store._physical
+                conn = store._connection
+                db.begin_immediate()
+                try:
+                    conn.execute('UPDATE core_bytes SET generation=1, payload=? WHERE key=?',
+                                 (writes[0].payload, writes[0].key))
+                    sql = []
+                    conn.set_trace_callback(sql.append)
+                    self.assertTrue(store._fences_match_locked(fences, writes))
+                    self.assertEqual(sum('WITH expected(ordinal' in stmt for stmt in sql), 2)
+                    conn.execute('UPDATE core_bytes SET payload=? WHERE key=?',
+                                 (bytes(257), fences[-1].key))
+                    with self.assertRaisesRegex(LocalStorageError, 'Invalid retained Local physical bytes'):
+                        store._fences_match_locked(fences, writes)
+                    self.assertFalse(store._fences_match_locked(fences))
+                finally:
+                    db.rollback()
+                self.assertEqual(store.read(writes[0].key), StoredBytes(0, fences[0].payload))
+
+    def test_ordinary_metadata_fence_keeps_first_refusal_and_body_bound(self) -> None:
+        with TemporaryDirectory(prefix='actql-local-ordinary-fence-refusal-') as directory:
+            with LocalByteStore(Path(directory)/'core.sqlite', max_records=8,
+                                max_record_bytes=256, max_payload_bytes=1024, ordinary=True) as store:
+                self.initialize(store)
+                physical, connection = store._physical, store._connection
+                connection.execute('UPDATE main.core_bytes SET payload=? WHERE key=?',
+                                   (b'x'*257, 'config'))
+                stale = (ByteFence('epoch', 1, _EPOCH), _FENCES[1])
+                physical.begin_read()
+                try:
+                    self.assertFalse(store._fences_match_locked(stale))
+                    with self.assertRaisesRegex(LocalStorageError, 'Invalid retained Local physical bytes'):
+                        store._fences_match_locked(tuple(reversed(stale)))
+                finally:
+                    physical.finish_read()
+
+    def test_postcommit_fences_use_one_fresh_statement_after_the_actual_write(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'core.sqlite'
+            with LocalByteStore(path, max_records=8, max_record_bytes=256,
+                                max_payload_bytes=1024, ordinary=True) as store:
+                self.initialize(store)
+                comparisons = []
+                original_compare = _SQLiteByteDatabase.first_metadata_fence_difference
+
+                def compare(database, rows, max_bytes):
+                    comparisons.append((database.in_transaction, len(rows)))
+                    return original_compare(database, rows, max_bytes)
+
+                def current():
+                    if not store._connection.in_transaction:
+                        # Another connection replaces one expected fence only
+                        # after the original COMMIT has actually completed.
+                        writer = sqlite3.connect(path, isolation_level=None)
+                        try:
+                            writer.execute('UPDATE main.core_bytes SET payload = ? WHERE key = ?',
+                                           (b'changed', 'config'))
+                        finally:
+                            writer.close()
+
+                def inspect(reader, apply):
+                    reader.read('observation', 'absence', lambda _: None)
+                    apply()
+
+                with patch.object(_SQLiteByteDatabase, 'first_metadata_fence_difference', compare):
+                    with self.assertRaises(LocalStorageCommitUnknown) as unknown:
+                        store.compare_exchange_journal_projected_inspected(
+                            1, lambda _, write: write(ByteWrite('retained', None, _RUN)),
+                            _FENCES, inspect=inspect, current=current,
+                            before_commit=lambda: None)
+                self.assertIsInstance(unknown.exception.__cause__, LocalStorageError)
+                self.assertIn('publication metadata changed', str(unknown.exception.__cause__))
+                self.assertEqual(comparisons, [(True, 3), (True, 3), (False, 3)])
+                self.assertEqual(store.read('retained'), StoredBytes(0, _RUN))
+                self.assertEqual(store.read('config').payload, b'changed')
+                self.assertFalse(store._physical.in_transaction)
 
     def test_named_census_transfers_keys_and_generations_without_nonselected_bodies(self) -> None:
         namespace = 'client_submission_names'
@@ -74,7 +191,7 @@ class LocalFencedBatchTests(unittest.TestCase):
                 store.close()
                 self.assertTrue(store._closed)
 
-    def test_saved_payload_row_and_reservation_share_one_physical_read(self) -> None:
+    def test_saved_reservation_is_read_without_reopening_the_record(self) -> None:
         with TemporaryDirectory(prefix='actql-local-payload-read-') as directory:
             path = Path(directory) / 'core.sqlite'
             with self.store(path) as store:
@@ -82,43 +199,31 @@ class LocalFencedBatchTests(unittest.TestCase):
                 namespace = 'publication_payload'
                 key = store.namespaced_key('payload_record', 'original')
                 self.assertEqual(store.compare_exchange(key, None, b'original'), 0)
-                self.assertEqual(store.compare_exchange(
-                    store.namespaced_key('journal', 'control'), None, b'control'), 0)
                 self.assertTrue(store.reserve_capacity(namespace, key, 37, 1, 1024, 8))
-                statements, rows, reservations = [], [], []
+                statements, retained, readers = [], [], []
                 store._connection.set_trace_callback(statements.append)
 
-                def inspect(reader, observe):
+                def inspect(reader):
                     self.assertIs(reader.owner, store)
                     self.assertTrue(store._connection.in_transaction)
-                    current = []
-                    reader.read('journal', 'control', current.append)
-                    self.assertEqual(current, [('control', StoredBytes(0, b'control'))])
-                    observe()
+                    readers.append(reader)
+                    retained.append(reader.read_reserved_capacity(reader, namespace, key))
 
-                store.inspect_record_capacity_inspected(namespace, key, 64, _FENCES,
-                    inspect=inspect, consume_record=rows.append,
-                    consume_capacity=reservations.append, current=self.current)
-                self.assertEqual(rows, [StoredBytes(0, b'original')])
-                reservation, = reservations
+                store.inspect_namespaces(_FENCES, inspect=inspect, current=self.current)
+                reservation, = retained
                 self.assertEqual((reservation.namespace, reservation.key, reservation.reserved_bytes,
                                   reservation.reserved_objects), (namespace, key, 37, 1))
                 self.assertEqual((statements.count('BEGIN'), statements.count('ROLLBACK')), (1, 1))
                 self.assertEqual(sum('FROM main.actql_capacity' in sql for sql in statements), 1)
+                self.assertFalse(any('FROM main.core_bytes' in sql and key in sql for sql in statements))
+                reader, = readers
+                with self.assertRaisesRegex(ValueError, 'reader is not active'):
+                    reader.read_reserved_capacity(reader, namespace, key)
 
-                statements.clear()
-                cause = ValueError('Original payload bytes changed')
-                def refuse(row):
-                    self.assertEqual(row, StoredBytes(0, b'original'))
-                    raise cause
-                with self.assertRaises(ValueError) as failure:
-                    store.inspect_record_capacity_inspected(namespace, key, 64, _FENCES,
-                        inspect=inspect, consume_record=refuse,
-                        consume_capacity=reservations.append, current=self.current)
-                self.assertIs(failure.exception, cause)
-                self.assertEqual(reservations, [reservation])
-                self.assertEqual((statements.count('BEGIN'), statements.count('ROLLBACK')), (1, 1))
-                self.assertFalse(any('FROM main.actql_capacity' in sql for sql in statements))
+                missing = store.namespaced_key('payload_record', 'missing')
+                store.inspect_namespaces(_FENCES, current=self.current, inspect=lambda actual:
+                    self.assertIsNone(actual.read_reserved_capacity(actual, namespace, missing)))
+                self.assertFalse(store._connection.in_transaction)
             self.assertTrue(store._closed)
 
     def test_projected_journal_uses_same_fenced_sqlite_transaction(self) -> None:

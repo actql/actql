@@ -49,7 +49,6 @@ original cases and their refusal controls passed: JS 11 + 1 and independent
 Node 3. The diagnostic overlay is preserved outside Git and removed from the
 submitted product/test tree. Final clean-source checks are recorded separately.
 
-Run `node reviews/2026-10-13-frontend-core-checkpoint/integration-receipt-prepared-checks.mjs`
-with the checked-in Node/Moon pins: existing non-Heavy 60s/TERM5 guard only.
+The [archived integration receipt runner](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-core-checkpoint/integration-receipt-prepared-checks.mjs) used the historical Node/Moon pins and the existing non-Heavy 60s/TERM5 guard only.
 No full Core, new package producer, Hosted CI, Provider or installed E2E is part
 of this unit. The original fixed full Core failure remains distinct evidence.

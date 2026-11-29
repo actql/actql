@@ -106,83 +106,14 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
     output.content_cid,
     "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
   )
-  let limits = demand.limits
-  let export_limits = limits.export_limits
-  let scan = @publication_host.start_client_serialization_input_identity(
-    input,
-    export_limits.values,
-    export_limits.payload_wire,
-    export_limits.logical_wire,
-    export_limits.schema,
-    10000,
-    limits.identity_slots,
-  ).unwrap()
-  let mut scanned = false
-  for _ in 0..<1000 {
-    if @execution.advance_completed_relation_identity_scan(scan, 7).unwrap().0 {
-      scanned = true
-      break
-    }
-  }
-  assert_true(scanned)
-  let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
-  let evidence = @publication_host.bind_client_serialization_input_identity(
-    f.compiled,
-    input,
-    receipt,
-    limits.contract_bytes,
-    limits.contract_nodes,
-    limits.contract_depth,
-  ).unwrap()
-  @execution.cancel_completed_relation_export_receipt(receipt)
-  @execution.cancel_completed_relation_identity_scan(scan) |> ignore
-  let reference_limits : @admitted.ReferenceLimits = {
-    max_bytes: limits.reference_bytes,
-    max_nodes: limits.reference_nodes,
-    max_depth: limits.reference_depth,
-    max_text_units: limits.reference_bytes,
-  }
-  let scope = @publication_host.client_request_authority_scope_cid(f.request)
-  let candidate = @publication.prepare_generated_content_reference(
-    encoder,
-    {
-      content_store_id: "terminal-content-fixture",
-      content_store_cid: "sha256:" + "1".repeat(64),
-      workspace_scope_cid: scope,
-      storage_scope: "workspace",
-      retention_class: "local-content",
-      expires_at: None,
-      availability_evidence_cid: "sha256:" + "2".repeat(64),
-      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
-        graph.policy,
-      ),
-      data_classification: @publication.captured_effective_data_policy_classification(
-        graph.policy,
-      ).unwrap(),
-      issuer_contract_cid: "sha256:" + "3".repeat(64),
-      capture_authority_cid: scope,
-    },
-    reference_limits,
-  ).unwrap()
-  let candidate_wire = @publication.generated_content_reference_wire(candidate)
-  let issuer = @admitted.bind_reference_issuer(
-    (_, wire) => wire == candidate_wire,
-    _ => true,
-  )
-  let reference = @publication.issue_generated_content_reference(
-    candidate, issuer, reference_limits,
-  ).unwrap()
-  let generation = @publication_host.complete_client_serialization_generation(
+  let generation = complete_terminal_serialization_test_generation(
+    f.request,
     f.compiled,
     f.definition,
+    demand,
     input,
-    evidence,
-    candidate,
-    reference,
-    () => true,
-    export_limits.values,
-    256,
-  ).unwrap()
+    encoder,
+  )
   assert_true(
     issue_program_terminal_serialization_invocation(
       run,
@@ -271,6 +202,97 @@ test "normal terminal Serialization encodes the same admitted ordered input and 
   assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
   retire_installed_managed_run(run).unwrap()
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
+}
+
+///|
+// Component fixture for a generation with the real input identity and a
+// locally admitted reference. The physical Content Store belongs to the Host.
+fn complete_terminal_serialization_test_generation(
+  request : @publication_host.ClientRequestIdentity,
+  compiled : @publication_host.ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  demand : ClientSerializationOutputDemand,
+  input : @publication_host.ClientSerializationInput,
+  encoder : @publication.ContentByteEncoder,
+) -> @publication_host.ClientSerializationGeneration raise {
+  let graph = @publication_host.client_compiled_run_serialization(compiled).unwrap()
+  let limits = demand.limits
+  let export_limits = limits.export_limits
+  let scan = @publication_host.start_client_serialization_input_identity(
+    input,
+    export_limits.values,
+    export_limits.payload_wire,
+    export_limits.logical_wire,
+    export_limits.schema,
+    10000,
+    limits.identity_slots,
+  ).unwrap()
+  let mut scanned = false
+  for _ in 0..<1000 {
+    if @execution.advance_completed_relation_identity_scan(scan, 7).unwrap().0 {
+      scanned = true
+      break
+    }
+  }
+  assert_true(scanned)
+  let receipt = @execution.finish_completed_relation_identity_scan(scan).unwrap()
+  let evidence = @publication_host.bind_client_serialization_input_identity(
+    compiled,
+    input,
+    receipt,
+    limits.contract_bytes,
+    limits.contract_nodes,
+    limits.contract_depth,
+  ).unwrap()
+  @execution.cancel_completed_relation_export_receipt(receipt)
+  @execution.cancel_completed_relation_identity_scan(scan) |> ignore
+  let reference_limits : @admitted.ReferenceLimits = {
+    max_bytes: limits.reference_bytes,
+    max_nodes: limits.reference_nodes,
+    max_depth: limits.reference_depth,
+    max_text_units: limits.reference_bytes,
+  }
+  let scope = @publication_host.client_request_authority_scope_cid(request)
+  let candidate = @publication.prepare_generated_content_reference(
+    encoder,
+    {
+      content_store_id: "terminal-content-fixture",
+      content_store_cid: "sha256:" + "1".repeat(64),
+      workspace_scope_cid: scope,
+      storage_scope: "workspace",
+      retention_class: "local-content",
+      expires_at: None,
+      availability_evidence_cid: "sha256:" + "2".repeat(64),
+      effective_data_policy_cid: @publication.captured_effect_dependency_body_cid(
+        graph.policy,
+      ),
+      data_classification: @publication.captured_effective_data_policy_classification(
+        graph.policy,
+      ).unwrap(),
+      issuer_contract_cid: "sha256:" + "3".repeat(64),
+      capture_authority_cid: scope,
+    },
+    reference_limits,
+  ).unwrap()
+  let candidate_wire = @publication.generated_content_reference_wire(candidate)
+  let issuer = @admitted.bind_reference_issuer(
+    (_, wire) => wire == candidate_wire,
+    _ => true,
+  )
+  let reference = @publication.issue_generated_content_reference(
+    candidate, issuer, reference_limits,
+  ).unwrap()
+  @publication_host.complete_client_serialization_generation(
+    compiled,
+    definition,
+    input,
+    evidence,
+    candidate,
+    reference,
+    () => true,
+    export_limits.values,
+    256,
+  ).unwrap()
 }
 
 ///|

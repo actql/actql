@@ -7022,7 +7022,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -13179,7 +13179,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -14625,7 +14625,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -19579,11 +19579,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -23489,11 +23489,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -23529,11 +23529,11 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -23541,11 +23541,11 @@
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks"
               },
               {
@@ -24309,11 +24309,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -25432,11 +25432,11 @@
               },
               {
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "original Form current failure and callback replacement cannot send another request",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}",
@@ -25444,11 +25444,11 @@
               },
               {
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "## Verification",
@@ -31479,7 +31479,7 @@
       ]
     },
     {
-      "module": "adapters/connectors/kintone/site/kintone-create-execution.mjs",
+      "module": "adapters/connectors/kintone/site/kintone-create-execution.mts",
       "responsibilityFacet": "primary",
       "role": "connector-semantics",
       "owner": "D — existing installed Effect constructor, physical operation and provider protocol DATA",
@@ -31493,207 +31493,450 @@
       ],
       "operations": [
         {
-          "name": "createMappedKintoneCreateWrite",
+          "name": "<call>",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "resource",
-            "formResource",
-            "origin",
-            "guestSpaceId",
-            "boundaryCid",
-            "supplied"
+            "code: string"
           ],
-          "async": false
+          "result": "never"
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite",
+          "name": "clientProgramKintoneCreateApp",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateBody",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateCount",
+          "parameters": [
+            "request: unknown"
+          ],
+          "result": "number"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcome",
+          "parameters": [
+            "request: unknown",
+            "response: unknown",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeMatchesRequest",
+          "parameters": [
+            "outcome: unknown",
+            "request: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeResponseSha256",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateEffectOutcomeWire",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateExecutionRequest",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingMatchesDeclaration",
+          "parameters": [
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingMatchesRequest",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreateMappingResource",
+          "parameters": [
+            "mapping: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcome",
+          "parameters": [
+            "mapping: unknown",
+            "request: unknown",
+            "response: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number",
+            "maxBytes: number",
+            "fields: unknown",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeMatches",
+          "parameters": [
+            "outcome: unknown",
+            "mapping: unknown",
+            "request: unknown",
+            "preview: unknown",
+            "memberIndex: number",
+            "rowIndex: number"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeResponseSha256",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeRowCid",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreatePreviewOutcomeWire",
+          "parameters": [
+            "outcome: unknown"
+          ],
+          "result": "string"
+        },
+        {
+          "name": "clientProgramKintoneCreateRecheckForm",
+          "parameters": [
+            "request: unknown",
+            "body: Uint8Array",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneCreateResponse",
+          "parameters": [
+            "request: unknown",
+            "status: number",
+            "body: Uint8Array",
+            "bounds: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneMutationLimits",
+          "parameters": [
+            "rows: number",
+            "identity: number",
+            "comparison: number",
+            "bytes: number",
+            "nodes: number",
+            "depth: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintonePrepareCreateExecutionProposal",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneRestoreCreateExecutionProposal",
+          "parameters": [
+            "mapping: unknown",
+            "bytes: Uint8Array",
+            "body: string",
+            "maxBytes: number",
+            "fields: unknown",
+            "limits: unknown"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "clientProgramKintoneWriteLimits",
+          "parameters": [
+            "fields: number",
+            "names: number",
+            "nodes: number",
+            "depth: number",
+            "input: number",
+            "body: number"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "createMappedKintoneCreateWrite",
+          "parameters": [
+            "{moon, mapping, declaration,\n  resource, formResource, origin, guestSpaceId, boundaryCid, limits: supplied}: Declaration"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>",
+          "parameters": [],
+          "result": "never"
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#2",
+          "name": "createMappedKintoneCreateWrite/<call>#3",
+          "parameters": [
+            "name"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/<call>#4",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#3",
+          "name": "createMappedKintoneCreateWrite/<call>#5",
           "parameters": [
-            "args"
+            "...args: unknown[]"
           ],
-          "async": false
+          "result": "unknown"
         },
         {
-          "name": "createMappedKintoneCreateWrite/data/data/data",
+          "name": "createMappedKintoneCreateWrite/<call>#6",
           "parameters": [
-            "name"
+            "...args"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:body/init:body",
+          "name": "createMappedKintoneCreateWrite/body",
           "parameters": [
-            "context"
+            "context: RequestContext"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:classify/init:classify",
+          "name": "createMappedKintoneCreateWrite/bytesOf",
           "parameters": [
-            "context"
+            "wire: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:project/init:project",
+          "name": "createMappedKintoneCreateWrite/classify",
           "parameters": [
-            "context"
+            "context: ObservationContext"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/init:request/init:request",
+          "name": "createMappedKintoneCreateWrite/data",
           "parameters": [
-            "selectedResource",
-            "value",
-            "proposalWire"
+            "value: unknown",
+            "names: readonly string[]"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createMappedKintoneCreateWrite/limits/limits",
-          "parameters": [
-            "name"
-          ],
-          "async": false
-        },
-        {
-          "name": "originalMapping/originalMapping",
+          "name": "createMappedKintoneCreateWrite/data/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/invalid",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/project",
+          "parameters": [
+            "context: ObservationContext"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/request",
+          "parameters": [
+            "{resource: selectedResource,value,proposalWire}: Readonly<{\n      resource: string; value: unknown; proposalWire: string;\n    }>"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/retain",
+          "parameters": [
+            "request: object",
+            "value: unknown",
+            "native: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "createMappedKintoneCreateWrite/selected",
+          "parameters": [
+            "{resource: selectedResource,request,value}: RequestContext"
+          ],
+          "result": null
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "originalMapping",
+          "parameters": [
+            "moon: MappingRuntime",
+            "mapping: unknown",
+            "declaration: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "originalMapping/<call>",
+          "parameters": [
+            "name"
+          ],
+          "result": null
+        },
+        {
+          "name": "positive",
+          "parameters": [
+            "value: number"
+          ],
+          "result": null
         },
         {
           "name": "prepareMappedKintoneCreate",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "bytes",
-            "limits"
+            "{moon, mapping, declaration, bytes, limits}:\n  Mapping<MappingRuntime> & Readonly<{bytes: Uint8Array; limits: PreparationLimits}>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreate/prepareMappedKintoneCreate",
+          "name": "prepareMappedKintoneCreate/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "prepareMappedKintoneCreateFormCheck",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "limits"
+            "{moon, mapping, declaration, request, limits}:\n  Mapping<FormRuntime> & Readonly<{request: unknown; limits: FormLimits}>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreateFormCheck/init:project/init:project",
-          "parameters": [
-            "observation"
-          ],
-          "async": false
-        },
-        {
-          "name": "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck",
+          "name": "prepareMappedKintoneCreateFormCheck/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck#2",
+          "name": "prepareMappedKintoneCreateFormCheck/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "prepareMappedKintoneCreateFormCheck/project",
+          "parameters": [
+            "observation: KintoneResponse"
+          ],
+          "result": null
         },
         {
           "name": "projectMappedKintoneCreateOutcome",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "response",
-            "preview",
-            "memberIndex",
-            "rowIndex",
-            "limits"
+            "{moon, mapping, declaration,\n  request, response, preview, memberIndex, rowIndex, limits}: Preview"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome",
+          "name": "projectMappedKintoneCreateOutcome/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome#2",
+          "name": "projectMappedKintoneCreateOutcome/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "projectMappedKintoneCreateResponseOutcome",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "observation",
-            "limits"
+            "{moon, mapping, declaration,\n  request, observation, limits}: Response"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome",
+          "name": "projectMappedKintoneCreateResponseOutcome/<call>",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome#2",
+          "name": "projectMappedKintoneCreateResponseOutcome/<call>#2",
           "parameters": [
             "name"
           ],
-          "async": false
+          "result": null
         },
         {
           "name": "sendMappedKintoneCreate",
           "parameters": [
-            "moon",
-            "mapping",
-            "declaration",
-            "request",
-            "options"
+            "{moon, mapping, declaration, request, ...options}: Send"
           ],
-          "async": true
+          "result": null
         }
       ],
       "imports": [
@@ -31704,24 +31947,46 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "2be710576aa06977b020a7603cc06ad347c90a763f19fc060249123e2876417a",
+      "sha256": "0d2e0a4c1a2a387abe6faeaa5d8623906a3ae0e0cb3c604ad5f4fb039798590e",
       "contracts": [
         {
           "operations": [
             "<module>",
-            "originalMapping/originalMapping",
+            "<call>",
+            "clientProgramKintoneCreateApp",
+            "clientProgramKintoneCreateCount",
+            "clientProgramKintoneCreateEffectOutcome",
+            "clientProgramKintoneCreateEffectOutcomeMatchesRequest",
+            "clientProgramKintoneCreateEffectOutcomeResponseSha256",
+            "clientProgramKintoneCreateEffectOutcomeWire",
+            "clientProgramKintoneCreateExecutionRequest",
+            "clientProgramKintoneCreateMappingMatchesDeclaration",
+            "clientProgramKintoneCreateMappingMatchesRequest",
+            "clientProgramKintoneCreatePreviewOutcome",
+            "clientProgramKintoneCreatePreviewOutcomeMatches",
+            "clientProgramKintoneCreatePreviewOutcomeResponseSha256",
+            "clientProgramKintoneCreatePreviewOutcomeRowCid",
+            "clientProgramKintoneCreatePreviewOutcomeWire",
+            "clientProgramKintoneCreateRecheckForm",
+            "clientProgramKintoneCreateResponse",
+            "clientProgramKintoneMutationLimits",
+            "clientProgramKintoneWriteLimits",
+            "fail",
+            "originalMapping",
+            "originalMapping/<call>",
+            "positive",
             "prepareMappedKintoneCreate",
-            "prepareMappedKintoneCreate/prepareMappedKintoneCreate",
+            "prepareMappedKintoneCreate/<call>",
             "prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/init:project/init:project",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck",
-            "prepareMappedKintoneCreateFormCheck/prepareMappedKintoneCreateFormCheck#2",
+            "prepareMappedKintoneCreateFormCheck/<call>",
+            "prepareMappedKintoneCreateFormCheck/<call>#2",
+            "prepareMappedKintoneCreateFormCheck/project",
             "projectMappedKintoneCreateOutcome",
-            "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome",
-            "projectMappedKintoneCreateOutcome/projectMappedKintoneCreateOutcome#2",
+            "projectMappedKintoneCreateOutcome/<call>",
+            "projectMappedKintoneCreateOutcome/<call>#2",
             "projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome",
-            "projectMappedKintoneCreateResponseOutcome/projectMappedKintoneCreateResponseOutcome#2",
+            "projectMappedKintoneCreateResponseOutcome/<call>",
+            "projectMappedKintoneCreateResponseOutcome/<call>#2",
             "sendMappedKintoneCreate"
           ],
           "exports": [
@@ -31804,16 +32069,27 @@
         },
         {
           "operations": [
+            "clientProgramKintoneCreateBody",
+            "clientProgramKintoneCreateMappingResource",
+            "clientProgramKintonePrepareCreateExecutionProposal",
+            "clientProgramKintoneRestoreCreateExecutionProposal",
             "createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#2",
-            "createMappedKintoneCreateWrite/createMappedKintoneCreateWrite#3",
-            "createMappedKintoneCreateWrite/data/data/data",
-            "createMappedKintoneCreateWrite/init:body/init:body",
-            "createMappedKintoneCreateWrite/init:classify/init:classify",
-            "createMappedKintoneCreateWrite/init:project/init:project",
-            "createMappedKintoneCreateWrite/init:request/init:request",
-            "createMappedKintoneCreateWrite/limits/limits"
+            "createMappedKintoneCreateWrite/<call>",
+            "createMappedKintoneCreateWrite/<call>#2",
+            "createMappedKintoneCreateWrite/<call>#3",
+            "createMappedKintoneCreateWrite/<call>#4",
+            "createMappedKintoneCreateWrite/<call>#5",
+            "createMappedKintoneCreateWrite/<call>#6",
+            "createMappedKintoneCreateWrite/body",
+            "createMappedKintoneCreateWrite/bytesOf",
+            "createMappedKintoneCreateWrite/classify",
+            "createMappedKintoneCreateWrite/data",
+            "createMappedKintoneCreateWrite/data/<call>",
+            "createMappedKintoneCreateWrite/invalid",
+            "createMappedKintoneCreateWrite/project",
+            "createMappedKintoneCreateWrite/request",
+            "createMappedKintoneCreateWrite/retain",
+            "createMappedKintoneCreateWrite/selected"
           ],
           "exports": [
             "createMappedKintoneCreateWrite"

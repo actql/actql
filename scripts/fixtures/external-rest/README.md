@@ -55,8 +55,10 @@ manifest path/hash, a new output root, an explicit Account input path and one
 mode (`paged`, `empty`, `one`, `notion-users` or `author`). For author cases,
 set `casePath` and `caseSha256`, and see the [Harbor example](harbor/) and
 [authoring guide](../../../docs/contributing/connector-authoring.md#ordinary-conformance-and-author-effort).
-The physical family/TLS/process helpers originate from the exact files recorded
-in `shared-fixture-source.json`. The local listener also accepts an explicit
+`shared-fixture-source.json` records the original physical family, TLS and
+process fixtures. The current family and TLS helpers are written in TypeScript.
+The authoring toolkit uses the shared HTTP header validation from
+`adapters/host-common/http-exchange.mts`. The listener accepts an explicit
 loopback port for an already-packed connector. The fixture uses the existing
 Host, issuer and signer. No default installation, state or Run is
 selected. The supplied custom CA remains explicit and requires real Host

@@ -208,24 +208,31 @@ fn bounded_join_step(
 ) -> @bounded.KernelStep[CompletedOutput, BoundedJoinIssue] {
   let mut used = 0
   let mut progress = 0
-  let mut text_current = false
+  let mut input_text_current = false
+  let mut pair_text_current = false
   while used < quantum {
     if @bounded.stop_requested(reader) is Some(reason) {
       return @bounded.Stopped(reason, progress, used)
     }
     let input_text = state.phase is ChargeInput &&
       state.input_scan.frames.last() is Some(ScanText(_, _))
-    // Only consecutive immutable text units have no external callback. The
-    // marker is local to this resume; every other frame, cell or phase fences
-    // the original inputs again before it can call an owner or read new data.
-    if (!text_current || !input_text) &&
+    let pair_text = state.phase is BeginPair &&
+      bounded_join_pair_has_retained_text(state.pairs)
+    let continue_input_text = input_text_current && input_text
+    let continue_pair_text = pair_text_current && pair_text
+    // These markers are local to this quantum. Only consecutive operations
+    // on already borrowed text share a fence; new cells, workspace grows
+    // and row decisions use the original availability checks.
+    if !continue_input_text &&
+      !continue_pair_text &&
       (
         !bounded_binding_input_available(state.left) ||
         !bounded_binding_input_available(state.right)
       ) {
       return bounded_join_failure(InvalidExecution, progress, used)
     }
-    text_current = input_text
+    input_text_current = input_text
+    pair_text_current = pair_text
     match state.phase {
       PrepareCompletionPort => {
         guard state.port_preparation is Some(cursor) else {
@@ -400,7 +407,7 @@ fn bounded_join_step(
         used += 1
       }
       BeginPair => {
-        match advance_bounded_join_pairs(state.pairs) {
+        match advance_bounded_join_pairs(state.pairs, continue_pair_text) {
           Err(issue) =>
             return bounded_join_failure(Rows(issue), progress, used + 1)
           Ok(JoinPairContinue) => ()
@@ -599,7 +606,7 @@ fn bounded_join_step(
       Terminal => return bounded_join_failure(InvalidExecution, progress, used)
     }
   }
-  if text_current &&
+  if (input_text_current || pair_text_current) &&
     (
       !bounded_binding_input_available(state.left) ||
       !bounded_binding_input_available(state.right)

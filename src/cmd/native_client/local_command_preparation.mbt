@@ -107,6 +107,7 @@ priv struct LocalCommandPreparationOriginal {
   mut business_inventory_recorded : Bool
   mut run_observation : LocalCommandRunObservationOriginal?
   mut project : LocalProjectConfiguration?
+  mut file_inputs : LocalProjectFileInputs?
   mut declared_file_sources : (
     Array[LocalProjectMockSourceDeclaration],
     Array[LocalProjectMockFileSource],
@@ -227,6 +228,7 @@ fn prepare_local_command_preparation_original(
     business_inventory_recorded: false,
     run_observation: None,
     project: None,
+    file_inputs: None,
     declared_file_sources: None,
     cancellation_recovery: Ref(None),
     business: business.map(candidate => {
@@ -240,6 +242,9 @@ fn prepare_local_command_preparation_original(
       request_input: None,
       request_intent: None,
       request_intake_units: 0L,
+      project_file_read: None,
+      project_file_projection: None,
+      project_file_construction: None,
       request_read_failure: None,
       request_initial: None,
       request_parent: None,
@@ -881,6 +886,10 @@ fn LocalCommandPreparationOriginal::close_checked(
     // scope. Settle its actual payload children before cutting those aliases.
     if self.business is Some(business) &&
       business.saved_effect_files is Some(work) {
+      self.cleanup_stage = "saved-file-store-row"
+      command_preparation_value(
+        self.close_saved_file_store_row_before_observation(work),
+      )
       self.cleanup_stage = "saved-effect-publication"
       command_preparation_value(self.close_saved_effect_publication(work))
     }
@@ -1047,6 +1056,13 @@ fn LocalCommandPreparationOriginal::close_checked(
           }
         }
         self.project = None
+        if self.file_inputs is Some(files) {
+          guard self.journal is Some(journal) &&
+            files.return_journal_after_cleanup(journal) else {
+            return Err(CommandUnavailable)
+          }
+          self.file_inputs = None
+        }
         // These closed records still retain Read-managed aliases. Keep them
         // through their real close and then retire our own last references.
         // The closed Journal and Adoption still retain their actual SQLite DB.

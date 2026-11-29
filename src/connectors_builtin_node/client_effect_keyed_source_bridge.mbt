@@ -95,8 +95,19 @@ pub fn client_program_start_installed_effect_keyed_capture_input(
   @client_local_host.ClientInstalledManagedRunIssue,
 ] {
   @client_local_host.start_installed_effect_keyed_capture_input(
-    owner, prepared, request, compiled, definition, plan, keyed, captures, max_entries,
-    max_name_bytes, max_bytes, max_work,
+    owner,
+    prepared,
+    request,
+    compiled,
+    definition,
+    plan,
+    keyed,
+    captures,
+    max_entries,
+    max_name_bytes,
+    max_bytes,
+    max_work,
+    retain_native_file_metadata=false,
   )
 }
 

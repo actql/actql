@@ -16,7 +16,6 @@ priv enum PublicationCommitExportProjection {
   SDKReadDeliveryLookup(Int, Int)
   SDKLiveReturnControl(Int)
   SDKPayloadChunk(Int, Int, Int)
-  SDKPayloadReceipt(Int)
   SDKTerminalStorage(Int, Bool, SDKTerminalPhase)
   InspectedReference(Int)
 } derive(Eq)
@@ -48,8 +47,6 @@ priv struct StoredPublicationCommitExport {
   )?
   mut sdk_delivery_first : @local_run.LocalSDKReadDeliveryPreparation?
   mut sdk_payload_outcome : Result[@local_run.LocalSDKPayloadEncoding, Int]?
-  mut sdk_payload_tick_borrow : @buffers.BufferBorrow?
-  mut sdk_payload_clock_input : Int?
   mut sdk_payload_invoked : Bool
   mut sdk_payload_parent : Int?
   mut sdk_payload_confirmed : Int64?
@@ -140,8 +137,6 @@ pub fn reserve_bounded_publication_commit_export(
     sdk_delivery_prepared: None,
     sdk_delivery_first: None,
     sdk_payload_outcome: None,
-    sdk_payload_tick_borrow: None,
-    sdk_payload_clock_input: None,
     sdk_payload_invoked: false,
     sdk_payload_parent: None,
     sdk_payload_confirmed: None,
@@ -880,13 +875,6 @@ pub fn close_publication_commit_export(nonce : Int64, handle : Int) -> Int {
       return result
     }
     record.output_closed = true
-  }
-  if record.sdk_payload_tick_borrow is Some(borrow) {
-    let result = status(@buffers.return_buffer_borrow(value.pool, borrow))
-    if result != 0 {
-      return result
-    }
-    record.sdk_payload_tick_borrow = None
   }
   if record.sdk_payload_outcome is Some(Ok(encoding)) {
     encoding.cancel_frames()

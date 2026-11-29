@@ -221,12 +221,12 @@ C edits `adapters/host-node/embedded-local.mjs`,
 publication, and capture/Store/Checkpoint files. B runs the shared packed
 Local/HTTP/CLI application once C's call sites are committed.
 
-The acceptance application is
-`scripts/fixtures/public-query-input.mjs` plus
-`scripts/fixtures/native-query-input.mjs`. It compares independent Named
-Result rows and confirms that malformed SQL, undeclared parameters and
-unknown aliases produce no accepted Run and no provider I/O. A successful
-module test alone is not product-route evidence.
+The packed Local and HTTP application uses `scripts/fixtures/public-query-input.mjs`
+to compare independent Named Result rows and verify refusals before Run
+admission or provider I/O. The maintained Native campaign runs with
+`node scripts/test-packed-public-query.mjs --ci-part=native` and preserves
+original Submission references. A successful module test alone is not
+product-route evidence.
 
 ## C integration probe: Result Plan and source acquisition
 

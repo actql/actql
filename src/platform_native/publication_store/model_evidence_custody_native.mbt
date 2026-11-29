@@ -281,7 +281,7 @@ pub fn ModelEnteredRawReadExtent::verify_original(
     self.cid,
     crypto,
     key,
-    wire => {
+    (wire, _) => {
       let at = self.descriptor.length()
       guard wire.length().to_int64() ==
         at.to_int64() + 1L + raw_base64_bytes(self.count.to_int64()) &&

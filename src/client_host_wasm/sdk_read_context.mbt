@@ -1,4 +1,10 @@
 ///|
+priv enum SavedReadUse {
+  ContinueDelivery
+  ReconcileDelivery
+}
+
+///|
 /// Ephemeral projection of the original Run/commit/current Owners. This is
 /// neither a registry nor permission; every consumer must recheck the callback.
 priv struct OriginalSDKReadContext {
@@ -11,11 +17,8 @@ priv struct OriginalSDKReadContext {
   view : @publication.PublicationCommitReadView
   result_name : String
   format : String
-  // Enables a fresh probe against the enclosing export's first census.
-  // The physical reader still decides whether any repeated scan is needed.
-  same_reader_census : Bool
-  task_material_proof : SavedTaskMaterialProof?
-  read_only_saved_control : Bool
+  retained_saved_delivery : Bool
+  closed_saved_read : Bool
   check_current : () -> Result[Unit, Int]
 }
 
@@ -27,11 +30,25 @@ fn sdk_read_request_fields(
   guard input_cursor(value, slot) is Some(cursor) else { return None }
   match
     @decode.closed_object(cursor, [
-      "result_name", "format", "attempt_id", "observed_at",
+      "result_name", "format", "attempt_id", "observed_at_ms",
     ]) {
     Ok(request) => Some(request)
     Err(_) => None
   }
+}
+
+///|
+fn sdk_read_request_observed_at(request : @decode.ObjectView) -> String? {
+  guard required_number(request, "observed_at_ms") is Some(number) &&
+    number >= 0.0 &&
+    number <= 253402300799999.0 else {
+    return None
+  }
+  let milliseconds = number.to_int64()
+  if milliseconds.to_double() != number {
+    return None
+  }
+  sdk_payload_observed_at(milliseconds)
 }
 
 ///|
@@ -40,11 +57,9 @@ fn original_sdk_read_context(
   record : StoredPublicationCommitExport,
   run : Int,
   current_configuration : Int,
-  same_reader_census? : Bool = false,
   request_input? : @buffers.BufferSlot? = None,
-  reuse_proven_fence_rows? : Bool = false,
-  targeted_task_material? : Bool = false,
-  read_only_saved_control? : Bool = false,
+  saved_use? : SavedReadUse = ContinueDelivery,
+  closed_read_phase? : Bool = false,
 ) -> Result[OriginalSDKReadContext, Int] {
   if value.publications.get(record.publication) is None {
     return saved_sdk_read_context(
@@ -52,10 +67,8 @@ fn original_sdk_read_context(
       record,
       run,
       current_configuration,
-      same_reader_census~,
-      reuse_proven_fence_rows~,
-      targeted_task_material~,
-      read_only_saved_control~,
+      saved_use,
+      closed_read_phase~,
     )
   }
   guard value.publications.get(record.publication) is Some(parent) &&
@@ -205,9 +218,8 @@ fn original_sdk_read_context(
         view,
         result_name,
         format,
-        same_reader_census: false,
-        task_material_proof: None,
-        read_only_saved_control: false,
+        retained_saved_delivery: false,
+        closed_saved_read: false,
         check_current,
       })
   }

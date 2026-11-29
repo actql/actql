@@ -28,6 +28,21 @@ pub fn Writer::seal_file(
 }
 
 ///|
+/// One exclusive link on this original writer. The caller owns the current
+/// durable Effect attempt before entry. A conflict permits staging cleanup.
+/// After an acknowledged or uncertain link, close the descriptor with
+/// close_retaining_files and leave the names for the original Effect owner.
+pub fn Writer::seal_effect_file_once(
+  self : Writer,
+  name : String,
+) -> Result[NativeFileGeneration, NativeFilesystemIssue] {
+  if !valid_file_component(name) {
+    return Err(InvalidName)
+  }
+  self.seal_named_file(name, effect_once=true)
+}
+
+///|
 pub fn Root::inspect_file_generation(
   self : Root,
   name : String,

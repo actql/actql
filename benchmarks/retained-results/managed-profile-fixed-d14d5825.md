@@ -11,7 +11,7 @@ The worktree was clean when the runner started. Node was `v22.23.2` on Darwin
 arm64. The fixed MoonBit `0.10.12+1634b282e` toolchain built the three required
 JS packages before execution.
 
-Command:
+The recorded revision used this command.
 
 ```sh
 node adapters/connectors/duckdb/node/bench/managed-profile-matrix.mjs

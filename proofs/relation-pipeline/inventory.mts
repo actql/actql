@@ -11,7 +11,7 @@ import {checkProofRunnerExtension} from './proof-runner-extension.mjs';
 import type {ProofRunnerExtension} from './proof-runner-extension.mjs';
 
 type AuthoredInputs = { entries: { has(path: string): boolean }; read(path: string): Buffer };
-type EmitScope = 'pipeline' | 'inventory';
+type EmitScope = 'pipeline' | 'inventory' | 'session';
 type DerivedOutput = { path: string; mode: number; bytes: Buffer };
 type ReadInput = (path: string) => Buffer | string;
 type Snapshot = { sources: Record<string, string>; digest: string };
@@ -33,16 +33,65 @@ export const scratchOriginal = 'scripts/owned-scratch.mts';
 export const scratchCompilerConfigs: readonly string[] = Object.freeze(['tsconfig.base.json', 'tsconfig.tooling.json']);
 export const resourceRuntime = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
 export const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runtime.cts';
+const sessionTypeScriptStems = ['proofs/bounded-session/action-inputs', 'proofs/bounded-session/action-inputs.test',
+  'proofs/bounded-session/proof-command', 'proofs/bounded-session/proof-command.test',
+  'proofs/bounded-session/proof-command-lean.test',
+  'proofs/bounded-session/native-command', 'proofs/bounded-session/native-command.test',
+  'proofs/bounded-session/mutation-command', 'proofs/bounded-session/mutation-command.test',
+  'proofs/bounded-session/mutation-detection.test',
+  'proofs/bounded-session/setup-lean', 'proofs/bounded-session/proof-check.test'];
+const commonTypeScriptStems = ['proofs/relation-chain/check', 'proofs/relation-chain/retirement-check',
+  'proofs/relation-chain/retirement-evidence',
+  'proofs/relation-chain/model-observation',
+  'proofs/relation-chain/proof-check.test', 'proofs/relation-chain/retirement-proof-check.test',
+  'proofs/relation-chain/mutation-retirement', 'proofs/relation-chain/mutation-retirement.test',
+  'proofs/relation-capacity/check', 'proofs/relation-capacity/model',
+  'proofs/relation-capacity/model.test', 'proofs/relation-capacity/proof-check.test'];
 const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const pipelineTypeScriptStems = [
   'proof-parts', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
   'inventory.test', 'current-source.test', 'proof-runner-extension.test', ...inventoryTypeScriptStems,
+  'capacity/check', 'capacity/parent-audit-order.test', 'capacity/parent-control/run',
+  'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
+  'sites', 'mismatch',
+  'evidence', 'evidence.test', 'distinct-mutations', 'rename-mutations',
+  'mutation-registry', 'mutation-source-sites.test',
+  'capacity/census',
+  'capacity/instrument',
+  'capacity/instrument.test',
+  'capacity/backing/observer-install.test',
+  'capacity/model',
+  'capacity/backing/maps',
+  'capacity/backing/pipeline',
+  'capacity/backing/maps.test',
+  'capacity/backing/pipeline.test',
+  'capacity/metadata-source.test',
+  'capacity/finish',
+  'capacity/backing/source',
+  'capacity/backing/native-extent',
+  'capacity/backing/parent-layout',
+  'capacity/backing/parent-layout.test',
+  'capacity/backing/native-extent.test',
+  'capacity/backing/native-unit-fixture',
+  'capacity/backing/model',
+  'capacity/backing/model.test',
+  'capacity/backing/native-array',
+  'capacity/backing/native-array.test',
+  'capacity.test', 'capacity/backing/check', 'audit-target-regression',
+  'pristine-replay', 'pristine-replay.test',
+  'fixed-js-scope',
+  'engine', 'filter', 'select', 'sort', 'take', 'rename', 'distinct', 'derive', 'registry',
+  'engine.test', 'extension.test',
+  'corpus', 'obligations', 'distinct-acceptance', 'derive-acceptance',
+  'distinct.test', 'derive.test', 'corpus.test', 'exploration-impact',
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
-  const stems = (scope === 'inventory' ? inventoryTypeScriptStems : pipelineTypeScriptStems)
+  const pipeline = (scope === 'inventory' ? inventoryTypeScriptStems : pipelineTypeScriptStems)
     .map(name => `proofs/relation-pipeline/${name}`);
+  const stems = scope === 'session' ? sessionTypeScriptStems :
+    scope === 'inventory' ? pipeline : [...pipeline, ...sessionTypeScriptStems, ...commonTypeScriptStems];
   return stems.filter(stem => has(stem + '.mts')).map(stem => {
     const source = stem + '.mts', runtime = stem + '.mjs', declaration = stem + '.d.mts';
     assert(!has(runtime) && !has(declaration), `Ambiguous authored pipeline TypeScript input: ${source}`);
@@ -57,7 +106,9 @@ export function snapshotFilePaths(has: AuthoredInputs['entries']['has']): string
   const scratch = has(scratchOriginal), resource = has(resourceOriginal);
   return [...sharedSnapshotFiles, scratch ? scratchOriginal : scratchRuntime,
     resource ? resourceOriginal : resourceRuntime,
-    ...(scratch || resource || pipelineTypeScriptStems.some(stem => has(`proofs/relation-pipeline/${stem}.mts`)) ? scratchCompilerConfigs : [])];
+    ...(scratch || resource || sessionTypeScriptStems.some(stem => has(stem + '.mts')) ||
+      pipelineTypeScriptStems.some(stem => has(`proofs/relation-pipeline/${stem}.mts`)) ||
+      commonTypeScriptStems.some(stem => has(stem + '.mts')) ? scratchCompilerConfigs : [])];
 }
 function proofCompiler(tree: AuthoredInputs) {
   const ts: typeof import('typescript') = createRequire(import.meta.url)('typescript');
@@ -199,6 +250,23 @@ export function checkCurrentSource(root: string): string {
     `Untracked current proof inputs: ${relative(root, path)}`);
   return head.stdout.trim();
 }
+function proofRunnerVerification(read: ReadInput): (runtime: string, historical: Buffer) => void {
+  const readBytes = (path: string) => {
+    const bytes = read(path);
+    return typeof bytes === 'string' ? Buffer.from(bytes) : bytes;
+  };
+  let compiler: ReturnType<typeof proofCompiler> | undefined;
+  return (runtime, historical) => {
+    compiler ??= proofCompiler({entries: new Set(scratchCompilerConfigs), read: readBytes});
+    const {ts, input} = compiler;
+    const original = runtime.replace(/\.mjs$/u, '.mts');
+    const {source, options} = input(original);
+    const current = derivedOutput(ts, ts.transpileModule(source, options), runtime);
+    const expected = derivedOutput(ts, ts.transpileModule(historical.toString('utf8'), options), runtime);
+    assert(current.bytes.equals(expected.bytes), `Changed reviewed runner extension: ${original}`);
+    assert(readBytes(runtime).equals(current.bytes), `Changed reviewed model extension: ${runtime}`);
+  };
+}
 export function checkBaseline(root: string, {read = path => readFileSync(join(root, path))}: {read?: ReadInput} = {}): Baseline {
   const baseline: Baseline = JSON.parse(read('proofs/relation-pipeline/baseline.json').toString());
   const extension = baseline.modelExtension;
@@ -225,15 +293,16 @@ export function checkBaseline(root: string, {read = path => readFileSync(join(ro
   assert.equal(hash(blob(baseline.revision, checker)), extension.priorDigest, 'Changed historical checker bytes');
   for (const [path, expected] of Object.entries(extension.files)) {
     assert.equal(hash(blob(extension.revision, path)), expected, 'Unrelated model extension history');
-    const currentExpected = path === checker && baseline.runnerExtension
-      ? baseline.runnerExtension.files[checker] : expected;
-    assert.equal(hash(read(path)), currentExpected, `Changed reviewed model extension: ${path}`);
+    if (path !== checker || !baseline.runnerExtension) {
+      assert.equal(hash(read(path)), expected, `Changed reviewed model extension: ${path}`);
+    }
   }
   for (const [path, expected] of Object.entries(baseline.unchangedCommon)) {
     assert.equal(hash(blob(baseline.revision, path)), expected, `Changed original common model history: ${path}`);
     if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);
   }
-  if (baseline.runnerExtension) checkProofRunnerExtension(root, baseline.runnerExtension, read);
+  if (baseline.runnerExtension) checkProofRunnerExtension(root, baseline.runnerExtension, read,
+    proofRunnerVerification(read));
   for (const item of baseline.existingGroup) {
     if (!read(item.path).toString('utf8').includes(`test "${item.test}"`)) throw new Error(`Missing retained fixture ${item.test}`);
   }

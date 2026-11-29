@@ -3,7 +3,7 @@
   "declarations": [
     {
       "module": "src/run_publication_host/client_project_catalog.mbt",
-      "sha256": "8a105f7835e62bc71434f9c30dc715b5a1ac65b473d3a2c095d0654307b3d777",
+      "sha256": "a9ab03b39cea848f443eb94a65f0ecda0fbd257f7158daa378a5462e94b540ac",
       "exports": [],
       "operations": [
         {
@@ -17,6 +17,10 @@
         {
           "name": "ClientProjectCatalog::count",
           "declaration": "ClientProjectCatalog : : count ( self : Self ) - > Int"
+        },
+        {
+          "name": "ClientProjectCatalog::mock_source_at",
+          "declaration": "ClientProjectCatalog : : mock_source_at ( self : Self , connections : ClientProjectConnections , index : Int , ) - > ( String , String , String ) ?"
         },
         {
           "name": "ClientProjectCatalog::original_wire",
@@ -33,7 +37,8 @@
             "admit_client_project_catalog",
             "ClientProjectCatalog::at",
             "ClientProjectCatalog::count",
-            "ClientProjectCatalog::original_wire"
+            "ClientProjectCatalog::original_wire",
+            "ClientProjectCatalog::mock_source_at"
           ],
           "exports": [],
           "attributes": {
@@ -1430,6 +1435,14 @@
       "exports": [],
       "operations": [
         {
+          "name": "[E]ClientProjectConnections::funded_local_files",
+          "declaration": "[ E ] ClientProjectConnections : : funded_local_files ( self : Self , index : Int , max_path_bytes : Int , max_depth : Int , grow : ( @ execution . PreparationRepresentationUnits ) - > Result [ Unit , E ] , issue : ( ClientProjectLocalFilesIssue ) - > E , ) - > Result [ ClientProjectLocalFiles , E ]"
+        },
+        {
+          "name": "[E]project_local_files_from_entry",
+          "declaration": "[ E ] project_local_files_from_entry ( connection : String , wire : String , max_path_bytes : Int , max_depth : Int , csv_only ~ : Bool , table_funding ~ : ( @ decode . Cursor ) - > Result [ Unit , E ] , issue ~ : ( ClientProjectLocalFilesIssue ) - > E , ) - > Result [ ClientProjectLocalFiles , E ]"
+        },
+        {
           "name": "client_project_local_files_issue_code",
           "declaration": "client_project_local_files_issue_code ( issue : ClientProjectLocalFilesIssue , ) - > String"
         },
@@ -1442,7 +1455,7 @@
           "declaration": "ClientProjectLocalFiles : : json ( self : Self ) - > String"
         }
       ],
-      "sha256": "b087ebae732503d3ae99f18af0c906e98132d8ee83f6d7135ed4ca02a6953e2e",
+      "sha256": "19ef0c315abfcec9fac01f358a21fc372b702d6ad90f905e78f8026d697c327e",
       "role": "common-semantics",
       "owner": "Common Project Local declaration Owner",
       "contracts": [
@@ -1451,7 +1464,9 @@
             "<module>",
             "client_project_local_files_issue_code",
             "ClientProjectConnections::local_files",
-            "ClientProjectLocalFiles::json"
+            "ClientProjectLocalFiles::json",
+            "[E]ClientProjectConnections::funded_local_files",
+            "[E]project_local_files_from_entry"
           ],
           "exports": [],
           "attributes": {
@@ -1470,7 +1485,7 @@
             "identity": [
               {
                 "path": "src/run_publication_host/client_project_local_files.mbt",
-                "anchor": "self.at(index)"
+                "anchor": "self.at(index) is Some((connection, \"local\", wire))"
               }
             ],
             "ownership": [
@@ -1518,6 +1533,226 @@
           }
         }
       ]
+    },
+    {
+      "module": "src/run_publication_host/client_project_connections.mbt",
+      "sha256": "47968699f676a1093477241c0c053b152bd839155a1edd04fc359391e9e8f27f",
+      "exports": [],
+      "operations": [
+        {
+          "name": "admit_client_project_connections",
+          "declaration": "admit_client_project_connections ( wire : String , ) - > Result [ ClientProjectConnections , ClientProjectBindingsIssue ]"
+        },
+        {
+          "name": "client_project_local_file_connection",
+          "declaration": "client_project_local_file_connection ( entry : @ decode . ObjectView , connector : String , ) - > ClientProjectLocalFileConnection"
+        },
+        {
+          "name": "ClientProjectConnections::at",
+          "declaration": "ClientProjectConnections : : at ( self : Self , index : Int , ) - > ( String , String , String ) ?"
+        },
+        {
+          "name": "ClientProjectConnections::count",
+          "declaration": "ClientProjectConnections : : count ( self : Self ) - > Int"
+        },
+        {
+          "name": "ClientProjectConnections::local_file_at",
+          "declaration": "ClientProjectConnections : : local_file_at ( self : Self , index : Int , ) - > ClientProjectLocalFileConnection"
+        },
+        {
+          "name": "ClientProjectConnections::original_wire",
+          "declaration": "ClientProjectConnections : : original_wire ( self : Self ) - > String"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Project metadata admission and exact Local ordinal selection",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "admit_client_project_connections",
+            "client_project_local_file_connection",
+            "ClientProjectConnections::at",
+            "ClientProjectConnections::count",
+            "ClientProjectConnections::local_file_at",
+            "ClientProjectConnections::original_wire"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction_wbtest.mbt",
+                "anchor": "test \"project admission quote bounds rejected input before any native parse\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction.mbt",
+                "anchor": "pub fn client_project_connections_admission_construction_inventory("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_project_connections_wbtest.mbt",
+                "anchor": "test \"selected Local root and version stay on the exact original connection ordinal\""
+              },
+              {
+                "path": "src/run_publication_host/client_project_admission_construction_wbtest.mbt",
+                "anchor": "test \"project admission quote bounds rejected input before any native parse\""
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Project data and original ordinal only. Current Account, physical Root and installed File acceptance belong to callers."
+    },
+    {
+      "module": "src/run_publication_host/client_project_admission_construction.mbt",
+      "sha256": "07fa7c7b0195d4184c4c00362dc369bf25c3dfd4a0b4c51bf35f7506817275de",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_project_admission_construction_inventory",
+          "declaration": "client_project_admission_construction_inventory ( wire : String , connection_entries : Bool , ) - > @ execution . PreparationRepresentationUnits ?"
+        },
+        {
+          "name": "client_project_admission_geometry",
+          "declaration": "client_project_admission_geometry ( wire : String , max_bytes : Int , max_nodes ? : Int"
+        },
+        {
+          "name": "client_project_catalog_admission_construction_inventory",
+          "declaration": "client_project_catalog_admission_construction_inventory ( wire : String , ) - > @ execution . PreparationRepresentationUnits ?"
+        },
+        {
+          "name": "client_project_connections_admission_construction_inventory",
+          "declaration": "client_project_connections_admission_construction_inventory ( wire : String , ) - > @ execution . PreparationRepresentationUnits ?"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Project metadata admission and exact Local ordinal selection",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_project_admission_construction_inventory",
+            "client_project_admission_geometry",
+            "client_project_catalog_admission_construction_inventory",
+            "client_project_connections_admission_construction_inventory"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction.mbt",
+                "anchor": "pub fn client_project_connections_admission_construction_inventory("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction.mbt",
+                "anchor": "pub fn client_project_connections_admission_construction_inventory("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction_wbtest.mbt",
+                "anchor": "test \"project admission quote bounds rejected input before any native parse\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn admit_client_project_connections("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_project_admission_construction.mbt",
+                "anchor": "pub fn client_project_connections_admission_construction_inventory("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_project_connections.mbt",
+                "anchor": "pub fn ClientProjectConnections::local_file_at("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_project_connections_wbtest.mbt",
+                "anchor": "test \"selected Local root and version stay on the exact original connection ordinal\""
+              },
+              {
+                "path": "src/run_publication_host/client_project_admission_construction_wbtest.mbt",
+                "anchor": "test \"project admission quote bounds rejected input before any native parse\""
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Project data and original ordinal only. Current Account, physical Root and installed File acceptance belong to callers."
     }
   ]
 }

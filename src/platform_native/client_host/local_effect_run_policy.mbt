@@ -51,7 +51,7 @@ pub fn NativeLocalRunPolicyBinding::accept_submitted_effect_values_run_policy(
     request,
     allowed,
     definition,
-    issued,
+    NormalizedEffectMaterial(issued),
     now,
     Some(self.run_file.name),
     Some((self, original)),

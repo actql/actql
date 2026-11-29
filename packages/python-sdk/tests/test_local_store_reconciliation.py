@@ -63,9 +63,7 @@ class StoreReconciliationTests(unittest.TestCase):
                     packets.append((name, core._inputs[args[1] - 500].payload))
                     return state['lookup' if name == 'prepare_lookup' else 'observation']
                 if name == 'advance_observation':
-                    return state['advance']
-                if name == 'observation_progress':
-                    return state['ready' if args[1] == 0 else 'work']
+                    return state['advance'] or 2 * state['work'] + state['ready']
                 if name == 'finish_observation':
                     return state['finish']
                 self.fail(f'Unexpected Core operation {name}')
@@ -97,6 +95,67 @@ class StoreReconciliationTests(unittest.TestCase):
                 store.compare_exchange(key, None, raw)
         caller = OriginalStoreReconciliation(projection, (facts,), store, originals, publisher, *transfers)
         return core, record, projection, facts, transfers, caller, calls, state, packets
+
+    def test_single_reader_facts_are_validated_on_both_sides_of_publisher_authority(self):
+        helper = original_fixture.ReaderFactsTests()
+        with helper.file() as (_, root, _, final), TemporaryDirectory() as directory, helper.store(Path(directory)/'original.sqlite') as store:
+            reader = helper.transfer_ready(root, final)
+            core, _, _, facts, transfers, caller, calls, state, _ = self.bridge(root, reader, store)
+            observed = len(calls)
+            with caller._serialized_facts():
+                caller._before_lookup()
+            relevant = [(family, name) for family, name, _ in calls[observed:]
+                        if name in ('validate_sealed_reader_facts', 'authorize')]
+            validation = [('publication_commit_export', 'validate_sealed_reader_facts')]
+            self.assertEqual(relevant, validation + [('publisher', 'authorize')] + validation)
+
+            previous = core._call
+            def stale_after_publisher(family, name, *args):
+                result = previous(family, name, *args)
+                if (family, name) == ('publisher', 'authorize'):
+                    state['binding'] = -35
+                return result
+            core._call = original_byte_fixture_port(stale_after_publisher)
+            with caller._serialized_facts(), self.assertRaises(LocalCoreError):
+                caller._before_lookup()
+            self.assertIsNotNone(facts.pending_input)
+            state.update(binding=0, borrow=False)
+            self.assertTrue(all(transfer.close() for transfer in reversed(transfers)))
+            self.assertTrue(facts.close())
+
+    def test_live_lookup_counts_the_original_inventory_once_and_rechecks_publisher(self):
+        helper = original_fixture.ReaderFactsTests()
+        with helper.file() as (_, root, _, final), TemporaryDirectory() as directory, helper.store(Path(directory)/'original.sqlite') as store:
+            reader = helper.transfer_ready(root, final)
+            core, _, _, facts, transfers, caller, calls, state, _ = self.bridge(root, reader, store)
+            previous, counts = core._call, []
+            result_count = 2
+
+            def call(family, name, *args):
+                if (family, name) == ('publication_commit_export', 'result_count'):
+                    counts.append(args)
+                    return result_count
+                return previous(family, name, *args)
+
+            core._call = original_byte_fixture_port(call)
+            with caller._serialized_facts(), self.assertRaisesRegex(ValueError, 'Incomplete original'):
+                caller._before_lookup()
+            self.assertFalse(any(name == 'authorize' for _, name, _ in calls))
+            self.assertEqual(len(counts), 1)
+            result_count = 1
+            for _ in range(2):
+                with caller._serialized_facts():
+                    caller._before_lookup()
+            self.assertEqual(len(counts), 2)
+            self.assertEqual([name for _, name, _ in calls].count('authorize'), 2)
+            state['publisher'] = -32
+            with caller._serialized_facts(), self.assertRaises(LocalCoreError) as refused:
+                caller._before_lookup()
+            self.assertEqual(refused.exception.code, -32)
+            self.assertEqual(len(counts), 2)
+            state.update(publisher=0, borrow=False)
+            self.assertTrue(all(transfer.close() for transfer in reversed(transfers)))
+            self.assertTrue(facts.close())
 
     def test_same_original_snapshot_forwards_actual_index_and_old_contracts_before_owner_fullchain_finish(self):
         helper = original_fixture.ReaderFactsTests()

@@ -11,14 +11,14 @@ retire the four Host tests kept by #131, or prove the whole implementation.
    argument reductions. Do not import product checking, lowering or comparators
    to produce expected contracts or rows.
 2. Register its precise variant and actual selected kernel route in
-   `obligations.mjs`. Add predicates for concrete semantic boundaries over
+   `obligations.mts`. Add predicates for concrete semantic boundaries over
    independent intermediate inputs/outputs. Labels and adjacent pairs are not
-   evidence. `corpus.mjs` completes missing witnesses deterministically using
+   evidence. `corpus.mts` completes missing witnesses deterministically using
    the same typed generator and rejects any remaining missing obligation.
 3. Register small production-site mutants, their admitted search domains and
    same-defect anchors in `mutation-registry.mjs`. Keep fixed reproductions in
    `regressions.json`; include primitive-specific and connection defects.
-4. Run `node --test proofs/relation-pipeline/*.test.mjs`, then the existing
+4. Run `npm run build:typescript` and `node --test proofs/relation-pipeline/*.test.mjs`, then the existing
    `node scripts/local-checks.mjs run pipeline-evidence` job with the pinned
    MoonBit and audited Lean tools. Submit the marginal operation rules, actual
    connection evidence, mutation/shrink receipts and remaining obligations.
@@ -195,7 +195,7 @@ authorize another cached action, or establish CI savings.
 
 ### Subsequent registry additions
 
-`registry.mjs` keeps accepted descriptor stages in `corpusFoundations`: the
+`registry.mts` keeps accepted descriptor stages in `corpusFoundations`: the
 original six-descriptor foundation and the seven-descriptor numeric derive
 stage. `fixedCorpus` completes them in order and appends only inputs containing
 descriptors new to the next stage. It preserves every earlier input and identity,

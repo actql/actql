@@ -5,6 +5,8 @@ import {lstat, readFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {publishedVersion, verifyPackageRelease} from './package-release.mjs';
 import {verifyNativeCliRelease} from './native-cli-release.mjs';
+import {verifyReleaseSet} from './release-set-verification.mjs';
+import type {FixedReleaseManifest} from './release-set-verification.mjs';
 
 type RegistryArtifact = {
   name: string;
@@ -28,6 +30,14 @@ type ObservationBase = {name: string; version: string; file: string};
 type Observation = ObservationBase & {state: 'present' | 'absent' | 'conflict' | 'unknown';
   identity?: ReturnType<typeof identity>};
 type Issue = ObservationBase & {state: 'conflict' | 'unknown'; reason: string};
+type FixedArtifact = FixedReleaseManifest['artifacts'][number];
+type TargetObservation = Observation & Pick<FixedArtifact, 'targetId'>;
+type TargetIssue = Issue & Pick<FixedArtifact, 'targetId'>;
+type Channel = {targetId: string; name: string; channel: string};
+type ChannelObservation = Channel & ({state: 'present'; version: string} | {state: 'absent' | 'unknown'});
+type PythonRegistryFile = {filename?: unknown; digests?: {sha256?: unknown}; size?: unknown;
+  packagetype?: unknown; yanked?: unknown; url?: unknown};
+type PythonRegistryMetadata = {urls?: unknown; info?: {name?: unknown; version?: unknown}};
 
 export class RegistryUnavailable extends Error {}
 export class RegistryConflict extends Error {}
@@ -186,4 +196,137 @@ async function observeNpmCohort(directory: string, expectedSha256: string, verif
   return {schemaVersion: 'actql-npm-public-observation/0.1', manifestSha256: sha256, sourceSha: manifest.sourceSha,
     startedAt, endedAt: new Date().toISOString(), observations, issues, requests,
     qualification: 'anonymous historical npm byte observations only; no install, publisher authority, approval, lock or CAS'};
+}
+
+export function normalizedName(value: unknown) {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/u.test(value) || value !== value.trim())
+    unavailable('Malformed PyPI project name');
+  return value.toLowerCase().replace(/[-_.]+/gu, '-');
+}
+
+export async function pypiObservation(artifact: FixedArtifact, siblings: readonly FixedArtifact[],
+  fetchResponse: FetchResponse, requests: RequestEvidence[]) {
+  const name = normalizedName(artifact.name);
+  const reply = await metadata(`https://pypi.org/pypi/${encodeURIComponent(name)}/${encodeURIComponent(artifact.version)}/json`, fetchResponse, requests);
+  if (reply.status === 404) return 'absent';
+  const body = reply.body as PythonRegistryMetadata;
+  if (!body || typeof body !== 'object' || !Array.isArray(body.urls) ||
+      typeof body.info?.name !== 'string' || typeof body.info?.version !== 'string') unavailable('Incomplete PyPI release metadata');
+  if (normalizedName(body.info.name) !== name || body.info.version !== artifact.version)
+    conflict(`Occupied PyPI release has different name/version: ${artifact.name}`);
+  const files: readonly PythonRegistryFile[] = body.urls;
+  if (files.length === 0) conflict('Occupied empty PyPI release cannot establish an original same-bytes resume');
+  // Inspect all files in this immutable version. A different old placeholder or
+  // unselected platform must not become permission to append a new product.
+  const seen = new Set();
+  for (const item of files) {
+    if (!item || typeof item.filename !== 'string' || seen.has(item.filename)) unavailable('Malformed or duplicate PyPI file record');
+    seen.add(item.filename);
+    const expected = siblings.find(value => value.file === item.filename);
+    if (!expected) conflict(`Occupied PyPI release contains an unselected file: ${item.filename}`);
+    if (item.digests?.sha256 !== expected.sha256 || item.size !== expected.bytes ||
+        item.packagetype !== 'bdist_wheel' || item.yanked !== false)
+      conflict(`Occupied PyPI file differs or is yanked: ${item.filename}`);
+  }
+  const item = files.find(value => value.filename === artifact.file);
+  if (!item) return 'absent';
+  const url = publicUrl(item.url, 'https://files.pythonhosted.org');
+  let filename;
+  try {filename = decodeURIComponent(new URL(url).pathname.split('/').at(-1) ?? '');}
+  catch {unavailable('Malformed PyPI file URL encoding');}
+  if (filename !== artifact.file)
+    unavailable('PyPI download URL does not name the original file');
+  await artifactBytes(url, artifact, fetchResponse, requests);
+  return 'present';
+}
+
+export async function observePythonReleaseTarget(directory: string, expectedSha256: string, targetId: string,
+  {fetchResponse = fetch}: {fetchResponse?: FetchResponse} = {}) {
+  const fixed = await verifyReleaseSet(directory, {expectedSha256});
+  const target = fixed.manifest.request.targets.find(value => value.id === targetId);
+  assert(target?.ecosystem === 'pypi', 'Select one complete original Python target');
+  const cohort = fixed.manifest.cohorts.find(value => value.targetId === targetId);
+  assert(cohort?.kind === 'python-wheels' || cohort?.kind === 'python-wheel-pair');
+  const artifacts = fixed.manifest.artifacts.filter(value => value.targetId === targetId);
+  const startedAt = new Date().toISOString(), observations: TargetObservation[] = [],
+    issues: TargetIssue[] = [], requests: RequestEvidence[] = [];
+  for (const artifact of artifacts) {
+    const base = fields(artifact, ['targetId', 'file', 'name', 'version']);
+    try {
+      const state = await pypiObservation(artifact, artifacts.filter(value => value.name === artifact.name), fetchResponse, requests);
+      observations.push({...base, state, ...(state === 'present' ? {identity: identity(artifact)} : {})});
+    } catch (failure) {
+      if (!(failure instanceof RegistryUnavailable || failure instanceof RegistryConflict)) throw failure;
+      const state = failure instanceof RegistryConflict ? 'conflict' : 'unknown';
+      observations.push({...base, state}); issues.push({...base, state, reason: failure.message});
+    }
+  }
+  await verifyReleaseSet(directory, {expectedSha256});
+  return {schemaVersion: 'actql-python-public-observation/0.1', manifestSha256: fixed.sha256, targetId,
+    startedAt, endedAt: new Date().toISOString(), observations, issues, requests,
+    qualification: 'anonymous selected Python target byte observations only; no public install, runtime, approval or publisher authority'};
+}
+
+export async function observeNpmReleaseTarget(directory: string, expectedSha256: string, targetId: string,
+  {fetchResponse = fetch}: {fetchResponse?: FetchResponse} = {}) {
+  assert.match(expectedSha256, /^[a-f0-9]{64}$/u);
+  const fixed = await verifyReleaseSet(directory, {expectedSha256});
+  const target = fixed.manifest.request.targets.find(value => value.id === targetId);
+  assert.equal(target?.ecosystem, 'npm');
+  const startedAt = new Date().toISOString(), observations: TargetObservation[] = [],
+    issues: TargetIssue[] = [], requests: RequestEvidence[] = [];
+  for (const artifact of fixed.manifest.artifacts.filter(value => value.targetId === targetId)) {
+    const base = fields(artifact, ['targetId', 'file', 'name', 'version']);
+    const {ecosystem, integrity} = artifact;
+    assert(ecosystem === 'npm' && typeof integrity === 'string');
+    try {
+      const state = await npmObservation({...artifact, ecosystem, integrity}, fetchResponse, requests);
+      observations.push({...base, state, ...(state === 'present' ? {identity: identity(artifact)} : {})});
+    } catch (failure) {
+      if (!(failure instanceof RegistryUnavailable || failure instanceof RegistryConflict)) throw failure;
+      const state = failure instanceof RegistryConflict ? 'conflict' : 'unknown';
+      observations.push({...base, state}); issues.push({...base, state, reason: failure.message});
+    }
+  }
+  await verifyReleaseSet(directory, {expectedSha256});
+  return {schemaVersion: 'actql-npm-public-target-observation/0.1', manifestSha256: fixed.sha256, targetId,
+    startedAt, endedAt: new Date().toISOString(), observations, issues, requests,
+    qualification: 'selected original public npm byte observation; no consumer, approval or publisher authority'};
+}
+
+export async function observeReleaseChannels(directory: string, expectedSha256: string,
+  {fetchResponse = fetch}: {fetchResponse?: FetchResponse} = {}) {
+  assert.match(expectedSha256, /^[a-f0-9]{64}$/u);
+  const fixed = await verifyReleaseSet(directory, {expectedSha256});
+  const startedAt = new Date().toISOString(), observations: ChannelObservation[] = [],
+    issues: (Pick<Channel, 'targetId' | 'name'> & {reason: string})[] = [], requests: RequestEvidence[] = [];
+  for (const artifact of fixed.manifest.artifacts.filter(value => value.ecosystem === 'npm')) {
+    const target = fixed.manifest.request.targets.find(value => value.id === artifact.targetId);
+    assert(target);
+    let tags: Record<string, unknown> | undefined;
+    try {
+      const reply = await metadata(`https://registry.npmjs.org/-/package/${encodeURIComponent(artifact.name)}/dist-tags`, fetchResponse, requests);
+      if (reply.status !== 200 || !reply.body || typeof reply.body !== 'object' || Array.isArray(reply.body))
+        unavailable('Current npm channel map is unavailable');
+      tags = reply.body as Record<string, unknown>;
+    } catch (failure) {
+      if (!(failure instanceof RegistryUnavailable)) throw failure;
+      issues.push({targetId: target.id, name: artifact.name, reason: failure.message});
+    }
+    for (const channel of target.channels) {
+      const base = {targetId: target.id, name: artifact.name, channel};
+      if (!tags) observations.push({...base, state: 'unknown'});
+      else if (!Object.hasOwn(tags, channel)) observations.push({...base, state: 'absent'});
+      else {
+        const version = tags[channel];
+        if (typeof version === 'string' && version && version === version.trim())
+          observations.push({...base, state: 'present', version});
+        else observations.push({...base, state: 'unknown'});
+      }
+    }
+  }
+  await verifyReleaseSet(directory, {expectedSha256});
+  return {schemaVersion: 'actql-release-channels/0.1', manifestSha256: fixed.sha256,
+    startedAt, endedAt: new Date().toISOString(), observations, issues, requests,
+    qualification: 'anonymous historical channel GETs only; no promotion, approval, public-install acceptance, lock or CAS'};
 }

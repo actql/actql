@@ -34,6 +34,16 @@ on:
         description: Externally retained original Native release.json SHA256
         type: string
         required: true
+      candidate_version:
+        description: Version of the authenticated original candidate
+        type: choice
+        default: '0.0.2'
+        options: ['0.0.2', '0.0.3']
+        required: true
+      reviewed_fixed_set:
+        description: Externally approved v0.0.3 fixed set, protected producer and target pins as JSON
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -52,12 +62,20 @@ jobs:
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.verify.outputs.sha }}
+      version: ${{ steps.verify.outputs.version }}
       run-id: ${{ steps.verify.outputs.run-id }}
       run-attempt: ${{ steps.verify.outputs.run-attempt }}
       node-artifact-id: ${{ steps.verify.outputs.node-artifact-id }}
       native-artifact-id: ${{ steps.verify.outputs.native-artifact-id }}
       node-manifest-sha256: ${{ steps.verify.outputs.node-manifest-sha256 }}
       native-manifest-sha256: ${{ steps.verify.outputs.native-manifest-sha256 }}
+      fixed-repository: ${{ steps.verify.outputs.fixed-repository }}
+      fixed-run-id: ${{ steps.verify.outputs.fixed-run-id }}
+      fixed-artifact-id: ${{ steps.verify.outputs.fixed-artifact-id }}
+      fixed-manifest-sha256: ${{ steps.verify.outputs.fixed-manifest-sha256 }}
+      fixed-node-target: ${{ steps.verify.outputs.fixed-node-target }}
+      fixed-native-target: ${{ steps.verify.outputs.fixed-native-target }}
+      fixed-python-target: ${{ steps.verify.outputs.fixed-python-target }}
     steps:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -72,6 +90,8 @@ jobs:
           NATIVE_ARTIFACT_ID: ${{ inputs.native_artifact_id }}
           NODE_MANIFEST_SHA256: ${{ inputs.node_manifest_sha256 }}
           NATIVE_MANIFEST_SHA256: ${{ inputs.native_manifest_sha256 }}
+          CANDIDATE_VERSION: ${{ inputs.candidate_version }}
+          REVIEWED_FIXED_SET: ${{ inputs.reviewed_fixed_set }}
           GH_TOKEN: ${{ github.token }}
         run: |
           node --input-type=module <<'JS'
@@ -79,15 +99,43 @@ jobs:
           import {writeFileSync, appendFileSync} from 'node:fs';
           import {join} from 'node:path';
           const env = process.env, sha = env.CANDIDATE_SHA, runId = env.CANDIDATE_RUN_ID, attempt = env.CANDIDATE_RUN_ATTEMPT;
+          const version = env.CANDIDATE_VERSION;
+          const exact = (value, keys) => assert.deepEqual(Object.keys(value).sort(), [...keys].sort());
+          const positiveId = value => {
+            assert.equal(typeof value, 'string');
+            assert.match(value, /^[1-9][0-9]*$/u); assert(Number.isSafeInteger(Number(value)));
+          };
+          assert(['0.0.2', '0.0.3'].includes(version), 'Unsupported public candidate version');
           assert.match(sha, /^[a-f0-9]{40}$/u);
           for (const value of [runId, attempt, env.NODE_ARTIFACT_ID, env.NATIVE_ARTIFACT_ID]) {
-            assert.match(value, /^[1-9][0-9]*$/u); assert(Number.isSafeInteger(Number(value)));
+            positiveId(value);
           }
           for (const value of [env.NODE_MANIFEST_SHA256, env.NATIVE_MANIFEST_SHA256]) assert.match(value, /^[a-f0-9]{64}$/u);
           assert.notEqual(env.NODE_ARTIFACT_ID, env.NATIVE_ARTIFACT_ID);
-          const base = `https://api.github.com/repos/${env.GITHUB_REPOSITORY}`;
-          async function github(path) {
-            const response = await fetch(base + path, {headers: {accept: 'application/vnd.github+json',
+          const selected = env.REVIEWED_FIXED_SET || '';
+          assert(selected.length <= 8192);
+          assert(version === '0.0.3' ? selected.length > 0 : selected.length === 0,
+            'v0.0.3 requires the externally approved fixed set selection');
+          const fixed = version === '0.0.3' ? JSON.parse(selected) : null;
+          if (version === '0.0.3') assert(fixed && typeof fixed === 'object' && !Array.isArray(fixed));
+          if (fixed) {
+            exact(fixed, ['repository', 'workflow', 'workflowSha', 'runId', 'attempt', 'jobId', 'uploadStep',
+              'artifactId', 'artifactName', 'archiveSha256', 'manifestSha256', 'pythonPairArtifactId', 'targets']);
+            assert.match(fixed.repository, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u);
+            assert.match(fixed.workflow, /^\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/u);
+            assert.notEqual(fixed.workflow, '.github/workflows/release-candidate.yml', 'Candidate output cannot supply fixed set approval');
+            assert.match(fixed.workflowSha, /^[a-f0-9]{40}$/u);
+            for (const value of [fixed.runId, fixed.attempt, fixed.jobId, fixed.artifactId, fixed.pythonPairArtifactId]) positiveId(value);
+            assert(new Set([env.NODE_ARTIFACT_ID, env.NATIVE_ARTIFACT_ID, fixed.pythonPairArtifactId, fixed.artifactId]).size === 4);
+            assert.match(fixed.artifactName, /^[A-Za-z0-9_. -]{1,128}$/u);
+            assert.match(fixed.uploadStep, /^[A-Za-z0-9_. ()\/-]{1,128}$/u);
+            for (const value of [fixed.archiveSha256, fixed.manifestSha256]) assert.match(value, /^[a-f0-9]{64}$/u);
+            exact(fixed.targets, ['node', 'native', 'python']);
+            for (const value of Object.values(fixed.targets)) assert.match(value, /^[a-z][a-z0-9-]*$/u);
+            assert.equal(new Set(Object.values(fixed.targets)).size, 3);
+          }
+          async function github(path, repository = env.GITHUB_REPOSITORY) {
+            const response = await fetch(`https://api.github.com/repos/${repository}` + path, {headers: {accept: 'application/vnd.github+json',
               authorization: `Bearer ${env.GH_TOKEN}`, 'X-GitHub-Api-Version': '2022-11-28'}, signal: AbortSignal.timeout(30000)});
             assert.equal(response.status, 200, `Candidate metadata unavailable: ${path}`);
             return response.json();
@@ -99,10 +147,12 @@ jobs:
           assert.equal(run.head_repository.full_name, env.GITHUB_REPOSITORY);
           assert.equal(run.path.split('@')[0], '.github/workflows/release-candidate.yml');
           assert(['pull_request', 'workflow_dispatch'].includes(run.event));
+          if (fixed) assert.equal(run.event, 'workflow_dispatch', 'v0.0.3 requires the original fixed-source candidate dispatch');
           const artifacts = [];
           for (const [kind, id, name] of [
             ['node', env.NODE_ARTIFACT_ID, `node-release-rc-${sha}-${runId}-${attempt}`],
-            ['native', env.NATIVE_ARTIFACT_ID, `native-public-0.0.2-${sha}-${runId}-${attempt}`]]) {
+            ['native', env.NATIVE_ARTIFACT_ID, `native-public-${version}-${sha}-${runId}-${attempt}`],
+            ...(fixed ? [['python', fixed.pythonPairArtifactId, `python-release-pair-${sha}-${runId}-${attempt}`]] : [])]) {
             const artifact = await github(`/actions/artifacts/${id}`);
             assert.equal(String(artifact.id), id); assert.equal(artifact.name, name);
             assert.equal(String(artifact.workflow_run.id), runId); assert.equal(artifact.workflow_run.head_sha, sha);
@@ -110,30 +160,146 @@ jobs:
             assert.match(artifact.digest, /^sha256:[a-f0-9]{64}$/u);
             artifacts.push({kind, artifact});
           }
+          let protectedOrigin;
+          if (fixed) {
+            const [protectedRun, job, artifact] = await Promise.all([
+              github(`/actions/runs/${fixed.runId}/attempts/${fixed.attempt}`, fixed.repository),
+              github(`/actions/jobs/${fixed.jobId}`, fixed.repository),
+              github(`/actions/artifacts/${fixed.artifactId}`, fixed.repository),
+            ]);
+            assert.equal(String(protectedRun.id), fixed.runId); assert.equal(String(protectedRun.run_attempt), fixed.attempt);
+            assert(protectedRun.status === 'completed' && protectedRun.conclusion === 'success');
+            assert.equal(protectedRun.path.split('@')[0], fixed.workflow);
+            assert.equal(protectedRun.head_sha, fixed.workflowSha);
+            assert.equal(protectedRun.repository.full_name, fixed.repository);
+            assert.equal(protectedRun.head_repository.full_name, fixed.repository);
+            assert(Number.isSafeInteger(protectedRun.repository.id) && protectedRun.repository.id > 0);
+            assert(String(job.id) === fixed.jobId && String(job.run_id) === fixed.runId && String(job.run_attempt) === fixed.attempt);
+            assert(job.status === 'completed' && job.conclusion === 'success' && job.head_sha === fixed.workflowSha);
+            const uploads = job.steps.filter(step => step.name === fixed.uploadStep);
+            assert(uploads.length === 1 && uploads[0].status === 'completed' && uploads[0].conclusion === 'success');
+            assert(uploads[0].started_at && uploads[0].completed_at && artifact.created_at);
+            assert(Date.parse(uploads[0].started_at) <= Date.parse(artifact.created_at) &&
+              Date.parse(artifact.created_at) <= Date.parse(uploads[0].completed_at), 'Fixed set upload is outside the approved job attempt');
+            assert(String(artifact.id) === fixed.artifactId && artifact.name === fixed.artifactName && artifact.expired === false);
+            assert.equal(artifact.digest, 'sha256:' + fixed.archiveSha256);
+            assert(Number.isSafeInteger(artifact.size_in_bytes) && artifact.size_in_bytes > 0);
+            assert.equal(String(artifact.workflow_run.id), fixed.runId);
+            assert.equal(artifact.workflow_run.head_sha, fixed.workflowSha);
+            assert.equal(artifact.workflow_run.repository_id, protectedRun.repository.id);
+            assert.equal(artifact.workflow_run.head_repository_id, protectedRun.repository.id);
+            protectedOrigin = {selection: fixed, run: protectedRun, job, artifact};
+          }
           const latest = [];
-          for (const name of ['@actql/client-wire', '@actql/sdk', '@actql/local-node', '@actql/node',
+          for (const name of fixed ? [] : ['@actql/client-wire', '@actql/sdk', '@actql/local-node', '@actql/node',
             'actql', '@actql/cli-linux-x64-gnu', '@actql/cli-darwin-arm64']) {
             const url = `https://registry.npmjs.org/-/package/${encodeURIComponent(name)}/dist-tags`;
             const response = await fetch(url, {headers: {accept: 'application/json'}, signal: AbortSignal.timeout(30000)});
             assert.equal(response.status, 200, `Public tags unavailable: ${name}`);
             const tags = await response.json(); latest.push({name, url, tags});
-            assert.equal(tags.latest, '0.0.2', `Wrong public latest: ${name}`);
+            assert.equal(tags.latest, version, `Wrong public latest: ${name}`);
           }
-          writeFileSync(join(env.RUNNER_TEMP, 'public-inputs.json'), JSON.stringify({observedAt: new Date().toISOString(),
-            sourceSha: sha, candidateRun: run, artifacts, latest, manifestSha256: {
-              node: env.NODE_MANIFEST_SHA256, native: env.NATIVE_MANIFEST_SHA256}}, null, 2) + '\n', {flag: 'wx'});
+          writeFileSync(join(env.RUNNER_TEMP, fixed ? 'public-origin.json' : 'public-inputs.json'),
+            JSON.stringify({observedAt: new Date().toISOString(), sourceSha: sha, version, candidateRun: run, artifacts,
+              latest, manifestSha256: {node: env.NODE_MANIFEST_SHA256, native: env.NATIVE_MANIFEST_SHA256},
+              ...(fixed ? {protectedOrigin} : {})}, null, 2) + '\n', {flag: 'wx'});
           for (const [name, value] of [['sha', sha], ['run-id', runId], ['run-attempt', attempt],
+            ['version', version],
             ['node-artifact-id', env.NODE_ARTIFACT_ID], ['native-artifact-id', env.NATIVE_ARTIFACT_ID],
-            ['node-manifest-sha256', env.NODE_MANIFEST_SHA256], ['native-manifest-sha256', env.NATIVE_MANIFEST_SHA256]]) {
+            ['node-manifest-sha256', env.NODE_MANIFEST_SHA256], ['native-manifest-sha256', env.NATIVE_MANIFEST_SHA256],
+            ...(fixed ? [['python-pair-artifact-id', fixed.pythonPairArtifactId], ['fixed-repository', fixed.repository],
+              ['fixed-run-id', fixed.runId], ['fixed-artifact-id', fixed.artifactId], ['fixed-manifest-sha256', fixed.manifestSha256],
+              ['fixed-node-target', fixed.targets.node], ['fixed-native-target', fixed.targets.native],
+              ['fixed-python-target', fixed.targets.python]] : [])]) {
             appendFileSync(env.GITHUB_OUTPUT, `${name}=${value}\n`);
           }
+          JS
+      - name: Download the approved upper set from its authenticated producer
+        if: ${{ steps.verify.outputs.version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.verify.outputs.fixed-artifact-id }}
+          run-id: ${{ steps.verify.outputs.fixed-run-id }}
+          repository: ${{ steps.verify.outputs.fixed-repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-fixed-set
+          merge-multiple: true
+      - name: Download the Python pair from the same candidate attempt
+        if: ${{ steps.verify.outputs.version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ steps.verify.outputs.python-pair-artifact-id }}
+          run-id: ${{ steps.verify.outputs.run-id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-python-pair
+          merge-multiple: true
+      - name: Bind the approved fixed-set bytes to every original candidate cohort
+        if: ${{ steps.verify.outputs.version == '0.0.3' }}
+        id: fixed
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {constants, closeSync, fstatSync, openSync, readFileSync, writeFileSync} from 'node:fs';
+          import {join} from 'node:path';
+          const root = process.env.RUNNER_TEMP;
+          const read = (...path) => {
+            const file = openSync(join(root, ...path), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+            try {
+              const stat = fstatSync(file);
+              assert(stat.isFile() && stat.size > 0 && stat.size <= 4 * 1024 ** 2);
+              const bytes = readFileSync(file);
+              assert.equal(bytes.length, stat.size);
+              return {value: JSON.parse(bytes), sha256: createHash('sha256').update(bytes).digest('hex')};
+            } finally {closeSync(file);}
+          };
+          const {value: origin} = read('public-origin.json');
+          const selected = origin.protectedOrigin.selection;
+          const manifest = read('public-fixed-set', 'release-set.json');
+          assert.equal(manifest.sha256, selected.manifestSha256, 'Foreign approved upper bytes');
+          const {value: set} = manifest;
+          assert.equal(set.schemaVersion, 'actql-release-set/0.1');
+          assert.equal(set.request.source.commit, origin.sourceSha);
+          assert.equal(set.release.version, origin.version);
+          assert.equal(set.acceptance, 'unaccepted');
+          const pair = read('public-python-pair', 'python-release-pair.json');
+          for (const [name, kind, digest, platforms] of [
+            ['node', 'node-npm', origin.manifestSha256.node, ['darwin-arm64', 'linux-x64']],
+            ['native', 'native-npm', origin.manifestSha256.native, ['darwin-arm64', 'linux-x64-gnu']],
+            ['python', 'python-wheel-pair', pair.sha256, ['darwin-arm64', 'linux-x64']],
+          ]) {
+            const targets = set.request.targets.filter(target => target.id === selected.targets[name]);
+            const cohort = set.cohorts.filter(value => value.targetId === selected.targets[name]);
+            assert(targets.length === 1 && cohort.length === 1, `Missing original ${name} target`);
+            assert.deepEqual([...targets[0].platforms].sort(), platforms);
+            assert.equal(cohort[0].kind, kind);
+            assert.equal(cohort[0].sha256, digest, `Foreign original ${name} candidate bytes`);
+          }
+          const npmTargets = [selected.targets.node, selected.targets.native];
+          const names = set.artifacts.filter(row => npmTargets.includes(row.targetId)).map(row => row.name);
+          assert.deepEqual([...names].sort(), ['@actql/cli-darwin-arm64', '@actql/cli-linux-x64-gnu', '@actql/client-wire',
+            '@actql/local-node', '@actql/node', '@actql/sdk', 'actql']);
+          const latest = [];
+          for (const name of names) {
+            const url = `https://registry.npmjs.org/-/package/${encodeURIComponent(name)}/dist-tags`;
+            const response = await fetch(url, {headers: {accept: 'application/json'}, signal: AbortSignal.timeout(30000)});
+            assert.equal(response.status, 200, `Public tags unavailable: ${name}`);
+            const tags = await response.json();
+            assert.equal(tags.latest, origin.version, `Wrong public latest: ${name}`);
+            latest.push({name, url, tags});
+          }
+          writeFileSync(join(root, 'public-inputs.json'), JSON.stringify({...origin, latest, fixedManifestSha256: manifest.sha256,
+            candidatePythonPairSha256: pair.sha256}, null, 2) + '\n', {flag: 'wx'});
           JS
       - name: Retain the original-source, artifact and public-tag observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: public-inputs-${{ inputs.candidate_sha }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/public-inputs.json
+          path: |
+            ${{ runner.temp }}/public-inputs.json
+            ${{ runner.temp }}/public-origin.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -174,10 +340,21 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/node-public-input
           merge-multiple: true
+      - name: Download the same approved fixed set for this Node consumer
+        if: ${{ needs.candidate.outputs.version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.fixed-artifact-id }}
+          run-id: ${{ needs.candidate.outputs.fixed-run-id }}
+          repository: ${{ needs.candidate.outputs.fixed-repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-fixed-set
+          merge-multiple: true
       - name: Bind the original Node manifest and actual consumer platform
         env:
           SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
+          SELECTED_VERSION: ${{ needs.candidate.outputs.version }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
@@ -187,7 +364,9 @@ jobs:
           import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
           const bytes = readFileSync(process.env.RUNNER_TEMP + '/node-public-input/node-release-rc/release.json');
           assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
-          assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
+          const manifest = JSON.parse(bytes);
+          assert.equal(manifest.sourceSha, process.env.SOURCE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.SELECTED_VERSION);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -201,9 +380,17 @@ jobs:
         env:
           ACTQL_TABLE_PYTHON: ${{ runner.temp }}/readme-table-python/bin/python
           MANIFEST_SHA256: ${{ needs.candidate.outputs.node-manifest-sha256 }}
+          SELECTED_VERSION: ${{ needs.candidate.outputs.version }}
+          FIXED_SHA256: ${{ needs.candidate.outputs.fixed-manifest-sha256 }}
+          FIXED_TARGET: ${{ needs.candidate.outputs.fixed-node-target }}
+        shell: bash
         run: |
+          fixed=()
+          if [ "$SELECTED_VERSION" = '0.0.3' ]; then
+            fixed=(--release-set "$RUNNER_TEMP/public-fixed-set" "$FIXED_SHA256" --target "$FIXED_TARGET")
+          fi
           node scripts/test-package-release-readme.mjs "$RUNNER_TEMP/node-public-input/node-release-rc" \
-            "$RUNNER_TEMP/node-public-receipt.json" --public-registry "$MANIFEST_SHA256"
+            "$RUNNER_TEMP/node-public-receipt.json" --public-registry "$MANIFEST_SHA256" "${fixed[@]}"
       - name: Retain actual public Node outcomes and original fixture observations
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -261,10 +448,21 @@ jobs:
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/native-public-input
           merge-multiple: true
+      - name: Download the same approved fixed set for this Native consumer
+        if: ${{ needs.candidate.outputs.version == '0.0.3' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.fixed-artifact-id }}
+          run-id: ${{ needs.candidate.outputs.fixed-run-id }}
+          repository: ${{ needs.candidate.outputs.fixed-repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-fixed-set
+          merge-multiple: true
       - name: Bind the original Native manifest and actual consumer platform
         env:
           SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
           MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+          SELECTED_VERSION: ${{ needs.candidate.outputs.version }}
           EXPECTED_PLATFORM: ${{ matrix.platform }}
           EXPECTED_ARCH: ${{ matrix.arch }}
         run: |
@@ -274,15 +472,25 @@ jobs:
           import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';import {createHash} from 'node:crypto';
           const bytes = readFileSync(process.env.RUNNER_TEMP + '/native-public-input/release.json');
           assert.equal(createHash('sha256').update(bytes).digest('hex'), process.env.MANIFEST_SHA256);
-          assert.equal(JSON.parse(bytes).sourceSha, process.env.SOURCE_SHA);
+          const manifest = JSON.parse(bytes);
+          assert.equal(manifest.sourceSha, process.env.SOURCE_SHA);
+          assert.equal(manifest.cohort.packageVersion, process.env.SELECTED_VERSION);
           assert.equal(process.platform, process.env.EXPECTED_PLATFORM); assert.equal(process.arch, process.env.EXPECTED_ARCH);
           JS
       - name: Consume the published launcher and selected original OS payload
         env:
           MANIFEST_SHA256: ${{ needs.candidate.outputs.native-manifest-sha256 }}
+          SELECTED_VERSION: ${{ needs.candidate.outputs.version }}
+          FIXED_SHA256: ${{ needs.candidate.outputs.fixed-manifest-sha256 }}
+          FIXED_TARGET: ${{ needs.candidate.outputs.fixed-native-target }}
+        shell: bash
         run: |
+          fixed=()
+          if [ "$SELECTED_VERSION" = '0.0.3' ]; then
+            fixed=(--release-set "$RUNNER_TEMP/public-fixed-set" "$FIXED_SHA256" --target "$FIXED_TARGET")
+          fi
           node scripts/test-native-cli-public-install.mjs "$RUNNER_TEMP/native-public-input" \
-            "$MANIFEST_SHA256" "$RUNNER_TEMP/native-public-receipt.json"
+            "$MANIFEST_SHA256" "$RUNNER_TEMP/native-public-receipt.json" "${fixed[@]}"
       - name: Retain actual public Native outcomes and safe raw commands
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -295,8 +503,66 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  python-public:
+    needs: [candidate]
+    if: ${{ needs.candidate.outputs.version == '0.0.3' }}
+    name: Published Python (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+          - target: darwin-arm64
+            runner: macos-26
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.candidate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+          cache: npm
+      - run: npm ci
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Download the same approved fixed set for this Python consumer
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.candidate.outputs.fixed-artifact-id }}
+          run-id: ${{ needs.candidate.outputs.fixed-run-id }}
+          repository: ${{ needs.candidate.outputs.fixed-repository }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/public-fixed-set
+          merge-multiple: true
+      - name: Consume the published Python cohort on its original platform
+        env:
+          SOURCE_SHA: ${{ needs.candidate.outputs.sha }}
+          FIXED_SHA256: ${{ needs.candidate.outputs.fixed-manifest-sha256 }}
+          FIXED_TARGET: ${{ needs.candidate.outputs.fixed-python-target }}
+          EXPECTED_PLATFORM: ${{ matrix.target }}
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test "$(node -p 'process.platform + "-" + process.arch')" = "$EXPECTED_PLATFORM"
+          python=$(python -I -B -c 'import sys; print(sys.executable)')
+          node scripts/test-python-release-install.mjs "$RUNNER_TEMP/public-fixed-set" "$FIXED_SHA256" "$FIXED_TARGET" \
+            "$python" "$RUNNER_TEMP/python-public-consumer" > "$RUNNER_TEMP/python-public-receipt.json"
+      - name: Retain the exact public Python install receipt
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: public-python-${{ needs.candidate.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/python-public-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
+
   pubcheck:
-    needs: [candidate, node-public, native-public]
+    needs: [candidate, node-public, native-public, python-public]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -305,11 +571,18 @@ jobs:
       - name: Require the authenticated cohort and every public consumer
         env:
           RESULTS: ${{ toJSON(needs) }}
+          VERSION: ${{ needs.candidate.outputs.version }}
         run: |
           python3 - <<'PY'
           import json, os
-          failed = {name: value['result'] for name, value in json.loads(os.environ['RESULTS']).items()
-                    if value['result'] != 'success'}
+          needs = json.loads(os.environ['RESULTS'])
+          expected = dict.fromkeys(('candidate', 'node-public', 'native-public', 'python-public'), 'success')
+          version = os.environ['VERSION']
+          assert version in ('0.0.2', '0.0.3'), 'Missing authenticated public release version'
+          if version == '0.0.2':
+              expected['python-public'] = 'skipped'
+          failed = {name: needs.get(name, {}).get('result') for name, result in expected.items()
+                    if needs.get(name, {}).get('result') != result}
           if failed:
               raise SystemExit(f'Published release checks failed: {failed}')
           PY

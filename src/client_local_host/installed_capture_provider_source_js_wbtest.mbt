@@ -272,8 +272,29 @@ test "Pure provider read reuses the same Request Plan acquisition and crosses cu
   assert_true(
     read.declaration is Some(original) && physical_equal(original, declaration),
   )
+  let (_, provider) = capacity.provider.unwrap()
+  let foreign = @row_source_host.prepare_row_acquisition(
+    declaration, requirement, original_row_query_contract_fixture, original_row_evidence_contract_fixture,
+  ).unwrap()
+  let observation_before = @resources.ledger_usage(parent.ledger)
+  let calls_before = calls.val
+  assert_true(
+    physical_equal(
+      installed_source_read_provider_original(read, acquisition).unwrap(),
+      provider,
+    ),
+  )
+  assert_true(
+    installed_source_read_provider_matches(read, acquisition, provider),
+  )
+  assert_true(installed_source_read_provider_original(read, foreign) is None)
+  assert_eq(calls.val, calls_before)
+  assert_eq(@resources.ledger_usage(parent.ledger), observation_before)
   assert_eq(@resources.ledger_usage(parent.ledger).attempts, 0)
   retire_installed_source_read(read).unwrap()
+  assert_true(
+    installed_source_read_provider_original(read, acquisition) is None,
+  )
   retire_installed_managed_run(owner).unwrap()
   assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
 }

@@ -5912,7 +5912,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -6024,7 +6024,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test(fence === undefined\n    ? `restarted ${rowState} Effect preserves its row partition on ${refusal} refusal`\n    : 'restarted applied Effect releases its original recovered stage after resume fencing', async t => {"
               },
               {
@@ -7379,7 +7379,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7457,7 +7457,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7535,7 +7535,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7613,7 +7613,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7695,7 +7695,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7769,7 +7769,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7839,7 +7839,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -7925,7 +7925,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -8003,7 +8003,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -8013,7 +8013,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -8057,7 +8057,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -8133,7 +8133,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -9285,7 +9285,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -9329,7 +9329,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -9553,7 +9553,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -9575,7 +9575,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -9633,7 +9633,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -9705,11 +9705,11 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -10120,7 +10120,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -12503,7 +12503,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12581,7 +12581,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12659,7 +12659,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12737,7 +12737,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12819,7 +12819,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12893,7 +12893,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -12959,7 +12959,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13045,7 +13045,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13123,7 +13123,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13133,7 +13133,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -13177,7 +13177,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -13253,7 +13253,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13343,7 +13343,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13421,7 +13421,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13499,7 +13499,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13577,7 +13577,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13659,7 +13659,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13733,7 +13733,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13799,7 +13799,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13885,7 +13885,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13963,7 +13963,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -13973,7 +13973,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -14017,7 +14017,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -14093,7 +14093,7 @@
                 "anchor": "const inspectAcquiredEffectEvidence = (issued: unknown, publicationRetention: unknown, limits: WireLimits, deferCatalogs = false) => {"
               },
               {
-                "path": "adapters/host-common/deferred-catalog-control.test.mjs",
+                "path": "adapters/host-common/deferred-catalog-control.test.mts",
                 "anchor": "test('registered Query and Whole scheduling preserves typed issuers and defers only Catalog wires'"
               },
               {
@@ -14885,7 +14885,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -16897,7 +16897,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -16919,7 +16919,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -16977,7 +16977,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -17049,11 +17049,11 @@
                 "anchor": "test('generic Source-only keyed publication uses original metadata and completion without Native history'"
               },
               {
-                "path": "adapters/host-common/keyed-effect-definition-original.test.mjs",
+                "path": "adapters/host-common/keyed-effect-definition-original.test.mts",
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -20433,7 +20433,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -21001,7 +21001,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "prepared Source adapter projects N original handles with one Core call"
               }
             ]
@@ -21111,7 +21111,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]
@@ -21219,7 +21219,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ]
@@ -23242,7 +23242,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-publication-capacity.test.mjs",
+                "path": "adapters/host-node/client-publication-capacity.test.mts",
                 "anchor": "test('public Local publishes every one of 100 aliases including distinct projections and empty rows',async()=>{"
               }
             ]
@@ -23758,6 +23758,7 @@
             "createResultDeliveryControls/init:finishResultDelivery/init:finishResultDelivery",
             "createResultDeliveryControls/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "createResultDeliveryControls/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "createResultDeliveryControls/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "createResultDeliveryControls/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "createResultDeliveryControls/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -24183,6 +24184,20 @@
           "async": false
         },
         {
+          "name": "createResultDeliveryControls/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "createResultDeliveryControls/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -24279,7 +24294,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "f1fc2ea82383cfad311dff989793573555ddcf64f404ef1b35f0866e430caa43"
+      "sha256": "d9be1f14fc1b48e9f40a0b18352a169755215d2c45bd9ffba268f59473604543"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
@@ -29238,11 +29253,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -29318,15 +29333,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -31385,7 +31400,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -31587,7 +31602,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -32021,7 +32036,7 @@
                 "anchor": "Model input release is exact-token guarded and preserves another consumer"
               },
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "original journal installation rejects replacement checkpoints and journal identity before preparation"
               }
             ]
@@ -35550,7 +35565,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {
@@ -35558,7 +35573,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
@@ -35674,7 +35689,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {
@@ -35682,7 +35697,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
@@ -37103,7 +37118,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -37111,11 +37126,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -37259,7 +37274,7 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
@@ -37267,11 +37282,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -37391,7 +37406,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -37505,7 +37520,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -37619,7 +37634,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -37733,7 +37748,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -37743,7 +37758,7 @@
     },
     {
       "module": "packages/run-host-core/index.mjs",
-      "sha256": "d025ba293663a9abb1456994833c8f5fda8b0fcf500c9c1ab31973506277b1a6",
+      "sha256": "f73018bf1e418b259f3ff699cf044ff68a2d8c105b4b146d5e529364bac918bb",
       "role": "physical-io",
       "exports": [
         "admitCapturedResultSnapshot",
@@ -39645,6 +39660,20 @@
           "async": false
         },
         {
+          "name": "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
+          "parameters": [
+            "index",
+            "manifest",
+            "grant",
+            "attempt",
+            "streaming",
+            "delivered",
+            "observedAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "openResultDeliveryControl/init:readIssuedDeliveryAttempt/init:readIssuedDeliveryAttempt",
           "parameters": [
             "original"
@@ -41130,6 +41159,7 @@
             "openResultDeliveryControl/init:fromPublication/init:fromPublication",
             "openResultDeliveryControl/init:issueDeliveryAttempt/init:issueDeliveryAttempt",
             "openResultDeliveryControl/init:issueDeliveryRecord/init:issueDeliveryRecord",
+            "openResultDeliveryControl/init:prepareResultDeliverySuccess/init:prepareResultDeliverySuccess",
             "openResultDeliveryControl/init:issueManifestReadGrant/init:issueManifestReadGrant",
             "openResultDeliveryControl/init:issueResultDeliveryReceipt/init:issueResultDeliveryReceipt",
             "openResultDeliveryControl/init:issueResultReadGrant/init:issueResultReadGrant",
@@ -41699,7 +41729,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -41855,7 +41885,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -41867,7 +41897,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -41875,11 +41905,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -41887,7 +41917,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -41895,7 +41925,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -41919,7 +41949,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -42158,7 +42188,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -42170,7 +42200,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               },
               {
@@ -42414,7 +42444,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('copies foreign bindings and changed original roots cannot borrow retained facts'"
               },
               {
@@ -42570,7 +42600,7 @@
             ],
             "verification": [
               {
-                "path": "packages/run-host-core/index.test.mjs",
+                "path": "packages/run-host-core/index.test.mts",
                 "anchor": "test('profile admission preserves omitted and explicit false selections', () => {"
               },
               {
@@ -42582,7 +42612,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "test('same-original binding retains one nominal Checkpoint across pure reads and await'"
               },
               {
@@ -42590,11 +42620,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -42602,7 +42632,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -42610,7 +42640,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -42634,7 +42664,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -45711,7 +45741,7 @@
     },
     {
       "module": "src/client_local_host/installed_effect_operation_borrow.mbt",
-      "sha256": "9c6c294e6755db008c53601f66bd914244c63fa58ff7344d1d5421cab1c9817d",
+      "sha256": "18bd07398c914b76fcddb1beb7558764b76524cd5613553708ca7988322a3a6f",
       "responsibilityFacet": "primary",
       "role": "common-semantics",
       "owner": "D — original installed Effect operation borrow and retained same-Run management controls",
@@ -45763,8 +45793,16 @@
           "declaration": "begin_installed_effect_operation_ledger_open ( owner : ClientInstalledManagedRun , prepared : @ publication_host . PreparedClientEffectComputation , request : @ publication_host . ClientRequestIdentity , plan : ClientInstalledEffectManagedPlan , root : String , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
         },
         {
+          "name": "begin_installed_effect_operation_ledger_row",
+          "declaration": "begin_installed_effect_operation_ledger_row ( owner : ClientInstalledManagedRun , prepared : @ publication_host . PreparedClientEffectComputation , request : @ publication_host . ClientRequestIdentity , plan : ClientInstalledEffectManagedPlan , kind : String , bytes : Int , nodes : Int , depth : Int , response_bytes : Int , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+        },
+        {
           "name": "begin_installed_effect_operation_member_receipt_construction",
           "declaration": "begin_installed_effect_operation_member_receipt_construction ( owner : ClientInstalledManagedRun , prepared : @ publication_host . PreparedClientEffectComputation , request : @ publication_host . ClientRequestIdentity , plan : ClientInstalledEffectManagedPlan , scratch : @ execution . ExecutionCapacity , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+        },
+        {
+          "name": "begin_installed_effect_operation_receipt_codec",
+          "declaration": "begin_installed_effect_operation_receipt_codec ( owner : ClientInstalledManagedRun , prepared : @ publication_host . PreparedClientEffectComputation , request : @ publication_host . ClientRequestIdentity , plan : ClientInstalledEffectManagedPlan , wire : String , nodes : Int , depth : Int , receipt_wire : Bool , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
         },
         {
           "name": "begin_installed_effect_operation_request_projection",
@@ -45827,12 +45865,24 @@
           "declaration": "complete_installed_effect_operation_response_projection ( value : ClientInstalledEffectOperationBorrow , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
         },
         {
+          "name": "complete_installed_effect_owned_physical_operation",
+          "declaration": "complete_installed_effect_owned_physical_operation ( value : ClientInstalledEffectOperationBorrow , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+        },
+        {
           "name": "complete_installed_effect_response_projection",
-          "declaration": "complete_installed_effect_response_projection ( value : ClientInstalledEffectOperationBorrow , discarded : Bool , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+          "declaration": "complete_installed_effect_response_projection ( value : ClientInstalledEffectOperationBorrow , discarded : Bool , owned_physical : Bool , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+        },
+        {
+          "name": "fund_installed_effect_capture_recipe_input",
+          "declaration": "fund_installed_effect_capture_recipe_input ( value : ClientInstalledEffectOperationBorrow , recipe : Array [ @ execution . ExecutionCapacity ] , grow ? : Bool"
         },
         {
           "name": "grow_installed_effect_operation_input",
-          "declaration": "grow_installed_effect_operation_input ( value : ClientInstalledEffectOperationBorrow , input : ClientInstalledEffectOperationExtent , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+          "declaration": "grow_installed_effect_operation_input ( value : ClientInstalledEffectOperationBorrow , input : ClientInstalledEffectOperationExtent , reuse_execution_peak ? : Bool"
+        },
+        {
+          "name": "grow_installed_effect_operation_ledger_history",
+          "declaration": "grow_installed_effect_operation_ledger_history ( owner : ClientInstalledManagedRun , prepared : @ publication_host . PreparedClientEffectComputation , request : @ publication_host . ClientRequestIdentity , plan : ClientInstalledEffectManagedPlan , count : Int , wire_units : Int64 , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
         },
         {
           "name": "installed_effect_control_capacity",
@@ -45888,7 +45938,7 @@
         },
         {
           "name": "resize_installed_effect_operation_input",
-          "declaration": "resize_installed_effect_operation_input ( value : ClientInstalledEffectOperationBorrow , input : ClientInstalledEffectOperationExtent , growing : Bool , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+          "declaration": "resize_installed_effect_operation_input ( value : ClientInstalledEffectOperationBorrow , input : ClientInstalledEffectOperationExtent , growing : Bool , reuse_execution_peak ? : Bool"
         },
         {
           "name": "retain_installed_effect_captured_input_inventory",
@@ -46026,7 +46076,9 @@
             "begin_installed_effect_operation_input",
             "begin_installed_effect_operation_ledger_family",
             "begin_installed_effect_operation_ledger_open",
+            "begin_installed_effect_operation_ledger_row",
             "begin_installed_effect_operation_member_receipt_construction",
+            "begin_installed_effect_operation_receipt_codec",
             "begin_installed_effect_operation_request_projection",
             "check_installed_effect_construction_original",
             "check_installed_effect_operation_backing_original",
@@ -46038,8 +46090,11 @@
             "complete_installed_effect_operation_construction_owned",
             "complete_installed_effect_operation_control_construction",
             "complete_installed_effect_operation_response_projection",
+            "complete_installed_effect_owned_physical_operation",
             "complete_installed_effect_response_projection",
+            "fund_installed_effect_capture_recipe_input",
             "grow_installed_effect_operation_input",
+            "grow_installed_effect_operation_ledger_history",
             "installed_effect_control_execution",
             "installed_effect_ledger_open_workspace",
             "installed_effect_operation_reservation_issue",
@@ -46318,6 +46373,10 @@
               {
                 "path": "src/client_local_host/installed_effect_empty_headers_js_wbtest.mbt",
                 "anchor": "test \"explicit empty headers keep full failed peak then SAME token retains body native output and pending cleanup\""
+              },
+              {
+                "path": "src/client_local_host/installed_effect_staged_input_js_wbtest.mbt",
+                "anchor": "test \"File and Mock capture grow the same selected operation without accepting a foreign recipe\""
               }
             ]
           }
@@ -47226,7 +47285,7 @@
     },
     {
       "module": "src/client_local_host/installed_effect_request_construction.mbt",
-      "sha256": "d2641331e7d39100f54cc96ec5f38e5d2ea9986a7872fc506c13ec290b7eca8b",
+      "sha256": "1991f7bc42cd39006cb5189baf7ce63c74ef3497989a8dc117de24d4aa655c5b",
       "responsibilityFacet": "primary",
       "role": "common-semantics",
       "owner": "D — original Kintone native protocol constructors and same Request Effect composition",
@@ -47234,8 +47293,24 @@
       "exports": [],
       "operations": [
         {
+          "name": "installed_effect_capture_field_projection_workspace",
+          "declaration": "installed_effect_capture_field_projection_workspace ( fields : Int , depth : Int , ) - > @ execution . ExecutionCapacity ?"
+        },
+        {
+          "name": "installed_effect_capture_row_decode_workspace",
+          "declaration": "installed_effect_capture_row_decode_workspace ( bytes : Int , nodes : Int , depth : Int , ) - > @ execution . ExecutionCapacity ?"
+        },
+        {
           "name": "installed_effect_contract_response_construction_capacity",
           "declaration": "installed_effect_contract_response_construction_capacity ( bytes : Int , nodes : Int , depth : Int , ) - > @ execution . ExecutionCapacity ?"
+        },
+        {
+          "name": "installed_file_effect_restoration_body_capacity",
+          "declaration": "installed_file_effect_restoration_body_capacity ( geometry : @ source . JsonSourceGeometry , preview : Bool , ) - > @ execution . ExecutionCapacity ?"
+        },
+        {
+          "name": "installed_file_effect_restoration_capacity",
+          "declaration": "installed_file_effect_restoration_capacity ( material : @ execution . ExecutionCapacity , capture : @ source . JsonSourceGeometry , preview : @ source . JsonSourceGeometry , ) - > @ execution . ExecutionCapacity ?"
         },
         {
           "name": "installed_host_json_retained_roles",
@@ -47360,7 +47435,9 @@
           "operations": [
             "installed_host_json_retained_roles",
             "installed_standard_host_capture_row_capacity",
-            "installed_standard_host_json_output_capacity"
+            "installed_standard_host_json_output_capacity",
+            "installed_effect_capture_field_projection_workspace",
+            "installed_effect_capture_row_decode_workspace"
           ],
           "exports": [],
           "attributes": {
@@ -47428,7 +47505,9 @@
         },
         {
           "operations": [
-            "installed_effect_contract_response_construction_capacity"
+            "installed_effect_contract_response_construction_capacity",
+            "installed_file_effect_restoration_body_capacity",
+            "installed_file_effect_restoration_capacity"
           ],
           "exports": [],
           "attributes": {
@@ -47507,6 +47586,10 @@
               {
                 "path": "src/client_local_host/installed_effect_response_buffer_wbtest.mbt",
                 "anchor": "test \"standard JSON constructor adapter rejects malformed and overflowing opaque profiles\""
+              },
+              {
+                "path": "src/client_local_host/installed_file_effect_restoration_capacity_wbtest.mbt",
+                "anchor": "test \"protected File101 restoration fits the existing installed capacity\""
               }
             ]
           }
@@ -52704,7 +52787,7 @@
     },
     {
       "module": "src/client_local_host/preparation_program_check_domain.mbt",
-      "sha256": "1a8575e8ee0209efab42624c683de49fcd1b8ccfb88a3905e82c8cb800046950",
+      "sha256": "18632561f16ca678d28645310b0dd8f281c296ab9d090d20f829a8ad7475b3ba",
       "exports": [],
       "operations": [
         {
@@ -52899,7 +52982,7 @@
     },
     {
       "module": "src/client_local_host/preparation_program_compile.mbt",
-      "sha256": "779f1cdac6c90289bcf8d4e76bd8f751941fc829657c24786d1de7735c95313b",
+      "sha256": "6b74b6ffc2a606b0edd867f7a20b7ad7c5b99dadb79510ee1dbda69169029cf0",
       "exports": [],
       "operations": [
         {
@@ -52920,7 +53003,7 @@
         },
         {
           "name": "[I,P]compile_effect_program_check_preparation_owned",
-          "declaration": "[ I , P ] compile_effect_program_check_preparation_owned ( owner : ClientProgramCheckPreparation [ I , P ] , input : I , candidate : @ checked . EffectComputationCandidate , data : @ checked . ParsedCheckDataEstimate , limits : @ publication_host . ClientEffectComputationLimits , update_targets : @ update_targets . UpdateTargetPublication ? , store_targets : @ update_targets . StoreTargetPublication ? , command_targets : @ update_targets . CommandTargetPublication ? , source_input : @ publication_host . ClientSourceInput ? , ) - > Result [ @ publication_host . PreparedClientEffectComputation , ClientProgramCheckPreparationIssue , ]"
+          "declaration": "[ I , P ] compile_effect_program_check_preparation_owned ( owner : ClientProgramCheckPreparation [ I , P ] , input : I , candidate : @ checked . EffectComputationCandidate , data : @ checked . ParsedCheckDataEstimate , limits : @ publication_host . ClientEffectComputationLimits , update_targets : @ update_targets . UpdateTargetPublication ? , store_targets : @ update_targets . StoreTargetPublication ? , command_targets : @ update_targets . CommandTargetPublication ? , source_input : @ publication_host . ClientSourceInput ? , execution_profile : @ publication_host . ClientExecutionProfile , ) - > Result [ @ publication_host . PreparedClientEffectComputation , ClientProgramCheckPreparationIssue , ]"
         },
         {
           "name": "[I,P]compile_program_check_preparation",
@@ -52947,6 +53030,14 @@
           "declaration": "[ T ] same_effect_publication ( left : T ? , right : T ? ) - > Bool"
         },
         {
+          "name": "effect_compilation_lowering_work",
+          "declaration": "effect_compilation_lowering_work ( observed : Result [ ( Result [ @ publication_host . PreparedClientEffectComputation , @ publication_host . ClientEffectComputationIssue , ] , Int64 , ) , ClientProgramCheckPreparationIssue , ] , ) - > Int64"
+        },
+        {
+          "name": "observe_effect_program_compilation",
+          "declaration": "observe_effect_program_compilation ( candidate : @ checked . EffectComputationCandidate , limits : @ publication_host . ClientEffectComputationLimits , update_targets : @ update_targets . UpdateTargetPublication ? , store_targets : @ update_targets . StoreTargetPublication ? , command_targets : @ update_targets . CommandTargetPublication ? , source_input : @ publication_host . ClientSourceInput ? , submitted_program ? : @ publication_host . ClientSubmittedIntent ?"
+        },
+        {
           "name": "program_effect_selection_extent_cost",
           "declaration": "program_effect_selection_extent_cost ( occurrences : Int ) - > Int64 ?"
         }
@@ -52970,7 +53061,9 @@
             "[I,P]begin_debug_program_compilation_work",
             "[I,P]compile_debug_program_check_preparation_owned",
             "[I,P]finish_debug_compilation_observation",
-            "[I,P]reserve_program_compilation_quote"
+            "[I,P]reserve_program_compilation_quote",
+            "effect_compilation_lowering_work",
+            "observe_effect_program_compilation"
           ],
           "exports": [],
           "attributes": {
@@ -54489,7 +54582,7 @@
     {
       "module": "src/client_local_host/preparation_request_effect_body.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "4b9bcd951a849554dcb17a3a45fbd8b994c3571068fc7427fdfe594ca0008242",
+      "sha256": "2e5caa111ca0a363ac548d69b1d0e344a75d2eafb7b1eed6a83a50bebfa29a3c",
       "role": "common-semantics",
       "owner": "Existing Request preparation and installed Effect Plan owners",
       "exports": [],
@@ -55679,7 +55772,7 @@
     },
     {
       "module": "src/client_local_host/preparation_request_model_module.mbt",
-      "sha256": "133db792fa95c1e0784cd1d9ab08cd3dd60e9540903f687f3a60e8feb5fe89ba",
+      "sha256": "32cef3e2f9ac184d242c37ef51082f236234e97335b2b1e360ee43f267a4a186",
       "operations": [
         {
           "name": "[I]begin_request_model_module",
@@ -55876,6 +55969,14 @@
               {
                 "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
                 "anchor": "native joined Whole inputs refuse swapped original ports before Model factory selection"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
+                "anchor": "test \"Portable Whole File keeps two distinct checked Model Tasks and both original Plan partitions\""
+              },
+              {
+                "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
+                "anchor": "test \"Portable Whole File refuses swapped or duplicate Source capacities before provider construction\""
               }
             ]
           }
@@ -55896,13 +55997,18 @@
         {
           "name": "[I,P]request_model_scope_construction_quote",
           "declaration": "[ I , P ] request_model_scope_construction_quote ( capacity : @ resources . PreparationCapacity [ I , P ] , input : I , max_reservations : Int , max_holdings : Int , max_delegations : Int , model_count ? : Int"
+        },
+        {
+          "name": "portable_file_model_scope_inventory",
+          "declaration": "portable_file_model_scope_inventory ( original : ClientInstalledManagedCapturePlan , model_attempts : Int64 , model_holdings : Int64 , ) - > ( Int , Int , Int ) ?"
         }
       ],
       "contracts": [
         {
           "operations": [
             "<module>",
-            "[I,P]request_model_scope_construction_quote"
+            "[I,P]request_model_scope_construction_quote",
+            "portable_file_model_scope_inventory"
           ],
           "exports": [],
           "attributes": {
@@ -55968,13 +56074,17 @@
               {
                 "path": "src/client_local_host/preparation_request_effect_model_js_wbtest.mbt",
                 "anchor": "test \"Effect Scope one-short growth retains one absolute quote"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
+                "anchor": "test \"Portable Whole File keeps two distinct checked Model Tasks and both original Plan partitions\""
               }
             ]
           }
         }
       ],
       "referenceQualification": "Original Scope/census construction and same-parent continuation only; not full Host/provider/runtime backing or ordinary acceptance.",
-      "sha256": "370792cdfe2d1ef09542a0ddcf132aa043f20db91014143251635eb4ac3ca728"
+      "sha256": "01769299cb2508439fa688eed40359cbdc851f50619529170c5ac5bcb5c153b2"
     },
     {
       "module": "src/client_local_host/preparation_request_native_computation.mbt",
@@ -56868,7 +56978,7 @@
     {
       "module": "src/client_local_host/preparation_request_parent.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "7fa72d19700f557dc1fc7a07a128a467b24fe4a8ff824589bc56832b5f07a757",
+      "sha256": "a9ab4a02a7b1f56565d39abad3616b07f2e092c1fdf0ec1a881965a37d53ad60",
       "role": "common-semantics",
       "owner": "Existing client_local_host original preparation driver",
       "exports": [],
@@ -59309,7 +59419,7 @@
                 "anchor": "compatible work code retains actual Journal"
               },
               {
-                "path": "packages/sdk/submission-check-observations.test.mjs",
+                "path": "packages/sdk/submission-check-observations.test.mts",
                 "anchor": "compatible work code public display"
               },
               {
@@ -59440,7 +59550,7 @@
           "exports": []
         }
       ],
-      "sha256": "ece5eec5160d2881cc5df3f8c96eaf131089b855ec0dd64b36c9d106c9799e5e",
+      "sha256": "6ce6835e9bfc19d8a8549d755b5b10be6487d597db6178e57fc273e8de6bdccd",
       "exports": [],
       "operations": [
         {
@@ -61767,7 +61877,7 @@
     },
     {
       "module": "src/client_row_source_host/capture_residual.mbt",
-      "sha256": "576b1ceb8f3a0ad6810d7cb08f3ba633e521c0fa288150cfe2ae06f3874af56d",
+      "sha256": "1a703369adede855f7d32c2b493696040ddd9dc9aba9a3946c7a0ff6fd3c55d5",
       "exports": [],
       "operations": [
         {
@@ -62207,7 +62317,7 @@
     },
     {
       "module": "src/client_row_source_host/host.mbt",
-      "sha256": "a22d1e08349329a029ad3dc01b57f6f86ce3739bb81ff54b509174170ee74038",
+      "sha256": "62d9992a3217a26262a4e651ec6f2b0a00cedbf503d3996e5a395c2856a7b6b8",
       "exports": [],
       "operations": [
         {
@@ -62327,6 +62437,10 @@
           "declaration": "retain_row_capture_task ( capture : RowSourceCapture , dag : @ strategy . CapturedDAG , task : Int , ) - > Result [ Unit , RowHostIssue ]"
         },
         {
+          "name": "retained_row_response_work",
+          "declaration": "retained_row_response_work ( run : RowRun ) - > Int ?"
+        },
+        {
           "name": "row_acquisition_columns",
           "declaration": "row_acquisition_columns ( value : RowAcquisition ) - > Array [ String ]"
         },
@@ -62337,6 +62451,10 @@
         {
           "name": "row_acquisition_is_listing",
           "declaration": "row_acquisition_is_listing ( value : RowAcquisition ) - > Bool"
+        },
+        {
+          "name": "row_acquisition_max_rows",
+          "declaration": "row_acquisition_max_rows ( value : RowAcquisition ) - > Int"
         },
         {
           "name": "row_acquisition_request_wire",
@@ -62353,6 +62471,10 @@
         {
           "name": "row_capture_original_read",
           "declaration": "row_capture_original_read ( capture : RowSourceCapture , ) - > @ execution . SuppliedRelationRead ?"
+        },
+        {
+          "name": "row_capture_response_work",
+          "declaration": "row_capture_response_work ( capture : RowSourceCapture ) - > Int ?"
         },
         {
           "name": "row_capture_source",
@@ -62373,6 +62495,10 @@
         {
           "name": "row_run_normal_available",
           "declaration": "row_run_normal_available ( run : RowRun ) - > Bool"
+        },
+        {
+          "name": "row_run_response_work_bound",
+          "declaration": "row_run_response_work_bound ( run : RowRun ) - > Int ?"
         },
         {
           "name": "row_source_target",
@@ -62411,6 +62537,7 @@
             "begin_row_run_listing_page",
             "begin_row_run_listing_request",
             "begin_row_run_with_page_limits",
+            "row_run_response_work_bound",
             "capture_row_run",
             "charge_row_run_page",
             "consume_row_page_charge",
@@ -62432,13 +62559,16 @@
             "row_acquisition_retained_capacity",
             "row_capture_original_read",
             "row_capture_source",
+            "row_capture_response_work",
             "row_declaration_catalog_cid",
             "row_run_attempt",
             "row_run_listing_complete",
             "row_source_target",
             "spec_text",
             "start_accounted_row_acquisition",
-            "start_row_acquisition"
+            "start_row_acquisition",
+            "row_acquisition_max_rows",
+            "retained_row_response_work"
           ],
           "exports": [],
           "attributes": {
@@ -62727,7 +62857,7 @@
     },
     {
       "module": "src/client_row_source_host/input_acquisition.mbt",
-      "sha256": "cc5b989b5c4ef6cc1809c85863e17c2251589ff2ed9c1b190f7b8ac7daca6421",
+      "sha256": "d38c3bd08ae7863931c187b55ebaad8ee652db2ea20f3838c8b835b68b1da730",
       "exports": [],
       "operations": [
         {
@@ -63414,7 +63544,7 @@
     },
     {
       "module": "src/client_row_source_host/response_borrow.mbt",
-      "sha256": "ba2003c33829c2bedab5e589d261eeb0b9c7bfdb2d248255e23200a4ff13859f",
+      "sha256": "274f8f3c69a4208679b81eae04e5338f90a27d7d4232849c7825d6fb59fb0c4e",
       "exports": [],
       "operations": [
         {
@@ -63436,6 +63566,10 @@
         {
           "name": "check_row_run_response_borrow_current",
           "declaration": "check_row_run_response_borrow_current ( value : RowRunResponseBorrow , ) - > Result [ Unit , RowHostIssue ]"
+        },
+        {
+          "name": "check_row_run_response_borrow_ledger",
+          "declaration": "check_row_run_response_borrow_ledger ( borrow : RowRunResponseBorrow , ledger : @ resources . Ledger , ) - > Result [ Unit , RowHostIssue ]"
         },
         {
           "name": "complete_row_run_response_construction_capacity",
@@ -63673,7 +63807,8 @@
           "operations": [
             "row_run_response_selection",
             "row_run_response_charge_current",
-            "row_run_response_original"
+            "row_run_response_original",
+            "check_row_run_response_borrow_ledger"
           ],
           "exports": [],
           "attributes": {
@@ -63693,6 +63828,10 @@
               {
                 "path": "src/client_row_source_host/response_borrow.mbt",
                 "anchor": "Ok(value.selection)"
+              },
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "pub fn check_row_run_response_borrow_ledger("
               }
             ],
             "ownership": [
@@ -63890,7 +64029,7 @@
     },
     {
       "module": "src/client_row_source_host/source_evidence.mbt",
-      "sha256": "2974e08fe05333b304ea209d89b581bc8b02b475a105bceb6f6e7a103ff318da",
+      "sha256": "0858c8de9d738c9ccf6fcc7df9554743f078e5057c7eb3f6a1cb08775b24d624",
       "exports": [],
       "operations": [
         {
@@ -63899,11 +64038,11 @@
         },
         {
           "name": "issue_row_listing_source_evidence",
-          "declaration": "issue_row_listing_source_evidence ( acquisition : RowAcquisition , capture : RowSourceCapture , identity : @ query . CapturedSourceRelationIdentity , logical_input : @ publication . RunEvidenceValue , authority_scope_cid : String , effective_data_policy_cid : String , observed_at : String , ) - > Result [ @ publication . RunEvidenceValue , RowHostIssue ]"
+          "declaration": "issue_row_listing_source_evidence ( acquisition : RowAcquisition , capture : RowSourceCapture , identity : @ query . CapturedSourceRelationIdentity , logical_input : @ publication . RunEvidenceValue , authority_scope_cid : String , effective_data_policy_cid : String , observed_at : String , receive_listing_pages ? : ( RowListingEvidenceLoan ) - > Result [ Unit , RowHostIssue , ] , ) - > Result [ @ publication . RunEvidenceValue , RowHostIssue ]"
         },
         {
           "name": "issue_row_source_evidence",
-          "declaration": "issue_row_source_evidence ( acquisition : RowAcquisition , capture : RowSourceCapture , identity : @ query . CapturedSourceRelationIdentity , logical_input : @ publication . RunEvidenceValue , authority_scope_cid : String , effective_data_policy_cid : String , observed_at : String , ) - > Result [ @ publication . RunEvidenceValue , RowHostIssue ]"
+          "declaration": "issue_row_source_evidence ( acquisition : RowAcquisition , capture : RowSourceCapture , identity : @ query . CapturedSourceRelationIdentity , logical_input : @ publication . RunEvidenceValue , authority_scope_cid : String , effective_data_policy_cid : String , observed_at : String , receive_listing_pages ? : ( RowListingEvidenceLoan ) - > Result [ Unit , RowHostIssue , ] , ) - > Result [ @ publication . RunEvidenceValue , RowHostIssue ]"
         },
         {
           "name": "prepare_row_source_evidence_context",
@@ -63990,7 +64129,7 @@
     },
     {
       "module": "src/client_source_publication/prepared_environment.mbt",
-      "sha256": "81f34a2be887e1f2ec2ef7bb6ec88a5566a30479064165720588aae605caa30b",
+      "sha256": "cae6420baaf46fa14be41d6def619bd87d769664606546f120bd80fe7769a6c3",
       "exports": [],
       "operations": [
         {
@@ -64011,15 +64150,11 @@
         },
         {
           "name": "prepare_published_query_environment",
-          "declaration": "prepare_published_query_environment ( environment : @ program_check . CheckEnvironment , publication : String , ) - > Result [ PreparedPublishedQueryEnvironment , PublicationIssue ]"
-        },
-        {
-          "name": "prepare_published_query_environment_with_reader",
-          "declaration": "prepare_published_query_environment_with_reader ( environment : @ program_check . CheckEnvironment , publication : String , read : ( String ) - > @ decode . Cursor raise PublicationStop , ) - > Result [ PreparedPublishedQueryEnvironment , PublicationIssue ]"
+          "declaration": "prepare_published_query_environment ( environment : @ program_check . CheckEnvironment , publication : String , construction_funding ? : @ program_check . SourceCatalogFunding ?"
         },
         {
           "name": "prepare_published_query_environment_with_readers",
-          "declaration": "prepare_published_query_environment_with_readers ( environment : @ program_check . CheckEnvironment , publication : String , read : ( String ) - > @ decode . Cursor raise PublicationStop , read_catalog : ( @ program_check . CheckEnvironment , @ program_check . SourceCatalogLimits , @ check_environment . Limits ? , ) - > Result [ @ program_check . PreparedSourceCatalog , @ program_check . EnvironmentFailure , ] , ) - > Result [ PreparedPublishedQueryEnvironment , PublicationIssue ]"
+          "declaration": "prepare_published_query_environment_with_readers ( environment : @ program_check . CheckEnvironment , publication : String , read : ( String ) - > @ decode . Cursor raise PublicationStop , read_catalog : ( @ program_check . CheckEnvironment , @ program_check . SourceCatalogLimits , @ check_environment . Limits ? , ) - > Result [ @ program_check . PreparedSourceCatalog , @ program_check . EnvironmentFailure , ] , construction ? : PublicationConstruction ?"
         },
         {
           "name": "prepared_published_effect_parts",
@@ -64040,6 +64175,10 @@
         {
           "name": "prepared_published_query_environment_publication_matches",
           "declaration": "prepared_published_query_environment_publication_matches ( prepared : PreparedPublishedQueryEnvironment , environment : @ program_check . CheckEnvironment , publication : String , ) - > Bool"
+        },
+        {
+          "name": "prepared_published_query_input_field_geometry",
+          "declaration": "prepared_published_query_input_field_geometry ( prepared : PreparedPublishedQueryEnvironment , environment : @ program_check . CheckEnvironment , ) - > Result [ ( Int64 , Int64 ) , PreparedPublicationIssue ]"
         },
         {
           "name": "prepared_published_request_copy_geometry",
@@ -64067,7 +64206,7 @@
         },
         {
           "name": "publication_read_catalog",
-          "declaration": "publication_read_catalog ( environment : @ program_check . CheckEnvironment , limits : @ program_check . SourceCatalogLimits , contents_limits : @ check_environment . Limits ? , ) - > Result [ @ program_check . PreparedSourceCatalog , @ program_check . EnvironmentFailure , ]"
+          "declaration": "publication_read_catalog ( environment : @ program_check . CheckEnvironment , limits : @ program_check . SourceCatalogLimits , contents_limits : @ check_environment . Limits ? , catalog_funding ? : @ program_check . SourceCatalogFunding ?"
         }
       ],
       "responsibilityFacet": "primary",
@@ -64083,7 +64222,6 @@
             "lower_prepared_query_in_context",
             "lower_prepared_query_with_declarations",
             "prepare_published_query_environment",
-            "prepare_published_query_environment_with_reader",
             "prepare_published_query_environment_with_readers",
             "prepared_published_effect_parts",
             "prepared_published_query_catalog",
@@ -64095,7 +64233,8 @@
             "publication_admission_contents",
             "publication_admission_mappings",
             "publication_environment_admission",
-            "publication_read_catalog"
+            "publication_read_catalog",
+            "prepared_published_query_input_field_geometry"
           ],
           "exports": [],
           "attributes": {
@@ -64285,12 +64424,16 @@
     },
     {
       "module": "src/client_source_publication/publication.mbt",
-      "sha256": "b2a6b2c2a8ecffa10bb80d297de432544e4d4dbe5a0c92f9e99966ae0dbf4f69",
+      "sha256": "f2102e0c639dc101013997737e9436699d54b39884799fde95e345ae482b6666",
       "exports": [],
       "operations": [
         {
           "name": "[T]admit_captured_query_declarations",
           "declaration": "[ T ] admit_captured_query_declarations ( input : T , reader : @ source . JsonDataReader [ T ] , ) - > Result [ ( @ decode . Cursor , @ parameter_binding . Declarations ) , PublicationIssue ]"
+        },
+        {
+          "name": "admit_query_declarations_document",
+          "declaration": "admit_query_declarations_document ( document : String , source_limits : @ source . ParseLimits , tree_limits : @ decode . Limits , ) - > Result [ ( @ decode . Cursor , @ parameter_binding . Declarations ) , PublicationIssue ]"
         },
         {
           "name": "bind_published_query_context",
@@ -64325,12 +64468,24 @@
           "declaration": "emit_source_publication_input ( writer : @ encode . Writer , connector : String , resource : String , view : String , request : @ decode . Cursor ? , ) - > Unit raise @ encode . EncodeFailure"
         },
         {
+          "name": "parse_source_publication",
+          "declaration": "parse_source_publication ( wire : String , limits : @ source . ParseLimits , construction : PublicationConstruction ? , ) - > ( @ source . Node , PublicationRootQuote ? ) raise PublicationStop"
+        },
+        {
           "name": "read_publication_data",
           "declaration": "read_publication_data ( wire : String , ) - > Result [ @ decode . Cursor , PublicationIssue ]"
         },
         {
           "name": "read_source_parameter_declarations",
           "declaration": "read_source_parameter_declarations ( cursor : @ decode . Cursor , ) - > Result [ @ parameter_binding . Declarations , @ parameter_binding . Issue ]"
+        },
+        {
+          "name": "source_publication_alias_input",
+          "declaration": "source_publication_alias_input ( view : @ decode . Cursor , entry : @ decode . Cursor , source_ref : String , construction : PublicationConstruction ? , ) - > @ decode . Cursor raise PublicationStop"
+        },
+        {
+          "name": "source_publication_child",
+          "declaration": "source_publication_child ( value : @ decode . Cursor , name : String , ) - > @ decode . Cursor ?"
         },
         {
           "name": "source_publication_closed",
@@ -64342,7 +64497,7 @@
         },
         {
           "name": "source_publication_cursor",
-          "declaration": "source_publication_cursor ( wire : String , ) - > @ decode . Cursor raise PublicationStop"
+          "declaration": "source_publication_cursor ( wire : String , construction ? : PublicationConstruction ?"
         },
         {
           "name": "source_publication_field",
@@ -64357,8 +64512,12 @@
           "declaration": "source_publication_input_limits ( ) - > ( @ source . ParseLimits , @ decode . Limits , )"
         },
         {
+          "name": "source_publication_input_wire",
+          "declaration": "source_publication_input_wire ( connector : String , resource : String , view : String , request : @ decode . Cursor ? , max_bytes : Int , construction : PublicationConstruction ? , ) - > String raise PublicationStop"
+        },
+        {
           "name": "source_publication_members",
-          "declaration": "source_publication_members ( environment : @ check_environment . WireEnvironment , section : @ check_environment . Section , key : String , ) - > Map [ String , @ decode . Cursor ] raise PublicationStop"
+          "declaration": "source_publication_members ( environment : @ check_environment . WireEnvironment , section : @ check_environment . Section , key : String , construction ? : PublicationConstruction ?"
         },
         {
           "name": "source_publication_request",
@@ -64393,7 +64552,12 @@
             "source_publication_field",
             "source_publication_input_limits",
             "source_publication_members",
-            "source_publication_text"
+            "source_publication_text",
+            "admit_query_declarations_document",
+            "parse_source_publication",
+            "source_publication_alias_input",
+            "source_publication_child",
+            "source_publication_input_wire"
           ],
           "exports": [],
           "attributes": {
@@ -64734,7 +64898,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -69732,7 +69896,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -74846,7 +75010,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/index.test.mjs",
+                "path": "packages/sdk/index.test.mts",
                 "anchor": "test("
               },
               {
@@ -88353,7 +88517,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -88492,7 +88656,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -88646,7 +88810,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -89314,7 +89478,7 @@
     },
     {
       "module": "src/run_publication_host/client_effect_compilation.mbt",
-      "sha256": "6522c4b4e86335d71b9135cdcc28b9cf8f47e852d47a61aa2ad45033f872ed8f",
+      "sha256": "d46b8d0bad58bdf3a22433e02f32b079afa24f2f170c6eb75b8fe0e85f671d15",
       "operations": [
         {
           "name": "admit_client_effect_allowed_run",
@@ -89433,6 +89597,10 @@
           "declaration": "issue_client_effect_run_definition ( allowed : ClientEffectAllowedRun , scope_id : String , run_id : String , created_at : String , valid_until : String , ) - > Result [ @ publication . PublicationContract , ClientEffectCompiledRunIssue ]"
         },
         {
+          "name": "issue_first_local_effect_compilation",
+          "declaration": "issue_first_local_effect_compilation ( owner : PreparedClientEffectComputation , manifests : ClientCompilationManifests , infers : Array [ ClientInferPlanGraph ] , allow_file_mutation ? : Bool"
+        },
+        {
           "name": "issue_prepared_client_effect_compilation",
           "declaration": "issue_prepared_client_effect_compilation ( owner : PreparedClientEffectComputation , manifests : ClientCompilationManifests , sequence_limits : @ lower . SequenceLimits , max_facts : Int , max_witnesses : Int , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , infer ? : ClientInferPlanGraph ?"
         }
@@ -89474,7 +89642,8 @@
             "bind_client_effect_model_read_scopes",
             "client_effect_compilation_infer_originals",
             "client_effect_compilation_original_roots",
-            "client_effect_compilation_original_view"
+            "client_effect_compilation_original_view",
+            "issue_first_local_effect_compilation"
           ],
           "exports": [],
           "attributes": {
@@ -89538,7 +89707,7 @@
                 "anchor": "test \"retained public Effect evidence snapshots the admitted chain without reissuing originals\""
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('retained public full-chain evidence performs one full admission"
               }
             ]
@@ -89548,7 +89717,7 @@
     },
     {
       "module": "src/run_publication_host/client_effect_program.mbt",
-      "sha256": "98a54fcb282aced8263fed4bc629d5bc3fab1fd0d62258f0b44db69258f1d9e9",
+      "sha256": "26986784356cdff08d94eb0f859067743cabfe27d5d5ff733f3ce1786755ca71",
       "exports": [],
       "operations": [
         {
@@ -91295,7 +91464,7 @@
     },
     {
       "module": "src/run_publication_host/client_pure_compilation_construction.mbt",
-      "sha256": "05530d44ba9b5e39c490da1d95b26c61d8c9f659a881874d58efc279bbace97e",
+      "sha256": "db1ca9c5ea382d14c34291e433b3cdbb5f74e32ba0aa7dab46e77307885f0251",
       "exports": [],
       "operations": [
         {
@@ -96052,7 +96221,7 @@
     },
     {
       "module": "src/client_local_host/preparation_owned_run.mbt",
-      "sha256": "a60c475a7614d8238bc89d362b44d390b6147dd050538eaca741f7823fa1d958",
+      "sha256": "e2b410ab3f2182a57774b05147714095a804c5e3b5598e6b3746af51015a6220",
       "exports": [],
       "operations": [
         {
@@ -96133,7 +96302,7 @@
         },
         {
           "name": "[P]retire_preparation_owned_installed_run",
-          "declaration": "[ P ] retire_preparation_owned_installed_run ( value : ClientInstalledManagedRun , original : ClientManagedPreparationRetirement [ P ] , ) - > Result [ Unit , ClientInstalledManagedRunIssue ]"
+          "declaration": "[ P ] retire_preparation_owned_installed_run ( value : ClientInstalledManagedRun , original : ClientManagedPreparationRetirement [ P ] , capture_ledger : Bool , ) - > Result [ String ? , ClientInstalledManagedRunIssue ]"
         },
         {
           "name": "installed_managed_preparation_admission_original",
@@ -96338,7 +96507,7 @@
     },
     {
       "module": "src/client_local_host/preparation_request_content_body.mbt",
-      "sha256": "8d3ac62076d9c24cd8cfd021c9adf2846f175064a18001225ae2cbf3e89c70dd",
+      "sha256": "3bc8df50180425cd9c4b1699fad9aecf8e494bf14f6182f901349ae1f61d1064",
       "exports": [],
       "operations": [
         {
@@ -96382,8 +96551,20 @@
           "declaration": "[ I ] prepare_request_serialization_plan_owned ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , compiled : @ publication_host . ClientCompiledRun , definition : @ publication . PublicationContract , execution : @ execution . SequenceExecutionLimits , measurement : @ execution . FixedInputGuardMeasureLimits , workspace : @ execution . ExecutionCapacity ? , model : @ publication_host . ClientInferPlanGraph ? , query_time : @ publication_host . ClientQueryTimePreparation ? , terminal_output : ClientSerializationOutputDemand ? , whole_plan ? : ClientInstalledManagedCapturePlan ?"
         },
         {
+          "name": "[I]prepare_request_source_free_terminal_serialization_compilation",
+          "declaration": "[ I ] prepare_request_source_free_terminal_serialization_compilation ( owner : ClientRequestPreparation [ I ] , input : I , policy_cid : String , policy_wire : String , contracts : ClientInstalledSequenceContracts , manifests ~ : @ publication_host . ClientCompilationManifests , compilation_limits ~ : @ publication_host . ClientPureCompilationLimits , ) - > Result [ @ publication_host . ClientTaskCompilation , ClientRequestTerminalSerializationIssue , ]"
+        },
+        {
           "name": "[I]prepare_request_terminal_serialization_plan",
           "declaration": "[ I ] prepare_request_terminal_serialization_plan ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , compiled : @ publication_host . ClientCompiledRun , definition : @ publication . PublicationContract , ) - > Result [ ClientInstalledManagedSerializationPreparation , ClientInstalledManagedRunIssue , ]"
+        },
+        {
+          "name": "source_free_terminal_serialization_occurrence",
+          "declaration": "source_free_terminal_serialization_occurrence ( prepared : @ publication_host . PreparedClientProgram , ) - > ( Int , Int ) ?"
+        },
+        {
+          "name": "terminal_serialization_host_ceiling",
+          "declaration": "terminal_serialization_host_ceiling ( policy : @ capacity . Policy , field : String , ) - > Int ?"
         }
       ],
       "responsibilityFacet": "primary",
@@ -96403,7 +96584,10 @@
             "[I]prepare_request_serialization_compilation_owned",
             "[I]prepare_request_serialization_plan",
             "[I]prepare_request_serialization_plan_owned",
-            "[I]prepare_request_terminal_serialization_plan"
+            "[I]prepare_request_source_free_terminal_serialization_compilation",
+            "[I]prepare_request_terminal_serialization_plan",
+            "source_free_terminal_serialization_occurrence",
+            "terminal_serialization_host_ceiling"
           ],
           "exports": [],
           "attributes": {
@@ -96517,6 +96701,10 @@
               {
                 "path": "src/client_local_host/preparation_request_source_input_wbtest.mbt",
                 "anchor": "test \"funded Source Request keeps same Parameter compiler and borrower through actual pending retirement\" {"
+              },
+              {
+                "path": "src/client_local_host/terminal_serialization_sql_parity_js_wbtest.mbt",
+                "anchor": "test \"original parity SQL 72 issues terminal Content and 73 refuses its checked row limit\""
               }
             ]
           }
@@ -97641,7 +97829,7 @@
           }
         }
       ],
-      "sha256": "1a868444ac84cec5466edc84c03607aec18e694533be17069a35e258d060c964",
+      "sha256": "c52753d6aeb9ec4104ad1473acc58d3191ce5eadb9925d8f2d2348b5eb13deb6",
       "operations": [
         {
           "name": "program_check_preparation_initial_inventory",
@@ -101837,7 +102025,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -102862,6 +103050,14 @@
         {
           "name": "publication_local_source_identity_inventory",
           "declaration": "publication_local_source_identity_inventory ( fields : Int , depth : Int , ) - > EffectPreviewIdentityConstructionInventory ?"
+        },
+        {
+          "name": "publication_local_source_member_validation_inventory",
+          "declaration": "publication_local_source_member_validation_inventory ( physical : @ json . CanonicalValue , local_value : @ json . CanonicalValue , max_bytes : Int , max_nodes : Int , max_depth : Int , work ? : ( ( Int ) - > Bool ) ?"
+        },
+        {
+          "name": "publication_local_source_parse_inventory",
+          "declaration": "publication_local_source_parse_inventory ( geometry : @ encode . EncodingConstructionGeometry , ) - > ( EffectPreviewIdentityConstructionInventory , EffectPreviewIdentityConstructionInventory , ) ?"
         }
       ],
       "contracts": [
@@ -102870,7 +103066,9 @@
             "<module>",
             "publication_local_source_construction_inventory",
             "publication_local_source_contract_inventory",
-            "publication_local_source_identity_inventory"
+            "publication_local_source_identity_inventory",
+            "publication_local_source_member_validation_inventory",
+            "publication_local_source_parse_inventory"
           ],
           "exports": [],
           "attributes": {
@@ -103045,7 +103243,8 @@
             ]
           }
         }
-      ]
+      ],
+      "sha256": "45eca97fbef1ef06a5b0abd7b67185460fe2848f35c58c014c9bf1be147610af"
     },
     {
       "module": "src/connectors/github/catalog/comment_confirmation.mbt",
@@ -108259,7 +108458,7 @@
     },
     {
       "module": "src/connectors_builtin_node/client_keyed_publication_bridge.mbt",
-      "sha256": "9752d127f5a9fbc3ce2b0c6ff7756a242983b59406186f4238ba6cecb8c675b9",
+      "sha256": "b462deb1e268085366b01e9f81766588086260a51f73b3371a92f17a82b2c5c5",
       "exports": [],
       "operations": [
         {
@@ -108324,7 +108523,7 @@
         },
         {
           "name": "client_program_keyed_lookup_prepare_retention",
-          "declaration": "client_program_keyed_lookup_prepare_retention ( lookup : @ publication_host . ClientKeyedLookupInput , request : @ publication_host . ClientRequestIdentity , retention_contract : String , available_until : String , delete_by : String , metadata_delete_by : String , metadata_policy : String , clock_contract : String , max_bytes : Int , ) - > Result [ @ publication . PublicationContract , @ publication_host . ClientKeyedRequestIssue , ]"
+          "declaration": "client_program_keyed_lookup_prepare_retention ( lookup : @ publication_host . ClientKeyedLookupInput , request : @ publication_host . ClientRequestIdentity , retention_contract : String , available_until : String , delete_by : String , extension_ceiling_at : String , metadata_delete_by : String , metadata_policy : String , clock_contract : String , max_bytes : Int , ) - > Result [ @ publication . PublicationContract , @ publication_host . ClientKeyedRequestIssue , ]"
         },
         {
           "name": "client_program_keyed_lookup_raw_store_binding",
@@ -108504,7 +108703,7 @@
                 "anchor": "test('original keyed activation commits before caller dispatch and cold duplicate cannot authorize another attempt'"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "test('lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen'"
               },
               {
@@ -109423,7 +109622,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -109805,7 +110004,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -111304,13 +111503,9 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_preparation.mbt",
-      "sha256": "a7272126c7b80c950464b945cadec6adeab7301217f1dd201e5db1ecd55fb8c2",
+      "sha256": "1e5f70f4cc3172658b57efd04e237fcb4f999bd58498356c18c88755ae44f03e",
       "exports": [],
       "operations": [
-        {
-          "name": "local_terminal_serialization_occurrence",
-          "declaration": "local_terminal_serialization_occurrence ( prepared : @ run_host . PreparedClientProgram , ) - > ( Int , Int ) ?"
-        },
         {
           "name": "LocalCommandBusinessPreparation::current",
           "declaration": "LocalCommandBusinessPreparation : : current ( self : LocalCommandBusinessPreparation , host : @ local_host . NativeLocalHostConnection , settings : LocalHostSettings , environment : @ checked . CheckEnvironment , ) - > Bool"
@@ -111333,8 +111528,7 @@
             "<module>",
             "LocalCommandBusinessPreparation::current",
             "LocalCommandPreparationOriginal::prepare_business_submission",
-            "LocalCommandPreparationOriginal::select_business_file_source",
-            "local_terminal_serialization_occurrence"
+            "LocalCommandPreparationOriginal::select_business_file_source"
           ],
           "exports": [],
           "attributes": {
@@ -112643,7 +112837,7 @@
     },
     {
       "module": "src/run_publication_host/client_local_normalization_preparation.mbt",
-      "sha256": "07a77bc33cd9f0a222be85cb86165ae94cc4cca088fbdd71d50e06e307c9e1e4",
+      "sha256": "688a0439d30294b8c79c1c88ab3551304d41fe1f62d8f9fff38c425d852f6504",
       "exports": [],
       "operations": [
         {
@@ -112671,6 +112865,10 @@
           "declaration": "measure_client_local_normalization_construction ( original : ClientLocalNormalizationPreparation , ) - > Result [ ClientLocalNormalizationConstruction , ClientLocalNormalizationIssue ]"
         },
         {
+          "name": "measure_local_common_normalization_journal",
+          "declaration": "measure_local_common_normalization_journal ( inventory : @ checked . LocalCommonNormalizationInventory , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , rule_catalog_cid ? : String ?"
+        },
+        {
           "name": "observe_prepare_client_local_normalization",
           "declaration": "observe_prepare_client_local_normalization ( owner : PreparedClientProgram , limits : ClientLocalNormalizationLimits , ) - > ( Result [ ClientLocalNormalizationPreparation , ClientLocalNormalizationIssue ] , Int , )"
         },
@@ -112694,16 +112892,17 @@
         {
           "operations": [
             "<module>",
+            "admit_measured_prepared_client_local_normalization",
+            "admit_prepared_client_local_normalization",
             "client_local_normalization_preparation_work",
             "client_local_normalization_retained_extent",
             "finish_prepared_client_local_normalization",
             "measure_client_local_normalization_construction",
+            "measure_local_common_normalization_journal",
             "observe_prepare_client_local_normalization",
             "prepared_client_local_normalization_original",
-            "prepared_client_normalization_source_count",
-            "admit_measured_prepared_client_local_normalization",
-            "admit_prepared_client_local_normalization",
-            "prepared_client_normalization_audit_data"
+            "prepared_client_normalization_audit_data",
+            "prepared_client_normalization_source_count"
           ],
           "exports": [],
           "attributes": {
@@ -112822,7 +113021,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_request.mbt",
-      "sha256": "943420fbf16d4986d6f50925725fa1ef4e79882508aaf6589a402eead8b3eb83",
+      "sha256": "380ee58716767a75eba674ccb2c5f9de666e86d422dfb644837dfe1b420c8148",
       "exports": [],
       "operations": [
         {
@@ -112832,10 +113031,6 @@
         {
           "name": "[T]LocalCommandPreparationOriginal::with_business_request",
           "declaration": "[ T ] LocalCommandPreparationOriginal : : with_business_request ( self : LocalCommandPreparationOriginal , capture : @ local_host . NativeLocalJournalCapture , callback : ( ) - > T raise ClientStop , ) - > T raise ClientStop"
-        },
-        {
-          "name": "local_serialization_host_ceiling",
-          "declaration": "local_serialization_host_ceiling ( policy : @ capacity_policy . Policy , field : String , ) - > Int raise ClientStop"
         },
         {
           "name": "LocalCommandBusinessPreparation::adopt_request_run",
@@ -112855,7 +113050,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_business_request",
-          "declaration": "LocalCommandPreparationOriginal : : prepare_business_request ( self : LocalCommandPreparationOriginal , capture : @ local_host . NativeLocalJournalCapture , intent : @ run_host . ClientSubmittedIntent , environment : @ checked . CheckEnvironment , ) - > ( @ local_host . NativeClientSubmittedPreparation , @ run_host . ClientLocalNormalization ? , @ run_host . ClientAuthoringContextPreparation ? , ) raise ClientStop"
+          "declaration": "LocalCommandPreparationOriginal : : prepare_business_request ( self : LocalCommandPreparationOriginal , capture : @ local_host . NativeLocalJournalCapture , intent : @ run_host . ClientSubmittedIntent , environment : @ checked . CheckEnvironment , principal ~ : String , ) - > ( @ local_host . NativeClientSubmittedPreparation , @ run_host . ClientLocalNormalization ? , @ run_host . ClientAuthoringContextPreparation ? , ) raise ClientStop"
         }
       ],
       "responsibilityFacet": "primary",
@@ -112865,14 +113060,13 @@
         {
           "operations": [
             "<module>",
-            "[I]prepare_local_native_whole_file_request_module",
-            "[T]LocalCommandPreparationOriginal::with_business_request",
             "LocalCommandBusinessPreparation::adopt_request_run",
             "LocalCommandBusinessPreparation::compile_effect_first",
             "LocalCommandBusinessPreparation::request_compilation",
             "LocalCommandPreparationOriginal::begin_business_request",
             "LocalCommandPreparationOriginal::prepare_business_request",
-            "local_serialization_host_ceiling"
+            "[I]prepare_local_native_whole_file_request_module",
+            "[T]LocalCommandPreparationOriginal::with_business_request"
           ],
           "exports": [],
           "attributes": {
@@ -116038,7 +116232,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -116250,7 +116444,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -119993,7 +120187,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_children.mbt",
-      "sha256": "1389f385ece495392ad2a19bf1fc3e4a588ade911bf1699634ece08b7d85072c",
+      "sha256": "999939faf1691efe556d40756c5a99dc7e19110d9c85a4aae4fd9762b3ebb128",
       "exports": [],
       "operations": [
         {
@@ -120015,6 +120209,10 @@
         {
           "name": "LocalCommandBusinessPreparation::open_values_work",
           "declaration": "LocalCommandBusinessPreparation : : open_values_work ( self : LocalCommandBusinessPreparation , run : LocalRunInstallation , compiled : @ run_host . ClientCompiledRun , definition : @ publication . PublicationContract , request : @ run_host . ClientRequestIdentity , reference : @ local_host . NativeClientSubmissionReference , ) - > @ local_host . NativeClientValuesWork raise ClientStop"
+        },
+        {
+          "name": "LocalCommandBusinessPreparation::prepare_effect_store",
+          "declaration": "LocalCommandBusinessPreparation : : prepare_effect_store ( self : LocalCommandBusinessPreparation , installation : LocalRunInstallation , request : @ run_host . ClientRequestIdentity , ) - > Unit raise ClientStop"
         },
         {
           "name": "LocalCommandBusinessPreparation::prepare_file_work_entry",
@@ -120049,7 +120247,8 @@
             "LocalCommandPreparationOriginal::close_business_children",
             "LocalCommandPreparationOriginal::open_business_store",
             "finish_native_keyed_lookup_cleanup",
-            "LocalCommandBusinessPreparation::publication_authoring"
+            "LocalCommandBusinessPreparation::publication_authoring",
+            "LocalCommandBusinessPreparation::prepare_effect_store"
           ],
           "exports": [],
           "attributes": {
@@ -120123,7 +120322,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_cleanup_cause.mbt",
-      "sha256": "64918d281a9427495a156deed2420d9ab9b7849fc8c54575328ed5bfe96f58eb",
+      "sha256": "e9ac55266d9d34951d3b567f3ad10da01322e92cdc0d2b61df1d9d68e12e9783",
       "exports": [],
       "operations": [
         {
@@ -122131,7 +122330,7 @@
     },
     {
       "module": "src/client_local_host/preparation_request_whole_source_construction.mbt",
-      "sha256": "15d5d01adfa02ed383a90f9d7d44e3026705acb3b0810a23bc84afbaab3df527",
+      "sha256": "0eacb0a935037f33d9a02381b498f1e6446af06291e51d11e6a5138e52c2779b",
       "exports": [],
       "operations": [
         {
@@ -122143,12 +122342,20 @@
           "declaration": "[ I ] reserve_request_model_file_source_inputs ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , ) - > Result [ ( @ publication_host . ClientDirectAcquisitionOccurrences , Array [ @ sourceviews . SourceAcquisition ] , ) , ClientRequestProgramPlanIssue , ]"
         },
         {
+          "name": "[I]reserve_request_portable_models_whole_files",
+          "declaration": "[ I ] reserve_request_portable_models_whole_files ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , ) - > Result [ ( ClientRequestWholeFileInput [ I ] , ClientRequestWholeFileInput [ I ] ) , ClientRequestProgramPlanIssue , ]"
+        },
+        {
           "name": "[I]reserve_request_selected_whole_source_inputs",
           "declaration": "[ I ] reserve_request_selected_whole_source_inputs ( owner : ClientRequestPreparation [ I ] , input : I , sources : Array [ @ sourceviews . SourceAcquisition ] , phase ? : ClientRequestPreparationPhase"
         },
         {
           "name": "[I]reserve_request_whole_source_construction",
           "declaration": "[ I ] reserve_request_whole_source_construction ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , ) - > Result [ ( @ publication_host . ClientDirectAcquisitionOccurrences , Array [ @ sourceviews . SourceAcquisition ] , ) , ClientRequestProgramPlanIssue , ]"
+        },
+        {
+          "name": "portable_model_file_source",
+          "declaration": "portable_model_file_source ( source : @ sourceviews . SourceAcquisition ) - > Bool"
         }
       ],
       "responsibilityFacet": "primary",
@@ -122160,8 +122367,10 @@
           "operations": [
             "[I]prepare_request_native_file_source_inputs",
             "[I]reserve_request_model_file_source_inputs",
+            "[I]reserve_request_portable_models_whole_files",
             "[I]reserve_request_selected_whole_source_inputs",
-            "[I]reserve_request_whole_source_construction"
+            "[I]reserve_request_whole_source_construction",
+            "portable_model_file_source"
           ],
           "exports": [],
           "attributes": {
@@ -122169,6 +122378,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Native finite Query Source continuation"
+              },
+              {
+                "path": "docs/design/infer-physical-observation.md",
+                "anchor": "## Complete Model groups on one Request"
               }
             ],
             "inputsOutputs": [
@@ -122227,6 +122440,14 @@
               {
                 "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
                 "anchor": "native joined Whole inputs bind the two Model scopes on the same Request"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
+                "anchor": "test \"Portable Whole File keeps two distinct checked Model Tasks and both original Plan partitions\""
+              },
+              {
+                "path": "src/client_local_host/preparation_request_model_graph_js_wbtest.mbt",
+                "anchor": "test \"Portable Whole File refuses a missing second original Source before module construction\""
               }
             ]
           }
@@ -122896,7 +123117,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "9d53d50673cd448c74d38e2f96c63d18ed9be397b6286b4cb0dca4e77b72bc12",
+      "sha256": "bc3b47746960e6088e146ac0400677b6b34c7af1b033bd975ae517fa5b7e74f5",
       "exports": [],
       "operations": [
         {
@@ -124058,7 +124279,7 @@
         }
       ],
       "exports": [],
-      "sha256": "3f21f95e4c58dff08c81de0f8e27dc172d3791d4255f2cb9526512edff02cadd",
+      "sha256": "c9ec5e81ad8c1f4d29ec821879d5b377d95e55af532b7a723ab26315a724170e",
       "responsibilityFacet": "primary",
       "role": "common-semantics",
       "owner": "Original funded Local Request retained-intent check",
@@ -124285,6 +124506,1182 @@
         }
       ],
       "referenceQualification": "Same-original Resource and Local publication components plus actual API types only; normal generic body/initial Source lifetime/distribution/backend completion remain separate."
+    },
+    {
+      "module": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+      "sha256": "7e088340c2f8ef3484895bf80da6aad48bf2f50d40137d1dffbd4eda1c9e5a0e",
+      "exports": [],
+      "operations": [
+        {
+          "name": "issue_row_listing_evidence_packet",
+          "declaration": "issue_row_listing_evidence_packet ( capture : RowSourceCapture , physical : RowPhysical , fields : @ publication . CompletedSourceObservationBody , rows : Array [ @ publication . CompletedFileListingReportRow ] , receive : ( RowListingEvidenceLoan ) - > Result [ Unit , RowHostIssue ] , ) - > Result [ @ publication . RunEvidenceValue , RowHostIssue ]"
+        },
+        {
+          "name": "row_listing_evidence_capacity",
+          "declaration": "row_listing_evidence_capacity ( inventory : @ publication . FileListingReportPageInventory , ) - > @ execution . ExecutionCapacity ?"
+        },
+        {
+          "name": "row_listing_evidence_loan_original",
+          "declaration": "row_listing_evidence_loan_original ( loan : RowListingEvidenceLoan , source : @ query . CapturedInputSource , ) - > ( @ publication . RunEvidenceValue , Int ) ?"
+        },
+        {
+          "name": "row_listing_evidence_loan_page",
+          "declaration": "row_listing_evidence_loan_page ( loan : RowListingEvidenceLoan , index : Int , ) - > @ publication . RunEvidenceValue ?"
+        },
+        {
+          "name": "row_listing_evidence_packet_current",
+          "declaration": "row_listing_evidence_packet_current ( capture : RowSourceCapture , physical : RowPhysical , ) - > Bool"
+        },
+        {
+          "name": "row_listing_evidence_packet_issue",
+          "declaration": "row_listing_evidence_packet_issue ( issue : @ publication . FileListingReportPageIssue [ RowHostIssue ] , ) - > RowHostIssue"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Existing completed Row Source evidence and physical reservation owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "issue_row_listing_evidence_packet",
+            "row_listing_evidence_capacity",
+            "row_listing_evidence_loan_original",
+            "row_listing_evidence_loan_page",
+            "row_listing_evidence_packet_current",
+            "row_listing_evidence_packet_issue"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "fn issue_row_listing_evidence_packet("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "fn issue_row_listing_evidence_packet("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "pub fn row_listing_evidence_loan_original("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "fn row_listing_evidence_packet_current("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "fn row_listing_evidence_packet_current("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_local_host/listing_report_selection_wbtest.mbt",
+                "anchor": "test \"large listing funds the authenticated companion set on its original completed Row\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/file_listing_report_lifetime_wbtest.mbt",
+                "anchor": "test \"listing report cancellation keeps custody until the borrow returns and first cleanup clears backing\""
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/file_listing_evidence_packet.mbt",
+                "anchor": "fn row_listing_evidence_capacity("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_local_host/listing_report_selection_wbtest.mbt",
+                "anchor": "test \"large listing funds the authenticated companion set on its original completed Row\""
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_report_lifetime_wbtest.mbt",
+                "anchor": "test \"listing report cancellation keeps custody until the borrow returns and first cleanup clears backing\""
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Original Core Row and keyed retention controls. Physical provider delivery and installed Native acceptance remain separate."
+    },
+    {
+      "module": "src/run_publication_host/client_keyed_listing_pages.mbt",
+      "sha256": "634b1aaf137e0f8df3f341870ea10e70294b970768ec68b21da336039a55aa4c",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_keyed_listing_stage_for_parent",
+          "declaration": "client_keyed_listing_stage_for_parent ( lookup : ClientKeyedLookupInput , index : Int , parent : @ publication . RunEvidenceValue , marker : ClientKeyedListingPages ? , ) - > Result [ ClientKeyedStagedListingPages ? , ClientKeyedRequestIssue ]"
+        },
+        {
+          "name": "client_keyed_listing_value_retention",
+          "declaration": "client_keyed_listing_value_retention ( value : @ publication . RunEvidenceValue , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ Int64 , ClientKeyedRequestIssue ]"
+        },
+        {
+          "name": "retain_client_keyed_listing_pages",
+          "declaration": "retain_client_keyed_listing_pages ( lookup : ClientKeyedLookupInput , state : ClientKeyedNativeSourceState , index : Int , parent : @ publication . RunEvidenceValue , count : Int , read_page : ( Int ) - > @ publication . RunEvidenceValue ? , current : ( ) - > Bool , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ ClientKeyedListingPages , ClientKeyedRequestIssue ]"
+        },
+        {
+          "name": "stage_client_keyed_query_source_listing_pages",
+          "declaration": "stage_client_keyed_query_source_listing_pages ( lookup : ClientKeyedLookupInput , index : Int , request : ClientRequestIdentity , loan : @ row_host . RowListingEvidenceLoan , identity : @ query . CapturedSourceRelationIdentity , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ ClientKeyedListingPages , ClientKeyedRequestIssue ]"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Existing keyed Source capture and original lookup retention owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_keyed_listing_stage_for_parent",
+            "client_keyed_listing_value_retention",
+            "retain_client_keyed_listing_pages",
+            "stage_client_keyed_query_source_listing_pages"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn stage_client_keyed_query_source_listing_pages("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn stage_client_keyed_query_source_listing_pages("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn client_keyed_listing_stage_for_parent("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn retain_client_keyed_listing_pages("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn retain_client_keyed_listing_pages("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages_wbtest.mbt",
+                "anchor": "test \"staged listing originals use the lookup's exact capacity and reject foreign receipt\""
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/file_listing_report_lifetime_wbtest.mbt",
+                "anchor": "test \"listing report cancellation keeps custody until the borrow returns and first cleanup clears backing\""
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages.mbt",
+                "anchor": "fn client_keyed_listing_value_retention("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages_wbtest.mbt",
+                "anchor": "test \"staged listing originals use the lookup's exact capacity and reject foreign receipt\""
+              },
+              {
+                "path": "src/run_publication_host/client_keyed_listing_pages_wbtest.mbt",
+                "anchor": "test \"staged listing originals use the lookup's exact capacity and reject foreign receipt\""
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Original Core Row and keyed retention controls. Physical provider delivery and installed Native acceptance remain separate."
+    },
+    {
+      "module": "src/client_source_publication/publication_construction.mbt",
+      "sha256": "c41da839f14c9ef33863e074a5b2ea1d8f5a121f5824bfdf7d93b69178df6e4d",
+      "operations": [
+        {
+          "name": "add_publication_extent",
+          "declaration": "add_publication_extent ( a : @ check_environment . RegistryConstructionExtent , b : @ check_environment . RegistryConstructionExtent , ) - > @ check_environment . RegistryConstructionExtent"
+        },
+        {
+          "name": "parse_publication_relation_path",
+          "declaration": "parse_publication_relation_path ( name : String , construction : PublicationConstruction ? , ) - > Array [ @ query_syntax . NamePart ] raise PublicationStop"
+        },
+        {
+          "name": "publication_collection_extent",
+          "declaration": "publication_collection_extent ( value : @ shape . CollectionConstructionExtent , ) - > @ check_environment . RegistryConstructionExtent"
+        },
+        {
+          "name": "publication_index_extent",
+          "declaration": "publication_index_extent ( v : @ decode . AdmissionConstructionUnits , ) - > @ check_environment . RegistryConstructionExtent"
+        },
+        {
+          "name": "publication_input_emitter_extent",
+          "declaration": "publication_input_emitter_extent ( nodes : Int , ) - > @ check_environment . RegistryConstructionExtent ?"
+        },
+        {
+          "name": "publication_input_measure_extent",
+          "declaration": "publication_input_measure_extent ( nodes : Int , emitter : @ check_environment . RegistryConstructionExtent , ) - > @ check_environment . RegistryConstructionExtent ?"
+        },
+        {
+          "name": "publication_input_writer_extent",
+          "declaration": "publication_input_writer_extent ( bytes : Int , nodes : Int , depth : Int , emitter : @ check_environment . RegistryConstructionExtent , ) - > @ check_environment . RegistryConstructionExtent ?"
+        },
+        {
+          "name": "publication_members_extent",
+          "declaration": "publication_members_extent ( count : Int , ) - > @ check_environment . RegistryConstructionExtent ?"
+        },
+        {
+          "name": "publication_reference_array",
+          "declaration": "publication_reference_array ( items : Int64 , ) - > @ check_environment . RegistryConstructionExtent"
+        },
+        {
+          "name": "publication_root_quote",
+          "declaration": "publication_root_quote ( geometry : @ source . JsonSourceGeometry , limits : @ source . ParseLimits , ) - > PublicationRootQuote ?"
+        },
+        {
+          "name": "publication_root_validation_extent",
+          "declaration": "publication_root_validation_extent ( root : @ decode . Cursor , ) - > @ check_environment . RegistryConstructionExtent ?"
+        },
+        {
+          "name": "publication_source_extent",
+          "declaration": "publication_source_extent ( v : @ source . JsonConstructionExtent , ) - > @ check_environment . RegistryConstructionExtent"
+        },
+        {
+          "name": "PublicationConstruction::prepare_alias_collection",
+          "declaration": "PublicationConstruction : : prepare_alias_collection ( self : Self , count : Int , ) - > Unit raise PublicationStop"
+        },
+        {
+          "name": "PublicationConstruction::prepare_alias_context",
+          "declaration": "PublicationConstruction : : prepare_alias_context ( self : Self , count : Int , ) - > Unit raise PublicationStop"
+        },
+        {
+          "name": "PublicationConstruction::prepare_alias_schema",
+          "declaration": "PublicationConstruction : : prepare_alias_schema ( self : Self , root : @ decode . Cursor , count : Int , ) - > Unit raise PublicationStop"
+        },
+        {
+          "name": "PublicationConstruction::require",
+          "declaration": "PublicationConstruction : : require ( self : Self , next : @ check_environment . RegistryConstructionExtent , retained ? : @ check_environment . RegistryConstructionExtent"
+        }
+      ],
+      "exports": [],
+      "role": "common-semantics",
+      "owner": "Existing original public Environment and caller construction owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "add_publication_extent",
+            "parse_publication_relation_path",
+            "publication_collection_extent",
+            "publication_index_extent",
+            "publication_input_emitter_extent",
+            "publication_input_measure_extent",
+            "publication_input_writer_extent",
+            "publication_members_extent",
+            "publication_reference_array",
+            "publication_root_quote",
+            "publication_root_validation_extent",
+            "publication_source_extent",
+            "PublicationConstruction::prepare_alias_collection",
+            "PublicationConstruction::prepare_alias_context",
+            "PublicationConstruction::prepare_alias_schema",
+            "PublicationConstruction::require"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/prepared_environment_wbtest.mbt",
+                "anchor": "prepared public Environment prices the original root and both indexes beside Catalog"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/request-data-interface.md",
+                "anchor": "Catalog"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "fn publication_input_measure_extent("
+              },
+              {
+                "path": "src/client_source_publication/prepared_environment_wbtest.mbt",
+                "anchor": "prepared public Environment prices the original root and both indexes beside Catalog"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Same original checked Source Catalog and publication construction. No physical File authority or installed CLI acceptance."
+    },
+    {
+      "module": "src/program_check/environment_funding.mbt",
+      "sha256": "17d9f445afb4d4a901cb3692d72fd4c69912287aaf5972e64c667eaeb7c851dc",
+      "operations": [
+        {
+          "name": "fund_environment_construction",
+          "declaration": "fund_environment_construction ( fund : SourceCatalogFunding , retained : @ environment . RegistryConstructionExtent ? , execution : @ environment . RegistryConstructionExtent ? , ) - > Unit raise EnvironmentFailure"
+        },
+        {
+          "name": "fund_environment_entry",
+          "declaration": "fund_environment_entry ( fund : SourceCatalogFunding , ) - > Unit raise EnvironmentFailure"
+        },
+        {
+          "name": "fund_environment_inspection",
+          "declaration": "fund_environment_inspection ( fund : SourceCatalogFunding , inspection : @ environment . RegistryConstructionExtent , ) - > Unit raise EnvironmentFailure"
+        }
+      ],
+      "exports": [],
+      "role": "common-semantics",
+      "owner": "Existing Source Catalog checked environment funding owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "fund_environment_construction",
+            "fund_environment_entry",
+            "fund_environment_inspection"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog_wbtest.mbt",
+                "anchor": "Source Catalog funding preserves one original and stops at any unpaid phase"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog.mbt",
+                "anchor": "pub fn prepare_source_catalog("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/program_check/environment_funding.mbt",
+                "anchor": "SourceCatalogFunding"
+              },
+              {
+                "path": "src/program_check/source_catalog_wbtest.mbt",
+                "anchor": "Source Catalog funding preserves one original and stops at any unpaid phase"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Same original checked Source Catalog and publication construction. No physical File authority or installed CLI acceptance."
+    },
+    {
+      "module": "src/query_syntax/relation_path_construction.mbt",
+      "sha256": "6992de5e20c629ec8db5b8ac8ae9fb88c3afc32d44421294779189d4a91733a1",
+      "operations": [
+        {
+          "name": "relation_path_construction",
+          "declaration": "relation_path_construction ( source : String , limits : LexicalLimits , ) - > RelationPathConstruction ?"
+        }
+      ],
+      "exports": [],
+      "role": "common-semantics",
+      "owner": "Existing Relation path lexer and retained name representation owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "relation_path_construction"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/prepared_environment_wbtest.mbt",
+                "anchor": "prepared public Environment prices the original root and both indexes beside Catalog"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/publication_construction.mbt",
+                "anchor": "@query_syntax.relation_path_construction"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/query_syntax/relation_path_construction.mbt",
+                "anchor": "pub fn relation_path_construction("
+              },
+              {
+                "path": "src/client_source_publication/prepared_environment_wbtest.mbt",
+                "anchor": "prepared public Environment prices the original root and both indexes beside Catalog"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Same original checked Source Catalog and publication construction. No physical File authority or installed CLI acceptance."
+    },
+    {
+      "module": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+      "sha256": "719f2e4edf5b371e749952faa362766a06642eabc3a238ff9e0a0729a831a724",
+      "operations": [
+        {
+          "name": "[I]finish_request_keyed_file_store_normalization_work",
+          "declaration": "[ I ] finish_request_keyed_file_store_normalization_work ( owner : ClientRequestPreparation [ I ] , ) - > Result [ Unit , ClientRequestPreparationIssue ]"
+        },
+        {
+          "name": "[I]prepare_request_keyed_file_store_normalization",
+          "declaration": "[ I ] prepare_request_keyed_file_store_normalization ( owner : ClientRequestPreparation [ I ] , input : I , capacity : @ resources . PreparationCapacity [ I , ClientInstalledEffectManagedPlan ] , prepared : @ publication_host . PreparedClientEffectComputation , plan : @ publication_host . ClientEffectKeyedPlanGraph , ) - > Result [ Unit , ClientRequestProgramPlanIssue ]"
+        },
+        {
+          "name": "keyed_file_store_normalization_measurement_workspace",
+          "declaration": "keyed_file_store_normalization_measurement_workspace ( ) - > Int64 ?"
+        }
+      ],
+      "exports": [],
+      "owner": "Original Request and keyed File STORE normalization",
+      "role": "common-semantics",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[I]finish_request_keyed_file_store_normalization_work",
+            "[I]prepare_request_keyed_file_store_normalization",
+            "keyed_file_store_normalization_measurement_workspace"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_local_host/preparation_request_keyed_file_store_normalization.mbt",
+                "anchor": "fn[I] prepare_request_keyed_file_store_normalization("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "keyed File STORE normalization survives original compiled material readback"
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Common selection, work measurement and retained compiled original. Physical dispatch is independently owned."
+    },
+    {
+      "module": "src/program_check/local_published_file_store_normalization.mbt",
+      "sha256": "cc144a0ceb5ddc00a52d03765244da93a6e15ef5b8ce4651e57e62709280cda2",
+      "operations": [
+        {
+          "name": "effect_program_local_published_file_store_normalization_inventory",
+          "declaration": "effect_program_local_published_file_store_normalization_inventory ( candidate : EffectProgramStaticCandidate , max_work ? : Int"
+        },
+        {
+          "name": "local_published_file_store_normalization_computation",
+          "declaration": "local_published_file_store_normalization_computation ( inventory : LocalPublishedFileStoreNormalizationInventory , ) - > LocalCommonNormalizationInventory"
+        },
+        {
+          "name": "local_published_file_store_normalization_inventory_matches",
+          "declaration": "local_published_file_store_normalization_inventory_matches ( inventory : LocalPublishedFileStoreNormalizationInventory , candidate : EffectProgramStaticCandidate , ) - > Bool"
+        }
+      ],
+      "exports": [],
+      "owner": "Original Request and keyed File STORE normalization",
+      "role": "common-semantics",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "effect_program_local_published_file_store_normalization_inventory",
+            "local_published_file_store_normalization_computation",
+            "local_published_file_store_normalization_inventory_matches"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/program_check/local_published_file_store_normalization.mbt",
+                "anchor": "pub fn effect_program_local_published_file_store_normalization_inventory("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "keyed File STORE normalization survives original compiled material readback"
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Common selection, work measurement and retained compiled original. Physical dispatch is independently owned."
+    },
+    {
+      "module": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+      "sha256": "e96fdd1141e892dcbc684202d9b95e731f81d9b10231108e8814cd35a3e09f99",
+      "operations": [
+        {
+          "name": "checked_effect_has_first_published_file_store",
+          "declaration": "checked_effect_has_first_published_file_store ( candidate : @ checked . EffectProgramStaticCandidate , ) - > Bool"
+        },
+        {
+          "name": "client_keyed_file_store_normalization_required",
+          "declaration": "client_keyed_file_store_normalization_required ( plan : ClientEffectKeyedPlanGraph , ) - > Bool"
+        },
+        {
+          "name": "client_keyed_file_store_normalization_retained_extent",
+          "declaration": "client_keyed_file_store_normalization_retained_extent ( audit : ClientKeyedFileStoreNormalizationAudit , ) - > ( @ shape . CollectionConstructionExtent , Int64 , Int64 ) ?"
+        },
+        {
+          "name": "finish_client_keyed_file_store_normalization",
+          "declaration": "finish_client_keyed_file_store_normalization ( plan : ClientEffectKeyedPlanGraph , measured : ClientKeyedFileStoreNormalizationMeasurement , ) - > Result [ ClientEffectNormalization , ClientEffectNormalizationIssue ]"
+        },
+        {
+          "name": "measure_client_keyed_file_store_normalization",
+          "declaration": "measure_client_keyed_file_store_normalization ( plan : ClientEffectKeyedPlanGraph , audit : ClientKeyedFileStoreNormalizationAudit , ) - > Result [ ClientKeyedFileStoreNormalizationMeasurement , ClientEffectNormalizationIssue , ]"
+        },
+        {
+          "name": "observe_client_keyed_file_store_normalization",
+          "declaration": "observe_client_keyed_file_store_normalization ( plan : ClientEffectKeyedPlanGraph , max_work : Int , ) - > ( Result [ ClientKeyedFileStoreNormalizationAudit , ClientEffectNormalizationIssue ] , Int , )"
+        }
+      ],
+      "exports": [],
+      "owner": "Original Request and keyed File STORE normalization",
+      "role": "common-semantics",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_keyed_file_store_normalization_required",
+            "client_keyed_file_store_normalization_retained_extent",
+            "finish_client_keyed_file_store_normalization",
+            "measure_client_keyed_file_store_normalization",
+            "observe_client_keyed_file_store_normalization",
+            "checked_effect_has_first_published_file_store"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_normalization_preparation.mbt",
+                "anchor": "pub fn measure_client_keyed_file_store_normalization("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "keyed File STORE normalization survives original compiled material readback"
+              },
+              {
+                "path": "src/run_publication_host/client_effect_keyed_file_store_normalization_wbtest.mbt",
+                "anchor": "original keyed File STORE selects and rechecks its own normalization journal"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Common selection, work measurement and retained compiled original. Physical dispatch is independently owned."
+    },
+    {
+      "module": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+      "sha256": "090c3339d689f6e0ecc8d6b3bd2d9c229c9224b2197d47bad574f5a0f0d4bfba",
+      "operations": [
+        {
+          "name": "[I]prepare_request_effect_keyed_materials",
+          "declaration": "[ I ] prepare_request_effect_keyed_materials ( owner : ClientRequestPreparation [ I ] , input : I , run : ClientRequestEffectKeyedRun , intent_cid ~ : String , submission_reference ~ : String , ) - > Result [ Unit , ClientRequestProgramPlanIssue ]"
+        },
+        {
+          "name": "[I]prepare_request_effect_keyed_run",
+          "declaration": "[ I ] prepare_request_effect_keyed_run ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , configuration : String , scope_id : String , created_at : String , valid_until : String , ) - > Result [ ClientRequestEffectKeyedRun , ClientRequestProgramPlanIssue ]"
+        },
+        {
+          "name": "keyed_effect_run_evidence_extent",
+          "declaration": "keyed_effect_run_evidence_extent ( bytes : Int , fields : Int , raw_units : Int64 , concat_parts : Int64 , ) - > ( Int64 , Int64 ) ?"
+        },
+        {
+          "name": "keyed_effect_run_metadata_extent",
+          "declaration": "keyed_effect_run_metadata_extent ( scope_id : String , run_id : String , created_at : String , valid_until : String , ) - > ( Int64 , Int64 ) ?"
+        },
+        {
+          "name": "keyed_effect_run_text_bytes",
+          "declaration": "keyed_effect_run_text_bytes ( text : String ) - > Int64 ?"
+        }
+      ],
+      "exports": [],
+      "owner": "Original keyed Effect Request and retained Run materials",
+      "role": "common-semantics",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[I]prepare_request_effect_keyed_materials",
+            "[I]prepare_request_effect_keyed_run",
+            "keyed_effect_run_evidence_extent",
+            "keyed_effect_run_metadata_extent",
+            "keyed_effect_run_text_bytes"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_run("
+              },
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_run("
+              },
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_run("
+              },
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_run("
+              },
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_run.mbt",
+                "anchor": "pub fn[I] prepare_request_effect_keyed_materials("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_js_wbtest.mbt",
+                "anchor": "initial keyed Effect metadata requires its quoted execution headroom before issuance"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_effect_keyed_js_wbtest.mbt",
+                "anchor": "generic keyed Request binder keeps its original capacity through Plan adoption"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Common Request, preparation funding and exact material identity. Journal admission and physical Source custody remain with their original owners."
     }
   ]
 }

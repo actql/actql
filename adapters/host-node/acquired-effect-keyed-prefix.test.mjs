@@ -180,7 +180,7 @@ function fixture({rawProtocol = false, sourceOnly = false, generic = false, fail
   const options = {moon, acquired: {prepared, requestIdentity:request, authorityScopeCid:'authority', control,
       compilation, runDefinition: definition, now,
       selectRetention: () => ({availableUntil: '2027-01-01T00:00:00.000Z',
-        deleteBy: '2027-01-02T00:00:00.000Z', metadataDeleteBy: '2027-01-03T00:00:00.000Z',
+        deleteBy: '2027-01-02T00:00:00.000Z', extensionCeilingAt: '2027-01-02T12:00:00.000Z', metadataDeleteBy: '2027-01-03T00:00:00.000Z',
         expiresAt: '2027-01-01T00:00:00.000Z'})}, requestJournal, runRef,
     sources: captures.map(captured => ({captured, sourceEvidence: {}})),
     store, managedRun, infer: {graph}, selected, originalPreparation:{scope}, plan:{compiled, runDefinition:definition},

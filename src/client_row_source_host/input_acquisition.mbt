@@ -422,6 +422,7 @@ pub fn start_row_input_acquisition(
     physical: None,
     page_charge: None,
     response_borrowed: false,
+    response_work: -1,
     input_progress: Some({
       nodes: 0L,
       text: 0L,

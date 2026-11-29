@@ -202,3 +202,98 @@ pub fn CapturedContentCustody::retained_inventory(
     },
   ])
 }
+
+///|
+/// Same-generation verification during an Effect's private staging. The
+/// restored custody already owns its record and original material; only the
+/// reader, one window and the verification/return frame are quoted here.
+pub fn CapturedContentCustody::staging_reader_capacity(
+  self : Self,
+  original : @publication.CapturedContentReference,
+  chunk_bytes : Int,
+) -> (Int64, Int64)? {
+  guard self.original is Content(retained) &&
+    physical_equal(retained, original) &&
+    self.committed &&
+    !self.closed &&
+    !self.store.closed &&
+    !self.store.retiring &&
+    self.reader is None &&
+    self.failed_reader is None &&
+    self.store.root.diagnostic_ceiling() is Some(diagnostics) else {
+    return None
+  }
+  staging_reader_capacity(diagnostics, self.name.length(), chunk_bytes)
+}
+
+///|
+/// Fixed private Content file name and the selected Native Store policy.
+/// This is a pre-acquisition allowance. Physical staging still requires the
+/// original sealed Content and same-generation Reader from the actual Store.
+pub fn native_captured_content_staging_reader_bound(
+  diagnostics : Int,
+  chunk_bytes : Int,
+) -> (Int64, Int64)? {
+  // The same constructor uses the checked SHA-256 holding's 64 hex digits.
+  staging_reader_capacity(
+    diagnostics,
+    captured_content_name_prefix.length() + 64,
+    chunk_bytes,
+  )
+}
+
+///|
+fn staging_reader_capacity(
+  diagnostics : Int,
+  name_units : Int,
+  chunk_bytes : Int,
+) -> (Int64, Int64)? {
+  guard diagnostics > 0 &&
+    name_units > 0 &&
+    chunk_bytes > 0 &&
+    chunk_bytes <= 65536 &&
+    @filesystem.native_filesystem_read_layout() is Some(read) &&
+    read.reader_payload_bytes > 0L &&
+    read.acquisition_payload_bytes > 0L &&
+    read.external_object_overhead_bytes > 0L else {
+    return None
+  }
+  let diagnostics = diagnostics.to_int64()
+  let window = chunk_bytes.to_int64()
+  let retained_units : @execution.PreparationRepresentationUnits = {
+    // Original Reader or failed-Reader holder, its Some and error details.
+    record_headers: 8L,
+    reference_slots: 12L,
+    scalar_words: 12L,
+    owned_utf16_units: 4L * diagnostics,
+    // A failed append may keep the reader's native chunk until cleanup.
+    owned_wire_bytes: read.reader_payload_bytes +
+    read.acquisition_payload_bytes +
+    2L * read.external_object_overhead_bytes +
+    3L * (diagnostics + 1L) +
+    window,
+  }
+  let scratch : @execution.PreparationRepresentationUnits = {
+    // The bounded SHA state, digest/hex output, and original Store routing,
+    // chunk/Result and close frames. The returned chunk exists beside the
+    // reader's native chunk, while Writer::append borrows those same bytes.
+    record_headers: 18L + 32L,
+    reference_slots: 10L + 40L,
+    scalar_words: 186L + 32L,
+    owned_utf16_units: 526L + 4L * diagnostics,
+    owned_wire_bytes: 192L +
+    window +
+    8L * name_units.to_int64() +
+    3L * (diagnostics + 1L) +
+    2L,
+  }
+  guard @execution.preparation_representation_cost(retained_units)
+    is Some(retained) &&
+    @execution.compose_preparation_representation([retained_units, scratch]).bind(
+      @execution.preparation_representation_cost,
+    )
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution))
+}

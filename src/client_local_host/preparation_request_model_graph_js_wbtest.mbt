@@ -260,12 +260,29 @@ fn request_model_graph_inputs(
     None =>
       @publication_host.prepared_client_composed_infer_occurrence(prepared).unwrap()
   }
-  let execution_wire =
-    #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
+  let task = @publication_host.client_infer_occurrence_model_task_cid(
+    occurrence,
+  )
+  let (execution_wire, execution_cid) = if task ==
+    Some(
+      "sha256:04b3d9c733e6c541a791ea9362a5bbd3af1534015450ed8738f6cfc198c0ef4f",
+    ) {
+    let wire =
+      #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:04b3d9c733e6c541a791ea9362a5bbd3af1534015450ed8738f6cfc198c0ef4f","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:60d151ab88b8f08a479b8a4b2ddc6e407fa8a1ea928199e0818f1ea12fb6c0ee","version":"actql-model-execution-contract/0.1"}
+    (
+      wire, "sha256:60d151ab88b8f08a479b8a4b2ddc6e407fa8a1ea928199e0818f1ea12fb6c0ee",
+    )
+  } else {
+    let wire =
+      #|{"backoff_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","default_publication":"outcomes","max_attempts_per_slot":2,"max_total_attempts":4,"max_total_cost_units":0,"max_total_duration_ms":1000,"max_total_token_reservation":128,"max_total_wire_bytes":2048,"media_input_contracts":{},"model_task_contract_cid":"sha256:cfb4c49389dd5ecbcd97d4b60276549dcf6fd2ce62584707b5c661d94dce4560","retry_classification_contract_cid":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","self_cid":"sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da","version":"actql-model-execution-contract/0.1"}
+    (
+      wire, "sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da",
+    )
+  }
   let execution = @publication_host.read_client_infer_occurrence_model_execution(
     occurrence,
     @utf8.encode(execution_wire),
-    "sha256:564c77f8cde8da49fda0b61b072ddce8ee598116eada536c71d27457f1b478da",
+    execution_cid,
     { max_bytes: 10000, max_nodes: 1000, max_depth: 30, max_members: 1000, },
     100000,
   ).unwrap()
@@ -3239,11 +3256,104 @@ test "two Model Plan current mutation refuses changed original read partition an
 }
 
 ///|
+fn request_two_portable_whole_metadata(
+  parent : ClientRequestPreparation[Array[Int]],
+  input : Array[Int],
+  prepared : @publication_host.PreparedClientProgram,
+  request : @publication_host.ClientRequestIdentity,
+  graphs : Array[@publication_host.ClientInferPlanGraph],
+  contracts : ClientInstalledSequenceContracts,
+  manifests : @publication_host.ClientCompilationManifests,
+  limits : @publication_host.ClientPureCompilationLimits,
+  context : String,
+) -> (
+  @publication_host.ClientTaskCompilation,
+  @publication_host.ClientCompiledRun,
+  @publication.PublicationContract,
+) raise {
+  let reversed = [graphs[1], graphs[0]]
+  assert_true(
+    prepare_request_portable_model_artifact(
+      parent,
+      input,
+      reversed,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+    )
+    is Err(Preparation(ForeignOriginal)),
+  )
+  prepare_request_portable_model_artifact(
+    parent,
+    input,
+    graphs,
+    contracts,
+    manifests~,
+    compilation_limits=limits,
+  ).unwrap()
+  let account = @authorization.admit_account_configuration({
+    account_id: "portable-whole-owner",
+    entries: [
+      {
+        entry_id: "submit",
+        outcome: Allow,
+        scope: {
+          principal: All,
+          connection: All,
+          resource: All,
+          operation: AnyOf(["submit"]),
+        },
+        exclusions: [],
+      },
+    ],
+    bootstrap: None,
+  }).unwrap()
+  let tuple : @authorization.AccessTuple = {
+    principal: "user",
+    connection: "local",
+    resource: "run",
+    operation: "submit",
+  }
+  let permit = @authorization.bind_dispatch_authorization(
+    account,
+    tuple,
+    Activation,
+    @publication_host.prepared_client_identity(prepared).program_definition_cid,
+    context,
+  ).unwrap()
+  reserve_request_portable_model_run_metadata(
+    parent,
+    input,
+    request,
+    context,
+    account.configuration_cid(),
+    "two-model-captured",
+    "original",
+    "2026-11-04T00:00:00.000Z",
+    "2027-01-01T00:00:00.000Z",
+  ).unwrap()
+  issue_request_portable_model_run_metadata(
+    parent, input, permit, account, tuple,
+  ).unwrap()
+  assert_true(
+    reserve_request_portable_models_whole_files(parent, input, request)
+    is Err(Preparation(ForeignOriginal)),
+  )
+  prepare_request_portable_model_run_materials(parent, input, ("", "")).unwrap()
+  guard parent.phase is PortableModelMetadataIssued(original) &&
+    parent.program_compilation is Some(@publication_host.Tasks(compilation)) else {
+    fail("issued original Portable metadata")
+  }
+  (compilation, original.compiled, original.definition)
+}
+
+///|
 // Same Request and actual two Source/Model compiler graph. Providers below
 // are explicit pure component ports; no physical read or normal ABI is claimed.
 fn request_captured_models_original_case(
   native : Bool,
   whole? : Bool = false,
+  portable? : Bool = false,
   swapped? : Bool = false,
   duplicate? : Bool = false,
   read_headroom? : (Bool, Int64)? = None,
@@ -3261,16 +3371,55 @@ fn request_captured_models_original_case(
   } else {
     row_document
   }
+  let document = if portable {
+    let distinct = document.replace(
+      old="\"id\":\"second\",\"inputs\":{\"rows\":{\"result\":{\"stage\":\"input\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"rows\",\"derive\":{\"text\":{\"literal\":\"hello\"}}},{\"assert_rows\":{\"unique_by\":[\"id\"]}},{\"infer\":{\"contract\":\"model-task:risk-score.v1\"",
+      new="\"id\":\"second\",\"inputs\":{\"rows\":{\"result\":{\"stage\":\"input\",\"result\":\"rows\"}}},\"steps\":[{\"from\":\"rows\",\"derive\":{\"text\":{\"literal\":\"hello\"}}},{\"assert_rows\":{\"unique_by\":[\"id\"]}},{\"infer\":{\"contract\":\"model-task:risk-confirm.v1\"",
+    )
+    assert_true(distinct != document)
+    if whole {
+      let tail =
+        #|],"results":{"first":{"from":{"stage":"first","result":"rows"}},"second":{"from":{"stage":"second","result":"rows"}}}}
+      let joined =
+        #|,{"id":"combined","inputs":{"first":{"result":{"stage":"first","result":"rows"}},"second":{"result":{"stage":"second","result":"rows"}}},"steps":[{"from":"first","join":{"with":"second","kind":"inner","cardinality":"one_to_one","max_output_rows":2,"on":[{"left":"id","right":"id"}],"select":{"id":"left.id","first_outcome":"left.outcome","second_outcome":"right.outcome"}},"as":"joined"}],"results":{"rows":{"from":"joined","fields":["id","first_outcome","second_outcome"]}}}],"results":{"answer":{"from":{"stage":"combined","result":"rows"}},"review":{"from":{"stage":"first","result":"rows"}}}}
+      let composed = distinct.replace(old=tail, new=joined)
+      assert_true(composed != distinct)
+      composed
+    } else {
+      distinct
+    }
+  } else {
+    document
+  }
   let declaration = request_model_module_declaration()
   let (parent, input, prepared) = request_model_input_fixture(
     authored=Some(document),
     declaration=Some(declaration),
     model_copies=2,
+    distinct_task=portable,
   )
   let holder = borrow_request_model_plan_input(parent, input).unwrap()
   let occurrences = @publication_host.prepared_client_composed_infer_occurrences(
     prepared,
   ).unwrap()
+  if portable {
+    assert_eq(occurrences.length(), 2)
+    assert_true(
+      @publication_host.client_infer_occurrence_model_task_cid(occurrences[0]) !=
+      @publication_host.client_infer_occurrence_model_task_cid(occurrences[1]),
+    )
+    let (_, first_execution) = request_model_graph_inputs(
+      prepared,
+      selected=Some(occurrences[0]),
+    )
+    assert_false(
+      @publication_host.client_infer_occurrences_share_model_execution(
+        occurrences[0],
+        occurrences[1],
+        first_execution,
+      ),
+    )
+  }
   let contracts = request_program_module_contracts()
   let manifests = request_program_module_manifests()
   let limits = @publication_host.client_standard_pure_compilation_limits()
@@ -3292,30 +3441,65 @@ fn request_captured_models_original_case(
       ).unwrap(),
     )
   }
-  let compilation = prepare_request_models_compilation(
-    parent,
-    input,
-    graphs,
-    contracts,
-    manifests~,
-    compilation_limits=limits,
-  ).unwrap()
-  let compiled = @publication_host.issue_client_task_compiled_run(
-    prepared,
-    compilation,
-    "sha256:" + "a".repeat(64),
-    "sha256:" + "b".repeat(64),
-    "2027-01-01T00:00:00.000Z",
-  ).unwrap()
-  let definition = @publication_host.issue_client_compiled_run_definition(
-    compiled, "two-model-captured", "original", "2026-11-04T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
-  ).unwrap()
+  let context = "sha256:" + "a".repeat(64)
   let request = @publication_host.prepare_source_free_client_request_identity(
-    prepared,
-    "sha256:" + "a".repeat(64),
-    "two-model-captured",
+    prepared, context, "two-model-captured",
   ).unwrap()
-  let (direct, sources) = if native {
+  let (compilation, compiled, definition) = if portable {
+    request_two_portable_whole_metadata(
+      parent, input, prepared, request, graphs, contracts, manifests, limits, context,
+    )
+  } else {
+    let compilation = prepare_request_models_compilation(
+      parent,
+      input,
+      graphs,
+      contracts,
+      manifests~,
+      compilation_limits=limits,
+    ).unwrap()
+    let compiled = @publication_host.issue_client_task_compiled_run(
+      prepared,
+      compilation,
+      context,
+      "sha256:" + "b".repeat(64),
+      "2027-01-01T00:00:00.000Z",
+    ).unwrap()
+    let definition = @publication_host.issue_client_compiled_run_definition(
+      compiled, "two-model-captured", "original", "2026-11-04T00:00:00.000Z", "2027-01-01T00:00:00.000Z",
+    ).unwrap()
+    (compilation, compiled, definition)
+  }
+  let whole_files = if portable {
+    let foreign = @publication_host.prepare_source_free_client_request_identity(
+      prepared, context, "two-model-captured",
+    ).unwrap()
+    assert_true(
+      reserve_request_portable_models_whole_files(parent, input, foreign)
+      is Err(Preparation(ForeignOriginal)),
+    )
+    assert_true(
+      reserve_request_portable_models_whole_files(parent, input.copy(), request)
+      is Err(Preparation(ForeignOriginal)),
+    )
+    let selected = reserve_request_portable_models_whole_files(
+      parent, input, request,
+    )
+    if !whole {
+      assert_true(selected is Err(Installed(Unsupported)))
+      assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+      abort_request_preparation_after_cleanup(parent).unwrap()
+      assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+      return
+    }
+    let (first, second) = selected.unwrap()
+    [first, second]
+  } else {
+    []
+  }
+  let (direct, sources) = if portable {
+    (parent.program_model_direct.unwrap(), whole_files.map(file => file.source))
+  } else if native {
     (request_model_direct_occurrences(parent, input).unwrap(), [])
   } else {
     assert_true(
@@ -3324,12 +3508,7 @@ fn request_captured_models_original_case(
     )
     reserve_request_model_file_source_inputs(parent, input, request).unwrap()
   }
-  assert_true(
-    physical_equal(
-      request_model_direct_occurrences(parent, input).unwrap(),
-      direct,
-    ),
-  )
+  assert_true(physical_equal(parent.program_model_direct.unwrap(), direct))
   assert_eq(
     @publication_host.client_direct_acquisition_occurrence_count(direct),
     if native {
@@ -3363,16 +3542,27 @@ fn request_captured_models_original_case(
           prepared, 0, source_index, source,
         ),
       )
-      whole_sources.push(
+      let limits = installed_row_input_policy(4, 4096, 1000, 20, 4)
+      let selected_source = if portable {
+        prepare_request_portable_model_whole_source_capacity(
+          parent,
+          input,
+          whole_files[index],
+          declaration,
+          contracts,
+          limits,
+        ).unwrap()
+      } else {
         prepare_installed_whole_source_capacity(
           prepared,
           source,
           declaration,
           contracts,
-          installed_row_input_policy(4, 4096, 1000, 20, 4),
+          limits,
           None,
-        ).unwrap(),
-      )
+        ).unwrap()
+      }
+      whole_sources.push(selected_source)
     }
   } else {
     assert_true(sources.is_empty())
@@ -3534,15 +3724,43 @@ fn request_captured_models_original_case(
     selected.direct_occurrences is Some(original) &&
     physical_equal(original, direct),
   )
-  assert_true(
-    physical_equal(
-      request_model_direct_occurrences(parent, input).unwrap(),
-      direct,
-    ),
-  )
+  assert_true(physical_equal(parent.program_model_direct.unwrap(), direct))
   let prior_work = @resources.ledger_usage(parent.ledger).planning_work
   if native {
     @resources.charge_planning(parent.ledger, 7).unwrap()
+  }
+  let (reservations, holdings, delegations) = if portable {
+    let model_attempts = 2L * effect_model_plan_limits.attempts.to_int64()
+    let model_holdings = 2L * effect_model_plan_limits.holdings.to_int64()
+    let (reservations, holdings, delegations) = portable_file_model_scope_inventory(
+      selected, model_attempts, model_holdings,
+    ).unwrap()
+    assert_eq(
+      holdings.to_int64(),
+      selected.limits.holdings.to_int64() + model_holdings,
+    )
+    assert_eq(
+      reservations.to_int64(),
+      request_preparation_borrow_limit.to_int64() +
+      2L +
+      8L +
+      2L * model_attempts +
+      selected.limits.attempts.to_int64() +
+      model_attempts +
+      holdings.to_int64(),
+    )
+    assert_eq(delegations, 0)
+    assert_eq(
+      portable_file_model_scope_inventory(selected, -1L, model_holdings),
+      None,
+    )
+    assert_eq(
+      portable_file_model_scope_inventory(selected, model_attempts, 2147483648L),
+      None,
+    )
+    (reservations, holdings, delegations)
+  } else {
+    (40, 40, 40)
   }
   let plan = prepare_request_models_capture_plan(
     parent,
@@ -3556,9 +3774,9 @@ fn request_captured_models_original_case(
     [effect_model_plan_limits, effect_model_plan_limits],
     [7L, 9L],
     [5L, 6L],
-    40,
-    40,
-    40,
+    reservations,
+    holdings,
+    delegations,
   ).unwrap()
   assert_true(
     plan.captured is Some(original) && physical_equal(original, selected),
@@ -3572,6 +3790,35 @@ fn request_captured_models_original_case(
     // The same finite Local charge path must serve a complete Model group;
     // its whole-Run policy ceiling is not a per-binding work requirement.
     assert_true(plan.limits.planning_work <= initial.planning_work)
+  }
+  if portable {
+    guard parent.phase is PortableModelModuleReady(original) &&
+      physical_equal(original.request, request) &&
+      physical_equal(original.compiled, compiled) &&
+      physical_equal(original.definition, definition) &&
+      plan.models is Some(partitions) else {
+      fail("original Portable metadata and Plan partitions")
+    }
+    assert_eq(partitions.length(), 2)
+    for index, partition in partitions {
+      assert_true(physical_equal(partition.graph, graphs[index]))
+      assert_true(
+        @publication_host.client_infer_occurrence_matches_plan(
+          occurrences[index],
+          partition.graph,
+        ),
+      )
+      assert_false(
+        @publication_host.client_infer_occurrence_matches_plan(
+          occurrences[1 - index],
+          partition.graph,
+        ),
+      )
+    }
+    assert_false(@resources.return_preparation_body_borrow(holder).unwrap())
+    abort_request_preparation_after_cleanup(parent).unwrap()
+    assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+    return
   }
   let scopes = prepare_request_models_read_scopes(parent, input, plan).unwrap()
   let capacity = parent.program_capacity.unwrap()
@@ -3713,6 +3960,32 @@ fn request_captured_models_original_case(
       prior_work + 7,
     )
   }
+}
+
+///|
+test "Portable Whole File keeps two distinct checked Model Tasks and both original Plan partitions" {
+  request_captured_models_original_case(false, whole=true, portable=true)
+}
+
+///|
+test "Portable Whole File refuses a missing second original Source before module construction" {
+  request_captured_models_original_case(true, portable=true)
+}
+
+///|
+test "Portable Whole File refuses swapped or duplicate Source capacities before provider construction" {
+  request_captured_models_original_case(
+    false,
+    whole=true,
+    portable=true,
+    swapped=true,
+  )
+  request_captured_models_original_case(
+    false,
+    whole=true,
+    portable=true,
+    duplicate=true,
+  )
 }
 
 ///|

@@ -63,7 +63,7 @@ class StoreCurrentCallerTests(unittest.TestCase):
                 if family == 'publication':
                     if name in ('prepare_lookup', 'prepare_observation'):
                         packets.append(core._inputs[args[1] - 200].payload)
-                    if name == 'observation_progress': return (1, 1)[args[1]]
+                    if name == 'advance_observation': return 3
                     if name == 'finish_observation': return 4
                 return 0
             if family == 'buffer':

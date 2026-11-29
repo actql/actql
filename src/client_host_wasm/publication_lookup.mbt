@@ -38,6 +38,7 @@ pub fn prepare_publication_lookup(
     publisher,
     current_configuration,
     None,
+    fresh_sdk_transfer=record.lookup_input is None,
   )
   if auth != 0 {
     return auth

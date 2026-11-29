@@ -4,7 +4,8 @@
 fixtures and a 20-compute-task standard Host fixture from the built
 `query_integration` JS whitebox test bundle. The larger fixture installs the
 ordinary Local and DuckDB contributions and uses bounded policy selection.
-Build that bundle with the pinned MoonBit toolchain, then run:
+Run `npm ci` to emit the benchmark tools, then build the test bundle with the
+pinned MoonBit toolchain.
 
 ```sh
 node benchmarks/placement-search/measure-built-tests.mjs 100

@@ -1,4 +1,12 @@
 ///|
+priv enum SavedResultMetadata {
+  Planning(Int)
+  AwaitingCurrent
+  Available
+  Refused
+}
+
+///|
 /// One read operation's original metadata and input loans, never an executable
 /// Run, grant or process cache. Partial validation remains attached to the same
 /// output until explicit close; the physical Host owns its snapshot/FD duties.
@@ -9,23 +17,15 @@ priv struct StoredSavedResultRead {
   mut source : @local_run.LocalSDKReadSource?
   mut policy_capacity : @resources.CapacityReservation?
   mut selection_capacity : @resources.CapacityReservation?
+  mut metadata_transfer_capacity : @resources.CapacityReservation?
   mut coordinates_capacity : @resources.CapacityReservation?
   mut selection : @publication.LocalSDKResultReadSelection?
   mut finite : @host.ClientLocalRunPolicyOriginal?
   mut owner : @publication.PublicationCommitPreparation?
+  mut reader_payload : Int?
   mut view : @publication.PublicationCommitReadView?
   mut commit_observation : Bool
-  // Positive while a phase can advance, zero only after final encoding,
-  // and negative once an entered advance can no longer continue.
-  mut advances_remaining : Int
-}
-
-///|
-// Lives only in a synchronous export after its first complete exact rebind.
-priv struct SavedTaskMaterialProof {
-  retained : StoredSavedResultRead
-  configuration : StoredRunConfiguration
-  physical : Int
+  mut metadata : SavedResultMetadata
 }
 
 ///|
@@ -88,43 +88,16 @@ fn begin_saved_result_read(
   let check = () => {
     saved_result_read_current(value, record, configuration, result_name)
   }
-  match check() {
-    Err(code) => return Err(code)
-    Ok(_) => ()
-  }
-  let catalog_checked = if record.kind == INCREMENTAL_SAVED_RESULT_KIND {
-    match submission_lookup_current(value, record, configuration) {
-      Err(code) => return Err(code)
-      Ok(_) => ()
-    }
-    if physical_journal_schema(current.physical) != 1 {
-      return Err(-41)
-    }
-    true
-  } else {
-    false
-  }
-  let read_task_slots = if record.kind == INCREMENTAL_SAVED_RESULT_KIND {
-    Some((run_key, ordinal) => {
-      physical_journal_task_material_row(
-        current.physical,
-        check,
-        run_key,
-        ordinal,
-      )
-    })
-  } else {
-    None
-  }
   let effect_fences = []
+  let selected_index : Ref[(String, SavedLookupRow)?] = Ref(None)
   let snapshot = match
     observe_submission_lookup(
       value,
       record,
       configuration,
-      catalog_checked~,
-      read_task_slots~,
+      saved_result_name=Some(result_name),
       effect_read_fences=Some(effect_fences),
+      selected_index=Some(selected_index),
     ) {
     Ok(Some(value)) => value
     Ok(None) => return Err(-42)
@@ -174,13 +147,15 @@ fn begin_saved_result_read(
     source: None,
     policy_capacity: None,
     selection_capacity: None,
+    metadata_transfer_capacity: None,
     coordinates_capacity: None,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: false,
-    advances_remaining: -1,
+    metadata: Refused,
   }
   // Retain the original holder before quoting or constructing the selector.
   record.saved_result = Some(retained)
@@ -263,28 +238,73 @@ fn begin_saved_result_read(
   }
   retained.finite = Some(finite)
   retained.selection = Some(retained.selection.unwrap_or(sdk.read))
-  let read = (table, key) => {
-    physical_journal_row(current.physical, check, 1, table, key).bind(row => {
-      match row {
-        None => Ok(None)
-        Some(row) => {
-          if row.key != key {
-            return Err(-41)
-          }
-          if retained.fences
-            .iter()
-            .find_first(item => item.0 == table && item.1 == key)
-            is Some(held) {
-            if held.2 != row.revision || held.3 != row.body {
-              return Err(-32)
-            }
-          } else {
-            retained.fences.push((table, key, row.revision, row.body))
-          }
-          Ok(Some(row.body))
+  let retain = (table, key, row : @host.ClientJournalPhysicalRow?) => {
+    match row {
+      None => Ok(None)
+      Some(row) => {
+        if row.key != key {
+          return Err(-41)
         }
+        if retained.fences
+          .iter()
+          .find_first(item => item.0 == table && item.1 == key)
+          is Some(held) {
+          if held.2 != row.revision || held.3 != row.body {
+            return Err(-32)
+          }
+        } else {
+          retained.fences.push((table, key, row.revision, row.body))
+        }
+        Ok(Some(row.body))
       }
+    }
+  }
+  let grouped = record.kind == INCREMENTAL_SAVED_RESULT_KIND
+  if grouped {
+    // The physical response and its row copies coexist. Fund both before
+    // borrowing the closed Reader for this publication dependency phase.
+    match @resources.reserve_capacity(value.root, 0L, 2L * 524288L + 24576L) {
+      Ok(capacity) => retained.metadata_transfer_capacity = Some(capacity)
+      Err(_) => return Err(-4)
+    }
+  }
+  let phase = match
+    open_saved_journal_read_phase(
+      value,
+      record,
+      configuration,
+      check,
+      grouped && configuration.mock_project is None,
+    ) {
+    Ok(phase) => phase
+    Err(code) => return Err(code)
+  }
+  let check = phase.check
+  let read = (table, key) => {
+    let observed = if selected_index.val is Some((original, supplied)) &&
+      table == "public_index" &&
+      key == original {
+      selected_index.val = None
+      supplied
+    } else {
+      physical_journal_row(current.physical, check, 1, table, key)
+    }
+    observed.bind(row => retain(table, key, row))
+  }
+  let read_group = if grouped {
+    Some(keys => {
+      match check() {
+        Err(code) => return Err(code)
+        Ok(_) => ()
+      }
+      read_saved_publication_group(current.physical, keys).map(rows => {
+        rows.mapi((ordinal, row) => {
+          row.bind(row => retain("publication_contract", keys[ordinal], row))
+        })
+      })
     })
+  } else {
+    None
   }
   let definition = @publication.publication_contract_identity(run.definition)
   let loaded = match effect {
@@ -302,6 +322,7 @@ fn begin_saved_result_read(
         64,
         131072,
         preview,
+        read_group~,
       )
     None =>
       @publication.read_stored_effect_free_publication(
@@ -316,7 +337,23 @@ fn begin_saved_result_read(
         65536,
         64,
         131072,
+        read_group~,
       )
+  }
+  let finished = match (loaded, phase.finish) {
+    (Ok(_), Some(finish)) => finish()
+    _ => Ok(())
+  }
+  if retained.metadata_transfer_capacity is Some(capacity) {
+    if @resources.settle_capacity(value.root, capacity) is Ok(_) {
+      retained.metadata_transfer_capacity = None
+    } else if loaded is Ok(_) {
+      return Err(-4)
+    }
+  }
+  match finished {
+    Err(code) => return Err(code)
+    Ok(_) => ()
   }
   let owner = match loaded {
     Ok(Some(value)) => value
@@ -325,7 +362,7 @@ fn begin_saved_result_read(
     Err(_) => return Err(-31)
   }
   retained.owner = Some(owner)
-  retained.advances_remaining = SAVED_RESULT_ADVANCES_PER_PHASE
+  retained.metadata = Planning(SAVED_RESULT_ADVANCES_PER_PHASE)
   Ok(())
 }
 
@@ -359,63 +396,25 @@ fn begin_saved_result_commit_observation(
 }
 
 ///|
-// The retained material belongs to this read. A new bounded turn observes
-// only its original Run header in the fresh physical Read before using it.
-fn observe_saved_result_run_control(
-  value : Instance,
-  record : StoredSubmissionProjection,
-  configuration : StoredRunConfiguration,
-  retained : StoredSavedResultRead,
+// The original decoder remains responsible for classifying a changed Run.
+fn observe_changed_saved_run(
+  physical : Int,
+  original : @host.ClientJournalPhysicalRow,
+  check : () -> Result[Unit, Int],
 ) -> Result[Unit, Int] {
-  guard configuration.host_current is Some(current_handle) &&
-    value.host_currents.get(current_handle) is Some(current) &&
-    @host.client_saved_submission_run_row(retained.snapshot) is Some(original) else {
-    return Err(-32)
-  }
-  let check = () => {
-    saved_result_read_current(
-      value,
-      record,
-      configuration,
-      retained.result_name,
-    )
-  }
-  let header = match
-    physical_journal_row(
-      current.physical,
-      check,
-      1,
-      "client_sqlite_saved_run_current",
-      original.key,
-      expected_body_length=Some(4),
-    ) {
-    Ok(Some(row)) if row.key == original.key => row
-    Ok(_) => return Err(-32)
-    Err(code) => return Err(code)
-  }
-  let mut extent = 0
-  for index in 0..<4 {
-    extent = extent | (header.body[index].to_int() << (index * 8))
-  }
-  if extent <= 0 || extent > 262144 {
-    return Err(-41)
-  }
-  if header.revision == original.revision {
-    return if extent == original.body.length() { Ok(()) } else { Err(-32) }
-  }
-  // A different physical generation cannot replace this read's selection.
-  // Observe only the changed original Run inside the same fresh Read, with
-  // the known exact extent and its existing typed journal-row validator.
   match
     physical_journal_row(
-      current.physical,
+      physical,
       check,
       1,
       "client_runs",
       original.key,
-      expected_body_length=Some(extent),
+      maximum_body_length=Some(262144),
     ) {
-    Ok(Some(row)) if row.key == original.key && row.revision == header.revision =>
+    Ok(Some(row)) if row.key == original.key &&
+      row.revision == original.revision &&
+      row.body == original.body => Ok(())
+    Ok(Some(row)) if row.key == original.key =>
       submission_run_row_original_with_identity(row, None).bind(_ => Err(-32))
     Ok(_) => Err(-32)
     Err(code) => Err(code)
@@ -423,24 +422,14 @@ fn observe_saved_result_run_control(
 }
 
 ///|
-// Reobserve the original Run control before one bounded owner quantum.
+// A planning turn consumes only the contracts already admitted in the
+// original Read. It has no current supplier and cannot produce coordinates.
 fn advance_saved_result_read(
-  value : Instance,
-  record : StoredSubmissionProjection,
-  configuration : StoredRunConfiguration,
-) -> Result[Bool, Int] {
-  guard record.saved_result is Some(retained) &&
-    retained.owner is Some(owner) &&
-    retained.advances_remaining > 0 else {
-    return Err(-33)
-  }
-  let remaining = retained.advances_remaining
-  retained.advances_remaining = -1
-  match
-    observe_saved_result_run_control(value, record, configuration, retained) {
-    Err(code) => return Err(code)
-    Ok(_) => ()
-  }
+  retained : StoredSavedResultRead,
+  owner : @publication.PublicationCommitPreparation,
+  remaining : Int,
+) -> Result[Int, Int] {
+  retained.metadata = Refused
   let result = if retained.commit_observation {
     guard retained.view is Some(view) else { return Err(-33) }
     owner.advance_observed_commit(view, 256)
@@ -451,31 +440,21 @@ fn advance_saved_result_read(
     Ok(progress) => progress
     Err(_) => return Err(-31)
   }
-  let mut next = remaining - 1
   if done {
     if retained.commit_observation {
-      return Ok(true)
+      retained.metadata = AwaitingCurrent
+      return Ok(2)
     }
     match begin_saved_result_commit_observation(retained, owner) {
       Err(code) => return Err(code)
       Ok(_) => ()
     }
-    next = SAVED_RESULT_ADVANCES_PER_PHASE
-  } else if next == 0 {
-    return Err(-34)
+    retained.metadata = Planning(SAVED_RESULT_ADVANCES_PER_PHASE)
+  } else {
+    guard remaining > 1 else { return Err(-34) }
+    retained.metadata = Planning(remaining - 1)
   }
-  match
-    saved_result_read_current(
-      value,
-      record,
-      configuration,
-      retained.result_name,
-    ) {
-    Err(code) => return Err(code)
-    Ok(_) => ()
-  }
-  retained.advances_remaining = next
-  Ok(false)
+  Ok(1)
 }
 
 ///|
@@ -653,7 +632,6 @@ fn finish_saved_result_read(
     Err(code) => return Err(code)
     Ok(_) => ()
   }
-  retained.advances_remaining = 0
   Ok(wire)
 }
 
@@ -722,13 +700,17 @@ fn supply_saved_result_read(
 }
 
 ///|
-// Only the matched private selector can return 1 for an unfinished read.
-// No part of the result wire becomes readable until the existing supply succeeds.
+// The matched private selector has two observed boundaries. One loads
+// the physical originals. The other confirms current before producing
+// any coordinates. Between them only the bounded planner can advance.
 fn produce_incremental_saved_result(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
 ) -> Int {
+  if value.closing || value.runtime_closing || record.output_closed {
+    return -5
+  }
   if !record.invoked {
     record.invoked = true
     return match begin_saved_result_read(value, record, configuration) {
@@ -736,14 +718,36 @@ fn produce_incremental_saved_result(
       Ok(_) => 1
     }
   }
-  match advance_saved_result_read(value, record, configuration) {
-    Err(code) => code
-    Ok(false) => 1
-    Ok(true) =>
+  guard record.saved_result is Some(retained) && retained.owner is Some(owner) else {
+    return -33
+  }
+  match retained.metadata {
+    Planning(remaining) =>
+      match advance_saved_result_read(retained, owner, remaining) {
+        Err(code) => code
+        Ok(progress) => progress
+      }
+    AwaitingCurrent => {
+      retained.metadata = Refused
+      match
+        observe_saved_result_source_points(
+          value, record, configuration, retained, false,
+        ) {
+        Err(code) => return code
+        Ok(_) => ()
+      }
       match finish_saved_result_read(value, record, configuration) {
         Err(code) => code
-        Ok(wire) => supply_saved_result_read(value, record, wire)
+        Ok(wire) => {
+          let code = supply_saved_result_read(value, record, wire)
+          if code == 0 {
+            retained.metadata = Available
+          }
+          code
+        }
       }
+    }
+    Available | Refused => -33
   }
 }
 
@@ -753,36 +757,30 @@ fn reobserve_saved_result_read(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   retained : StoredSavedResultRead,
-  targeted_task_material? : Bool = false,
-  targeted_identity_rows? : Bool = false,
-  task_material_proof? : SavedTaskMaterialProof? = None,
-  same_reader_census? : Bool = false,
-  reuse_proven_fence_rows? : Bool = false,
 ) -> Result[Unit, Int] {
   guard configuration.host_current is Some(current_handle) &&
     value.host_currents.get(current_handle) is Some(current) else {
     return Err(-32)
   }
-  let check = () => {
-    saved_result_read_current(
+  let phase = match
+    open_saved_journal_read_phase(
       value,
       record,
       configuration,
-      retained.result_name,
-    )
-  }
-  match check() {
-    Err(code) => return Err(code)
-    Ok(_) => ()
-  }
-  if task_material_proof is Some(proof) &&
-    (
-      !physical_equal(proof.retained, retained) ||
-      !physical_equal(proof.configuration, configuration) ||
-      proof.physical != current.physical
+      () => {
+        saved_result_read_current(
+          value,
+          record,
+          configuration,
+          retained.result_name,
+        )
+      },
+      record.kind == INCREMENTAL_SAVED_RESULT_KIND,
     ) {
-    return Err(-32)
+    Ok(phase) => phase
+    Err(code) => return Err(code)
   }
+  let check = phase.check
   let catalog_status = physical_journal_schema(current.physical)
   let read = (table, key) => {
     physical_journal_row(current.physical, check, 1, table, key)
@@ -790,70 +788,77 @@ fn reobserve_saved_result_read(
   let scan = (table, cursor) => {
     physical_journal_row(current.physical, check, 0, table, cursor)
   }
-  let read_task_slots = if targeted_task_material {
-    Some(
-      (
-        (run_key, ordinal) => {
-          physical_journal_task_material_row(
-            current.physical,
-            check,
-            run_key,
-            ordinal,
-          )
-        },
-        -32,
-      ),
-    )
-  } else {
-    None
-  }
-  let read_identity = if targeted_identity_rows {
-    let submission = @host.client_saved_submission_row(retained.snapshot)
-    guard @host.client_saved_submission_run_row(retained.snapshot) is Some(run) &&
-      submission.key.length() == 71 &&
-      run.key.length() == 71 else {
-      return Err(-32)
-    }
-    let keys = @utf8.encode(submission.key + run.key)
-    Some((table, key) => {
-      if table == "client_submitted_intents" && key == submission.key {
-        physical_journal_saved_identity_row(
-          current.physical,
-          check,
-          keys,
-          0,
-          submission.body.length(),
-          run.body.length(),
-        )
-      } else if table == "client_runs" && key == run.key {
-        physical_journal_saved_identity_row(
-          current.physical,
-          check,
-          keys,
-          1,
-          submission.body.length(),
-          run.body.length(),
-        )
-      } else {
-        Err(-32)
-      }
-    })
-  } else {
-    None
-  }
-  rebind_saved_result_originals(
+  let rebound = rebind_saved_result_originals(
     retained,
     catalog_status,
     scan,
     read,
-    read_identity~,
-    read_task_slots~,
-    census_ticket=if same_reader_census { current.physical } else { 0 },
-    census_current=physical_journal_saved_reader,
+    match_group=Some(index => {
+      match_saved_publication_group(retained, index, current.physical, check)
+    }),
     target_cancellation=configuration.sdk is Some(_),
-    reuse_proven_task_material=task_material_proof is Some(_),
-    reuse_proven_fence_rows~,
   )
+  match phase.finish {
+    Some(finish) => rebound.bind(_ => finish())
+    None => rebound
+  }
+}
+
+///|
+fn match_saved_publication_group(
+  retained : StoredSavedResultRead,
+  start : Int,
+  ticket : Int,
+  current : () -> Result[Unit, Int],
+) -> Result[Int, Int] {
+  let mut end = start
+  let mut size = 0
+  while end < retained.fences.length() && end - start < 16 {
+    let (table, key, revision, body) = retained.fences[end]
+    if table != "publication_contract" ||
+      key.length() != 71 ||
+      revision < 0L ||
+      body.length() > 16384 - size - 83 {
+      break
+    }
+    size += 83 + body.length()
+    end += 1
+  }
+  if end - start < 2 {
+    return Ok(0)
+  }
+  match current() {
+    Err(code) => return Err(code)
+    Ok(_) => ()
+  }
+  let wire : FixedArray[Byte] = FixedArray::make(size, 0)
+  let mut pos = 0
+  for index in start..<end {
+    let (_, key, revision, body) = retained.fences[index]
+    let cid = @utf8.encode(key)
+    if cid.length() != 71 {
+      return Ok(0)
+    }
+    for i in 0..<71 {
+      wire[pos + i] = cid[i]
+    }
+    for i in 0..<8 {
+      wire[pos + 71 + i] = (revision >> (8 * i)).to_int().to_byte()
+    }
+    for i in 0..<4 {
+      wire[pos + 79 + i] = (body.length() >> (8 * i)).to_byte()
+    }
+    for i in 0..<body.length() {
+      wire[pos + 83 + i] = body[i]
+    }
+    pos += 83 + body.length()
+  }
+  match physical_journal_match_publication(ticket, wire, size, end - start) {
+    1 => current().map(_ => end - start)
+    0 => Ok(0)
+    -32 => Err(-32)
+    _ => Err(-41)
+  }
 }
 
 ///|
@@ -871,6 +876,7 @@ fn rebind_saved_result_originals(
     Int,
   )? = None,
   census_ticket? : Int = 0,
+  match_group? : ((Int) -> Result[Int, Int])? = None,
   census_current? : (Int) -> Int64 = _ => -41L,
   target_cancellation? : Bool = false,
   reuse_proven_task_material? : Bool = false,
@@ -960,7 +966,26 @@ fn rebind_saved_result_originals(
   if same && reuse_proven_fence_rows {
     return Ok(())
   }
-  for (table, key, revision, body) in retained.fences {
+  // Cancellation was already checked above, including the original full check
+  // when no prior census was available. The physical import separately admits
+  // only its own uninterrupted read-only transaction before comparing bodies.
+  let mut grouped = true
+  let mut index = 0
+  while index < retained.fences.length() {
+    if grouped &&
+      retained.fences[index].0 == "publication_contract" &&
+      match_group is Some(compare) {
+      match compare(index) {
+        Err(code) => return Err(code)
+        Ok(count) if count > 0 => {
+          index += count
+          continue
+        }
+        _ => grouped = false
+      }
+    }
+    let (table, key, revision, body) = retained.fences[index]
+    index += 1
     match read(table, key) {
       Ok(Some(row)) if row.key == key &&
         row.revision == revision &&
@@ -973,39 +998,148 @@ fn rebind_saved_result_originals(
 }
 
 ///|
+fn saved_delivery_source_facts(
+  run : @host.ClientJournalPhysicalRow,
+  index_key : String,
+  index_revision : Int64,
+  index_body : Bytes,
+) -> FixedArray[Byte]? {
+  if run.key.length() != 71 ||
+    index_key.length() != 64 ||
+    index_body.length() != 71 ||
+    run.body.is_empty() ||
+    run.body.length() > 262144 ||
+    run.revision < 0L ||
+    index_revision < 0L {
+    return None
+  }
+  let run_key = @utf8.encode(run.key)
+  let index_key = @utf8.encode(index_key)
+  if run_key.length() != 71 || index_key.length() != 64 {
+    return None
+  }
+  // The existing point-transfer workspace covers the fixed 226-byte wire.
+  // The original Run BLOB is borrowed separately without rebuilding it.
+  let facts : FixedArray[Byte] = FixedArray::make(226, 0)
+  for i in 0..<71 {
+    facts[i] = run_key[i]
+    facts[155 + i] = index_body[i]
+  }
+  for i in 0..<64 {
+    facts[83 + i] = index_key[i]
+  }
+  for i in 0..<8 {
+    facts[71 + i] = (run.revision >> (8 * i)).to_int().to_byte()
+    facts[147 + i] = (index_revision >> (8 * i)).to_int().to_byte()
+  }
+  for i in 0..<4 {
+    facts[79 + i] = (run.body.length() >> (8 * i)).to_byte()
+  }
+  Some(facts)
+}
+
+///|
+// The retained graph supplies immutable Result material. Normal delivery
+// observes only the selected Run and index before using it again.
+fn validate_saved_delivery_source(
+  value : Instance,
+  parent : StoredSubmissionProjection,
+  current : StoredRunConfiguration,
+  retained : StoredSavedResultRead,
+  closed_read_phase? : Bool = false,
+) -> Result[Bool, Int] {
+  guard retained.metadata is Available else { return Err(-32) }
+  observe_saved_result_source_points(
+    value, parent, current, retained, closed_read_phase,
+  )
+}
+
+///|
+fn saved_result_source_coordinates(
+  retained : StoredSavedResultRead,
+) -> (@host.ClientJournalPhysicalRow, String, String, Int64, Bytes)? {
+  guard @host.client_saved_submission_run_row(retained.snapshot) is Some(run) &&
+    retained.fences.iter().find_first(row => row.0 == "public_index")
+    is Some((table, key, revision, body)) else {
+    return None
+  }
+  Some((run, table, key, revision, body))
+}
+
+///|
+// Metadata preparation also checks these points before returning coordinates.
+fn observe_saved_result_source_points(
+  value : Instance,
+  parent : StoredSubmissionProjection,
+  current : StoredRunConfiguration,
+  retained : StoredSavedResultRead,
+  closed_read_phase : Bool,
+) -> Result[Bool, Int] {
+  guard current.host_current is Some(handle) &&
+    value.host_currents.get(handle) is Some(original) &&
+    saved_result_source_coordinates(retained)
+    is Some((run, table, key, revision, body)) else {
+    return Err(-32)
+  }
+  let check = () => {
+    saved_result_read_current(value, parent, current, retained.result_name)
+  }
+  if saved_delivery_source_facts(run, key, revision, body) is Some(facts) {
+    match check() {
+      Err(code) => return Err(code)
+      Ok(_) => ()
+    }
+    // The same Host call enters the closed reader and compares the exact
+    // source under it. No additional proof call precedes the physical read.
+    let phase_current = saved_journal_phase_current(
+      value, parent, current, handle, original,
+    )
+    let mode = if closed_read_phase { 1 } else { 0 }
+    match
+      physical_journal_match_saved_source(
+        original.physical,
+        mode,
+        facts,
+        run.body,
+        facts,
+        0,
+        facts,
+        0,
+      ) {
+      2 if closed_read_phase => return phase_current().map(_ => true)
+      1 => return check().map(_ => false)
+      0 => ()
+      _ => return Err(-41)
+    }
+  }
+  // Keep the full observation on a changed source. The existing Run decoder
+  // still classifies the actual new row before this Saved selection refuses.
+  match observe_changed_saved_run(original.physical, run, check) {
+    Err(code) => return Err(code)
+    Ok(_) => ()
+  }
+  match physical_journal_row(original.physical, check, 1, table, key) {
+    Ok(Some(row)) if row.key == key &&
+      row.revision == revision &&
+      row.body == body => Ok(false)
+    Ok(_) => Err(-32)
+    Err(code) => Err(code)
+  }
+}
+
+///|
 fn validate_saved_result_read(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-  targeted_task_material? : Bool = false,
-  task_material_proof? : SavedTaskMaterialProof? = None,
-  same_reader_census? : Bool = false,
-  reuse_proven_fence_rows? : Bool = false,
-  read_only_saved_control? : Bool = false,
 ) -> Result[Unit, Int] {
   guard record.saved_result is Some(retained) &&
-    retained.advances_remaining == 0 &&
+    retained.metadata is Available &&
     retained.owner is Some(owner) &&
     retained.view is Some(view) else {
     return Err(-32)
   }
-  if read_only_saved_control {
-    guard record.kind == INCREMENTAL_SAVED_RESULT_KIND else { return Err(-32) }
-    return observe_saved_result_run_control(
-      value, record, configuration, retained,
-    )
-  }
-  match
-    reobserve_saved_result_read(
-      value,
-      record,
-      configuration,
-      retained,
-      targeted_task_material~,
-      task_material_proof~,
-      same_reader_census~,
-      reuse_proven_fence_rows~,
-    ) {
+  match reobserve_saved_result_read(value, record, configuration, retained) {
     Err(code) => return Err(code)
     Ok(_) => ()
   }
@@ -1046,6 +1180,12 @@ fn close_saved_result_read(
     retained.policy_capacity = None
   }
   retained.selection = None
+  if retained.metadata_transfer_capacity is Some(capacity) {
+    if @resources.settle_capacity(value.root, capacity) is Err(_) {
+      return -4
+    }
+    retained.metadata_transfer_capacity = None
+  }
   if retained.selection_capacity is Some(capacity) {
     if @resources.settle_capacity(value.root, capacity) is Err(_) {
       return -4
@@ -1076,13 +1216,13 @@ fn retire_saved_result_transport(
     @buffers.buffer_length(value.pool, record.slot) is Some(_) else {
     return -2
   }
-  saved.advances_remaining = -1
+  saved.metadata = Refused
   value.copies.remove(handle) |> ignore
   let code = status(
     @buffers.retire_consumed_output_transport(value.pool, record.slot),
   )
   if code == 0 {
-    saved.advances_remaining = 0
+    saved.metadata = Available
   }
   code
 }

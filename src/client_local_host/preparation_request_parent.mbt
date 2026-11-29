@@ -108,6 +108,18 @@ priv enum ClientRequestDomainCompilationInputs {
     ClientInstalledSequenceContracts,
     @publication_host.ClientEffectKeyedPlanGraph
   )
+  RequestEffectKeyedCompilation(
+    @publication_host.ClientKeyedAcquisition,
+    ClientInstalledSequenceContracts,
+    @publication_host.ClientEffectKeyedPlanGraph,
+    @publication_host.ClientEffectCompilation
+  )
+  RequestEffectKeyedRun(
+    @publication_host.ClientKeyedAcquisition,
+    ClientInstalledSequenceContracts,
+    @publication_host.ClientEffectKeyedPlanGraph,
+    ClientRequestEffectKeyedRun
+  )
   RequestModelGraph(
     @publication_host.ClientCompilationManifests,
     @publication_host.ClientPureCompilationLimits,
@@ -188,6 +200,7 @@ struct ClientRequestPreparation[I] {
   mut compiled_effect : @publication_host.PreparedClientEffectComputation?
   mut effect_plan : ClientInstalledEffectManagedPlan?
   mut program_normalization : ClientRequestProgramNormalization?
+  mut keyed_file_store_normalization_work : @resources.PreparationPhaseWorkContinuation64?
   mut program_authoring : ClientRequestProgramAuthoring?
   mut program_data : @checked.ParsedCheckDataEstimate?
   mut program_plan_quote : (Int64, Int64)?
@@ -339,7 +352,8 @@ let request_preparation_fixed_control_envelope : @execution.PreparationRepresent
   // Price both4H/11R/16W entries before initial inventory construction, not from the
   // separate exclusive control group or another Request's free allowance.
   record_headers: 271L,
-  reference_slots: 505L,
+  // An earlier keyed File STORE receipt can survive a refused finish.
+  reference_slots: 506L,
   // The adopted Run keeps one scalar high-water extent for its Sample start.
   // The preparation owner retains one scalar for its read-only Debug Plan.
   scalar_words: 563L,
@@ -517,6 +531,7 @@ fn[I] begin_request_preparation_original(
     compiled_effect: None,
     effect_plan: None,
     program_normalization: None,
+    keyed_file_store_normalization_work: None,
     program_authoring: None,
     program_data: None,
     program_plan_quote: None,
@@ -863,6 +878,10 @@ pub fn[I] abort_request_preparation_after_cleanup(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
+  match finish_request_keyed_file_store_normalization_work(owner) {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
   match finish_request_program_authoring_work(owner) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -906,6 +925,21 @@ pub fn[I] abort_request_preparation_after_cleanup(
   owner.computation_limits = None
   // Keep the original Effect until its last constructor borrower returns.
   // Its cached normalization custody is severed only after logical retirement.
+  if owner.effect_plan is Some(plan) && plan.keyed_inventory is Some(inventory) {
+    // Only a managed Run can start the Plan. Before adoption the Request
+    // retains the original census until the last child is gone.
+    guard owner.effect_capacity is Some(_) &&
+      owner.input is Some(_) &&
+      !inventory.started &&
+      inventory.operation_children == 0 else {
+      return Err(WrongPhase)
+    }
+    match finish_effect_keyed_inventory_after_children(plan, owner.ledger) {
+      Err(@resources.Resource(issue)) => return Err(Capacity(Resource(issue)))
+      Err(_) | Ok(false) => return Err(WrongPhase)
+      Ok(true) => ()
+    }
+  }
   owner.effect_plan = None
   owner.program_normalization = None
   owner.program_authoring = None

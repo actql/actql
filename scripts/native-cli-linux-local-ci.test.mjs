@@ -418,14 +418,18 @@ test('CI pinned component downloader keeps bounded reset and gateway retries and
 
 test('mandatory Local installation retains ingress controls on its actual installed runtime',()=>{
   const installed=readFileSync(new URL('./test-native-cli-source-free-install.mjs',import.meta.url),'utf8');
+  const emitted=installed.replace(/\s+/gu,'');
   const transport=readFileSync(new URL('./test-native-client.mjs',import.meta.url),'utf8');
   const fixture=readFileSync(new URL('./test-native-local-cli.test.mjs',import.meta.url),'utf8');
   const selection=nativeInstalledIngressSelection();
   for(const file of ['test-native-local-cli.test.mjs','test-native-file-source-queries.test.mjs'])
     assert.equal(selection.files.filter(path=>path.endsWith('/'+file)).length,1,file);
   assert.equal(selection.expectedTests,16+nativeInstalledSourceQueries.length);
-  assert(installed.includes('const {files,expectedTests}=nativeInstalledIngressSelection()'));
-  assert(installed.includes('admitInstalledLocalRuntime({root:platformRoot,metadata:artifact.localRuntime'));
+  assert(emitted.includes('const{files,expectedTests}=nativeInstalledIngressSelection()'));
+  const artifactCheck=emitted.indexOf('assert.deepEqual(artifact,expected);');
+  const member=emitted.indexOf('constlocalRuntimeMember=artifact.localRuntime;');
+  const runtime=emitted.indexOf('admitInstalledLocalRuntime({root:platformRoot,metadata:localRuntimeMember,expected:runtimeIdentity})');
+  assert(artifactCheck>=0 && artifactCheck<member && member<runtime);
   for(const key of ['ACTQL_TEST_NATIVE_CLIENT_LAUNCHER','ACTQL_TEST_NATIVE_CLIENT_BINARY']) {
     assert(installed.includes(key),key);assert(fixture.includes(key),key);
   }
@@ -435,8 +439,10 @@ test('mandatory Local installation retains ingress controls on its actual instal
   }
   assert(!transport.includes("import('./test-native-local-cli.test.mjs')"));
   assert(!fixture.includes('prepareNativeRuntimeBundleLibraries'));
-  assert(installed.indexOf('if(runIngress)')>installed.indexOf('} catch (error) { failure = error; }'));
-  assert(installed.includes("new AggregateError([failure,error],'Installed Local execution and ingress failed')"));
+  const primary=emitted.indexOf('}catch(error){failure=error;if(diagnoseFailure');
+  const ingress=emitted.indexOf('if(runIngress){try{awaitrunIngress();}');
+  assert(primary>=0 && primary<ingress);
+  assert(emitted.includes("newAggregateError([failure,error],'InstalledLocalexecutionandingressfailed')"));
 });
 
 

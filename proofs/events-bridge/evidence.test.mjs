@@ -16,7 +16,7 @@ test('Bridge source membership includes additions and rejects missing/symlink in
     execFileSync('git', ['init', '--quiet'], {cwd: fixtureRoot});
     const directory = join(fixtureRoot, 'proofs/events-bridge'); mkdirSync(directory, {recursive: true});
     writeFileSync(join(fixtureRoot, '.gitignore'), '_build/\n');
-    for (const name of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'check.mjs'])
+    for (const name of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'check.mts'])
       writeFileSync(join(directory, name), name);
     const initial = bridgeSnapshot(fixtureRoot);
     mkdirSync(join(directory, '_build')); writeFileSync(join(directory, '_build/cache'), 'not a source input');

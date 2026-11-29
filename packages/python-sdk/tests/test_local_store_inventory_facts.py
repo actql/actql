@@ -32,11 +32,14 @@ class StoreInventoryFactsTests(unittest.TestCase):
             count = [2]
             def call(family, name, *args):
                 if family == 'publication_commit_export' and name == 'result_count': return count[0]
-                if family == 'publication_commit_export' and name == 'validate_payload_binding' and args[1] == record.handle:
-                    self.assertEqual(args, (23, 72, 31, 1, 1))
+                if family == 'publication_commit_export' and name in ('prepare_reader_evidence', 'validate_sealed_reader_facts') and args[1] == record.handle:
+                    expected = core._next_ticket if name == 'prepare_reader_evidence' else second.pending_input.handle
+                    self.assertEqual(args, (23, 72, 31, 1, 1, expected))
                     calls.append((family, name, args))
+                    if name == 'validate_sealed_reader_facts' and state['snapshot']:
+                        return state['binding'] or state['snapshot'] - 1024
                     return state['binding']
-                if family == 'payload_record' and name == 'validate_snapshot' and args[0] == record.handle:
+                if family == 'payload_record' and name == 'finish_reader_evidence' and args[0] == record.handle:
                     self.assertEqual(args[2], 31)
                     calls.append((family, name, args))
                     return state['snapshot']

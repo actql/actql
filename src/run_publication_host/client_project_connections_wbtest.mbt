@@ -69,3 +69,30 @@ test "project connections preserve original wire geometry without a source-free 
     admit_client_source_free_project_bindings(Some(empty), None) is Ok(_),
   )
 }
+
+///|
+test "selected Local root and version stay on the exact original connection ordinal" {
+  let wire =
+    #| {"version":"actql-connectors/0.1","connections":{
+    #|  "other":{"connector":"notion","root":"./foreign","version":"content"},
+    #|  "source":{"connector":"local","root":"../input-e\u0301","tables":{}},
+    #|  "output":{"connector":"local","root":"./output","version":"content"},
+    #|  "invalid":{"connector":"local","root":"./bad\u0000path"},
+    #|  "unsupported":{"connector":"local","root":"./output","version":null}
+    #| }}
+  let original = admit_client_project_connections(wire).unwrap()
+  assert_eq(original.local_file_at(0), NotLocal)
+  assert_eq(original.local_file_at(1), LocalFile("../input-é", false))
+  assert_true(original.at(1).unwrap().2.contains("input-e\\u0301"))
+  assert_eq(original.local_file_at(2), LocalFile("./output", true))
+  assert_eq(original.local_file_at(3), InvalidRoot)
+  assert_eq(original.local_file_at(4), UnsupportedVersion)
+  assert_eq(original.local_file_at(5), NotLocal)
+  assert_eq(original.original_wire(), wire)
+  let selected = original.local_files(1, 4096, 16).unwrap()
+  assert_eq(selected.root, "../input-é")
+  assert_false(selected.content_version)
+  assert_true(
+    original.local_files(4, 4096, 16) is Err(LocalFilesVersionUnavailable),
+  )
+}

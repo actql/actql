@@ -4,7 +4,7 @@ import {localContractLimits as limits, localOutputLimits} from './local-publicat
 import {cid, policyCid, instant} from './local-query-invocation.mjs';
 
 type ContractLimits = typeof limits;
-type RetentionTimes = Readonly<{availableUntil: string; deleteBy: string; metadataDeleteBy: string}>;
+type RetentionTimes = Readonly<{availableUntil: string; deleteBy: string; extensionCeilingAt: string; metadataDeleteBy: string}>;
 type EffectRetentionTimes = RetentionTimes & Readonly<{
   expiresAt: string | undefined;
   retentionContractCid: string;
@@ -130,10 +130,11 @@ export function localRetentionTimes(now: () => string, retainUntil?: string): Re
   const at = Date.parse(now());
   const availableAt = retainUntil === undefined ? at + 60 * 60 * 1000
     : Math.max(at + 60 * 60 * 1000, Date.parse(retainUntil));
+  const metadataDeleteBy = instant(Math.max(at + 7 * 24 * 60 * 60 * 1000,
+    availableAt + 2 * 60 * 60 * 1000));
   return Object.freeze({availableUntil: instant(availableAt),
-    deleteBy: instant(availableAt + 60 * 60 * 1000),
-    metadataDeleteBy: instant(Math.max(at + 7 * 24 * 60 * 60 * 1000,
-      availableAt + 2 * 60 * 60 * 1000))});
+    deleteBy: instant(availableAt + 60 * 60 * 1000), extensionCeilingAt: metadataDeleteBy,
+    metadataDeleteBy});
 }
 
 export function keyedInputRetentionSelection<Selection>(acquired: {selectRetention(): Selection}): Selection {
@@ -142,13 +143,13 @@ export function keyedInputRetentionSelection<Selection>(acquired: {selectRetenti
 
 function issueLocalResultRetention<Retention>(control: RetentionIssuer<Retention>,
   dataPolicyCid: string, selection: RetentionTimes): Retention {
-  const {availableUntil, deleteBy, metadataDeleteBy} = selection;
+  const {availableUntil, deleteBy, extensionCeilingAt, metadataDeleteBy} = selection;
   return control.seal('result_retention_policy', JSON.stringify({
     version: 'actql-result-retention-policy/0.1',
     retention_contract_cid: retentionDependencies[0].cid,
     effective_data_policy_cid: dataPolicyCid,
     available_until: availableUntil, delete_by: deleteBy,
-    extension_ceiling_at: metadataDeleteBy,
+    extension_ceiling_at: extensionCeilingAt,
     metadata_retention_policy_cid: retentionDependencies[1].cid,
     metadata_delete_by: metadataDeleteBy,
     clock_contract_cid: retentionDependencies[2].cid,

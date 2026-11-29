@@ -35,8 +35,6 @@ neither repairs nor claims that boundary.
 
 Original source/logs and actual Owner ±43155/own-lock closure are preserved outside
 Git. Final clean-source results are recorded separately; the failed 25/31 receipt
-and original G full-Core failures are not converted to PASS. Reproduce using the
-existing nonzero 60s/TERM5 non-Heavy guard:
-`node reviews/2026-10-13-frontend-core-checkpoint/join-property-prepared-checks.mjs`.
+and original G full-Core failures are not converted to PASS. The [archived JOIN property runner](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/reviews/2026-10-13-frontend-core-checkpoint/join-property-prepared-checks.mjs) used the 60s/TERM5 guard.
 New external-installed E2E0; full Core, Heavy, Native/Wasm runtime, package/provider
 campaign and Hosted CI0. This unit does not establish all frontend scope coverage.

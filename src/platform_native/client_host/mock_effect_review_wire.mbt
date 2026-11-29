@@ -19,11 +19,30 @@ fn emit_native_mock_effect_review(
   captured : @publication.PublicationContract,
   review_wire : String,
   authoring_cid : String,
+  projection : @publication.FileEffectProjectionPacket?,
 ) -> Unit raise @encode.EncodeFailure {
   @encode.begin_object(writer)
+  @encode.key(writer, "version")
+  @encode.string_value(
+    writer,
+    if projection is Some(_) {
+      "actql-native-local-effect-review-file-projection/0.1"
+    } else {
+      "actql-native-local-effect-review-reference/0.1"
+    },
+  )
+  match projection {
+    None => {
+      @encode.key(writer, "review_wire")
+      @encode.string_value(writer, review_wire)
+    }
+    Some(packet) => {
+      @encode.key(writer, "file_projection_cid")
+      @encode.string_value(writer, packet.digest())
+    }
+  }
   for
     (key, value) in [
-      ("version", "actql-native-local-effect-review-reference/0.1"),
       ("provider", "native-local-project-mock"),
       ("request_scope_cid", @host.client_request_scope_cid(request)),
       ("authority_scope_cid", @host.client_request_authority_scope_cid(request)),
@@ -39,7 +58,6 @@ fn emit_native_mock_effect_review(
         @publication.publication_contract_json(receipt),
       ),
       ("captured_run_cid", @publication.publication_contract_identity(captured)),
-      ("review_wire", review_wire),
       ("authoring_context_cid", authoring_cid),
     ] {
     @encode.key(writer, key)
@@ -194,6 +212,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
   max_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
+  prepared_capture? : @publication.PreparedCapturedEffectRun? = None,
 ) -> Result[Unit, NativeClientMockModelIssue] {
   try {
     let definition = materials.run_definition
@@ -233,10 +252,33 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
     }
     let binding = mock_model_require(
       @publication.prepare_effect_capture_holding_binding(
-        definition, invocation, definitions, artifacts, manifest, receipt, captured,
-        preview_identity, store_authority, max_bytes, max_nodes, max_depth,
+        definition,
+        invocation,
+        definitions,
+        artifacts,
+        manifest,
+        receipt,
+        captured,
+        preview_identity,
+        store_authority,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        prepared=prepared_capture,
       ).map_err(issue => Review(Binding(issue))),
     )
+    let projection = match prepared_capture {
+      None => None
+      Some(prepared) =>
+        Some(
+          mock_model_require(
+            self.prepare_file_effect_projection_in_original_read(
+              store, first, definition, prepared, preview_identity, review_wire,
+              principal, connection, namespace_id, store_authority, max_bytes, owner_current,
+            ),
+          ),
+        )
+    }
     let measure = @encode.measuring_writer(max_bytes, max_nodes, max_depth)
     emit_native_mock_effect_review(
       measure,
@@ -255,6 +297,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_wire,
       authoring_cid,
+      projection,
     )
     let (bytes, nodes, depth) = @encode.finish_measurement_usage(measure)
     mock_model_require(
@@ -293,6 +336,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       captured,
       review_wire,
       authoring_cid,
+      projection,
     )
     let continuation = @encode.finish(writer)
     guard @publication.run_definition_run_id(definition) is Ok(run_id) &&
@@ -373,6 +417,7 @@ pub fn NativeLocalJournalCapture::save_original_effect_review_in_original_read(
       max_nodes,
       max_depth,
       metadata,
+      projection,
     )
   } catch {
     NativeMockModelStop(issue) => Err(issue)

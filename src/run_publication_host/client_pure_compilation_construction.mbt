@@ -199,7 +199,8 @@ fn measure_prepared_client_compilation_construction_owned(
     ) {
     return Err(InvalidLimits)
   }
-  let tasks = !components.is_empty() ||
+  let tasks = effect is Some(_) ||
+    !components.is_empty() ||
     prepared_client_requires_task_compilation(value)
   let graph = value.graph
   let count = @strategy.graph_task_count(graph)

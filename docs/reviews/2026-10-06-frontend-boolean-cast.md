@@ -32,7 +32,9 @@ After the change:
 All tests use `node scripts/local-checks.mjs test node|moon -- ...`; Moon tests
 select `--target js` and exact files. Native/Wasm/full Core/manual CI are not run.
 
-The ordinary packed corpus and its `--boolean-cast-only` selection include
+Git preserves the original selector test and fixture. [Test](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/scripts/boolean-cast-source-input.test.mjs), [fixture](https://github.com/actql/actql/blob/b605234b4e4fcf667e8d4016dcbaaf067a3bf076/scripts/fixtures/boolean-cast-source-input.mjs).
+
+The October 6 packed corpus and its `--boolean-cast-only` selection included
 8 successes (including an independent JSON control), 4 preparation refusals,
 and 1 admitted invalid-string cast failure per Local/HTTPS transport. Expectations
 include values, declaration-order columns, nullability, empty typed Result,

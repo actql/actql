@@ -1436,6 +1436,32 @@ verify actual payload facts, current publication authority and the durable commi
 boundary. This ABI does not write an index, acknowledge persistence, admit a Run,
 retry an unknown operation or supply saved-Run recovery.
 
+### Original Result reader evidence
+
+Private ABI 106 prepares initial reader evidence on the original binding and
+selects the next metadata loan before the Host generates its bytes. Completion
+consumes only the expected sealed input and reobserves current physical
+custody. Completed readers use a composite judgment within the original
+physical frame. The Saved entry retains its existing scoped census authority.
+
+For an installed Saved reader, the first binding judgment and its bounded
+metadata transfer share a read-only physical frame. The existing journal
+observer returns that frame's exact serial to the two evidence exports.
+Completion requires the same serial, checks current Result authority, and
+compares the sealed facts to the retained original record. An interrupted
+frame or a replacement reader cannot complete the prepared loan. Writer
+transactions still perform their separate physical observations.
+
+### Bounded publication steps
+
+Private ABI 107 returns progress from the step that produced it. Capture,
+commit preparation and Store observation return an i64. Negative values retain
+their existing refusal codes. For a nonnegative value, the low bit reports
+readiness and the remaining bits report work consumed in the original quantum.
+Cumulative work across all three stages remains available for diagnostics.
+Current authorization, the physical Store transaction and confirmation of its
+outcome stay at their existing boundaries.
+
 ### Validated commit candidate export
 
 The portable publisher callback port is installed by the trusted Host using the
@@ -3817,8 +3843,11 @@ This is a closed computation validated before effects or result escape, not a
 cached authority decision. The full original file/root/Store graph is checked on
 admission, before and after each effect import, and before the scalar result can
 return. Exact thread, binding, reader, input/current loan, operation, lifetime and
-SQL transaction identities remain checked inside the invocation. Each actual
-Journal query retains its schema, mutation, metadata and cumulative query/copy
+SQL transaction identities remain checked inside the invocation. The installed
+read-only path shares the metadata row comparison for the same SQLite snapshot
+before an effect. Physical file checks still run, and an effect requires its own
+Store observation. Each actual Journal query retains its schema, mutation,
+metadata and cumulative query/copy
 fences; Core continues to inspect every requested row, final EOF and Account
 decision. No authorization import or original work/fuel boundary is removed.
 
@@ -3842,6 +3871,39 @@ row. The Store refuses a write through a live closed invocation and ends
 eligibility before applying or reusing that row. Precommit and readback keep
 their original validation, with the same reader's copy and query counters in
 force through precommit.
+
+Ordinary Saved delivery can admit the closed journal phase and compare the
+selected Run and public index through one ABI call. MoonBit borrows the
+original Run body and supplies the expected keys, generations and index body.
+Descriptor preparation also supplies its two bounded metadata targets. SQLite
+compares the originals and selects the descriptor bundle in one statement.
+A mismatch returns no descriptor. It goes through the original typed Run and
+index observers before the Saved selection can be refused or used. The guest checks the retained
+holders and Account within the phase. The Host checks the physical originals
+on entry and return, and each new export enters its own observation.
+
+The ordinary SQLite reader compares the retained metadata rows and checks
+membership of the adoption and settings namespaces in one statement. The
+membership check uses their bounded key ranges, and the existing metadata
+comparison supplies the exact bodies and generations. The same physical
+reader can reuse completeness only for those original members and that
+transaction observation. Each new snapshot or local mutation is observed
+again. Borrowing the epoch fence samples the original custody row once.
+
+The Result delivery boundary takes physical Unix epoch milliseconds. Common
+converts the sample to its canonical timestamp and evaluates the original
+retention, grant and finite-read endpoints. The first request carries the
+same integer as bounded request data. Codec preparation, chunk checks and
+terminal proposals receive it as a scalar. Terminal lookup observes the
+retained proposal without taking a new clock sample.
+
+After confirmed Saved delivery, the SDK consumes the terminal marker privately.
+Once iteration has finished, the public reader observes the original Run and
+payload again and retires the physical children within that same synchronous
+Store read. The read cannot cross an await. SQLite's original read fence guards
+local changes during retirement. The ordinary DELETE journal prevents another
+connection from committing through the active read. The public result requires
+successful retirement and a current, unexpired observation.
 
 Every Host import passes through one classifier. Only the audited immutable
 input and same-reader Journal transports, plus the exact standard Wasmtime
@@ -3961,13 +4023,75 @@ modules must match the existing exact generated ABI contract.
 
 ### Saved Run observations and Result reads
 
-An incremental Saved read admits the immutable original material once. Read-only
-payload exports use the exact selected Run's generation and extent as their
-current control. Changed target generations are observed through the same
-point lookup; the operation, settings, deadline and payload generation remain
-current at the transfer and public return boundaries. Small payloads retain the
+An incremental Saved read admits the immutable original material in the
+first physical Read. Its bounded planning turns consume only that admitted
+data between scheduler yields, with no SQLite reader or file loan. The
+selected submission projection reports planning progress as 1 and readiness
+for current acceptance as 2. Before the projection can supply coordinates,
+a fresh physical Read checks the original Run control, current installation
+and Result access. Saved payload exports check the selected Run generation and
+full original body. The point observer also compares full bodies when the closed
+source read cannot supply the observation. The operation, settings, deadline and
+payload generation remain current at the transfer and public return boundaries. Small payloads retain the
 single bounded physical chunk whose digest was verified. Larger payloads keep
 the existing bounded reader and final digest checks.
+
+Ordinary delivery uses the retained publication view, schema, finite policy,
+grant and attempt. Each physical delivery Read observes the original Run
+control, exact public index and current installation. A closed Saved Read
+compares the exact Run and index together in one SQLite statement. A changed
+point returns to the original row observer and its typed refusal. The payload
+binding uses that same source observation to check the selected Sealed record
+and allocation. An explicit lookup or
+terminal outcome reconciliation can reload the stored publication, independently
+of the ordinary byte and CAS continuations.
+
+Initial Saved lookup requests the reference locator and its public index in
+one bounded read. The index observation remains in that invocation until
+Common has admitted the original Submission and Run, including any Task or
+cancellation material. Attach uses the same ordered transfer for its selected
+rows. Once the Run is admitted, Common derives the four Task-material keys
+and consumes their observations in original order. The final slot can only
+confirm absence. SQLite withholds its body even if the row is present. The
+closed reader prevents an effect between the original lookup and consumption.
+
+The original metadata planner yields before its final protected read. The
+final metadata confirmation, Saved descriptor selection, reservation check
+and acquisition of the original directory and payload share one synchronous
+SQLite Reader. The Host receives the exact Sealed row and file coordinates
+through `actql_payload_record_read_saved_descriptor`. MoonBit validates the
+current Run and public index against the retained selection, admits the
+Sealed record and its allocation, and provides one bounded copy window. The
+private ABI output contains the signed 64-bit Store generation, the 32-bit record extent, the canonical
+record, and the file and allocation facts, in little-endian framing. The
+Host retains the returned generation and bytes for subsequent physical
+fences. The SQLite Reader ends before any yield. Each later stage observes
+the originals required by its own boundary.
+
+The physical Read that reaches verified EOF also supplies the original
+Saved reader evidence. A payload within one bounded chunk reaches EOF
+during descriptor acquisition. Larger payloads reach EOF in their last
+bounded hash step, ending the SQLite read before each yield. MoonBit reuses the
+descriptor observation for initial evidence only through the same physical
+Reader serial. It validates current authority and the retained coordinates
+at handoff. A different Reader observes the selected Sealed record and
+allocation again.
+
+The first delivery holder retains that selection before issuing its proposal.
+It checks the Sealed record and allocation when preparing the first write and
+again on the staged transaction before COMMIT. The physical Host reobserves
+the exact admitted FD at those boundaries. It forwards actual COMMIT outcomes
+and keeps the same reader facts through descriptor handoff.
+
+The initial Saved payload entry uses the same selected Result and Sealed
+record, then observes the Sealed record, allocation and streaming delivery
+state in one bounded read. The guest decodes the original sealed clock in
+that call and completes the codec and input preparation there. The Host
+checks the descriptor it opens, and chunk production observes fresh current
+state before any output can be exposed. An already verified single chunk
+needs no further file read. Its chunk production checks currentness and
+sink readiness in the same call. A descriptor that must advance first uses
+the separate input check before the physical read.
 
 Terminal delivery proposes the receipt, record and head in a three-row CAS
 group and validates those exact rows before COMMIT. A successful physical
@@ -3989,6 +4113,31 @@ Run and Submission. A missing current original fails closed.
 Within the owned ordinary connection, a live Reader may retain its admitted
 physical snapshot facts only for the duration of that Read. The Store checks the
 same operation, physical current and original generation before using those facts.
+
+The transaction owner and its namespace Reader share successful metadata
+comparisons against the same expected bytes. SQLite writes invalidate that
+observation before precommit checks. A new transaction, postcommit check or
+Wasm effect boundary performs the required physical comparison again.
+After COMMIT, a bounded set of fences fits in one new SQLite statement.
+
+The Python Store compares the complete adoption singleton and selected settings
+inventory in one bounded SQLite statement. The same Reader can reuse a successful
+comparison while the connection, transaction, mutation count and expected bytes
+still match. Every protected use checks the retained physical files. New Readers
+and changed snapshots compare the original inventories again.
+
+The Saved reference lookup and publication dependency read each admit their
+Account and selected Read purpose on entry. Each closed phase holds the same guest configuration and physical
+Reader until its final serial check. Journal imports guard the original
+transaction and statement epoch as they transport rows. An intervening effect
+ends the phase and prevents publication of its result. A later phase acquires
+its own observation before reading.
+
+Ordinary Run attachment completes the canonical journal lookup and exposes
+the finished buffer's offset and extent in one Wasm export. The installed
+Host copies the bounded bytes synchronously within the same original Store
+Reader and verifies that its statement epoch is unchanged before returning
+them. A later status or Result read establishes its own current authority.
 
 ### Claimed source-free journal continuation
 
@@ -4231,6 +4380,12 @@ transport or lifetime optimization, capacity, permission, current-row proof
 or physical acknowledgment. The full public ABI78 Core validators remain
 available as independent exports.
 
+The terminal proposal reads the retained attempt's evidence, usage and head in
+one bounded group. Common derives a second group after producing the successor.
+That group observes absence for its new contracts and reads the exact original
+head. Both groups use the same prewrite reader. The postwrite validation reads
+the staged successor in its own observation before physical COMMIT.
+
 ### Accepted preparation failure
 
 Local submission retains the unchecked original intent in `preparing` before
@@ -4313,41 +4468,65 @@ continuation through an incomplete Effect Host.
 
 ### Adjacent payload preparation observations
 
-After original read evidence and first delivery are durably acknowledged, the
-normal live and Saved callers prepare the existing payload codecs and read the
-same Core-issued Result/binding ordinals within one existing Store read frame.
-The selected reader must remain the same nominal fact from that complete
-inventory. No descriptor opens inside this fixed preparation, and neither a
-write nor a read grant is combined with it.
+The shared first-delivery preparation enters its validated phase after
+checking the staged original seven rows and current authority. The Host
+reports the actual COMMIT outcome on this same holder after the physical
+transaction. Only the confirmed transition enables payload preparation.
+An unknown outcome retains the original attempt for lookup and cleanup.
 
-The original frame still performs its complete File/current/Account and fact
-checks. Saved routing uses one call to the existing ordinal export with private
-field 2. Core selects both coordinates together under the original Saved
-reader's before and after checks and returns `8 * result + binding`. Both
-coordinates are within the existing range from 0 through 7. This selector
-requires a matching Host and module. Live routing and callers that select a
-single coordinate still use fields 0 and 1. Failure, changed originals or the
-final physical fence returns no selected fact; the same original input/output loans
-remain available for cleanup. No currentness or Allow result is cached. The
-standalone codec and ordinal methods retain their original independent frames
-for callers that deliberately select them separately. Payload binding and
-physical snapshot validation continue through their two original Core methods.
+After original read evidence and first delivery are durably acknowledged, Saved
+prepares the codecs, selects the Core-issued Result/binding ordinals, binds the
+Sealed record and checks input readiness in one Store read. Live prepares its
+codecs and control projection in its existing read, then binds the record and
+checks input readiness together. Each selected reader is the same nominal fact
+from its complete inventory. The transaction ends before descriptor acquisition.
+The Host observes current again after acquisition and before its next input.
 
-Each selected incremental Saved read export begins with a complete census.
+The original frame performs its File, Account and currentness checks. The
+codec preparation export returns both coordinates as `8 * result + binding`
+from the same admitted view for Live and Saved. Each coordinate is in 0..7.
+The Host selects the corresponding original physical fact from its inventory,
+and Core checks that exact record at binding. A preparation refusal or failed
+terminal currentness check leaves the original loans in cleanup custody.
+
+The selected Saved delivery exports begin with their current observation.
 This applies to payload codec and input preparation, chunk production and
-the separate readback after terminal commit. Successful codec preparation
-runs a full census again after returning its physical clock borrow via reader
-stop.
+the separate readback after terminal commit. These exports take only the
+decoded timestamp from the sealed clock and keep it local to the call.
+The Host returns its clock input through its existing cleanup.
 Rechecking an already produced chunk starts its own export and census.
-Saved terminal projection may reuse the first census within its write-free
-proposal invocation. The original Store closes this phase before consuming the
-CAS proposal. The same transaction and reader keep their cumulative copy and
-query budgets, and precommit validation runs its full checks on the staged
-rows. After all three terminal CAS writes succeed, that Store can capture
-a fresh closed observation for the same terminal export before COMMIT.
-Only its own complete census can be reused within that invocation. No
-proposal proof survives the writes. The first complete check, actual
-terminal rows, current fences, and separate committed readback still run.
+The original delivery Store closes the proposal read phase before consuming
+either CAS group. The same transaction and reader keep their cumulative copy
+and query budgets. The first delivery captures a new closed observation after
+the seventh original row is staged. Terminal delivery captures a new closed
+observation after its writes. Each precommit export can observe its own
+ordered staged rows through one bounded body transfer. The physical COMMIT
+and its outcome remain separate from that observation.
+
+Before preparing first delivery, MoonBit derives the three contract keys
+and the head key that must be absent. The closed prewrite Reader observes
+those four exact positions together, with zero body bytes allowed. An
+occupied position or read failure retains its original ordinal. During both
+ordinary delivery CAS groups, SQLite's keyed insert and generation-qualified
+update supply the storage conflict decision. Retained evidence still requires
+its exact predecessor generation and bytes. The later validation observes
+the staged original rows before reporting the physical COMMIT outcome.
+
+On an eligible Saved read, the Host compares groups of immutable publication
+bodies and generations against that phase's exact SQLite snapshot. A known
+change or a malformed row is a refusal in the same snapshot. Unsupported
+proof keeps the point reader active. All authority and Result selection
+remain in Core, and the physical comparison supplies no permission to retain
+the proof across a write, effect, invocation return, or await.
+
+After admitting the stored index, Core derives each publication dependency
+phase from the admitted bodies. The Saved metadata projection requests at
+most eight exact contract keys and supplies bounded response space on the
+same reader. If the page requires more space, SQLite returns its geometry
+without retrieving BLOB values. Core supplies that space or takes a smaller
+ordered prefix within the same invocation. One subsequent phase uses only
+dependencies derived from contracts that Core has already admitted. The Host
+never interprets a contract or discovers dependencies from its contents.
 An eligible guest can ask the existing current operation import about
 optional unchanged-reader proof
 support using ticket zero, which cannot name a loan. Result 1 opts in. Result 0
@@ -4367,8 +4546,15 @@ Nothing crosses a SQLite reader, chunk, operation, or await. The optimization
 adds no retained census rows. Existing current and cleanup ownership remain
 with the original invocation.
 
+The supported synchronous Saved delivery exports may admit a closed read
+after observing the selected Run and index. Their callbacks then use that
+invocation's admitted physical Reader and check the same Core owners. The
+Host rejects an unexpected effect before invoking it and checks the
+original files and SQLite frame before returning from Wasm. The write
+owner starts a separate precommit observation after staging its rows.
+
 When Saved payload preparation or chunk production traps, the response can
-still hold an original output and clock borrow. Once the trapped invocation
+still hold an original output and clock input. Once the trapped invocation
 is quiescent, the response enters the existing terminal Saved retirement on
 that same parent before closing those children. Retirement permits the
 actual child close and stop calls to run. Their refusal still retains the
@@ -5050,3 +5236,35 @@ preserves the initiating error. Projection or pool cleanup must settle that
 same debt before clearing its named owner; a failure refuses cleanup without
 discarding it. This synchronous purpose settlement is not physical I/O cleanup
 acknowledgment. No decoded historical row is retained to create future hits.
+
+ABI 108 adds `journal_match_publication` for the synchronous Saved reader.
+The guest supplies two to sixteen consecutive held publication contracts in
+at most 16 KiB. Each entry contains its 71-byte ASCII CID, little-endian
+64-bit revision and 32-bit body length, followed by the opaque body.
+The original read-only SQLite transaction returns 1 for an exact match, 0
+for the ordinary point-read path, and -41 on physical failure. Cancellation
+and scope checks precede the comparison and a match retains the final current
+check. An unsupported reader supplies no evidence of equality.
+
+ABI 110 retires the dedicated Saved Submission/Run header exchange. Normal
+delivery uses the retained publication and the selected Run and index controls.
+
+ABI 109 adds `journal_read_body_bundle` for the original delivery read
+phase. Core chooses each opaque table and key plus its maximum body extent.
+The private synchronous request packs three little-endian u32 values for the
+table length, key length, and body limit, followed by the table and key bytes.
+The response packs ordinal, row status, key and body lengths as u32 values and
+physical generation as i64, followed by key and body bytes. Status 0 is absent,
+1 is present, 2 is malformed and 3 exceeds its body limit. A refusal carries the
+key and zeroes for generation and body length. Core consumes row results in
+their original order. A present zero-length body has status 1.
+
+A Saved payload advance includes the selected Sealed record and its allocation
+before the attempt, evidence, grant use and delivery head in this bundle.
+Core checks the Sealed record and allocation before consuming the delivery
+rows. A later malformed row leaves earlier row observations intact.
+
+The physical reader sets the aggregate bound before SQLite returns any BLOB.
+The matching reader, connection, operation, and memory must remain live
+through the synchronous copy. The bounded bundle has no lifetime across
+exports and carries no authorization or durable acknowledgement.

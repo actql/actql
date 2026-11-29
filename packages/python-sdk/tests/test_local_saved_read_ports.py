@@ -40,7 +40,7 @@ class SavedReadPortsTests(unittest.TestCase):
                 saved._root = SimpleNamespace(observe_original=calls.append)
                 saved._reader, saved._payload_selection = reader, selection
 
-                def current(action, selected):
+                def current(action, selected, *, finish=None):
                     self.assertIs(selected, selection)
                     action()
 
@@ -58,8 +58,8 @@ class SavedReadPortsTests(unittest.TestCase):
                      'runDefinitionCid': 'sha256:' + 'd' * 64}
         packet = host_fixture.saved_coordinates_wire(reference['runDefinitionCid'], 'answer')
         body = {'ref': reference, 'resultName': 'answer', 'format': 'jsonl', 'attemptId': 'old-result'}
-        for cancel in (False, True):
-            with self.subTest(cancel=cancel), TemporaryDirectory() as directory:
+        for outcome in ('continue', 'cancel', 'changed'):
+            with self.subTest(outcome=outcome), TemporaryDirectory() as directory:
                 helper = host_fixture.LocalSubmissionLookupTests()
                 helper.addCleanup = self.addCleanup
                 host, core, _, counts, _ = helper.fixture(directory, packet,
@@ -92,7 +92,7 @@ class SavedReadPortsTests(unittest.TestCase):
                     self.assertIsNone(host._installation.binding._observed_reader)
                     self.assertFalse(host._installation._store._connection.in_transaction)
                     self.assertFalse(read.done())
-                    if cancel:
+                    if outcome == 'cancel':
                         with patch.object(core, 'close_submission_lookup', return_value=False) as close:
                             read.cancel()
                             with self.assertRaises(asyncio.CancelledError):
@@ -102,10 +102,20 @@ class SavedReadPortsTests(unittest.TestCase):
                     else:
                         await asyncio.sleep(0)
                         self.assertEqual(counts, {'produce': 2, 'validate': 0})
-                        with self.assertRaises(OSError) as caught:
-                            await read
-                        self.assertIs(caught.exception, failure)
-                        self.assertEqual(counts, {'produce': 3, 'validate': 0})
+                        if outcome == 'changed':
+                            installation = host._installation
+                            fence = installation.binding._fences[0]
+                            self.assertEqual(installation._store.compare_exchange(
+                                fence.key, fence.generation, b'changed installation'),
+                                fence.generation + 1)
+                            with self.assertRaises(LocalStorageError):
+                                await read
+                            self.assertEqual(counts, {'produce': 4, 'validate': 0})
+                        else:
+                            with self.assertRaises(OSError) as caught:
+                                await read
+                            self.assertIs(caught.exception, failure)
+                            self.assertEqual(counts, {'produce': 5, 'validate': 0})
                     self.assertIs(carrier._source, original)
                     self.assertIs(core._loans[original.ticket], original)
                     self.assertFalse(carrier._preparing)
@@ -146,14 +156,30 @@ class SavedReadPortsTests(unittest.TestCase):
                          CapacityReservation('publication_payload', key, len(body), 1),
                          'authority', 'material', 0, 0)
 
-            def prepare(source, observed):
+            metadata_readers = []
+            finish_metadata = core.finish_saved_result
+
+            def confirm_metadata(source, current):
+                self.assertTrue(store._connection.in_transaction)
+                metadata_readers.append(host._installation.binding._observed_reader)
+                return finish_metadata(source, current)
+
+            def prepare(source, observed, active_reader, current):
                 self.assertEqual(observed, (0, 0))
+                self.assertTrue(store._connection.in_transaction)
+                self.assertEqual(len(metadata_readers), 1)
+                self.assertIs(active_reader, metadata_readers[0])
+                self.assertIs(active_reader, host._installation.binding._observed_reader)
+                self.assertIs(current, host._installation.binding._current)
                 self.assertTrue(core._inputs[source.ticket].payload)
                 return selection
 
             async def exercise():
                 task = asyncio.create_task(saved.prepare_incremental(reference, 'answer', 'jsonl', 'hash'))
-                await asyncio.sleep(0)
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                    if reader.offset or task.done():
+                        break
                 if task.done():
                     task.result()
                 self.assertFalse(task.done())
@@ -172,10 +198,11 @@ class SavedReadPortsTests(unittest.TestCase):
                 self.assertIs(saved._reader, reader)
                 self.assertFalse(saved._preparing)
 
-            with (patch.object(saved, '_prepare_payload', side_effect=prepare),
+            with (patch.object(core, 'finish_saved_result', side_effect=confirm_metadata),
+                  patch.object(saved, '_prepare_payload', side_effect=prepare),
                   patch.object(saved, '_finish_payload', side_effect=AssertionError('Premature Result'))):
                 asyncio.run(exercise())
-            self.assertEqual(counts['produce'], 1)
+            self.assertEqual(counts['produce'], 3)
             self.assertFalse(host._run_loans)
             self.assertTrue(host.close())
             self.assertIsNone(reader.descriptor)
@@ -204,7 +231,7 @@ class SavedReadPortsTests(unittest.TestCase):
             core._host_fuel_phase = None
             self.assertIs(caught.exception, failure)
             acquire.assert_called_once()
-            self.assertEqual(counts, {'produce': 1, 'validate': 0})
+            self.assertEqual(counts, {'produce': 3, 'validate': 0})
             decode.assert_not_called()
             source = saved._source
             self.assertIsNotNone(source)
@@ -232,7 +259,7 @@ class SavedReadPortsTests(unittest.TestCase):
             retained = []
             original_call = core._call
 
-            def prepare(source, observed):
+            def prepare(source, observed, active_reader, current):
                 self.assertEqual(observed, (0, 0))
                 physical = core._inputs[source.ticket]
                 self.assertTrue(physical.payload)
@@ -261,7 +288,7 @@ class SavedReadPortsTests(unittest.TestCase):
             self.assertIs(core._loans[source.ticket], source)
             self.assertIs(core._inputs[source.ticket], physical)
             self.assertNotIn(source.ticket, core._released)
-            self.assertEqual(counts['produce'], 1)
+            self.assertEqual(counts['produce'], 3)
             self.assertTrue(host.close())
 
     def test_ordinary_delivery_lookup_uses_the_yielding_original_then_never_opens_a_payload(self):
@@ -306,11 +333,11 @@ class SavedReadPortsTests(unittest.TestCase):
                 self.assertIs(caught.exception, failure)
                 self.assertIs(carrier._source, source)
                 self.assertIs(core._loans[source.ticket], source)
-                self.assertEqual(counts, {'produce': 3, 'validate': 0})
+                self.assertEqual(counts, {'produce': 5, 'validate': 0})
                 self.assertFalse(carrier._preparing)
 
             with (patch.object(core, '_host_operation', allowance),
-                  patch.object(host, '_original_sdk_delivery_clock', side_effect=failure) as clock,
+                  patch.object(host, '_original_physical_observed_at_ms', side_effect=failure) as clock,
                   patch.object(core, 'reserve_saved_payload_record') as payload):
                 asyncio.run(run())
                 clock.assert_called_once_with()

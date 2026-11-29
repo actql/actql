@@ -19,9 +19,12 @@ const warmOperation = Object.freeze({p95Ms: 1000, maxMs: 2000});
 const reopenedProcess = Object.freeze({p95Ms: 2000, maxMs: 4000});
 const initializedProcess = Object.freeze({p95Ms: 5000, maxMs: 8000});
 
+export const isSeededPythonColdOperation = (operation: string) =>
+  operation === 'cold-existing' || operation === 'cold-new-run';
+
 export function pythonReleaseLatencyLimits(operation: string): Limits {
   if (operation === 'warm-result' || operation === 'warm-status') return retainedOperation;
-  if (operation === 'cold-existing') return reopenedProcess;
+  if (isSeededPythonColdOperation(operation)) return reopenedProcess;
   if (operation === 'first-init') return initializedProcess;
   assert(operation.startsWith('warm-'), 'Unsupported ordinary Python public operation');
   return warmOperation;
@@ -47,7 +50,7 @@ export function bindPythonOrdinaryLatency(reportValue: unknown, sourceValue: unk
   assert.equal(protocol.operation, operation, 'Foreign ordinary Python operation protocol');
   assert.equal(series.operation, operation, 'Foreign ordinary Python operation');
   assert(typeof series.operation === 'string' && Array.isArray(series.samples), 'Expected original Python samples');
-  if (series.operation === 'cold-existing' || series.operation === 'first-init') {
+  if (isSeededPythonColdOperation(series.operation) || series.operation === 'first-init') {
     for (const value of series.samples) {
       const sample = object(value);
       if (sample.verified === true && sample.completed === true && sample.publicTiming !== undefined) {

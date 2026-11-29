@@ -303,7 +303,7 @@ finish; custody is never inside that disposable installation.
 `node scripts/test-gcs-files-content.mjs /absolute/authorized-environment.json`
 uses the standard installed GCS Source through public Local and HTTPS Clients.
 It requires an explicit manifest accepted by
-`scripts/gcs-files-content-environment.mjs`: project, bucket, exact prefix,
+`scripts/gcs-files-content-environment.mts`: project, bucket, exact prefix,
 impersonated service account, logged-in account, absolute gcloud executable,
 read-only permissions, finite campaign limits, cost allowance and independently
 authored expected object digests/sizes. Merely having credentials is not

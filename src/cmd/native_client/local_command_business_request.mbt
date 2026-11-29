@@ -149,6 +149,7 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
   capture : @local_host.NativeLocalJournalCapture,
   intent : @run_host.ClientSubmittedIntent,
   environment : @checked.CheckEnvironment,
+  principal~ : String,
 ) -> (
   @local_host.NativeClientSubmittedPreparation,
   @run_host.ClientLocalNormalization?,
@@ -161,6 +162,18 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
     stop("LocalBusinessOriginalUnavailable")
   }
   business.request_intent = Some(intent)
+  // Publication construction uses the current Journal Read. The business
+  // callback borrows its already prepared alias table after that Read yields.
+  let files = match self.file_inputs {
+    Some(_) =>
+      Some(
+        local_command_project_publication(
+          environment,
+          checking=Some((capture, principal)),
+        ).0,
+      )
+    None => None
+  }
   let mut normalization = None
   let mut authoring = None
   let preparation = self.with_business_request(capture, () => {
@@ -175,7 +188,10 @@ fn LocalCommandPreparationOriginal::prepare_business_request(
         stage=Some("request-intake-return"),
       )
     }
-    let (publication, _) = local_command_project_publication(environment)
+    let publication = match files {
+      Some(value) => value
+      None => local_command_project_publication(environment).0
+    }
     match
       @local_host.prepare_native_client_submitted_request_input(
         parent,
@@ -246,7 +262,8 @@ fn LocalCommandBusinessPreparation::request_compilation(
         stop("LocalCompilerLimitsUnavailable")
       },
     )
-    if local_terminal_serialization_occurrence(prepared) is Some((task, step)) {
+    if @local_values.source_free_terminal_serialization_occurrence(prepared)
+      is Some(_) {
       guard business.request_body
         is Some(@local_host.Program(original_body) as holder) &&
         @initial_resources.preparation_body_borrow_value(original_body)
@@ -278,43 +295,24 @@ fn LocalCommandBusinessPreparation::request_compilation(
         physical_equal(selected, prepared) else {
         stop("LocalBusinessOriginalUnavailable")
       }
-      let policy = @checked.checked_host_capacity_policy(
-        @strategy.graph_program(@run_host.prepared_client_graph(prepared)),
-      )
-      let rows = local_serialization_host_ceiling(policy, "max_artifact_rows")
-      let bytes = local_serialization_host_ceiling(policy, "max_artifact_bytes")
-      let graph = match
-        @local_values.prepare_request_serialization_graph(
+      return match
+        @local_values.prepare_request_source_free_terminal_serialization_compilation(
           parent,
           input,
-          task,
-          step,
           installed.result_policy_cid,
           installed.result_policy_wire,
-          rows,
-          bytes,
-          true,
-          self.installed_contracts,
-          manifests=native_request_manifests,
-          compilation_limits=limits,
-        ) {
-        Ok(value) => value
-        Err(issue) => {
-          local_compilation_failure_tags(issue, native_timing_amount)
-          stop("LocalSerializationGraphNotReady")
-        }
-      }
-      return match
-        @local_values.prepare_request_serialization_compilation(
-          parent,
-          input,
-          graph,
           self.installed_contracts,
           manifests=native_request_manifests,
           compilation_limits=limits,
         ) {
         Ok(value) => @run_host.Tasks(value)
-        Err(issue) => {
+        Err(Selection(_)) => stop("LocalBusinessOriginalUnavailable")
+        Err(LimitUnavailable) => stop("LocalSerializationLimitUnavailable")
+        Err(Graph(issue)) => {
+          local_compilation_failure_tags(issue, native_timing_amount)
+          stop("LocalSerializationGraphNotReady")
+        }
+        Err(Compilation(issue)) => {
           local_compilation_failure_tags(issue, native_timing_amount)
           stop("LocalCompilationNotReady")
         }
@@ -337,21 +335,6 @@ fn LocalCommandBusinessPreparation::request_compilation(
       }
     }
   })
-}
-
-///|
-fn local_serialization_host_ceiling(
-  policy : @capacity_policy.Policy,
-  field : String,
-) -> Int raise ClientStop {
-  guard @capacity_policy.ceiling(policy, field) is Some(original) else {
-    stop("LocalSerializationLimitUnavailable")
-  }
-  let value = @capacity_policy.ceiling_value(original)
-  guard value >= 0L && value <= 2147483647L else {
-    stop("LocalSerializationLimitUnavailable")
-  }
-  value.to_int()
 }
 
 ///|

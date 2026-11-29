@@ -842,6 +842,10 @@ pub fn registry_construction_extent(RegistryConstructionGeometry) -> RegistryCon
 
 pub fn registry_retained_construction_extent(Int) -> RegistryConstructionExtent?
 
+pub fn relation_schema_fields_construction(@decode_core.Cursor) -> (RegistryConstructionExtent, RegistryConstructionExtent)?
+
+pub fn relation_schema_fields_inspection_extent() -> RegistryConstructionExtent
+
 pub fn resolve_catalog_contract(Catalog, String, String, String, String) -> Result[ContractEnvelope, CatalogIssue]
 
 pub fn resolve_contract(ContractRegistry, String, String, String, String) -> Result[ContractEnvelope, ContractIssue]

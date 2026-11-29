@@ -329,3 +329,163 @@ test "measured Run journal emission preserves exact original bytes and refusal" 
     Err(CapacityExceeded),
   )
 }
+
+///|
+test "Native compact Checkpoint counts only escaped CID elements outside the legacy subtotal" {
+  let (checkpoint, _) = checkpoint_journal_test_original()
+  let portable = client_checkpoint_journal_row_body(checkpoint).unwrap()
+  let cid = "\"sha256:" + "a".repeat(64) + "\""
+  let companion = elements => {
+    portable
+    .replace(
+      old="\"effect_ledger\":[]",
+      new="\"effect_ledger\":[" + elements + "]",
+    )
+    .replace(
+      old="actql-native-client-checkpoint-row/0.1",
+      new="actql-native-client-checkpoint-item-chain-index/0.1",
+    )
+  }
+  let elements = (cid + ",").repeat(511) + cid
+  let index = companion(elements)
+  assert_eq(
+    native_client_checkpoint_companion_element_bytes(index),
+    Some(38911),
+  )
+  assert_eq(
+    native_client_checkpoint_companion_element_bytes(companion(cid)),
+    Some(75),
+  )
+  let nested = companion("").replace(
+    old="\"effect_ledger\":[]",
+    new="\"nested\":{\"other\":null,\"effect_ledger\":[" +
+      elements +
+      "],\"resolution_cid\":null},\"effect_ledger\":[]",
+  )
+  assert_eq(native_client_checkpoint_companion_element_bytes(nested), None)
+  let record = { ..journal_encoding_original(), checkpoint: Some(index), }
+  let unobserved = client_run_journal_row_body(
+    record,
+    checkpoint_companion=true,
+  ).unwrap()
+  let padding = 131072 +
+    38911 -
+    unobserved.length() -
+    ",\"effect_material_originals\":\"\"".length()
+  let exact = {
+    ..record,
+    effect_material_originals: Some("x".repeat(padding)),
+  }
+  let body = client_run_journal_row_body(exact, checkpoint_companion=true).unwrap()
+  assert_eq(body.length(), 131072 + 38911)
+  let (restored, _, _, companion_format, _) = decode_native_client_run_journal_row_with_checkpoint_companion(
+    body,
+    None,
+  ).unwrap()
+  assert_true(companion_format)
+  assert_eq(restored.checkpoint, exact.checkpoint)
+  assert_eq(
+    client_run_journal_row_body(restored, checkpoint_companion=true),
+    Ok(body),
+  )
+  assert_true(decode_client_run_journal_row(body) is Err(CustodyLost))
+  assert_eq(client_run_journal_row_body(exact), Err(CapacityExceeded))
+
+  let above = {
+    ..exact,
+    effect_material_originals: Some("x".repeat(padding + 1)),
+  }
+  let observation = Some("é\n\"\\" + "x".repeat(5000))
+  let reservations = Ref(0)
+  let reserve = (bytes, _, _) => {
+    reservations.val = Int::max(reservations.val, bytes)
+    Ok(())
+  }
+  let observed = client_run_journal_row_body(
+    exact,
+    checkpoint_companion=true,
+    run_observation_originals=observation,
+    before_construction=Some(reserve),
+  ).unwrap()
+  assert_true(observed.length() > body.length())
+  assert_true(reservations.val >= observed.length())
+  assert_true(
+    decode_native_client_run_journal_row_with_checkpoint_companion(
+      observed,
+      None,
+      before_construction=Some(_ => Ok(())),
+    )
+    is Ok((_, _, restored_observation, true, _)) &&
+    restored_observation == observation,
+  )
+  assert_eq(
+    client_run_journal_row_body(
+      above,
+      checkpoint_companion=true,
+      run_observation_originals=observation,
+      before_construction=Some(reserve),
+    ),
+    Err(CapacityExceeded),
+  )
+  let remaining = 131072 - @utf8.encode(index).length()
+  let text = "é".repeat(remaining / 2) + "x".repeat(remaining % 2)
+  let anchor = "\"updated_at\":\"" + checkpoint.updated_at
+  let exact_nested = index.replace(old=anchor, new=anchor + text)
+  let above_nested = index.replace(old=anchor, new=anchor + text + "x")
+  assert_eq(@utf8.encode(exact_nested).length(), 131072)
+  assert_eq(@utf8.encode(above_nested).length(), 131073)
+  assert_true(above_nested.length() < 131072)
+  assert_eq(
+    native_client_checkpoint_companion_element_bytes(exact_nested),
+    Some(38911),
+  )
+  assert_eq(
+    native_client_checkpoint_companion_element_bytes(above_nested),
+    None,
+  )
+  let exact_nested_row = client_run_journal_row_body(
+    { ..record, checkpoint: Some(exact_nested), },
+    checkpoint_companion=true,
+    before_construction=Some(reserve),
+  ).unwrap()
+  assert_true(
+    decode_native_client_run_journal_row_with_checkpoint_companion(
+      exact_nested_row,
+      None,
+      before_construction=Some(_ => Ok(())),
+    )
+    is Ok((_, _, _, true, _)),
+  )
+  assert_eq(
+    client_run_journal_row_body(
+      { ..record, checkpoint: Some(above_nested), },
+      checkpoint_companion=true,
+      before_construction=Some(reserve),
+    ),
+    Err(CapacityExceeded),
+  )
+  let invalid_elements = [
+    "",
+    elements + "," + cid,
+    elements.replace(old="aaaa", new="AAaa"),
+    elements.replace(old="\"sha256:", new="\"s\u{0068}A256:"),
+    elements.replace(old=",\"", new=", \""),
+  ]
+  for invalid in invalid_elements {
+    let checkpoint = companion(invalid)
+    assert_eq(
+      native_client_checkpoint_companion_element_bytes(checkpoint),
+      None,
+    )
+    if invalid != "" {
+      assert_eq(
+        client_run_journal_row_body(
+          { ..exact, checkpoint: Some(checkpoint), },
+          checkpoint_companion=true,
+          before_construction=Some(reserve),
+        ),
+        Err(CapacityExceeded),
+      )
+    }
+  }
+}

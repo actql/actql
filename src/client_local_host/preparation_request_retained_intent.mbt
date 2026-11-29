@@ -220,5 +220,13 @@ pub fn[I] check_request_owned_submitted_intent(
     }
     child.submitted_program = owner.submitted_intent
   }
+  // The typed SQL/Pipe checker consumed the reader over this exact retained
+  // submission. Low-level separate syntax or Program inputs cannot set this.
+  if kind == "aql" &&
+    owner.query_syntax is Some(_) &&
+    owner.program_check is Some(child) &&
+    child.effect_limits is Some(_) {
+    child.retained_query_intent = Some(intent)
+  }
   Ok(program_limits)
 }

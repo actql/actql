@@ -34,6 +34,16 @@ pub fn native_filesystem_read_layout() -> NativeFilesystemReadLayout? {
 }
 
 ///|
+pub fn native_directory_observation_payload_bytes() -> Int64? {
+  let bytes = read_layout_field_ffi(5)
+  if bytes > 0L {
+    Some(bytes)
+  } else {
+    None
+  }
+}
+
+///|
 /// Read actual Writer payload/header facts before its constructor is entered.
 /// No path, descriptor, external object or physical holding is acquired here.
 pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout? {

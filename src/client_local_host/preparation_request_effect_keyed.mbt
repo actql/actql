@@ -7,6 +7,34 @@ priv struct ClientInstalledEffectKeyedInventory {
   mut holdings : Int
   mut operation_children : Int
   mut started : Bool
+  mut issued_run : (
+    ClientRequestEffectKeyedRun,
+    @publication_host.ClientEffectIssuedKeyedMaterials,
+  )?
+}
+
+///|
+// Called after the managed Run's children stop, or while its Request still
+// exclusively owns the unstarted Plan. The original ledger verifies its census.
+fn finish_effect_keyed_inventory_after_children(
+  plan : ClientInstalledEffectManagedPlan,
+  ledger : @resources.Ledger,
+) -> Result[Bool, @resources.OriginalReadIssue] {
+  guard plan.keyed_inventory is Some(inventory) else {
+    return Err(@resources.ForeignOrigin)
+  }
+  let finished = @resources.finish_original_ledger_inventory(ledger, true)
+  if finished is Ok(true) {
+    if inventory.issued_run is Some((_, issued)) {
+      @publication_host.clear_client_effect_issued_keyed_custody_after_cleanup(
+        issued,
+      )
+    }
+    inventory.issued_run = None
+    plan.keyed_original = None
+    plan.keyed_inventory = None
+  }
+  finished
 }
 
 ///|
@@ -23,6 +51,7 @@ pub fn[I] prepare_request_effect_keyed_original(
   keyed_plan : @publication_host.ClientEffectKeyedPlanGraph,
   keyed : @publication_host.ClientKeyedAcquisition,
 ) -> Result[Unit, ClientInstalledManagedRunIssue] {
+  let domain = owner.program_domain_compilation_inputs
   guard owner.phase == EffectPlanReserved &&
     owner.effect_capacity is Some(capacity) &&
     owner.compiled_effect is Some(prepared) &&
@@ -30,12 +59,22 @@ pub fn[I] prepare_request_effect_keyed_original(
     plan.model is None &&
     plan.keyed_original is None &&
     plan.keyed_inventory is None &&
-    owner.program_domain_compilation_inputs
-    is Some(RequestEffectKeyedGraph(p, k, c, g)) &&
-    physical_equal(p, prepared) &&
-    physical_equal(k, keyed) &&
-    physical_equal(c, plan.installed_contracts) &&
-    physical_equal(g, keyed_plan) &&
+    (match domain {
+      Some(RequestEffectKeyedGraph(p, k, c, g)) =>
+        physical_equal(p, prepared) &&
+        physical_equal(k, keyed) &&
+        physical_equal(c, plan.installed_contracts) &&
+        physical_equal(g, keyed_plan)
+      Some(RequestEffectKeyedRun(k, c, g, original)) =>
+        physical_equal(k, keyed) &&
+        physical_equal(c, plan.installed_contracts) &&
+        physical_equal(g, keyed_plan) &&
+        physical_equal(original.allowed.compilation, compilation) &&
+        physical_equal(original.compiled, compiled) &&
+        physical_equal(original.definition, definition) &&
+        physical_equal(original.request, plan.request)
+      _ => false
+    }) &&
     owner.input is Some(original) &&
     physical_equal(original, input) &&
     (
@@ -50,62 +89,29 @@ pub fn[I] prepare_request_effect_keyed_original(
   guard installed_effect_keyed_base_inventory(plan) is Some((rslots, hslots)) else {
     return Err(InsufficientCapacity)
   }
-  let selected = match
-    @resources.preparation_inventory_initial_control_slots(rslots, hslots, 0) {
-    None => return Err(InsufficientCapacity)
-    Some(value) => value
-  }
-  let initial = request_preparation_inventory_slots
-  let original = @publication_host.client_effect_keyed_original_construction_inventory()
-  let growth = @resources.preparation_inventory_growth_entry_construction()
-  // The Plan's optional reference keeps the checked binding through failed
-  // completion/adoption. The Plan field itself is funded before construction.
-  let bytes = match
-    @execution.preparation_representation_cost({
-      // Keep one synchronous growth entry and its own extent/slot/cost
-      // observation carriers funded before any later actual child allocation.
-      record_headers: original.record_headers +
-      3L +
-      selected.0 -
-      initial.0 +
-      growth.record_headers +
-      8L,
-      reference_slots: original.reference_slots +
-      3L +
-      selected.1 -
-      initial.1 +
-      growth.reference_slots +
-      3L,
-      scalar_words: original.scalar_words +
-      6L +
-      selected.2 -
-      initial.2 +
-      growth.scalar_words +
-      17L,
-      owned_utf16_units: original.owned_utf16_units,
-      owned_wire_bytes: original.owned_wire_bytes,
-    }) {
-    None => return Err(InsufficientCapacity)
-    Some(value) => value
+  guard installed_effect_keyed_binding_bytes(rslots, hslots) is Some(bytes) else {
+    return Err(InsufficientCapacity)
   }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
     Err(issue) => return Err(Preparation(issue))
     Ok(value) => value
   }
-  // The earlier compiled getter has returned. Its actual validation chain
-  // (candidate H1R3, DAG H1R2, prepared Run H1R3, two Results H2R2W2)
-  // no longer coexists with this binder. Keep the compiled holder/Effects
-  // 2H10R1W; reuse the 5H10R2W scratch rather than retaining it permanently.
-  guard @execution.preparation_representation_cost({
+  // The existing external getter accounted its validation frames in the
+  // keyed Graph quote. Request-owned issuance already reconciles its own
+  // returned workspace. Keep the latter's full current debit here.
+  let returned_scratch = if domain is Some(RequestEffectKeyedGraph(_, _, _, _)) {
+    @execution.preparation_representation_cost({
       record_headers: 5L,
       reference_slots: 10L,
       scalar_words: 2L,
       owned_utf16_units: 0L,
       owned_wire_bytes: 0L,
-    })
-    is Some(returned_scratch) &&
-    r >= returned_scratch &&
+    }).unwrap()
+  } else {
+    0L
+  }
+  guard r >= returned_scratch &&
     e >= returned_scratch &&
     @execution.checked_preparation_add_product(r - returned_scratch, bytes, 1L)
     is Some(r) &&
@@ -160,6 +166,7 @@ pub fn[I] prepare_request_effect_keyed_original(
                 holdings: hslots,
                 operation_children: 0,
                 started: false,
+                issued_run: None,
               })
               Ok(())
             }
@@ -173,6 +180,44 @@ pub fn[I] prepare_request_effect_keyed_original(
     EffectBodyFailed
   }
   result
+}
+
+///|
+fn installed_effect_keyed_binding_bytes(rslots : Int, hslots : Int) -> Int64? {
+  guard @resources.preparation_inventory_initial_control_slots(
+      rslots, hslots, 0,
+    )
+    is Some(selected) else {
+    return None
+  }
+  let initial = request_preparation_inventory_slots
+  let original = @publication_host.client_effect_keyed_original_construction_inventory()
+  let growth = @resources.preparation_inventory_growth_entry_construction()
+  // Binding, optional Plan and inventory holders, and one synchronous census
+  // growth entry with its extent/slot/cost observation carriers. The inventory
+  // also reserves the reference slot that will carry the issued Run packet.
+  @execution.preparation_representation_cost({
+    record_headers: original.record_headers +
+    3L +
+    selected.0 -
+    initial.0 +
+    growth.record_headers +
+    8L,
+    reference_slots: original.reference_slots +
+    4L +
+    selected.1 -
+    initial.1 +
+    growth.reference_slots +
+    3L,
+    scalar_words: original.scalar_words +
+    6L +
+    selected.2 -
+    initial.2 +
+    growth.scalar_words +
+    17L,
+    owned_utf16_units: original.owned_utf16_units,
+    owned_wire_bytes: original.owned_wire_bytes,
+  })
 }
 
 ///|

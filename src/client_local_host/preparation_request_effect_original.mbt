@@ -76,17 +76,17 @@ pub fn[I] reserve_request_effect_original_material(
 }
 
 ///|
-// One synchronous codec scope: two scalar Arrays/backings for seventeen fixed
+// One synchronous codec scope: two scalar Arrays/backings for nineteen fixed
 // purposes, a failure Ref/Some, a scratch Ref, callback and return carriers.
-// Census bounds: two scalar Array/backings (4H/34W); two Ref and failure
+// Census bounds: two scalar Array/backings (4H/38W); two Ref and failure
 // Some (3H/3R); the driver/finalizer/body callbacks and return/error carriers
 // (12H/32R/16W); role/extent/checked-arithmetic tuples and Options
 // (13H/24R/24W); one active metadata-only parser/emitter/validator recipe
 // family, its composition Arrays and result (32H/69R/58W). The sum is
-// 64H/128R/132W. The fixed retained installed record below adds
+// 64H/128R/136W. The fixed retained installed record below adds
 // 3H/9R/7W. Normalization custody adds one original issuer record
 // (1H/10R) borrowing its compiled values and retaining the funded wire.
-// Total 68H/147R/139W in this same reservation.
+// Total 68H/147R/143W in this same reservation.
 // Original entry arguments/codec closure precede this grow
 // within the Request's existing exclusive 4096-byte control group. These
 // arrays and variable body constructors begin only after this grow succeeds.
@@ -98,7 +98,7 @@ let request_effect_material_control_bytes : Int64 = @execution.preparation_repre
     // original holder returns; no second owner or body copy is created.
     record_headers: 68L,
     reference_slots: 147L,
-    scalar_words: 139L,
+    scalar_words: 143L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   },
@@ -124,6 +124,9 @@ fn request_effect_material_purpose(purpose : String) -> (Int, Bool)? {
     "source_free_policy_read" => Some((14, true))
     "request" => Some((15, false))
     "retention_policy_read" => Some((16, true))
+    "run_materials_digest" | "run_materials_normalized_digest" =>
+      Some((17, false))
+    "run_materials_journal" => Some((18, false))
     _ => None
   }
 }
@@ -166,6 +169,44 @@ fn request_effect_material_body_layout(
 ) -> (Int64, Int64)? {
   if bytes < 1 || nodes < 1 || depth < 1 {
     return None
+  }
+  if purpose == "run_materials_digest" ||
+    purpose == "run_materials_normalized_digest" {
+    let normalized = purpose == "run_materials_normalized_digest"
+    // Closed material issuer and custody, one bound Run material, six Some
+    // controls and one new ref on the keyed packet. All strings are borrowed
+    // from the already charged canonical wire, CID, Request and evidence.
+    let extra_headers = if normalized { 9L } else { 0L }
+    let extra_references = if normalized { 33L } else { 1L }
+    let extra_words = if normalized { 6L } else { 0L }
+    // The original wire and its input strings are already retained. text_hex
+    // does not copy the wire or build a JSON writer. Take the fixed hash/finish
+    // inventory and retain the new CID. Also pay for the packet record, six
+    // field pairs and Array backing, the extent/quote carriers, issued holder
+    // and the adopted pair/Some before stepping into packet measurement.
+    guard bytes == 71 &&
+      nodes == 1 &&
+      depth == 1 &&
+      @encode.hash_writer_construction_inventory(0, 0) is Some(hash) &&
+      @execution.preparation_representation_cost({
+        record_headers: hash.record_headers,
+        reference_slots: hash.reference_slots,
+        scalar_words: hash.scalar_words,
+        owned_utf16_units: hash.owned_utf16_units,
+        owned_wire_bytes: hash.owned_wire_bytes,
+      })
+      is Some(scratch) &&
+      @execution.preparation_representation_cost({
+        record_headers: 17L + extra_headers,
+        reference_slots: 33L + extra_references,
+        scalar_words: 13L + extra_words,
+        owned_utf16_units: 71L,
+        owned_wire_bytes: 0L,
+      })
+      is Some(retained) else {
+      return None
+    }
+    return Some((retained, scratch))
   }
   if reading {
     // This installed inverse always supplies its SAME nominal Environment.
@@ -331,6 +372,22 @@ fn request_effect_material_body_layout(
         record_headers: source.record_headers + writer.record_headers,
         reference_slots: source.reference_slots + writer.reference_slots,
         scalar_words: source.scalar_words + writer.scalar_words,
+        owned_utf16_units: writer.owned_utf16_units,
+        owned_wire_bytes: 0L,
+      }
+    } else if purpose == "run_materials_journal" {
+      // Flat six-field encoding over the borrowed original Strings. The
+      // closed packet encoder measured the exact escaped UTF-8 byte count.
+      guard nodes == 7 &&
+        depth == 1 &&
+        @encode.text_writer_construction_inventory(bytes, nodes, depth)
+        is Some(writer) else {
+        return None
+      }
+      {
+        record_headers: writer.record_headers,
+        reference_slots: writer.reference_slots,
+        scalar_words: writer.scalar_words,
         owned_utf16_units: writer.owned_utf16_units,
         owned_wire_bytes: 0L,
       }
@@ -508,8 +565,8 @@ fn[I, O, A] construct_request_original_materials_owned(
       guard original_is_current() else {
         return Err(Preparation(ForeignOriginal))
       }
-      let retained : Array[Int64] = Array::make(17, 0L)
-      let temporary : Array[Int64] = Array::make(17, 0L)
+      let retained : Array[Int64] = Array::make(19, 0L)
+      let temporary : Array[Int64] = Array::make(19, 0L)
       let scratch = Ref(extra_scratch_bytes)
       let failed : Ref[ClientRequestProgramPlanIssue?] = Ref(None)
       let before_body = fn(

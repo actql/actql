@@ -37,6 +37,8 @@ fn prepare_row_source_evidence_context(
 /// Source Evidence after the current read decision. Capture custody proves
 /// the checked input admission and the verified receipt; nothing here takes
 /// a caller-provided completion, schema or capability CID.
+/// A companion recipient borrows pages only during its callback. It must
+/// fund and stage its own references, and wait for success before committing.
 pub fn issue_row_source_evidence(
   acquisition : RowAcquisition,
   capture : RowSourceCapture,
@@ -45,6 +47,10 @@ pub fn issue_row_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  receive_listing_pages? : (RowListingEvidenceLoan) -> Result[
+    Unit,
+    RowHostIssue,
+  ],
 ) -> Result[@publication.RunEvidenceValue, RowHostIssue] {
   let context = acquisition.context
   match row_capture_source(capture) {
@@ -110,6 +116,8 @@ pub fn issue_row_source_evidence(
       capture.run.physical is Some(physical) &&
       row_listing_encoding_reservation_live(physical) &&
       configuration.listing_rows is Some(ReportListingRows(resolved, reports)) &&
+      reports.original_configuration is Some(original_configuration) &&
+      physical_equal(original_configuration, acquisition.configuration) &&
       acquisition.configuration.listing_rows is Some(original) &&
       physical_equal(resolved, listing_rows_resolution(original)) &&
       reports.scan is Some(scan) &&
@@ -124,11 +132,33 @@ pub fn issue_row_source_evidence(
     // These reports refer to that same original scan, not a residual Result.
     // Borrow the original array synchronously; the codec never receives a
     // copied/reconstructed correlation list or custody permission from data.
-    return @publication.seal_completed_file_listing_observation(
-      fields,
-      rows.length(),
-      rows,
-    ).map_err(issue => SourceEvidence(Evidence(issue)))
+    let original_rows = match begin_row_listing_report_borrow(reports) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    let evidence = match receive_listing_pages {
+      None =>
+        @publication.seal_completed_file_listing_observation(
+          fields,
+          original_rows.length(),
+          original_rows,
+        ).map_err(issue => SourceEvidence(Evidence(issue)))
+      Some(receive) =>
+        issue_row_listing_evidence_packet(
+          capture, physical, fields, original_rows, receive,
+        )
+    }
+    reports.borrowed = false
+    match evidence {
+      Err(issue) => return Err(issue)
+      Ok(value) => {
+        guard row_capture_source(capture) is Ok(_) &&
+          row_listing_encoding_reservation_live(physical) else {
+          return Err(SourceEvidence(ObservationUnavailable))
+        }
+        return Ok(value)
+      }
+    }
   }
   @publication.seal_completed_source_observation(fields).map_err(issue => {
     SourceEvidence(Evidence(issue))
@@ -217,13 +247,23 @@ pub fn issue_row_listing_source_evidence(
   authority_scope_cid : String,
   effective_data_policy_cid : String,
   observed_at : String,
+  receive_listing_pages? : (RowListingEvidenceLoan) -> Result[
+    Unit,
+    RowHostIssue,
+  ],
 ) -> Result[@publication.RunEvidenceValue, RowHostIssue] {
   guard capture.run.configuration is DirectConfiguration(configuration) &&
     configuration.listing_rows is Some(ReportListingRows(_, _)) else {
     return Err(SourceEvidence(ObservationUnavailable))
   }
   issue_row_source_evidence(
-    acquisition, capture, identity, logical_input, authority_scope_cid, effective_data_policy_cid,
+    acquisition,
+    capture,
+    identity,
+    logical_input,
+    authority_scope_cid,
+    effective_data_policy_cid,
     observed_at,
+    receive_listing_pages?,
   )
 }

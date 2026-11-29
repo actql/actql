@@ -444,7 +444,8 @@ pub fn row_acquisition_retained_capacity(value : RowAcquisition) -> Int64 {
   let (original, _) = row_original_input_capacity()
   value.configuration.limits.retention.retained_wire_bytes.to_int64() +
   value.configuration.record_fields_retained +
-  original
+  original +
+  8L // The original RowRun's retained response Work scalar.
 }
 
 ///|
@@ -469,7 +470,8 @@ pub fn row_acquisition_execution_capacity(value : RowAcquisition) -> Int64 {
   } else {
     0L
   }) +
-  original
+  original +
+  32L // The scalar and temporary observation result.
 }
 
 ///|
@@ -503,6 +505,7 @@ struct RowRun {
   mut physical : RowPhysical?
   mut page_charge : RowPageCharge?
   mut response_borrowed : Bool
+  mut response_work : Int
   input_progress : RowInputProgress?
   mut residual : RowCaptureResidual?
 }
@@ -593,6 +596,7 @@ pub fn start_row_acquisition(
     physical: None,
     page_charge: None,
     response_borrowed: false,
+    response_work: -1,
     input_progress: None,
     residual: None,
   })
@@ -1012,6 +1016,33 @@ pub fn advance_row_run_listing_page(
 }
 
 ///|
+/// The exact selected response counter belongs to the prepared read. This
+/// quote does not start the transport or include other Site work.
+pub fn row_run_response_work_bound(run : RowRun) -> Int? {
+  guard !run.closed &&
+    run.physical is Some(_) &&
+    run.attempt.state is Reading(read) else {
+    return None
+  }
+  match (read.listing, read.keyed) {
+    (Some(_), None) => Some(read.retention.max_work)
+    (None, Some(progress)) => Some(progress.limits.max_work)
+    _ => None
+  }
+}
+
+///|
+/// Only a settled capture may lend this observation. A decoded scan awaiting
+/// transport acknowledgment does not issue a cost fact.
+fn retained_row_response_work(run : RowRun) -> Int? {
+  if !run.closed && run.physical is Some(_) && run.response_work >= 0 {
+    Some(run.response_work)
+  } else {
+    None
+  }
+}
+
+///|
 /// The driver read every page the provider stated: close admission. The
 /// attempt then awaits settlement of its physical transport.
 pub fn finish_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
@@ -1032,6 +1063,13 @@ pub fn finish_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
   }
   match finished {
     Ok(scan) => {
+      // Retain only an actual counter from this read. Ordinary response
+      // profiles have no such counter, and must not synthesize zero.
+      run.response_work = match (read.listing, read.keyed) {
+        (Some(progress), None) => progress.work
+        (None, Some(progress)) => progress.work
+        _ => -1
+      }
       run.attempt.state = if run.configuration is InputConfiguration(_) {
         InputAwaitingCleanup(scan, read.input)
       } else {
@@ -1130,7 +1168,7 @@ pub fn close_accounted_row_run(run : RowRun) -> Result[Unit, RowHostIssue] {
   }
   if run.configuration is DirectConfiguration(configuration) &&
     configuration.listing_rows is Some(ReportListingRows(_, reports)) &&
-    !reclaim_row_listing_reports(reports, 1) {
+    !reclaim_row_listing_reports(reports) {
     if @resources.reservation_open(physical.reservation) {
       match
         @resources.mark_cleanup_pending(physical.ledger, physical.reservation) {
@@ -1238,7 +1276,8 @@ pub fn capture_row_run(run : RowRun) -> Result[RowSourceCapture, RowHostIssue] {
   }
   if run.physical is Some(physical) {
     let measured = observation.records.retention.measured.retained_bytes.to_int64()
-    let (original, _) = row_original_input_capacity()
+    let (source_backing, _) = row_original_input_capacity()
+    let original = source_backing + 8L
     if measured < 0L ||
       original < 0L ||
       original > 9223372036854775807L - measured {
@@ -1285,7 +1324,7 @@ pub fn retain_row_capture_task(
   }
   match
     @strategy.retain_captured_task_allocation(dag, task, holding, release_confirmed=fn() {
-      run.closed
+      run.closed && !row_run_listing_reports_borrowed(run)
     }) {
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
@@ -1303,6 +1342,23 @@ pub fn row_capture_source(
     return Err(Unavailable)
   }
   Ok(capture.source)
+}
+
+///|
+/// The already captured original carries listing response work after its
+/// physical transport was verified. Do not scan or decode the rows again.
+pub fn row_capture_response_work(capture : RowSourceCapture) -> Int? {
+  let run = capture.run
+  guard row_capture_source(capture) is Ok(_) else { return None }
+  match (capture.observation, run.attempt.state) {
+    (QueryObservation(original), Captured(current)) if physical_equal(
+        original, current,
+      ) => retained_row_response_work(run)
+    (InputObservation(original), InputCaptured(current)) if physical_equal(
+        original, current,
+      ) => retained_row_response_work(run)
+    _ => None
+  }
 }
 
 ///|

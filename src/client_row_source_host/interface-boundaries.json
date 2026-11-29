@@ -358,7 +358,7 @@
     {
       "module": "src/client_row_source_host/pkg.generated.mbti",
       "responsibilityFacet": "primary",
-      "sha256": "4ac8b1dd12e02edf081a2fc31517db01bb33c4b9d7091d55729606472508e648",
+      "sha256": "d35e5f55a2202d64b9a2687e3cdc7017b568e757030e123ab4c357bb16115de9",
       "role": "common-semantics",
       "owner": "Existing Common original checked row acquisition, capture and physical resource lifetime Owner",
       "exports": [
@@ -369,6 +369,7 @@
         "pub fn accept_charged_row_run_projected_page(RowRun, RowPageCharge, RowSourceProjectedJsonPage) -> Result[Int, RowHostIssue]",
         "pub fn accept_charged_row_run_values(RowRun, RowPageCharge, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]",
         "pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int, RowSourceIssue]",
+        "pub fn accept_local_csv_whole_response(LocalCsvWholeResponse, Bytes) -> Result[Int, LocalCsvWholeResponseIssue]",
         "pub fn accept_row_run_page(RowRun, Bytes) -> Result[Int, RowHostIssue]",
         "pub fn accept_row_run_values(RowRun, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]",
         "pub fn admit_relation_document(Bytes, RowPageLimits, Int) -> Result[RelationDocument, RowSourceIssue]",
@@ -390,7 +391,9 @@
         "pub fn begin_keyed_row_page(RowSourceRead, Bytes) -> Result[Unit, RowSourceIssue]",
         "pub fn begin_keyed_row_run(RowRun, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]",
         "pub fn begin_keyed_row_run_response_attempt(RowRun, RowKeyedAcquisition) -> Result[Unit, RowHostIssue]",
+        "pub fn begin_local_csv_whole_response(LocalCsvWholeResponse) -> Result[Unit, LocalCsvWholeResponseIssue]",
         "pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]",
+        "pub fn begin_row_file_listing_envelope(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure",
         "pub fn begin_row_run(RowRun, Int, Int, Int, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]",
         "pub fn begin_row_run_keyed_page(RowRun, Bytes) -> Result[Unit, RowHostIssue]",
         "pub fn begin_row_run_listing_page(RowRun, Bytes, Int64) -> Result[Unit, RowHostIssue]",
@@ -410,6 +413,8 @@
         "pub fn charge_row_run_page(RowRun, Bytes) -> Result[RowPageCharge, RowHostIssue]",
         "pub fn charge_row_run_response_body(RowRun, Bytes) -> Result[RowPageCharge, RowHostIssue]",
         "pub fn check_native_row_input_original(RowRun, RowInputAcquisition) -> Result[Unit, RowHostIssue]",
+        "pub fn[R, S] check_project_mock_writable_collections(Array[R], Array[ProjectMockWriteDeclaration], Array[S], (R) -> String, (R) -> Array[String], (S) -> Array[R], (S) -> Array[ProjectMockWriteDeclaration]) -> Bool",
+        "pub fn check_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int) -> Result[Unit, RowSourceIssue]",
         "pub fn check_row_acquisition_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[Unit, RowHostIssue]",
         "pub fn check_row_capture_compute_binding(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Bool",
         "pub fn check_row_capture_compute_original(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Bool",
@@ -420,6 +425,7 @@
         "pub fn check_row_keyed_acquisition_original(RowKeyedAcquisition, RowDeclaration) -> Result[Unit, RowHostIssue]",
         "pub fn check_row_query_capture_run(RowSourceCapture, RowRun) -> Bool",
         "pub fn check_row_run_response_borrow_current(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]",
+        "pub fn check_row_run_response_borrow_ledger(RowRunResponseBorrow, @physical_resources.Ledger) -> Result[Unit, RowHostIssue]",
         "pub fn cleanup_row_capture(RowRun) -> Result[Bool, RowHostIssue]",
         "pub fn close_accounted_row_run(RowRun) -> Result[Unit, RowHostIssue]",
         "pub fn close_restored_row_original_input(RowRestoredOriginalInput, Int) -> Bool",
@@ -434,12 +440,15 @@
         "pub fn discard_relation_target_document_original(RelationTargetDocument) -> Bool",
         "pub fn discard_relation_target_row_original(RelationTargetRow) -> Bool",
         "pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure",
+        "pub fn emit_row_file_listing_item(@encode_core.Writer, @value_admission.ReferenceValue, version~ : String, name~ : String, path~ : String?, media_type~ : String, metadata? : (Int64, String)?) -> Unit raise @encode_core.EncodeFailure",
         "pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int, Int, Int, Int) -> Result[String, LocalCsvPageIssue]",
+        "pub fn end_row_file_listing_envelope(@encode_core.Writer, String?, String?) -> Unit raise @encode_core.EncodeFailure",
         "pub fn ensure_row_run_response_transfer_capacity(RowRunResponseBorrow, Int64) -> Result[Unit, RowHostIssue]",
         "pub fn export_query_row_original_read(@execution_relation.SuppliedRelationRead, @query_planning.QueryRequirement) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]",
         "pub fn export_row_input_original_read(RowInputAcquisition, @execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]",
         "pub fn export_row_original_read(@execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]",
         "pub fn extend_row_run_page_charge(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]",
+        "pub fn fail_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]",
         "pub fn find_relation_target_from_catalog_key(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow?, RowSourceIssue]",
         "pub fn find_relation_target_with_key(RelationOrderedTargetDocument, RowDeclaration, RelationTargetKey) -> Result[RelationTargetRow?, RowSourceIssue]",
         "pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]",
@@ -447,10 +456,12 @@
         "pub fn generate_row_declaration(String, String, String, Array[RowViewSpec], RowDeclarationLimits) -> Result[RowDeclaration, RowDeclarationIssue]",
         "pub fn grow_row_run_response_capacity(RowRunResponseBorrow, @execution_relation.ExecutionCapacity) -> Result[Unit, RowHostIssue]",
         "pub fn grow_row_run_response_construction_capacity(RowRunResponseBorrow, @execution_relation.ExecutionCapacity) -> Result[Unit, RowHostIssue]",
+        "pub fn installed_row_read_profile_binding_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?",
         "pub fn installed_row_read_profile_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?",
+        "pub fn issue_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, csv_views? : Array[RowRelationViewSpec], before_construction? : ((Int64) -> Result[Unit, RowHostIssue])?) -> Result[(RowDeclaration, String, String), RowHostIssue]",
         "pub fn issue_row_input_source_evidence(RowInputAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
-        "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
-        "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
+        "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
+        "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
         "pub fn keyed_row_acquisition_target(RowKeyedAcquisition) -> Result[(String, Array[String]), RowHostIssue]",
         "pub fn keyed_row_capacity_bytes(RowKeyedCapacity) -> (Int64, Int64)",
         "pub fn keyed_row_capacity_matches(RowKeyedCapacity, @lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts) -> Bool",
@@ -460,20 +471,34 @@
         "pub fn keyed_row_capture_identity(RowKeyedSourceCapture) -> Result[@execution_relation.RowWireIdentity, RowHostIssue]",
         "pub fn keyed_row_capture_matches_request(RowKeyedSourceCapture, @sourceview_resolution.KeyedRowRequest) -> Bool",
         "pub fn keyed_row_capture_read(RowKeyedSourceCapture) -> Result[@execution_relation.SuppliedRelationRead, RowHostIssue]",
+        "pub fn keyed_row_capture_response_work(RowKeyedSourceCapture) -> Int?",
         "pub fn keyed_row_read_facts(RowSourceRead) -> @sourceview_resolution.KeyedSourceFacts?",
         "pub fn keyed_row_read_usage(RowSourceRead) -> (Int, Int64, Int64)",
         "pub fn local_csv_page_issue_code(LocalCsvPageIssue) -> String",
+        "pub fn local_csv_table_construction_inventory(@decode_core.Cursor) -> @execution_relation.PreparationRepresentationUnits?",
+        "pub fn local_csv_table_is_selected(@decode_core.Cursor) -> Bool",
         "pub fn local_csv_table_issue_code(LocalCsvTableIssue) -> String",
-        "pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow, RowSourceIssue]",
+        "pub fn local_csv_table_metadata_geometry(@decode_core.Cursor) -> LocalCsvTableMetadataGeometry?",
+        "pub fn local_file_declaration_export(RowDeclaration) -> Result[String, RowHostIssue]",
+        "pub fn local_file_declaration_export_capacity(RowDeclaration) -> Result[@execution_relation.ExecutionCapacity, RowHostIssue]",
+        "pub fn local_file_max_csv_views() -> Int",
+        "pub fn local_file_source_specification_construction_capacity(String, String, LocalFileSourceDeclarationLimits, Int) -> Result[Int64, RowHostIssue]",
+        "pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, String)?",
+        "pub fn local_file_store_target_identity(RowDeclaration) -> LocalFileStoreTargetIdentity?",
+        "pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String, before_document? : @ref.Ref[@encode_core.EncodedDocument?]?) -> Result[RelationTargetRow, RowSourceIssue]",
         "pub fn observe_relation_target_from_catalog_key(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow, RowSourceIssue]",
         "pub fn observe_relation_target_with_key(RelationOrderedTargetDocument, RowDeclaration, @decode_core.Cursor) -> Result[RelationTargetRow, RowSourceIssue]",
         "pub fn prepare_catalog_row_input_acquisition(@sourceview_resolution.SourceAcquisition, @pipeline_check_context.ProgramSourceIdentity, @lowering_relation.PreparedSequence, @execution_relation.RegisteredRelationContracts, RowInputLimits, listing_policy? : @capacity_policy.Policy?) -> Result[RowInputAcquisition, RowHostIssue]",
         "pub fn prepare_declared_row_acquisition(RowSourcePreparation, String, String, String, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]",
         "pub fn prepare_declared_row_acquisition_with_contracts(RowSourcePreparation, String, @query_planning.QueryEvidenceContracts, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]",
         "pub fn prepare_declared_row_source(@query_planning.QueryRequirement, String, RowDeclaredView) -> Result[RowSourcePreparation, RowSourceIssue]",
+        "pub fn[E] prepare_funded_project_mock_source_declarations(String, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (@execution_relation.ExecutionCapacity, () -> Result[RowMapping, RowMappingIssue]) -> Result[RowMapping, E], (RowHostIssue) -> E) -> Result[(RowDeclaration, Array[ProjectMockWriteDeclaration], Array[ProjectMockRowSelection]), E]",
         "pub fn prepare_keyed_row_acquisition(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, RowDeclaration, RowKeyedLimits, input_available? : (() -> Bool)?) -> Result[RowKeyedAcquisition, RowHostIssue]",
         "pub fn prepare_keyed_row_capacity(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, RowDeclaration, RowKeyedLimits) -> Result[RowKeyedCapacity, RowHostIssue]",
         "pub fn prepare_local_csv_table(String, @decode_core.Cursor, Int, Int) -> Result[LocalCsvTable?, LocalCsvTableIssue]",
+        "pub fn prepare_local_csv_whole_response(RowRunResponseBorrow, RowDeclaration, LocalCsvTable, LocalCsvPageTransport, Int) -> Result[LocalCsvWholeResponse, LocalCsvWholeResponseIssue]",
+        "pub fn prepare_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, Array[RowRelationViewSpec], csv_classification? : (Int, @check_environment.DataClassification)?) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue]",
+        "pub fn prepare_project_mock_write_declarations(Json, RowDeclaration) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue]",
         "pub fn prepare_relation_document_contract(RowDeclaration, String, String, RowPageLimits) -> Result[RelationDocumentPreparedContract, RowMappingIssue]",
         "pub fn prepare_relation_document_key_contract(RowDeclaration, String, Array[String], RowPageLimits) -> Result[RelationDocumentPreparedKey, RowMappingIssue]",
         "pub fn prepare_relation_row_write_mapping(RowDeclaration, String, String, RowRelationWriteSpec, Array[RowMappingSource], RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]",
@@ -492,6 +517,8 @@
         "pub fn prepare_row_source_cursor_progress(Int, Int, Int, Int) -> Result[RowSourceCursorProgress, RowSourceCursorIssue]",
         "pub fn prepare_row_update_mapping(RowDeclaration, String, String, Array[RowMappingSource]) -> Result[RowMapping, RowMappingIssue]",
         "pub fn project_local_csv_relation_view(String, Array[String], Array[Bool], Array[String]) -> Result[RowRelationViewSpec, RowHostIssue]",
+        "pub fn project_mock_row_page_limits() -> RowPageLimits",
+        "pub fn project_mock_row_selection(Json, RowDeclaredView) -> Result[ProjectMockRowSelection, RowHostIssue]",
         "pub fn project_relation_declaration_input(Json, Int, Int, Int) -> Result[String, RowHostIssue]",
         "pub fn project_relation_declaration_wire_input(String) -> Result[String, RowHostIssue]",
         "pub fn project_relation_target_document(RelationDocument, RowDeclaration, String, Array[String], Array[String]?, String, Array[String], prepared_contract? : RelationDocumentPreparedContract?) -> Result[RelationTargetDocument, RowSourceIssue]",
@@ -506,10 +533,12 @@
         "pub fn relation_document_key_prepared_contract(RelationDocumentPreparedKey) -> RelationDocumentPreparedContract",
         "pub fn relation_document_mapping_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?",
         "pub fn relation_document_prepared_contract(RelationDocumentPreparedContract) -> @value_contract.Contract",
+        "pub fn relation_document_prepared_contract_retained_inventory(RelationDocumentPreparedContract) -> @execution_relation.PreparationRepresentationUnits?",
         "pub fn relation_document_projection_construction_inventory(RelationDocumentProjectionConstruction, RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?",
         "pub fn relation_document_projection_contract(RowDeclaration, String, String, RowPageLimits) -> Result[@value_contract.Contract, RowMappingIssue]",
         "pub fn relation_document_projection_retained_inventory(RelationDocumentProjectionConstruction, RowPageLimits, Int64) -> @execution_relation.PreparationRepresentationUnits?",
         "pub fn relation_document_raw_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?",
+        "pub fn relation_document_text_contract_nodes(@value_contract.Contract) -> Int?",
         "pub fn relation_document_usage(RelationDocument) -> RelationDocumentUsage?",
         "pub fn relation_ordered_target_document(RelationOrderedTargetDocument) -> RelationTargetDocument",
         "pub fn relation_public_projection_construction_inventory(String) -> @execution_relation.PreparationRepresentationUnits?",
@@ -523,6 +552,8 @@
         "pub fn relation_target_text(RelationTargetRow, String) -> String?",
         "pub fn relation_target_text_bytes(RelationTargetRow, String) -> Bytes?",
         "pub fn relation_target_version(RelationTargetRow) -> String?",
+        "pub fn relation_target_write_wire_construction(@value_contract.Contract, RowPageLimits, Int, Int, deleting~ : Bool) -> RelationTargetWriteWireConstruction?",
+        "pub fn restore_project_mock_relation_declaration(String, Json, Int, Int, Int) -> Result[RowDeclaration, RowHostIssue]",
         "pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]",
         "pub fn restore_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]",
         "pub fn restore_row_input_capture(RowInputAcquisition, String, String, Array[String], () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[(RowRestoredOriginalInput, @execution_query.CapturedInputSource), RowOriginalCaptureIssue]",
@@ -534,6 +565,7 @@
         "pub fn retain_row_capture_task(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Result[Unit, RowHostIssue]",
         "pub fn retain_row_captured_input_originals(Array[RowCapturedInput], @physical_resources.Ledger, Int) -> RowCapturedInputs?",
         "pub fn retain_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int) -> RowCapturedInputs?",
+        "pub fn retire_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]",
         "pub fn retire_row_run_response_workspace(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]",
         "pub fn row_acquisition_column_contract(RowAcquisition, Int) -> @value_contract.Contract?",
         "pub fn row_acquisition_columns(RowAcquisition) -> Array[String]",
@@ -551,6 +583,7 @@
         "pub fn row_capture_original_borrowed_requirement(RowSourceCapture, @physical_resources.Ledger) -> @query_planning.QueryRequirement?",
         "pub fn row_capture_original_prefix_requirement(RowSourceCapture, @physical_resources.Ledger, prefix? : @physical_resources.Reservation?) -> @query_planning.QueryRequirement?",
         "pub fn row_capture_original_read(RowSourceCapture) -> @execution_relation.SuppliedRelationRead?",
+        "pub fn row_capture_response_work(RowSourceCapture) -> Int?",
         "pub fn row_capture_schema_columns(RowSourceCapture, @execution_query.CapturedInputSource) -> Int?",
         "pub fn row_capture_source(RowSourceCapture) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]",
         "pub fn row_captured_input_at(RowCapturedInputs, Int) -> RowSourceCapture?",
@@ -593,6 +626,9 @@
         "pub fn row_input_capture_identity(RowInputAcquisition) -> Array[String]?",
         "pub fn row_input_capture_schema_geometry(RowInputAcquisition) -> (Int, Int, Int, Int)?",
         "pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String",
+        "pub fn row_listing_canonical_report_capacity(Int) -> @execution_relation.ExecutionCapacity?",
+        "pub fn row_listing_evidence_loan_original(RowListingEvidenceLoan, @execution_query.CapturedInputSource) -> (@run_publication.RunEvidenceValue, Int)?",
+        "pub fn row_listing_evidence_loan_page(RowListingEvidenceLoan, Int) -> @run_publication.RunEvidenceValue?",
         "pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]",
         "pub fn row_observation_cid(RowObservation) -> String",
         "pub fn row_original_capture_export_facts(RowOriginalCaptureExport) -> (String, String, Array[String])",
@@ -606,6 +642,7 @@
         "pub fn row_run_response_charge_current(RowRunResponseBorrow, RowPageCharge) -> Bool",
         "pub fn row_run_response_original(RowRunResponseBorrow) -> Result[(RowRun, RowResponseSelection), RowHostIssue]",
         "pub fn row_run_response_selection(RowRunResponseBorrow) -> Result[RowResponseSelection, RowHostIssue]",
+        "pub fn row_run_response_work_bound(RowRun) -> Int?",
         "pub fn row_source_columns(RowSourcePreparation) -> Array[String]",
         "pub fn row_source_cursor_has_next(RowSourceCursorProgress) -> Bool",
         "pub fn row_source_cursor_next(RowSourceCursorProgress) -> Result[String, RowSourceCursorIssue]",
@@ -641,12 +678,23 @@
         "pub fn start_original_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int, Int64, Int64, (RowAttempt) -> Bool, prefix? : @physical_resources.Reservation?) -> Result[RowRun, RowHostIssue]",
         "pub fn start_row_acquisition(RowAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]",
         "pub fn start_row_input_acquisition(RowInputAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]",
+        "pub fn LocalCsvTable::observed_extent_transport(Self, LocalCsvPageTransport, Int, Int64) -> (LocalCsvPageTransport, Int)?",
+        "pub fn LocalCsvTable::page_transport(Self, Int64, Int64, Int64, Int64) -> LocalCsvPageTransport?",
+        "pub struct LocalCsvWholeResponse {",
+        "pub struct LocalFileStoreTargetIdentity {",
+        "pub struct PreparedLocalFileSourceDeclaration {",
+        "pub fn PreparedLocalFileSourceDeclaration::construction_capacity(Self) -> Result[Int64, RowHostIssue]",
+        "pub fn PreparedLocalFileSourceDeclaration::issue(Self) -> Result[(RowDeclaration, String, String), RowHostIssue]",
+        "pub struct ProjectMockRowSelection {",
+        "pub struct ProjectMockWriteDeclaration {",
         "pub struct RelationDocument {",
         "pub struct RelationTargetDocument {",
         "pub struct RelationTargetRow {",
+        "pub struct RelationTargetWriteWireConstruction {",
         "pub struct RowDeclaration {",
         "pub struct RowDeclaredView {",
         "pub enum RowKeyedPagePoll {",
+        "pub struct RowListingEvidenceLoan {",
         "pub enum RowListingPagePoll {",
         "pub struct RowMapping {",
         "pub enum RowResponseSelection {",
@@ -680,6 +728,10 @@
         {
           "name": "accept_keyed_row_page",
           "declaration": "pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int, RowSourceIssue]"
+        },
+        {
+          "name": "accept_local_csv_whole_response",
+          "declaration": "pub fn accept_local_csv_whole_response(LocalCsvWholeResponse, Bytes) -> Result[Int, LocalCsvWholeResponseIssue]"
         },
         {
           "name": "accept_row_run_page",
@@ -766,8 +818,16 @@
           "declaration": "pub fn begin_keyed_row_run_response_attempt(RowRun, RowKeyedAcquisition) -> Result[Unit, RowHostIssue]"
         },
         {
+          "name": "begin_local_csv_whole_response",
+          "declaration": "pub fn begin_local_csv_whole_response(LocalCsvWholeResponse) -> Result[Unit, LocalCsvWholeResponseIssue]"
+        },
+        {
           "name": "begin_row_capture",
           "declaration": "pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]"
+        },
+        {
+          "name": "begin_row_file_listing_envelope",
+          "declaration": "pub fn begin_row_file_listing_envelope(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure"
         },
         {
           "name": "begin_row_run",
@@ -846,6 +906,14 @@
           "declaration": "pub fn check_native_row_input_original(RowRun, RowInputAcquisition) -> Result[Unit, RowHostIssue]"
         },
         {
+          "name": "check_project_mock_writable_collections",
+          "declaration": "pub fn[R, S] check_project_mock_writable_collections(Array[R], Array[ProjectMockWriteDeclaration], Array[S], (R) -> String, (R) -> Array[String], (S) -> Array[R], (S) -> Array[ProjectMockWriteDeclaration]) -> Bool"
+        },
+        {
+          "name": "check_relation_target_update",
+          "declaration": "pub fn check_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int) -> Result[Unit, RowSourceIssue]"
+        },
+        {
           "name": "check_row_acquisition_original",
           "declaration": "pub fn check_row_acquisition_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[Unit, RowHostIssue]"
         },
@@ -884,6 +952,10 @@
         {
           "name": "check_row_run_response_borrow_current",
           "declaration": "pub fn check_row_run_response_borrow_current(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]"
+        },
+        {
+          "name": "check_row_run_response_borrow_ledger",
+          "declaration": "pub fn check_row_run_response_borrow_ledger(RowRunResponseBorrow, @physical_resources.Ledger) -> Result[Unit, RowHostIssue]"
         },
         {
           "name": "cleanup_row_capture",
@@ -942,8 +1014,16 @@
           "declaration": "pub fn emit_relation_target_key(RelationTargetKey, @encode_core.Writer) -> Unit raise @encode_core.EncodeFailure"
         },
         {
+          "name": "emit_row_file_listing_item",
+          "declaration": "pub fn emit_row_file_listing_item(@encode_core.Writer, @value_admission.ReferenceValue, version~ : String, name~ : String, path~ : String?, media_type~ : String, metadata? : (Int64, String)?) -> Unit raise @encode_core.EncodeFailure"
+        },
+        {
           "name": "encode_local_csv_page",
           "declaration": "pub fn encode_local_csv_page(Bytes, Array[String], Array[Bool], Array[String], Int, Int, Int, Int) -> Result[String, LocalCsvPageIssue]"
+        },
+        {
+          "name": "end_row_file_listing_envelope",
+          "declaration": "pub fn end_row_file_listing_envelope(@encode_core.Writer, String?, String?) -> Unit raise @encode_core.EncodeFailure"
         },
         {
           "name": "ensure_row_run_response_transfer_capacity",
@@ -964,6 +1044,10 @@
         {
           "name": "extend_row_run_page_charge",
           "declaration": "pub fn extend_row_run_page_charge(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]"
+        },
+        {
+          "name": "fail_local_csv_whole_response",
+          "declaration": "pub fn fail_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]"
         },
         {
           "name": "find_relation_target_from_catalog_key",
@@ -994,8 +1078,16 @@
           "declaration": "pub fn grow_row_run_response_construction_capacity(RowRunResponseBorrow, @execution_relation.ExecutionCapacity) -> Result[Unit, RowHostIssue]"
         },
         {
+          "name": "installed_row_read_profile_binding_construction_inventory",
+          "declaration": "pub fn installed_row_read_profile_binding_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?"
+        },
+        {
           "name": "installed_row_read_profile_construction_inventory",
           "declaration": "pub fn installed_row_read_profile_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?"
+        },
+        {
+          "name": "issue_local_file_source_declaration",
+          "declaration": "pub fn issue_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, csv_views? : Array[RowRelationViewSpec], before_construction? : ((Int64) -> Result[Unit, RowHostIssue])?) -> Result[(RowDeclaration, String, String), RowHostIssue]"
         },
         {
           "name": "issue_row_input_source_evidence",
@@ -1003,11 +1095,11 @@
         },
         {
           "name": "issue_row_listing_source_evidence",
-          "declaration": "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]"
+          "declaration": "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]"
         },
         {
           "name": "issue_row_source_evidence",
-          "declaration": "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]"
+          "declaration": "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]"
         },
         {
           "name": "keyed_row_acquisition_target",
@@ -1046,6 +1138,10 @@
           "declaration": "pub fn keyed_row_capture_read(RowKeyedSourceCapture) -> Result[@execution_relation.SuppliedRelationRead, RowHostIssue]"
         },
         {
+          "name": "keyed_row_capture_response_work",
+          "declaration": "pub fn keyed_row_capture_response_work(RowKeyedSourceCapture) -> Int?"
+        },
+        {
           "name": "keyed_row_read_facts",
           "declaration": "pub fn keyed_row_read_facts(RowSourceRead) -> @sourceview_resolution.KeyedSourceFacts?"
         },
@@ -1058,12 +1154,48 @@
           "declaration": "pub fn local_csv_page_issue_code(LocalCsvPageIssue) -> String"
         },
         {
+          "name": "local_csv_table_construction_inventory",
+          "declaration": "pub fn local_csv_table_construction_inventory(@decode_core.Cursor) -> @execution_relation.PreparationRepresentationUnits?"
+        },
+        {
+          "name": "local_csv_table_is_selected",
+          "declaration": "pub fn local_csv_table_is_selected(@decode_core.Cursor) -> Bool"
+        },
+        {
           "name": "local_csv_table_issue_code",
           "declaration": "pub fn local_csv_table_issue_code(LocalCsvTableIssue) -> String"
         },
         {
+          "name": "local_csv_table_metadata_geometry",
+          "declaration": "pub fn local_csv_table_metadata_geometry(@decode_core.Cursor) -> LocalCsvTableMetadataGeometry?"
+        },
+        {
+          "name": "local_file_declaration_export",
+          "declaration": "pub fn local_file_declaration_export(RowDeclaration) -> Result[String, RowHostIssue]"
+        },
+        {
+          "name": "local_file_declaration_export_capacity",
+          "declaration": "pub fn local_file_declaration_export_capacity(RowDeclaration) -> Result[@execution_relation.ExecutionCapacity, RowHostIssue]"
+        },
+        {
+          "name": "local_file_max_csv_views",
+          "declaration": "pub fn local_file_max_csv_views() -> Int"
+        },
+        {
+          "name": "local_file_source_specification_construction_capacity",
+          "declaration": "pub fn local_file_source_specification_construction_capacity(String, String, LocalFileSourceDeclarationLimits, Int) -> Result[Int64, RowHostIssue]"
+        },
+        {
+          "name": "local_file_store_declaration_wires",
+          "declaration": "pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, String)?"
+        },
+        {
+          "name": "local_file_store_target_identity",
+          "declaration": "pub fn local_file_store_target_identity(RowDeclaration) -> LocalFileStoreTargetIdentity?"
+        },
+        {
           "name": "observe_relation_target",
-          "declaration": "pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow, RowSourceIssue]"
+          "declaration": "pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String, before_document? : @ref.Ref[@encode_core.EncodedDocument?]?) -> Result[RelationTargetRow, RowSourceIssue]"
         },
         {
           "name": "observe_relation_target_from_catalog_key",
@@ -1090,6 +1222,10 @@
           "declaration": "pub fn prepare_declared_row_source(@query_planning.QueryRequirement, String, RowDeclaredView) -> Result[RowSourcePreparation, RowSourceIssue]"
         },
         {
+          "name": "prepare_funded_project_mock_source_declarations",
+          "declaration": "pub fn[E] prepare_funded_project_mock_source_declarations(String, String, (@execution_relation.PreparationRepresentationUnits) -> Result[Unit, E], (@execution_relation.ExecutionCapacity, () -> Result[RowMapping, RowMappingIssue]) -> Result[RowMapping, E], (RowHostIssue) -> E) -> Result[(RowDeclaration, Array[ProjectMockWriteDeclaration], Array[ProjectMockRowSelection]), E]"
+        },
+        {
           "name": "prepare_keyed_row_acquisition",
           "declaration": "pub fn prepare_keyed_row_acquisition(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, RowDeclaration, RowKeyedLimits, input_available? : (() -> Bool)?) -> Result[RowKeyedAcquisition, RowHostIssue]"
         },
@@ -1100,6 +1236,18 @@
         {
           "name": "prepare_local_csv_table",
           "declaration": "pub fn prepare_local_csv_table(String, @decode_core.Cursor, Int, Int) -> Result[LocalCsvTable?, LocalCsvTableIssue]"
+        },
+        {
+          "name": "prepare_local_csv_whole_response",
+          "declaration": "pub fn prepare_local_csv_whole_response(RowRunResponseBorrow, RowDeclaration, LocalCsvTable, LocalCsvPageTransport, Int) -> Result[LocalCsvWholeResponse, LocalCsvWholeResponseIssue]"
+        },
+        {
+          "name": "prepare_local_file_source_declaration",
+          "declaration": "pub fn prepare_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, Array[RowRelationViewSpec], csv_classification? : (Int, @check_environment.DataClassification)?) -> Result[PreparedLocalFileSourceDeclaration, RowHostIssue]"
+        },
+        {
+          "name": "prepare_project_mock_write_declarations",
+          "declaration": "pub fn prepare_project_mock_write_declarations(Json, RowDeclaration) -> Result[Array[ProjectMockWriteDeclaration], RowMappingIssue]"
         },
         {
           "name": "prepare_relation_document_contract",
@@ -1174,6 +1322,14 @@
           "declaration": "pub fn project_local_csv_relation_view(String, Array[String], Array[Bool], Array[String]) -> Result[RowRelationViewSpec, RowHostIssue]"
         },
         {
+          "name": "project_mock_row_page_limits",
+          "declaration": "pub fn project_mock_row_page_limits() -> RowPageLimits"
+        },
+        {
+          "name": "project_mock_row_selection",
+          "declaration": "pub fn project_mock_row_selection(Json, RowDeclaredView) -> Result[ProjectMockRowSelection, RowHostIssue]"
+        },
+        {
           "name": "project_relation_declaration_input",
           "declaration": "pub fn project_relation_declaration_input(Json, Int, Int, Int) -> Result[String, RowHostIssue]"
         },
@@ -1230,6 +1386,10 @@
           "declaration": "pub fn relation_document_prepared_contract(RelationDocumentPreparedContract) -> @value_contract.Contract"
         },
         {
+          "name": "relation_document_prepared_contract_retained_inventory",
+          "declaration": "pub fn relation_document_prepared_contract_retained_inventory(RelationDocumentPreparedContract) -> @execution_relation.PreparationRepresentationUnits?"
+        },
+        {
           "name": "relation_document_projection_construction_inventory",
           "declaration": "pub fn relation_document_projection_construction_inventory(RelationDocumentProjectionConstruction, RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?"
         },
@@ -1244,6 +1404,10 @@
         {
           "name": "relation_document_raw_construction_inventory",
           "declaration": "pub fn relation_document_raw_construction_inventory(RowPageLimits) -> @execution_relation.PreparationRepresentationUnits?"
+        },
+        {
+          "name": "relation_document_text_contract_nodes",
+          "declaration": "pub fn relation_document_text_contract_nodes(@value_contract.Contract) -> Int?"
         },
         {
           "name": "relation_document_usage",
@@ -1298,6 +1462,14 @@
           "declaration": "pub fn relation_target_version(RelationTargetRow) -> String?"
         },
         {
+          "name": "relation_target_write_wire_construction",
+          "declaration": "pub fn relation_target_write_wire_construction(@value_contract.Contract, RowPageLimits, Int, Int, deleting~ : Bool) -> RelationTargetWriteWireConstruction?"
+        },
+        {
+          "name": "restore_project_mock_relation_declaration",
+          "declaration": "pub fn restore_project_mock_relation_declaration(String, Json, Int, Int, Int) -> Result[RowDeclaration, RowHostIssue]"
+        },
+        {
           "name": "restore_relation_row_declaration",
           "declaration": "pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]"
         },
@@ -1340,6 +1512,10 @@
         {
           "name": "retain_row_captured_inputs",
           "declaration": "pub fn retain_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int) -> RowCapturedInputs?"
+        },
+        {
+          "name": "retire_local_csv_whole_response",
+          "declaration": "pub fn retire_local_csv_whole_response(LocalCsvWholeResponse, Int64?) -> Result[Unit, LocalCsvWholeResponseIssue]"
         },
         {
           "name": "retire_row_run_response_workspace",
@@ -1408,6 +1584,10 @@
         {
           "name": "row_capture_original_read",
           "declaration": "pub fn row_capture_original_read(RowSourceCapture) -> @execution_relation.SuppliedRelationRead?"
+        },
+        {
+          "name": "row_capture_response_work",
+          "declaration": "pub fn row_capture_response_work(RowSourceCapture) -> Int?"
         },
         {
           "name": "row_capture_schema_columns",
@@ -1578,6 +1758,18 @@
           "declaration": "pub fn row_keyed_acquisition_resource(RowKeyedAcquisition) -> String"
         },
         {
+          "name": "row_listing_canonical_report_capacity",
+          "declaration": "pub fn row_listing_canonical_report_capacity(Int) -> @execution_relation.ExecutionCapacity?"
+        },
+        {
+          "name": "row_listing_evidence_loan_original",
+          "declaration": "pub fn row_listing_evidence_loan_original(RowListingEvidenceLoan, @execution_query.CapturedInputSource) -> (@run_publication.RunEvidenceValue, Int)?"
+        },
+        {
+          "name": "row_listing_evidence_loan_page",
+          "declaration": "pub fn row_listing_evidence_loan_page(RowListingEvidenceLoan, Int) -> @run_publication.RunEvidenceValue?"
+        },
+        {
           "name": "row_mapping_target_fields",
           "declaration": "pub fn row_mapping_target_fields(RowMapping, RowDeclarationLimits) -> Result[Array[String], RowMappingIssue]"
         },
@@ -1628,6 +1820,10 @@
         {
           "name": "row_run_response_selection",
           "declaration": "pub fn row_run_response_selection(RowRunResponseBorrow) -> Result[RowResponseSelection, RowHostIssue]"
+        },
+        {
+          "name": "row_run_response_work_bound",
+          "declaration": "pub fn row_run_response_work_bound(RowRun) -> Int?"
         },
         {
           "name": "row_source_columns",
@@ -1768,6 +1964,22 @@
         {
           "name": "start_row_input_acquisition",
           "declaration": "pub fn start_row_input_acquisition(RowInputAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]"
+        },
+        {
+          "name": "LocalCsvTable::observed_extent_transport",
+          "declaration": "pub fn LocalCsvTable::observed_extent_transport(Self, LocalCsvPageTransport, Int, Int64) -> (LocalCsvPageTransport, Int)?"
+        },
+        {
+          "name": "LocalCsvTable::page_transport",
+          "declaration": "pub fn LocalCsvTable::page_transport(Self, Int64, Int64, Int64, Int64) -> LocalCsvPageTransport?"
+        },
+        {
+          "name": "PreparedLocalFileSourceDeclaration::construction_capacity",
+          "declaration": "pub fn PreparedLocalFileSourceDeclaration::construction_capacity(Self) -> Result[Int64, RowHostIssue]"
+        },
+        {
+          "name": "PreparedLocalFileSourceDeclaration::issue",
+          "declaration": "pub fn PreparedLocalFileSourceDeclaration::issue(Self) -> Result[(RowDeclaration, String, String), RowHostIssue]"
         }
       ],
       "contracts": [
@@ -1920,8 +2132,6 @@
             "pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]",
             "pub fn generate_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], RowDeclarationLimits, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, RowHostIssue]",
             "pub fn generate_row_declaration(String, String, String, Array[RowViewSpec], RowDeclarationLimits) -> Result[RowDeclaration, RowDeclarationIssue]",
-            "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
-            "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
             "pub fn keyed_row_acquisition_target(RowKeyedAcquisition) -> Result[(String, Array[String]), RowHostIssue]",
             "pub fn keyed_row_capacity_bytes(RowKeyedCapacity) -> (Int64, Int64)",
             "pub fn keyed_row_capacity_matches(RowKeyedCapacity, @lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts) -> Bool",
@@ -3568,7 +3778,6 @@
             "pub fn accept_charged_relation_document(RowRun, RowPageCharge, RowAcquisition, RelationTargetDocument, Int) -> Result[Int, RowHostIssue]",
             "pub fn admit_relation_document(Bytes, RowPageLimits, Int) -> Result[RelationDocument, RowSourceIssue]",
             "pub fn admit_relation_target_document(RowDeclaration, String, Array[String], Array[String]?, String, Array[String], Bytes, RowPageLimits, Int) -> Result[RelationTargetDocument, RowSourceIssue]",
-            "pub fn observe_relation_target(RelationTargetDocument, RowDeclaration, String) -> Result[RelationTargetRow, RowSourceIssue]",
             "pub fn prepare_relation_target_delete(RelationTargetDocument, RelationTargetRow, String, Int) -> Result[Bytes, RowSourceIssue]",
             "pub fn prepare_relation_target_update(RelationTargetDocument, RelationTargetRow, String, String, Int) -> Result[Bytes, RowSourceIssue]",
             "pub fn project_relation_target_document(RelationDocument, RowDeclaration, String, Array[String], Array[String]?, String, Array[String], prepared_contract? : RelationDocumentPreparedContract?) -> Result[RelationTargetDocument, RowSourceIssue]",
@@ -5768,6 +5977,740 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "<module>",
+            "abort_row_run",
+            "accept_charged_row_run_page",
+            "accept_charged_row_run_values",
+            "accept_keyed_row_page",
+            "accept_row_run_page",
+            "accept_row_run_values",
+            "advance_keyed_row_page",
+            "advance_row_capture",
+            "advance_row_capture_cleanup",
+            "advance_row_run_keyed_page",
+            "advance_row_run_listing_page",
+            "begin_charged_row_run_keyed_page",
+            "begin_charged_row_run_listing_page",
+            "begin_declared_keyed_row_read",
+            "begin_keyed_row_page",
+            "begin_keyed_row_run",
+            "begin_row_capture",
+            "begin_row_run",
+            "begin_row_run_keyed_page",
+            "begin_row_run_listing_page",
+            "begin_row_run_listing_request",
+            "bind_row_run_response_borrow_cleanup",
+            "borrow_row_captured_inputs",
+            "borrow_row_run_responses",
+            "cancel_keyed_row_read",
+            "capture_row_run",
+            "charge_row_run_page",
+            "check_row_acquisition_original",
+            "check_row_run_response_borrow_current",
+            "cleanup_row_capture",
+            "close_accounted_row_run",
+            "close_restored_row_original_input",
+            "close_row_run",
+            "complete_keyed_row_read",
+            "consume_row_run_observation_charge",
+            "consume_row_run_response_charge",
+            "declared_row_view",
+            "export_row_original_read",
+            "finish_row_run",
+            "generate_relation_row_declaration",
+            "generate_row_declaration",
+            "issue_row_listing_source_evidence",
+            "issue_row_source_evidence",
+            "keyed_row_acquisition_target",
+            "keyed_row_capacity_bytes",
+            "keyed_row_capacity_matches",
+            "keyed_row_capacity_target",
+            "keyed_row_capture_identity",
+            "keyed_row_capture_matches_request",
+            "keyed_row_capture_read",
+            "keyed_row_capture_response_work",
+            "keyed_row_read_facts",
+            "keyed_row_read_usage",
+            "prepare_declared_row_acquisition",
+            "prepare_declared_row_source",
+            "prepare_keyed_row_acquisition",
+            "prepare_keyed_row_capacity",
+            "prepare_row_acquisition",
+            "prepare_row_delete_mapping",
+            "prepare_row_mapping",
+            "prepare_row_source",
+            "project_row_declaration",
+            "restore_relation_row_declaration",
+            "restore_row_declaration",
+            "restore_row_original_read",
+            "restored_row_original_read",
+            "retain_keyed_row_run",
+            "retain_row_capture_task",
+            "row_acquisition_column_contract",
+            "row_acquisition_columns",
+            "row_acquisition_contracts_construction_capacity",
+            "row_acquisition_execution_capacity",
+            "row_acquisition_is_listing",
+            "row_acquisition_listing_report_bounds",
+            "row_acquisition_provider_capacity",
+            "row_acquisition_request_wire",
+            "row_acquisition_requirement",
+            "row_acquisition_retained_capacity",
+            "row_capture_original_prefix_requirement",
+            "row_capture_original_read",
+            "row_capture_source",
+            "row_capture_response_work",
+            "row_captured_inputs_borrowed_available",
+            "row_declaration_catalog_cid",
+            "row_declaration_evidence_members",
+            "row_declaration_view",
+            "row_observation_cid",
+            "row_original_capture_export_facts",
+            "row_original_input_capacity",
+            "row_run_attempt",
+            "row_run_listing_complete",
+            "row_run_response_work_bound",
+            "row_source_columns",
+            "row_source_requirement",
+            "row_source_target",
+            "start_accounted_keyed_row_acquisition",
+            "start_accounted_listing_row_acquisition",
+            "start_accounted_provider_row_acquisition",
+            "start_accounted_row_acquisition",
+            "start_keyed_row_acquisition",
+            "start_original_accounted_keyed_row_acquisition",
+            "start_row_acquisition",
+            "row_acquisition_listing_capacity",
+            "keyed_row_capture_export_construction_capacity",
+            "row_declaration_keyed_read_schema_identities",
+            "row_query_acquisition_completion_limits",
+            "row_query_acquisition_target_resource",
+            "row_listing_canonical_report_capacity",
+            "row_listing_evidence_loan_original",
+            "row_listing_evidence_loan_page"
+          ],
+          "exports": [
+            "pub fn abort_row_run(RowRun) -> Unit",
+            "pub fn accept_charged_row_run_page(RowRun, RowPageCharge, Bytes) -> Result[Int, RowHostIssue]",
+            "pub fn accept_charged_row_run_values(RowRun, RowPageCharge, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]",
+            "pub fn accept_keyed_row_page(RowSourceRead, Bytes) -> Result[Int, RowSourceIssue]",
+            "pub fn accept_row_run_page(RowRun, Bytes) -> Result[Int, RowHostIssue]",
+            "pub fn accept_row_run_values(RowRun, Array[String], Array[Array[@value_admission.CheckedValue]]) -> Result[Int, RowHostIssue]",
+            "pub fn advance_keyed_row_page(RowSourceRead, Int) -> Result[RowKeyedPagePoll, RowSourceIssue]",
+            "pub fn advance_row_capture(RowRun, Int) -> Result[(Bool, Int64), RowHostIssue]",
+            "pub fn advance_row_capture_cleanup(RowRun, Int) -> Result[Bool, RowHostIssue]",
+            "pub fn advance_row_run_keyed_page(RowRun, Int) -> Result[RowKeyedPagePoll, RowHostIssue]",
+            "pub fn advance_row_run_listing_page(RowRun, Int, Int64) -> Result[RowListingPagePoll, RowHostIssue]",
+            "pub fn begin_charged_row_run_keyed_page(RowRun, RowPageCharge, Bytes) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_charged_row_run_listing_page(RowRun, RowPageCharge, Bytes, Int64) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_declared_keyed_row_read(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, String, RowDeclaredView, RowPageLimits, Int, @execution_relation.ValueLimits, @sourceview_resolution.RequestLimits, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[RowSourceRead, RowSourceIssue]",
+            "pub fn begin_keyed_row_page(RowSourceRead, Bytes) -> Result[Unit, RowSourceIssue]",
+            "pub fn begin_keyed_row_run(RowRun, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_row_capture(RowRun) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_row_run(RowRun, Int, Int, Int, reference_issuer? : @value_admission.ReferenceIssuer?) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_row_run_keyed_page(RowRun, Bytes) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_row_run_listing_page(RowRun, Bytes, Int64) -> Result[Unit, RowHostIssue]",
+            "pub fn begin_row_run_listing_request(RowRun, String?, Int64) -> Result[Unit, RowHostIssue]",
+            "pub fn bind_row_run_response_borrow_cleanup(RowRunResponseBorrow, () -> Bool) -> Result[Unit, RowHostIssue]",
+            "pub fn borrow_row_run_responses(RowRun, RowAcquisition) -> Result[RowRunResponseBorrow, RowHostIssue]",
+            "pub fn cancel_keyed_row_read(RowSourceRead) -> Bool",
+            "pub fn capture_row_run(RowRun) -> Result[RowSourceCapture, RowHostIssue]",
+            "pub fn charge_row_run_page(RowRun, Bytes) -> Result[RowPageCharge, RowHostIssue]",
+            "pub fn check_row_acquisition_original(RowAcquisition, RowDeclaration, @query_planning.QueryRequirement) -> Result[Unit, RowHostIssue]",
+            "pub fn check_row_run_response_borrow_current(RowRunResponseBorrow) -> Result[Unit, RowHostIssue]",
+            "pub fn cleanup_row_capture(RowRun) -> Result[Bool, RowHostIssue]",
+            "pub fn close_accounted_row_run(RowRun) -> Result[Unit, RowHostIssue]",
+            "pub fn close_restored_row_original_input(RowRestoredOriginalInput, Int) -> Bool",
+            "pub fn close_row_run(RowRun) -> Unit",
+            "pub fn complete_keyed_row_read(RowSourceRead) -> Result[@execution_relation.CapturedRows, RowSourceIssue]",
+            "pub fn consume_row_run_observation_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]",
+            "pub fn consume_row_run_response_charge(RowRun, RowPageCharge) -> Result[Unit, RowHostIssue]",
+            "pub fn declared_row_view(String, String, String, Array[String], String, String) -> RowDeclaredView",
+            "pub fn export_row_original_read(@execution_relation.SuppliedRelationRead) -> Result[RowOriginalCaptureExport, RowOriginalCaptureIssue]",
+            "pub fn finish_row_run(RowRun) -> Result[Unit, RowHostIssue]",
+            "pub fn generate_relation_row_declaration(String, String, String, Array[RowRelationViewSpec], RowDeclarationLimits, classifications? : Array[@check_environment.DataClassification]?) -> Result[RowDeclaration, RowHostIssue]",
+            "pub fn generate_row_declaration(String, String, String, Array[RowViewSpec], RowDeclarationLimits) -> Result[RowDeclaration, RowDeclarationIssue]",
+            "pub fn issue_row_listing_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
+            "pub fn issue_row_source_evidence(RowAcquisition, RowSourceCapture, @execution_query.CapturedSourceRelationIdentity, @run_publication.RunEvidenceValue, String, String, String, receive_listing_pages? : (RowListingEvidenceLoan) -> Result[Unit, RowHostIssue]) -> Result[@run_publication.RunEvidenceValue, RowHostIssue]",
+            "pub fn keyed_row_acquisition_target(RowKeyedAcquisition) -> Result[(String, Array[String]), RowHostIssue]",
+            "pub fn keyed_row_capacity_bytes(RowKeyedCapacity) -> (Int64, Int64)",
+            "pub fn keyed_row_capacity_matches(RowKeyedCapacity, @lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts) -> Bool",
+            "pub fn keyed_row_capacity_target(RowKeyedCapacity, RowDeclaration) -> Result[(String, Array[String]), RowHostIssue]",
+            "pub fn keyed_row_capture_identity(RowKeyedSourceCapture) -> Result[@execution_relation.RowWireIdentity, RowHostIssue]",
+            "pub fn keyed_row_capture_matches_request(RowKeyedSourceCapture, @sourceview_resolution.KeyedRowRequest) -> Bool",
+            "pub fn keyed_row_capture_read(RowKeyedSourceCapture) -> Result[@execution_relation.SuppliedRelationRead, RowHostIssue]",
+            "pub fn keyed_row_capture_response_work(RowKeyedSourceCapture) -> Int?",
+            "pub fn keyed_row_read_facts(RowSourceRead) -> @sourceview_resolution.KeyedSourceFacts?",
+            "pub fn keyed_row_read_usage(RowSourceRead) -> (Int, Int64, Int64)",
+            "pub fn prepare_declared_row_acquisition(RowSourcePreparation, String, String, String, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]",
+            "pub fn prepare_declared_row_source(@query_planning.QueryRequirement, String, RowDeclaredView) -> Result[RowSourcePreparation, RowSourceIssue]",
+            "pub fn prepare_keyed_row_acquisition(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, @sourceview_resolution.KeyedRowRequest, RowDeclaration, RowKeyedLimits, input_available? : (() -> Bool)?) -> Result[RowKeyedAcquisition, RowHostIssue]",
+            "pub fn prepare_keyed_row_capacity(@lowering_relation.BoundPrepared, @sourceview_resolution.KeyedSourceFacts, RowDeclaration, RowKeyedLimits) -> Result[RowKeyedCapacity, RowHostIssue]",
+            "pub fn prepare_row_acquisition(RowDeclaration, @query_planning.QueryRequirement, String, String, listing_policy? : @capacity_policy.Policy?) -> Result[RowAcquisition, RowHostIssue]",
+            "pub fn prepare_row_delete_mapping(RowDeclaration, String, String, String, String, RowDeclarationLimits) -> Result[RowMapping, RowMappingIssue]",
+            "pub fn prepare_row_mapping(RowDeclaration, String, String, Array[RowMappingSource]) -> Result[RowMapping, RowMappingIssue]",
+            "pub fn prepare_row_source(@query_planning.QueryRequirement, RowDeclaration) -> Result[RowSourcePreparation, RowSourceIssue]",
+            "pub fn project_row_declaration(String, String, String, String, String, Array[String], Array[RowDeclaredView], Array[String], String, String) -> Result[RowDeclaration, RowDeclarationIssue]",
+            "pub fn restore_relation_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]",
+            "pub fn restore_row_declaration(String, String, String, String, String?) -> Result[RowDeclaration, RowHostIssue]",
+            "pub fn restore_row_original_read(@query_planning.QueryRequirement, String, String, Array[String], () -> Bool, reference_issuer? : @value_admission.ReferenceIssuer) -> Result[RowRestoredOriginalInput, RowOriginalCaptureIssue]",
+            "pub fn restored_row_original_read(RowRestoredOriginalInput) -> @execution_relation.SuppliedRelationRead?",
+            "pub fn retain_keyed_row_run(RowRun) -> Result[RowKeyedSourceCapture, RowHostIssue]",
+            "pub fn retain_row_capture_task(RowSourceCapture, @physical_strategy_host.CapturedDAG, Int) -> Result[Unit, RowHostIssue]",
+            "pub fn row_acquisition_column_contract(RowAcquisition, Int) -> @value_contract.Contract?",
+            "pub fn row_acquisition_columns(RowAcquisition) -> Array[String]",
+            "pub fn row_acquisition_contracts_construction_capacity(Int, Int) -> @execution_relation.ExecutionCapacity?",
+            "pub fn row_acquisition_execution_capacity(RowAcquisition) -> Int64",
+            "pub fn row_acquisition_is_listing(RowAcquisition) -> Bool",
+            "pub fn row_acquisition_listing_report_bounds(RowAcquisition) -> Result[(Int64, Int64), RowSourceIssue]",
+            "pub fn row_acquisition_provider_capacity(RowAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?",
+            "pub fn row_acquisition_request_wire(RowAcquisition) -> Result[String, RowHostIssue]",
+            "pub fn row_acquisition_requirement(RowAcquisition) -> @query_planning.QueryRequirement",
+            "pub fn row_acquisition_retained_capacity(RowAcquisition) -> Int64",
+            "pub fn row_capture_original_prefix_requirement(RowSourceCapture, @physical_resources.Ledger, prefix? : @physical_resources.Reservation?) -> @query_planning.QueryRequirement?",
+            "pub fn row_capture_original_read(RowSourceCapture) -> @execution_relation.SuppliedRelationRead?",
+            "pub fn row_capture_source(RowSourceCapture) -> Result[@execution_query.CapturedInputSource, @execution_query.CapturedSourceIssue]",
+            "pub fn row_capture_response_work(RowSourceCapture) -> Int?",
+            "pub fn row_declaration_catalog_cid(RowDeclaration) -> String",
+            "pub fn row_declaration_evidence_members(RowDeclaration) -> (Array[String], Array[String]) raise @encode_core.EncodeFailure",
+            "pub fn row_declaration_view(RowDeclaration, String) -> RowDeclaredView?",
+            "pub fn row_observation_cid(RowObservation) -> String",
+            "pub fn row_original_capture_export_facts(RowOriginalCaptureExport) -> (String, String, Array[String])",
+            "pub fn row_original_input_capacity() -> (Int64, Int64)",
+            "pub fn row_run_attempt(RowRun) -> RowAttempt",
+            "pub fn row_run_listing_complete(RowRun) -> Bool",
+            "pub fn row_run_response_work_bound(RowRun) -> Int?",
+            "pub fn row_source_columns(RowSourcePreparation) -> Array[String]",
+            "pub fn row_source_requirement(RowSourcePreparation) -> @query_planning.QueryRequirement",
+            "pub fn row_source_target(RowDeclaration, @query_planning.QueryRequirement) -> Result[(String, Array[String]), RowHostIssue]",
+            "pub fn start_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]",
+            "pub fn start_accounted_provider_row_acquisition(RowAcquisition, @execution_relation.ExecutionCapacity?, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64) -> Result[RowRun, RowHostIssue]",
+            "pub fn start_accounted_row_acquisition(RowAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, Int64, Int64) -> Result[RowRun, RowHostIssue]",
+            "pub fn start_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]",
+            "pub fn start_original_accounted_keyed_row_acquisition(RowKeyedAcquisition, String, (RowAttempt) -> Bool, @physical_resources.Ledger, @physical_resources.OriginalLedgerIdentity, @physical_resources.Reservation, Int, Int64, Int64, (RowAttempt) -> Bool, prefix? : @physical_resources.Reservation?) -> Result[RowRun, RowHostIssue]",
+            "pub fn start_row_acquisition(RowAcquisition, String, (RowAttempt) -> Bool) -> Result[RowRun, RowHostIssue]",
+            "pub struct RowDeclaration {",
+            "pub struct RowDeclaredView {",
+            "pub enum RowKeyedPagePoll {",
+            "pub enum RowListingPagePoll {",
+            "pub struct RowMapping {",
+            "pub struct RowRunResponseBorrow {",
+            "pub fn borrow_row_captured_inputs(Array[RowSourceCapture], @physical_resources.Ledger, Int) -> RowCapturedInputs?",
+            "pub fn row_captured_inputs_borrowed_available(RowCapturedInputs, @physical_resources.Ledger) -> Bool",
+            "pub fn row_acquisition_listing_capacity(RowAcquisition, @execution_relation.ExecutionCapacity?) -> @execution_relation.ExecutionCapacity?",
+            "pub fn keyed_row_capture_export_construction_capacity(RowKeyedSourceCapture) -> @execution_relation.ExecutionCapacity?",
+            "pub fn row_declaration_keyed_read_schema_identities(RowDeclaration, String) -> (String, String)?",
+            "pub fn row_query_acquisition_completion_limits(RowAcquisition) -> RowCompletionLimits",
+            "pub fn row_query_acquisition_target_resource(RowAcquisition) -> String",
+            "pub fn row_listing_canonical_report_capacity(Int) -> @execution_relation.ExecutionCapacity?",
+            "pub fn row_listing_evidence_loan_original(RowListingEvidenceLoan, @execution_query.CapturedInputSource) -> (@run_publication.RunEvidenceValue, Int)?",
+            "pub fn row_listing_evidence_loan_page(RowListingEvidenceLoan, Int) -> @run_publication.RunEvidenceValue?",
+            "pub struct RowListingEvidenceLoan {"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Responsibility:"
+              },
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "### Supplementary provider overlap"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Responsibility: existing RowDeclaration/Mapping and vendor Catalog Owners"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Inputs and outputs:"
+              },
+              {
+                "path": "src/client_row_source_host/provider_capacity.mbt",
+                "anchor": "pub fn start_accounted_provider_row_acquisition"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Inputs and outputs: original declaration, selected resource/primary field,"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Identity:"
+              },
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "row_response_configuration_matches("
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Identity: original View output reference, carrier-schema CID and manifest"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/host.mbt",
+                "anchor": "provider_capacity : @execution.ExecutionCapacity?"
+              },
+              {
+                "path": "src/client_row_source_host/provider_capacity.mbt",
+                "anchor": "@resources.reserve_attempt"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Ownership: `RecordDeleteMapping` retains its original declaration/Form and"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Synchronization:"
+              },
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "physical.cleanup_confirmed = Some(cleanup)"
+              },
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "Before any provider page or completion"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Synchronization: this synchronous projection and nominal matching confer no"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Failure:"
+              },
+              {
+                "path": "src/client_row_source_host/provider_capacity.mbt",
+                "anchor": "return Err(Physical(InvalidLimits))"
+              },
+              {
+                "path": "src/query_integration/provider_capacity_wbtest.mbt",
+                "anchor": "provider envelope missing and one short refuse"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Failure: foreign/mutated original members, absent/nullable primary fields,"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Cancellation:"
+              },
+              {
+                "path": "src/client_row_source_host/host.mbt",
+                "anchor": "pub fn close_accounted_row_run"
+              },
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "False retirement keeps the same debt for retry"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Cancellation: metadata completion is not transport stop or cleanup ACK;"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Resources:"
+              },
+              {
+                "path": "src/client_row_source_host/provider_capacity.mbt",
+                "anchor": "9223372036854775807L - retained"
+              },
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "execution and remaining retention survive evidence generation"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Resources: original declaration strings, selected View, retained Form/page,"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Extension:"
+              },
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "Ordinary and listing-report entries keep their existing selection semantics"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Extension: the existing typed Node/RelA bridge forwards the same opaque"
+              },
+              {
+                "path": "docs/design/installed-row-reader-custody.md",
+                "anchor": "# Original composed keyed Model prefix"
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Verification:"
+              },
+              {
+                "path": "src/query_integration/salesforce_row_declaration_projection_wbtest.mbt",
+                "anchor": "Salesforce row projection preserves every original declaration and evidence byte"
+              },
+              {
+                "path": "src/query_integration/provider_capacity_wbtest.mbt",
+                "anchor": "provider envelope survives capture callback completion"
+              },
+              {
+                "path": "src/query_integration/provider_capacity_wbtest.mbt",
+                "anchor": "provider envelope requires the exact reader cleanup binding"
+              },
+              {
+                "path": "docs/design/kintone-record-mutations.md",
+                "anchor": "- Verification: strict Common and vendor whitebox counters cover original"
+              },
+              {
+                "path": "src/client_row_source_host/delete_mapping_wbtest.mbt",
+                "anchor": "DELETE Mapping retains original manifest full schema and no proposed-value fields"
+              },
+              {
+                "path": "src/connectors/kintone/host/record_delete_mapping_wbtest.mbt",
+                "anchor": "kintone delete Mapping and request retain the same original App Form and API ID"
+              },
+              {
+                "path": "adapters/connectors/kintone/test/kintone-delete-mapping.test.mjs",
+                "anchor": "actual original matching rejects equal foreign declaration, Catalog and incomplete page"
+              },
+              {
+                "path": "src/physical_resources/borrowed_captured_inputs_wbtest.mbt",
+                "anchor": "test \"shared captured inputs borrow exact originals after retained preparation without resetting history\""
+              },
+              {
+                "path": "src/client_local_host/original_composed_keyed_prefix_wbtest.mbt",
+                "anchor": "test \"adopted Effect Model borrows shared Source tokens and its original prefix exactly once\""
+              },
+              {
+                "path": "docs/design/local-input-preparation.md",
+                "anchor": "### Native finite Query Source continuation"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "installed_row_read_profile_binding_construction_inventory",
+            "issue_local_file_source_declaration",
+            "local_file_declaration_export",
+            "local_file_declaration_export_capacity",
+            "local_file_max_csv_views",
+            "local_file_source_specification_construction_capacity",
+            "local_file_store_declaration_wires",
+            "local_file_store_target_identity",
+            "prepare_local_file_source_declaration",
+            "PreparedLocalFileSourceDeclaration::construction_capacity",
+            "PreparedLocalFileSourceDeclaration::issue"
+          ],
+          "exports": [
+            "pub fn installed_row_read_profile_binding_construction_inventory(RowDeclaration) -> @execution_relation.PreparationRepresentationUnits?",
+            "pub fn issue_local_file_source_declaration(String, String, Bool, LocalFileSourceDeclarationLimits, csv_views? : Array[RowRelationViewSpec], before_construction? : ((Int64) -> Result[Unit, RowHostIssue])?) -> Result[(RowDeclaration, String, String), RowHostIssue]",
+            "pub fn local_file_declaration_export(RowDeclaration) -> Result[String, RowHostIssue]",
+            "pub fn local_file_declaration_export_capacity(RowDeclaration) -> Result[@execution_relation.ExecutionCapacity, RowHostIssue]",
+            "pub fn local_file_max_csv_views() -> Int",
+            "pub fn local_file_source_specification_construction_capacity(String, String, LocalFileSourceDeclarationLimits, Int) -> Result[Int64, RowHostIssue]",
+            "pub fn local_file_store_declaration_wires(RowDeclaration) -> (String, String, String)?",
+            "pub fn local_file_store_target_identity(RowDeclaration) -> LocalFileStoreTargetIdentity?",
+            "pub struct LocalFileStoreTargetIdentity {",
+            "pub struct PreparedLocalFileSourceDeclaration {",
+            "pub fn PreparedLocalFileSourceDeclaration::construction_capacity(Self) -> Result[Int64, RowHostIssue]",
+            "pub fn PreparedLocalFileSourceDeclaration::issue(Self) -> Result[(RowDeclaration, String, String), RowHostIssue]"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration_wbtest.mbt",
+                "anchor": "Local declaration refuses each exact construction phase before moving to the next"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "begin_row_file_listing_envelope",
+            "check_row_run_response_borrow_ledger",
+            "emit_row_file_listing_item",
+            "end_row_file_listing_envelope"
+          ],
+          "exports": [
+            "pub fn begin_row_file_listing_envelope(@encode_core.Writer) -> Unit raise @encode_core.EncodeFailure",
+            "pub fn check_row_run_response_borrow_ledger(RowRunResponseBorrow, @physical_resources.Ledger) -> Result[Unit, RowHostIssue]",
+            "pub fn emit_row_file_listing_item(@encode_core.Writer, @value_admission.ReferenceValue, version~ : String, name~ : String, path~ : String?, media_type~ : String, metadata? : (Int64, String)?) -> Unit raise @encode_core.EncodeFailure",
+            "pub fn end_row_file_listing_envelope(@encode_core.Writer, String?, String?) -> Unit raise @encode_core.EncodeFailure"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              },
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "pub fn check_row_run_response_borrow_ledger("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/file_listing_native_metadata_wbtest.mbt",
+                "anchor": "Native File page writer preserves its original signed-64 and nullable columns"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "pub fn bind_row_run_response_borrow_cleanup("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/file_listing_native_metadata_wbtest.mbt",
+                "anchor": "Native File page writer preserves its original signed-64 and nullable columns"
+              }
+            ]
+          }
         }
       ]
     },
@@ -5776,7 +6719,7 @@
       "responsibilityFacet": "primary",
       "role": "common-semantics",
       "owner": "Existing Common original checked row acquisition, capture and physical resource lifetime Owner",
-      "sha256": "ba2003c33829c2bedab5e589d261eeb0b9c7bfdb2d248255e23200a4ff13859f",
+      "sha256": "274f8f3c69a4208679b81eae04e5338f90a27d7d4232849c7825d6fb59fb0c4e",
       "exports": [],
       "operations": [
         {
@@ -5798,6 +6741,10 @@
         {
           "name": "check_row_run_response_borrow_current",
           "declaration": "check_row_run_response_borrow_current ( value : RowRunResponseBorrow , ) - > Result [ Unit , RowHostIssue ]"
+        },
+        {
+          "name": "check_row_run_response_borrow_ledger",
+          "declaration": "check_row_run_response_borrow_ledger ( borrow : RowRunResponseBorrow , ledger : @ resources . Ledger , ) - > Result [ Unit , RowHostIssue ]"
         },
         {
           "name": "complete_row_run_response_construction_capacity",
@@ -6072,7 +7019,8 @@
           "operations": [
             "row_run_response_selection",
             "row_run_response_charge_current",
-            "row_run_response_original"
+            "row_run_response_original",
+            "check_row_run_response_borrow_ledger"
           ],
           "exports": [],
           "attributes": {
@@ -6092,6 +7040,10 @@
               {
                 "path": "src/client_row_source_host/response_borrow.mbt",
                 "anchor": "Ok(value.selection)"
+              },
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "pub fn check_row_run_response_borrow_ledger("
               }
             ],
             "ownership": [
@@ -6290,7 +7242,7 @@
     {
       "module": "src/client_row_source_host/declaration_projection.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "6684a7e5a4c928e1d46ad8c5ae005240b871152fd790db56977cfd14731c5054",
+      "sha256": "7e1245504b11423f8ebb2403f2b939451b6f4e79219f149848f326e25779d938",
       "role": "common-semantics",
       "owner": "Existing Common original checked row acquisition, capture and physical resource lifetime Owner",
       "exports": [],
@@ -6554,7 +7506,7 @@
     },
     {
       "module": "src/client_local_host/provider_capture_capacity.mbt",
-      "sha256": "7dfc5df70a480ff4fffd5c2ac89d4b09109cdebb072ec9755333d8a8b0106a1c",
+      "sha256": "32b78fa1e4874d0045020aa92d2341bf47447cc866990a92b5c00463dd0347aa",
       "operations": [
         {
           "name": "installed_provider_row_capture_capacity",
@@ -6567,6 +7519,10 @@
         {
           "name": "installed_source_read_provider_matches",
           "declaration": "installed_source_read_provider_matches ( read : ClientInstalledSourceRead , acquisition : @ row_source_host . RowAcquisition , provider : @ execution . ExecutionCapacity , ) - > Bool"
+        },
+        {
+          "name": "installed_source_read_provider_original",
+          "declaration": "installed_source_read_provider_original ( read : ClientInstalledSourceRead , acquisition : @ row_source_host . RowAcquisition , ) - > @ execution . ExecutionCapacity ?"
         }
       ],
       "exports": [],
@@ -6579,7 +7535,8 @@
             "<module>",
             "installed_provider_row_capture_capacity",
             "installed_provider_row_capture_capacity_matches",
-            "installed_source_read_provider_matches"
+            "installed_source_read_provider_matches",
+            "installed_source_read_provider_original"
           ],
           "exports": [],
           "attributes": {
@@ -6784,7 +7741,7 @@
     {
       "module": "src/client_row_source_host/declaration.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "0f2899a5ce1e0e3bb2724b12a6e2f7e0a67eda0932fa2036af69a47ab3df7ed7",
+      "sha256": "afcfd6a0ac927976558362ed788c78311af0ad1ac9d725ecd3a768cc29d0f78c",
       "role": "common-semantics",
       "owner": "Existing Common original row declaration and SourceView contract Owner; not a ResourceReference or authority issuer",
       "exports": [],
@@ -6807,7 +7764,7 @@
         },
         {
           "name": "generate_row_declaration_impl",
-          "declaration": "generate_row_declaration_impl ( connector_id : String , connector_registration : String , connector_version : String , views : Array [ RowViewSpec ] , schemas : Array [ Json ] ? , requests : Array [ ( Json , Json , Json ? ) ] ? , classifications : Array [ @ environment . DataClassification ] ? , resource_identities : Array [ Json ? ] ? , limits : RowDeclarationLimits , ) - > Result [ RowDeclaration , RowDeclarationIssue ]"
+          "declaration": "generate_row_declaration_impl ( connector_id : String , connector_registration : String , connector_version : String , views : Array [ RowViewSpec ] , schemas : Array [ Json ] ? , requests : Array [ ( Json , Json , Json ? ) ] ? , classifications : Array [ @ environment . DataClassification ] ? , resource_identities : Array [ Json ? ] ? , local_file_root : String ? , limits : RowDeclarationLimits , ) - > Result [ RowDeclaration , RowDeclarationIssue ]"
         },
         {
           "name": "key_before",
@@ -6820,6 +7777,10 @@
         {
           "name": "ref_cid",
           "declaration": "ref_cid ( reference : Json ) - > String"
+        },
+        {
+          "name": "row_declaration_contract_fields",
+          "declaration": "row_declaration_contract_fields ( id : String , version : String , kind : String , body : Json , ) - > Array [ ( String , Json ) ]"
         },
         {
           "name": "row_declaration_evidence_members",
@@ -6863,7 +7824,8 @@
             "seal",
             "supported_type",
             "valid_connector_id",
-            "valid_name"
+            "valid_name",
+            "row_declaration_contract_fields"
           ],
           "exports": [],
           "attributes": {
@@ -6962,18 +7924,30 @@
     {
       "module": "src/client_row_source_host/relation_declaration.mbt",
       "responsibilityFacet": "primary",
-      "sha256": "806d07850d274c7e72a7c7b761822596bb14b6d6f2593bf2b8afdde00deb6ef7",
+      "sha256": "5921d9fe8ceafbbb6ebaa07e34cdfb0ba60ed6cd27fa46a804a361f72ef57da9",
       "role": "common-semantics",
       "owner": "Existing Common original row declaration and SourceView contract Owner; not a ResourceReference or authority issuer",
       "exports": [],
       "operations": [
+        {
+          "name": "[E]prepare_funded_project_mock_source_declarations",
+          "declaration": "[ E ] prepare_funded_project_mock_source_declarations ( connection : String , entry : String , prepare : ( @ execution . PreparationRepresentationUnits ) - > Result [ Unit , E ] , mapping : ( @ execution . ExecutionCapacity , ( ) - > Result [ RowMapping , RowMappingIssue ] , ) - > Result [ RowMapping , E ] , refusal : ( RowHostIssue ) - > E , ) - > Result [ ( RowDeclaration , Array [ ProjectMockWriteDeclaration ] , Array [ ProjectMockRowSelection ] , ) , E , ]"
+        },
+        {
+          "name": "finish_relation_restore",
+          "declaration": "finish_relation_restore ( connector_id : String , connector_registration : String , connector_version : String , originals : RelationRestoreInputs , expected_catalog_cid : String ? , ) - > Result [ RowDeclaration , RowHostIssue ]"
+        },
         {
           "name": "generate_relation_row_declaration",
           "declaration": "generate_relation_row_declaration ( connector_id : String , connector_registration : String , connector_version : String , views : Array [ RowRelationViewSpec ] , limits : RowDeclarationLimits , classifications ? : Array [ @ environment . DataClassification ] ?"
         },
         {
           "name": "generate_relation_row_declaration_with_resource_identities",
-          "declaration": "generate_relation_row_declaration_with_resource_identities ( connector_id : String , connector_registration : String , connector_version : String , views : Array [ RowRelationViewSpec ] , limits : RowDeclarationLimits , classifications : Array [ @ environment . DataClassification ] ? , resource_identity_wires : Array [ String ? ] ? , ) - > Result [ RowDeclaration , RowHostIssue ]"
+          "declaration": "generate_relation_row_declaration_with_resource_identities ( connector_id : String , connector_registration : String , connector_version : String , views : Array [ RowRelationViewSpec ] , limits : RowDeclarationLimits , classifications : Array [ @ environment . DataClassification ] ? , resource_identity_wires : Array [ String ? ] ? , local_file_root : String ? , ) - > Result [ RowDeclaration , RowHostIssue ]"
+        },
+        {
+          "name": "local_csv_column_count_is_valid",
+          "declaration": "local_csv_column_count_is_valid ( width : Int ) - > Bool"
         },
         {
           "name": "project_local_csv_relation_view",
@@ -6984,8 +7958,16 @@
           "declaration": "project_relation_declaration_input ( entry : Json , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ String , RowHostIssue ]"
         },
         {
+          "name": "read_relation_restore_inputs",
+          "declaration": "read_relation_restore_inputs ( views_json : String , limits : RowDeclarationLimits , ) - > Result [ RelationRestoreInputs , RowHostIssue ]"
+        },
+        {
           "name": "relation_declaration_projection_wire",
           "declaration": "relation_declaration_projection_wire ( value : Json , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ String , RowHostIssue ]"
+        },
+        {
+          "name": "restore_project_mock_relation_declaration",
+          "declaration": "restore_project_mock_relation_declaration ( connection : String , entry : Json , max_bytes : Int , max_nodes : Int , max_depth : Int , ) - > Result [ RowDeclaration , RowHostIssue ]"
         },
         {
           "name": "restore_relation_row_declaration",
@@ -6998,7 +7980,11 @@
             "<module>",
             "generate_relation_row_declaration",
             "generate_relation_row_declaration_with_resource_identities",
-            "restore_relation_row_declaration"
+            "restore_relation_row_declaration",
+            "[E]prepare_funded_project_mock_source_declarations",
+            "finish_relation_restore",
+            "read_relation_restore_inputs",
+            "restore_project_mock_relation_declaration"
           ],
           "exports": [],
           "attributes": {
@@ -7104,7 +8090,8 @@
           "operations": [
             "project_relation_declaration_input",
             "relation_declaration_projection_wire",
-            "project_local_csv_relation_view"
+            "project_local_csv_relation_view",
+            "local_csv_column_count_is_valid"
           ],
           "exports": [],
           "attributes": {
@@ -8541,6 +9528,631 @@
           }
         }
       ]
+    },
+    {
+      "module": "src/client_row_source_host/local_file_source_declaration.mbt",
+      "sha256": "f34bd27fa6202f0ce117e27f653350bc08ead488e1c1839b9d59a1ad46b17648",
+      "exports": [],
+      "operations": [
+        {
+          "name": "issue_local_file_source_declaration",
+          "declaration": "issue_local_file_source_declaration ( connection : String , root : String , content_version : Bool , selected : LocalFileSourceDeclarationLimits , csv_views ? : Array [ RowRelationViewSpec ]"
+        },
+        {
+          "name": "local_file_csv_declaration_inventory",
+          "declaration": "local_file_csv_declaration_inventory ( count : Int , ) - > @ execution . PreparationRepresentationUnits ?"
+        },
+        {
+          "name": "local_file_source_carrier_cid",
+          "declaration": "local_file_source_carrier_cid ( connection : String , view : RowRelationViewSpec , limits : RowDeclarationLimits , ) - > String raise"
+        },
+        {
+          "name": "local_file_source_declaration_peak",
+          "declaration": "local_file_source_declaration_peak ( connection : String , root : String , views : Array [ RowRelationViewSpec ] , csv_inventory : @ execution . PreparationRepresentationUnits ? , ) - > Int64 ?"
+        },
+        {
+          "name": "local_file_source_identity",
+          "declaration": "local_file_source_identity ( wire : String ) - > String"
+        },
+        {
+          "name": "local_file_source_specification",
+          "declaration": "local_file_source_specification ( connection : String , root : String , content_version : Bool , selected : LocalFileSourceDeclarationLimits , limits : RowDeclarationLimits , ) - > ( RowRelationViewSpec , RowRelationViewSpec , String , String ) raise"
+        },
+        {
+          "name": "local_file_source_specification_construction_capacity",
+          "declaration": "local_file_source_specification_construction_capacity ( connection : String , root : String , selected : LocalFileSourceDeclarationLimits , csv_count : Int , ) - > Result [ Int64 , RowHostIssue ]"
+        },
+        {
+          "name": "local_file_source_specification_peak",
+          "declaration": "local_file_source_specification_peak ( connection : String , root : String , ) - > Int64 ?"
+        },
+        {
+          "name": "local_file_source_view",
+          "declaration": "local_file_source_view ( resource : String , schema : Json , fields : Json , acquisition : Json , limits : RowDeclarationLimits , ) - > RowRelationViewSpec raise"
+        },
+        {
+          "name": "local_file_source_wire",
+          "declaration": "local_file_source_wire ( value : Json , limits : RowDeclarationLimits , ) - > String raise"
+        },
+        {
+          "name": "prepare_local_file_source_declaration",
+          "declaration": "prepare_local_file_source_declaration ( connection : String , root : String , content_version : Bool , selected : LocalFileSourceDeclarationLimits , csv_views : Array [ RowRelationViewSpec ] , csv_classification ? : ( Int , @ environment . DataClassification ) ?"
+        },
+        {
+          "name": "PreparedLocalFileSourceDeclaration::construction_capacity",
+          "declaration": "PreparedLocalFileSourceDeclaration : : construction_capacity ( self : Self , ) - > Result [ Int64 , RowHostIssue ]"
+        },
+        {
+          "name": "PreparedLocalFileSourceDeclaration::issue",
+          "declaration": "PreparedLocalFileSourceDeclaration : : issue ( self : Self , ) - > Result [ ( RowDeclaration , String , String ) , RowHostIssue ]"
+        },
+        {
+          "name": "valid_local_file_source_declaration_selection",
+          "declaration": "valid_local_file_source_declaration_selection ( connection : String , root : String , selected : LocalFileSourceDeclarationLimits , csv_count : Int , ) - > Bool"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Existing Common File and CSV declaration construction",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "issue_local_file_source_declaration",
+            "local_file_csv_declaration_inventory",
+            "local_file_source_carrier_cid",
+            "local_file_source_declaration_peak",
+            "local_file_source_identity",
+            "local_file_source_specification",
+            "local_file_source_specification_construction_capacity",
+            "local_file_source_specification_peak",
+            "local_file_source_view",
+            "local_file_source_wire",
+            "prepare_local_file_source_declaration",
+            "PreparedLocalFileSourceDeclaration::construction_capacity",
+            "PreparedLocalFileSourceDeclaration::issue",
+            "valid_local_file_source_declaration_selection"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration_wbtest.mbt",
+                "anchor": "Local declaration refuses each exact construction phase before moving to the next"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "fn local_file_source_specification_peak("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration.mbt",
+                "anchor": "pub fn issue_local_file_source_declaration("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_source_declaration_wbtest.mbt",
+                "anchor": "Local declaration refuses each exact construction phase before moving to the next"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Exact declaration or captured Read scope. Normal installed File execution is qualified separately."
+    },
+    {
+      "module": "src/client_row_source_host/local_file_store_declaration.mbt",
+      "sha256": "2ca9f83655f4acb58c4e748ee07c5ae66615321950b42b8cbd42aa9ec63f3eda",
+      "exports": [],
+      "operations": [
+        {
+          "name": "local_file_declaration_export",
+          "declaration": "local_file_declaration_export ( declaration : RowDeclaration , ) - > Result [ String , RowHostIssue ]"
+        },
+        {
+          "name": "local_file_declaration_export_capacity",
+          "declaration": "local_file_declaration_export_capacity ( declaration : RowDeclaration , ) - > Result [ @ execution . ExecutionCapacity , RowHostIssue ]"
+        },
+        {
+          "name": "local_file_declaration_export_geometry",
+          "declaration": "local_file_declaration_export_geometry ( declaration : RowDeclaration , command : String , ) - > ( Int , Int , Int , Int64 )"
+        },
+        {
+          "name": "local_file_evidence_export_bounds",
+          "declaration": "local_file_evidence_export_bounds ( view : RowDeclaredView ) - > ( Int64 , Int64 )"
+        },
+        {
+          "name": "local_file_export_string_array",
+          "declaration": "local_file_export_string_array ( writer : @ encode . Writer , name : String , values : Array [ String ] , ) - > Unit raise @ encode . EncodeFailure"
+        },
+        {
+          "name": "local_file_export_string_field",
+          "declaration": "local_file_export_string_field ( writer : @ encode . Writer , name : String , value : String , ) - > Unit raise @ encode . EncodeFailure"
+        },
+        {
+          "name": "local_file_store_command",
+          "declaration": "local_file_store_command ( connection : String , limits : RowDeclarationLimits , ) - > LocalFileStoreCommand raise @ encode . EncodeFailure"
+        },
+        {
+          "name": "local_file_store_construction_inventory",
+          "declaration": "local_file_store_construction_inventory ( connector_width : Int64 , root : String , parts : Array [ @ execution . PreparationRepresentationUnits ] , ) - > ( Int64 , Int64 , Int64 ) ?"
+        },
+        {
+          "name": "local_file_store_contract_reference",
+          "declaration": "local_file_store_contract_reference ( id : String , cid : String ) - > Json"
+        },
+        {
+          "name": "local_file_store_declaration",
+          "declaration": "local_file_store_declaration ( connection : String , root : String , catalog_cid : String , manifest_cid : String , command : LocalFileStoreCommand , limits : RowDeclarationLimits , ) - > LocalFileStoreDeclaration raise @ encode . EncodeFailure"
+        },
+        {
+          "name": "local_file_store_declaration_wires",
+          "declaration": "local_file_store_declaration_wires ( declaration : RowDeclaration , ) - > ( String , String , String ) ?"
+        },
+        {
+          "name": "local_file_store_fields",
+          "declaration": "local_file_store_fields ( ) - > Json"
+        },
+        {
+          "name": "local_file_store_target_identity",
+          "declaration": "local_file_store_target_identity ( declaration : RowDeclaration , ) - > LocalFileStoreTargetIdentity ?"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Existing Common checked File STORE Command, Mapping and export",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "local_file_declaration_export",
+            "local_file_declaration_export_capacity",
+            "local_file_declaration_export_geometry",
+            "local_file_evidence_export_bounds",
+            "local_file_export_string_array",
+            "local_file_export_string_field",
+            "local_file_store_command",
+            "local_file_store_construction_inventory",
+            "local_file_store_contract_reference",
+            "local_file_store_declaration",
+            "local_file_store_declaration_wires",
+            "local_file_store_fields",
+            "local_file_store_target_identity"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_declaration_export_capacity("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration.mbt",
+                "anchor": "pub fn local_file_store_target_identity("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Exact declaration or captured Read scope. Normal installed File execution is qualified separately."
+    },
+    {
+      "module": "src/client_row_source_host/installed_row_read_profile.mbt",
+      "sha256": "679fd8a0201dda732ff8eaaf777636f39643bb3f701382c2dcea61210538b2d9",
+      "exports": [],
+      "operations": [
+        {
+          "name": "bind_installed_row_read_profile",
+          "declaration": "bind_installed_row_read_profile ( declaration : RowDeclaration , source_ref : String , ) - > Result [ RowDeclaration , RowMappingIssue ]"
+        },
+        {
+          "name": "installed_row_read_profile_binding_construction_inventory",
+          "declaration": "installed_row_read_profile_binding_construction_inventory ( declaration : RowDeclaration , ) - > @ execution . PreparationRepresentationUnits ?"
+        },
+        {
+          "name": "installed_row_read_profile_construction_inventory",
+          "declaration": "installed_row_read_profile_construction_inventory ( declaration : RowDeclaration , ) - > @ execution . PreparationRepresentationUnits ?"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Existing Common Row read-profile binding and retention",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bind_installed_row_read_profile",
+            "installed_row_read_profile_binding_construction_inventory",
+            "installed_row_read_profile_construction_inventory"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn installed_row_read_profile_binding_construction_inventory("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "- Ownership:"
+              },
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/installed_row_read_profile.mbt",
+                "anchor": "pub fn bind_installed_row_read_profile("
+              },
+              {
+                "path": "src/client_row_source_host/local_file_store_declaration_wbtest.mbt",
+                "anchor": "Local File issues the completed Catalog and keeps its STORE after read profile binding"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Exact declaration or captured Read scope. Normal installed File execution is qualified separately."
+    },
+    {
+      "module": "src/client_row_source_host/file_listing_page_emission.mbt",
+      "exports": [],
+      "operations": [
+        {
+          "name": "begin_row_file_listing_envelope",
+          "declaration": "begin_row_file_listing_envelope ( writer : @ encode . Writer , ) - > Unit raise @ encode . EncodeFailure"
+        },
+        {
+          "name": "emit_row_file_listing_item",
+          "declaration": "emit_row_file_listing_item ( writer : @ encode . Writer , resource : @ admitted . ReferenceValue , version ~ : String , name ~ : String , path ~ : String ? , media_type ~ : String , metadata ? : ( Int64 , String ) ?"
+        },
+        {
+          "name": "end_row_file_listing_envelope",
+          "declaration": "end_row_file_listing_envelope ( writer : @ encode . Writer , request : String ? , next : String ? , ) - > Unit raise @ encode . EncodeFailure"
+        }
+      ],
+      "sha256": "fdef3bc5817fcec7651105db335c2464d87e6b32a685fcce8e942aa1800a26a8",
+      "role": "common-semantics",
+      "owner": "Existing Row listing page wire and original response owner",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "begin_row_file_listing_envelope",
+            "emit_row_file_listing_item",
+            "end_row_file_listing_envelope"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/client_row_source_host/file_listing_native_metadata_wbtest.mbt",
+                "anchor": "Native File page writer preserves its original signed-64 and nullable columns"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/client_row_source_host/response_borrow.mbt",
+                "anchor": "pub fn bind_row_run_response_borrow_cleanup("
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/client_row_source_host/README.md",
+                "anchor": "#### Retained File listing evidence"
+              },
+              {
+                "path": "src/client_row_source_host/file_listing_page_emission.mbt",
+                "anchor": "pub fn emit_row_file_listing_item("
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_row_source_host/file_listing_native_metadata_wbtest.mbt",
+                "anchor": "Native File page writer preserves its original signed-64 and nullable columns"
+              }
+            ]
+          }
+        }
+      ],
+      "referenceQualification": "Original bounded page wire and the existing Row decoder. Physical directory capture remains with the Native provider."
     }
   ]
 }

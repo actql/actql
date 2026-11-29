@@ -700,7 +700,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -720,7 +720,7 @@
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -798,7 +798,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -828,7 +828,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -838,11 +838,11 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -1484,7 +1484,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -1580,7 +1580,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -1684,7 +1684,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -1780,7 +1780,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -1884,7 +1884,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -1989,7 +1989,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2085,7 +2085,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2181,7 +2181,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2277,7 +2277,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2373,7 +2373,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2469,7 +2469,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2565,7 +2565,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2661,7 +2661,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2757,7 +2757,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -2856,7 +2856,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -2864,7 +2864,7 @@
                 "anchor": "test('installed static SDK explains effect-free SQL, Source JOIN and Source INFER without starting a Run'"
               },
               {
-                "path": "packages/explorer/test/static-explanation.actual.test.mjs",
+                "path": "packages/explorer/test/static-explanation.actual.test.mts",
                 "anchor": "test('Static Context renders deterministic EN and JA from one unchanged Plan'"
               }
             ]
@@ -2960,7 +2960,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3056,7 +3056,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3152,7 +3152,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3248,7 +3248,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3344,7 +3344,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3440,7 +3440,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3536,7 +3536,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3632,7 +3632,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3728,7 +3728,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3824,7 +3824,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -3920,7 +3920,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4016,7 +4016,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4112,7 +4112,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4208,7 +4208,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4304,7 +4304,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4400,7 +4400,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4496,7 +4496,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4592,7 +4592,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4688,7 +4688,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4784,7 +4784,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4880,7 +4880,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -4976,7 +4976,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5072,7 +5072,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5168,7 +5168,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5264,7 +5264,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5360,7 +5360,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5456,7 +5456,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5552,7 +5552,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -5741,7 +5741,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -5967,7 +5967,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -5997,7 +5997,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -6007,11 +6007,11 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -6785,11 +6785,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -6891,11 +6891,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -6993,11 +6993,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7099,11 +7099,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7201,11 +7201,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7303,11 +7303,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7453,11 +7453,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -7563,11 +7563,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7665,11 +7665,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7769,11 +7769,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7876,11 +7876,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7981,11 +7981,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8095,11 +8095,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8209,11 +8209,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8321,11 +8321,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8423,11 +8423,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8525,11 +8525,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8631,11 +8631,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8737,11 +8737,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8843,11 +8843,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8949,11 +8949,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9055,11 +9055,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9162,11 +9162,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9268,11 +9268,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9417,11 +9417,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -9535,11 +9535,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9642,11 +9642,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9748,11 +9748,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9857,11 +9857,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9959,11 +9959,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10065,11 +10065,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10171,11 +10171,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10278,11 +10278,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10384,11 +10384,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10491,11 +10491,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10600,11 +10600,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10708,11 +10708,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10814,11 +10814,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10920,11 +10920,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11026,11 +11026,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11132,11 +11132,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11238,11 +11238,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11344,11 +11344,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11450,11 +11450,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11556,11 +11556,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11662,11 +11662,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11768,11 +11768,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11874,11 +11874,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11981,11 +11981,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -12143,11 +12143,11 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -12370,7 +12370,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -12400,7 +12400,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -12410,11 +12410,11 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -13031,7 +13031,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13131,7 +13131,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13231,7 +13231,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13331,7 +13331,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13431,7 +13431,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13539,7 +13539,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -13643,7 +13643,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13743,7 +13743,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -13851,7 +13851,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -13955,7 +13955,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14055,7 +14055,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14155,7 +14155,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14255,7 +14255,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14355,7 +14355,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14463,7 +14463,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -14567,7 +14567,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14667,7 +14667,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14767,7 +14767,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14867,7 +14867,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -14967,7 +14967,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15067,7 +15067,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15167,7 +15167,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15267,7 +15267,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15367,7 +15367,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15467,7 +15467,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15567,7 +15567,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15667,7 +15667,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15775,7 +15775,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -15879,7 +15879,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -15979,7 +15979,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16079,7 +16079,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16179,7 +16179,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16279,7 +16279,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16379,7 +16379,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16479,7 +16479,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16579,7 +16579,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               }
             ]
@@ -16731,7 +16731,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -16835,7 +16835,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -16943,7 +16943,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17055,7 +17055,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17159,7 +17159,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17263,7 +17263,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17367,7 +17367,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17471,7 +17471,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17578,7 +17578,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -17732,7 +17732,7 @@
                 "anchor": "| verification |"
               },
               {
-                "path": "scripts/public-wire-language-vectors.test.mjs",
+                "path": "scripts/public-wire-language-vectors.test.mts",
                 "anchor": "jsWireVector"
               },
               {
@@ -18074,7 +18074,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18094,7 +18094,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18249,7 +18249,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18269,7 +18269,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18473,7 +18473,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18493,7 +18493,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18630,7 +18630,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18650,7 +18650,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18972,7 +18972,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18993,99 +18993,116 @@
       ]
     },
     {
-      "module": "scripts/generate-python-client-wire.mjs",
-      "sha256": "29fcf7aaba98b05465350d43a629b5fe72ec2272f54cf676334d1b6205715362",
+      "module": "scripts/generate-python-client-wire.mts",
+      "sha256": "3b940a7ab5837a8be177e3c237b08bdd5d04ec4df79a97fd5ba92b7a6a0e1684",
       "exports": [
         "pythonClientContract",
         "pythonTypes"
       ],
       "operations": [
         {
-          "name": "pythonClientContract",
-          "parameters": [
-            "registry",
-            "protocol",
-            "publication",
-            "reasons"
-          ],
-          "async": false
+          "name": "main",
+          "parameters": [],
+          "result": null
         },
         {
-          "name": "pythonClientContract/schemas/schemas",
+          "name": "main/read",
           "parameters": [
-            "name",
-            "schema"
+            "path: string"
           ],
-          "async": false
+          "result": "Promise<T>"
+        },
+        {
+          "name": "pythonClientContract",
+          "parameters": [
+            "registry: Registry",
+            "protocol: Protocol",
+            "publication: Publication",
+            "reasons: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "pythonClientContract/<call>",
+          "parameters": [
+            "[name, schema]"
+          ],
+          "result": null
         },
         {
           "name": "pythonTypes",
           "parameters": [
-            "schemas"
+            "schemas: Schemas"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "pythonTypes/identifier/identifier",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "pythonTypes/identifier/identifier/identifier",
-          "parameters": [
-            "part"
-          ],
-          "async": false
-        },
-        {
-          "name": "pythonTypes/literal/literal",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "pythonTypes/pythonTypes",
+          "name": "pythonTypes/<call>",
           "parameters": [
             "line"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "pythonTypes/pythonTypes/pythonTypes",
+          "name": "pythonTypes/<call>/<call>",
           "parameters": [
             "_",
             "wrapper",
             "expression"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "pythonTypes/identifier",
+          "parameters": [
+            "value: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "pythonTypes/identifier/<call>",
+          "parameters": [
+            "part"
+          ],
+          "result": null
+        },
+        {
+          "name": "pythonTypes/literal",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "pythonTypes/nestedName",
+          "parameters": [
+            "path: string"
+          ],
+          "result": null
         },
         {
           "name": "pythonTypes/type",
           "parameters": [
-            "schema",
-            "path",
-            "root"
+            "schema: Schema",
+            "path: string",
+            "root = false"
           ],
-          "async": false
+          "result": "string"
         },
         {
-          "name": "pythonTypes/type/fields/fields",
-          "parameters": [
-            "key",
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "pythonTypes/type/type",
+          "name": "pythonTypes/type/<call>",
           "parameters": [
             "rule",
             "index"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "pythonTypes/type/<call>#2",
+          "parameters": [
+            "[key, value]"
+          ],
+          "result": null
         }
       ],
       "imports": [
@@ -19111,17 +19128,20 @@
         {
           "operations": [
             "<module>",
+            "main",
+            "main/read",
             "pythonClientContract",
-            "pythonClientContract/schemas/schemas",
+            "pythonClientContract/<call>",
             "pythonTypes",
-            "pythonTypes/identifier/identifier",
-            "pythonTypes/identifier/identifier/identifier",
-            "pythonTypes/literal/literal",
-            "pythonTypes/pythonTypes",
-            "pythonTypes/pythonTypes/pythonTypes",
+            "pythonTypes/<call>",
+            "pythonTypes/<call>/<call>",
+            "pythonTypes/identifier",
+            "pythonTypes/identifier/<call>",
+            "pythonTypes/literal",
+            "pythonTypes/nestedName",
             "pythonTypes/type",
-            "pythonTypes/type/fields/fields",
-            "pythonTypes/type/type"
+            "pythonTypes/type/<call>",
+            "pythonTypes/type/<call>#2"
           ],
           "exports": [
             "pythonClientContract",
@@ -19189,7 +19209,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -19582,7 +19602,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {

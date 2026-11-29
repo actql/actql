@@ -9,11 +9,13 @@ the Result. It does not fetch the inputs or implement the JOIN.
 
 Prepare and install the five development tarballs in a fresh directory outside
 the checkout using the [Quickstart](../../README.md#quickstart).
-Before leaving the checkout, set `ACTQL_CHECKOUT` to its absolute path. From the
-consumer directory, copy this example:
+Build the TypeScript in the checkout with `npm run build:typescript`. Set
+`ACTQL_CHECKOUT` to the absolute checkout path. From the consumer directory,
+copy the emitted example and its fixtures:
 
 ```bash
-cp -R "$ACTQL_CHECKOUT/examples/two-source-join" two-source-example
+mkdir -p two-source-example
+cp "$ACTQL_CHECKOUT"/examples/two-source-join/{README.md,setup-example.mjs,run-example.mjs} two-source-example/
 cp "$ACTQL_CHECKOUT"/adapters/host-node/fixtures/two-source/*.json two-source-example/
 ```
 

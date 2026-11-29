@@ -28,6 +28,7 @@ pub(all) enum PreparedPublicationIssue {
 // existing Catalog and Mapping owners instead of readmitting them.
 priv struct PublicationEnvironmentAdmission {
   environment : @program_check.CheckEnvironment
+  construction : PublicationConstruction?
   read_catalog : (
     @program_check.CheckEnvironment,
     @program_check.SourceCatalogLimits,
@@ -47,7 +48,10 @@ fn publication_environment_admission(
 ) -> PublicationEnvironmentAdmission {
   {
     environment,
-    read_catalog: publication_read_catalog,
+    construction: None,
+    read_catalog: (environment, limits, contents) => {
+      publication_read_catalog(environment, limits, contents)
+    },
     catalog: None,
     catalog_contents_bounded: false,
     mappings: None,
@@ -162,20 +166,34 @@ fn publication_admission_mappings(
 pub fn prepare_published_query_environment(
   environment : @program_check.CheckEnvironment,
   publication : String,
+  construction_funding? : @program_check.SourceCatalogFunding? = None,
 ) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
-  prepare_published_query_environment_with_reader(
-    environment, publication, source_publication_cursor,
-  )
-}
-
-///|
-fn prepare_published_query_environment_with_reader(
-  environment : @program_check.CheckEnvironment,
-  publication : String,
-  read : (String) -> @decode.Cursor raise PublicationStop,
-) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
+  let construction = match construction_funding {
+    None => None
+    Some(reserve) => {
+      if !reserve(publication_no_extent, publication_entry_extent) {
+        return Err(Limit)
+      }
+      Some({ reserve, live: publication_scope_extent, })
+    }
+  }
   prepare_published_query_environment_with_readers(
-    environment, publication, read, publication_read_catalog,
+    environment,
+    publication,
+    original => source_publication_cursor(original, construction~),
+    (selected, limits, contents_limits) => {
+      publication_read_catalog(
+        selected,
+        limits,
+        contents_limits,
+        catalog_funding=construction.map(scope => {
+          (hold, peak) => {
+            (scope.reserve)(hold, add_publication_extent(scope.live, peak))
+          }
+        }),
+      )
+    },
+    construction~,
   )
 }
 
@@ -184,15 +202,24 @@ fn publication_read_catalog(
   environment : @program_check.CheckEnvironment,
   limits : @program_check.SourceCatalogLimits,
   contents_limits : @check_environment.Limits?,
+  catalog_funding? : @program_check.SourceCatalogFunding? = None,
 ) -> Result[
   @program_check.PreparedSourceCatalog,
   @program_check.EnvironmentFailure,
 ] {
   match contents_limits {
-    None => @program_check.prepare_source_catalog(environment, limits)
+    None =>
+      @program_check.prepare_source_catalog(
+        environment,
+        limits,
+        funding=catalog_funding,
+      )
     Some(contents_limits) =>
       @program_check.prepare_source_catalog_with_contents_limits(
-        environment, limits, contents_limits,
+        environment,
+        limits,
+        contents_limits,
+        funding=catalog_funding,
       )
   }
 }
@@ -210,9 +237,11 @@ fn prepare_published_query_environment_with_readers(
     @program_check.PreparedSourceCatalog,
     @program_check.EnvironmentFailure,
   ],
+  construction? : PublicationConstruction? = None,
 ) -> Result[PreparedPublishedQueryEnvironment, PublicationIssue] {
   let admission = {
     ..publication_environment_admission(environment),
+    construction,
     read_catalog,
   }
   bind_published_query_parts_with_reader(
@@ -234,8 +263,7 @@ fn prepare_published_query_environment_with_readers(
     let mut request_copy_utf16 = 0L
     for input in context.inputs {
       if input.source is @query_program.Captured(body) &&
-        @decode.open_object(body) is Ok(object) &&
-        @decode.lookup(object, "request") is Some(request) {
+        source_publication_child(body, "request") is Some(request) {
         let geometry = @decode.observe_subtree_construction_geometry(request)
         request_copy_nodes = Int::max(request_copy_nodes, geometry.nodes)
         request_copy_utf16 = Int64::max(

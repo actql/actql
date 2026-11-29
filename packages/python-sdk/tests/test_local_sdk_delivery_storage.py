@@ -57,12 +57,19 @@ class SDKDeliveryStorageTests(unittest.TestCase):
                 root, helper.transfer_ready(root, final))
             sql = []
             store._connection.set_trace_callback(sql.append)
-            with patch.object(observation, '_validate_facts', wraps=observation._validate_facts) as facts:
+            observed_writes = []
+            validate = observation._validate_facts
+            def observe_facts():
+                observed_writes.append(sum('INSERT INTO main.core_bytes' in statement
+                                           for statement in sql))
+                self.assertNotIn('COMMIT', sql)
+                return validate()
+            with patch.object(observation, '_validate_facts', side_effect=observe_facts):
                 self.assertEqual(holder.persist(request, 37), (0,) * 7)
-                # Original preparation; bounded proposal before/after; original
-                # precommit lookup and its independent post-producer validation.
-                self.assertEqual(facts.call_count, 5)
+            self.assertIn(0, observed_writes)
+            self.assertIn(7, observed_writes)
             self.assertEqual(sql.count('COMMIT'), 1)
+            self.assertIs(holder.original_first_output(request), holder._first_outputs[request.ticket])
             for row in rows:
                 self.assertEqual(store.read(store.namespaced_key(row['table'], row['key'])),
                     StoredBytes(0, row['body'].encode()))
@@ -91,7 +98,8 @@ class SDKDeliveryStorageTests(unittest.TestCase):
         previous = core._call
         outputs, calls = {}, []
         measured_reader = None
-        state = {'cleanup': True, 'current': True, 'retire': True, 'retired': set()}
+        state = {'cleanup': True, 'current': True, 'retire': True, 'retired': set(),
+                 'first_outcomes': [], 'first_ack_status': 0}
         observation._projection._cleanup = lambda: state['cleanup']
         rows = self.rows(revision)
         raw = json.dumps(rows, ensure_ascii=False).encode()
@@ -100,6 +108,13 @@ class SDKDeliveryStorageTests(unittest.TestCase):
             store.compare_exchange(key, None, b'old-usage')
         def call(family, name, *args):
             nonlocal measured_reader
+            if family == 'publication_commit_export' and name == 'observe_sdk_first_commit':
+                first = holder._first_outputs[request.ticket]
+                self.assertEqual(args[:3], (first.handle, request.handle, 37))
+                self.assertIn(first.handle, state['retired'])
+                self.assertFalse(store._connection.in_transaction)
+                state['first_outcomes'].append(args[3])
+                return state['first_ack_status']
             if family == 'publication_commit_export' and name == 'reserve_bounded':
                 return reserve_measured_delivery_output(self, observation._projection, raw, args)
             if family == 'publication_commit_export' and name == 'retire_sdk_delivery_output':
@@ -152,11 +167,12 @@ class SDKDeliveryStorageTests(unittest.TestCase):
     def test_seven_cas_writes_commit_once_and_keep_core_borrow_through_final_current(self):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
-            holder, store, core, observation, request, _, _, calls, rows = self.bridge(root, helper.transfer_ready(root, final))
+            holder, store, core, observation, request, _, state, calls, rows = self.bridge(root, helper.transfer_ready(root, final))
             sql = []
             store._connection.set_trace_callback(sql.append)
             self.assertEqual(holder.persist(request, 37), (0,) * 7)
             self.assertEqual(sql.count('COMMIT'), 1)
+            self.assertEqual(state['first_outcomes'], [0])
             for row in rows:
                 self.assertEqual(store.read(store.namespaced_key(row['table'], row['key'])), StoredBytes(0, row['body'].encode()))
             self.assertEqual([name for name, _ in calls], [
@@ -193,13 +209,15 @@ class SDKDeliveryStorageTests(unittest.TestCase):
     def test_actual_commit_lost_reply_keeps_same_attempt_without_replay(self):
         helper = file_fixture.ReaderFactsTests()
         with helper.file() as (_, root, _, final):
-            holder, store, core, observation, request, _, _, _, rows = self.bridge(root, helper.transfer_ready(root, final))
+            holder, store, core, observation, request, _, state, _, rows = self.bridge(root, helper.transfer_ready(root, final))
             original = store.compare_exchange_projected_inspected
             def lose(*args, **kwargs):
                 original(*args, **kwargs)
                 raise LocalStorageCommitUnknown(store)
             with patch.object(store, 'compare_exchange_projected_inspected', side_effect=lose) as write:
                 with self.assertRaises(LocalStorageCommitUnknown): holder.persist(request, 37)
+                self.assertEqual(state['first_outcomes'], [1])
+                with self.assertRaises(ValueError): holder.original_first_output(request)
                 with self.assertRaises(LocalStorageError): holder.persist(request, 37)
                 replacement = OriginalSDKDeliveryStore(observation, cleanup=lambda: True)
                 with self.assertRaises(LocalStorageError): replacement.persist(request, 37)
@@ -207,6 +225,28 @@ class SDKDeliveryStorageTests(unittest.TestCase):
                 self.assertTrue(replacement.close())
             self.assertEqual(store.read(store.namespaced_key(rows[4]['table'], rows[4]['key'])), StoredBytes(0, rows[4]['body'].encode()))
             self.assertIs(core._loans[request.ticket], request)
+            self.assertTrue(holder.close())
+
+    def test_actual_commit_with_refused_common_outcome_keeps_original_for_lookup(self):
+        helper = file_fixture.ReaderFactsTests()
+        with helper.file() as (_, root, _, final):
+            holder, store, core, _, request, _, state, _, rows = self.bridge(
+                root, helper.transfer_ready(root, final))
+            state['first_ack_status'] = -33
+            with self.assertRaises(LocalStorageCommitUnknown) as caught:
+                holder.persist(request, 37)
+            self.assertTrue(caught.exception.commit_confirmed)
+            self.assertEqual(caught.exception.cleanup_error.operation, 'observe_sdk_first_commit')
+            self.assertEqual(state['first_outcomes'], [0])
+            first = holder._first_outputs[request.ticket]
+            self.assertIs(core._loans[first.ticket], first)
+            self.assertEqual(store.read(store.namespaced_key(rows[4]['table'], rows[4]['key'])),
+                             StoredBytes(0, rows[4]['body'].encode()))
+            with self.assertRaises(ValueError):
+                holder.original_first_output(request)
+            with self.assertRaises(LocalStorageError):
+                holder.persist(request, 37)
+            self.assertEqual(state['first_outcomes'], [0])
             self.assertTrue(holder.close())
 
     def test_retained_evidence_requires_exact_generation_and_bytes(self):
@@ -352,7 +392,9 @@ class SDKDeliveryStorageTests(unittest.TestCase):
             with self.assertRaises(LocalCoreError) as issue:
                 holder.persist(request, 37)
             self.assertEqual(issue.exception.code, -9)
-            first = holder.original_first_output(request)
+            with self.assertRaises(ValueError):
+                holder.original_first_output(request)
+            first = holder._first_outputs[request.ticket]
             self.assertIs(core._loans[first.ticket], first)
             self.assertFalse(observation._projection.pending_outputs)
             self.assertIsNone(store.read(store.namespaced_key(rows[4]['table'], rows[4]['key'])))

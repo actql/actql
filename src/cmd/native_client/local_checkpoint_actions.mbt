@@ -17,6 +17,24 @@ fn local_checkpoint_action_selected(
 }
 
 ///|
+// Select the explicit operator entrance for an adopted File approval. The
+// adopted configuration and the saved Checkpoint still select the actual role.
+fn local_adopted_file_checkpoint_approval_selected(
+  matches : @argparse.Matches,
+  operation : String,
+) -> Bool raise ClientStop {
+  operation == "approve" &&
+  local_checkpoint_action_selected(matches, operation) &&
+  optional(matches, "config") is None &&
+  optional(matches, "profile") is None &&
+  optional(matches, "state-dir") is None &&
+  matches.sources.get("mode") is Some(@argparse.Argv) &&
+  required(matches, "mode") == "local" &&
+  matches.sources.get("config-file") is Some(@argparse.Argv) &&
+  matches.sources.get("config-root") is Some(@argparse.Argv)
+}
+
+///|
 // The exact public selector reaches only the original Host-owned Checkpoint.
 // No caller-supplied body, resolution ID, key, Boolean or signature is accepted.
 fn local_checkpoint_answer_by_id(
@@ -26,10 +44,18 @@ fn local_checkpoint_answer_by_id(
   operation : String,
   child : @argparse.Matches,
   capture? : @local_host.NativeLocalJournalCapture? = None,
-  prepared? : (LocalCommandPreparationOriginal, LocalCommandConfiguration)? = None,
+  prepared? : (
+    LocalCommandPreparationOriginal,
+    LocalCommandConfiguration,
+    String,
+  )? = None,
+  adopted_file_only? : Bool = false,
 ) -> String raise ClientStop {
   if operation != "approve" && operation != "reject" {
     stop("InvalidCheckpointAction")
+  }
+  if adopted_file_only && settings.file_connections_file is None {
+    stop("LocalFileConnectionsOriginalNotSelected")
   }
   // A named signer never falls back to the initialized machine key. Both
   // plain approve and --wait execute the SAME backed saved continuation;
@@ -74,7 +100,7 @@ fn local_checkpoint_answer_by_id(
     stop("LocalOriginalCheckpointUnavailable")
   }
   guard capture is Some(original) &&
-    prepared is Some((preparation, configuration)) else {
+    prepared is Some((preparation, configuration, configuration_root)) else {
     stop("LocalCheckpointReadUnavailable")
   }
   preparation.restore_checkpoint_review(
@@ -83,7 +109,13 @@ fn local_checkpoint_answer_by_id(
     selected,
     bind_project_writes=operation == "approve",
   )
-  preparation.resolve_checkpoint_review(original, configuration, operation)
+  preparation.resolve_checkpoint_review(
+    original,
+    configuration,
+    operation,
+    file_connections_root=Some(configuration_root),
+    adopted_file_only~,
+  )
 }
 
 ///|
@@ -212,6 +244,8 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   capture : @local_host.NativeLocalJournalCapture,
   configuration : LocalCommandConfiguration,
   operation : String,
+  file_connections_root? : String? = None,
+  adopted_file_only? : Bool = false,
 ) -> String raise ClientStop {
   guard self.journal is Some(actual) &&
     physical_equal(actual, capture) &&
@@ -346,6 +380,8 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
     .begin_captured_journal_read()
     .map_err(issue => CommandStoreOperation(issue)),
   )
+  let mut entered = true
+  let mut file_store : LocalProjectFileSavedStoreApproval? = None
   let answer = try {
     match
       review.complete_approval_restoration_in_original_read(
@@ -354,6 +390,71 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
       Ok(_) => ()
       Err(issue) => {
         self.retain_primary(CommandAdoption(issue))
+        stop("LocalCheckpointOriginalUnavailable")
+      }
+    }
+    let file_original = if operation == "approve" {
+      command_preparation_result(
+        review
+        .restored_keyed_file_store_original_in_original_read()
+        .map_err(issue => CommandAdoption(issue)),
+      )
+    } else {
+      None
+    }
+    if adopted_file_only && file_original is None {
+      stop("LocalOriginalCheckpointUnavailable")
+    }
+    if file_original is Some(original) {
+      guard file_connections_root is Some(root) &&
+        settings.file_connections_file is Some(_) else {
+        stop("LocalFileConnectionsOriginalNotSelected")
+      }
+      // This captured Journal already owns the Database's SQL route. Keep
+      // its current HostRead entered for File catalog Account decisions and
+      // for the individual installation scope observations.
+      self.prepare_adopted_file_inputs(
+        capture,
+        root,
+        settings.file_connections_file,
+        settings.principal,
+      )
+      guard self.file_inputs is Some(files) && self.runtime is Some(runtime) else {
+        stop("LocalOriginalEffectInstallationUnavailable")
+      }
+      let stores = self.bind_project_file_store_installations(
+        files,
+        capture,
+        runtime,
+        settings.principal,
+      )
+      // Only immutable checked File installation data crosses this return.
+      // Compute runs outside the Journal flight; the existing reentry below
+      // compares the same restored original before signing or dispatch.
+      entered = false
+      command_preparation_result(
+        journal
+        .finish_captured_journal_read()
+        .map_err(issue => CommandStoreOperation(issue)),
+      )
+      file_store = Some(
+        self.prepare_saved_file_store_approval(
+          capture, original, installation, stores,
+        ),
+      )
+      command_preparation_result(
+        journal
+        .begin_captured_journal_read()
+        .map_err(issue => CommandStoreOperation(issue)),
+      )
+      entered = true
+      guard command_preparation_result(
+          review
+          .restored_keyed_file_store_original_in_original_read()
+          .map_err(issue => CommandAdoption(issue)),
+        )
+        is Some(same) &&
+        physical_equal(same, original) else {
         stop("LocalCheckpointOriginalUnavailable")
       }
     }
@@ -401,7 +502,11 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
   }
   // Attempt this SAME original return on both paths. A missing return cannot
   // turn a completed Resolution into public success or lose pending cleanup.
-  let returned = journal.finish_captured_journal_read()
+  let returned = if entered {
+    journal.finish_captured_journal_read()
+  } else {
+    Ok(())
+  }
   if returned is Err(issue) {
     self.retain_primary(CommandStoreOperation(issue))
   }
@@ -463,6 +568,23 @@ fn LocalCommandPreparationOriginal::resolve_checkpoint_review(
         let original = continuation
           .application_original_in_original_read()
           .unwrap_or_else(() => stop("LocalCheckpointOriginalUnavailable"))
+        if file_store is Some(approval) {
+          guard physical_equal(approval.original, original) &&
+            observation.effect_resume is Some(actual) &&
+            physical_equal(actual, continuation) &&
+            observation.selected_namespace == Some(installation.namespace_id) &&
+            observation.store is Some(store) &&
+            observation.root_bridge is Some(bridge) &&
+            store.matches_original_operation(bridge) &&
+            store.retained_data_current() is Ok(_) else {
+            stop("LocalSavedEffectPublicationUnavailable")
+          }
+          local_host_result(capture.check_current_in_original_read()) |> ignore
+          self.apply_saved_file_store(capture, continuation, approval)
+          return self.publish_saved_effect_files(
+            capture, configuration, installation, continuation,
+          )
+        }
         if self.saved_effect_file_constructor_capacity(original)
           is Some((capacity, raw)) {
           let capacity = saved_effect_file_application_capacity(

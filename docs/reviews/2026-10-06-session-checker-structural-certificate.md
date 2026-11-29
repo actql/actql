@@ -69,7 +69,9 @@ premises, inputs, minimum units, closed scope, main origin, wrong fresh origin,
 missing application and extra application. A timeout is not counted as a
 negative detection. The existing real checker and certificate tests remain.
 
-For the comparison, with the pinned Lean binary available on PATH:
+Reproduce the comparison at the measured candidate above, where the profiler
+script is retained in Git. Put the pinned Lean binary on PATH before running
+the recorded command.
 
 ```sh
 node --input-type=module -e 'import {runLocalCheck} from "./scripts/local-checks-guard.mjs"; process.exitCode = await runLocalCheck({root: process.cwd(), heavy: false, timeoutSeconds: 240, graceSeconds: 5, steps: [{name: "profile-one-frozen-full-catalog-plan", command: process.execPath, args: ["scripts/profile-session-checker.mjs", "/private/tmp/session-checker-pairs.json"]}]});'

@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from actql_sdk._local_core import LocalCoreError
+from actql_sdk._local_files import LocalFileError
 from actql_sdk._local_sdk_payload_reader import (
     OriginalSDKPayloadReader, SDKPayloadReaderCleanupPending,
 )
@@ -37,6 +38,8 @@ class SDKPayloadReaderTests(unittest.TestCase):
                 self.assertEqual(args, (first.handle, fact._record.handle, 31, 0, 0))
                 calls.append((name, args))
                 return state['binding_status']
+            if name == 'prepare_sdk_payload_input':
+                calls.append((name, args))
             if name == 'produce_sdk_payload_chunk':
                 frame = core._journal_callbacks(holder._observation._binding._current.ticket).reader
                 self.assertIs(frame.owner, store)
@@ -73,6 +76,8 @@ class SDKPayloadReaderTests(unittest.TestCase):
             state['require_raw_fragments'] = True
             changes = store._connection.total_changes
             stream = OriginalSDKPayloadReader(holder, request, clock, fact)
+            self.assertEqual([name for name, _ in calls],
+                             ['bind_sdk_payload_record', 'prepare_sdk_payload_input'])
             original_reader = fact._reader
             self.assertIsNot(stream._reader, original_reader)
             self.assertEqual(root._used_slots(), 3)
@@ -103,7 +108,7 @@ class SDKPayloadReaderTests(unittest.TestCase):
             self.assertEqual(root._used_slots(), 2)
             self.assertTrue(holder.close_original_first(request))
             self.assertTrue(holder.close())
-            self.assertFalse(any(name in ('produce_sdk_payload_receipt', 'finish_commit')
+            self.assertFalse(any(name == 'finish_commit'
                                  for name, _ in calls))
 
     def test_denial_precedes_fd_read_and_cleanup_keeps_original_descriptor_and_workspace(self):
@@ -167,6 +172,34 @@ class SDKPayloadReaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 copy.copy(stream).close()
             self.assertIs(core._loans[first.ticket], first)
+            self.assertTrue(stream.close())
+            self.assertTrue(holder.close())
+
+    def test_generation_changed_after_open_refuses_and_retains_the_exact_descriptor(self):
+        files = file_fixture.ReaderFactsTests()
+        with files.file(b'[{"n":1}]') as (_, root, _, final):
+            holder, store, _, request, _, fact, clock, _, calls = self.bridge(root, final)
+            original_open = type(root).open_reader
+            acquired = []
+            def open_and_change(physical_root, cursor):
+                reader = original_open(physical_root, cursor)
+                acquired.append(reader)
+                fd = physical_root._open()
+                stamp = os.stat(cursor.name, dir_fd=fd, follow_symlinks=False)
+                os.utime(cursor.name, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 1_000_000),
+                         dir_fd=fd, follow_symlinks=False)
+                return reader
+            with patch.object(type(root), 'open_reader', open_and_change):
+                changes = store._connection.total_changes
+                with self.assertRaises(SDKPayloadReaderCleanupPending) as error:
+                    OriginalSDKPayloadReader(holder, request, clock, fact)
+            self.assertIsInstance(error.exception.__cause__, LocalFileError)
+            stream = error.exception.cleanup_reader
+            self.assertEqual(acquired, [stream._reader])
+            self.assertIsNone(stream._chunk)
+            self.assertEqual([name for name, _ in calls],
+                             ['bind_sdk_payload_record', 'prepare_sdk_payload_input'])
+            self.assertEqual(store._connection.total_changes, changes)
             self.assertTrue(stream.close())
             self.assertTrue(holder.close())
 

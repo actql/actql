@@ -24,6 +24,37 @@ pub fn installed_effect_keyed_original(
 }
 
 ///|
+/// Borrow the packet issued by this SAME Request before managed adoption.
+/// The existing Journal owner still checks first acceptance and live authority.
+pub fn installed_effect_keyed_run_materials(
+  owner : ClientInstalledManagedRun,
+  prepared : @publication_host.PreparedClientEffectComputation,
+  request : @publication_host.ClientRequestIdentity,
+) -> Result[
+  (
+    ClientRequestEffectKeyedRun,
+    @publication_host.ClientEffectIssuedKeyedMaterials,
+  ),
+  ClientInstalledManagedRunIssue,
+] {
+  let plan = match
+    installed_effect_managed_operation_plan(owner, prepared, request) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  guard plan.model is None &&
+    plan.keyed_original is Some(original) &&
+    @publication_host.client_effect_keyed_original_current(original) &&
+    plan.keyed_inventory is Some(inventory) &&
+    !inventory.started &&
+    inventory.issued_run is Some((run, _) as issued) &&
+    physical_equal(run.request, request) else {
+    return Err(ForeignOriginal)
+  }
+  Ok(issued)
+}
+
+///|
 /// Project the ValueBudget policy retained by this exact installed Effect
 /// Plan. This is neither the Ledger planning-work budget nor compiler work;
 /// the lookup's row admission and external dependency charges share it.
@@ -89,6 +120,7 @@ pub fn start_installed_effect_keyed_capture_input(
   max_name_bytes : Int,
   max_bytes : Int,
   max_work : Int,
+  retain_native_file_metadata~ : Bool,
 ) -> Result[
   @publication_host.ClientKeyedLookupInput,
   ClientInstalledManagedRunIssue,
@@ -141,8 +173,13 @@ pub fn start_installed_effect_keyed_capture_input(
       left_rows = Some(count)
     }
   }
+  // A held response keeps its RowRun reservation registered after settlement.
+  // Native also keeps that key's original File capture reservation while the
+  // Lookup borrows its response, page receipt and Store custody. Both can be
+  // live for every occurrence of this same measured left capture.
+  let reservations_per_row = if retain_native_file_metadata { 2 } else { 1 }
   guard left_rows is Some(rows) &&
-    rows <= 2147483647 - inventory.reservations &&
+    rows <= (2147483647 - inventory.reservations) / reservations_per_row &&
     rows <= 2147483647 - inventory.holdings &&
     owner.preparation is Some(PlannedEffectManaged(_, after)) &&
     physical_equal(after, plan) &&
@@ -152,7 +189,7 @@ pub fn start_installed_effect_keyed_capture_input(
     @publication_host.client_effect_keyed_original_current(original) else {
     return Err(ForeignOriginal)
   }
-  let reservations = inventory.reservations + rows
+  let reservations = inventory.reservations + rows * reservations_per_row
   let holdings = inventory.holdings + rows
   guard @resources.preparation_inventory_initial_control_slots(
       inventory.reservations,

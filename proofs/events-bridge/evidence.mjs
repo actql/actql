@@ -41,7 +41,7 @@ export function bridgeSnapshot(root) {
   // local build/cache directories. Deleted tracked inputs still fail the read.
   const paths = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', '-z', '--', directory],
     {cwd: root, encoding: 'utf8'}).split('\0').filter(Boolean).sort();
-  for (const required of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'check.mjs'])
+  for (const required of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'check.mts'])
     assert(paths.includes(`${directory}/${required}`), 'Missing Bridge proof input');
   const sources = Object.fromEntries(paths.map(path => {
       assert(path.startsWith(`${directory}/`) && !path.split('/').includes('..'), 'Unreviewed Bridge proof path');

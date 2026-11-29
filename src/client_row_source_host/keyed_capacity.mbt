@@ -98,8 +98,9 @@ pub fn keyed_row_capacity_matches(
 fn keyed_row_reservation_capacity(limits : RowKeyedLimits) -> (Int64, Int64) {
   let retained = limits.wire.max_bytes.to_int64()
   (
-    retained,
+    retained + 8L, // Original response Work word.
     retained +
+    32L +
     limits.page.max_bytes.to_int64() +
     limits.retention.max_text_bytes.to_int64() +
     limits.request.values.max_text_bytes.to_int64(),

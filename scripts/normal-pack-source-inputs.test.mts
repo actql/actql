@@ -9,6 +9,8 @@ import test, {type TestContext} from 'node:test';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {repositoryFiles} from './distribution-interface-roots.mjs';
 import {checkoutState, initializeNormalPackSourceIndex, normalPackSourceInputs} from './packed-client-packages.mjs';
+import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtureSource}
+  from './packed-fixture-support.mjs';
 
 const reviewAudit = 'reviews/2026-10-13-vector-scalar-installed-source/public-audit.mts';
 const reviewRunner = 'reviews/2026-10-14-time-series-release-matrix/prepared-release-public.mts';
@@ -17,6 +19,14 @@ const proofInventory = 'proofs/relation-pipeline/inventory.mts';
 const proofExtension = 'proofs/relation-pipeline/proof-runner-extension.mts';
 const proofOutput = 'proofs/relation-pipeline/inventory.mjs';
 const proofReceipt = 'proofs/relation-pipeline/receipt.json';
+const exampleRunner = 'examples/two-source-join/run-example.mts';
+const exampleOutput = 'examples/two-source-join/run-example.mjs';
+const exampleReadme = 'examples/two-source-join/README.md';
+const benchmarkSource = 'benchmarks/retained-results/fixture.mts';
+const benchmarkOutput = 'benchmarks/retained-results/fixture.mjs';
+const plannerProbe = 'benchmarks/placement-search/probe.mts';
+const benchmarkEvidence = 'benchmarks/retained-results/timing.json';
+const benchmarkDeclaration = 'benchmarks/retained-results/fixture.d.mts';
 
 const attributes = ['responsibility', 'inputsOutputs', 'identity', 'ownership',
   'synchronization', 'failure', 'cancellation', 'resources', 'extension', 'verification'];
@@ -47,16 +57,27 @@ function fixture(t: TestContext) {
   put('portability/corpus/generation.json', '{"original":true}\n');
   put('docs/spec/generation.md', 'Original normative generation input\n');
   const configure = (...paths: string[]) => put('tsconfig.tooling.json', JSON.stringify({include: paths}));
-  configure('scripts/**/*.mts', reviewAudit, reviewRunner, proofInventory, proofExtension);
+  configure('scripts/**/*.mts', reviewAudit, reviewRunner, proofInventory, proofExtension, exampleRunner,
+    'benchmarks/placement-search/*.mts', 'benchmarks/retained-results/*.mts');
   put(proofInventory, "export {identity} from './proof-runner-extension.mjs';\n");
   put(proofExtension, 'export const identity = true;\n');
   put(proofOutput, 'export const stale = true;\n');
   put(proofReceipt, '{}\n');
+  put(exampleRunner, 'export {};\n');
+  put(exampleOutput, 'export const stale = true;\n');
+  put(exampleReadme, 'Example instructions\n');
   put(reviewAudit, 'export {};\n');
   put(reviewRunner, 'export {};\n');
   put('reviews/2026-10-13-vector-scalar-installed-source/receipt.json', '{}\n');
   put(unselectedReview, 'export {};\n');
-  put('.gitignore', '_build/\n');
+  put('scripts/test-benchmark.mts', "import '../benchmarks/retained-results/fixture.mjs';\n");
+  put(benchmarkSource, 'export const authored = true;\n');
+  put(benchmarkOutput, 'export const stale = true;\n');
+  put(plannerProbe, 'export const probe = true;\n');
+  put(benchmarkEvidence, '{}\n');
+  put(benchmarkDeclaration, 'export declare const stale: boolean;\n');
+  put('benchmarks/unrelated/fixture.mts', 'export const unrelated = true;\n');
+  put('.gitignore', `_build/\n/${benchmarkOutput}\n`);
   execFileSync('git', ['init', '-q'], {cwd: source});
   const listed = () => repositoryFiles(source);
   const copy = (paths: readonly string[]) => {
@@ -78,6 +99,15 @@ test('normal pack copied sources satisfy the original required interface entranc
   assert(paths.includes(reviewRunner));
   assert(paths.includes(proofInventory));
   assert(paths.includes(proofExtension));
+  assert(paths.includes(exampleRunner));
+  assert(paths.includes(benchmarkSource));
+  assert(paths.includes(plannerProbe));
+  assert(!paths.includes(benchmarkOutput));
+  assert(!paths.includes(benchmarkEvidence));
+  assert(!paths.includes(benchmarkDeclaration));
+  assert(!paths.includes('benchmarks/unrelated/fixture.mts'));
+  assert(!paths.includes(exampleOutput));
+  assert(!paths.includes(exampleReadme));
   assert(!paths.includes(proofOutput));
   assert(!paths.includes(proofReceipt));
   assert(!paths.includes(unselectedReview));
@@ -116,6 +146,13 @@ test('normal package freshness includes new normative generation inputs without 
   rmSync(join(f.source, reviewRunner));
   assert.equal(checkoutState(f.source).clean, true);
   f.put(proofOutput + '.receipt', '{}\n');
+  f.put('benchmarks/retained-results/new-timing.json', '{}\n');
+  f.put('benchmarks/placement-search/new-probe.d.mts', 'export {};\n');
+  f.put('benchmarks/placement-search/new-probe.typecheck.mts', 'export {};\n');
+  assert.equal(checkoutState(f.source).clean, true);
+  f.put('benchmarks/placement-search/new-probe.mts', 'export {};\n');
+  assert.equal(checkoutState(f.source).clean, false);
+  rmSync(join(f.source, 'benchmarks/placement-search/new-probe.mts'));
   assert.equal(checkoutState(f.source).clean, true);
   for (const path of ['portability/corpus/new.json', 'docs/spec/new.md', proofInventory]) {
     f.put(path, 'New normative generation input\n');
@@ -144,7 +181,10 @@ test('normal pack acquisition requires concrete listed proof authors', async t =
   const f = fixture(t);
   await assert.rejects(normalPackSourceInputs(f.source, f.listed().filter(path => path !== proofExtension)),
     /UnlistedNormalPackSourceReference:proofs\/relation-pipeline\/proof-runner-extension\.mts/u);
-  for (const path of ['proofs/**/*.mts', 'proofs/../outside.mts', proofOutput, proofReceipt]) {
+  await assert.rejects(normalPackSourceInputs(f.source, f.listed().filter(path => path !== exampleRunner)),
+    /UnlistedNormalPackSourceReference:examples\/two-source-join\/run-example\.mts/u);
+  for (const path of ['proofs/**/*.mts', 'proofs/../outside.mts', proofOutput, proofReceipt,
+    'examples/**/*.mts', exampleOutput, exampleReadme]) {
     f.configure(path);
     await assert.rejects(normalPackSourceInputs(f.source, f.listed()),
       /Expected a concrete normal pack TypeScript source/u);
@@ -188,4 +228,18 @@ test('normal pack source indexing is literal, bounded to copied paths, and canno
     assert.throws(() => initializeNormalPackSourceIndex(empty, values), /source path/u);
     assert.equal(existsSync(join(empty, '.git')), false);
   }
+});
+
+test('compiled cancellation fixture keeps the installed public Local and HTTP Host entries', () => {
+  const repository = process.cwd();
+  const path = 'adapters/host-node/client-cancellation-public.fixture.mjs';
+  const support = packedFixtureSupport(repository, packedReadOpeningFixtureInputs);
+  assert(support.includes(path));
+  assert(!support.includes('adapters/host-node/embedded-local.mjs'));
+  const source = readFileSync(join(repository, path), 'utf8');
+  const installed = rewritePackedFixtureSource(source, {repository, path, support,
+    installedHost: join(repository, 'unused-installed-host')});
+  assert.match(installed, /from '@actql\/local-node';/u);
+  assert.match(installed, /from '@actql\/local-node\/http-host';/u);
+  assert.doesNotMatch(installed, /embedded-local\.mjs/u);
 });

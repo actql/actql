@@ -29,14 +29,9 @@ struct NativeClientRunJournal {
     RunRecordPolicyValidation,
     NativeClientRunRecord,
   )?
-  // Immutable header/compiler DATA for this operation, not a retained row or
-  // authority. New revisions still admit the outer row and changed metadata.
-  mut operation_run_identity : (
-    String,
-    @host.ClientRequestIdentity,
-    @publication.PublicationContract,
-    NativeClientStoredRunObservation?,
-  )?
+  // The admitted Run whose immutable identities this operation can reuse.
+  // A new row still requires its own revision, bytes and custody checks.
+  mut operation_run_identity : (String, NativeClientRunRecord)?
   // Pure immutable compilation correspondence, not row custody or permission.
   // Own row revisions do not change it; operation failure/end retires it.
   mut operation_prepared_binding : (
@@ -170,8 +165,10 @@ fn run_record_body(
         @host.client_checkpoint_journal_companion_row_body(value).map_err(_ => {
           NativeClientCheckpointIssue::InvalidMaterial
         })
-      } else {
+      } else if value.effect_ledger.is_empty() {
         checkpoint_record_body(value)
+      } else {
+        return Err(Encoding)
       }
       match encoded {
         Ok(body) => Some(body)
@@ -253,6 +250,7 @@ fn read_run_record_in_mode(
   journal? : NativeClientRunJournal? = None,
   identity? : (@host.ClientRequestIdentity, @publication.PublicationContract)? = None,
   observation? : NativeClientStoredRunObservation? = None,
+  admitted_checkpoint? : NativeClientCheckpointRecord? = None,
   companion_read? : (@sqlite.Database, NativeClientJournalReadAccess?)? = None,
   legacy? : NativeLegacyCancellationRead? = None,
   before_construction? : ((@host.ClientRunJournalConstruction) -> Result[
@@ -341,14 +339,28 @@ fn read_run_record_in_mode(
         Err(issue) => return Err(issue)
       }
       let scope = @host.client_request_scope_cid(request)
+      let mut ordinal = 0
       match
         @host.decode_client_checkpoint_journal_companion_row(
           wire,
           definition,
           NativeClientRunJournalIssue::CustodyLost,
           (checkpoint, entry) => {
+            let selected = match admitted_checkpoint {
+              Some(previous) if previous.artifact.checkpoint_cid == checkpoint &&
+                ordinal < previous.effect_ledger.length() &&
+                previous.effect_ledger[ordinal].cid == entry =>
+                Some(previous.effect_ledger[ordinal])
+              _ => None
+            }
+            ordinal += 1
             read_native_client_effect_ledger_entry(
-              database, scope, checkpoint, entry, reads,
+              database,
+              scope,
+              checkpoint,
+              entry,
+              reads,
+              admitted_entry=selected,
             )
           },
         ) {
@@ -358,8 +370,8 @@ fn read_run_record_in_mode(
     }
     Some(wire) =>
       match read_checkpoint_record(wire, definition) {
-        Ok(value) => Some(value)
-        Err(_) => return Err(CustodyLost)
+        Ok(value) if value.effect_ledger.is_empty() => Some(value)
+        _ => return Err(CustodyLost)
       }
   }
   let observation_original = match run_observation_originals {
@@ -874,16 +886,14 @@ fn NativeClientRunJournal::admit_retained_record(
     native_timing_count(36)
     return Ok(record)
   }
-  let (identity, observation) = if self.transaction_active ||
-    self.operation_active {
-    match self.operation_run_identity {
-      Some((original, request, definition, observation)) if original == key =>
-        (Some((request, definition)), observation)
-      _ => (None, None)
-    }
-  } else {
-    (None, None)
+  let original = match self.operation_run_identity {
+    Some((original, record)) if original == key &&
+      (self.transaction_active || self.operation_active) => Some(record)
+    _ => None
   }
+  let identity = original.map(record => (record.request, record.definition))
+  let observation = original.bind(record => record.observation_original)
+  let admitted_checkpoint = original.bind(record => record.checkpoint)
   let record = match
     read_run_record_in_mode(
       row,
@@ -891,6 +901,7 @@ fn NativeClientRunJournal::admit_retained_record(
       journal=Some(self),
       identity~,
       observation~,
+      admitted_checkpoint~,
       companion_read=Some((self.database, reads)),
       before_construction=run_decode_construction(self.database, reads),
       before_metadata_construction=run_metadata_construction(
@@ -903,9 +914,7 @@ fn NativeClientRunJournal::admit_retained_record(
   }
   if self.transaction_active || self.operation_active {
     self.admitted_record = Some((key, row.body, row.revision, mode, record))
-    self.operation_run_identity = Some(
-      (key, record.request, record.definition, record.observation_original),
-    )
+    self.operation_run_identity = Some((key, record))
   }
   Ok(record)
 }
@@ -1277,17 +1286,13 @@ fn NativeClientRunJournal::bind_run_locked(
       }
     Err(issue) => return Err(Physical(issue))
   }
+  let next = { ..record, revision, }
   if self.transaction_active || self.operation_active {
     self.operation_run_identity = Some(
-      (
-        @host.client_request_scope_cid(request),
-        request,
-        definition,
-        observation_original,
-      ),
+      (@host.client_request_scope_cid(request), next),
     )
   }
-  Ok({ ..record, revision, })
+  Ok(next)
 }
 
 ///|
@@ -1487,16 +1492,10 @@ fn NativeClientRunJournal::save_observed_run(
   match self.save_checkpoint_id_index(before, next, operations~) {
     Err(issue) => Err(issue)
     Ok(_) => {
-      // These opaque identities already belong to the emitted record. Keep
-      // them separately from row admission: changed metadata still needs its
-      // reader, while equal headers need no second parse or CID validation.
+      // Only the observed predecessor has already admitted its physical
+      // entries. A later read must compare their bytes and admit new entries.
       self.operation_run_identity = Some(
-        (
-          @host.client_request_scope_cid(next.request),
-          next.request,
-          next.definition,
-          next.observation_original,
-        ),
+        (@host.client_request_scope_cid(next.request), before),
       )
       // A control-only CAS without a Checkpoint changes flags and revision,
       // not its admitted Run or Policy originals. Retain that typed result with

@@ -1,4 +1,11 @@
 ///|
+priv enum ClientEffectKeyedStart {
+  KeyedReady
+  KeyedEncoding
+  KeyedStarted
+}
+
+///|
 /// Exact Source-only Effect/Request/compiler binding on its original Resource
 /// inventory. This is retained DATA; it grants neither Source access nor IO.
 struct ClientEffectKeyedOriginal {
@@ -11,7 +18,7 @@ struct ClientEffectKeyedOriginal {
   keyed : ClientKeyedAcquisition
   ledger : @resources.Ledger
   identity : @resources.OriginalLedgerIdentity
-  mut started : Bool
+  mut start : ClientEffectKeyedStart
   mut generic : ClientEffectKeyedGenericState?
 }
 
@@ -63,7 +70,7 @@ pub fn bind_client_effect_keyed_original(
     keyed,
     ledger,
     identity,
-    started: false,
+    start: KeyedReady,
     generic: None,
   })
 }
@@ -86,6 +93,220 @@ fn client_effect_keyed_original_available(
 }
 
 ///|
+/// Caller-retained wire issued from the checked keyed Run. The wire alone
+/// cannot establish this binding or supply Source access or current authority.
+struct ClientEffectIssuedKeyedMaterials {
+  original : ClientEffectKeyedOriginal
+  allowed : ClientEffectAllowedRun
+  intent_cid : String
+  submission_reference : String
+  journal_wire : String
+  materials : ClientEffectRunMaterials?
+}
+
+///|
+fn client_effect_keyed_original_ready(
+  original : ClientEffectKeyedOriginal,
+) -> Bool {
+  match original.start {
+    KeyedReady => true
+    KeyedEncoding | KeyedStarted => false
+  }
+}
+
+///|
+pub fn client_effect_issued_keyed_materials_match(
+  issued : ClientEffectIssuedKeyedMaterials,
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  request : ClientRequestIdentity,
+  intent_cid~ : String,
+  submission_reference~ : String,
+) -> Bool {
+  let original = issued.original
+  client_effect_keyed_original_ready(original) &&
+  physical_equal(issued.allowed, allowed) &&
+  physical_equal(original.definition, definition) &&
+  physical_equal(original.request, request) &&
+  issued.intent_cid == intent_cid &&
+  issued.submission_reference == submission_reference &&
+  client_effect_keyed_original_available(original)
+}
+
+///|
+pub fn client_effect_issued_keyed_materials_journal_wire(
+  issued : ClientEffectIssuedKeyedMaterials,
+) -> String {
+  issued.journal_wire
+}
+
+///|
+/// Borrow the live normalized material already bound by this keyed packet.
+/// The original Plan and Ledger must remain available through the borrow.
+pub fn client_effect_issued_keyed_live_materials(
+  issued : ClientEffectIssuedKeyedMaterials,
+) -> Result[ClientEffectRunMaterials, ClientEffectRunMaterialsIssue] {
+  if !client_effect_keyed_original_available(issued.original) {
+    return Err(RunMismatch)
+  }
+  guard issued.materials is Some(materials) else {
+    return Err(Normalization(MissingOriginalJournal))
+  }
+  restore_client_effect_run_normalization(materials)
+  .map(_ => materials)
+  .map_err(issue => Normalization(issue))
+}
+
+///|
+/// Called by the managed owner after its original Ledger confirms retirement
+/// of children. A refused earlier close already fences new material reads.
+/// Clear only the exact cached custody still owned by this packet.
+pub fn clear_client_effect_issued_keyed_custody_after_cleanup(
+  issued : ClientEffectIssuedKeyedMaterials,
+) -> Unit {
+  guard issued.materials is Some(materials) &&
+    physical_equal(materials.prepared, issued.original.prepared) &&
+    materials.normalization is Some(custody) &&
+    materials.prepared.normalization_custody is Some(original) &&
+    physical_equal(original, custody) else {
+    return
+  }
+  clear_prepared_client_effect_custody_after_cleanup(materials.prepared)
+}
+
+///|
+/// Issue the original Source-only Effect materials before starting its
+/// acquisition. The caller funds the existing codec on the same Request.
+/// The original checked compilation, Request and Definition stay together.
+pub fn issue_client_effect_keyed_original_run_materials(
+  original : ClientEffectKeyedOriginal,
+  allowed : ClientEffectAllowedRun,
+  intent_cid~ : String,
+  submission_reference~ : String,
+  before_body : (String, Int, Int, Int) -> Bool,
+) -> Result[ClientEffectIssuedKeyedMaterials, ClientEffectRunMaterialsIssue] {
+  guard client_effect_keyed_original_available(original) &&
+    client_effect_keyed_original_ready(original) &&
+    physical_equal(allowed.compilation, original.compilation) &&
+    client_request_input_cid(original.request) == intent_cid &&
+    !submission_reference.is_empty() else {
+    return Err(RunMismatch)
+  }
+  let normalization = match allowed.compilation.normalization_profile {
+    None => None
+    Some(inventory) => {
+      guard inventory is KeyedFileStore(_) &&
+        original.prepared.normalization is Some(proof) &&
+        physical_equal(proof.owner, original.prepared) &&
+        physical_equal(inventory, proof.inventory) else {
+        return Err(Normalization(ForeignPreparation))
+      }
+      Some(proof)
+    }
+  }
+  original.start = KeyedEncoding
+  defer {
+    original.start = KeyedReady
+  }
+  let fund = (name, bytes, nodes, depth) => {
+    original.start is KeyedEncoding &&
+    client_effect_keyed_original_available(original) &&
+    before_body(name, bytes, nodes, depth) &&
+    original.start is KeyedEncoding &&
+    client_effect_keyed_original_available(original)
+  }
+  let request = Some(original.request)
+  let wire = match
+    issue_prepared_client_effect_run_materials(
+      allowed,
+      original.definition,
+      request~,
+      normalization~,
+      before_body=Some(fund),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // The emitted UTF-8 is the Journal preimage. The raw text hash borrows it;
+  // the digest callback funds the returned CID and closed packet controls.
+  // The normalized variant also funds its retained material association.
+  let digest_purpose = if normalization is Some(_) {
+    "run_materials_normalized_digest"
+  } else {
+    "run_materials_digest"
+  }
+  if !client_effect_keyed_original_available(original) {
+    return Err(RunMismatch)
+  }
+  let funded = fund(digest_purpose, 71, 1, 1)
+  if !client_effect_keyed_original_available(original) {
+    return Err(RunMismatch)
+  }
+  if !funded {
+    return Err(Input(MaterialsConstructionRefused(digest_purpose)))
+  }
+  guard @sha.text_hex(wire) is Ok(digest) else {
+    return Err(Input(MaterialsMalformed))
+  }
+  let materials_cid = "sha256:" + digest
+  let journal_wire = match
+    client_effect_material_journal_packet_wire(
+      {
+        intent_cid,
+        materials_cid,
+        materials_wire: wire,
+        request_scope_cid: client_request_scope_cid(original.request),
+        run_definition_cid: @publication.publication_contract_identity(
+          original.definition,
+        ),
+        submission_reference,
+      },
+      before_construction=Some((bytes, nodes, depth) => {
+        fund("run_materials_journal", bytes, nodes, depth)
+      }),
+    ) {
+    Ok(value) => value
+    Err(CapacityExceeded) =>
+      return Err(Input(MaterialsConstructionRefused("run_materials_journal")))
+    Err(Encoding) => return Err(Input(MaterialsMalformed))
+  }
+  if !client_effect_keyed_original_available(original) {
+    return Err(RunMismatch)
+  }
+  let materials = match normalization {
+    None => None
+    Some(proof) => {
+      let issued = client_effect_issued_normalization_from_owned_wire(
+        allowed,
+        original.definition,
+        proof,
+        request,
+        wire,
+        Some(materials_cid),
+      )
+      match
+        bind_prepared_client_effect_original_materials(
+          allowed,
+          original.definition,
+          issued,
+          request~,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+    }
+  }
+  Ok({
+    original,
+    allowed,
+    intent_cid,
+    submission_reference,
+    journal_wire,
+    materials,
+  })
+}
+
+///|
 pub fn start_client_effect_keyed_capture_lookup_input(
   original : ClientEffectKeyedOriginal,
   rows : Array[@row_host.RowCapturedInput],
@@ -96,12 +317,13 @@ pub fn start_client_effect_keyed_capture_lookup_input(
   source_sequence? : @execution.GeneratedSequence? = None,
   max_nodes? : Int = max_work,
 ) -> Result[ClientKeyedLookupInput, ClientKeyedRequestIssue] {
-  guard client_effect_keyed_original_available(original) && !original.started else {
+  guard client_effect_keyed_original_available(original) &&
+    client_effect_keyed_original_ready(original) else {
     return Err(ForeignLeft)
   }
   // Consume this original before the first callback. Refusal retains the fact;
   // recursive or second start cannot create another lookup/attempt history.
-  original.started = true
+  original.start = KeyedStarted
   guard rows is [row] &&
     @row_host.row_captured_input_source(row) is Some(source) &&
     @row_host.borrow_row_captured_input_originals(
@@ -194,10 +416,26 @@ pub fn client_effect_keyed_original_matches(
   ledger : @resources.Ledger,
 ) -> Bool {
   physical_equal(value.prepared, prepared) &&
-  physical_equal(value.compiled, compiled) &&
-  physical_equal(value.definition, definition) &&
   client_request_identity_relation(value.request, request) is SameRequest &&
   physical_equal(value.plan, plan) &&
+  client_effect_keyed_original_matches_run(
+    value, compiled, definition, keyed, ledger,
+  )
+}
+
+///|
+/// Compare the exact issued Run and keyed acquisition from the same live
+/// Source-only inventory. Source authorization and transport currentness
+/// remain with the existing read owner.
+pub fn client_effect_keyed_original_matches_run(
+  value : ClientEffectKeyedOriginal,
+  compiled : ClientCompiledRun,
+  definition : @publication.PublicationContract,
+  keyed : ClientKeyedAcquisition,
+  ledger : @resources.Ledger,
+) -> Bool {
+  physical_equal(value.compiled, compiled) &&
+  physical_equal(value.definition, definition) &&
   physical_equal(value.keyed, keyed) &&
   physical_equal(value.ledger, ledger) &&
   client_effect_keyed_original_available(value)
@@ -317,7 +555,7 @@ pub fn client_effect_keyed_capture_start_construction_inventory(
   original : ClientEffectKeyedOriginal,
 ) -> @execution.PreparationRepresentationUnits? {
   guard client_effect_keyed_original_available(original) &&
-    !original.started &&
+    client_effect_keyed_original_ready(original) &&
     @lower.preparation_schema_at(
       @lower.bound_preparation(original.keyed.owner),
       @acquisition.keyed_join_left(original.keyed.binding.join),

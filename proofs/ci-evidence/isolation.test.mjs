@@ -294,6 +294,55 @@ test('typed pristine staging derives just its scratch runtime from the exact sel
   assert.throws(() => pipelinePristineSourcePaths(tree), /Ambiguous authored pipeline scratch input/u);
 });
 
+test('isolated profiles stage migrated CI evidence modules from exact Git originals', t => {
+  for (const [select, stage] of [[mutationSourcePaths, stageMutationSource],
+    [pipelinePristineSourcePaths, stagePipelinePristineSource],
+    [pipelineFixedJsSourcePaths, stagePipelineFixedJsSource]]) {
+    const {tree, bodies} = pipelineSources(), destination = temporary(t);
+    const paths = ['proofs/ci-evidence/mutation-inventory', 'proofs/ci-evidence/package-configurations'];
+    for (const path of [...scratchCompilerConfigs, 'package-lock.json', pipelineFixedJsChild]) {
+      tree.entries.set(path, {kind: 'blob', mode: '100644'});
+      bodies.set(path, path === pipelineFixedJsChild ? 'fixed child' : readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
+    }
+    for (const [index, stem] of paths.entries()) {
+      tree.entries.delete(stem + '.mjs');
+      tree.entries.set(stem + '.mts', {kind: 'blob', mode: '100644'});
+      bodies.set(stem + '.mts', `export const marker: number = ${index};\n`);
+    }
+    const selected = select(tree);
+    const staged = stage({tree, destination});
+    for (const [index, stem] of paths.entries()) {
+      assert(selected.includes(stem + '.mts') && !selected.includes(stem + '.mjs'));
+      assert.equal(staged.files.filter(file => file.path === `source/${stem}.mjs`).length, 1);
+      assert.equal(readFileSync(join(destination, 'source', stem + '.mjs'), 'utf8'), `export const marker = ${index};\n`);
+    }
+    tree.entries.set(paths[0] + '.mjs', {kind: 'blob', mode: '100644'});
+    assert.throws(() => select(tree), /Ambiguous authored proof evidence input/u);
+  }
+});
+
+test('pristine staging runs the executor derived from the selected TypeScript source', t => {
+  const {tree, bodies} = pipelineSources(), destination = temporary(t);
+  const source = 'proofs/relation-pipeline/pristine-replay.mts';
+  const runtime = 'proofs/relation-pipeline/pristine-replay.mjs';
+  for (const path of [...scratchCompilerConfigs, 'package-lock.json']) {
+    tree.entries.set(path, {kind: 'blob', mode: '100644'});
+    bodies.set(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
+  }
+  tree.entries.delete(runtime);
+  bodies.delete(runtime);
+  tree.entries.set(source, {kind: 'blob', mode: '100644'});
+  bodies.set(source, 'const selected: number = 17; console.log(selected);\n');
+  const paths = pipelinePristineSourcePaths(tree);
+  assert(paths.includes(source) && !paths.includes(runtime));
+  const staged = stagePipelinePristineSource({tree, destination});
+  for (const path of [source, runtime, runtime.replace(/\.mjs$/u, '.d.mts')])
+    assert.equal(staged.files.filter(file => file.path === `source/${path}`).length, 1);
+  assert.equal(execFileSync(process.execPath, [join(destination, 'source', runtime)], {encoding: 'utf8'}), '17\n');
+  tree.entries.set(runtime, {kind: 'blob', mode: '100644'});
+  assert.throws(() => pipelinePristineSourcePaths(tree), /Ambiguous authored pristine executor/u);
+});
+
 test('typed Node Resource bridge is derived and checked for Session and both Pipeline profiles', t => {
   for (const [profile, select, stage] of [
     ['session', mutationSourcePaths, stageMutationSource],

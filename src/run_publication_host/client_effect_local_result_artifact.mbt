@@ -719,6 +719,10 @@ pub fn admit_client_effect_local_source_evidence(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
+  funding? : ((
+    @publication.EffectPreviewIdentityConstructionInventory,
+    @publication.EffectPreviewIdentityConstructionInventory,
+  ) -> Bool)? = None,
 ) -> Result[
   @publication.CapturedLocalEffectSourceEvidence,
   @publication.CapturedLocalEffectSourceIssue,
@@ -744,6 +748,7 @@ pub fn admit_client_effect_local_source_evidence(
     max_wire_bytes,
     max_nodes,
     max_depth,
+    funding~,
   )
 }
 

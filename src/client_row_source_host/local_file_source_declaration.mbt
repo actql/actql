@@ -579,3 +579,41 @@ pub fn PreparedLocalFileSourceDeclaration::issue(
     Some(self.root),
   ).map(value => (value, self.scope, self.version))
 }
+
+///|
+/// Issue the ordinary Local Source declaration for the Root already selected
+/// by the Project. These identities describe the declared Root and version
+/// representation. They never issue a ResourceRef, Account grant or Read.
+pub fn issue_local_file_source_declaration(
+  connection : String,
+  root : String,
+  content_version : Bool,
+  selected : LocalFileSourceDeclarationLimits,
+  csv_views? : Array[RowRelationViewSpec] = [],
+  before_construction? : ((Int64) -> Result[Unit, RowHostIssue])? = None,
+) -> Result[(RowDeclaration, String, String), RowHostIssue] {
+  let csv_count = csv_views.length()
+  if before_construction is Some(fund) {
+    match
+      local_file_source_specification_construction_capacity(
+        connection, root, selected, csv_count,
+      ).bind(fund) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+  }
+  if csv_views.length() != csv_count {
+    return Err(InvalidSpecification)
+  }
+  prepare_local_file_source_declaration(
+    connection, root, content_version, selected, csv_views,
+  ).bind(prepared => {
+    if before_construction is Some(fund) {
+      match prepared.construction_capacity().bind(fund) {
+        Ok(_) => ()
+        Err(issue) => return Err(issue)
+      }
+    }
+    prepared.issue()
+  })
+}

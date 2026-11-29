@@ -22,7 +22,7 @@ export type AuthorRestCase = {
   protocol: AuthorRestProtocol;
 };
 type ProviderRequest = {method: string; target: string};
-type ObservedHttpRequest = {method: string; path: string; authorized: boolean};
+type ObservedHttpRequest = {method: string | undefined; path: string | undefined; authorized: boolean};
 
 const record = (value: unknown): value is Fields => value !== null && typeof value === 'object' && !Array.isArray(value);
 const closed = (value: unknown, keys: readonly string[]): value is Fields => record(value) && Object.keys(value).length === keys.length &&

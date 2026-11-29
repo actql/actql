@@ -15,8 +15,7 @@ const reply = (value: unknown, statusCode = 200) => ({statusCode, body: JSON.str
 
 export function externalRestDefinition(origin: string) {
   const definition = structuredClone(original);
-  definition.origin = origin;
-  return definition;
+  return Object.assign(definition, {origin});
 }
 
 export function externalRestProgram(connectorId: string) {

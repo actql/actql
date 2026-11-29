@@ -562,6 +562,31 @@ pub fn[I] complete_request_effect_preparation(
   if owner.effect_plan is Some(original) && !physical_equal(original, plan) {
     return Err(ForeignOriginal)
   }
+  match owner.program_domain_compilation_inputs {
+    Some(RequestEffectKeyedCompilation(_, _, _, _)) => return Err(WrongPhase)
+    Some(RequestEffectKeyedRun(keyed, _, graph, run)) => {
+      guard owner.effect_plan is Some(selected) &&
+        physical_equal(selected, plan) &&
+        physical_equal(run.request, plan.request) &&
+        plan.keyed_inventory is Some(inventory) &&
+        inventory.issued_run is Some((issued_run, _)) &&
+        physical_equal(issued_run, run) &&
+        plan.keyed_original is Some(binding) &&
+        @publication_host.client_effect_keyed_original_matches(
+          binding,
+          prepared,
+          run.compiled,
+          run.definition,
+          run.request,
+          graph,
+          keyed,
+          owner.ledger,
+        ) else {
+        return Err(ForeignOriginal)
+      }
+    }
+    _ => ()
+  }
   let (r, e) = match
     @resources.preparation_capacity_working_extents(capacity, input) {
     Err(issue) => return Err(Capacity(issue))

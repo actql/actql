@@ -17,6 +17,7 @@ struct NativeLocalSavedEffectApprovalOriginal {
   manifest : @publication.PublicationContract
   receipt : @publication.PublicationContract
   captured : @publication.PublicationContract
+  file_projection : @publication_store.NativeFileEffectProjectionLocator?
   preview : @publication.EffectPreviewIdentity
   preview_wire : String
   preview_original : @canonical.CanonicalValue
@@ -39,12 +40,18 @@ fn saved_effect_review_fields_from_cursor(
     "review_wire", "authoring_context_cid", "captured_run_wire", "captured_run_cid",
     "result_definition_wires", "result_artifact_wires", "result_derivation_wires",
     "result_ordering_wires", "result_retention_wires", "result_schema_wires", "result_codec_cids",
+    "file_projection_cid",
   ]
   let fields = match @decode.closed_object(cursor, names) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  let projected = epoch_text(fields, "version") ==
+    Some("actql-native-local-effect-review-file-projection/0.1")
   for index in 0..<11 {
+    if projected && names[index] == "review_wire" {
+      continue
+    }
     guard epoch_text(fields, names[index]) is Some(text) && !text.is_empty() else {
       return Err(CustodyLost)
     }
@@ -58,9 +65,17 @@ fn saved_effect_review_fields_from_cursor(
       @decode.lookup(fields, "captured_run_wire") is None &&
       epoch_text(fields, "captured_run_cid") is Some(cid) &&
       saved_effect_capture_cid_valid(cid)
+    Some("actql-native-local-effect-review-file-projection/0.1") =>
+      @decode.lookup(fields, "captured_run_wire") is None &&
+      @decode.lookup(fields, "review_wire") is None &&
+      epoch_text(fields, "captured_run_cid") is Some(cid) &&
+      saved_effect_capture_cid_valid(cid) &&
+      epoch_text(fields, "file_projection_cid") is Some(projection_cid) &&
+      saved_effect_capture_cid_valid(projection_cid)
     _ => false
   }
-  if !capture_valid ||
+  if (!projected && @decode.lookup(fields, "file_projection_cid") is Some(_)) ||
+    !capture_valid ||
     epoch_text(fields, "provider") != Some("native-local-project-mock") {
     return Err(CustodyLost)
   }
@@ -288,6 +303,7 @@ fn saved_effect_approval_original_from_fields(
   publication_present : Bool,
   schema_cursors? : Array[@decode.Cursor] = [],
   capture_wire? : String? = None,
+  file_projection? : NativeRestoredFileEffectProjection? = None,
 ) -> Result[NativeLocalSavedEffectApprovalOriginal, NativeLocalAdoptionIssue] {
   if epoch_text(fields, "run_definition_wire") !=
     Some(@publication.publication_contract_json(materials.run_definition)) {
@@ -377,6 +393,13 @@ fn saved_effect_approval_original_from_fields(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
+  let computation_limits : @checkpoint.WireLimits = match file_projection {
+    None => wire_limits
+    Some(original) => {
+      let (max_wire_bytes, max_nodes, max_depth) = original.packet.logical_limits
+      { max_wire_bytes, max_nodes, max_depth, }
+    }
+  }
   let captured_result = match capture_wire {
     None =>
       saved_effect_review_contract(
@@ -390,9 +413,9 @@ fn saved_effect_approval_original_from_fields(
         @publication.admit_publication_contract(
           "captured_run",
           wire,
-          wire_limits.max_wire_bytes,
-          wire_limits.max_nodes,
-          wire_limits.max_depth,
+          computation_limits.max_wire_bytes,
+          computation_limits.max_nodes,
+          computation_limits.max_depth,
         ) {
         Ok(value) if @publication.publication_contract_identity(value) == cid &&
           @publication.publication_contract_json(value) == wire => Ok(value)
@@ -404,9 +427,19 @@ fn saved_effect_approval_original_from_fields(
     Ok(value) => value
     Err(issue) => return Err(Journal(issue))
   }
-  guard epoch_text(fields, "review_wire") is Some(preview_wire) else {
-    return Err(Journal(CustodyLost))
+  let review = match file_projection {
+    None => epoch_text(fields, "review_wire")
+    Some(original) =>
+      if epoch_text(fields, "file_projection_cid") ==
+        Some(original.packet.digest()) &&
+        @publication.publication_contract_identity(captured) ==
+        original.packet.capture_cid {
+        Some(original.preview)
+      } else {
+        None
+      }
   }
+  guard review is Some(preview_wire) else { return Err(Journal(CustodyLost)) }
   let (preview, preview_original) = match
     @host.admit_client_effect_review_checkpoint_preview_with_original(
       persisted.artifact,
@@ -433,9 +466,9 @@ fn saved_effect_approval_original_from_fields(
       receipt,
       captured,
       preview,
-      wire_limits.max_wire_bytes,
-      wire_limits.max_nodes,
-      wire_limits.max_depth,
+      computation_limits.max_wire_bytes,
+      computation_limits.max_nodes,
+      computation_limits.max_depth,
     ) {
     Ok(value) => value
     Err(_) => return Err(Journal(CustodyLost))
@@ -537,10 +570,11 @@ fn saved_effect_approval_original_from_fields(
     schema_originals,
     codec_cids,
     computation,
-    wire_limits,
+    wire_limits: computation_limits,
     manifest,
     receipt,
     captured,
+    file_projection: file_projection.map(value => value.locator),
     preview,
     preview_wire,
     preview_original,
@@ -550,4 +584,33 @@ fn saved_effect_approval_original_from_fields(
     unit_definition_cid: unit,
     authority,
   })
+}
+
+///|
+/// Borrow the admitted original before deciding whether the current installer
+/// must bind File settings for its approved STORE preparation. This performs
+/// no signing, source capture or reacquisition.
+pub fn NativeLocalSavedEffectReview::restored_keyed_file_store_original_in_original_read(
+  self : Self,
+) -> Result[NativeLocalSavedEffectApprovalOriginal?, NativeLocalAdoptionIssue] {
+  guard self.approval_original is Some(original) &&
+    self.saved_approval_original_live(original) else {
+    return Err(Journal(CustodyLost))
+  }
+  if @host.client_effect_run_materials_has_keyed_file_store_profile(
+      original.materials,
+    ) {
+    Ok(Some(original))
+  } else {
+    Ok(None)
+  }
+}
+
+///|
+/// Only the previously authenticated protected record for this restored Run
+/// can select the projected publication body.
+pub fn NativeLocalSavedEffectApprovalOriginal::file_capture_locator(
+  self : Self,
+) -> @publication_store.NativeFileEffectProjectionLocator? {
+  self.file_projection
 }

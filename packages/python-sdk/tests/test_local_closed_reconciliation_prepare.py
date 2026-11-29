@@ -100,8 +100,10 @@ class ClosedReconciliationPrepareTests(unittest.TestCase):
             i32.const {len(publisher_fact)} call $publisher_copy drop
             local.get $p0 i32.const 100 i32.sub call $publisher_finish''')
         constant('publication_commit_export_result_count', 2, 1)
-        counted('publication_commit_export_validate_payload_binding', 5, 'bindings')
-        counted('payload_record_validate_snapshot', 3, 'snapshots')
+        counted('publication_commit_export_prepare_reader_evidence', 6, 'bindings')
+        counted('payload_record_finish_reader_evidence', 3, 'snapshots')
+        counted('publication_commit_export_validate_sealed_reader_facts', 6, 'bindings',
+                'global.get $snapshots i32.const 1 i32.add global.set $snapshots i32.const 0')
         export('publication_commit_export_reserve_bounded', 4, '''
             local.get $p2 i32.const 64 i32.eq
             local.get $p2 i32.const 71 i32.eq i32.or

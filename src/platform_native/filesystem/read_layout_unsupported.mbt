@@ -13,3 +13,8 @@ pub fn native_filesystem_write_layout() -> NativeFilesystemWriteLayout? {
 pub fn Root::diagnostic_ceiling(_self : Self) -> Int? {
   None
 }
+
+///|
+pub fn native_directory_observation_payload_bytes() -> Int64? {
+  None
+}

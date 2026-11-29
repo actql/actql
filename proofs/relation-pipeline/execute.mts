@@ -3,13 +3,11 @@ import { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-// @ts-expect-error TS7016: The bounded Session process runner is still authored in JavaScript.
 import { spawnProofCommand } from '../bounded-session/native-command.mjs';
 import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
-// @ts-expect-error TS7016: The existing relation engine is still authored in JavaScript.
-import { program } from './engine.mjs';
+import { program, type Case as PipelineCase, type Registry } from './engine.mjs';
 // @ts-expect-error TS7016: The bounded Session evidence inventory is still authored in JavaScript.
 import { artifacts } from '../bounded-session/evidence.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
@@ -20,7 +18,6 @@ import type { WorkspaceIdentity } from './workspaces.mjs';
 import { invocationIdentity, receiptBasename } from './execution-names.mjs';
 
 type ToolchainPin = { version: string; moonc: string };
-type PipelineCase = { id: string };
 type ArtifactDigests = Record<string, string>;
 export type RawPipelineObservation = {
   id: string;
@@ -28,9 +25,25 @@ export type RawPipelineObservation = {
   registered: boolean;
   source: string;
   steps: string;
+  stepCount: number;
+  contracts: unknown;
+  orderOrigin: string;
+  kind: 'complete' | 'failed';
   columns: string[];
   rows: unknown[][];
+  schemaColumns: string[];
   wireRows: Record<string, unknown>[];
+  work: number;
+  correspondence: boolean;
+  referenceWork?: number;
+  cancelConfirmedChildren?: number;
+  alreadyTerminalChildren?: number;
+  stageValues?: {
+    columns: string[];
+    schemaColumns: string[];
+    tableRows: unknown[][];
+    wireRows: Record<string, unknown>[];
+  }[];
 };
 type PipelineObservation = RawPipelineObservation & { tableRows: unknown[][]; faults: unknown[] };
 export type ExecutionBoundary = {
@@ -67,7 +80,7 @@ export type PipelineReceipt = {
   cases: { testCase: PipelineCase; id: string; program: PipelineProgram; caseDigest: string; observation: PipelineObservation }[];
 };
 export type PipelineExecution = { path: string; digest: string; receipt: PipelineReceipt };
-type Execute = (cases: readonly PipelineCase[], registry: readonly unknown[], target: ExecutionTarget,
+type Execute = (cases: readonly PipelineCase[], registry: Registry, target: ExecutionTarget,
   correspondence?: boolean, label?: string) => PipelineObservation[];
 type Executor = Readonly<{ execute: Execute; close(): void }>;
 
@@ -221,7 +234,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
     process.removeListener('exit', close);
   };
   process.once('exit', close);
-  function execute(cases: readonly PipelineCase[], registry: readonly unknown[], target: ExecutionTarget,
+  function execute(cases: readonly PipelineCase[], registry: Registry, target: ExecutionTarget,
     correspondence = false, label = 'probe'): PipelineObservation[] {
     assert(!closed, 'Execution workspace is closed');
     if (!allowedTargets.has(target) || !cases.length) throw new Error('Bad execution request or target outside owner scope');

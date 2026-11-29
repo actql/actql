@@ -111,11 +111,26 @@ fn effect_ledger_custody_with_responses(
   record : NativeClientRunRecord,
   reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[(Bytes, Int), NativeClientRunJournalIssue] {
-  guard effect_ledger_custody_body(record) is Some(base) &&
-    record.checkpoint is Some(checkpoint) else {
-    return Err(CustodyLost)
+  guard record.checkpoint is Some(checkpoint) else { return Err(CustodyLost) }
+  let mut marks = 0
+  for entry in checkpoint.effect_ledger {
+    let state = @effect.effect_ledger_entry_state_code(entry)
+    if state == 1 {
+      // Newline, response tag, dispatch CID, newline and raw SHA-256 hex.
+      marks += "\nresponse\n".length() + 71 + 1 + 64
+    } else if state >= 2 && state <= 4 {
+      marks += "\nreceipt\n".length() + 71 + 1 + 71
+    }
   }
-  let mut body = @utf8.decode(base) catch { _ => return Err(CustodyLost) }
+  let writer = match
+    effect_ledger_custody_writer(
+      record,
+      additional_units=marks,
+      reserve=run_metadata_construction(database, reads),
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
   let mut count = 0
   for entry in checkpoint.effect_ledger {
     let state = @effect.effect_ledger_entry_state_code(entry)
@@ -149,10 +164,10 @@ fn effect_ledger_custody_with_responses(
         Err(issue) => return Err(issue)
         _ => return Err(CustodyLost)
       }
-      body += "\nreceipt\n" +
-        entry.cid +
-        "\n" +
-        @publication.publication_contract_identity(receipt)
+      writer.write_string("\nreceipt\n")
+      writer.write_string(entry.cid)
+      writer.write_string("\n")
+      writer.write_string(@publication.publication_contract_identity(receipt))
     }
     if @effect.effect_ledger_entry_state_code(entry) != 1 {
       continue
@@ -164,17 +179,19 @@ fn effect_ledger_custody_with_responses(
           Ok(_) => ()
           Err(issue) => return Err(issue)
         }
-        body += "\nresponse\n" +
-          cid +
-          "\n" +
-          @journal.effect_response_body_digest(response.metadata)
+        writer.write_string("\nresponse\n")
+        writer.write_string(cid)
+        writer.write_string("\n")
+        writer.write_string(
+          @journal.effect_response_body_digest(response.metadata),
+        )
         count += 1
       }
       Ok(None) => ()
       Err(issue) => return Err(issue)
     }
   }
-  Ok((@utf8.encode(body), count))
+  Ok((@utf8.encode(writer.to_string()), count))
 }
 
 ///|

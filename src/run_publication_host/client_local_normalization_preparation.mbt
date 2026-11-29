@@ -179,27 +179,47 @@ pub fn measure_client_local_normalization_construction(
     return Err(ForeignPreparation)
   }
   let limits = original.limits
+  measure_local_common_normalization_journal(
+    original.inventory,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    Int::min(4, limits.max_depth),
+  )
+}
+
+///|
+// Keep the current canonical journal emitter and its optional registered
+// catalog. Geometry is data only; it cannot select an audit or issue a seal.
+fn measure_local_common_normalization_journal(
+  inventory : @checked.LocalCommonNormalizationInventory,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+  rule_catalog_cid? : String? = None,
+) -> Result[ClientLocalNormalizationConstruction, ClientLocalNormalizationIssue] {
   try {
     let body = @encode.construction_measuring_writer(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      Int::min(4, limits.max_depth),
+      max_wire_bytes, max_nodes, max_depth,
     )
-    match emit_local_common_normalization_journal(original.inventory, body) {
+    match
+      emit_local_common_normalization_journal(
+        inventory,
+        body,
+        rule_catalog_cid~,
+      ) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
     }
     let body = @encode.finish_construction_measurement(body)
     let complete = @encode.construction_measuring_writer(
-      limits.max_wire_bytes,
-      limits.max_nodes,
-      Int::min(4, limits.max_depth),
+      max_wire_bytes, max_nodes, max_depth,
     )
     match
       emit_local_common_normalization_journal(
-        original.inventory,
+        inventory,
         complete,
         identity=Some("sha256:" + "a".repeat(64)),
+        rule_catalog_cid~,
       ) {
       Err(issue) => return Err(issue)
       Ok(_) => ()

@@ -1412,6 +1412,52 @@ fn validate_delivery_receipt_binding(
 }
 
 ///|
+/// Prepare the exact successful successor from one sink-confirmed outcome.
+/// Store adapters retain their physical CAS, write confirmation and cleanup.
+pub fn prepare_result_delivery_success(
+  index : PublicationContract,
+  manifest : PublicationContract,
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  confirmed_bytes : Int,
+  delivered_sha256 : String,
+  observed_at : String,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[(PublicationContract, PublicationContract), DeliveryIssuanceIssue] {
+  let receipt = match
+    issue_result_delivery_receipt(
+      index, manifest, grant, attempt, confirmed_bytes, delivered_sha256, max_wire_bytes,
+      max_nodes, max_depth,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    issue_delivery_record(
+      attempt,
+      Some(streaming),
+      "succeeded",
+      confirmed_bytes,
+      "exact",
+      None,
+      Some(delivered_sha256),
+      Some(receipt),
+      None,
+      observed_at,
+      [],
+      max_wire_bytes,
+      max_nodes,
+      max_depth,
+    ) {
+    Ok(record) => Ok((receipt, record))
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 pub fn validate_delivery_success_evidence(
   attempt : PublicationContract,
   receipt : PublicationContract,

@@ -28,6 +28,7 @@ fn sdk_run_journal_port(
   table : String,
   key : String,
   expected_body_length? : Int? = None,
+  phase_current? : (() -> Result[Unit, Int])? = None,
 ) -> Result[@host.ClientJournalPhysicalRow?, Int] {
   guard configuration.sdk is Some(_) &&
     configuration.host_current is Some(current_handle) &&
@@ -36,7 +37,9 @@ fn sdk_run_journal_port(
   }
   physical_journal_row(
     current.physical,
-    () => run_configuration_current(value, configuration),
+    phase_current.unwrap_or(() => {
+      run_configuration_current(value, configuration)
+    }),
     mode,
     table,
     key,

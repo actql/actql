@@ -133,6 +133,19 @@ pub fn row_run_response_original(
 }
 
 ///|
+/// The transport and later keyed consumers must share this original Ledger.
+pub fn check_row_run_response_borrow_ledger(
+  borrow : RowRunResponseBorrow,
+  ledger : @resources.Ledger,
+) -> Result[Unit, RowHostIssue] {
+  guard borrow.run.physical is Some(physical) &&
+    physical_equal(physical.ledger, ledger) else {
+    return Err(Physical(ForeignOwner))
+  }
+  check_row_run_response_borrow_current(borrow)
+}
+
+///|
 /// The managed reader already charged the wire. Its provider codec may adopt
 /// only that exact outstanding charge on the same current RowRun.
 pub fn row_run_response_charge_current(

@@ -34,6 +34,7 @@ priv struct StoredSubmissionProjection {
   slot : @buffers.BufferSlot
   mut saved_result : StoredSavedResultRead?
   mut saved_snapshot : @host.ClientSavedSubmissionSnapshot?
+  mut lookup_capacity : @resources.CapacityReservation?
   mut append_plan : StoredSubmissionAppend
   mut append_reader_serial : Int64
   mut failure_preparation : Int?
@@ -206,6 +207,7 @@ pub fn reserve_submission_projection(
     slot,
     saved_result: None,
     saved_snapshot: None,
+    lookup_capacity: None,
     append_plan: Idle,
     append_reader_serial: 0L,
     failure_preparation: None,
@@ -550,6 +552,12 @@ pub fn close_submission_projection(nonce : Int64, handle : Int) -> Int {
       }
     }) {
     return -9
+  }
+  if record.lookup_capacity is Some(capacity) {
+    match @resources.settle_capacity(value.root, capacity) {
+      Ok(_) => record.lookup_capacity = None
+      Err(_) => return -9
+    }
   }
   let decoded = close_submission_decode_prefix(value, record)
   if decoded != 0 {

@@ -37,6 +37,7 @@ fn run_evidence_identity_field(name : String) -> String? {
     "content_input_artifact" => Some("input_artifact_cid")
     "normalization_journal" => Some("journal_cid")
     "source_evidence" => Some("source_evidence_cid")
+    "file_listing_report_page" => Some("report_page_cid")
     "source_input_logical" => Some("input_logical_cid")
     "authoring_context" => Some("authoring_context_cid")
     "model_invocation_evidence" => Some("model_invocation_evidence_cid")
@@ -77,6 +78,10 @@ fn run_evidence_value(
   if name == "source_evidence" &&
     !completed_file_listing_reports_consistent(value, max_wire_bytes) {
     return Err(RunEvidenceReferenceMismatch("file_listing_reports"))
+  }
+  if name == "file_listing_report_page" &&
+    !completed_file_listing_page_consistent(value, max_wire_bytes) {
+    return Err(RunEvidenceReferenceMismatch("file_listing_report_page.rows"))
   }
   guard optional_string(@json.object_field(value, identity_field))
     is Some(identity) else {
@@ -131,6 +136,9 @@ fn seal_run_evidence_value_with_identity(
   max_depth : Int,
   identify : (@json.CanonicalValue, Int, Int, Int) -> String raise @encode.EncodeFailure,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
+  let (max_wire_bytes, max_nodes, max_depth) = run_evidence_format_limits(
+    name, max_wire_bytes, max_nodes, max_depth,
+  )
   guard run_evidence_identity_field(name) is Some(identity_field) else {
     return Err(UnknownRunEvidence)
   }
@@ -236,6 +244,10 @@ fn seal_original_run_evidence_body(
     !completed_file_listing_reports_consistent(complete, max_wire_bytes) {
     return Err(RunEvidenceReferenceMismatch("file_listing_reports"))
   }
+  if name == "file_listing_report_page" &&
+    !completed_file_listing_page_consistent(complete, max_wire_bytes) {
+    return Err(RunEvidenceReferenceMismatch("file_listing_report_page.rows"))
+  }
   // This exact body just supplied the identity above. Appending that field
   // cannot change its preimage; do not remove it and hash the body again.
   // The full completed wire still has its own original output bounds.
@@ -263,6 +275,9 @@ pub fn admit_run_evidence_value(
   max_nodes : Int,
   max_depth : Int,
 ) -> Result[RunEvidenceValue, RunEvidenceValueIssue] {
+  let (max_wire_bytes, max_nodes, max_depth) = run_evidence_format_limits(
+    name, max_wire_bytes, max_nodes, max_depth,
+  )
   guard run_evidence_identity_field(name) is Some(identity_field) else {
     return Err(UnknownRunEvidence)
   }
@@ -294,6 +309,7 @@ pub fn admit_run_evidence_value(
     [
       "model_response_profile", "model_raw_capture_policy", "model_raw_response",
       "model_original_storage_binding", "model_journal_entry", "model_journal_settlement",
+      "file_listing_report_page",
     ].contains(name) {
     let canonical = @json.stringify_value(
       complete, max_wire_bytes, max_nodes, max_depth,
@@ -307,6 +323,24 @@ pub fn admit_run_evidence_value(
   run_evidence_value(
     name, identity_field, complete, max_wire_bytes, max_nodes, max_depth,
   )
+}
+
+///|
+fn run_evidence_format_limits(
+  name : String,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> (Int, Int, Int) {
+  if name == "file_listing_report_page" {
+    (
+      Int::min(max_wire_bytes, FILE_LISTING_REPORT_WIRE_BYTES),
+      Int::min(max_nodes, FILE_LISTING_REPORT_NODES),
+      Int::min(max_depth, FILE_LISTING_REPORT_DEPTH),
+    )
+  } else {
+    (max_wire_bytes, max_nodes, max_depth)
+  }
 }
 
 ///|

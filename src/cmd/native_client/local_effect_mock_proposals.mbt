@@ -13,6 +13,7 @@ priv enum LocalNativeMockEffectProposalIssue {
   Materials(@run_host.ClientEffectRunMaterialsIssue)
   Definition(@run_host.ClientEffectLocalResultDefinitionIssue)
   Artifact(@run_host.ClientEffectLocalResultArtifactIssue)
+  CommandContent(@run_host.ClientEffectCommandContentIssue)
   UnitPublication(@local_values.ClientEffectUnitPreparationIssue)
   Dependency(@run_host.ClientEffectDependencyCaptureIssue)
   Manifest(@run_host.ClientEffectLocalManifestIssue)
@@ -300,15 +301,10 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         }
         // The first extent is staged. Retain its original before beginning
         // input, then enter the constructor before any metadata callback.
-        @local_values.prepare_installed_effect_capture_recipe_extent(
-          "native.mock.file.capture",
+        @local_values.fund_installed_effect_capture_recipe_input(
+          capture_operation,
           state._retained_import_recipes[0],
         )
-        .bind(input => {
-          @local_values.begin_installed_effect_operation_input(
-            capture_operation, input,
-          )
-        })
         .map_err(issue => LocalNativeMockEffectProposalIssue::Managed(issue))
         .native_effect_proposal(self.original)
         held.construction = Some({
@@ -619,11 +615,14 @@ fn LocalCommandBusinessPreparation::prepare_mock_effect_proposals(
         held.imports is Some(_)
       let before_metadata = if measure_proposal_rows {
         let construction = held.construction.unwrap()
-        guard construction.prepare_proposal_export(
+        guard construction.prepare_result_export_workspace(
             self.original,
             @strategy.captured_effect_local_result_borrow(result),
-            limits,
             staged_rows.unwrap(),
+            limits.output_workspace,
+            limits.output_rows,
+            limits.identity.wire.max_nodes,
+            limits.output_values,
           )
           is Some(schema_workspace) else {
           stop("LocalOriginalEffectProposalsUnavailable")

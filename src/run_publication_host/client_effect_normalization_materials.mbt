@@ -43,23 +43,43 @@ pub fn issue_prepared_client_effect_normalization_materials(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let run_cid = @publication.publication_contract_identity(definition)
-  // No reverse index on the preparation: each Run's bytes are retained only
-  // by its caller/admitted custody. The opaque type has no public constructor.
-  Ok({
+  Ok(
+    client_effect_issued_normalization_from_owned_wire(
+      allowed,
+      definition,
+      original,
+      request,
+      wire,
+      None,
+    ),
+  )
+}
+
+///|
+// The existing two material issuers call this only after their own canonical
+// writer and Request validation. The keyed issuer passes its funded digest.
+fn client_effect_issued_normalization_from_owned_wire(
+  allowed : ClientEffectAllowedRun,
+  definition : @publication.PublicationContract,
+  original : ClientEffectNormalization,
+  request : ClientRequestIdentity?,
+  wire : String,
+  materials_cid : String?,
+) -> ClientEffectIssuedNormalizationMaterials {
+  {
     issuer: original_effect_materials_issuer,
     original,
     compilation: allowed.compilation,
-    run_cid,
+    run_cid: @publication.publication_contract_identity(definition),
     prepared_cid: @publication.run_evidence_value_identity(allowed.prepared),
     authorization_cid: @publication.run_evidence_value_identity(
       allowed.authorization,
     ),
     request,
     wire,
-    materials_cid: None,
+    materials_cid,
     normalization_profile: allowed.compilation.normalization_profile,
-  })
+  }
 }
 
 ///|

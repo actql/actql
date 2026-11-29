@@ -335,68 +335,154 @@ fn NativeClientRunJournal::record_effect_file_response_with_operations(
         Ok(_) => ()
         Err(issue) => return Err(issue)
       }
-      let cid = dispatch.dispatching.cid
-      match read_client_effect_response_record(self.database, cid, reads~) {
-        Ok(Some(prior)) if prior.protocol is FileOriginal(_) &&
-          prior.metadata == metadata &&
-          prior.body == body => return Ok(())
-        Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
-        Err(issue) => return Err(issue)
-        Ok(None) => ()
-      }
-      if !current() {
-        return Err(AuthorizationDenied)
-      }
-      let key = @host.client_request_scope_cid(record.request)
-      let prior = match
-        read_client_journal_value(
-          self.database,
-          "client_effect_custody",
-          key,
-          reads,
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(Physical(issue))
-      }
-      let before = match self.read_run_before_save(record, reads) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      for
-        (table, bytes) in [
-          ("client_effect_response_meta", metadata),
-          ("client_effect_response_bytes", body),
-        ] {
-        match
-          insert_client_journal_value(
-            self.database,
-            table,
-            cid,
-            bytes,
-            operations,
-          ) {
-          Ok(_) => ()
-          Err(issue) => return Err(Physical(issue))
-        }
-      }
-      let (witness, _) = match
-        effect_ledger_custody_with_responses(self.database, record, reads~) {
+      self.retain_scoped_effect_response_pair(
+        record, dispatch, stored, current, operations, reads,
+      )
+    },
+    reads~,
+  )
+}
+
+///|
+// The original scoped Journal writes the immutable pair and updates its
+// same Run/custody witness. The caller has already bound the exact approved
+// Preview row, dispatch and physical response protocol in this transaction.
+fn NativeClientRunJournal::retain_scoped_effect_response_pair(
+  self : Self,
+  record : NativeClientRunRecord,
+  dispatch : NativeClientEffectDispatchClaim,
+  stored : NativeClientEffectResponseRecord,
+  current : () -> Bool,
+  operations : NativeClientJournalOperationAccess?,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  let cid = dispatch.dispatching.cid
+  match read_client_effect_response_record(self.database, cid, reads~) {
+    Ok(Some(prior)) if prior.metadata == stored.metadata &&
+      prior.body == stored.body &&
+      (match (prior.protocol, stored.protocol) {
+        (FileOriginal(_), FileOriginal(_))
+        | (HttpOriginal(_, _), HttpOriginal(_, _)) => true
+        _ => false
+      }) => return Ok(())
+    Ok(Some(_)) => return Err(Checkpoint(InvalidMaterial))
+    Err(issue) => return Err(issue)
+    Ok(None) => ()
+  }
+  if !current() {
+    return Err(AuthorizationDenied)
+  }
+  let key = @host.client_request_scope_cid(record.request)
+  let prior = match
+    read_client_journal_value(
+      self.database,
+      "client_effect_custody",
+      key,
+      reads,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  let before = match self.read_run_before_save(record, reads) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  for
+    (table, bytes) in [
+      ("client_effect_response_meta", stored.metadata),
+      ("client_effect_response_bytes", stored.body),
+    ] {
+    match
+      insert_client_journal_value(self.database, table, cid, bytes, operations) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
+  }
+  let (witness, _) = match
+    effect_ledger_custody_with_responses(self.database, record, reads~) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  match
+    compare_exchange_client_journal_value(
+      self.database,
+      "client_effect_custody",
+      key,
+      prior.revision,
+      witness,
+      operations,
+    ) {
+    Ok(_) => ()
+    Err(issue) => return Err(Physical(issue))
+  }
+  self.save_observed_run(record, before, operations).map(_ => ())
+}
+
+///|
+// A physically confirmed File STORE uses the same exact status response
+// framing consumed by the current File Receipt projection.
+fn NativeClientRunJournal::retain_file_store_status_response(
+  self : Self,
+  dispatch : NativeClientEffectDispatchClaim,
+  preview : @publication.EffectPreviewIdentity,
+  member_index : Int,
+  ordinal : Int,
+  locator : @effect.LogicalItemLocator,
+  key : @effect.EffectDispatchKey,
+  response : @journal.NativeEffectSavedResponse,
+  current : () -> Bool,
+  max_response_bytes : Int,
+  operations : NativeClientJournalOperationAccess,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  if !physical_equal(self.database, operations.reads.database) ||
+    !physical_equal(self, dispatch.journal) ||
+    !current() {
+    return Err(AuthorizationDenied)
+  }
+  guard dispatch.file_store_response is Some((_, extent)) &&
+    max_response_bytes == extent.acknowledgment.max_wire_bytes &&
+    response.status_code == 200 &&
+    @journal.effect_response_record_metadata(
+      response,
+      max_response_bytes.to_int64(),
+    )
+    is Some(metadata) else {
+    return Err(Checkpoint(InvalidMaterial))
+  }
+  let stored : NativeClientEffectResponseRecord = {
+    metadata,
+    body: response.body,
+    protocol: HttpOriginal(response.credential_use_cid, response.status_code),
+  }
+  let reads = Some(operations.reads)
+  self.transaction_with_reads(
+    () => {
+      let record = match self.require_effect_dispatch_locked(dispatch, reads~) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
       match
-        compare_exchange_client_journal_value(
-          self.database,
-          "client_effect_custody",
+        require_client_effect_receipt_binding(
+          record,
+          dispatch,
+          preview,
+          member_index,
+          ordinal,
+          locator,
           key,
-          prior.revision,
-          witness,
-          operations,
+          dispatch.dispatching.canonical_request_cid,
         ) {
+        Err(issue) => return Err(issue)
         Ok(_) => ()
-        Err(issue) => return Err(Physical(issue))
       }
-      self.save_observed_run(record, before, operations).map(_ => ())
+      self.retain_scoped_effect_response_pair(
+        record,
+        dispatch,
+        stored,
+        current,
+        Some(operations),
+        reads,
+      )
     },
     reads~,
   )

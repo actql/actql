@@ -754,6 +754,9 @@ registerArtifactSchema('installed_row_source_read', {
 for (const name of privateSampleEvidenceNames) {
   registerInteractiveSchema(name, control.schemas[name]);
 }
+registerArtifactSchema('file_listing_report_page', {
+  schema: 'file_listing_report_page', identity: 'report_page_cid',
+});
 const sharedNodes = shareProtocolRuleConstructors(nodes);
 
 const nodeChunks = [];

@@ -13,6 +13,7 @@ pub struct ClientKeyedNativeSourceEvidence {
   priv identity_custody : ClientKeyedSourceIdentityCustody
   logical : @publication.RunEvidenceValue
   observation : @publication.RunEvidenceValue
+  priv listing_pages : Array[@publication.RunEvidenceValue]?
   relation : @publication.PublicationContract
   ordering : @publication.PublicationContract
   scope : @publication.PublicationContract
@@ -34,6 +35,7 @@ priv struct ClientKeyedNativeSourceState {
   mut retention_base : @publication.PublicationContract?
   mut dependency_bodies : Array[@publication.CapturedEffectDependencyBody]?
   mut physical_source : (String, String)?
+  mut staged_listing : ClientKeyedStagedListingPages?
 }
 
 ///|
@@ -50,20 +52,29 @@ pub struct ClientKeyedNativeLeftRelation {
 fn native_source_metadata_phase(
   lookup : ClientKeyedLookupInput,
   index : Int,
+  owned_identity? : @query.CapturedSourceRelationIdentity? = None,
+  identifying? : Bool = false,
+  constructing? : Bool = false,
 ) -> Bool {
   !lookup.closed &&
-  !lookup.growing &&
-  !lookup.identifying &&
+  lookup.growing == constructing &&
+  lookup.identifying == identifying &&
   lookup.planned_requests is None &&
   lookup.left.requests == 0L &&
   lookup.left.attempts == 0L &&
   lookup.left.lookup_issue is None &&
   (match lookup.native_sources {
-    None => index == 0
+    None => index == 0 && owned_identity is None
     Some(state) =>
       index == state.sources.length() &&
       state.source_scan is None &&
-      state.source_identity is None &&
+      (match (state.source_identity, owned_identity) {
+        (None, None) => true
+        (Some(retained), Some(selected)) =>
+          state.source_identity_custody is ScannedHere &&
+          physical_equal(retained, selected)
+        _ => false
+      }) &&
       state.relation is None
   })
 }
@@ -94,6 +105,7 @@ pub fn prepare_client_keyed_native_whole_source_evidence(
 ) -> Result[ClientKeyedNativeSourceEvidence, ClientKeyedRequestIssue] {
   guard client_keyed_native_left_identity(lookup) is Some(left) &&
     native_source_metadata_phase(lookup, index) &&
+    lookup.native_sources.bind(state => state.staged_listing) is None &&
     lookup.left.composed is Some(composed) &&
     composed.keyed.program is KeyedEffect(prepared) &&
     prepared_client_effect_request_scope(prepared, request) is Ok(_) &&
@@ -134,7 +146,7 @@ pub fn prepare_client_keyed_native_whole_source_evidence(
 }
 
 ///|
-fn scan_client_keyed_native_whole_source(
+fn scan_client_keyed_native_source(
   lookup : ClientKeyedLookupInput,
   state : ClientKeyedNativeSourceState,
   source : @query.CapturedInputSource,
@@ -188,6 +200,47 @@ fn scan_client_keyed_native_whole_source(
 }
 
 ///|
+fn retain_client_keyed_native_source_identity(
+  lookup : ClientKeyedLookupInput,
+  state : ClientKeyedNativeSourceState,
+  source : @query.CapturedInputSource,
+  max_rows : Int,
+  values : @execution.ValueLimits,
+  payload_wire : @execution.RowWireLimits,
+  logical_wire : @execution.RowWireLimits,
+  schema : @execution.RelationSchemaIdentityLimits,
+  max_work : Int,
+  workspace : Int,
+  controls : Int64,
+) -> Result[@query.CapturedSourceRelationIdentity, ClientKeyedRequestIssue] {
+  guard @query.captured_source_cell_identity_start_capacity(source)
+    is Some(start) else {
+    return Err(Assembly("native_source_start_capacity"))
+  }
+  match
+    with_keyed_body_construction(
+      lookup,
+      start,
+      controls,
+      grow => {
+        scan_client_keyed_native_source(
+          lookup, state, source, max_rows, values, payload_wire, logical_wire, schema,
+          max_work, workspace, grow,
+        )
+      },
+      identity => {
+        state.source_identity_custody = ScannedHere
+        state.source_identity = Some(identity)
+        Ok(())
+      },
+      @query.captured_source_relation_identity_retained_capacity,
+    ) {
+    Ok(settled) => Ok(settled.value)
+    Err(issue) => Err(issue)
+  }
+}
+
+///|
 fn build_client_keyed_native_whole_source_evidence(
   lookup : ClientKeyedLookupInput,
   left : ClientKeyedNativeLeftIdentity,
@@ -222,34 +275,17 @@ fn build_client_keyed_native_whole_source_evidence(
   // arrays. All counts use this actual Source index, not a policy maximum.
   let controls = @execution.preparation_representation_cost({
     record_headers: 25L,
-    reference_slots: 39L + 16L * (index.to_int64() + 1L),
+    reference_slots: 40L + 16L * (index.to_int64() + 1L),
     scalar_words: 26L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
   }).unwrap()
-  guard @query.captured_source_cell_identity_start_capacity(source)
-    is Some(start) else {
-    return Err(Assembly("native_source_start_capacity"))
-  }
   let identity = match
-    with_keyed_body_construction(
-      lookup,
-      start,
-      controls,
-      grow => {
-        scan_client_keyed_native_whole_source(
-          lookup, state, source, max_rows, values, payload_wire, logical_wire, schema,
-          max_work, workspace, grow,
-        )
-      },
-      identity => {
-        state.source_identity_custody = ScannedHere
-        state.source_identity = Some(identity)
-        Ok(())
-      },
-      @query.captured_source_relation_identity_retained_capacity,
+    retain_client_keyed_native_source_identity(
+      lookup, state, source, max_rows, values, payload_wire, logical_wire, schema,
+      max_work, workspace, controls,
     ) {
-    Ok(settled) => settled.value
+    Ok(value) => value
     Err(issue) => return Err(issue)
   }
   // Existing metadata codec grows the same reservation before any body is
@@ -374,6 +410,7 @@ fn build_client_keyed_native_whole_source_evidence(
         identity_custody: ScannedHere,
         logical,
         observation,
+        listing_pages: None,
         relation,
         ordering,
         scope,
@@ -671,7 +708,7 @@ fn keyed_lookup_source_metadata_state(
       let array = @shape.reference_array_retained_extent(1L, 0L).unwrap()
       let fixed = @execution.preparation_representation_cost({
         record_headers: 3L + array.record_headers,
-        reference_slots: 10L + array.reference_slots,
+        reference_slots: 11L + array.reference_slots,
         scalar_words: 3L + array.scalar_words,
         owned_utf16_units: 0L,
         owned_wire_bytes: 0L,
@@ -702,6 +739,7 @@ fn keyed_lookup_source_metadata_state(
         retention_base: None,
         dependency_bodies: None,
         physical_source: None,
+        staged_listing: None,
       }
       lookup.native_sources = Some(state)
       state

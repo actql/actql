@@ -1,14 +1,54 @@
 ///|
-// Existing report holder's new original-configuration field (R1) and its
-// Some carrier (H1/R1/W1). The same Row owner quotes and reserves it before
-// constructing either, independently of the supplier's unchanged report data.
+// Original-configuration field (R1), Some carrier (H1/R1/W1), and report
+// borrow state (W1). The same Row owner pays before constructing the holder.
 fn row_listing_original_binding_bytes() -> Int64? {
   @execution.preparation_representation_cost({
     record_headers: 1L,
     reference_slots: 2L,
-    scalar_words: 1L,
+    scalar_words: 2L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
+  })
+}
+
+///|
+/// Supplement for the report holder and ordered report records over the
+/// existing captured rows. The installed provider must emit canonical media
+/// types so reported and projected text borrow the same original String.
+/// This covers report construction only. The same reader accounts for its
+/// raw observations, page codec, transport, and temporary decoded cells.
+pub fn row_listing_canonical_report_capacity(
+  max_rows : Int,
+) -> @execution.ExecutionCapacity? {
+  let count = max_rows.to_int64()
+  guard max_rows >= 0 &&
+    @execution.preparation_array_representation(1L, count, true) is Some(array) else {
+    return None
+  }
+  @execution.preparation_execution_capacity({
+    retained: {
+      // RowListingReports, its empty sentinel, original configuration and
+      // the variant/Options; H1/R4/W1 per report plus three present Options.
+      record_headers: array.record_headers + 8L + 4L * count,
+      reference_slots: array.reference_slots + 24L + 7L * count,
+      scalar_words: array.scalar_words + 10L + 4L * count,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+    workspace: {
+      // Active report/media tuples and Option/results (H8/R18/W8), one
+      // projected CheckedValue/admission (H8/R12/W8), seven-cell append copy
+      // and selection controls (H10/R16/W8).
+      record_headers: 26L,
+      reference_slots: 46L,
+      scalar_words: 24L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    },
+    retained_nodes: 0L,
+    workspace_nodes: 0L,
+    retained_bytes: 0L,
+    workspace_bytes: 0L,
   })
 }
 
@@ -178,5 +218,46 @@ fn settle_row_capture_capacity(
         Physical(issue)
       },
     )
+  }
+}
+
+///|
+fn row_reservation_with_remainder(
+  physical : RowPhysical,
+  add_retained : Int64,
+  add_execution : Int64,
+) -> Result[(Int64, Int64), RowHostIssue] {
+  let (retained, execution) = match
+    @resources.reservation_capacity_amounts(
+      physical.ledger,
+      physical.reservation,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Physical(issue))
+  }
+  guard @execution.checked_preparation_add_product(retained, add_retained, 1L)
+    is Some(next_retained) &&
+    @execution.checked_preparation_add_product(execution, add_execution, 1L)
+    is Some(next_execution) else {
+    return Err(Physical(InvalidLimits))
+  }
+  Ok((next_retained, next_execution))
+}
+
+///|
+fn grow_row_reservation_remainder(
+  physical : RowPhysical,
+  add_retained : Int64,
+  add_execution : Int64,
+) -> Result[Unit, RowHostIssue] {
+  match row_reservation_with_remainder(physical, add_retained, add_execution) {
+    Err(issue) => Err(issue)
+    Ok((retained, execution)) =>
+      @resources.grow_execution_reservation_capacity(
+        physical.ledger,
+        physical.reservation,
+        retained,
+        execution,
+      ).map_err(issue => Physical(issue))
   }
 }

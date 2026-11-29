@@ -56,7 +56,7 @@ void *actql_native_filesystem_observed_component_member(
 #ifdef ACTQL_SCOPED_READ_ALLOCATOR
   if (!root || !root->custody_path || !root->read_context ||
       !actql_native_filesystem_root_read_available(root) ||
-      !actql_observed_file_root_matches(root, stat) || length <= 0 ||
+      !actql_observed_file_root_matches(root, stat) || stat->ordinary || length <= 0 ||
       length > 128 || Moonbit_array_length(name) != length ||
       memchr(name, 0, (size_t)length) ||
       kind < ACTQL_NATIVE_COMMAND_SQLITE_COMPONENT ||

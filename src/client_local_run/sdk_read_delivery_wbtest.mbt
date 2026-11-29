@@ -332,9 +332,16 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
   let fixture = sdk_read_fixture()
   defer (fixture.cleanup)()
   let (key, packet) = sdk_delivery_evidence(fixture)
-  let prepare = (
+  fn prepare(
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String],
-  ) => {
+    read_absence : ((Array[(String, String, Int)]) -> Result[
+      Array[Result[@host.ClientJournalPhysicalRow?, String]],
+      String,
+    ])?,
+  ) -> Result[
+    LocalSDKReadDeliveryPreparation,
+    LocalSDKReadDeliveryIssue[String],
+  ] {
     prepare_local_sdk_read_delivery_group_for_source(
       live_sdk_read_source(fixture.preflight, selection=fixture.selection),
       fixture.account,
@@ -350,20 +357,78 @@ test "SDK first delivery joins exact evidence and six CAS rows" {
       16,
       read,
       () => Ok(()),
+      read_absence~,
     )
   }
-  let first = prepare((_, _) => Ok(None)).unwrap()
-  let original = prepare((table, requested) => {
-    if table == "client_local_read_evidence" && requested == key {
-      Ok(Some({ key, revision: 0L, body: packet, }))
-    } else {
-      Ok(None)
-    }
-  }).unwrap()
+  let first = prepare((_, _) => Ok(None), None).unwrap()
+  let original = prepare(
+    (table, requested) => {
+      if table == "client_local_read_evidence" && requested == key {
+        Ok(Some({ key, revision: 0L, body: packet, }))
+      } else {
+        Ok(None)
+      }
+    },
+    None,
+  ).unwrap()
   let bytes = measure_sdk_read_delivery_installation(first)
   let wire = sdk_read_delivery_installation_wire(first, bytes)
   assert_eq(wire, sdk_read_delivery_installation_wire(original, bytes))
   assert_eq(@utf8.encode(wire).length(), bytes)
+  let expected_keys = [first.grant, first.attempt, first.streaming].map(contract => {
+    (
+      "publication_contract",
+      @publication.publication_contract_identity(contract),
+      0,
+    )
+  })
+  expected_keys.push(
+    (
+      "delivery_record_head",
+      @publication.publication_contract_identity(first.attempt),
+      0,
+    ),
+  )
+  let no_slot_scalar = (table, _) => {
+    if table == "publication_contract" || table == "delivery_record_head" {
+      Err("unexpected scalar slot read")
+    } else {
+      Ok(None)
+    }
+  }
+  let grouped = prepare(
+    no_slot_scalar,
+    Some(targets => {
+      if targets == expected_keys {
+        Ok(Array::make(4, Ok(None)))
+      } else {
+        Err("wrong original absence positions")
+      }
+    }),
+  ).unwrap()
+  assert_eq(sdk_read_delivery_installation_wire(grouped, bytes), wire)
+  let occupied : @host.ClientJournalPhysicalRow = {
+    key: expected_keys[0].1,
+    revision: 0L,
+    body: b"",
+  }
+  assert_true(
+    prepare(
+      no_slot_scalar,
+      Some(_ => {
+        Ok([Ok(Some(occupied)), Err("later slot failed"), Ok(None), Ok(None)])
+      }),
+    )
+    is Err(UnresolvedUsage),
+  )
+  assert_true(
+    prepare(
+      no_slot_scalar,
+      Some(_ => Ok([Ok(None), Err("reached slot failed"), Ok(None), Ok(None)])),
+    )
+    is Err(Observation("reached slot failed")),
+  )
+
   guard @json.parse(wire) is Array(rows) && rows.length() == 7 else {
     fail("Expected evidence and six original physical writes")
   }

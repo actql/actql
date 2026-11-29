@@ -14,6 +14,14 @@ priv struct LocalRunInstallation {
 }
 
 ///|
+fn LocalRunInstallation::record_wire_bytes(self : Self) -> Int? {
+  guard self.store_record_bytes > 0L && self.store_record_bytes <= 2147483647L else {
+    return None
+  }
+  Some(self.store_record_bytes.to_int())
+}
+
+///|
 fn run_setting(
   object : @decode.ObjectView,
   key : String,

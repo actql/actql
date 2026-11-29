@@ -70,7 +70,14 @@ test "configured Checkpoint decisions reach the selected Project operator root" 
     ]
     for
       (selection, expected) in [
-        ([], "LocalOperationUnavailable"),
+        (
+          [],
+          if operation == "approve" {
+            "LocalConfigurationRootUntrusted"
+          } else {
+            "LocalOperationUnavailable"
+          },
+        ),
         (["--config", "actql.config.json"], "LocalConfigurationRootUntrusted"),
         (
           ["--config", "actql.config.json", "--state-dir", "/other/host"],
@@ -89,5 +96,38 @@ test "configured Checkpoint decisions reach the selected Project operator root" 
       }
       assert_eq(issue, expected)
     }
+  }
+}
+
+///|
+test "only exact explicit operator flags route a Project-free File checkpoint approval" {
+  let approved = command().parse(argv=[
+    "--mode", "local", "--config-root", "/operator", "--config-file", "operator.json",
+    "approve", "original-checkpoint", "--wait",
+  ])
+  assert_true(
+    local_adopted_file_checkpoint_approval_selected(approved, "approve"),
+  )
+  assert_false(
+    local_adopted_file_checkpoint_approval_selected(approved, "reject"),
+  )
+  assert_false(local_project_explicit_operator_selected(approved))
+  for
+    args in [
+      [
+        "--mode", "remote", "--config-root", "/operator", "--config-file", "operator.json",
+      ],
+      ["--mode", "local", "--config-file", "operator.json"],
+      ["--mode", "local", "--config-root", "/operator"],
+      [
+        "--mode", "local", "--config-root", "/operator", "--config-file", "operator.json",
+        "--config", "actql.config.json",
+      ],
+    ] {
+    args.append(["approve", "original-checkpoint"])
+    let selected = command().parse(argv=args)
+    assert_false(
+      local_adopted_file_checkpoint_approval_selected(selected, "approve"),
+    )
   }
 }

@@ -82,8 +82,10 @@ function files(directory) {
 // not just the selected source symbol. SHA pins evidence, not correctness.
 export function snapshot(root) {
   const original = 'adapters/host-node/ordinary-node-resource-runtime.cts';
-  const compilerInputs = existsSync(join(root, original))
-    ? [original, 'tsconfig.base.json', 'tsconfig.tooling.json', 'package-lock.json'] : [];
+  const resource = existsSync(join(root, original));
+  const typedSession = existsSync(join(root, 'proofs/bounded-session/action-inputs.mts'));
+  const compilerInputs = resource || typedSession
+    ? [...(resource ? [original] : []), 'tsconfig.base.json', 'tsconfig.tooling.json', 'package-lock.json'] : [];
   const paths = ['src', 'proofs/bounded-session'].flatMap(dir => files(join(root, dir)))
     .concat(['toolchain.json', 'moon.mod',
       'docs/reviews/2026-09-23-local-resource-production-routes.json',

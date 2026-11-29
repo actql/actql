@@ -36,6 +36,14 @@ pub(all) struct NativeFileOwnership {
 } derive(Eq, Debug)
 
 ///|
+/// Physical scalars for the metadata version. The observation owns custody.
+pub(all) struct NativeOrdinaryFileMetadata {
+  size : Int64
+  modified_seconds : Int64
+  modified_nanoseconds : Int
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeFileChunk {
   bytes : Bytes
   eof : Bool
@@ -54,6 +62,13 @@ pub(all) struct NativeDirectoryMember {
   name : String
   kind : NativeDirectoryMemberKind
 }
+
+///|
+pub(all) enum NativeDirectoryEntryKind {
+  FileEntry
+  DirectoryEntry
+  OtherEntry
+} derive(Eq, Debug)
 
 ///|
 /// Refusal from the existing Reader constructor, with the same rejected Reader

@@ -63,7 +63,8 @@ test('one admitted Effect retains its original input retention after the Model c
   assert.equal(body.available_until, selected.availableUntil);
   assert.equal(body.delete_by, selected.deleteBy);
   assert.equal(body.metadata_delete_by, selected.metadataDeleteBy);
-  assert.equal(body.extension_ceiling_at, selected.metadataDeleteBy);
+  assert.equal(body.extension_ceiling_at, selected.extensionCeilingAt);
+  assert.equal(selected.extensionCeilingAt, selected.metadataDeleteBy);
   assert.equal(f.reads, 1, 'publication does not select another retention clock');
   assert.equal(keyedInputRetentionSelection(f.acquired), selected);
   assert.equal(plan.now, f.now, 'the live current/time clock is not frozen');

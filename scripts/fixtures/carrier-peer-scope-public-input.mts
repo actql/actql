@@ -53,7 +53,7 @@ export const carrierPeerSuccesses = [
   }))),
 ] satisfies PublicQuerySuccess[];
 const shadow = prefix + 'FROM (WITH candidate_rows AS (SELECT 1 AS unrelated) FROM v |> vectors() |> NEAREST candidate_rows AS c QUERY KEY (request_id) VECTOR embedding CANDIDATE KEY (c.item_id) VECTOR c.embedding METRIC dot K 1 AS hit)';
-export const carrierPeerRefusals = ['sql', 'aql-text'].map(format => ({
+export const carrierPeerRefusals = (['sql', 'aql-text'] as const).map(format => ({
   name: `carrier-peer-wrong-shadow-${format}`, format, text: shadow,
   expectedCode: 'ClientProgramInvalidInput',
 }));

@@ -1,4 +1,4 @@
-import {chmodSync, mkdirSync, symlinkSync, writeFileSync} from 'node:fs';
+import {chmodSync, mkdirSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 // Fixed independent fixtures for the filesystem package's Native tests. Each
@@ -28,6 +28,23 @@ export function nativeFilesystemObservationFixtures(parent: string) {
   }
   symlinkSync(sentinel, join(observations, 'symlink/file'));
   directory('files/directory/file');
+  directory('files/ordinary');
+  const ordinaryObserved = file('files/ordinary/input π.jsonl');
+  // An exact fractional epoch is representable on both selected platforms.
+  utimesSync(ordinaryObserved, 1704067200.125, 1704067200.125);
+  symlinkSync(ordinaryObserved, join(observations, 'ordinary/alias'));
+  for (const name of ['ordinary-generation', 'ordinary-generation-foreign']) {
+    directory(`files/${name}`);
+    const observed = file(`files/${name}/file`);
+    utimesSync(observed, 1704067200.125, 1704067200.125);
+  }
+  directory('files/listing-two-pages');
+  file('files/listing-two-pages/input-001.jsonl', 'abcd');
+  file('files/listing-two-pages/input-000.jsonl', 'abc');
+  for (const name of ['ordinary-change', 'ordinary-parent']) {
+    directory(`files/${name}`);
+    file(`files/${name}/file`);
+  }
 
   const namespaces = directory('directories');
   for (const name of ['exact', 'replacement', 'mode', 'cleanup']) directory(`directories/${name}`);

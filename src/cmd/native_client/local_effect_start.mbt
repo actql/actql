@@ -293,12 +293,31 @@ fn local_effect_prepare_start_with_clocks(
     stop("LocalSubmissionAuthorizationDenied")
   }
   let request_id = @local_host.native_client_submission_request_id(reference)
-  let request = local_effect_request_identity(
-    preparation,
-    scope,
-    request_id,
-    submitted_input_cid~,
-  )
+  let request = if business is Some(original) &&
+    original.original.file_inputs is Some(_) {
+    let expected = @run_host.client_submitted_intent_cid(original.intent)
+    guard physical_equal(original.preparation, preparation) &&
+      @local_host.native_client_submitted_preparation_intent_cid(preparation) ==
+      expected &&
+      (submitted_input_cid is None || submitted_input_cid == Some(expected)) &&
+      @local_host.native_client_submitted_preparation(preparation)
+      is EffectComputation(prepared) else {
+      stop("LocalEffectRequestIdentityUnavailable")
+    }
+    @run_host.prepare_client_original_effect_request_identity(
+      prepared,
+      scope,
+      request_id,
+      submitted_input_cid=Some(expected),
+    ).unwrap_or_else(() => stop("LocalEffectRequestIdentityUnavailable"))
+  } else {
+    local_effect_request_identity(
+      preparation,
+      scope,
+      request_id,
+      submitted_input_cid~,
+    )
+  }
   let observed_at = utc_now()
   // The existing Owner looks up this exact request before issuing a Policy.
   // A concurrent accepted request selects its saved original, not this clock.
@@ -354,6 +373,20 @@ fn local_effect_prepare_start_with_clocks(
       Some(original) => original.capture.configuration_in_original_read()
     },
   ).configuration_cid()
+  // The explicit adopted File occurrence owns this checked keyed STORE.
+  // A mismatch stops at that original; Mock and Declared File stay independent.
+  if business is Some(selected) && selected.original.file_inputs is Some(files) {
+    guard policy is Some(binding) else { return AuthoritySupplierUnavailable }
+    if !local_submit_allowed(host, settings, crypto, scope, business~) {
+      stop("LocalSubmissionAuthorizationDenied")
+    }
+    selected.prepare_project_file_keyed_listing(
+      files, reference, request, configuration_cid, run, now, retention, binding,
+      epoch_now,
+    )
+    |> ignore
+    return AlreadyAccepted
+  }
   let original = match business {
     None =>
       local_effect_first_compilation(

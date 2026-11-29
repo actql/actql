@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {execFileSync, spawnSync} from 'node:child_process';
-import {chmod, cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {chmod, cp, mkdir, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,6 +10,8 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
 import {inventory as verificationInventory} from './verification-actions.mjs';
+import {extractPythonPerformanceArtifact, pythonCancellationPhaseFiles, pythonOrderedAcceptanceFile}
+  from './python-performance-artifact.mjs';
 import {storedZip} from './fixtures/ci-artifact-zip.mjs';
 import {assertNativeApprovalAcceptanceBinding} from './native-approval-performance.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
@@ -37,6 +39,30 @@ test('reuse authenticates one successful original package job without relabeling
   const result = validatePerformancePackageProducer(provenance());
   assert.equal(result.producerJobId, 41); assert.equal(result.attempt, 2);
   assert.match(result.qualification, /other source-run failures remain failures/u);
+});
+test('ordinary facade state starts private under the default umask', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'actql-ordinary-facade-state-'));
+  t.after(() => rm(root, {recursive: true, force: true}));
+  const moduleUrl = new URL('./ordinary-parity-state.mjs', import.meta.url).href;
+  execFileSync(process.execPath, ['--input-type=module', '-e', `
+import assert from 'node:assert/strict';
+import {lstat} from 'node:fs/promises';
+import {join} from 'node:path';
+import {createOrdinaryParityState} from ${JSON.stringify(moduleUrl)};
+process.umask(0o022);
+const root = process.argv[1];
+for (const runtime of ['node', 'python-sync', 'python-async']) {
+  const {state, originalFile} = await createOrdinaryParityState(root, runtime);
+  assert.equal(state, join(root, runtime));
+  assert.equal(originalFile, join(root, runtime + '-original.json'));
+  const info = await lstat(state);
+  assert.equal(info.isDirectory(), true);
+  assert.equal(info.uid, process.getuid());
+  assert.equal(info.mode & 0o777, 0o700);
+  await assert.rejects(lstat(originalFile), {code: 'ENOENT'});
+  await assert.rejects(createOrdinaryParityState(root, runtime), {code: 'EEXIST'});
+}
+`, root], {encoding: 'utf8'});
 });
 test('missing, foreign, expired, incomplete and duplicate producers cannot select an artifact', () => {
   for (const mutate of [p => {p.artifactId = '';}, p => {p.runId = '17,18';},
@@ -1687,4 +1713,212 @@ test('record-only trend lane reuses exact normal packages without dispatch, rebu
   }
   const upload = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
   assert.equal(upload.if, 'always()'); assert.equal(upload.with['if-no-files-found'], 'error');
+});
+
+test('Python artifacts bind the source, platform, pip report and exact three wheels before extraction', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'python-performance-artifact-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const archive = join(directory, 'artifact.zip');
+  const entries = {'pip-report.json': Buffer.from('{"version":"1"}\n')};
+  const wheels = ['actql-sdk', 'actql-local-runtime', 'actql'].map(distribution => {
+    const file = `${distribution.replaceAll('-', '_')}-0.0.1-py3-none-any.whl`;
+    const body = Buffer.from(distribution);
+    entries[`cohort/wheels/${file}`] = body;
+    return {distribution, file, bytes: body.length, sha256: hash(body)};
+  });
+  const manifest = Buffer.from(JSON.stringify({source_sha: sha, platform: 'darwin-arm64', package_version: '0.0.1', wheels}));
+  entries['cohort/cohort.json'] = manifest;
+  entries['acceptance.json'] = Buffer.from(JSON.stringify({source_sha: sha, platform: 'darwin-arm64',
+    cohort_sha256: hash(manifest), normal_wheel_install: true}));
+  const zipped = storedZip(entries);
+  await writeFile(archive, zipped);
+  const producer = {adapter: 'python', eventHeadSha: sha, artifactName: 'python-wheel-acceptance-darwin-arm64-71-2',
+    runId: '71', attempt: 2, artifactDigest: `sha256:${hash(zipped)}`};
+  const output = join(directory, 'selected');
+  const admitted = await extractPythonPerformanceArtifact({archive, producer, output});
+  assert.deepEqual(admitted, {sourceSha: sha, platform: 'darwin-arm64', archiveSha256: hash(zipped),
+    manifestSha256: hash(manifest), producerReportSha256: hash(entries['pip-report.json']),
+    producerAcceptanceSha256: hash(entries['acceptance.json'])});
+  assert.deepEqual(await readFile(join(output, 'pip-report.json')), entries['pip-report.json']);
+  const rejected = join(directory, 'reject');
+  await assert.rejects(extractPythonPerformanceArtifact({archive, producer, output: rejected, expectedVersion: '0.0.3'}),
+    /Ordinary Python wheel differs from the selected RC version/u);
+  await assert.rejects(readFile(join(rejected, 'cohort/cohort.json')), {code: 'ENOENT'});
+  const attempt = fields => extractPythonPerformanceArtifact({archive, producer: {...producer, ...fields}, output: rejected});
+  await assert.rejects(attempt({artifactDigest: `sha256:${'f'.repeat(64)}`}), /SHA-256 mismatch/u);
+  await assert.rejects(attempt({attempt: 1}), /original Python wheel acceptance artifact/u);
+  await assert.rejects(attempt({artifactName: 'python-wheel-acceptance-linux-x64-71-2'}), /platform differs/u);
+  const dirty = storedZip({...entries, [`cohort/wheels/${wheels[0].file}`]: Buffer.from('damaged wheel')});
+  await writeFile(archive, dirty);
+  await assert.rejects(attempt({artifactDigest: `sha256:${hash(dirty)}`}), /wheel (?:length|SHA-256) differs/u);
+  await assert.rejects(readFile(join(rejected, 'pip-report.json')), {code: 'ENOENT'});
+});
+
+test('the v0.0.3 Python artifact binds the original platform Model component to actual wheel members', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'python-model-runtime-artifact-'));
+  t.after(() => rm(directory, {recursive: true, force: true}));
+  const archive = join(directory, 'artifact.zip');
+  const platform = 'darwin-arm64', version = '0.0.3', sourceVersion = '0.0.0.dev0';
+  const encoded = value => Buffer.from(JSON.stringify(value) + '\n');
+  const libraryName = 'libactql_portable_crypto.dylib', manifestPath = 'actql_local_runtime/artifact.json';
+  const library = Buffer.from('original library'), notice = Buffer.from('original notice');
+  const libraryIdentity = {bytes: library.length, sha256: hash(library)};
+  const noticeIdentity = {bytes: notice.length, sha256: hash(notice)};
+  const moduleSha256 = 'a'.repeat(64), imageSha256 = 'b'.repeat(64), recipeSha256 = 'c'.repeat(64);
+  const image = {source_sha: sha, package_version: sourceVersion, platform, core_abi: 91,
+    module_sha256: moduleSha256, sha256: imageSha256};
+  const original = {source_sha: sha, package_version: sourceVersion, platform, core_abi: 91,
+    module: {sha256: moduleSha256}, compiled_image: image, engine_recipe: {sha256: recipeSha256},
+    model_crypto: {library: {file: libraryName, ...libraryIdentity}, notice_sha256: noticeIdentity.sha256}};
+  const originalBytes = encoded(original), runtimeManifestSha256 = hash(originalBytes);
+  const staged = {...original, package_version: version, compiled_image: {...image, package_version: version}};
+  const component = {source: sha, target: platform, loaded: false, library: libraryIdentity, notice: noticeIdentity};
+  const sdkMember = 'actql_sdk/_local_release_binding.json';
+  const runtimePins = {'linux-x64': 'd'.repeat(64), 'darwin-arm64': hash(encoded(staged))};
+  const sdkBinding = {source_sha: sha, package_version: version, core_abi: 91,
+    runtime_allocation: 'platform', artifact_sha256_by_platform: runtimePins};
+  const sdkBindingWire = encoded(sdkBinding).toString('utf8');
+  async function extract(name, {componentTarget = platform, installedVersion = version, omitLibrary = false,
+    actualLibrary = library, actualNotice = notice, missingOriginal, acceptedVersion = version,
+    includeSdkBinding = true, stagedSdkBinding = sdkBinding, changedProducerSdkAudit = false,
+    originalSdkBindingWire, changeSharedManifest, changeSharedOrigin, duplicateSharedField = false,
+    publicLocalAccepted = true, pairedRelease = true} = {}) {
+    const embedded = encoded({...staged, package_version: installedVersion});
+    const cryptoProducer = encoded({...component, target: componentTarget});
+    const runtimeProducer = encoded({scope: 'ordinary_platform_components_only', source_sha: sha, package_version: sourceVersion,
+      core_abi: 91, artifact_sha256: runtimeManifestSha256, artifact: original, model_crypto_receipt_sha256: hash(cryptoProducer)});
+    const members = {'artifact/producer.json': runtimeProducer, 'artifact/artifact.json': originalBytes,
+      'model-crypto/producer.json': cryptoProducer, 'pip-report.json': encoded({version: '1'})};
+    const runtime = storedZip({[manifestPath]: embedded, 'actql_local_runtime/OPENSSL-LICENSE': actualNotice,
+      ...(omitLibrary ? {} : {['actql_local_runtime/' + libraryName]: actualLibrary})});
+    const sdkBindingBytes = originalSdkBindingWire === undefined ? encoded(stagedSdkBinding) : Buffer.from(originalSdkBindingWire);
+    const sdk = storedZip(includeSdkBinding ? {[sdkMember]: sdkBindingBytes} : {'other.json': '{}'});
+    const sdkWitness = {member: sdkMember, bytes: sdkBindingBytes.length,
+      sha256: hash(sdkBindingBytes), wheel_sha256: hash(sdk)};
+    members['installed-before.stdout'] = encoded({sdk_runtime_binding: sdkWitness});
+    members['installed-after.stdout'] = encoded({sdk_runtime_binding: changedProducerSdkAudit ?
+      {...sdkWitness, sha256: '0'.repeat(64)} : sdkWitness});
+    const wheels = ['actql-sdk', 'actql-local-runtime', 'actql'].map(distribution => {
+      const file = `${distribution.replaceAll('-', '_')}-${version}-py3-none-any.whl`;
+      const body = distribution === 'actql-local-runtime' ? runtime : distribution === 'actql-sdk' ? sdk : Buffer.from(distribution);
+      members['cohort/wheels/' + file] = body;
+      return {distribution, file, bytes: body.length, sha256: hash(body)};
+    });
+    if (pairedRelease) {
+      const shared = {source_sha: sha, package_version: version, release_version: version, binding: sdkBinding,
+        wheels: wheels.filter(wheel => wheel.distribution !== 'actql-local-runtime')};
+      const origin = {source: sha, runId: '71', runAttempt: '2', artifactId: '24', artifactDigest: 'e'.repeat(64)};
+      changeSharedManifest?.(shared);
+      changeSharedOrigin?.(origin);
+      const sharedWire = encoded(shared).toString('utf8');
+      members['shared-wheel-cohort.json'] = duplicateSharedField
+        ? Buffer.from(sharedWire.replace('"release_version":', '"release_version":"0.0.2","release_version":'))
+        : encoded(shared);
+      members['shared-wheel-artifact-origin.json'] = encoded(origin);
+    }
+    const cancellation = pairedRelease ? {
+      installed_active_cancellation: true, cancelled_saved_recovery: true, first_cancel_case_close: true,
+      steps: pythonCancellationPhaseFiles.map((file, index) => {
+        const name = file.slice(0, -'.stdout'.length), [facade, , phase] = name.split('-');
+        const initial = phase === 'initial';
+        members[file] = encoded({mode: 'local', version, case: 'cancellation', actualCases: 1,
+          facade, phase, pid: 110 + index, admitted_inflight: initial, original_cancel_accepted: true,
+          cancel_lookup_same: true, original_run_reused: !initial, same_host_healthy_after_cancel: initial,
+          saved_read_only: !initial, first_close: true, closed: true, reported_physical_stop: 'confirmed'});
+        return {name, exit_code: 0, timed_out: false};
+      }),
+    } : {};
+    if (pairedRelease) members[pythonOrderedAcceptanceFile] = Buffer.from('opaque test transcript for archive custody');
+    if (missingOriginal !== undefined) delete members[missingOriginal];
+    const cohort = encoded({source_sha: sha, platform, core_abi: 91, package_version: version, wheels,
+      module_sha256: moduleSha256, image_sha256: imageSha256, engine_recipe_sha256: recipeSha256,
+      artifact_sha256: hash(embedded), release_metadata: {version, source_package_version: sourceVersion,
+        source_artifact_sha256: runtimeManifestSha256}});
+    members['cohort/cohort.json'] = cohort;
+    members['acceptance.json'] = encoded({source_sha: sha, platform, package_version: acceptedVersion,
+      cohort_sha256: hash(cohort), normal_wheel_install: true, ...cancellation,
+      ...(publicLocalAccepted === null ? {} : {public_local_accepted: publicLocalAccepted})});
+    const zipped = storedZip(members);
+    await writeFile(archive, zipped);
+    const producer = {adapter: 'python', eventHeadSha: sha, artifactName: 'python-wheel-acceptance-darwin-arm64-71-2',
+      runId: '71', attempt: 2, artifactId: '25', artifactDigest: `sha256:${hash(zipped)}`};
+    const output = join(directory, name);
+    return extractPythonPerformanceArtifact({archive, producer, output, expectedVersion: pairedRelease ? version : undefined});
+  }
+  const selected = await extract('selected');
+  const scalarSdkBinding = {source_sha: sha, package_version: version, core_abi: 91,
+    artifact_sha256: runtimePins['darwin-arm64'], runtime_allocation: 'platform'};
+  const historical = await extract('separately-built', {pairedRelease: false, stagedSdkBinding: scalarSdkBinding});
+  assert.equal(historical.sdkRuntimeBinding.sha256, hash(encoded(scalarSdkBinding)));
+  assert.equal(historical.sharedWheelOriginal, undefined);
+  assert.equal(historical.producerOrderedAcceptanceSha256, undefined);
+  assert.equal(historical.producerCancellation, undefined);
+  assert.deepEqual(selected.sharedWheelOriginal, {artifactId: '24', artifactDigest: 'e'.repeat(64), runId: '71', runAttempt: '2',
+    manifestSha256: hash(await readFile(join(directory, 'selected/shared-wheel-cohort.json'))),
+    originSha256: hash(await readFile(join(directory, 'selected/shared-wheel-artifact-origin.json'))),
+  });
+  assert.deepEqual(selected.modelRuntime.library, {file: libraryName, ...libraryIdentity});
+  assert.deepEqual(selected.modelRuntime.notice, {file: 'OPENSSL-LICENSE', ...noticeIdentity});
+  assert.equal(selected.modelRuntime.runtimeManifestSha256, runtimeManifestSha256);
+  assert.equal(selected.sdkRuntimeBinding.member, sdkMember);
+  assert.equal(selected.sdkRuntimeBinding.sha256, hash(encoded(sdkBinding)));
+  assert.deepEqual(await readFile(join(directory, 'selected/artifact/installed-runtime.json')), encoded(staged));
+  for (const [path, digest] of [['artifact/producer.json', selected.modelRuntime.runtimeProducerSha256],
+    ['artifact/artifact.json', selected.modelRuntime.runtimeManifestSha256],
+    ['model-crypto/producer.json', selected.modelRuntime.cryptoProducerSha256],
+    ['shared-wheel-cohort.json', selected.sharedWheelOriginal.manifestSha256],
+    ['shared-wheel-artifact-origin.json', selected.sharedWheelOriginal.originSha256],
+    [pythonOrderedAcceptanceFile, selected.producerOrderedAcceptanceSha256],
+    ...Object.entries(selected.producerCancellation.phases)]) {
+    assert.equal(hash(await readFile(join(directory, 'selected', path))), digest);
+    const name = 'missing-' + path.replace('/', '-');
+    await assert.rejects(extract(name, {missingOriginal: path}), /Missing or oversized Python producer member/u);
+    await assert.rejects(stat(join(directory, name)), {code: 'ENOENT'});
+  }
+  for (const [name, publicLocalAccepted] of [['failed-public-acceptance', false], ['missing-public-acceptance', null]]) {
+    await assert.rejects(extract(name, {publicLocalAccepted}), /Ordinary Python public Local acceptance did not pass/u);
+    await assert.rejects(stat(join(directory, name)), {code: 'ENOENT'});
+  }
+  for (const [name, mutation, reason] of [
+    ['foreign-target', {componentTarget: 'linux-x64'}, /Foreign Python Model crypto producer/u],
+    ['other-version', {installedVersion: '0.0.2'}, /Version staging changed/u],
+    ['missing-library', {omitLibrary: true}, /Missing or different Python Model runtime wheel member/u],
+    ['changed-library', {actualLibrary: Buffer.from('changed  library')}, /Different Python Model runtime wheel member bytes/u],
+    ['changed-notice', {actualNotice: Buffer.from('changed  notice')}, /Different Python Model runtime wheel member bytes/u],
+    ['foreign-acceptance-version', {acceptedVersion: '0.0.2'}, /Ordinary Python acceptance differs from the selected RC version/u],
+    ['missing-sdk-binding', {includeSdkBinding: false}, /Missing or oversized Python SDK runtime binding member/u],
+    ['foreign-sdk-binding-version', {stagedSdkBinding: {...sdkBinding, package_version: '0.0.2'}},
+      /Foreign Python SDK runtime binding version/u],
+    ['duplicate-sdk-binding-field', {originalSdkBindingWire: sdkBindingWire.replace('"core_abi":', String.raw`"core\u005fabi":90,"core_abi":`)},
+      /Duplicate Python SDK runtime binding field/u],
+    ['duplicate-sdk-platform-field', {originalSdkBindingWire: sdkBindingWire.replace('"linux-x64":', String.raw`"\u006cinux-x64":"other","linux-x64":`)},
+      /Duplicate Python SDK runtime binding field/u],
+    ['swapped-sdk-runtime-targets', {stagedSdkBinding: {...sdkBinding, artifact_sha256_by_platform: {
+      'linux-x64': runtimePins['darwin-arm64'], 'darwin-arm64': runtimePins['linux-x64'],
+    }}}, /Foreign Python SDK runtime binding for the selected platform/u],
+    ['single-sdk-runtime-target', {stagedSdkBinding: {...sdkBinding,
+      artifact_sha256_by_platform: {'darwin-arm64': runtimePins['darwin-arm64']}}}, /Expected both original Python SDK runtime platforms/u],
+    ['duplicate-sdk-runtime-digest', {stagedSdkBinding: {...sdkBinding, artifact_sha256_by_platform: {
+      'linux-x64': runtimePins['darwin-arm64'], 'darwin-arm64': runtimePins['darwin-arm64'],
+    }}}, /Both Python SDK runtime platforms require distinct artifact identities/u],
+    ['legacy-sdk-runtime-scalar', {stagedSdkBinding: scalarSdkBinding},
+      /Expected the original shared Python SDK binding fields/u],
+    ['foreign-producer-sdk-audit', {changedProducerSdkAudit: true}, /Foreign producer SDK runtime binding/u],
+    ['foreign-shared-attempt', {changeSharedOrigin: origin => {origin.runAttempt = '1';}},
+      /Foreign original Python shared wheel run or attempt/u],
+    ['shared-origin-reuses-acceptance-artifact', {changeSharedOrigin: origin => {origin.artifactId = '25';}},
+      /Invalid original Python shared wheel artifact identity/u],
+    ['foreign-shared-version', {changeSharedManifest: manifest => {manifest.release_version = '0.0.2';}},
+      /Foreign original Python shared wheel version/u],
+    ['foreign-shared-sdk', {changeSharedManifest: manifest => {
+      manifest.wheels = manifest.wheels.map(wheel => wheel.distribution === 'actql-sdk' ? {...wheel, bytes: wheel.bytes + 1} : wheel);
+    }}, /Original shared Python wheel differs from the admitted wheel/u],
+    ['foreign-shared-runtime-binding', {changeSharedManifest: manifest => {
+      manifest.binding = {...manifest.binding, artifact_sha256_by_platform: {...runtimePins, 'linux-x64': '9'.repeat(64)}};
+    }}, /Original Python shared manifest differs from the actual SDK wheel binding/u],
+    ['duplicate-shared-field', {duplicateSharedField: true}, /Invalid or duplicate Python shared wheel evidence/u],
+  ]) {
+    await assert.rejects(extract(name, mutation), reason);
+    await assert.rejects(readFile(join(directory, name, 'cohort/cohort.json')), {code: 'ENOENT'});
+  }
 });

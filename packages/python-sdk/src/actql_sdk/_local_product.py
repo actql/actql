@@ -1503,9 +1503,16 @@ class InstalledLocalHost:
             else:
                 streams.append(OriginalLocalResponseStream(self, raw))
         try:
-            installation.binding.inspect(lambda _:
-                self._core.validate_publication_run(projection._publication,
-                    run.handle, configuration.handle))
+            observed = (self._store_observations.get(projection._publication.ticket)
+                        if wait and configuration.sdk else None)
+            # With the exact observation already present, ensure only checks
+            # its identity. The SDK state supplier enters its own current Read
+            # for the same Run binding before it can prepare or write state.
+            if (observed is None or observed._projection is not projection
+                    or self._pending_publication_write is not None):
+                installation.binding.inspect(lambda _:
+                    self._core.validate_publication_run(projection._publication,
+                        run.handle, configuration.handle))
             self._ensure_original_publication_observation(projection)
             if configuration.sdk:
                 self._project_original_sdk_run_state(run, projection, consume)
@@ -1815,21 +1822,17 @@ class InstalledLocalHost:
         """
         self._ensure_original_publication_observation(projection)
         delivery = self._original_sdk_delivery_store(run, projection)
-        clock = self._original_sdk_delivery_clock(
-            execution=self._execution_for_run(run, projection._publication))
-        # Reuse the physical clock projection only; its timestamp has no
-        # independent expiry or authorization meaning outside the Core Owner.
-        tick = _object(self._core._inputs[clock.ticket].payload, 256)
+        observed_at_ms = self._original_physical_observed_at_ms()
         request = self._copy(wire_bytes({'result_name': result_name, 'format': format,  # type: ignore[no-untyped-call]
-            'attempt_id': attempt_id, 'observed_at': tick['observed_at']}),
+            'attempt_id': attempt_id, 'observed_at_ms': observed_at_ms}),
             execution=self._execution_for_run(run, projection._publication))
         streams: list[OriginalLocalSDKResponseStream] = []
         try:
             delivery.persist(request, run.handle)
-            fact, control_wire = delivery.prepare_live_payload(request, clock)
+            fact, control_wire = delivery.prepare_live_payload(request, observed_at_ms)
             control = _SavedRunControl.from_wire(control_wire)
             try:
-                reader = OriginalSDKPayloadReader(delivery, request, clock, fact)
+                reader = OriginalSDKPayloadReader(delivery, request, observed_at_ms, fact)
             except SDKPayloadReaderCleanupPending as failure:
                 # Constructor custody precedes every fallible source callback.
                 # Keep it in the Host cleanup inventory before attempting close.
@@ -1837,9 +1840,6 @@ class InstalledLocalHost:
                 raise
             stream = OriginalLocalSDKResponseStream(self, reader, live_control=control)
             streams.append(stream)
-            if not self._core.close_input(clock):
-                raise LocalProductCleanupPending(self)
-            self._inputs.remove(clock)
         except BaseException:
             for original in streams:
                 if not original._close():
@@ -1852,16 +1852,20 @@ class InstalledLocalHost:
         stream._attached = True
         return response
 
-    def _original_sdk_delivery_clock(self, *, execution: _OriginalExecution | None = None) -> _Input:
+    def _original_model_clock_input(self) -> _Input:
         """Reserve one physical clock input; this renews no grant or attempt."""
         observed_at = self._original_physical_observed_at()
-        return self._copy(wire_bytes({'observed_at': observed_at}), execution=execution)  # type: ignore[no-untyped-call]
+        return self._copy(wire_bytes({'observed_at': observed_at}))  # type: ignore[no-untyped-call]
 
-    def _original_physical_observed_at(self) -> str:
+    def _original_physical_observed_at_ms(self) -> int:
         self._active()
         now = self._now()
         if type(now) is not int or not 0 <= now <= 253402300799999:
             raise ValueError('Invalid Local physical observation time')
+        return now
+
+    def _original_physical_observed_at(self) -> str:
+        now = self._original_physical_observed_at_ms()
         seconds, milliseconds = divmod(now, 1000)
         return datetime.fromtimestamp(seconds, timezone.utc).replace(
             microsecond=milliseconds * 1000).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
@@ -1873,17 +1877,12 @@ class InstalledLocalHost:
         self._ensure_original_publication_observation(projection)
         observation = self._original_sdk_read_observation(run, projection)
         projection._ready()
-        now = self._now()
-        if type(now) is not int or not 0 <= now <= 253402300799999:
-            raise ValueError('Invalid Local physical observation time')
-        seconds, milliseconds = divmod(now, 1000)
-        observed_at = datetime.fromtimestamp(seconds, timezone.utc).replace(
-            microsecond=milliseconds * 1000).isoformat(timespec='milliseconds').replace('+00:00', 'Z')
+        observed_at_ms = self._original_physical_observed_at_ms()
         # The existing private request shape remains opaque to Python. Core
         # selects/validates the original format and saved metadata scope. The
         # supplied current clock never renews the old attempt or grant.
         source = self._copy(wire_bytes({'result_name': result_name, 'format': 'jsonl',  # type: ignore[no-untyped-call]
-            'attempt_id': attempt_id, 'observed_at': observed_at}),
+            'attempt_id': attempt_id, 'observed_at_ms': observed_at_ms}),
             execution=self._execution_for_run(run, projection._publication))
         streams: list[OriginalLocalResponseStream] = []
         try:
@@ -3721,7 +3720,10 @@ class InstalledLocalHost:
             self._append_sources[output.ticket] = source
             captured: list[dict[str, Any]] = []
             def observe(current: _Output) -> None:
-                raw = self._core.produce_and_read_submission_lookup(output, current)
+                if kind == 5 and getattr(self._core, '_ordinary_host', False):
+                    raw = self._core.read_submission_attachment(output, current)
+                else:
+                    raw = self._core.produce_and_read_submission_lookup(output, current)
                 if file_start is not None:
                     # Run/read and the live File claim use this same Store snapshot.
                     self._runs.observe_sdk_file_start(file_start)
@@ -3806,25 +3808,29 @@ class InstalledLocalHost:
             assert isinstance(definition, str)
             return output, definition
 
+    def _begin_original_result_projection(self, output: _Output) -> None:
+        self._active().binding.inspect(lambda current: self._core.begin_saved_result(output, current))
+
     def _read_original_result_projection(self, output: _Output, definition: str,
-                                         result_name: str) -> tuple[int, int, _SavedRunControl] | None:
+                                         result_name: str) -> tuple[int, int, _SavedRunControl]:
         installation = self._active()
         with self._core._lock:
-            packets: list[bytes | None] = []
+            packets: list[bytes] = []
             installation.binding.inspect(lambda current:
-                packets.append(self._core.advance_and_read_saved_result(output, current)))
+                packets.append(self._core.finish_saved_result(output, current)))
             if len(packets) != 1:
                 raise ValueError('Incomplete original saved Local Result projection')
-            packet = packets[0]
-            if packet is None:
-                return None
-            name_digest = hashlib.sha256(result_name.encode('utf-8')).hexdigest().encode('ascii')
-            if (len(packet) != _SAVED_RESULT_COORDINATES_BYTES or packet[0] != 2
-                    or packet[1] > 7 or packet[2] > 7
-                    or packet[3:74] != definition.encode('ascii') or packet[74:138] != name_digest):
-                raise ValueError('Foreign original saved Local Result projection')
-            control = _SavedRunControl.from_wire(packet[138:])
-            return packet[1], packet[2], control
+            return self._decode_original_result_projection(packets[0], definition, result_name)
+
+    @staticmethod
+    def _decode_original_result_projection(packet: bytes, definition: str,
+                                           result_name: str) -> tuple[int, int, _SavedRunControl]:
+        name_digest = hashlib.sha256(result_name.encode('utf-8')).hexdigest().encode('ascii')
+        if (len(packet) != _SAVED_RESULT_COORDINATES_BYTES or packet[0] != 2
+                or packet[1] > 7 or packet[2] > 7
+                or packet[3:74] != definition.encode('ascii') or packet[74:138] != name_digest):
+            raise ValueError('Foreign original saved Local Result projection')
+        return packet[1], packet[2], _SavedRunControl.from_wire(packet[138:])
 
     def _close_projection(self, output: _Output) -> bool:
         """Release only original transport loans after successful cleanup."""
@@ -5620,7 +5626,7 @@ class InstalledLocalHost:
             if task not in self._tasks:
                 raise ValueError('Original Local Model task is unavailable')
             self._check_original_stop_interest(compute.start.run)
-            clock = self._original_sdk_delivery_clock()
+            clock = self._original_model_clock_input()
             prepared: _Output | None = None
             frame: list[tuple[bytes, bytes, bytes, bytes, bytes]] = []
 
@@ -5818,7 +5824,7 @@ class InstalledLocalHost:
     def _observe_original_model_clock(self, compute: _SourceFreeCompute,
                                       use: Callable[[_Input], _T]) -> _T:
         core = self._core
-        clock = self._original_sdk_delivery_clock()
+        clock = self._original_model_clock_input()
 
         def retire() -> None:
             with core._lock:
@@ -5913,7 +5919,7 @@ class InstalledLocalHost:
 
             def with_clock(current: _Output, use: Callable[[_Input], _T]) -> _T:
                 self._check_original_stop_interest(compute.start.run)
-                clock = self._original_sdk_delivery_clock()
+                clock = self._original_model_clock_input()
                 try:
                     return self._checked_original_read(current, lambda: use(clock))
                 finally:
@@ -6046,7 +6052,7 @@ class InstalledLocalHost:
 
             def inspect_clock(current: _Output, observe: Callable[[_Input], _T]) -> _T:
                 self._check_original_stop_interest(compute.start.run)
-                clock = self._original_sdk_delivery_clock()
+                clock = self._original_model_clock_input()
                 try:
                     return self._checked_original_read(current, lambda: observe(clock))
                 finally:
@@ -7197,8 +7203,14 @@ class InstalledLocalHost:
                 return None
             installation.binding.inspect(lambda _:
                 self._core.finish_publication_commit(publication, configuration.handle))
+            execution = self._current_execution()
+            live_compute = (execution is not None and execution.publication is publication
+                            and execution.compute is not None
+                            and not execution.prepared_file and not execution.prepared_effect
+                            and execution.compute.start is execution.physical_start)
             projection = OriginalCommitProjection(self._core, publication, configuration.handle,
-                                                  cleanup=_original_metadata_cleanup)
+                                                  cleanup=_original_metadata_cleanup,
+                                                  live_compute=live_compute)
             self._commit_projections.append(projection)
             return projection
 
@@ -7313,8 +7325,18 @@ class InstalledLocalHost:
                 self._observation_transfers.append(transfer)
                 transfers.append(transfer)
                 transfer.reserve()
+            # Only the live worker that just committed this Compute selects the
+            # guest's combined original SDK start and Request check. Recovery
+            # and the other publication owners keep their separate calls.
+            live_sdk_transfer = (
+                self._core._ordinary_host and len(facts) == 1 and execution is not None
+                and self._current_execution() is execution and not retains_task_points
+                and execution.compute is not None
+                and execution.compute.start is execution.physical_start
+                and execution.publisher is publisher and not effect_fences)
             observation = OriginalStoreReconciliation(projection, facts, store, tuple(originals),
-                publisher, transfers[0], transfers[1], effect_points=effect_fences)
+                publisher, transfers[0], transfers[1], effect_points=effect_fences,
+                live_sdk_transfer=live_sdk_transfer)
             self._store_observations[key] = observation
             observation.prepare(binding=installation.binding)
 
@@ -7541,15 +7563,17 @@ class InstalledLocalHost:
                     self._reader_facts.append(fact)
             with ExitStack() as loans:
                 for fact in facts: loans.enter_context(fact.serialized())
-                counts: list[int] = []
+                entries: list[tuple[int, Callable[[int, Callable[[ByteWrite], object]], None]]] = []
                 def inspect_count(_: _Output) -> None:
                     self._core.authorize_publisher(publisher, configuration.handle, stage='request')
-                    if (projection._storage_counts()[1] != len(facts)
+                    count, results, project = projection._prepare_storage_entries()
+                    if (results != len(facts)
                             or any(fact._result != index for index, fact in enumerate(facts))):
                         raise ValueError('Incomplete original Local Result fact inventory')
                     for fact in facts: fact.validate()
-                    counts.append(projection.storage_count())
+                    entries.append((count, project))
                 installation.binding.inspect(inspect_count)
+                count, project = entries[0]
                 def before_commit() -> None:
                     for fact in facts: fact.before_commit(publisher)
                 with installation.binding.fenced() as fences:
@@ -7557,7 +7581,7 @@ class InstalledLocalHost:
                     self._pending_publication_write = projection
                     self._pending_publication_publisher = publisher
                     generations = store.store_publication_projected_inspected(
-                        counts[0], projection.project_storage_entry, originals, (*fences, *effect_fences),
+                        count, project, originals, (*fences, *effect_fences),
                         inspect=lambda reader, consume:
                             installation.binding.inspect_reader(reader, lambda _: consume()),
                         current=installation.binding._current_observer, before_commit=before_commit,

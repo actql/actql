@@ -57,9 +57,20 @@ pub fn client_first_file_effect_compilation_measurement(
 // zero-component File view borrows the same original Effect graph and source.
 fn client_effect_construction_view(
   input : ClientEffectCompilationConstructionInput,
+  keyed : Bool,
 ) -> Result[PreparedClientProgram, ClientValuesExecutablePlanIssue] {
-  if input.components.is_empty() && !input.first_file {
-    return Err(TaskGraph(UnsupportedGraph))
+  if input.components.is_empty() {
+    if input.first_file {
+      return Ok(client_effect_program_view(input.owner))
+    }
+    match input.normalization {
+      None if keyed => return Ok(client_effect_program_view(input.owner))
+      Some(KeyedFileStore(_) as original) if client_effect_normalization_inventory_matches(
+          original,
+          input.owner,
+        ) => return Ok(client_effect_program_view(input.owner))
+      _ => return Err(TaskGraph(UnsupportedGraph))
+    }
   }
   let result = if input.components.length() == 1 {
     client_effect_compilation_original_view(
@@ -74,6 +85,26 @@ fn client_effect_construction_view(
 }
 
 ///|
+fn keyed_effect_compilation_input(
+  plan : ClientEffectKeyedPlanGraph,
+) -> ClientEffectCompilationConstructionInput? {
+  guard prepared_client_effect_serialization_occurrences(plan.owner).is_empty() else {
+    return None
+  }
+  let normalization = match plan.owner.normalization {
+    None => None
+    Some(original) if original.inventory is KeyedFileStore(_) &&
+      physical_equal(original.owner, plan.owner) &&
+      client_effect_normalization_inventory_matches(
+        original.inventory,
+        plan.owner,
+      ) => Some(original.inventory)
+    Some(_) => return None
+  }
+  Some({ owner: plan.owner, components: [], normalization, first_file: false, })
+}
+
+///|
 /// Fund this returned collection envelope before measurement. The SAME graph,
 /// fragments and component trees stay borrowed and funded by the caller.
 /// As with the existing Model measurement, nested lowering/emitter scratch
@@ -81,6 +112,35 @@ fn client_effect_construction_view(
 pub fn prepared_client_effect_measurement_storage(
   input : ClientEffectCompilationConstructionInput,
   limits : ClientPureCompilationLimits,
+) -> Result[
+  @execution.PreparationRepresentationUnits,
+  ClientValuesExecutablePlanIssue,
+] {
+  client_effect_measurement_storage(input, limits, false)
+}
+
+///|
+/// Sizing for the Source-only compiler selected by the original keyed Plan.
+/// The ordinary Effect compiler has no Infer component here. A retained
+/// keyed File STORE proof supplies the same profile to sizing and emission.
+pub fn prepared_client_keyed_effect_measurement_storage(
+  plan : ClientEffectKeyedPlanGraph,
+  limits : ClientPureCompilationLimits,
+) -> Result[
+  @execution.PreparationRepresentationUnits,
+  ClientValuesExecutablePlanIssue,
+] {
+  guard keyed_effect_compilation_input(plan) is Some(input) else {
+    return Err(TaskGraph(UnsupportedGraph))
+  }
+  client_effect_measurement_storage(input, limits, true)
+}
+
+///|
+fn client_effect_measurement_storage(
+  input : ClientEffectCompilationConstructionInput,
+  limits : ClientPureCompilationLimits,
+  keyed : Bool,
 ) -> Result[
   @execution.PreparationRepresentationUnits,
   ClientValuesExecutablePlanIssue,
@@ -94,7 +154,7 @@ pub fn prepared_client_effect_measurement_storage(
     ) {
     return Err(InvalidLimits)
   }
-  let value = match client_effect_construction_view(input) {
+  let value = match client_effect_construction_view(input, keyed) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -180,7 +240,40 @@ pub fn measure_prepared_client_effect_compilation_construction(
   ClientEffectCompilationConstruction,
   ClientValuesExecutablePlanIssue,
 ] {
-  let value = match client_effect_construction_view(input) {
+  measure_client_effect_compilation(input, manifests, sequence, limits, false)
+}
+
+///|
+/// Uses the same measured fragment and final Effect emitters for a checked
+/// Source-only Plan. This returns geometry for the existing Request's next
+/// compiler debit before the actual compiler emits its retained material.
+pub fn measure_prepared_client_keyed_effect_compilation_construction(
+  plan : ClientEffectKeyedPlanGraph,
+  manifests : ClientCompilationManifests,
+  sequence : @lower.SequenceLimits,
+  limits : ClientPureCompilationLimits,
+) -> Result[
+  ClientEffectCompilationConstruction,
+  ClientValuesExecutablePlanIssue,
+] {
+  guard keyed_effect_compilation_input(plan) is Some(input) else {
+    return Err(TaskGraph(UnsupportedGraph))
+  }
+  measure_client_effect_compilation(input, manifests, sequence, limits, true)
+}
+
+///|
+fn measure_client_effect_compilation(
+  input : ClientEffectCompilationConstructionInput,
+  manifests : ClientCompilationManifests,
+  sequence : @lower.SequenceLimits,
+  limits : ClientPureCompilationLimits,
+  keyed : Bool,
+) -> Result[
+  ClientEffectCompilationConstruction,
+  ClientValuesExecutablePlanIssue,
+] {
+  let value = match client_effect_construction_view(input, keyed) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -206,4 +299,31 @@ pub fn measure_prepared_client_effect_compilation_construction(
     effect=Some(input.owner),
     extra_profiles=profiles,
   ).map(geometry => { input, geometry, })
+}
+
+///|
+/// Use the ordinary Effect compiler with the original Source-only Plan. Its
+/// two Plan writers record actual visits for the Request's work receipt.
+pub fn observe_prepared_client_keyed_effect_plan_encoding(
+  plan : ClientEffectKeyedPlanGraph,
+  manifests : ClientCompilationManifests,
+  sequence : @lower.SequenceLimits,
+  limits : ClientPureCompilationLimits,
+  nodes_out~ : Ref[Int64],
+) -> Result[ClientEffectCompilation, ClientEffectCompilationIssue] {
+  guard keyed_effect_compilation_input(plan) is Some(input) else {
+    return Err(Serialization(UnsupportedGraph))
+  }
+  issue_client_effect_compilation_internal(
+    plan.owner,
+    manifests,
+    sequence,
+    limits.max_facts,
+    limits.max_witnesses,
+    limits.max_wire_bytes,
+    limits.max_nodes,
+    limits.max_depth,
+    input.normalization,
+    plan_encoding_nodes_out=Some(nodes_out),
+  )
 }

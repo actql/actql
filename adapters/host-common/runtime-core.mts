@@ -76,7 +76,7 @@ type InvocationSource = Readonly<{
 type InvocationOptions = Readonly<{dataPolicyCid: string; source?: InvocationSource}>;
 type CapturedInput = Readonly<{inferStep: number; capturedSource: unknown; identity: unknown; requirement: unknown; logicalInput: unknown}>;
 type RetentionSelection = Readonly<{
-  retentionContractCid: string; availableUntil: string; deleteBy: string;
+  retentionContractCid: string; availableUntil: string; deleteBy: string; extensionCeilingAt: string;
   metadataDeleteBy: string; metadataRetentionPolicyCid: string; clockContractCid: string;
 }>;
 type PrivateStorage = Readonly<{namespaceId: string; storeAuthorityCid: string; availabilityEvidenceCid: string;
@@ -296,8 +296,8 @@ type DirectCommonBindings = Readonly<{
   clientProgramKeyedLookupPrepareLeftRelation(lookup: unknown, request: unknown, retention: unknown,
     issuer: string, max_bytes: number, max_nodes: number, max_depth: number): unknown;
   clientProgramKeyedLookupPrepareRetention(lookup: unknown, request: unknown, retention_contract: string,
-    available_until: string, delete_by: string, metadata_delete_by: string, metadata_policy: string,
-    clock_contract: string, max_bytes: number): unknown;
+    available_until: string, delete_by: string, extension_ceiling_at: string, metadata_delete_by: string,
+    metadata_policy: string, clock_contract: string, max_bytes: number): unknown;
   clientProgramKeyedLookupRawStoreBinding(raw: unknown): unknown;
   clientProgramLocalEffectResultArtifactCid(value: unknown): string;
   clientProgramLocalEffectResultArtifactJson(value: unknown): string;
@@ -1531,7 +1531,7 @@ function publicationControl(moon: RuntimeBindings) {
       const selected = retentionSelection;
       const retention = checked(moon.clientProgramKeyedLookupPrepareRetention(lookup,
         request, selected.retentionContractCid, selected.availableUntil, selected.deleteBy,
-        selected.metadataDeleteBy, selected.metadataRetentionPolicyCid,
+        selected.extensionCeilingAt, selected.metadataDeleteBy, selected.metadataRetentionPolicyCid,
         selected.clockContractCid, limits.maxWireBytes));
       checked(moon.clientProgramKeyedLookupPrepareLeftIdentity(lookup, exported, maxWork));
       for (let index = 0; index < captures.length; index++) {

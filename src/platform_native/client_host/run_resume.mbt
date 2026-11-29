@@ -208,6 +208,7 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
   claim : NativeClientEffectResumeClaim,
   now_ms : Int64,
   reads? : NativeClientJournalReadAccess? = None,
+  file_store_dispatch? : NativeClientEffectDispatchClaim? = None,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
   if now_ms < 0L || now_ms > 9007199254740991L {
     return Err(Checkpoint(Resume(InvalidClock)))
@@ -232,13 +233,30 @@ fn NativeClientRunJournal::effect_resume_fence_locked(
     @checkpoint.FenceCurrent {
     return Ok(Stale)
   }
-  Ok(
-    if checkpoint.settlement_only || record.cancellation_requested() {
-      SettlementOnly
-    } else {
-      Current
-    },
-  )
+  if checkpoint.settlement_only || record.cancellation_requested() {
+    return Ok(SettlementOnly)
+  }
+  if file_store_dispatch is Some(dispatch) {
+    guard dispatch.file_store_response is Some((owner, _)) &&
+      physical_equal(owner, claim) &&
+      physical_equal(dispatch.journal, self) &&
+      dispatch.request == claim.request &&
+      dispatch.checkpoint_cid == claim.checkpoint_cid &&
+      dispatch.resolution_cid == claim.resolution_cid else {
+      return Ok(Stale)
+    }
+    guard effect_ledger_head(
+        checkpoint.effect_ledger,
+        @effect.effect_ledger_entry_locator_cid(dispatch.dispatching),
+      )
+      is Some(head) &&
+      @effect.effect_ledger_entry_state_code(head) == 1 &&
+      head.cid == dispatch.dispatching.cid &&
+      head.wire == dispatch.dispatching.wire else {
+      return Ok(SettlementOnly)
+    }
+  }
+  Ok(Current)
 }
 
 ///|
@@ -261,6 +279,7 @@ fn NativeClientRunJournal::effect_resume_fence_with_operations(
   current : () -> Bool,
   clock : () -> Int64,
   operations : NativeClientJournalOperationAccess?,
+  file_store_dispatch? : NativeClientEffectDispatchClaim? = None,
 ) -> Result[NativeClientEffectResumeFence, NativeClientRunJournalIssue] {
   if operations is Some(original) &&
     !physical_equal(self.database, original.reads.database) {
@@ -276,7 +295,9 @@ fn NativeClientRunJournal::effect_resume_fence_with_operations(
     return Err(AuthorizationDenied)
   }
   self.transaction_with_reads(
-    () => self.effect_resume_fence_locked(claim, at, reads~),
+    () => {
+      self.effect_resume_fence_locked(claim, at, reads~, file_store_dispatch~)
+    },
     reads~,
   )
 }

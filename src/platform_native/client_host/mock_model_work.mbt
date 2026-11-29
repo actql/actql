@@ -40,7 +40,7 @@ struct NativeClientMockModelWork {
   mut local_receipt : @execution.CompletedRelationExportReceipt?
   mut local_observation : @infer.LocalModelObservation?
   mut local_use : @infer.OutputUse?
-  mut lookup_entries : Array[NativeMockLookupJournalEntry]?
+  mut lookup_entries : Array[NativeLookupJournalEntry]?
   mut open_attempted : Bool
   mut advancing : Bool
   mut closing : Bool

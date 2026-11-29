@@ -12,7 +12,7 @@ function fixture() {
   const invocation = {}, invocationOwner = {}, observation = {wire: JSON.stringify({data_policy_cid: 'policy'})};
   const events = [];
   const retentionSelection = Object.freeze({availableUntil: '2026-11-16T00:00:00Z',
-    deleteBy: '2026-11-16T01:00:00Z', metadataDeleteBy: '2026-11-22T00:00:00Z'});
+    deleteBy: '2026-11-16T01:00:00Z', extensionCeilingAt: '2026-11-16T02:00:00Z', metadataDeleteBy: '2026-11-22T00:00:00Z'});
   const retention = Object.freeze({name: 'result_retention_policy', identity: 'original-retention',
     wire: 'original checked retention'});
   const outputLimits = Object.freeze({...localOutputLimits, maxRows: 1000,

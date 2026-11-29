@@ -59,6 +59,9 @@ pub fn client_run_journal_row_body(
 }
 
 ///|
+let native_client_run_item_chain_checkpoint_version = "actql-native-client-run-row-with-item-chain-checkpoint/0.1"
+
+///|
 // Closed internal codec route. Both callers already have the canonical wires
 // of their typed request and Definition; this adds no public wire factory.
 fn client_run_journal_row_body_from_wires(
@@ -87,10 +90,16 @@ fn client_run_journal_row_body_from_wires(
   if record.task_materials_cid is Some(cid) && !valid_client_request_cid(cid) {
     return Err(Encoding)
   }
-  // Derive constructor geometry from immutable originals; this is not a new
-  // allowance. Only the observation field may exceed the legacy row profile.
+  let companion_element_bytes = if checkpoint_companion {
+    record.checkpoint
+    .bind(native_client_checkpoint_companion_element_bytes)
+    .unwrap_or(0)
+  } else {
+    0
+  }
+  // Construction still funds the entire original row and its escaped text.
   let version = if checkpoint_companion {
-    "actql-native-client-run-row-with-effect-ledger/0.1"
+    native_client_run_item_chain_checkpoint_version
   } else {
     "actql-native-client-run-row/0.1"
   }
@@ -134,7 +143,7 @@ fn client_run_journal_row_body_from_wires(
     .map(value => value.length().to_int64())
     .unwrap_or(0L)
   let (maximum, construction_base) = match before_construction {
-    None => (131072, 0L)
+    None => (131072 + companion_element_bytes, 0L)
     Some(_) => {
       guard @execution.checked_preparation_add_product(fixed, other_units, 6L)
         is Some(base) &&
@@ -225,10 +234,10 @@ fn client_run_journal_row_body_from_wires(
       Err(issue) => return Err(issue)
     }
     let (emitted, _, _) = @encode.writer_progress(writer)
-    // The observed route enlarges only the private observation field, never
-    // the combined legacy fields or their independent semantic limits.
+    // Observation originals and the exact compact Native index elements
+    // retain their independent bounds. Every other byte remains in this cap.
     if (measured is Some(bytes) && bytes != emitted) ||
-      emitted - observed_field_bytes > 131072 {
+      emitted - observed_field_bytes - companion_element_bytes > 131072 {
       return Err(CapacityExceeded)
     }
     Ok(@utf8.encode(@encode.finish(writer)))

@@ -73,9 +73,9 @@ fn bounded_join_pair_compare(
   left : Int,
   right : Int,
 ) -> Result[Int?, RowIssue] {
-  // The owning pair advance freshly checks both inputs on every call. This
-  // source only retains immutable Text DATA from those same exact live reads;
-  // it stores no availability decision across a poll or resume.
+  // The pair owner fences newly read operands. This source only retains
+  // immutable Text DATA from those exact reads and keeps no availability
+  // decision across a poll or a new operand.
   bounded_row_comparison_step_with(
     state.comparison,
     state.orders,
@@ -111,10 +111,25 @@ fn bounded_join_begin_right(state : BoundedJoinPairs) -> Unit {
 }
 
 ///|
+// These phases can continue the current text term without asking either
+// input or the workspace owner for new data. An equal term drops the text
+// cursor before the next comparison can emit a matching pair.
+fn bounded_join_pair_has_retained_text(state : BoundedJoinPairs) -> Bool {
+  state.comparison.tree is TextRowComparison(_) &&
+  (
+    state.phase is BuildIndex ||
+    state.phase is CheckUnique ||
+    state.phase is SearchRight ||
+    state.phase is MatchRight
+  )
+}
+
+///|
 fn advance_bounded_join_pairs(
   state : BoundedJoinPairs,
+  continue_text : Bool,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  let result = advance_bounded_join_pairs_inner(state)
+  let result = advance_bounded_join_pairs_inner(state, continue_text)
   if result is Err(_) {
     reset_bounded_row_comparison(state.comparison)
   }
@@ -124,9 +139,13 @@ fn advance_bounded_join_pairs(
 ///|
 fn advance_bounded_join_pairs_inner(
   state : BoundedJoinPairs,
+  continue_text : Bool,
 ) -> Result[BoundedJoinPairPoll, RowIssue] {
-  if !bounded_binding_input_available(state.left) ||
-    !bounded_binding_input_available(state.right) {
+  if !continue_text &&
+    (
+      !bounded_binding_input_available(state.left) ||
+      !bounded_binding_input_available(state.right)
+    ) {
     return Err(InputMismatch)
   }
   if !spend_control(state.control, 1) {

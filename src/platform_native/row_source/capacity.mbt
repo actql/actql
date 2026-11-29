@@ -15,7 +15,8 @@
 //   FileCaptureStop, two Result carriers, saved failure Some: H9/R10/S8,
 //   including the managed read's extra typed acquisition-issue wrapper.
 // * Persistent verify/cleanup closures and one live mapping closure: H3/R3.
-// * Filesystem managed values: observation H1/R3; generation H1/S3;
+// * Filesystem managed values: observation H1/R3; its tagged read arm
+//   H1/R2/S1; generation H1/S3;
 //   chunk H1/R1/S1; Root/Reader failures H2/R4 and their Some H2/R2/S2.
 // * Buffers: receive array, exact Bytes, returned chunk Bytes, path UTF8 Bytes,
 //   diagnostic Bytes, four decoded diagnostic strings/builders: H9. Their
@@ -45,8 +46,31 @@ fn file_capture_metadata_capacity(
   listing? : Bool = false,
   response_quote_nodes? : Int? = None,
 ) -> Int64? {
+  guard @execution.checked_preparation_add_product(
+      selection.items_path.length().to_int64(),
+      selection.key_path.map(path => path.length().to_int64()).unwrap_or(0L),
+      1L,
+    )
+    is Some(paths) else {
+    return None
+  }
+  file_capture_metadata_capacity_for_paths(
+    paths, limits, prepared_provider, listing, response_quote_nodes,
+  )
+}
+
+///|
+fn file_capture_metadata_capacity_for_paths(
+  paths : Int64,
+  limits : NativeRelationFileLimits,
+  prepared_provider : NativeRelationFilePreparedProvider?,
+  listing : Bool,
+  response_quote_nodes : Int?,
+  ordinary? : Bool = false,
+) -> Int64? {
   let mapped = match prepared_provider {
     Some(_) => 0L
+    None if ordinary => 0L
     None => {
       guard @rows.relation_document_mapping_construction_inventory(limits.page)
         is Some(mapping) &&
@@ -57,13 +81,21 @@ fn file_capture_metadata_capacity(
     }
   }
   guard @execution.checked_preparation_add_product(
-      selection.items_path.length().to_int64(),
-      selection.key_path.map(path => path.length().to_int64()).unwrap_or(0L),
-      1L,
-    )
-    is Some(paths) &&
-    @execution.checked_preparation_add_product(
-      4L + 27L + 26L + 7L + 10L + 3L + 3L + 1L + 4L + 2L + 2L + 1L + 6L + 13L,
+      4L +
+      27L +
+      26L +
+      7L +
+      10L +
+      3L +
+      3L +
+      2L +
+      1L +
+      4L +
+      2L +
+      2L +
+      1L +
+      6L +
+      13L,
       paths,
       1L,
     )
@@ -81,6 +113,7 @@ fn file_capture_metadata_capacity(
       4L +
       9L +
       3L +
+      1L +
       1L +
       1L +
       1L +
@@ -104,6 +137,7 @@ fn file_capture_metadata_capacity(
       1L +
       8L +
       3L +
+      1L +
       1L +
       2L +
       10L +
@@ -192,8 +226,24 @@ fn file_capture_transport_capacity(
   layout : @files.NativeFilesystemReadLayout,
   measured_transport_bytes? : Int? = None,
 ) -> Int64? {
-  let receive_bytes = measured_transport_bytes.unwrap_or(limits.page.max_bytes)
-  if receive_bytes < 0 || receive_bytes > limits.page.max_bytes {
+  file_capture_transport_capacity_for_extent(
+    selection.directory.length(),
+    selection.name.length(),
+    limits,
+    measured_transport_bytes.unwrap_or(limits.page.max_bytes),
+    layout,
+  )
+}
+
+///|
+fn file_capture_transport_capacity_for_extent(
+  directory_units : Int,
+  name_units : Int,
+  limits : NativeRelationFileLimits,
+  body_bytes : Int,
+  layout : @files.NativeFilesystemReadLayout,
+) -> Int64? {
+  if body_bytes < 0 || body_bytes > limits.page.max_bytes {
     return None
   }
   guard layout.root_payload_bytes > 0L &&
@@ -232,15 +282,11 @@ fn file_capture_transport_capacity(
     // terminated C path and retained custody path. Name has encoded+C copies.
     @execution.checked_preparation_add_product(
       total,
-      selection.directory.length().to_int64(),
+      directory_units.to_int64(),
       12L,
     )
     is Some(total) &&
-    @execution.checked_preparation_add_product(
-      total,
-      selection.name.length().to_int64(),
-      8L,
-    )
+    @execution.checked_preparation_add_product(total, name_units.to_int64(), 8L)
     is Some(total) &&
     @execution.checked_preparation_add_product(total, 4L, 1L) is Some(total) &&
     // Four retained C error/close_error buffers, one replacement overlap and
@@ -254,11 +300,7 @@ fn file_capture_transport_capacity(
     @execution.checked_preparation_add_product(total, 6L, 1L) is Some(total) &&
     // Mutable receive storage coexists with the immutable original Bytes;
     // the Reader's C chunk coexists with the returned MoonBit chunk Bytes.
-    @execution.checked_preparation_add_product(
-      total,
-      receive_bytes.to_int64(),
-      2L,
-    )
+    @execution.checked_preparation_add_product(total, body_bytes.to_int64(), 2L)
     is Some(total) &&
     @execution.checked_preparation_add_product(
       total,
@@ -639,7 +681,7 @@ fn file_capture_projection_backing_page(
 // charged response continuation. Never recompute a different owner or release
 // earlier outputs: grow uses this absolute simultaneous extent monotonically.
 fn file_capture_construction_capacity(
-  selection : NativeRelationFileSelection,
+  selection : NativeRelationFileSelection?,
   limits : NativeRelationFileLimits,
   original : NativeRelationFileAcquisition,
   prepared_provider : NativeRelationFilePreparedProvider?,
@@ -649,6 +691,13 @@ fn file_capture_construction_capacity(
   raw_storage? : NativeFileStorageCapacity? = None,
   workspace? : NativeFileContentWorkspace = NoContentWorkspace,
 ) -> (Int64, Int64)? {
+  if original is ManagedFileKeyedAcquisition(_, _, KeyedListed(listing), _) {
+    guard content is Some(input) else { return None }
+    return listed_file_capture_construction_capacity(
+      listing, limits, input, storage, raw_storage, workspace,
+    )
+  }
+  guard selection is Some(selection) else { return None }
   let listing = match original {
     ManagedFileListingAcquisition(_, _, _, _)
     | ManagedFileQueryListingAcquisition(_, _, _) => true
@@ -674,7 +723,7 @@ fn file_capture_construction_capacity(
   // Keyed RowRun funds its checked response; this same owner separately
   // retains the actual raw physical file/decoder provider until final close.
   let (metadata_retained, metadata_execution) = match original {
-    ManagedFileKeyedAcquisition(_, _, provider, _) => {
+    ManagedFileKeyedAcquisition(_, _, KeyedDocument(provider), _) => {
       let capacity = if provider.response_measured {
         match
           file_capture_provider_capacity(
@@ -715,12 +764,14 @@ fn file_capture_construction_capacity(
     Some(input) => {
       // The keyed provider quote above already funds the target projection.
       // Reuse it only for the very provider that will perform the Content read.
-      guard original is ManagedFileKeyedAcquisition(_, _, provider, _) &&
+      guard original
+        is ManagedFileKeyedAcquisition(_, _, KeyedDocument(provider), _) &&
         prepared_provider is Some(selected) &&
         physical_equal(provider, selected) &&
         native_relation_file_content_capacity(
           input,
-          provider,
+          limits,
+          provider=Some(provider),
           response_bytes=response_bound,
           storage~,
           raw_storage~,
@@ -744,6 +795,75 @@ fn file_capture_construction_capacity(
 }
 
 ///|
+// Ordinary response storage uses the measured filesystem layout and the
+// listed original's exact extent. No Relation parser or projection is live.
+fn listed_file_capture_construction_capacity(
+  listing : NativeDirectoryListingSource,
+  limits : NativeRelationFileLimits,
+  input : NativeRelationFileContentInput,
+  storage : NativeFileStorageCapacity?,
+  raw_storage : NativeFileStorageCapacity?,
+  workspace : NativeFileContentWorkspace,
+) -> (Int64, Int64)? {
+  guard keyed_file_request_keys(input.original_request)
+    is Some((_, reference, version)) &&
+    listing.original_listed_file(reference, version) is Some(file) &&
+    file.size >= 0L &&
+    file.size <= limits.page.max_bytes.to_int64() &&
+    file.size <= input.max_content_bytes.to_int64() &&
+    @files.native_filesystem_read_layout() is Some(layout) &&
+    @files.native_directory_observation_payload_bytes() is Some(directory_stat) &&
+    file_capture_transport_capacity_for_extent(
+      listing.path.length(),
+      file.name.length(),
+      limits,
+      file.size.to_int(),
+      layout,
+    )
+    is Some(transport) &&
+    file_capture_metadata_capacity_for_paths(
+      0L,
+      limits,
+      None,
+      false,
+      None,
+      ordinary=true,
+    )
+    is Some(metadata) &&
+    @execution.preparation_representation_cost({
+      // The keyed selector, retained loan + Some slots, ordinary observation
+      // and directory wrappers, metadata result and exact-receive evidence.
+      record_headers: 14L,
+      reference_slots: 23L,
+      scalar_words: 10L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: directory_stat + layout.external_object_overhead_bytes,
+    })
+    is Some(listed_controls) &&
+    native_relation_file_content_capacity(
+      input,
+      limits,
+      storage~,
+      raw_storage~,
+      workspace~,
+    )
+    is Some((content_retained, content_execution)) else {
+    return None
+  }
+  guard @execution.checked_preparation_add_product(metadata, transport, 1L)
+    is Some(transport) &&
+    @execution.checked_preparation_add_product(transport, listed_controls, 1L)
+    is Some(original) &&
+    @execution.checked_preparation_add_product(original, content_retained, 1L)
+    is Some(retained) &&
+    @execution.checked_preparation_add_product(original, content_execution, 1L)
+    is Some(execution) else {
+    return None
+  }
+  Some((retained, execution))
+}
+
+///|
 // All keyed Content phases resize the Source's original metadata token.
 // A return requires the prior projection to have unwound or the original
 // Store child I/O to have retired. Every resize crosses the same owner's
@@ -759,12 +879,11 @@ fn NativeRelationFileCapture::resize_keyed_content_capacity(
 ) -> Result[Unit, NativeRelationFileIssue] {
   guard self.ledger is Some(ledger) &&
     self.metadata is Some(metadata) &&
-    self.selection is Some(selection) &&
     self.acquisition is Some(acquisition) else {
     return Err(Unavailable)
   }
   guard file_capture_construction_capacity(
-      selection,
+      self.selection,
       self.limits,
       acquisition,
       self.response_provider,

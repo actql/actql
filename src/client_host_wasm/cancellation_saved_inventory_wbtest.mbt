@@ -149,13 +149,15 @@ test "Saved rebind observes the fresh cancellation witness on every invocation" 
     source: None,
     policy_capacity: None,
     selection_capacity: None,
+    metadata_transfer_capacity: None,
     coordinates_capacity: None,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 1,
+    metadata: Planning(1),
   }
   let scan = (table, cursor) => targeted_row_scan(rows, table, cursor)
   let witness_reads = Ref(0)
@@ -186,13 +188,15 @@ test "Saved input reuses checked fence rows only within the same proven reader" 
     source: None,
     policy_capacity: None,
     selection_capacity: None,
+    metadata_transfer_capacity: None,
     coordinates_capacity: None,
     selection: None,
     finite: None,
     owner: None,
+    reader_payload: None,
     view: None,
     commit_observation: true,
-    advances_remaining: 0,
+    metadata: Available,
   }
   let scans = Ref(0)
   let selected_reads = Ref(0)

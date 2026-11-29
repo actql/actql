@@ -7,6 +7,7 @@ priv struct RowListingReports {
   mut scan : @execution.CapturedRows?
   empty : @publication.CompletedFileListingReportRow
   mut original_configuration : RowHostConfiguration?
+  mut borrowed : Bool
 }
 
 ///|
@@ -15,6 +16,7 @@ fn new_row_listing_reports() -> RowListingReports {
     rows: Some([]),
     scan: None,
     original_configuration: None,
+    borrowed: false,
     // This invalid data sentinel only severs non-JS backing references before
     // pop. It is never admitted, encoded, returned or used as evidence.
     empty: {
@@ -94,26 +96,37 @@ fn finish_row_listing_reports(
 }
 
 ///|
-// Called only after the existing Row child/transport cleanup confirms. Cancel,
-// terminal listing or callback return cannot call this as retirement. Remove
-// each owned record before shrinking so non-JS backing retains no old value.
-fn reclaim_row_listing_reports(
+fn begin_row_listing_report_borrow(
   reports : RowListingReports,
-  quantum : Int,
-) -> Bool {
+) -> Result[Array[@publication.CompletedFileListingReportRow], RowHostIssue] {
+  guard !reports.borrowed && reports.rows is Some(rows) else {
+    return Err(SourceEvidence(ObservationUnavailable))
+  }
+  reports.borrowed = true
+  Ok(rows)
+}
+
+///|
+fn row_run_listing_reports_borrowed(run : RowRun) -> Bool {
+  run.configuration is DirectConfiguration(configuration) &&
+  configuration.listing_rows is Some(ReportListingRows(_, reports)) &&
+  reports.borrowed
+}
+
+///|
+// Called after the original Row child and transport confirm cleanup. Each
+// retained slot was admitted under that Row's listing limits. Overwrite those
+// exact slots before dropping the report table so non-JS backing releases
+// every record before the original reservation settles.
+fn reclaim_row_listing_reports(reports : RowListingReports) -> Bool {
+  if reports.borrowed {
+    return false
+  }
   guard reports.rows is Some(rows) else { return true }
-  if quantum <= 0 {
-    return false
+  for index in 0..<rows.length() {
+    rows[index] = reports.empty
   }
-  let mut remaining = quantum
-  while remaining > 0 && !rows.is_empty() {
-    rows[rows.length() - 1] = reports.empty
-    rows.pop() |> ignore
-    remaining -= 1
-  }
-  if !rows.is_empty() {
-    return false
-  }
+  rows.clear()
   reports.scan = None
   reports.original_configuration = None
   reports.rows = None

@@ -204,124 +204,170 @@ fn LocalProjectMockDeclarations::prepare_source_environment(
 }
 
 ///|
+// One catalogue merge for Project Sources. The caller still owns the selected
+// Host environment, physical profiles, authorization and construction budget.
+priv struct LocalProjectSourceEnvironmentMembers {
+  body : Map[String, Json]
+  manifest : Map[String, Json]
+  catalogs : Array[Json]
+  contracts : Array[Json]
+  views : Array[Json]
+  schemas : Array[Json]
+  capabilities : Array[Json]
+  mappings : Array[Json]
+  entries : Array[Json]
+}
+
+///|
+fn local_project_source_environment_members(
+  base : @checked.CheckEnvironment,
+  lookup : Json?,
+) -> LocalProjectSourceEnvironmentMembers raise {
+  let writer = @encode.writer(4000000, 400000, 64)
+  @compiler_environment.emit(@checked.checking_environment_wire(base), writer)
+  guard local_project_mock_json(@encode.finish(writer)) is Object(body) else {
+    stop("InvalidProjectBindings")
+  }
+  if lookup is Some(value) {
+    guard body.get("host_policy_profile") is Some(Object(policy)) else {
+      stop("InvalidProjectBindings")
+    }
+    // Preserve the original selected policy. Only a physical implementation
+    // may supply its missing lookup profile, and it cannot grant a Read.
+    if !policy.contains("lookup_execution") {
+      policy["lookup_execution"] = value
+    }
+  }
+  let original = Json::object(body)
+  let manifest = match body.get("connector_manifest") {
+    Some(Object(fields)) => fields
+    None =>
+      Map([
+        ("version", Json::string("actql-connectors/0.1")),
+        ("connectors", Json::array([])),
+      ])
+    _ => stop("InvalidProjectBindings")
+  }
+  {
+    body,
+    manifest,
+    catalogs: local_project_mock_array(original, "connector_catalogs"),
+    contracts: local_project_mock_array(original, "contract_registry"),
+    views: local_project_mock_array(original, "source_views"),
+    schemas: local_project_mock_array(original, "schema_snapshots"),
+    capabilities: local_project_mock_array(original, "connector_capabilities"),
+    mappings: local_project_mock_array(original, "mapping_contracts"),
+    entries: local_project_mock_array(Json::object(manifest), "connectors"),
+  }
+}
+
+///|
+fn LocalProjectSourceEnvironmentMembers::add_declaration(
+  self : Self,
+  declaration : @row_host.RowDeclaration,
+  capability : (Json) -> Unit raise ClientStop,
+) -> Unit raise {
+  self.catalogs.push(local_project_mock_json(declaration.catalog))
+  for wire in declaration.contracts {
+    self.contracts.push(local_project_mock_json(wire))
+  }
+  for wire in declaration.view_bodies {
+    self.views.push(local_project_mock_json(wire))
+  }
+  let (schemas, capabilities) = @row_host.row_declaration_evidence_members(
+    declaration,
+  )
+  for wire in schemas {
+    self.schemas.push(local_project_mock_json(wire))
+  }
+  for wire in capabilities {
+    let selected = local_project_mock_json(wire)
+    capability(selected)
+    self.capabilities.push(selected)
+  }
+  self.entries.push(local_project_mock_json(declaration.manifest_entry))
+}
+
+///|
+fn LocalProjectSourceEnvironmentMembers::finish(
+  self : Self,
+) -> (String, String) raise ClientStop {
+  for
+    (key, values) in [
+      ("connector_catalogs", self.catalogs),
+      ("contract_registry", self.contracts),
+      ("source_views", self.views),
+      ("schema_snapshots", self.schemas),
+      ("connector_capabilities", self.capabilities),
+      ("mapping_contracts", self.mappings),
+    ] {
+    self.body[key] = local_project_mock_members(values).unwrap_or_else(() => {
+      stop("InvalidProjectBindings")
+    })
+  }
+  self.manifest["connectors"] = local_project_mock_members(self.entries).unwrap_or_else(() => {
+      stop("InvalidProjectBindings")
+    },
+  )
+  self.body["connector_manifest"] = Json::object(self.manifest)
+  ignore(self.body.remove("evidence_bundle_cid"))
+  let preimage = local_project_mock_relation_wire(Json::object(self.body)).unwrap_or_else(() => {
+      stop("InvalidProjectBindings")
+    },
+  )
+  let cid = "sha256:" + @sha.hex(@utf8.encode(preimage))
+  self.body["evidence_bundle_cid"] = Json::string(cid)
+  let wire = local_project_mock_relation_wire(Json::object(self.body)).unwrap_or_else(() => {
+      stop("InvalidProjectBindings")
+    },
+  )
+  (wire, cid)
+}
+
+///|
+fn local_project_mock_file_capability(
+  source : LocalProjectMockSourceDeclaration,
+  capability : Json,
+) -> Unit raise ClientStop {
+  guard capability is Object(fields) else { stop("InvalidProjectBindings") }
+  for binding in source._retained_files {
+    if fields.get("source_ref") ==
+      Some(Json::string(binding.content.source_ref)) {
+      guard fields.get("capability_contract_cids") is Some(Array(contracts)) else {
+        stop("InvalidProjectBindings")
+      }
+      let profile = binding._retained_read_profile.contract()
+      // Only the same bound physical implementation can advertise its profile.
+      contracts.push(
+        Json::string(@publication.publication_contract_identity(profile)),
+      )
+      contracts.sort_by((a, b) => {
+        match (a, b) {
+          (String(a), String(b)) => a.compare(b)
+          _ => 0
+        }
+      })
+    }
+  }
+}
+
+///|
 fn local_project_file_check_environment(
   base : @checked.CheckEnvironment,
   sources : Array[LocalProjectMockSourceDeclaration],
   lookup_policy : Json?,
 ) -> Result[@checked.CheckEnvironment, LocalProjectMockModelIssue] {
   try {
-    let writer = @encode.writer(4000000, 400000, 64)
-    @compiler_environment.emit(@checked.checking_environment_wire(base), writer)
-    guard local_project_mock_json(@encode.finish(writer)) is Object(body) else {
-      stop("InvalidProjectBindings")
-    }
-    if lookup_policy is Some(lookup) {
-      guard body.get("host_policy_profile") is Some(Object(policy)) else {
-        stop("InvalidProjectBindings")
-      }
-      // Keep an explicitly selected original Host policy unchanged. The
-      // Native implementation supplies its missing component, never an Allow
-      // or a replacement for the same Request's physical lookup admission.
-      if !policy.contains("lookup_execution") {
-        policy["lookup_execution"] = lookup
-      }
-    }
-    let original = Json::object(body)
-    let catalogs = local_project_mock_array(original, "connector_catalogs")
-    let contracts = local_project_mock_array(original, "contract_registry")
-    let views = local_project_mock_array(original, "source_views")
-    let schemas = local_project_mock_array(original, "schema_snapshots")
-    let capabilities = local_project_mock_array(
-      original, "connector_capabilities",
-    )
-    let mappings = local_project_mock_array(original, "mapping_contracts")
-    let manifest = match body.get("connector_manifest") {
-      Some(Object(fields)) => fields
-      None =>
-        Map([
-          ("version", Json::string("actql-connectors/0.1")),
-          ("connectors", Json::array([])),
-        ])
-      _ => stop("InvalidProjectBindings")
-    }
-    let entries = local_project_mock_array(Json::object(manifest), "connectors")
+    let members = local_project_source_environment_members(base, lookup_policy)
     for source in sources {
-      let declaration = source._retained_declaration
-      catalogs.push(local_project_mock_json(declaration.catalog))
-      for wire in declaration.contracts {
-        contracts.push(local_project_mock_json(wire))
-      }
-      for wire in declaration.view_bodies {
-        views.push(local_project_mock_json(wire))
-      }
-      let (source_schemas, source_capabilities) = @row_host.row_declaration_evidence_members(
-        declaration,
-      )
-      for wire in source_schemas {
-        schemas.push(local_project_mock_json(wire))
-      }
-      for wire in source_capabilities {
-        let capability = local_project_mock_json(wire)
-        guard capability is Object(fields) else {
-          stop("InvalidProjectBindings")
-        }
-        for binding in source._retained_files {
-          if fields.get("source_ref") ==
-            Some(Json::string(binding.content.source_ref)) {
-            guard fields.get("capability_contract_cids")
-              is Some(Array(contracts)) else {
-              stop("InvalidProjectBindings")
-            }
-            let profile = binding._retained_read_profile.contract()
-            // The original bound implementation, not a profile advertised for
-            // unrelated listing/row Sources or inferred from a resource name.
-            contracts.push(
-              Json::string(@publication.publication_contract_identity(profile)),
-            )
-            contracts.sort_by((a, b) => {
-              match (a, b) {
-                (String(a), String(b)) => a.compare(b)
-                _ => 0
-              }
-            })
-          }
-        }
-        capabilities.push(capability)
-      }
-      entries.push(local_project_mock_json(declaration.manifest_entry))
-      for write in source._retained_writes {
-        mappings.push(local_project_mock_json(write.mapping.body))
-      }
-    }
-    for
-      (key, values) in [
-        ("connector_catalogs", catalogs),
-        ("contract_registry", contracts),
-        ("source_views", views),
-        ("schema_snapshots", schemas),
-        ("connector_capabilities", capabilities),
-        ("mapping_contracts", mappings),
-      ] {
-      body[key] = local_project_mock_members(values).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
+      members.add_declaration(source._retained_declaration, capability => {
+        local_project_mock_file_capability(source, capability)
       })
+      for write in source._retained_writes {
+        members.mappings.push(local_project_mock_json(write.mapping.body))
+      }
     }
-    manifest["connectors"] = local_project_mock_members(entries).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      },
-    )
-    body["connector_manifest"] = Json::object(manifest)
-    ignore(body.remove("evidence_bundle_cid"))
-    let preimage = local_project_mock_relation_wire(Json::object(body)).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      },
-    )
-    let cid = "sha256:" + @sha.hex(@utf8.encode(preimage))
-    body["evidence_bundle_cid"] = Json::string(cid)
-    let wire = local_project_mock_relation_wire(Json::object(body)).unwrap_or_else(() => {
-        stop("InvalidProjectBindings")
-      },
-    )
+    let (wire, cid) = members.finish()
     match local_admitted_check_environment(wire, cid) {
       Some(prepared) => Ok(prepared)
       None => Err(Environment)
@@ -455,7 +501,9 @@ fn local_command_project_publication(
 ) -> (@source_publication.PreparedPublishedQueryEnvironment, String) raise ClientStop {
   if command_preparation_invocation.val is Some(original) {
     let mock = original.project.bind(project => project.mock_declarations)
-    if mock is Some(_) || original.declared_file_sources is Some(_) {
+    if mock is Some(_) ||
+      original.declared_file_sources is Some(_) ||
+      original.file_inputs is Some(_) {
       if original.closing || original.closed {
         stop("LocalBusinessOriginalUnavailable")
       }
@@ -476,6 +524,30 @@ fn local_command_project_publication(
           is Ok(@authorization.Allow(_))
         }
       })
+      if original.file_inputs is Some(files) {
+        guard checking is Some((capture, principal)) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        original.require_project_file_publication(
+          files, environment, capture, principal,
+        )
+        let (aliases, updates) = match original.declared_file_sources {
+          Some((sources, _)) =>
+            (local_project_file_source_aliases(sources, visible), [])
+          None =>
+            match mock {
+              Some(declarations) =>
+                (
+                  declarations.source_aliases(visible~),
+                  declarations.update_aliases(visible~),
+                )
+              None => ([], [])
+            }
+        }
+        return original.prepare_project_file_publication(
+          files, environment, capture, principal, aliases, updates,
+        )
+      }
       let result = match original.declared_file_sources {
         Some((sources, _)) =>
           local_project_file_publication(
