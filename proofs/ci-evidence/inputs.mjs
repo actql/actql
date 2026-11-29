@@ -16,7 +16,8 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '00d44ae289d9920d2e5d810053f5bbcfb92d60f339608915ce374b4b2e3beb4c',
+  authoredDigest: '3090ab94831260dba3f0e43efe7da2edfc3130808f5dd24ecbd98311be4476c5',
+  previousAuthoredDigest: '00d44ae289d9920d2e5d810053f5bbcfb92d60f339608915ce374b4b2e3beb4c',
   preTypedRunnerDigest: '78e51eef02e37de40f4188068a47e3e61c1f5ce399bbc6345e854e53073b3d35',
   digest: 'e5b055d7c80869c1e24a66521a3eb9cbf48f5e0c3433f172fadcc142a152bd3f',
   preTypedExecutorDigest: '3c9f611d8d88c6fa834cda5ca6deb4cbc797e572b17061e470c065afd9f647d5',
@@ -430,7 +431,8 @@ function buildActionInputs({tree, revision, action, runtime}) {
     'execute.mts', 'execute.test.mts', 'execution-original.mts', 'executor-close.test.mts', 'fixture.mts', 'fixture.test.mts',
   ].some(path => tree.entries.has(pipelineRoot + path));
   const allTyped = pipelineBoundaries.every(({authoredPath}) => tree.entries.has(authoredPath));
-  for (const {path, digest, authoredPath, authoredDigest, legacyDigest, preResourceDigest, preTypedPlanDigest,
+  for (const {path, digest, authoredPath, authoredDigest, previousAuthoredDigest, legacyDigest,
+    preResourceDigest, preTypedPlanDigest,
     preTypedExecutionDigest, preTypedWorkspaceDigest, preTypedExecutorDigest, preTypedRunnerDigest} of pipelineBoundaries) {
     const typed = authoredPath && tree.entries.has(authoredPath);
     const selected = typed ? authoredPath : path;
@@ -439,7 +441,8 @@ function buildActionInputs({tree, revision, action, runtime}) {
     if (typed) {
       const declaration = authoredPath.slice(0, -4) + '.d.mts';
       const expected = preTypedRunnerDigest && !allTyped ? preTypedRunnerDigest : authoredDigest;
-      if (actual !== expected || tree.entries.has(declaration))
+      const reviewedPrevious = allTyped && actual === previousAuthoredDigest;
+      if ((actual !== expected && !reviewedPrevious) || tree.entries.has(declaration))
         unresolved.add('unreviewed pipeline inventory import/effect boundary');
       continue;
     }
