@@ -224,6 +224,13 @@ test "key-scoped capacity requires original transaction and shares row rollback 
     )
     is Err(Physical(_)),
   )
+  // A declined growth still observes the original transaction boundary.
+  assert_true(
+    database.grow_key_capacity_in_transaction(
+      "scope", "one", zero, 5L, 1L, 4L, 3L,
+    )
+    is Err(Physical(_)),
+  )
   assert_true(database.read_capacity("scope", "one") is Err(NotFound))
   database.begin_immediate().unwrap()
   database

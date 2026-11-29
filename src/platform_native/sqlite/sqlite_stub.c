@@ -2605,10 +2605,9 @@ int32_t actql_native_sqlite_database_grow_key_capacity_in_transaction(
   int32_t key_length,
   int64_t previous_bytes,
   int64_t previous_objects,
-  int64_t bytes,
-  int64_t objects,
-  int64_t max_bytes,
-  int64_t max_objects
+  int64_t next_bytes,
+  int64_t next_objects,
+  int32_t may_create
 ) {
   if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
   if (database->transaction_fenced || database->lookup_generation != 0)
@@ -2619,11 +2618,7 @@ int32_t actql_native_sqlite_database_grow_key_capacity_in_transaction(
       "key capacity growth requires an active transaction");
     return -1;
   }
-  if (previous_bytes < 0 || previous_objects < 0 || bytes <= 0 || objects <= 0 ||
-      max_bytes < previous_bytes || max_objects < previous_objects ||
-      bytes > max_bytes - previous_bytes || objects > max_objects - previous_objects) return 6;
-  const int64_t next_bytes = previous_bytes + bytes;
-  const int64_t next_objects = previous_objects + objects;
+  if (next_bytes < 0 || next_objects < 0) return 6;
   // One indexed CAS, then first-insert only when the expected counters are zero.
   // Never delete/recreate an existing row or scan another scope's history.
   for (int first_insert = 0; first_insert < 2; first_insert++) {
@@ -2666,7 +2661,7 @@ int32_t actql_native_sqlite_database_grow_key_capacity_in_transaction(
     }
     if (result != 0) return result;
     if (changed == 1) return 0;
-    if (changed != 0 || first_insert || previous_bytes != 0 || previous_objects != 0) return 2;
+    if (changed != 0 || first_insert || !may_create) return 2;
   }
   return 2;
 }

@@ -519,10 +519,9 @@ extern "C" fn database_grow_key_capacity_in_transaction_ffi(
   key_length : Int,
   previous_bytes : Int64,
   previous_objects : Int64,
-  bytes : Int64,
-  objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
+  next_bytes : Int64,
+  next_objects : Int64,
+  may_create : Bool,
 ) -> Int = "actql_native_sqlite_database_grow_key_capacity_in_transaction"
 
 ///|
@@ -1673,6 +1672,18 @@ pub fn Database::grow_key_capacity_in_transaction(
       max_objects < 0L {
       return Err(InvalidLimit)
     }
+    let next_bytes = @arithmetic.checked_bounded_capacity_growth(
+      previous.reserved_bytes,
+      bytes,
+      max_bytes,
+    )
+    let next_objects = @arithmetic.checked_bounded_capacity_growth(
+      previous.reserved_objects,
+      objects,
+      max_objects,
+    )
+    // The original physical transaction check still precedes the Common
+    // quota refusal. A negative successor carries the refusal without a box.
     match
       database_grow_key_capacity_in_transaction_ffi(
         self,
@@ -1682,10 +1693,9 @@ pub fn Database::grow_key_capacity_in_transaction(
         key_bytes.length(),
         previous.reserved_bytes,
         previous.reserved_objects,
-        bytes,
-        objects,
-        max_bytes,
-        max_objects,
+        next_bytes,
+        next_objects,
+        previous.reserved_bytes == 0L && previous.reserved_objects == 0L,
       ) {
       0 => Ok(())
       code => Err(operation_issue(self, code))

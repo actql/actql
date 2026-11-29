@@ -61,3 +61,20 @@ pub fn clamp(input : Value?, maximum : Value) -> Value {
     None => maximum
   }
 }
+
+///|
+/// Select the next exact count for a positive growth under a signed bound.
+/// Returns -1 on refusal. A valid successor is always strictly positive.
+pub fn checked_bounded_capacity_growth(
+  previous : Int64,
+  added : Int64,
+  maximum : Int64,
+) -> Int64 {
+  guard previous >= 0L &&
+    added > 0L &&
+    previous <= maximum &&
+    added <= maximum - previous else {
+    return -1L
+  }
+  previous + added
+}

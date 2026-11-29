@@ -1,6 +1,7 @@
 supported_targets = "+js+wasm+native"
 
 import {
+  "actql/actql/capacity_arithmetic" @arithmetic,
   "moonbitlang/core/encoding/utf8",
   "actql/actql/platform_native/filesystem",
 }
