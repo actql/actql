@@ -3,9 +3,31 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {machineCid} from './actql-spec-family.mjs';
-import {parameterPrograms} from './parameter-schema.mjs';
+import {parameterPrograms, type ProgramRegistry} from './parameter-schema.mjs';
 
-const closed = properties => ({type:'object', additionalProperties:false,
+export type LiteralSchema = {
+  type?: string;
+  const?: unknown;
+  enum?: unknown[];
+  pattern?: string;
+  minProperties?: number;
+  maxProperties?: number;
+  additionalProperties?: boolean | LiteralSchema;
+  required?: string[];
+  properties?: Record<string, LiteralSchema>;
+  oneOf?: LiteralSchema[];
+  anyOf?: LiteralSchema[];
+  not?: LiteralSchema;
+  examples?: unknown;
+};
+export type LiteralAlternatives = LiteralSchema & {oneOf: LiteralSchema[]};
+type LiteralSchemaRole = 'source' | 'node' | 'cell' | 'effect-value';
+type OwnedLiteralSchema = {schema: LiteralAlternatives; role: LiteralSchemaRole};
+type ExpressionRegistry = {schemas: Record<string, unknown>; laws: Record<string, unknown>};
+type LiteralProgram = {properties: {effects: {additionalProperties: LiteralAlternatives}}};
+type ProtocolRegistry = ProgramRegistry<LiteralProgram>;
+
+const closed = <Properties extends Record<string, LiteralSchema>,>(properties: Properties) => ({type:'object', additionalProperties:false,
   required:Object.keys(properties), properties});
 export const sourceTypedLiteral = closed({typed_literal:closed({
   type:{const:'json'}, value:{type:'string'},
@@ -37,18 +59,18 @@ export const typedJsonLaw = {
   consumers:'Graph Delta and snapshot identity-body parsers consume an explicitly checked JSON payload through the common read-only accessor. Their semantic body format is not the typed-cell envelope. No graph identity, execution owner or authority is invented by this conversion.',
 };
 
-const isSourceAlternative = (form, name) =>
+const isSourceAlternative = (form: LiteralSchema, name: string) =>
   form.required?.length === 1 && form.required[0] === name;
 
-function ownedLiteralSchemas(expressions, protocol) {
-  const owned = [], seen = new Set();
-  const add = (root, path, role) => {
-    let schema = root;
+function ownedLiteralSchemas(expressions: ExpressionRegistry, protocol: ProtocolRegistry) {
+  const owned: OwnedLiteralSchema[] = [], seen = new Set<LiteralAlternatives>();
+  const add = (root: unknown, path: readonly string[], role: LiteralSchemaRole) => {
+    let schema = root as LiteralAlternatives & Record<string, unknown>;
     const label = `${role}: ${path.join('.')}`;
     for (const key of path) {
       assert.ok(schema && typeof schema === 'object' && Object.hasOwn(schema, key),
         `Missing owned typed JSON schema ${label}`);
-      schema = schema[key];
+      schema = schema[key] as typeof schema;
     }
     assert.ok(Array.isArray(schema?.oneOf), `Missing owned alternatives ${label}`);
     assert.ok(!seen.has(schema), `Duplicate owned typed JSON schema ${label}`);
@@ -74,7 +96,7 @@ function ownedLiteralSchemas(expressions, protocol) {
     ['fragment', 'machine_expression', 'node'],
     ['predicate_consumer', 'source_expression', 'source'],
     ['predicate_consumer', 'machine_expression', 'node'],
-  ]) add(expressions, ['schemas', name, '$defs', definition], role);
+  ] as const) add(expressions, ['schemas', name, '$defs', definition], role);
   for (const program of parameterPrograms(protocol)) {
     for (const name of ['predicate', 'value_expression']) {
       add(program, ['$defs', name], 'source');
@@ -96,8 +118,8 @@ function ownedLiteralSchemas(expressions, protocol) {
   return owned;
 }
 
-function updateLiteralSchema({schema, role}, write, exactInteger) {
-  const typed = form => role === 'node'
+function updateLiteralSchema({schema, role}: OwnedLiteralSchema, write: boolean, exactInteger: boolean) {
+  const typed = (form: LiteralSchema) => role === 'node'
     ? form.properties?.op?.const === 'typed_literal'
     : isSourceAlternative(form, 'typed_literal');
   if (role === 'cell') {
@@ -116,7 +138,7 @@ function updateLiteralSchema({schema, role}, write, exactInteger) {
     ? 'stale typed JSON expression node schema' : 'stale source typed JSON literal schema');
 }
 
-export function updateTypedJsonContracts(expressions, protocol, write = false) {
+export function updateTypedJsonContracts(expressions: ExpressionRegistry, protocol: ProtocolRegistry, write = false) {
   // Resolve every owned root before any writer mutation, so missing or aliased
   // roots cannot silently skip part of the contract or leave a partial repair.
   for (const owned of ownedLiteralSchemas(expressions, protocol)) {
@@ -159,7 +181,7 @@ export function typedJsonClientPin({declaration = false} = {}) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const paths = ['spec/contracts/actql-expressions.json', 'spec/contracts/actql-protocol-schemas.json'];
-  const bodies = paths.map(path => JSON.parse(readFileSync(path, 'utf8')));
+  const bodies = paths.map(path => JSON.parse(readFileSync(path, 'utf8'))) as [ExpressionRegistry, ProtocolRegistry];
   if (process.argv.includes('--write')) {
     updateTypedJsonContracts(...bodies, true);
     bodies.forEach((body, index) => writeFileSync(paths[index], JSON.stringify(body, null, 2) + '\n'));
