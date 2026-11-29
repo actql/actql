@@ -165,19 +165,31 @@ class Client:
     def test_new_python_project_outside_conventional_package_directory_is_discovered(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / 'outside/src/new_sdk').mkdir(parents=True)
-            (root / 'outside/pyproject.toml').write_text(
-                '[project]\nname="new-sdk"\n[tool.setuptools.packages.find]\nwhere=["src"]\n')
-            (root / 'outside/src/new_sdk/__init__.py').write_text('def decide(value):\n    return value\n')
-            result = source_projects(root, ['outside/pyproject.toml', 'outside/src/new_sdk/__init__.py'])
-            self.assertEqual(result['roots'][0]['name'], 'new-sdk')
-            self.assertEqual(result['modules'][0]['operations'][0]['name'], 'decide')
+            projects = (
+                ('outside', 'new-sdk', 'new_sdk'),
+                ('experiments/probe', 'experimental-probe', 'experimental_probe'),
+            )
+            files = []
+            for directory, name, package in projects:
+                manifest = f'{directory}/pyproject.toml'
+                module = f'{directory}/src/{package}/__init__.py'
+                (root / module).parent.mkdir(parents=True)
+                (root / manifest).write_text(
+                    f'[project]\nname="{name}"\n[tool.setuptools.packages.find]\nwhere=["src"]\n')
+                (root / module).write_text('def decide(value):\n    return value\n')
+                files.extend([manifest, module])
+            result = source_projects(root, files)
+            self.assertCountEqual([project['name'] for project in result['roots']],
+                                  [name for _, name, _ in projects])
+            self.assertEqual({module['module']: module['operations'][0]['name']
+                              for module in result['modules']},
+                             {f'{directory}/src/{package}/__init__.py': 'decide'
+                              for directory, _, package in projects})
 
-    def test_current_normal_python_projects_are_present_without_hiding_experimental_candidates(self):
+    def test_current_normal_python_projects_are_discovered(self):
         result = source_projects(Path(__file__).resolve().parent.parent)
         discovered = {value['name'] for value in result['roots']}
         self.assertTrue({'actql', 'actql-sdk', 'actql-local-runtime'} <= discovered)
-        self.assertIn('actql-local-wasm-probe', discovered)
         self.assertTrue(any(value['module'].endswith('/_wire.py') for value in result['modules']))
 
 
