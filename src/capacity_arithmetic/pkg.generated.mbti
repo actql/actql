@@ -14,6 +14,8 @@ pub fn checked_nonnegative_add_product(Int64, Int64, Int64) -> Int64?
 
 pub fn clamp(Value?, Value) -> Value
 
+pub fn[E] finish_journal_key_capacity_growth((Int64, Int64), (JournalKeyCapacityWrite) -> Result[Bool, E], E) -> Result[Unit, E]
+
 pub fn journal_mutation_failure_confirmed(JournalMutationFailure, Bool, Bool) -> Bool
 
 pub fn journal_next_claim_ordinal(Int64, Int64) -> Int64?
@@ -41,6 +43,11 @@ pub(all) enum Issue {
   InvalidValue
   Overflow
 } derive(Eq, @debug.Debug)
+
+pub(all) enum JournalKeyCapacityWrite {
+  UpdateExact
+  InsertInitial
+}
 
 pub(all) enum JournalMutationFailure {
   BodyRefused
