@@ -105076,6 +105076,355 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_physical_port.mbt",
+      "sha256": "d568adbdff53b70fcec1e7c0154bd2c6c186a18b595c52537aa9dd96c7d2378e",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_physical_join_word64",
+          "declaration": "client_journal_physical_join_word64 ( words : ClientJournalPhysicalWord64 , ) - > UInt64"
+        },
+        {
+          "name": "client_journal_physical_split_word64",
+          "declaration": "client_journal_physical_split_word64 ( bits : UInt64 , ) - > ClientJournalPhysicalWord64"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal physical traits and scalar representation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_physical_join_word64",
+            "client_journal_physical_split_word64"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "## Local Journal physical operations"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalPort[Store, E]"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalKey"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "revision and bytes on that same physical read before returning any target body."
+              }
+            ],
+            "failure": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "A confirmed step followed by a failed scope return keeps both observations."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "read facts expire at the existing scope boundary, including callbacks, await"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalCapacity"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port_wbtest.mbt",
+                "anchor": "test \"Local physical journal 64-bit words preserve both signed and unsigned limits\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+      "sha256": "24ae1aa9bab6d18161d4b7841a3089a5fdadf1c1c36e9d1d84c7675ce48d31aa",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_snapshot_invalidation",
+          "declaration": "client_journal_snapshot_invalidation ( mutated_namespace : String ? , ) - > ClientJournalSnapshotInvalidation"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal snapshot invalidation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_snapshot_invalidation"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "pub fn client_journal_snapshot_invalidation("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "pub(all) enum ClientJournalSnapshotInvalidation"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "mutated_namespace : String?"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "fn NativeLocalJournalCapture::retire_original_adoption_observation("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "match @host.client_journal_snapshot_invalidation(table)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "None => ReadFence"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "self.clear_read_operation_facts()"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "resources.retain_effect_journal_route_controls(additional_controls~)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "Some(_) => UnobservedRows"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation_wbtest.mbt",
+                "anchor": "test \"Journal snapshot retirement follows exact mutation roles and the read fence\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+      "sha256": "5b42283776592e3bcdd6f4ddc86a516aa3b5ebf85a7382cd41eb17d8e630ca3f",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_transaction_disposition",
+          "declaration": "client_journal_transaction_disposition ( step : ClientJournalPhysicalTransactionStep , reported : ClientJournalTransactionScopeResult , state : ClientJournalPhysicalTransactionState ? , ) - > ClientJournalTransactionDisposition"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal transaction confirmation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_transaction_disposition"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub fn client_journal_transaction_disposition("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub(all) enum ClientJournalTransactionScopeResult"
+              }
+            ],
+            "identity": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The active-state sample belongs to the same physical entry."
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "(ReturnedSuccess, Commit | Rollback, Some(NoActiveTransaction))"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/platform_native/client_host/journal_read_access.mbt",
+                "anchor": "ScopeStep(_, _, _) => true"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "_ => TransactionRequiresReconciliation"
+              }
+            ],
+            "resources": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The Common Journal chooses each target and funds its bounds."
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub(all) enum ClientJournalTransactionDisposition"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation_wbtest.mbt",
+                "anchor": "test \"only a definitely unstarted immediate begin avoids reconciliation\""
+              },
+              {
+                "path": "src/platform_native/client_host/journal_read_access_wbtest.mbt",
+                "anchor": "test \"routed transaction uncertainty fences the same physical DB without resetting it\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "src/run_publication_host/client_journal_funded_read.mbt",
+      "sha256": "d7b455cbd512fc5e72d9a0f59e2716a8d2ac86451aa3282f83b5b961e520df97",
+      "exports": [],
+      "operations": [
+        {
+          "name": "[Store,E,Bound]read_client_journal_funded_row",
+          "declaration": "[ Store , E , Bound ] read_client_journal_funded_row ( port : ClientJournalPhysicalPort [ Store , E ] , store : Store , target : ClientJournalPhysicalReadTarget , bound : Bound , fund : ( Store , ClientJournalPhysicalReadTarget , ClientJournalPhysicalHeader , Bound , ) - > Result [ Unit , E ] , ) - > Result [ ClientJournalPhysicalRow ? , E ]"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal funded exact row read",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[Store,E,Bound]read_client_journal_funded_row"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "An original bounded read can observe a header, fund its exact extent and copy"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "pub fn[Store, E, Bound] read_client_journal_funded_row("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "exact header's row before copying, including an ordered next target"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "match (port.observe_header)(store, target)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "Confirmed absence, query failure and funding refusal take no body loan."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "read facts expire at the existing scope boundary, including callbacks, await"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "if fund(store, target, header, bound) is Err(issue)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read_wbtest.mbt",
+                "anchor": "test \"funded Journal selection reaches exact row once in the original order\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],

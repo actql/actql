@@ -343,7 +343,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Ok(value) => value
   }
   let (epoch, journal) = match
-    original.bootstrap_read_stage(database, fn(bootstrap) {
+    original.bootstrap_read_stage(database, self.crypto, fn(bootstrap) {
       let initial = match self.initial_signing {
         None => None
         Some((material, policy)) =>
@@ -435,7 +435,7 @@ fn NativeLocalJournalOriginalResources::check_opened_journal_originals(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  self.audit_read_stage(host.database, reads => {
+  self.audit_read_stage(host.database, host.epoch.crypto, reads => {
     host.session.settings.check_retained(host.database, reads=Some(reads))
   })
 }
@@ -469,7 +469,7 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  self.audit_read_stage(host.database, reads => {
+  self.audit_read_stage(host.database, host.epoch.crypto, reads => {
     host.check_binding_sqlite_original(reads=Some(reads))
   })
 }

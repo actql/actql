@@ -322,15 +322,13 @@ pub fn Database::reserve_capacity_in_transaction(
 }
 
 ///|
-pub fn Database::grow_key_capacity_in_transaction(
+fn Database::apply_key_capacity_growth(
   _self : Database,
   _scope : String,
   _key : String,
   _previous : NativeCapacityUsage,
-  _bytes : Int64,
-  _objects : Int64,
-  _max_bytes : Int64,
-  _max_objects : Int64,
+  _next : (Int64, Int64),
+  _valid_limits : Bool,
 ) -> Result[Unit, NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }

@@ -57,22 +57,50 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       : gitTree(root, entry.revision ?? currentConfigurationReviewRevision);
     const body = selectedTree.read(path).toString();
     if (path === 'src/platform_native/sqlite/moon.pkg') {
-      assert.equal(entry.revision, sqliteCapacityReview.source);
-      assert.equal(hash(body), sqliteCapacityReview.sha256);
+      const reviewedSelectorTree = gitTree(root, sqliteCapacityReview.source);
+      const reviewedSelector = reviewedSelectorTree.read(path).toString();
+      assert.equal(hash(reviewedSelector), sqliteCapacityReview.sha256);
       const prior = gitTree(root, sqliteCapacityReview.previousRevision).read(path).toString();
       assert.equal(hash(prior), sqliteCapacityReview.previousSha256);
-      let reconstructed = body;
+      let reconstructed = reviewedSelector;
       for (const selector of sqliteCapacityReview.addedSelectors) {
         assert.deepEqual(selector.targets, ['native']);
         const line = `    "${selector.file}": [ "native" ],\n`;
-        assert.equal(body.split(line).length, 2);
+        assert.equal(reconstructed.split(line).length, 2);
         reconstructed = reconstructed.replace(line, '');
       }
       assert.equal(reconstructed, prior, 'Only the reviewed Native key-capacity selector changed');
-      assert.deepEqual(packageImports(body).imports, packageImports(prior).imports);
+      const imported = 'actql/actql/capacity_arithmetic';
+      const importLine = `  "${imported}" @arithmetic,
+`;
+      assert.equal(body.split(importLine).length, 2);
+      assert.equal(body.replace(importLine, ''), reviewedSelector);
+      assert.equal(hash(body), entry.digest);
+      assert.deepEqual(packageImports(body).imports, [...packageImports(prior).imports, imported].sort());
       assert.equal(currentTree.read(path).toString(), body);
-      assert.equal(currentPackageConfigurationReviewFor(request(path, hash(prior))), null);
+      for (const stale of [prior, reviewedSelector]) {
+        assert.equal(packageConfigurationReviewFor(request(path, hash(stale))), null);
+      }
       const selected = packageSourceInputs({tree: currentTree, packages: ['src/platform_native/sqlite'], target: 'js'});
+      assert.deepEqual(selected.unresolved, []);
+      const common = 'src/capacity_arithmetic';
+      const members = [...currentTree.entries.keys()].filter(member =>
+        member.startsWith(`${common}/`) && !member.slice(common.length + 1).includes('/')).sort();
+      assert(members.includes(`${common}/journal_capacity.mbt`));
+      assert(members.includes(`${common}/arithmetic.mbt`));
+      assert(members.includes(`${common}/moon.pkg`));
+      assert.deepEqual(selected.directories.find(directory => directory.path === `${common}/*`)?.members, members);
+      for (const member of members) {
+        assert(selected.paths.includes(member));
+        assert.equal(currentTree.entries.get(member)?.kind, 'blob');
+        assert.equal(currentTree.entries.get(member)?.mode, '100644');
+      }
+      const changed = {...currentTree, read: member => member === path
+        ? Buffer.from(body.replace('@arithmetic,', '@different,'))
+        : currentTree.read(member)};
+      const refused = packageSourceInputs({tree: changed, packages: ['src/platform_native/sqlite'], target: 'js'});
+      assert(refused.unresolved.includes(`Unreviewed package configuration: ${path}`));
+      assert(!refused.packageConfigurations.some(entry => entry.path === path));
       for (const member of ['owned_body_extent_native.mbt', 'owned_body_extent_unsupported.mbt', 'sqlite_stub.c']) {
         const source = `src/platform_native/sqlite/${member}`;
         assert(selected.paths.includes(source));
@@ -80,9 +108,9 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
         assert.equal(currentTree.entries.get(source)?.mode, '100644');
       }
       for (const fixture of sqliteCapacityReview.fixtures) {
-        assert.equal(hash(selectedTree.read(fixture.path)), fixture.sha256);
-        assert.equal(selectedTree.read(fixture.path).length, fixture.bytes);
-        assert.equal(selectedTree.entries.get(fixture.path)?.mode, fixture.mode);
+        assert.equal(hash(reviewedSelectorTree.read(fixture.path)), fixture.sha256);
+        assert.equal(reviewedSelectorTree.read(fixture.path).length, fixture.bytes);
+        assert.equal(reviewedSelectorTree.entries.get(fixture.path)?.mode, fixture.mode);
         assert(selected.paths.includes(fixture.path));
       }
     }

@@ -381,12 +381,20 @@ fn journal_test_original_commit_failure(
     observation.result is Err(original) else {
     return false
   }
+  let selected = native_journal_physical_step_observation(Ok(observation))
+  guard selected.result is Err(reported) && reported.cause is PhysicalSqlite(_) else {
+    return false
+  }
   if reply_lost {
     original.reply is @sqlite.SqlReplyLost &&
-    observation.state is Some(Ok(@sqlite.NoActiveSqliteTransaction))
+    observation.state is Some(Ok(@sqlite.NoActiveSqliteTransaction)) &&
+    reported.reply is @host.StepReplyLost &&
+    selected.state is Some(Ok(@host.NoActiveTransaction))
   } else {
     original.reply is @sqlite.SqlNotIssued &&
-    observation.state is Some(Ok(@sqlite.ActiveSqliteTransaction))
+    observation.state is Some(Ok(@sqlite.ActiveSqliteTransaction)) &&
+    reported.reply is @host.StepNotIssued &&
+    selected.state is Some(Ok(@host.ActiveTransaction))
   }
 }
 
@@ -396,4 +404,20 @@ fn journal_test_routed_commit_issue() -> NativeClientRunJournalIssue {
     ScopeStep(@sqlite.Commit, OriginalResourceScopePending, None),
     None,
   )
+}
+
+///|
+test "Native Journal clock and entropy use signed samples and the selected library" {
+  let crypto = epoch_test_crypto()
+  let unix = native_journal_physical_clock(@host.UnixMilliseconds).unwrap()
+  let first = native_journal_physical_clock(@host.MonotonicMilliseconds).unwrap()
+  assert_true(unix > 0L && first >= 0L)
+  assert_true(
+    native_journal_physical_random(crypto, 0)
+    is Err(PhysicalEntropy(@crypto.InvalidInput)),
+  )
+  assert_eq(native_journal_physical_random(crypto, 32).unwrap().length(), 32)
+  let last = native_journal_physical_clock(@host.MonotonicMilliseconds).unwrap()
+  assert_true(last >= first)
+  crypto.close_checked().unwrap()
 }

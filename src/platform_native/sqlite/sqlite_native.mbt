@@ -496,18 +496,15 @@ extern "C" fn database_transaction_fenced_ffi(database : Database) -> Bool = "ac
 
 ///|
 #borrow(database, scope, key)
-extern "C" fn database_reserve_capacity_ffi(
+extern "C" fn capacity_insert_ffi(
   database : Database,
   scope : Bytes,
   scope_length : Int,
   key : Bytes,
   key_length : Int,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
-  caller_transaction : Int,
-) -> Int = "actql_native_sqlite_database_reserve_capacity"
+  bytes : Int64,
+  objects : Int64,
+) -> Int = "actql_native_sqlite_capacity_insert"
 
 ///|
 #borrow(database, scope, key)
@@ -519,57 +516,77 @@ extern "C" fn database_grow_key_capacity_in_transaction_ffi(
   key_length : Int,
   previous_bytes : Int64,
   previous_objects : Int64,
-  bytes : Int64,
-  objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
+  next_bytes : Int64,
+  next_objects : Int64,
+  may_create : Bool,
 ) -> Int = "actql_native_sqlite_database_grow_key_capacity_in_transaction"
 
 ///|
 #borrow(database, scope, key)
-extern "C" fn database_release_capacity_ffi(
+extern "C" fn capacity_delete_exact_ffi(
   database : Database,
   scope : Bytes,
   scope_length : Int,
   key : Bytes,
   key_length : Int,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-) -> Int = "actql_native_sqlite_database_release_capacity"
+  bytes : Int64,
+  objects : Int64,
+) -> Int = "actql_native_sqlite_capacity_delete_exact"
+
+///|
+#borrow(database, scope)
+extern "C" fn claim_tail_ffi(
+  database : Database,
+  scope : Bytes,
+  scope_length : Int,
+) -> Int = "actql_native_sqlite_claim_tail"
 
 ///|
 #borrow(database, scope, key)
-extern "C" fn database_release_capacity_in_transaction_ffi(
+extern "C" fn claim_insert_ffi(
   database : Database,
   scope : Bytes,
   scope_length : Int,
   key : Bytes,
   key_length : Int,
-  reserved_bytes : Int64,
-  reserved_objects : Int64,
-) -> Int = "actql_native_sqlite_database_release_capacity_in_transaction"
+  ordinal : Int64,
+) -> Int = "actql_native_sqlite_claim_insert"
 
 ///|
-#borrow(database, scope, key)
-extern "C" fn database_claim_ordinal_ffi(
+#borrow(database)
+extern "C" fn capacity_ready_ffi(
   database : Database,
-  scope : Bytes,
-  scope_length : Int,
-  key : Bytes,
-  key_length : Int,
-  max_claims : Int64,
-) -> Int = "actql_native_sqlite_database_claim_ordinal"
+  caller_claim : Bool,
+) -> Int = "actql_native_sqlite_capacity_ready"
 
 ///|
-#borrow(database, scope, key)
-extern "C" fn database_claim_ordinal_in_transaction_ffi(
+#borrow(database)
+extern "C" fn capacity_prepare_commit_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_prepare_commit"
+
+///|
+#borrow(database)
+extern "C" fn capacity_commit_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_commit"
+
+///|
+#borrow(database)
+extern "C" fn capacity_rollback_ffi(database : Database) -> Int = "actql_native_sqlite_capacity_rollback"
+
+///|
+#borrow(database)
+extern "C" fn capacity_fence_ffi(
   database : Database,
-  scope : Bytes,
-  scope_length : Int,
-  key : Bytes,
-  key_length : Int,
-  max_claims : Int64,
-) -> Int = "actql_native_sqlite_database_claim_ordinal_in_transaction"
+  committing : Bool,
+  primary : Int,
+  rollback : Int,
+  state : Int,
+) -> Unit = "actql_native_sqlite_capacity_fence"
+
+///|
+#borrow(database)
+extern "C" fn mutation_require_caller_transaction_ffi(
+  database : Database,
+  kind : Int,
+) -> Bool = "actql_native_sqlite_mutation_require_caller_transaction"
 
 ///|
 #borrow(database, scope, key)
@@ -1645,19 +1662,13 @@ pub fn Database::reserve_capacity_in_transaction(
 }
 
 ///|
-/// Grow only the exact original key in the caller's active transaction. Bounds
-/// apply to this protocol scope, never to the namespace's retained history.
-/// A stale or absent nonzero original refuses; no accounting row is released.
-/// The caller owns commit/rollback and any unconfirmed transaction outcome.
-pub fn Database::grow_key_capacity_in_transaction(
+fn Database::apply_key_capacity_growth(
   self : Database,
   scope : String,
   key : String,
   previous : NativeCapacityUsage,
-  bytes : Int64,
-  objects : Int64,
-  max_bytes : Int64,
-  max_objects : Int64,
+  next : (Int64, Int64),
+  valid_limits : Bool,
 ) -> Result[Unit, NativeSqliteIssue] {
   self.with_original_store_sql(false, fn() {
     let scope_bytes = @utf8.encode(scope)
@@ -1665,12 +1676,7 @@ pub fn Database::grow_key_capacity_in_transaction(
     if !valid_name(scope_bytes) || !valid_name(key_bytes) {
       return Err(InvalidName)
     }
-    if previous.reserved_bytes < 0L ||
-      previous.reserved_objects < 0L ||
-      bytes <= 0L ||
-      objects <= 0L ||
-      max_bytes < 0L ||
-      max_objects < 0L {
+    if !valid_limits {
       return Err(InvalidLimit)
     }
     match
@@ -1682,10 +1688,9 @@ pub fn Database::grow_key_capacity_in_transaction(
         key_bytes.length(),
         previous.reserved_bytes,
         previous.reserved_objects,
-        bytes,
-        objects,
-        max_bytes,
-        max_objects,
+        next.0,
+        next.1,
+        previous.reserved_bytes == 0L && previous.reserved_objects == 0L,
       ) {
       0 => Ok(())
       code => Err(operation_issue(self, code))
@@ -1716,27 +1721,57 @@ fn Database::reserve_capacity_transaction(
       max_objects < 0L {
       return Err(InvalidLimit)
     }
-    match
-      database_reserve_capacity_ffi(
-        self,
-        scope_bytes,
-        scope_bytes.length(),
-        key_bytes,
-        key_bytes.length(),
-        reserved_bytes,
-        reserved_objects,
-        max_bytes,
-        max_objects,
-        if caller_transaction {
-          1
-        } else {
-          0
-        },
-      ) {
-      0 => Ok(true)
-      7 => Ok(false)
-      code => Err(operation_issue(self, code))
+    let ready = capacity_ready_ffi(self, false)
+    if ready != 0 {
+      return Err(operation_issue(self, ready))
     }
+    let requested = (reserved_bytes, reserved_objects)
+    let maximum = (max_bytes, max_objects)
+    if !@arithmetic.journal_reservation_fits((0L, 0L), requested, maximum) {
+      return Err(CapacityExceeded)
+    }
+    self.with_capacity_mutation(caller_transaction, 0, () => {
+      let original = self.capacity_mutation_original(scope_bytes, key_bytes)
+      match original {
+        Err(code) => Err(code)
+        Ok(previous) =>
+          match @arithmetic.journal_reservation_insert(previous, requested) {
+            AlreadySatisfied => Ok(false)
+            DifferentOriginal => Err(2)
+            Apply => {
+              let read = database_capacity_usage_ffi(
+                self,
+                scope_bytes,
+                scope_bytes.length(),
+              )
+              if read != 0 {
+                Err(read)
+              } else if !@arithmetic.journal_reservation_fits(
+                  self.capacity_result(),
+                  requested,
+                  maximum,
+                ) {
+                Err(6)
+              } else {
+                let inserted = capacity_insert_ffi(
+                  self,
+                  scope_bytes,
+                  scope_bytes.length(),
+                  key_bytes,
+                  key_bytes.length(),
+                  reserved_bytes,
+                  reserved_objects,
+                )
+                if inserted == 0 {
+                  Ok(true)
+                } else {
+                  Err(inserted)
+                }
+              }
+            }
+          }
+      }
+    })
   })
 }
 
@@ -1788,25 +1823,40 @@ fn Database::release_capacity_transaction(
     if reserved_bytes < 0L || reserved_objects < 0L {
       return Err(InvalidLimit)
     }
-    let release = if caller_transaction {
-      database_release_capacity_in_transaction_ffi
-    } else {
-      database_release_capacity_ffi
+    let ready = capacity_ready_ffi(self, false)
+    if ready != 0 {
+      return Err(operation_issue(self, ready))
     }
-    match
-      release(
-        self,
-        scope_bytes,
-        scope_bytes.length(),
-        key_bytes,
-        key_bytes.length(),
-        reserved_bytes,
-        reserved_objects,
-      ) {
-      0 => Ok(true)
-      7 => Ok(false)
-      code => Err(operation_issue(self, code))
-    }
+    self.with_capacity_mutation(caller_transaction, 1, () => {
+      match self.capacity_mutation_original(scope_bytes, key_bytes) {
+        Err(code) => Err(code)
+        Ok(previous) =>
+          match
+            @arithmetic.journal_reservation_remove(
+              previous,
+              (reserved_bytes, reserved_objects),
+            ) {
+            AlreadySatisfied => Ok(false)
+            DifferentOriginal => Err(2)
+            Apply => {
+              let removed = capacity_delete_exact_ffi(
+                self,
+                scope_bytes,
+                scope_bytes.length(),
+                key_bytes,
+                key_bytes.length(),
+                reserved_bytes,
+                reserved_objects,
+              )
+              if removed == 0 {
+                Ok(true)
+              } else {
+                Err(removed)
+              }
+            }
+          }
+      }
+    })
   })
 }
 
@@ -1910,45 +1960,161 @@ fn Database::claim_ordinal_owned(
     if max_claims <= 0L {
       return Err(InvalidLimit)
     }
-    let code = if caller_transaction {
-      database_claim_ordinal_in_transaction_ffi(
-        self,
-        scope_bytes,
-        scope_bytes.length(),
-        key_bytes,
-        key_bytes.length(),
-        max_claims,
-      )
-    } else {
-      database_claim_ordinal_ffi(
-        self,
-        scope_bytes,
-        scope_bytes.length(),
-        key_bytes,
-        key_bytes.length(),
-        max_claims,
-      )
+    let ready = capacity_ready_ffi(self, caller_transaction)
+    if ready != 0 {
+      return Err(operation_issue(self, ready))
     }
-    match code {
-      0 => {
-        let ordinal = database_result_revision_ffi(self)
-        if ordinal <= 0L {
-          Err(Physical("invalid bounded claim ordinal"))
-        } else {
-          Ok(Fresh(ordinal))
+    self.with_capacity_mutation(caller_transaction, 2, () => {
+      match
+        database_lookup_claim_ordinal_ffi(
+          self,
+          scope_bytes,
+          scope_bytes.length(),
+          key_bytes,
+          key_bytes.length(),
+        ) {
+        0 => Ok(Retained(database_result_revision_ffi(self)))
+        1 => {
+          let code = claim_tail_ffi(self, scope_bytes, scope_bytes.length())
+          if code != 0 {
+            Err(code)
+          } else {
+            match
+              @arithmetic.journal_next_claim_ordinal(
+                database_result_revision_ffi(self),
+                max_claims,
+              ) {
+              None => Err(6)
+              Some(ordinal) => {
+                let inserted = claim_insert_ffi(
+                  self,
+                  scope_bytes,
+                  scope_bytes.length(),
+                  key_bytes,
+                  key_bytes.length(),
+                  ordinal,
+                )
+                if inserted == 0 {
+                  Ok(Fresh(ordinal))
+                } else {
+                  Err(inserted)
+                }
+              }
+            }
+          }
         }
+        code => Err(code)
       }
-      7 => {
-        let ordinal = database_result_revision_ffi(self)
-        if ordinal <= 0L {
-          Err(Physical("invalid retained claim ordinal"))
-        } else {
-          Ok(Retained(ordinal))
-        }
-      }
-      code => Err(operation_issue(self, code))
-    }
+    })
   })
+}
+
+///|
+fn Database::capacity_result(self : Database) -> (Int64, Int64) {
+  (
+    database_result_capacity_bytes_ffi(self),
+    database_result_capacity_objects_ffi(self),
+  )
+}
+
+///|
+fn Database::capacity_mutation_original(
+  self : Database,
+  scope : Bytes,
+  key : Bytes,
+) -> Result[(Int64, Int64)?, Int] {
+  match
+    database_read_capacity_ffi(self, scope, scope.length(), key, key.length()) {
+    0 => Ok(Some(self.capacity_result()))
+    1 => Ok(None)
+    code => Err(code)
+  }
+}
+
+///|
+fn sqlite_capacity_reply_code(code : Int) -> Int {
+  match code & 0xFF {
+    5 | 6 => 3 // SQLITE_BUSY / SQLITE_LOCKED
+    _ => -1
+  }
+}
+
+///|
+fn[T] Database::with_capacity_mutation(
+  self : Database,
+  caller_transaction : Bool,
+  kind : Int,
+  body : () -> Result[T, Int],
+) -> Result[T, NativeSqliteIssue] {
+  if caller_transaction {
+    if !mutation_require_caller_transaction_ffi(self, kind) {
+      return Err(operation_issue(self, -1))
+    }
+    return body().map_err(code => operation_issue(self, code))
+  }
+  let started = database_begin_immediate_ffi(self)
+  if started != 0 {
+    return Err(operation_issue(self, sqlite_capacity_reply_code(started)))
+  }
+  let value = match body() {
+    Ok(value) => value
+    Err(code) => return Err(self.finish_capacity_failure(false, code, code))
+  }
+  let prepared = capacity_prepare_commit_ffi(self)
+  if prepared != 0 {
+    return Err(
+      self.finish_capacity_failure(
+        false,
+        sqlite_capacity_reply_code(prepared),
+        prepared,
+      ),
+    )
+  }
+  let committed = capacity_commit_ffi(self)
+  if committed == 0 {
+    Ok(value)
+  } else {
+    Err(
+      self.finish_capacity_failure(
+        true,
+        sqlite_capacity_reply_code(committed),
+        committed,
+      ),
+    )
+  }
+}
+
+///|
+fn Database::finish_capacity_failure(
+  self : Database,
+  committing : Bool,
+  operation : Int,
+  primary : Int,
+) -> NativeSqliteIssue {
+  let initial = database_transaction_state_ffi(self)
+  let (rollback, state) = if initial == 1 {
+    let reply = capacity_rollback_ffi(self)
+    (reply, database_transaction_state_ffi(self))
+  } else {
+    (-1, initial)
+  }
+  let failure = if !committing {
+    @arithmetic.BodyRefused
+  } else if operation == 3 {
+    @arithmetic.CommitBusy
+  } else {
+    @arithmetic.CommitUncertain
+  }
+  if @arithmetic.journal_mutation_failure_confirmed(
+      failure,
+      state == 0,
+      rollback == 0 || rollback == -1,
+    ) {
+    operation_issue(self, operation)
+  } else {
+    capacity_fence_ffi(self, committing, primary, rollback, state)
+    operation_issue(self, -1)
+  }
 }
 
 ///|

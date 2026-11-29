@@ -26,14 +26,14 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
   }
   // Charge fixed newly retained routing controls, not a larger allowance:
   // two Read accessor bundles (34 headers/86 references), the operation
-  // bundle (13/35), queries plus invalidator (2/6), and callback/options/
+  // bundle (13/35), queries plus invalidator and selected Crypto (2/7), and callback/options/
   // Results/temporary handoffs (15/33 plus sixteen scalar words). Each
   // accessor closure includes its code and original receiver reference.
   // Keep this prefix in SAME Read metadata so the subsequent row codec
   // pays its simultaneous overlap; a temporary peak would omit that sum.
   let controls = @execution.preparation_representation_cost({
     record_headers: 64L,
-    reference_slots: 160L,
+    reference_slots: 161L,
     scalar_words: 16L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
@@ -67,6 +67,16 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
     Err(issue) => return Err(OriginalResources(@arena.Read(issue)))
   }
   Ok(())
+}
+
+///|
+fn NativeLocalJournalCapture::retire_original_adoption_observation(
+  self : NativeLocalJournalCapture,
+  journal : NativeClientRunJournal,
+) -> Unit {
+  self.read_facts_valid = false
+  self.clear_read_operation_facts()
+  journal.admitted_adoption = None
 }
 
 ///|
@@ -106,47 +116,26 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   let queries : NativeLocalJournalReadQueries = {
     original,
     database: host.database,
+    crypto: Some(host.epoch.crypto),
     failure: None,
     invalidate_snapshot: table => {
-      if table is None ||
-        table
-        is Some("client_local_read_evidence" | "client_local_read_custody") {
-        self.clear_read_evidence_observations()
-      }
-      if table is Some("client_submission_epoch") {
-        host.epoch.invalidate_custody()
-      }
-      let installation = table
-        is Some(
-          "client_local_settings"
-          | "client_local_installation_originals"
-          | "client_local_installation_custody"
-        )
-      if installation && installation_written is Some(written) {
-        // The explicit installer owns one closed transaction. It authenticates
-        // any other installed roles under the same admitted Account and source
-        // files before the commit. Retire this observation before it returns.
-        written.val = true
-      } else if installation ||
-        table is None ||
-        table is Some("client_local_adoption") {
-        self.read_facts_valid = false
-        self.clear_read_operation_facts()
-        host.journal.admitted_adoption = None
-      }
-      if table
-        is Some("client_submitted_intents" | "client_submitted_intent_custody") {
-        host.journal.invalidate_operation_submission()
-      }
-      if table is None ||
-        table == Some(effect_ledger_entry_table) ||
-        table
-        is Some(
-          "client_runs"
-          | "client_effect_custody"
-          | "client_task_run_materials"
-        ) {
-        host.journal.invalidate_operation_run()
+      match @host.client_journal_snapshot_invalidation(table) {
+        @host.ReadFence => {
+          self.clear_read_evidence_observations()
+          self.retire_original_adoption_observation(host.journal)
+          host.journal.invalidate_operation_run()
+        }
+        @host.ReadEvidenceRows => self.clear_read_evidence_observations()
+        @host.EpochCustodyRow => host.epoch.invalidate_custody()
+        @host.InstallationRows if installation_written is Some(written) =>
+          // The explicit installer authenticates its other roles from the
+          // same original Account before returning its closed transaction.
+          written.val = true
+        @host.InstallationRows | @host.AdoptionRow =>
+          self.retire_original_adoption_observation(host.journal)
+        @host.SubmissionRows => host.journal.invalidate_operation_submission()
+        @host.RunRows => host.journal.invalidate_operation_run()
+        @host.UnobservedRows => ()
       }
     },
   }

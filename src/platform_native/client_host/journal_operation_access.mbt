@@ -68,14 +68,17 @@ fn grow_journal_capacity_in_transaction(
   max_bytes : Int64,
   max_objects : Int64,
 ) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  if previous.reserved_bytes < 0L ||
-    previous.reserved_objects < 0L ||
-    bytes <= 0L ||
-    objects <= 0L ||
-    max_bytes < previous.reserved_bytes ||
-    max_objects < previous.reserved_objects ||
-    bytes > max_bytes - previous.reserved_bytes ||
-    objects > max_objects - previous.reserved_objects {
+  let next_bytes = @arithmetic.checked_bounded_capacity_growth(
+    previous.reserved_bytes,
+    bytes,
+    max_bytes,
+  )
+  let next_objects = @arithmetic.checked_bounded_capacity_growth(
+    previous.reserved_objects,
+    objects,
+    max_objects,
+  )
+  if next_bytes < 0L || next_objects < 0L {
     return Err(@sqlite.CapacityExceeded)
   }
   if previous.reserved_bytes != 0L || previous.reserved_objects != 0L {
@@ -93,12 +96,7 @@ fn grow_journal_capacity_in_transaction(
   }
   match
     database.reserve_capacity_in_transaction(
-      table_name,
-      key,
-      previous.reserved_bytes + bytes,
-      previous.reserved_objects + objects,
-      max_bytes,
-      max_objects,
+      table_name, key, next_bytes, next_objects, max_bytes, max_objects,
     ) {
     Ok(true) => Ok(())
     Ok(false) => Err(@sqlite.Collision)

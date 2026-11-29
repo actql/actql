@@ -1177,6 +1177,14 @@ pub fn client_infer_whole_result_reader_retained(ClientInferWholeResultReaderOri
 
 pub fn client_journal_issuance_count(Bytes, Int) -> Result[Int, ClientJournalDecodingIssue]
 
+pub fn client_journal_physical_join_word64(ClientJournalPhysicalWord64) -> UInt64
+
+pub fn client_journal_physical_split_word64(UInt64) -> ClientJournalPhysicalWord64
+
+pub fn client_journal_snapshot_invalidation(String?) -> ClientJournalSnapshotInvalidation
+
+pub fn client_journal_transaction_disposition(ClientJournalPhysicalTransactionStep, ClientJournalTransactionScopeResult, ClientJournalPhysicalTransactionState?) -> ClientJournalTransactionDisposition
+
 pub fn client_keyed_acquisition_binding(ClientKeyedAcquisition) -> @program_check.KeyedExecution
 
 pub fn client_keyed_acquisition_check(ClientKeyedAcquisition) -> @program_check.SourceExecution
@@ -3117,6 +3125,8 @@ pub fn read_client_infer_occurrence_model_execution(ClientInferOccurrence, Bytes
 
 pub fn read_client_infer_saved_call_scope(ClientCompiledRun, @run_publication.PublicationContract, ClientInferOccurrence, ClientInferPlanGraph, String, String, () -> Bool) -> Result[ClientInferSavedCallScope, ClientInferCallScopeIssue]
 
+pub fn[Store, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
+
 pub fn[E] read_client_legacy_cancellation_heads(Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (Int64, Int64, Int64) -> Result[Unit, E], E, E) -> Result[ClientLegacyCancellationHeads, E]
 
 pub fn read_client_local_initial_signing_payload(Bytes) -> Result[ClientLocalInitialSigningPayloadFields, ClientLocalOriginalCodecIssue]
@@ -4910,10 +4920,156 @@ pub(all) enum ClientJournalEncodingIssue {
   CapacityExceeded
 } derive(Eq, @debug.Debug)
 
+pub(all) struct ClientJournalPhysicalBodyBatch {
+  exact : Array[ClientJournalPhysicalExactRow]
+  targets : Array[ClientJournalPhysicalBodyTarget]
+  max_response_bytes : Int64
+}
+
+pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
+  BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
+  ResponseTooSmall(Int64)
+  ExactRowsChanged
+}
+
+pub(all) struct ClientJournalPhysicalBodyTarget {
+  key : ClientJournalPhysicalKey
+  max_body_bytes : Int64
+}
+
+pub(all) struct ClientJournalPhysicalCapacity {
+  reserved_bytes : Int64
+  reserved_objects : Int64
+} derive(Eq)
+
+pub(all) enum ClientJournalPhysicalCapacityScope {
+  SharedNamespace
+  PerKey
+}
+
+pub(all) enum ClientJournalPhysicalClock {
+  UnixMilliseconds
+  MonotonicMilliseconds
+}
+
+pub(all) struct ClientJournalPhysicalExactRow {
+  namespace_name : String
+  row : ClientJournalPhysicalRow
+}
+
+pub(all) struct ClientJournalPhysicalHeader {
+  key : String
+  revision : Int64
+  body_bytes : Int64
+} derive(Eq)
+
+pub(all) struct ClientJournalPhysicalInventory {
+  rows : Int64
+  body_bytes : Int64
+} derive(Eq)
+
+pub(all) struct ClientJournalPhysicalKey {
+  namespace_name : String
+  key : String
+} derive(Eq)
+
+pub(all) struct ClientJournalPhysicalPort[Store, E] {
+  read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalRow?, E]
+  observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
+  read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]
+  read_body_batch : ((Store, ClientJournalPhysicalBodyBatch) -> Result[ClientJournalPhysicalBodyBatchResult[E], E])?
+  match_exact_rows : ((Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E])?
+  insert : (Store, ClientJournalPhysicalKey, Bytes) -> Result[Int64, E]
+  compare_exchange : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Int64, E]
+  remove_exact : (Store, ClientJournalPhysicalKey, Int64, Bytes) -> Result[Unit, E]
+  capacity_usage : (Store, String) -> Result[ClientJournalPhysicalCapacity, E]
+  read_capacity : (Store, ClientJournalPhysicalKey) -> Result[ClientJournalPhysicalCapacity, E]
+  reserve_capacity : (Store, ClientJournalPhysicalKey, ClientJournalPhysicalCapacity, ClientJournalPhysicalCapacity) -> Result[Bool, E]
+  release_exact_capacity : (Store, ClientJournalPhysicalKey, ClientJournalPhysicalCapacity) -> Result[Bool, E]
+  grow_capacity : (Store, ClientJournalPhysicalCapacityScope, ClientJournalPhysicalKey, ClientJournalPhysicalCapacity, ClientJournalPhysicalCapacity, ClientJournalPhysicalCapacity) -> Result[Unit, E]
+  transaction_step : (Store, ClientJournalPhysicalTransactionStep) -> ClientJournalPhysicalTransactionObservation[E]
+  transaction_fenced : (Store) -> Result[Bool, E]
+  fence_transactions : (Store) -> Unit
+  find_run_definition_key : (Store, String) -> Result[String?, E]
+  observe_evidence_usage : (Store, String, ClientJournalPhysicalInventory) -> Result[ClientJournalPhysicalInventory, E]
+  read_schema : (Store, ClientJournalPhysicalSchema) -> Result[Int, E]
+  install_schema : (Store, ClientJournalPhysicalSchema, Int64) -> Result[Unit, E]
+  clock : (Store, ClientJournalPhysicalClock) -> Result[Int64, E]
+  random_bytes : (Store, Int) -> Result[Bytes, E]
+}
+
+pub(all) enum ClientJournalPhysicalReadTarget {
+  ReadKey(ClientJournalPhysicalKey)
+  ReadAfter(ClientJournalPhysicalKey)
+}
+
 pub(all) struct ClientJournalPhysicalRow {
   key : String
   body : Bytes
   revision : Int64
+}
+
+pub(all) enum ClientJournalPhysicalSchema {
+  SubmittedNameSchema
+  RunDefinitionSchema
+  ReadEvidenceSchema
+}
+
+pub(all) struct ClientJournalPhysicalTransactionFailure[E] {
+  reply : ClientJournalPhysicalTransactionReply
+  cause : E
+}
+
+pub(all) struct ClientJournalPhysicalTransactionObservation[E] {
+  result : Result[Unit, ClientJournalPhysicalTransactionFailure[E]]
+  state : Result[ClientJournalPhysicalTransactionState, E]?
+}
+
+pub(all) enum ClientJournalPhysicalTransactionReply {
+  StepNotIssued
+  StepRejected(Int, Int)
+  StepReplyLost
+  StepConfirmed
+} derive(Eq)
+
+pub(all) enum ClientJournalPhysicalTransactionState {
+  ActiveTransaction
+  NoActiveTransaction
+} derive(Eq)
+
+pub(all) enum ClientJournalPhysicalTransactionStep {
+  BeginDeferred
+  BeginImmediate
+  Commit
+  Rollback
+} derive(Eq)
+
+pub(all) struct ClientJournalPhysicalWord64 {
+  low : UInt
+  high : UInt
+} derive(Eq, @debug.Debug)
+
+pub(all) enum ClientJournalSnapshotInvalidation {
+  ReadFence
+  ReadEvidenceRows
+  EpochCustodyRow
+  InstallationRows
+  AdoptionRow
+  SubmissionRows
+  RunRows
+  UnobservedRows
+}
+
+pub(all) enum ClientJournalTransactionDisposition {
+  TransactionAcknowledged
+  TransactionDefinitelyNotStarted
+  TransactionRequiresReconciliation
+}
+
+pub(all) enum ClientJournalTransactionScopeResult {
+  ReturnedSuccess
+  ReturnedFailure(ClientJournalPhysicalTransactionReply)
+  ScopeUnavailable
 }
 
 type ClientKeyedAcquisition

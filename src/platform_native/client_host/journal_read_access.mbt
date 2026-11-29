@@ -153,38 +153,69 @@ fn NativeClientJournalTransactionOperation::observe(
 }
 
 ///|
+fn original_journal_transaction_disposition(
+  step : @sqlite.NativeSqliteTransactionStep,
+  observation : @sqlite.NativeSqliteTransactionObservation,
+) -> @host.ClientJournalTransactionDisposition {
+  let physical_step : @host.ClientJournalPhysicalTransactionStep = match step {
+    @sqlite.BeginDeferred => BeginDeferred
+    @sqlite.BeginImmediate => BeginImmediate
+    @sqlite.Commit => Commit
+    @sqlite.Rollback => Rollback
+  }
+  let state : @host.ClientJournalPhysicalTransactionState? = match
+    observation.state {
+    Some(Ok(@sqlite.ActiveSqliteTransaction)) => Some(ActiveTransaction)
+    Some(Ok(@sqlite.NoActiveSqliteTransaction)) => Some(NoActiveTransaction)
+    _ => None
+  }
+  let reported : @host.ClientJournalTransactionScopeResult = match
+    observation.result {
+    Ok(_) => ReturnedSuccess
+    Err(failure) =>
+      if failure.issue is @sqlite.OperationRoutingBefore(_) ||
+        failure.issue is @sqlite.OperationRoutingAfter(_, _) {
+        ScopeUnavailable
+      } else {
+        let reply : @host.ClientJournalPhysicalTransactionReply = match
+          failure.reply {
+          @sqlite.SqlNotIssued => StepNotIssued
+          @sqlite.SqlRejected(code) => StepRejected(code.primary, code.extended)
+          @sqlite.SqlReplyLost => StepReplyLost
+          @sqlite.SqlConfirmed => StepConfirmed
+        }
+        ReturnedFailure(reply)
+      }
+  }
+  @host.client_journal_transaction_disposition(physical_step, reported, state)
+}
+
+///|
 fn NativeClientJournalTransactionOperation::check_observation(
   self : Self,
   observation : @sqlite.NativeSqliteTransactionObservation,
 ) -> Result[Unit, NativeClientJournalStepFailure] {
-  let expected = match self {
-    JournalBegin => @sqlite.ActiveSqliteTransaction
-    JournalCommit | JournalRollback => @sqlite.NoActiveSqliteTransaction
-  }
-  match (observation.result, observation.state) {
-    (Ok(_), Some(Ok(state))) if state == expected => Ok(())
-    _ => Err(SqlStep(self.sqlite_step(), observation))
+  let step = self.sqlite_step()
+  if original_journal_transaction_disposition(step, observation)
+    is @host.TransactionAcknowledged {
+    Ok(())
+  } else {
+    Err(SqlStep(step, observation))
   }
 }
 
 ///|
-// The ordinary writer-contention refusal has not acquired a transaction.
-// A missing sample, lost reply or failed scope exchange cannot prove that.
+// A foreign Database never issued a step. A scope failure retains the physical
+// sample for cleanup, but cannot confirm return to the original scope.
 pub fn NativeClientJournalStepFailure::requires_reconciliation(
   self : Self,
 ) -> Bool {
   match self {
     ForeignDatabase(_) => false
-    SqlStep(@sqlite.BeginImmediate, observation) =>
-      match (observation.result, observation.state) {
-        (Err(failure), Some(Ok(@sqlite.NoActiveSqliteTransaction))) =>
-          failure.issue is @sqlite.OperationRoutingBefore(_) ||
-          failure.issue is @sqlite.OperationRoutingAfter(_, _) ||
-          !(failure.reply is @sqlite.SqlNotIssued ||
-          failure.reply is @sqlite.SqlRejected(_))
-        _ => true
-      }
-    _ => true
+    SqlStep(step, observation) =>
+      !(original_journal_transaction_disposition(step, observation)
+      is @host.TransactionDefinitelyNotStarted)
+    ScopeStep(_, _, _) => true
   }
 }
 
