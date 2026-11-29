@@ -276,3 +276,45 @@ test "key-scoped capacity requires original transaction and shares row rollback 
   observer.close_checked().unwrap()
   database.close_checked().unwrap()
 }
+
+///|
+extern "C" fn key_growth_sql_counter(tag : Int) -> Int64 = "actql_native_timing_counter_value"
+
+///|
+test "key growth uses one update and only an eligible initialization adds an insert" {
+  let (library, _, root) = existing_database_fixture()
+  let database = library
+    .open_database(root + "/key-grow-statements.sqlite3", 128L)
+    .unwrap()
+  let measure = @env.get_env_var("ACTQL_NATIVE_TIMINGS") == Some("1")
+  let grow = (key : String, previous : NativeCapacityUsage, statements : Int64) => {
+    let queries = key_growth_sql_counter(1)
+    let steps = key_growth_sql_counter(2)
+    let executes = key_growth_sql_counter(3)
+    let result = database.grow_key_capacity_in_transaction(
+      "scope", key, previous, 5L, 1L, 20L, 5L,
+    )
+    if measure {
+      assert_true(queries >= 0L && steps >= 0L && executes >= 0L)
+      assert_eq(key_growth_sql_counter(1) - queries, statements)
+      assert_eq(key_growth_sql_counter(2) - steps, statements)
+      assert_eq(key_growth_sql_counter(3) - executes, 0L)
+    }
+    result
+  }
+  let zero = key_capacity_previous(0L, 0L)
+  let prior = key_capacity_previous(5L, 1L)
+  assert_true(grow("new", zero, 0L) is Err(Physical(_)))
+  database.begin_immediate().unwrap()
+  grow("new", zero, 2L).unwrap()
+  grow("new", prior, 1L).unwrap()
+  assert_true(grow("new", zero, 2L) is Err(Collision))
+  assert_true(grow("absent", prior, 1L) is Err(Collision))
+  assert_eq(suppress_fresh_insert(database), 0)
+  assert_true(grow("suppressed", zero, 2L) is Err(Collision))
+  assert_true(database.read_capacity("scope", "suppressed") is Err(NotFound))
+  assert_eq(database.read_capacity("scope", "new").unwrap().reserved_bytes, 10L)
+  database.rollback().unwrap()
+  assert_true(database.read_capacity("scope", "new") is Err(NotFound))
+  database.close_checked().unwrap()
+}

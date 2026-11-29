@@ -55,6 +55,33 @@ fn journal_capacity_fits(
 }
 
 ///|
+pub(all) enum JournalKeyCapacityWrite {
+  UpdateExact
+  InsertInitial
+}
+
+///|
+/// Try the exact update first. Only a zero original can be missing at
+/// initialization, and an unsuccessful insert is still a collision.
+pub fn[E] finish_journal_key_capacity_growth(
+  previous : (Int64, Int64),
+  write : (JournalKeyCapacityWrite) -> Result[Bool, E],
+  collision : E,
+) -> Result[Unit, E] {
+  match write(UpdateExact) {
+    Err(issue) => Err(issue)
+    Ok(true) => Ok(())
+    Ok(false) if previous == (0L, 0L) =>
+      match write(InsertInitial) {
+        Err(issue) => Err(issue)
+        Ok(true) => Ok(())
+        Ok(false) => Err(collision)
+      }
+    Ok(false) => Err(collision)
+  }
+}
+
+///|
 /// Select the first new ordinal from the observed namespace tail. A retained
 /// claim must be resolved before asking for a new ordinal.
 pub fn journal_next_claim_ordinal(tail : Int64, maximum : Int64) -> Int64? {

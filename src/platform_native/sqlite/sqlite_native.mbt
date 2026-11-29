@@ -508,7 +508,7 @@ extern "C" fn capacity_insert_ffi(
 
 ///|
 #borrow(database, scope, key)
-extern "C" fn database_grow_key_capacity_in_transaction_ffi(
+extern "C" fn capacity_write_key_growth_ffi(
   database : Database,
   scope : Bytes,
   scope_length : Int,
@@ -518,8 +518,8 @@ extern "C" fn database_grow_key_capacity_in_transaction_ffi(
   previous_objects : Int64,
   next_bytes : Int64,
   next_objects : Int64,
-  may_create : Bool,
-) -> Int = "actql_native_sqlite_database_grow_key_capacity_in_transaction"
+  insert_initial : Bool,
+) -> Int = "actql_native_sqlite_capacity_write_key_growth"
 
 ///|
 #borrow(database, scope, key)
@@ -1679,22 +1679,39 @@ fn Database::apply_key_capacity_growth(
     if !valid_limits {
       return Err(InvalidLimit)
     }
-    match
-      database_grow_key_capacity_in_transaction_ffi(
-        self,
-        scope_bytes,
-        scope_bytes.length(),
-        key_bytes,
-        key_bytes.length(),
-        previous.reserved_bytes,
-        previous.reserved_objects,
-        next.0,
-        next.1,
-        previous.reserved_bytes == 0L && previous.reserved_objects == 0L,
-      ) {
-      0 => Ok(())
-      code => Err(operation_issue(self, code))
+    let ready = capacity_ready_ffi(self, false)
+    if ready != 0 {
+      return Err(operation_issue(self, ready))
     }
+    if !mutation_require_caller_transaction_ffi(self, 3) {
+      return Err(operation_issue(self, -1))
+    }
+    if next.0 < 0L || next.1 < 0L {
+      return Err(CapacityExceeded)
+    }
+    @arithmetic.finish_journal_key_capacity_growth(
+      (previous.reserved_bytes, previous.reserved_objects),
+      write => {
+        match
+          capacity_write_key_growth_ffi(
+            self,
+            scope_bytes,
+            scope_bytes.length(),
+            key_bytes,
+            key_bytes.length(),
+            previous.reserved_bytes,
+            previous.reserved_objects,
+            next.0,
+            next.1,
+            write is InsertInitial,
+          ) {
+          0 => Ok(true)
+          1 => Ok(false)
+          code => Err(operation_issue(self, code))
+        }
+      },
+      Collision,
+    )
   })
 }
 
