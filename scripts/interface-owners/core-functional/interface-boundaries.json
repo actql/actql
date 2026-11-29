@@ -74846,7 +74846,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/index.test.mjs",
+                "path": "packages/sdk/index.test.mts",
                 "anchor": "test("
               },
               {
