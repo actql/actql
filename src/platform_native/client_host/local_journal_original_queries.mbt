@@ -5,6 +5,7 @@
 priv struct NativeLocalJournalReadQueries {
   original : NativeLocalJournalOriginalResources
   database : @sqlite.Database
+  crypto : @crypto.Library?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
 }
@@ -244,28 +245,32 @@ fn NativeLocalJournalReadQueries::access(
       self.prepare_metadata_construction(r, e, raw)
     }),
     read_evidence_schema: () => {
-      self
-      .query(() => self.database.client_read_evidence_schema())
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.read_schema)(
+        self,
+        @host.ReadEvidenceSchema,
+      ).map_err(issue => issue.sqlite_issue())
     },
     run_definition_schema: () => {
-      self
-      .query(() => self.database.client_run_definition_schema())
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.read_schema)(
+        self,
+        @host.RunDefinitionSchema,
+      ).map_err(issue => issue.sqlite_issue())
     },
     run_definition_key: definition_cid => {
-      self
-      .query(() => self.database.client_run_definition_key(definition_cid))
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.find_run_definition_key)(
+        self, definition_cid,
+      ).map_err(issue => issue.sqlite_issue())
     },
     fenced: () => {
-      self.query(() => self.database.transaction_fenced()).unwrap_or(true)
+      (native_local_journal_physical_port.transaction_fenced)(self).unwrap_or(
+        true,
+      )
     },
     fence: () => {
       (self.invalidate_snapshot)(None)
       // This only marks the original connection unusable. It executes no SQL
       // and does not need to reenter a Read whose return may have failed.
-      self.database.fence_transactions()
+      (native_local_journal_physical_port.fence_transactions)(self)
     },
     read: (table_name, key) => {
       let target = @host.ReadKey({ namespace_name: table_name, key, })
@@ -274,7 +279,12 @@ fn NativeLocalJournalReadQueries::access(
         table_name == "client_task_run_materials" ||
         table_name == effect_ledger_entry_table {
         let header = match
-          require_physical_journal_header(self.physical_header(target)) {
+          require_physical_journal_header(
+            (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
+                issue.sqlite_issue()
+              },
+            ),
+          ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
@@ -296,19 +306,27 @@ fn NativeLocalJournalReadQueries::access(
         if self.prepare_submitted_copy(header.body_bytes) is Err(_) {
           return Err(@sqlite.Busy)
         }
-        return self
-          .physical_exact_body(target, header)
+        return (native_local_journal_physical_port.read_exact_body)(
+            self, target, header,
+          )
+          .map_err(issue => issue.sqlite_issue())
           .map(row => { revision: row.revision, body: row.body, })
       }
-      require_physical_journal_row(self.physical_read_row(target)).map(row => {
-        revision: row.revision,
-        body: row.body,
-      })
+      require_physical_journal_row(
+        (native_local_journal_physical_port.read_row)(self, target).map_err(issue => {
+          issue.sqlite_issue()
+        }),
+      ).map(row => { revision: row.revision, body: row.body, })
     },
     read_bounded: (table_name, key, maximum) => {
       let target = @host.ReadKey({ namespace_name: table_name, key, })
       let header = match
-        require_physical_journal_header(self.physical_header(target)) {
+        require_physical_journal_header(
+          (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
+              issue.sqlite_issue()
+            },
+          ),
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
@@ -321,13 +339,18 @@ fn NativeLocalJournalReadQueries::access(
         self.prepare_metadata_construction(bytes, 2L * bytes, bytes) is Err(_) {
         return Err(@sqlite.Busy)
       }
-      self
-      .physical_exact_body(target, header)
+      (native_local_journal_physical_port.read_exact_body)(self, target, header)
+      .map_err(issue => issue.sqlite_issue())
       .map(row => { revision: row.revision, body: row.body, })
     },
     observe_scan_body_extent: (table_name, cursor) => {
       let target = @host.ReadAfter({ namespace_name: table_name, key: cursor, })
-      require_physical_journal_header(self.physical_header(target)).map(header => {
+      require_physical_journal_header(
+        (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
+            issue.sqlite_issue()
+          },
+        ),
+      ).map(header => {
         (
           header.key,
           { revision: header.revision, body_bytes: header.body_bytes, },
@@ -338,47 +361,46 @@ fn NativeLocalJournalReadQueries::access(
       let target = @host.ReadAfter({ namespace_name: table_name, key: cursor, })
       if table_name == "client_submitted_intents" || table_name == "client_runs" {
         let header = match
-          require_physical_journal_header(self.physical_header(target)) {
+          require_physical_journal_header(
+            (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
+                issue.sqlite_issue()
+              },
+            ),
+          ) {
           Ok(value) => value
           Err(issue) => return Err(issue)
         }
         if self.prepare_submitted_copy(header.body_bytes) is Err(_) {
           return Err(@sqlite.Busy)
         }
-        return self
-          .physical_exact_body(target, header)
+        return (native_local_journal_physical_port.read_exact_body)(
+            self, target, header,
+          )
+          .map_err(issue => issue.sqlite_issue())
           .map(row => { key: row.key, revision: row.revision, body: row.body, })
       }
-      require_physical_journal_row(self.physical_read_row(target)).map(row => {
-        key: row.key,
-        revision: row.revision,
-        body: row.body,
-      })
+      require_physical_journal_row(
+        (native_local_journal_physical_port.read_row)(self, target).map_err(issue => {
+          issue.sqlite_issue()
+        }),
+      ).map(row => { key: row.key, revision: row.revision, body: row.body, })
     },
     schema: () => {
-      self.query(() => submission_name_schema_ffi(self.database)).unwrap_or(-1)
+      (native_local_journal_physical_port.read_schema)(
+        self,
+        @host.SubmittedNameSchema,
+      ).unwrap_or(-1)
     },
     _observed_census: () => {
       self.query(() => submission_name_census_ffi(self.database)).unwrap_or(-1L)
     },
     transaction: operation => {
       let step = operation.sqlite_step()
-      let mut physical = None
-      match
-        self.query(() => {
-          let observation = self.database.observe_transaction_step(step)
-          physical = Some(observation)
-          observation
-        }) {
+      match self.observe_original_sqlite_step(step) {
         Ok(observation) => operation.check_observation(observation)
-        Err(_) =>
-          Err(
-            ScopeStep(
-              step,
-              self.failure.unwrap_or(OriginalResourceScopePending),
-              physical,
-            ),
-          )
+        Err(PhysicalScope(issue, physical)) =>
+          Err(ScopeStep(step, issue, physical))
+        Err(_) => Err(ScopeStep(step, OriginalResourceScopePending, None))
       }
     },
   }
@@ -388,12 +410,14 @@ fn NativeLocalJournalReadQueries::access(
 fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
   self : NativeLocalJournalOriginalResources,
   database : @sqlite.Database,
+  crypto : @crypto.Library,
   audit : (NativeClientJournalReadAccess) -> Result[T, NativeLocalAdoptionIssue],
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.stage(@arena.HostRead, fn() {
     let queries : NativeLocalJournalReadQueries = {
       original: self,
       database,
+      crypto: Some(crypto),
       failure: None,
       invalidate_snapshot: _ => (),
     }
@@ -418,14 +442,18 @@ fn NativeLocalJournalReadQueries::bootstrap_access(
     reads: self.access(),
     install_read_evidence_schema: max_rows => {
       (self.invalidate_snapshot)(Some("client_local_read_evidence"))
-      self
-      .query(() => self.database.install_client_read_evidence_schema(max_rows))
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.install_schema)(
+        self,
+        @host.ReadEvidenceSchema,
+        max_rows,
+      ).map_err(issue => issue.sqlite_issue())
     },
     install_run_definition_schema: max_rows => {
-      self
-      .query(() => self.database.install_client_run_definition_schema(max_rows))
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.install_schema)(
+        self,
+        @host.RunDefinitionSchema,
+        max_rows,
+      ).map_err(issue => issue.sqlite_issue())
     },
     insert: (table_name, key, body) => {
       (self.invalidate_snapshot)(Some(table_name))
@@ -435,15 +463,17 @@ fn NativeLocalJournalReadQueries::bootstrap_access(
       }
     },
     capacity: table_name => {
-      match self.query(() => self.database.capacity_usage(table_name)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.capacity_usage)(self, table_name)
+      .map(native_journal_sqlite_capacity)
+      .map_err(issue => issue.sqlite_issue())
     },
     install_names: () => {
-      self
-      .query(() => submission_name_install_ffi(self.database))
-      .unwrap_or(false)
+      (native_local_journal_physical_port.install_schema)(
+        self,
+        @host.SubmittedNameSchema,
+        0L,
+      )
+      is Ok(_)
     },
   }
 }
@@ -455,6 +485,7 @@ fn NativeLocalJournalReadQueries::bootstrap_access(
 fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
   self : NativeLocalJournalOriginalResources,
   database : @sqlite.Database,
+  crypto : @crypto.Library,
   initialize : (NativeClientJournalBootstrapAccess) -> Result[
     T,
     NativeLocalAdoptionIssue,
@@ -464,6 +495,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
     let queries : NativeLocalJournalReadQueries = {
       original: self,
       database,
+      crypto: Some(crypto),
       failure: None,
       invalidate_snapshot: _ => (),
     }
@@ -493,45 +525,48 @@ fn NativeLocalJournalReadQueries::operation_access(
     }),
     install_read_evidence_schema: max_rows => {
       (self.invalidate_snapshot)(Some("client_local_read_evidence"))
-      self
-      .query(() => self.database.install_client_read_evidence_schema(max_rows))
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.install_schema)(
+        self,
+        @host.ReadEvidenceSchema,
+        max_rows,
+      ).map_err(issue => issue.sqlite_issue())
     },
     install_run_definition_schema: max_rows => {
-      self
-      .query(() => self.database.install_client_run_definition_schema(max_rows))
-      .unwrap_or(Err(@sqlite.Busy))
+      (native_local_journal_physical_port.install_schema)(
+        self,
+        @host.RunDefinitionSchema,
+        max_rows,
+      ).map_err(issue => issue.sqlite_issue())
     },
     capacity_usage: table => {
-      match self.query(() => self.database.capacity_usage(table)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.capacity_usage)(self, table)
+      .map(native_journal_sqlite_capacity)
+      .map_err(issue => issue.sqlite_issue())
     },
     read_evidence_usage: (wire, max_rows, max_bytes) => {
-      self
-      .query(() => {
-        self.database.client_read_evidence_usage(wire, max_rows, max_bytes)
+      (native_local_journal_physical_port.observe_evidence_usage)(self, wire, {
+        rows: max_rows,
+        body_bytes: max_bytes,
       })
-      .unwrap_or(Err(@sqlite.Busy))
+      .map(value => (value.rows, value.body_bytes))
+      .map_err(issue => issue.sqlite_issue())
     },
     read_capacity: (table, key) => {
-      match self.query(() => self.database.read_capacity(table, key)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.read_capacity)(self, {
+        namespace_name: table,
+        key,
+      })
+      .map(native_journal_sqlite_capacity)
+      .map_err(issue => issue.sqlite_issue())
     },
     reserve_capacity: (table, key, bytes, objects, max_bytes, max_objects) => {
       (self.invalidate_snapshot)(Some(table))
-      match
-        self.query(() => {
-          self.database.reserve_capacity_in_transaction(
-            table, key, bytes, objects, max_bytes, max_objects,
-          )
-        }) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.reserve_capacity)(
+        self,
+        { namespace_name: table, key, },
+        { reserved_bytes: bytes, reserved_objects: objects, },
+        { reserved_bytes: max_bytes, reserved_objects: max_objects, },
+      ).map_err(issue => issue.sqlite_issue())
     },
     grow_capacity: (
       key_scoped,
@@ -544,75 +579,44 @@ fn NativeLocalJournalReadQueries::operation_access(
       max_objects,
     ) => {
       (self.invalidate_snapshot)(Some(table))
-      self
-      .query(() => {
-        // The four original protocol callers select key scope. This private
-        // dispatch bit is fixed by Source, never submitted policy or a grant.
-        if key_scoped {
-          self.database.grow_key_capacity_in_transaction(
-            table, key, previous, bytes, objects, max_bytes, max_objects,
-          )
-        } else {
-          grow_journal_capacity_in_transaction(
-            self.database,
-            table,
-            key,
-            previous,
-            bytes,
-            objects,
-            max_bytes,
-            max_objects,
-          )
-        }
-      })
-      .unwrap_or(Err(@sqlite.Busy))
+      let scope = if key_scoped { @host.PerKey } else { @host.SharedNamespace }
+      (native_local_journal_physical_port.grow_capacity)(
+        self,
+        scope,
+        { namespace_name: table, key, },
+        {
+          reserved_bytes: previous.reserved_bytes,
+          reserved_objects: previous.reserved_objects,
+        },
+        { reserved_bytes: bytes, reserved_objects: objects, },
+        { reserved_bytes: max_bytes, reserved_objects: max_objects, },
+      ).map_err(issue => issue.sqlite_issue())
     },
     insert: (table, key, body) => {
       (self.invalidate_snapshot)(Some(table))
-      match
-        self.query(() => {
-          if table == "client_submitted_intents" || table == "client_runs" {
-            self.database.insert_with_body_extent(
-              table,
-              key,
-              body,
-              body.length().to_int64(),
-            )
-          } else {
-            self.database.insert(table, key, body)
-          }
-        }) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.insert)(
+        self,
+        { namespace_name: table, key, },
+        body,
+      ).map_err(issue => issue.sqlite_issue())
     },
     remove_exact: (table, key, revision, body) => {
       (self.invalidate_snapshot)(Some(table))
-      match
-        self.query(() => self.database.remove_exact(table, key, revision, body)) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.remove_exact)(
+        self,
+        { namespace_name: table, key, },
+        revision,
+        body,
+      ).map_err(issue => issue.sqlite_issue())
     },
     compare_exchange: (table, key, revision, body) => {
       (self.invalidate_snapshot)(Some(table))
-      match
-        self.query(() => {
-          if table == "client_submitted_intents" || table == "client_runs" {
-            self.database.compare_exchange_with_body_extent(
-              table,
-              key,
-              revision,
-              body,
-              body.length().to_int64(),
-            )
-          } else {
-            self.database.compare_exchange(table, key, revision, body)
-          }
-        }) {
-        Ok(value) => value
-        Err(issue) => Err(issue)
-      }
+      (native_local_journal_physical_port.compare_exchange)(
+        self,
+        { namespace_name: table, key, },
+        revision,
+        body,
+      ).map_err(issue => issue.sqlite_issue())
     },
   }
 }

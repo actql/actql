@@ -26,14 +26,14 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
   }
   // Charge fixed newly retained routing controls, not a larger allowance:
   // two Read accessor bundles (34 headers/86 references), the operation
-  // bundle (13/35), queries plus invalidator (2/6), and callback/options/
+  // bundle (13/35), queries plus invalidator and selected Crypto (2/7), and callback/options/
   // Results/temporary handoffs (15/33 plus sixteen scalar words). Each
   // accessor closure includes its code and original receiver reference.
   // Keep this prefix in SAME Read metadata so the subsequent row codec
   // pays its simultaneous overlap; a temporary peak would omit that sum.
   let controls = @execution.preparation_representation_cost({
     record_headers: 64L,
-    reference_slots: 160L,
+    reference_slots: 161L,
     scalar_words: 16L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
@@ -116,6 +116,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   let queries : NativeLocalJournalReadQueries = {
     original,
     database: host.database,
+    crypto: Some(host.epoch.crypto),
     failure: None,
     invalidate_snapshot: table => {
       match @host.client_journal_snapshot_invalidation(table) {
