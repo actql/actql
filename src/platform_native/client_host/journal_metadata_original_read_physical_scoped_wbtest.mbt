@@ -209,6 +209,7 @@ fn journal_metadata_decode_original(
       original: fixture.original,
       database: fixture.database.val.unwrap(),
       crypto: None,
+      stamp_original: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }

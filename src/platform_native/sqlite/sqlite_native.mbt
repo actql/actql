@@ -1609,6 +1609,26 @@ pub fn Database::transaction_state(
 }
 
 ///|
+#borrow(database)
+extern "C" fn database_read_data_version_ffi(database : Database) -> Int = "actql_native_sqlite_database_read_data_version"
+
+///|
+/// The raw signed SQLite data_version observed in the same physical transaction.
+/// The caller owns the original transaction and the ordering of this access.
+pub fn Database::read_data_version(
+  self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  self.with_original_store_sql(true, () => {
+    let code = database_read_data_version_ffi(self)
+    if code == 0 {
+      Ok(database_result_revision_ffi(self))
+    } else {
+      Err(operation_issue(self, code))
+    }
+  })
+}
+
+///|
 fn Database::read_transaction_state(
   self : Database,
 ) -> Result[NativeSqliteTransactionState, NativeSqliteIssue] {

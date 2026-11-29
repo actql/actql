@@ -6,6 +6,7 @@ priv struct NativeLocalJournalReadQueries {
   original : NativeLocalJournalOriginalResources
   database : @sqlite.Database
   crypto : @crypto.Library?
+  stamp_original : (NativeLocalHostConnection, @filesystem.NativeFileGeneration)?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
 }
@@ -426,12 +427,17 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   audit : (NativeClientJournalReadAccess) -> Result[T, NativeLocalAdoptionIssue],
+  stamp_original? : (
+    NativeLocalHostConnection,
+    @filesystem.NativeFileGeneration,
+  )? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.stage(@arena.HostRead, fn() {
     let queries : NativeLocalJournalReadQueries = {
       original: self,
       database,
       crypto: Some(crypto),
+      stamp_original,
       failure: None,
       invalidate_snapshot: _ => (),
     }
@@ -510,6 +516,7 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       original: self,
       database,
       crypto: Some(crypto),
+      stamp_original: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }

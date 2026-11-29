@@ -219,6 +219,13 @@ pub fn Database::transaction_state(
 }
 
 ///|
+pub fn Database::read_data_version(
+  _self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Database::read(
   _self : Database,
   scope : String,

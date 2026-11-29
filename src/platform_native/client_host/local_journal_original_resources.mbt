@@ -390,6 +390,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     adoption_body,
     adoption_cid,
     ownership,
+    journal_stamp_connection: None,
     closed: false,
     database_closed: false,
     session_closed: false,
@@ -456,22 +457,25 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  match
+  let file = match
     self.stage(@arena.HostRead, fn() {
       match host.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
         Ok(_) => ()
       }
-      host.check_binding_read_original(
+      host.observe_binding_read_original(
         construction=Some(value => self.prepare_account_construction(value)),
       )
     }) {
     Err(issue) => return Err(issue)
-    Ok(_) => ()
+    Ok(value) => value
   }
-  self.audit_read_stage(host.database, host.epoch.crypto, reads => {
-    host.check_binding_sqlite_original(reads=Some(reads))
-  })
+  self.audit_read_stage(
+    host.database,
+    host.epoch.crypto,
+    reads => host.check_binding_sqlite_original(reads=Some(reads)),
+    stamp_original=Some((host, file)),
+  )
 }
 
 ///|

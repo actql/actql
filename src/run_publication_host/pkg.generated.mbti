@@ -4986,6 +4986,7 @@ pub(all) struct ClientJournalPhysicalKey {
 } derive(Eq)
 
 pub(all) struct ClientJournalPhysicalPort[Store, E] {
+  observe_read_stamp : (Store) -> Result[ClientJournalPhysicalReadStamp, E]
   read_row : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalRow?, E]
   observe_header : (Store, ClientJournalPhysicalReadTarget) -> Result[ClientJournalPhysicalHeader?, E]
   read_exact_body : (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader) -> Result[ClientJournalPhysicalRow, E]

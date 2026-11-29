@@ -2229,6 +2229,40 @@ int32_t actql_native_sqlite_database_transaction_state(
   return database->library->get_autocommit(database->database) ? 0 : 1;
 }
 
+/* Observe the first access to main under the caller's original transaction.
+ * SQLite returns a signed 32-bit cookie. The Common caller normalizes it after
+ * admission; failures have their own status and never alias a cookie value. */
+int32_t actql_native_sqlite_database_read_data_version(
+    actql_native_sqlite_database *database) {
+  if (database == NULL || !database->opened || database->database == NULL ||
+      !actql_database_library_available(database->library)) return 5;
+  if (database->transaction_fenced || database->lookup_generation != 0 ||
+      database->library->get_autocommit(database->database)) return 3;
+  actql_clear_result(database);
+  sqlite3_stmt *statement = NULL;
+  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
+      database->database, "PRAGMA main.data_version", -1, &statement, NULL);
+  if (code != SQLITE_OK) {
+    actql_database_error(database, "prepare database data_version failed");
+    return actql_operation_code(code);
+  }
+  code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+  int64_t raw = 0;
+  if (code == SQLITE_ROW) {
+    raw = database->library->column_int64(statement, 0);
+  } else {
+    actql_database_error(database, "read database data_version failed");
+  }
+  int finalized = database->library->finalize(statement);
+  if (code != SQLITE_ROW) return actql_operation_code(code);
+  if (finalized != SQLITE_OK) {
+    actql_database_error(database, "finalize database data_version failed");
+    return actql_operation_code(finalized);
+  }
+  database->result_revision = raw;
+  return 0;
+}
+
 int32_t actql_native_sqlite_database_commit(
   actql_native_sqlite_database *database
 ) {
