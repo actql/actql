@@ -39,6 +39,9 @@ const pipelineTypeScriptStems = [
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',
   'inventory.test', 'current-source.test', 'proof-runner-extension.test', ...inventoryTypeScriptStems,
+  'capacity/backing/maps', 'capacity/backing/model', 'capacity/backing/native-array',
+  'capacity/backing/native-extent', 'capacity/backing/parent-layout', 'capacity/backing/pipeline',
+  'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
   const stems = (scope === 'inventory' ? inventoryTypeScriptStems : pipelineTypeScriptStems)

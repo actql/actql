@@ -10,9 +10,9 @@ type Conflict = Extract<WireSubmissionAttempt, {kind: 'conflict'}> & {outcome?: 
 type FixtureColumn = {name: string; contract: Readonly<Record<string, unknown>>};
 type SourceRows = readonly Readonly<Record<string, unknown>>[];
 type FixtureInput = SourceOptions & {name: string; text: string};
-type FixtureSource = {sourceRows?: SourceRows; sourceReadSessionCount?: number};
+type FixtureSource<Rows> = {sourceRows?: Rows; sourceReadSessionCount?: number};
 type ResultOracle = {rows: readonly unknown[] | undefined; columns?: readonly FixtureColumn[]; unordered?: boolean};
-export type PublicQuerySuccess = FixtureInput & FixtureSource & {
+export type PublicQuerySuccess<Rows = SourceRows> = FixtureInput & FixtureSource<Rows> & {
   expected?: readonly unknown[];
   columns?: readonly FixtureColumn[];
   results?: Readonly<Record<string, ResultOracle>>;
@@ -20,8 +20,8 @@ export type PublicQuerySuccess = FixtureInput & FixtureSource & {
   unordered?: boolean;
   sourceReadCount?: number;
 };
-type FixtureRefusal = FixtureInput & {expectedCode?: string};
-type FixtureFailure = FixtureInput & FixtureSource & {resultNames: readonly string[]};
+export type FixtureRefusal = FixtureInput & {expectedCode?: string};
+type FixtureFailure<Rows = SourceRows> = FixtureInput & FixtureSource<Rows> & {resultNames: readonly string[]};
 type Counters = {acceptedRuns: number; sourceIo: number; sourceReads?: number; sourceReadSessions?: number};
 type ObservedResult = {
   rows: DynamicRow[];
@@ -29,14 +29,14 @@ type ObservedResult = {
 };
 type Observations = Counters & {sourceReadCommands?: unknown};
 type OracleInput = Pick<PublicQuerySuccess, 'results' | 'resultName' | 'format' | 'text' | 'expected' | 'columns'>;
-type PublicQueryFixtureOptions = {
+type PublicQueryFixtureOptions<Rows = SourceRows> = {
   requestPrefix: string;
   observe: () => Observations | Promise<Observations>;
-  successes?: readonly PublicQuerySuccess[];
+  successes?: readonly PublicQuerySuccess<Rows>[];
   primaryResultName?: string;
   refusals?: readonly FixtureRefusal[];
-  executionFailures?: readonly FixtureFailure[];
-  prepareCase?: (rows?: SourceRows) => unknown;
+  executionFailures?: readonly FixtureFailure<Rows>[];
+  prepareCase?: (rows?: Rows) => unknown;
   persistSubmission?: (record: {name: string; submissionRef: SubmissionRef}) => unknown;
   completedCase?: (record: {
     name: string; ref: RunReference; submissionRef: SubmissionRef; execution: Execution;
@@ -1220,13 +1220,17 @@ export function publicQueryResultOracles(item: OracleInput, primaryResultName = 
   return {[resultName]: {rows: item.expected, columns: item.columns}};
 }
 
+export function exercisePublicQueryInput<Rows>(connect: (options: NodeConnectionOptions) => Promise<Client>, options: NodeConnectionOptions,
+  fixture: PublicQueryFixtureOptions<Rows> & {successes: readonly PublicQuerySuccess<Rows>[]}): Promise<void>;
+export function exercisePublicQueryInput(connect: (options: NodeConnectionOptions) => Promise<Client>, options: NodeConnectionOptions,
+  fixture: PublicQueryFixtureOptions): Promise<void>;
 // Run this unchanged with installed Local and HTTP connect options. The test
 // owner supplies cumulative observations of real Run admission and source
 // I/O, not a replacement provider or a Client-side alias map. This function
 // does not lower source, manufacture schema, or call a test compiler bridge.
-export async function exercisePublicQueryInput(connect: (options: NodeConnectionOptions) => Promise<Client>, options: NodeConnectionOptions,
-  {requestPrefix, observe, successes = querySuccesses, primaryResultName = 'main',
-    refusals = queryRefusals, executionFailures = [], prepareCase, persistSubmission, completedCase, completedRefusal}: PublicQueryFixtureOptions) {
+export async function exercisePublicQueryInput<Rows>(connect: (options: NodeConnectionOptions) => Promise<Client>, options: NodeConnectionOptions,
+  {requestPrefix, observe, successes = querySuccesses as readonly PublicQuerySuccess<Rows>[], primaryResultName = 'main',
+    refusals = queryRefusals, executionFailures = [], prepareCase, persistSubmission, completedCase, completedRefusal}: PublicQueryFixtureOptions<Rows>) {
   assert.equal(typeof observe, 'function');
   const counters = async () => {
     const current = await observe();
