@@ -105166,6 +105166,95 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+      "sha256": "5b42283776592e3bcdd6f4ddc86a516aa3b5ebf85a7382cd41eb17d8e630ca3f",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_transaction_disposition",
+          "declaration": "client_journal_transaction_disposition ( step : ClientJournalPhysicalTransactionStep , reported : ClientJournalTransactionScopeResult , state : ClientJournalPhysicalTransactionState ? , ) - > ClientJournalTransactionDisposition"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal transaction confirmation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_transaction_disposition"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub fn client_journal_transaction_disposition("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub(all) enum ClientJournalTransactionScopeResult"
+              }
+            ],
+            "identity": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The active-state sample belongs to the same physical entry."
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "(ReturnedSuccess, Commit | Rollback, Some(NoActiveTransaction))"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/platform_native/client_host/journal_read_access.mbt",
+                "anchor": "ScopeStep(_, _, _) => true"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "_ => TransactionRequiresReconciliation"
+              }
+            ],
+            "resources": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The Common Journal chooses each target and funds its bounds."
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
+                "anchor": "pub(all) enum ClientJournalTransactionDisposition"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_transaction_confirmation_wbtest.mbt",
+                "anchor": "test \"only a definitely unstarted immediate begin avoids reconciliation\""
+              },
+              {
+                "path": "src/platform_native/client_host/journal_read_access_wbtest.mbt",
+                "anchor": "test \"routed transaction uncertainty fences the same physical DB without resetting it\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],
