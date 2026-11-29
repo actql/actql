@@ -1226,11 +1226,11 @@ export function publicQueryResultOracles(item: OracleInput, primaryResultName = 
 // does not lower source, manufacture schema, or call a test compiler bridge.
 type ConnectFixture<Options> = (options: Options) => Promise<Client>;
 // A custom raw Source inventory must supply the matching explicit cases.
-export function exercisePublicQueryInput<Rows, Options = NodeConnectionOptions>(connect: ConnectFixture<Options>, options: Options,
+export function exercisePublicQueryInput<Rows, Options = NodeConnectionOptions>(connect: ConnectFixture<NoInfer<Options>>, options: Options,
   fixture: PublicQueryFixtureOptions<Rows> & {successes: readonly PublicQuerySuccess<Rows>[]}): Promise<void>;
-export function exercisePublicQueryInput<Options = NodeConnectionOptions>(connect: ConnectFixture<Options>, options: Options,
+export function exercisePublicQueryInput<Options = NodeConnectionOptions>(connect: ConnectFixture<NoInfer<Options>>, options: Options,
   fixture: PublicQueryFixtureOptions): Promise<void>;
-export async function exercisePublicQueryInput<Rows, Options = NodeConnectionOptions>(connect: ConnectFixture<Options>, options: Options,
+export async function exercisePublicQueryInput<Rows, Options = NodeConnectionOptions>(connect: ConnectFixture<NoInfer<Options>>, options: Options,
   {requestPrefix, observe, successes = querySuccesses as readonly PublicQuerySuccess<Rows>[], primaryResultName = 'main',
     refusals = queryRefusals, executionFailures = [], prepareCase, persistSubmission, completedCase, completedRefusal}: PublicQueryFixtureOptions<Rows>) {
   assert.equal(typeof observe, 'function');

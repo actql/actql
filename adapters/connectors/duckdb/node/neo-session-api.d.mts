@@ -105,6 +105,7 @@ export interface DuckDBPreparedStatement {
   bindTimestampMilliseconds(parameterIndex: number, value: {readonly millis: bigint}): void;
   bindTimestampNanoseconds(parameterIndex: number, value: {readonly nanos: bigint}): void;
   bindNull(parameterIndex: number): void;
+  run(): Promise<DuckDBMaterializedResult>;
   runAndReadAll(): Promise<{
     getRows(): DuckDBValue[][];
     getRowObjects(): Record<string, DuckDBValue>[];
@@ -119,6 +120,12 @@ export interface DuckDBResult {
   columnType(index: number): DuckDBType;
   fetchChunk(): Promise<DuckDBDataChunk | null>;
   [Symbol.asyncIterator](): AsyncIterableIterator<DuckDBDataChunk>;
+}
+
+export interface DuckDBMaterializedResult extends DuckDBResult {
+  readonly rowCount: number;
+  readonly chunkCount: number;
+  getChunk(chunkIndex: number): DuckDBDataChunk;
 }
 
 export type DuckDBValue = null | boolean | number | bigint | string | object;

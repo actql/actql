@@ -4,7 +4,7 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {resolve} from 'node:path';
-import {connect, type Client, type RunReference} from '@actql/node';
+import {connect, type Client, type NodeConnectionOptions, type RunReference} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {exercisePublicQueryInput} from './public-query-input.mjs';
 
@@ -51,7 +51,7 @@ try {
   const address = server.address();
   assert(address && typeof address === 'object');
   await exercisePublicQueryInput(connect, {mode: 'remote', durability: 'durable',
-    endpoint: `https://127.0.0.1:${address.port}/`, token: 'readme-fixture'},
+    endpoint: `https://127.0.0.1:${address.port}/`, token: 'readme-fixture'} satisfies NodeConnectionOptions,
   {requestPrefix: 'readme-http', observe: () => {
     const journal = new DatabaseSync(resolve('readme-http-state/requests/client-requests.sqlite3'),
       {readOnly: true});

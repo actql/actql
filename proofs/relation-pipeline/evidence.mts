@@ -117,7 +117,9 @@ export function expectedContracts(testCase: Case, registry: Registry): ExpectedC
     const state = states[index + 1];
     const projection = step.op === 'select' ? registrations.select.projection(states[index], step.args)
       : step.op === 'rename' ? registrations.rename.projection(states[index], step.args) : null;
-    return { index, route: registrations[step.op].route, checked: state.schema, kernel: state.schema, projection };
+    assert(Object.hasOwn(registrations, step.op), `Unregistered evidence operation: ${step.op}`);
+    const registration = registrations[step.op as keyof typeof registrations];
+    return { index, route: registration.route, checked: state.schema, kernel: state.schema, projection };
   });
 }
 export { premises };
