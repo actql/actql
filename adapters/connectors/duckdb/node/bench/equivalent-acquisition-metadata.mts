@@ -7,26 +7,48 @@ import {readFileSync} from 'node:fs';
 import {benchmarkEnvironment} from
   '../../../../../benchmarks/retained-results/environment.mjs';
 import {workloads} from '../../../../../benchmarks/retained-results/fixtures.mjs';
+import type {retainedCase} from '../../../../../benchmarks/retained-results/fixtures.mjs';
 import {canonicalText} from '../../../../../scripts/check-canonical-json.mjs';
 
+type Fixture = ReturnType<typeof retainedCase>;
+type Environment = {
+  source_views: {contract_cid: string; output: {schema: {cid: string}; data_policy: {cid: string}}}[];
+  contract_registry: {cid: string; body: {fields?: Record<string, unknown>; source_ref?: string}}[];
+};
+type Measurement = {rows: number; bytes: number; cid: string; fields: readonly string[]};
+type Execution = {issuer: string; attempt: string; read_view: string};
+type Member = Execution & {version: string; role: string; snapshot: unknown;
+  requirement_cid: string; scan_scope_cid: string};
+type Receipt = Member & {received_rows_cid: string; received_rows: number;
+  received_fields: readonly string[]; received_bytes: number};
+type Output = {contract_cid: string; row_count: number; rows_cid: string};
+type RecordEvidence = Member & {accesses: unknown; output: Output};
+export type AcquisitionEvidence = {receipts: readonly Receipt[]; records: readonly RecordEvidence[];
+  observation: {execution: Execution; owner: {program_source_cid: string; stage: string; input: string};
+    requirement_cid: string; source_ref: string; source_contract_cid: string; parameter_values_cid: string;
+    resolved_request_cid: string; version: string; evidence_contract_cid: string; snapshot: unknown;
+    retention: string; accesses: {validation_scan_cid: string; native_result_cid: string}; output: Output;
+    coverage: {scope_cid: string; source_validation_evidence_cid: string;
+      filter_evidence_cid: string; select_evidence_cid: string}}};
+
 const cidPattern = /^sha256:[0-9a-f]{64}$/;
-const hash = value => `sha256:${createHash('sha256')
+const hash = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalText(value)).digest('hex')}`;
 const evidenceContractCid = hash(JSON.parse(readFileSync(new URL(
   '../../../../../spec/contracts/actql-query-two-receipt.json',
   import.meta.url,
 ), 'utf8')));
 
-function assertCid(value, label) {
+function assertCid(value: string, label: string) {
   assert.equal(typeof value, 'string', label);
   assert.match(value, cidPattern, label);
 }
 
-function fixtureMaterial(fixture) {
-  const environment = JSON.parse(benchmarkEnvironment(fixture).text);
+function fixtureMaterial(fixture: Fixture) {
+  const environment: Environment = JSON.parse(benchmarkEnvironment(fixture).text);
   assert.equal(environment.source_views.length, 1);
   const view = environment.source_views[0];
-  const contract = cid => environment.contract_registry.find(value =>
+  const contract = (cid: string) => environment.contract_registry.find(value =>
     value.cid === cid);
   const rowContract = contract(view.output.schema.cid);
   const policyContract = contract(view.output.data_policy.cid);
@@ -34,7 +56,7 @@ function fixtureMaterial(fixture) {
   const fields = fixture.workload === workloads[2]
     ? [...fixture.fields].sort() : ['id'];
   const outputContractCid = hash(Object.fromEntries(fields.map(name => {
-    const value = rowContract.body.fields[name];
+    const value = rowContract.body.fields![name];
     assert(value, `MissingBenchmarkField:${name}`);
     return [name, value];
   })));
@@ -43,7 +65,7 @@ function fixtureMaterial(fixture) {
     version: 'actql-parameter-values/0.1',
   });
   const resolvedRequestCid = hash({});
-  const sourceRef = policyContract.body.source_ref;
+  const sourceRef = policyContract.body.source_ref!;
   const sourceContractCid = view.contract_cid;
   const scopeCid = hash({
     resolved_request_cid: resolvedRequestCid,
@@ -63,7 +85,7 @@ function fixtureMaterial(fixture) {
   });
 }
 
-function receiptProjection(receipt) {
+function receiptProjection(receipt: Receipt) {
   return Object.freeze({
     receivedRowsCid: receipt.received_rows_cid,
     receivedRows: receipt.received_rows,
@@ -72,8 +94,8 @@ function receiptProjection(receipt) {
   });
 }
 
-function projection(material, validation, output) {
-  for (const [label, value] of [['validation', validation], ['output', output]]) {
+function projection(material: ReturnType<typeof fixtureMaterial>, validation: Measurement, output: Measurement) {
+  for (const [label, value] of [['validation', validation], ['output', output]] as const) {
     assert(value && Number.isSafeInteger(value.rows) && value.rows >= 0,
       `InvalidAcquisition${label}Rows`);
     assert(value && Number.isSafeInteger(value.bytes) && value.bytes >= 0,
@@ -116,7 +138,7 @@ function projection(material, validation, output) {
   });
 }
 
-export function equivalentAcquisitionMetadata(fixture, validation, output) {
+export function equivalentAcquisitionMetadata(fixture: Fixture, validation: Measurement, output: Measurement) {
   const material = fixtureMaterial(fixture);
   assert.deepEqual(validation?.fields, material.validationFields,
     'NoncanonicalValidationReceiptFields');
@@ -125,7 +147,7 @@ export function equivalentAcquisitionMetadata(fixture, validation, output) {
   return projection(material, validation, output);
 }
 
-export function productAcquisitionMetadata(fixture, evidence) {
+export function productAcquisitionMetadata(fixture: Fixture, evidence: AcquisitionEvidence) {
   assert(evidence && Array.isArray(evidence.receipts) &&
     Array.isArray(evidence.records) && evidence.observation,
   'MissingProductAcquisitionEvidence');
@@ -139,7 +161,7 @@ export function productAcquisitionMetadata(fixture, evidence) {
     ['source_validation', 'filter', 'select']);
   const all = [...receipts, ...records];
   for (const value of all) {
-    assert.equal(value.version, receipts.includes(value)
+    assert.equal(value.version, receipts.some(receipt => receipt === value)
       ? 'actql-query-receipt/0.1'
       : 'actql-query-two-receipt-evidence/0.1');
     assert.equal(value.snapshot, null);

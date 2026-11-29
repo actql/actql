@@ -17,6 +17,9 @@ const proofInventory = 'proofs/relation-pipeline/inventory.mts';
 const proofExtension = 'proofs/relation-pipeline/proof-runner-extension.mts';
 const proofOutput = 'proofs/relation-pipeline/inventory.mjs';
 const proofReceipt = 'proofs/relation-pipeline/receipt.json';
+const benchmarkSource = 'benchmarks/retained-results/fixture.mts';
+const benchmarkOutput = 'benchmarks/retained-results/fixture.mjs';
+const benchmarkReceipt = 'benchmarks/retained-results/timing.json';
 
 const attributes = ['responsibility', 'inputsOutputs', 'identity', 'ownership',
   'synchronization', 'failure', 'cancellation', 'resources', 'extension', 'verification'];
@@ -47,11 +50,14 @@ function fixture(t: TestContext) {
   put('portability/corpus/generation.json', '{"original":true}\n');
   put('docs/spec/generation.md', 'Original normative generation input\n');
   const configure = (...paths: string[]) => put('tsconfig.tooling.json', JSON.stringify({include: paths}));
-  configure('scripts/**/*.mts', reviewAudit, reviewRunner, proofInventory, proofExtension);
+  configure('scripts/**/*.mts', reviewAudit, reviewRunner, proofInventory, proofExtension, benchmarkSource);
   put(proofInventory, "export {identity} from './proof-runner-extension.mjs';\n");
   put(proofExtension, 'export const identity = true;\n');
   put(proofOutput, 'export const stale = true;\n');
   put(proofReceipt, '{}\n');
+  put(benchmarkSource, 'export {};\n');
+  put(benchmarkOutput, 'export {};\n');
+  put(benchmarkReceipt, '{}\n');
   put(reviewAudit, 'export {};\n');
   put(reviewRunner, 'export {};\n');
   put('reviews/2026-10-13-vector-scalar-installed-source/receipt.json', '{}\n');
@@ -80,6 +86,9 @@ test('normal pack copied sources satisfy the original required interface entranc
   assert(paths.includes(proofExtension));
   assert(!paths.includes(proofOutput));
   assert(!paths.includes(proofReceipt));
+  assert(paths.includes(benchmarkSource));
+  assert(!paths.includes(benchmarkOutput));
+  assert(!paths.includes(benchmarkReceipt));
   assert(!paths.includes(unselectedReview));
   assert(!paths.includes('reviews/2026-10-13-vector-scalar-installed-source/receipt.json'));
   assert(!paths.includes('docs/not-an-input.md'));
@@ -106,6 +115,7 @@ test('normal package freshness includes new normative generation inputs without 
   const f = fixture(t);
   rmSync(join(f.source, reviewRunner));
   rmSync(join(f.source, proofInventory));
+  rmSync(join(f.source, benchmarkSource));
   execFileSync('git', ['add', '.'], {cwd: f.source});
   execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid',
     'commit', '-qm', 'Authored source fixture'], {cwd: f.source});
@@ -117,7 +127,7 @@ test('normal package freshness includes new normative generation inputs without 
   assert.equal(checkoutState(f.source).clean, true);
   f.put(proofOutput + '.receipt', '{}\n');
   assert.equal(checkoutState(f.source).clean, true);
-  for (const path of ['portability/corpus/new.json', 'docs/spec/new.md', proofInventory]) {
+  for (const path of ['portability/corpus/new.json', 'docs/spec/new.md', proofInventory, benchmarkSource]) {
     f.put(path, 'New normative generation input\n');
     assert.equal(checkoutState(f.source).clean, false, path);
     rmSync(join(f.source, path));
