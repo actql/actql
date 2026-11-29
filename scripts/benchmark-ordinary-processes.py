@@ -80,6 +80,54 @@ def safe_member(name):
         raise ValueError('Unsafe package member')
 
 
+def verify_python_dependency_cohort(original_report, pip_report_path, consumer):
+    """Bind the selected dependency archive set to actual installed metadata."""
+    from importlib import metadata
+    import re
+
+    def normalized(name):
+        assert isinstance(name, str) and name, 'Missing Python distribution name'
+        return re.sub(r'[-_.]+', '-', name).lower()
+
+    def selected(raw):
+        assert len(raw) <= 8 * 1024 ** 2, 'Python pip report exceeds input bound'
+        report = json.loads(raw)
+        assert report['version'] == '1'
+        packages = {}
+        for item in report['install']:
+            summary = item['metadata']
+            name = normalized(summary['name'])
+            version = summary['version']
+            sha = item['download_info']['archive_info']['hashes']['sha256']
+            assert isinstance(version, str) and version and re.fullmatch(r'[a-f0-9]{64}', sha)
+            assert name not in packages, f'Duplicate Python archive in pip report: {name}'
+            packages[name] = (version, sha)
+        assert packages, 'Missing original Python distributions in pip report'
+        return packages
+
+    assert consumer.is_dir() and not consumer.is_symlink(), 'Expected original Python site-packages directory'
+    assert pip_report_path.stat().st_size <= 8 * 1024 ** 2
+    actual_report = pip_report_path.read_bytes()
+    original = selected(original_report)
+    actual = selected(actual_report)
+    expected_names = original.keys()
+    missing = sorted(expected_names - actual.keys())
+    unselected = sorted(actual.keys() - expected_names)
+    changed = sorted(name for name in expected_names & actual.keys() if actual[name] != original[name])
+    assert not (missing or unselected or changed), (
+        f'Python dependency archive set differs: missing={missing}, unselected={unselected}, changed={changed}')
+    installed = {}
+    for item in metadata.distributions(path=[str(consumer)]):
+        name = normalized(item.metadata['Name'])
+        if name in original:
+            assert name not in installed, f'Duplicate installed Python distribution: {name}'
+            installed[name] = item.version
+    assert installed == {name: facts[0] for name, facts in original.items()}, (
+        'Installed Python dependency versions differ from admitted pip report')
+    return {'dependencyPackages': len(installed),
+            'originalPipReportSha256': digest(original_report), 'installedPipReportSha256': digest(actual_report)}
+
+
 def verify_packages(adapter, manifest_path, consumer, source):
     """Compare actual formal packages and installed payloads, not filenames."""
     assert consumer.is_dir() and not consumer.is_symlink(), 'Installed consumer cannot be a source symlink'

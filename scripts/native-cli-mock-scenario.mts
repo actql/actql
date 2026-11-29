@@ -304,6 +304,23 @@ function assertNativeFirstHostClose(stderr: string) {
   'Native Shared File command must return from its first Host close');
 }
 
+export function nativeFirstClosePid(stderr: string) {
+  const {native} = nativeLauncherEnvelope(stderr, 'required');
+  const prefix = 'ACTQL_NATIVE_TIMINGS ';
+  const lines = native.split('\n');
+  const metadata = lines.filter(line => line.startsWith(prefix));
+  assert(metadata.length === 1 && metadata[0] === lines[0] && metadata[0] !== undefined,
+    'Expected one original Native process for first close');
+  const {pid, origin, overflow, initializing_drops, invalid_tags, invalid_amounts, clock_failures, stack_overflows} =
+    JSON.parse(metadata[0].slice(prefix.length)) as Record<string, unknown>;
+  assert(typeof pid === 'number' && Number.isSafeInteger(pid) && pid > 0 && origin === 'first_hook',
+    'Missing original Native process identity');
+  assert(overflow === false && [initializing_drops, invalid_tags, invalid_amounts, clock_failures,
+    stack_overflows].every(count => count === 0), 'Incomplete original Native close observation');
+  assertNativeFirstHostClose(native);
+  return pid;
+}
+
 function nativeMockScenarioCommands<Command extends CommandRecord>({project, run, launcherTimings, rows, work, requireFirstClose = false}:
   Readonly<{project: string; run: ScenarioOptions<Command>['run']; launcherTimings: LauncherTimings; rows: number;
     work?: MockWorkOptions; requireFirstClose?: boolean}>) {

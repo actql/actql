@@ -10,7 +10,8 @@ import {openArtifactZip} from './ci-artifact-reader.mjs';
 import {pathToFileURL} from 'node:url';
 import {promisify} from 'node:util';
 import {CLIENT_PACKAGES, checkoutState} from './packed-client-packages.mjs';
-import {inventory, unpack} from './package-release.mjs';
+import {inventory} from './package-release.mjs';
+import {verifyPackedOrdinaryNodePackages} from './ordinary-packed-client.mjs';
 import {nodeOperationProtocol, nodePriorityProtocol, nodeWarmSmallQueryFixtures} from './benchmark-node-operations.mjs';
 import {calibrateSqliteComparisonProfile} from './operation-performance.mjs';
 
@@ -444,25 +445,8 @@ export async function prepareOrdinaryPerformanceConsumer({packages, sourceSha, o
     assert.equal(comparisonPath, undefined, 'Priority controls do not use the full-release comparator');
     protocol = nodePriorityProtocol(mode ?? 'diagnostic', resourceObservations, rowObservations);
   }
-  assert.match(sourceSha, /^[a-f0-9]{40}$/u);
   packages = resolve(packages); output = resolve(output);
-  const original = JSON.parse(await readFile(join(packages, 'packed-client-packages.json'), 'utf8'));
-  assert.equal(original.revision, sourceSha, 'Existing tarballs are from another source');
-  assert.deepEqual(Object.keys(original.tarballs).sort(), [...CLIENT_PACKAGES].sort());
-  await mkdir(output, {mode: 0o700}); // No old consumer or Run state is reused.
-  const manifest = {sourceSha, packages: []};
-  const tarballs = [];
-  for (const name of CLIENT_PACKAGES) {
-    const file = `actql-${name}-0.0.0-development.tgz`, path = join(packages, file);
-    const bytes = await readFile(path);
-    assert.equal(hash(bytes), original.tarballs[name], `Changed original ${name} tarball`);
-    const directory = await unpack(path, join(output, `original-${name}`));
-    const metadata = JSON.parse(await readFile(join(directory, 'package.json'), 'utf8'));
-    assert.equal(metadata.name, `@actql/${name}`);
-    manifest.packages.push({name: metadata.name, file, bytes: bytes.length, sha256: hash(bytes),
-      integrity: 'sha512-' + hash(bytes, 'sha512', 'base64'), files: await inventory(directory)});
-    tarballs.push(path);
-  }
+  const {manifest, tarballs} = await verifyPackedOrdinaryNodePackages({packages, sourceSha, output}, {createOutput: true});
   // Keep the formal manifest beside its unchanged tarballs. The collector
   // reads those exact files; no source overlay or rebuilt package is allowed.
   const manifestPath = join(packages, 'ordinary-operation-packages.json');
