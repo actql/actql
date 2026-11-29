@@ -411,7 +411,7 @@ function partitionProfiles(args: readonly string[], records: readonly CompilerRe
     const {index, name} = record.entry[2];
     assert(Number.isSafeInteger(index) && index >= 0, 'Original compiler case index required');
     return {source: record.source, index,
-      ...(nativeCoreScopedNamedTimingCase(record.source, name) ? {name} : {})};
+      ...(typeof name === 'string' && nativeCoreScopedNamedTimingCase(record.source, name) ? {name} : {})};
   });
   assert.equal(new Set(tests.map(({source, index}) => JSON.stringify([source, index]))).size, tests.length,
     'Selected physical case must retain a unique original file/index');
