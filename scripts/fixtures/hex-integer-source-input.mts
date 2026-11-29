@@ -1,6 +1,16 @@
+import type {PublicQuerySuccess} from './public-query-input.mjs';
+
+type OracleRow = Readonly<Record<string, unknown>>;
+type Columns = NonNullable<PublicQuerySuccess['columns']>;
+type CaseOptions = Omit<Partial<PublicQuerySuccess>, 'expected' | 'columns'> & {
+  expected?: readonly OracleRow[];
+  columns?: Columns;
+  hostProfile?: 'analytic-offset';
+};
+
 // Independent decimal values, ordered columns and multiplicities. Never derive
 // expectations from lexer/lowerer output or an installed runtime.
-const column = (name, nullable = false) => ({name, contract: {type: 'number', nullable}});
+const column = (name: string, nullable = false) => ({name, contract: {type: 'number', nullable}});
 export const hexIntegerProgram = {version: 'actql/0.1', id: 'fixture.hex_integer',
   stages: [{id: 'main', inputs: {}, steps: [
     {as: 'seed', values: {schema: {unit: {type: 'boolean', nullable: false}}, rows: [{unit: true}]}},
@@ -8,7 +18,7 @@ export const hexIntegerProgram = {version: 'actql/0.1', id: 'fixture.hex_integer
     {select: ['value'], as: 'selected'},
   ], results: {rows: {from: 'selected', fields: ['value']}}}],
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
-const success = (name, text, expected, columns, extra = {}) => ({
+const success = (name: string, text: string, expected: readonly OracleRow[], columns: Columns, extra: CaseOptions = {}) => ({
   name: 'hex-integer-' + name, format: 'sql', text, expected, columns,
   sourceReadSessionCount: 0, ...extra,
 });

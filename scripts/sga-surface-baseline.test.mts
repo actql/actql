@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {structuralToJson, jsonAdmissionDiagnostic} from
   '../_build/js/debug/build/aql_text_test_bridge/aql_text_test_bridge.js';
-import {reachSelectorChainSource} from './reach-selector-capacity-fixture.mjs';
-const fixture = name => readFileSync(new URL(
+import {reachSelectorChainSource, type ReachSelectorChainProgram} from './reach-selector-capacity-fixture.mjs';
+const fixture = (name: string) => readFileSync(new URL(
   `../spec/frontend/fixtures/sga-surface/${name}`, import.meta.url), 'utf8');
+function programSteps(json: string): unknown[] {
+  const program: {stages: {steps: unknown[]}[]} = JSON.parse(json);
+  return program.stages[0].steps;
+}
 
 test('existing Graph OP source preserves shared producers and explicit Results', () => {
   const expected = fixture('reach-subgraph.expected-program.json');
@@ -61,7 +65,7 @@ test('Reach selector fixtures preserve duplicate, empty and nullable inputs', ()
 test('Reach capacity sources preserve independently declared chain Programs', () => {
   const source = fixture('reach-selector.named.aql');
   for (const count of [44, 45]) {
-    const expected = JSON.parse(fixture(
+    const expected: ReachSelectorChainProgram = JSON.parse(fixture(
       'reach-selector.expected-program.json'));
     const steps = expected.stages[0].steps;
     const nodes = [];
@@ -175,20 +179,20 @@ test('Graph match projections retain duplicate selectors and both Results', () =
     fixture('match-projections.named.aql'))), JSON.parse(expected));
 });
 
-const envelope = body => `AQL '0.1'; PROGRAM 'roles' { STAGE s {
+const envelope = (body: string) => `AQL '0.1'; PROGRAM 'roles' { STAGE s {
   INPUT g = {"carrier":"graph"}; INPUT target = {"carrier":"graph"};
   DATA output = ${body}; RESULT r = {"from":"output"};
   } RESULT r = {"from":{"stage":"s","result":"r"}}; }`;
 
 test('reference names and literal values retain different argument roles', () => {
-  const reached = JSON.parse(structuralToJson(envelope(
+  const reached = programSteps(structuralToJson(envelope(
     'FROM g |> reach(start: "target", direction: "out", max_depth: 2)')));
-  assert.deepEqual(reached.stages[0].steps,
+  assert.deepEqual(reached,
     [{from: 'g', reach: {start: 'target', direction: 'out', max_depth: 2},
       as: 'output'}]);
-  const diff = JSON.parse(structuralToJson(envelope(
+  const diff = programSteps(structuralToJson(envelope(
     'FROM g |> graph_diff(with: target)')));
-  assert.deepEqual(diff.stages[0].steps,
+  assert.deepEqual(diff,
     [{from: 'g', graph_diff: {with: 'target'}, as: 'output'}]);
   assert.equal(structuralToJson(envelope('FROM g |> graph_diff(with: "target")')), '');
 });
@@ -207,8 +211,7 @@ test('Graph composition, Delta and explicit graph lists keep producer edges', ()
   } RESULT r = {"from":{"stage":"s","result":"r"}}; }`;
   const lowered = structuralToJson(body);
   assert.notEqual(lowered, '', 'named composition source should be admitted');
-  const program = JSON.parse(lowered);
-  assert.deepEqual(program.stages[0].steps, [
+  assert.deepEqual(programSteps(lowered), [
     {from: 'g', components: {kind: 'weak'}, as: 'groups'},
     {from: 'g', graph_diff: {with: 'target'}, as: 'changes'},
     {from: 'g', apply_graph_delta: {with: 'changes', field: 'delta'},
@@ -221,7 +224,7 @@ test('Graph composition, Delta and explicit graph lists keep producer edges', ()
 });
 
 test('closed named SGA vocabulary lowers to existing operation bodies', () => {
-  const cases = [
+  const cases: [string, Record<string, unknown>][] = [
     ['reach(start: "A", direction: "out", max_depth: 2)',
       {reach: {start: 'A', direction: 'out', max_depth: 2}}],
     ['traverse(start: {from: target, id: "id"}, direction: "out", max_hops: 2)',
@@ -252,7 +255,7 @@ test('closed named SGA vocabulary lowers to existing operation bodies', () => {
   for (const [call, operation] of cases) {
     const program = structuralToJson(envelope(`FROM g |> ${call}`));
     assert.notEqual(program, '', call);
-    assert.deepEqual(JSON.parse(program).stages[0].steps,
+    assert.deepEqual(programSteps(program),
       [{...operation, from: 'g', as: 'output'}], call);
   }
   const mean = structuralToJson(envelope(
@@ -260,7 +263,7 @@ test('closed named SGA vocabulary lowers to existing operation bodies', () => {
     'support: {nodes: 0.5, edges: 0.5}, ' +
     'properties: {nodes: {}, edges: {}})'));
   assert.notEqual(mean, '');
-  assert.deepEqual(JSON.parse(mean).stages[0].steps, [{
+  assert.deepEqual(programSteps(mean), [{
     mean_graphs: {with: ['g', 'target'], weights: [1, 1],
       support: {nodes: 0.5, edges: 0.5},
       properties: {nodes: {}, edges: {}}}, as: 'output',
@@ -273,8 +276,7 @@ test('quoted producer spelling is resolved only at reference positions', () => {
     DATA changes = FROM g |> graph_diff(with: \`peer graph\`);
     RESULT r = {"from":"changes"};
   } RESULT r = {"from":{"stage":"s","result":"r"}}; }`;
-  const program = JSON.parse(structuralToJson(source));
-  assert.deepEqual(program.stages[0].steps,
+  assert.deepEqual(programSteps(structuralToJson(source)),
     [{from: 'g', graph_diff: {with: 'peer graph'}, as: 'changes'}]);
 });
 
@@ -306,8 +308,7 @@ test('a quoted producer name stays literal in value and field positions', () => 
       apply_graph_delta(with: \`peer graph\`, field: "peer graph");
     RESULT r = {"from":"restored"};
   } RESULT r = {"from":{"stage":"s","result":"r"}}; }`;
-  const program = JSON.parse(structuralToJson(source));
-  assert.deepEqual(program.stages[0].steps, [
+  assert.deepEqual(programSteps(structuralToJson(source)), [
     {from: 'g', reach: {start: 'peer graph', direction: 'out',
       max_depth: 1}, as: 'reached'},
     {from: 'g', apply_graph_delta: {with: 'g', field: 'peer graph'},
@@ -316,7 +317,7 @@ test('a quoted producer name stays literal in value and field positions', () => 
 });
 
 test('DATA scope rejects forward and duplicate Graph producers', () => {
-  const source = declarations => `AQL '0.1'; PROGRAM 'scope' { STAGE s {
+  const source = (declarations: string) => `AQL '0.1'; PROGRAM 'scope' { STAGE s {
     INPUT g = {"carrier":"graph"};
     ${declarations}
     RESULT r = {"from":"output"};
@@ -337,9 +338,9 @@ test('mean_graphs never adds a Pipe current Graph to its explicit list', () => {
     'properties: {nodes: {}, edges: {}}';
   assert.equal(structuralToJson(envelope(
     `FROM g |> mean_graphs(${namedArgs})`)), '');
-  const generated = JSON.parse(structuralToJson(envelope(
+  const generated = programSteps(structuralToJson(envelope(
     `mean_graphs(${namedArgs})`)));
-  assert.deepEqual(generated.stages[0].steps, [{
+  assert.deepEqual(generated, [{
     mean_graphs: {with: ['target'], weights: [1],
       support: {nodes: 0.5, edges: 0.5},
       properties: {nodes: {}, edges: {}}}, as: 'output',

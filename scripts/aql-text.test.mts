@@ -1,11 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {programs} from './document-validation.mjs';
+import {programs, type ExampleDocument} from './document-validation.mjs';
 import {structuralToJson, jsonToStructural, jsonAdmissionDiagnostic} from
   '../_build/js/debug/build/aql_text_test_bridge/aql_text_test_bridge.js';
 
-const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+type JsonObject = Record<string, unknown>;
+type ValuesExample = JsonObject & {stages: [{
+  meta?: JsonObject;
+  inputs: Record<string, JsonObject>;
+  steps: JsonObject[];
+  results: {rows: JsonObject};
+  effects?: Record<string, JsonObject>;
+}]};
+
+const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('imported structural orders fixture equals the independent canonical Program', () => {
   const text = read('spec/frontend/fixtures/orders.structural.aql');
@@ -24,11 +33,11 @@ test('hand-authored native Values fixture matches the ordinary Client fixture', 
 
 // This matrix tests closed spelling and lossless bodies, not operator typing or
 // execution. Real Program checking/execution is exercised separately.
-const inventory = JSON.parse(read('spec/manifests/actql-grammar-0.1.json')).operations;
+const grammar: {operations: string[]} = JSON.parse(read('spec/manifests/actql-grammar-0.1.json'));
 const generators = new Set(['values', 'graph', 'mean_graphs', 'calendar_series', 'time_series']);
-for (const operation of inventory) {
+for (const operation of grammar.operations) {
   test(`STEP and OP retain the complete body for registered spelling ${operation}`, () => {
-    const body = {probe: ['concat(null, "x")', null, 3, {literal: {meta: 'data'}}]};
+    const body: JsonObject = {probe: ['concat(null, "x")', null, 3, {literal: {meta: 'data'}}]};
     if (operation === 'graph') {
       body.nodes = {from: 'input'};
       body.edges = {from: 'input'};
@@ -51,7 +60,8 @@ for (const operation of inventory) {
   });
 }
 
-for (const document of JSON.parse(read('spec/actql-doc-examples.json')).documents) {
+const examples: {documents: ExampleDocument[]} = JSON.parse(read('spec/actql-doc-examples.json'));
+for (const document of examples.documents) {
   const fixtures = new Map(programs(read(document.path), document.path)
     .map(program => [program.id, program]));
   for (const entry of document.programs.filter(value => value.expected_status === 'valid')) {
@@ -67,7 +77,7 @@ for (const document of JSON.parse(read('spec/actql-doc-examples.json')).document
 }
 
 test('explicit no-ops, unused fixed windows, composite defaults and metadata survive', () => {
-  const expected = JSON.parse(read('packages/sdk/fixtures/values.json'));
+  const expected: ValuesExample = JSON.parse(read('packages/sdk/fixtures/values.json'));
   expected.meta = {tag: 'root'};
   expected.params = {config: {type: 'object', nullable: false,
     fields: {items: {type: 'array', nullable: false, items: {type: 'number', nullable: true}}},
@@ -90,7 +100,7 @@ test('explicit no-ops, unused fixed windows, composite defaults and metadata sur
   assert.deepEqual(JSON.parse(structuralToJson(formatted)), expected);
   const reversed = structuredClone(expected);
   reversed.stages[0].effects = Object.fromEntries(
-    Object.entries(reversed.stages[0].effects).reverse());
+    Object.entries(reversed.stages[0].effects!).reverse());
   assert.deepEqual(JSON.parse(structuralToJson(jsonToStructural(
     JSON.stringify(reversed)))), expected);
 });
@@ -108,7 +118,7 @@ test('native ranking peer lists and score policies retain authored order', () =>
       DATA merged = FROM first |> OP merge_rankings ${JSON.stringify(body)};
       RESULT r = {"from":"merged"};
       } RESULT r = {"from":{"stage":"s","result":"r"}}; }`;
-    const program = JSON.parse(structuralToJson(text));
+    const program: {stages: {steps: unknown[]}[]} = JSON.parse(structuralToJson(text));
     assert.deepEqual(program.stages[0].steps,
       [{from: 'first', merge_rankings: body, as: 'merged'}]);
     assert.deepEqual(JSON.parse(structuralToJson(jsonToStructural(

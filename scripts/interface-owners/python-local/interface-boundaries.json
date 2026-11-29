@@ -101549,7 +101549,7 @@
                 "anchor": "### Selected Native Host configuration construction"
               },
               {
-                "path": "scripts/native-local-cleanup-order.test.mjs",
+                "path": "scripts/native-local-cleanup-order.test.mts",
                 "anchor": "test('Native Host settings runs original staged decoding"
               },
               {
@@ -101818,7 +101818,7 @@
                 "anchor": "### Selected Native Host configuration construction"
               },
               {
-                "path": "scripts/native-local-cleanup-order.test.mjs",
+                "path": "scripts/native-local-cleanup-order.test.mts",
                 "anchor": "test('Native Host settings runs original staged decoding"
               },
               {
@@ -102078,7 +102078,7 @@
                 "anchor": "### Selected Native Host configuration construction"
               },
               {
-                "path": "scripts/native-local-cleanup-order.test.mjs",
+                "path": "scripts/native-local-cleanup-order.test.mts",
                 "anchor": "test('Native Host settings runs original staged decoding"
               }
             ]

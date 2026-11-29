@@ -3,8 +3,11 @@ import {sourceAccess} from './local-resource-accounting-sources.mjs';
 import {localResourceApiIssues} from './local-resource-api-guard.mjs';
 import {registeredResourceEnvironmentCase, registeredDirectTraversalHostCase} from './local-resource-environment-fixtures.mjs';
 import {hasExecutableTestCase} from './executable-test-cases.mjs';
+import type {Entrypoint, EntrypointName, EvidenceFixture, FamilyInventory, LifecycleAssurance,
+  ProductionRouteInventory, RelationInventory, ResourceAccountingInputs,
+  ResourceProofs} from './local-resource-accounting-contracts.mjs';
 
-export function executableBoundaryFixturePresent(item, source) {
+export function executableBoundaryFixturePresent(item: EvidenceFixture, source: string) {
   return item.case_id === undefined
     ? source.includes(`test "${item.fixture}"`)
     : item.case_id === item.role &&
@@ -18,12 +21,12 @@ export function validateResourceAccounting({
   root, manifest, routes: productionRoutes, sources,
   requireBoundaryComplete = false, checkSummary = false,
   writeSummary = false, gapsText,
-}) {
+}: ResourceAccountingInputs) {
   const fs = sourceAccess(sources);
-  const readJson = file => fs.readJson(file);
+  const readJson = <Document,>(file: string): Document => fs.readJson(file) as Document;
   const errors = localResourceApiIssues({root, sources});
-  const fail = message => errors.push(message);
-  let summaryReplacement;
+  const fail = (message: string) => errors.push(message);
+  let summaryReplacement: string | undefined;
 
   // Shared implementation evidence is reusable only while every installed
   // kernel and provider still reaches the same reclamation/completion owner.
@@ -44,7 +47,7 @@ export function validateResourceAccounting({
     "row_window": "connectors/local/row_window_provider",
     "unnest": "connectors/local/unnest_provider"
   };
-  const reclamationSource = relative => {
+  const reclamationSource = (relative: string) => {
     const file = path.join(root, relative);
     return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   };
@@ -107,9 +110,9 @@ export function validateResourceAccounting({
   if (!manifest.production_routes || !fs.existsSync(routesPath)) {
     fail('production route inventory must exist');
   }
-  const rela = fs.existsSync(relaPath) ? readJson(relaPath) : {operations: []};
+  const rela = fs.existsSync(relaPath) ? readJson<RelationInventory>(relaPath) : {operations: []};
   const families = fs.existsSync(familyPath)
-    ? readJson(familyPath)
+    ? readJson<FamilyInventory>(familyPath)
     : {operations: []};
   // The existing profile-specific inventory is the sole classification. A
   // refused consumer owes public pre-execution evidence, not fictitious
@@ -242,7 +245,7 @@ export function validateResourceAccounting({
   const expectedKeys = expected.map(
     entry => `${entry.inventory}:${entry.family}:${entry.operation}`,
   );
-  const actual = [];
+  const actual: {inventory: string; family?: string; operation: string; profile: string}[] = [];
   for (const binding of manifest.bindings ?? []) {
     if (!profiles[binding.profile]) {
       fail(`binding uses unknown profile ${binding.profile}`);
@@ -269,7 +272,7 @@ export function validateResourceAccounting({
   }
 
   const routes = productionRoutes ?? (fs.existsSync(routesPath)
-    ? readJson(routesPath)
+    ? readJson<ProductionRouteInventory>(routesPath)
     : {routes: []});
   if (routes.version !== 'actql-local-resource-production-routes/0.1') {
     fail(`unexpected production route version: ${routes.version}`);
@@ -282,7 +285,7 @@ export function validateResourceAccounting({
   const checkStart = sourceCheck.indexOf('fn check_supported_source(');
   const checkEnd = sourceCheck.indexOf('///|', checkStart);
   const check = sourceCheck.slice(checkStart, checkEnd);
-  const packageScripts = readJson(path.join(root, 'package.json')).scripts;
+  const packageScripts = readJson<{scripts: Record<string, string>}>(path.join(root, 'package.json')).scripts;
   if (graphRefusals.size > 0 && (refusal?.suite !== 'node:graph_public_host' ||
       refusal.path !== publicRefusalPath ||
       refusal.fixture !== 'keyed constructor and TRAIL reach public Named Results through' ||
@@ -337,7 +340,7 @@ export function validateResourceAccounting({
           'view_entrypoint',
         ]
           .includes(claim?.path) ||
-        route[claim.path] === undefined ||
+        route[claim.path as EntrypointName] === undefined ||
         route.path_assurance?.[claim.path] === undefined ||
         route.resource_assurance?.[claim.path] === undefined ||
         Object.keys(claim).length !== 3) {
@@ -384,7 +387,7 @@ export function validateResourceAccounting({
           Events: ['events'],
           Vectors: ['vectors'],
         }[mixed.carrier];
-        const entryFor = operation => actual.find(entry =>
+        const entryFor = (operation: string | undefined) => actual.find(entry =>
           entry.operation === operation);
         // The sole Graph prefix is now Relation -> current constructor -> MATCH
         // -> Relation. Retired Graph -> node_rows/edge_rows is not an alternative.
@@ -397,7 +400,7 @@ export function validateResourceAccounting({
               families.operations.find(entry=>entry.operation===operation)?.output === 'relation')
           : entryFor(mixed.operations[0])?.family === family &&
             mixed.operations.slice(1, -1).some(operation =>
-              bridge.includes(operation) &&
+              bridge?.includes(operation) &&
               entryFor(operation)?.family === 'Bridge');
         if (!validPrefix || mixed.operations.some(operation=>graphRefusals.has(operation)) ||
           entryFor(mixed.operations.at(-1))?.family !== 'RelA') {
@@ -425,7 +428,7 @@ export function validateResourceAccounting({
       for (const [scope, field] of [
         ['prefix', 'in_flight_cancel'],
         ['selected Relation', 'selected_in_flight_cancel'],
-      ]) {
+      ] as const) {
         const cancellation = mixed[field] ?? {};
         if (cancellation.suite !== nodeSuite ||
           JSON.stringify(cancellation.targets) !== JSON.stringify(['node']) ||
@@ -458,9 +461,9 @@ export function validateResourceAccounting({
       }
       continue;
     }
-    const dispatch = route.dispatch ?? {};
-    const entrypoint = route.entrypoint ?? {};
-    const productionSources = [['dispatch', dispatch], ['entrypoint', entrypoint]];
+    const dispatch: Entrypoint = route.dispatch ?? {};
+    const entrypoint: Entrypoint = route.entrypoint ?? {};
+    const productionSources: [string, Entrypoint][] = [['dispatch', dispatch], ['entrypoint', entrypoint]];
     if (route.additional_dispatch !== undefined) {
       productionSources.push(['dispatch', route.additional_dispatch]);
     }
@@ -498,7 +501,7 @@ export function validateResourceAccounting({
     if (route.view_entrypoint !== undefined) {
       productionSources.push(['view_entrypoint', route.view_entrypoint]);
     }
-    const productionTexts = new Map();
+    const productionTexts = new Map<string | undefined, string>();
     for (const [role, value] of productionSources) {
       if (typeof value?.path !== 'string' ||
         !value.path.startsWith('src/') ||
@@ -529,12 +532,12 @@ export function validateResourceAccounting({
     if (route.family === 'SGA' &&
       ['match_nodes', 'match_edges'].includes(route.operation) &&
       route.path_assurance?.entrypoint !== undefined) {
-      const provider = fs.readFileSync(path.join(root, dispatch.path), 'utf8');
-      const call = provider.indexOf(dispatch.marker);
+      const provider = fs.readFileSync(path.join(root, dispatch.path!), 'utf8');
+      const call = provider.indexOf(dispatch.marker!);
       let depth = 0;
       let end = call;
       if (call >= 0) {
-        for (let cursor = call + dispatch.marker.length - 1;
+        for (let cursor = call + dispatch.marker!.length - 1;
           cursor < provider.length; cursor += 1) {
           if (provider[cursor] === '(') depth += 1;
           if (provider[cursor] === ')') depth -= 1;
@@ -555,13 +558,13 @@ export function validateResourceAccounting({
       }
     }
     const boundaryTests = route.boundary_tests ?? [];
-    const boundaryRoles = new Set();
+    const boundaryRoles = new Set<string | undefined>();
     for (const item of boundaryTests) {
       if (typeof item.role !== 'string' || boundaryRoles.has(item.role)) {
         fail(`${label}: boundary roles must be named and unique`);
       }
       boundaryRoles.add(item.role);
-      const suiteDirectory = {
+      const suiteDirectories: Partial<Record<string, string>> = {
         'moon:query_integration': 'query_integration',
         'moon:execution_relation': 'execution_relation',
         'moon:value_admission': 'value_admission',
@@ -575,7 +578,8 @@ export function validateResourceAccounting({
         'moon:local_sga': 'local_sga',
         'moon:local_tea': 'local_tea',
         'moon:local_veca': 'local_veca',
-      }[item.suite];
+      };
+      const suiteDirectory = item.suite === undefined ? undefined : suiteDirectories[item.suite];
       if (!suiteDirectory ||
         JSON.stringify(item.targets) !== JSON.stringify(['js', 'wasm', 'native']) ||
         typeof item.path !== 'string' ||
@@ -1010,7 +1014,7 @@ export function validateResourceAccounting({
         'events_input_name_stop_cleanup']) {
         if (!boundaryRoles.has(role)) fail(`${label}: ${role} fixture is missing`);
       }
-      const kernel = fs.readFileSync(path.join(root, route.entrypoint.path), 'utf8');
+      const kernel = fs.readFileSync(path.join(root, entrypoint.path!), 'utf8');
       if (!kernel.includes('event_name_equal(') || !kernel.includes('name_offset')) {
         fail(`${label}: stepped input-name custody is missing`);
       }
@@ -1026,13 +1030,13 @@ export function validateResourceAccounting({
         fail(`${label}: window emission copies fields synchronously`);
       }
     }
-    const environmentRoles = new Set();
+    const environmentRoles = new Set<string | undefined>();
     for (const item of route.environment_tests ?? []) {
       if (typeof item.role !== 'string' || environmentRoles.has(item.role)) {
         fail(`${label}: environment roles must be named and unique`);
       }
       environmentRoles.add(item.role);
-      const suitePath = {
+      const suitePaths: Partial<Record<string, string>> = {
         'node:duckdb_standard_host':
           'adapters/connectors/duckdb/node/test/standard-host.test.mjs',
         'node:duckdb_retained_values_chain':
@@ -1060,7 +1064,8 @@ export function validateResourceAccounting({
           'adapters/host-node/public-producer-read-preparation.test.mjs',
         'node:embedded_property_names':
           'adapters/host-node/public-property-name-retention.test.mjs',
-      }[item.suite];
+      };
+      const suitePath = item.suite === undefined ? undefined : suitePaths[item.suite];
       if (!suitePath || item.path !== suitePath ||
         JSON.stringify(item.targets) !== JSON.stringify(['node']) ||
         typeof item.fixture !== 'string') {
@@ -1292,7 +1297,7 @@ export function validateResourceAccounting({
       !environmentRoles.has('append_same_stage_node_timer_cancel_cleanup')) {
       fail(`${label}: same-stage append timer evidence is missing`);
     }
-    const installedRetainedRoles = {
+    const installedRetainedRolesByOperation: Partial<Record<string, string[]>> = {
       'SGA:normalize_graph': ['installed_retained_graph_named_results'],
       'TEA:watermark_events': [
         'installed_retained_events_named_results',
@@ -1305,7 +1310,8 @@ export function validateResourceAccounting({
         'installed_retained_vectors_filter_cancel',
         'installed_retained_vectors_publication_append_cleanup',
       ],
-    }[`${route.family}:${route.operation}`] ?? [];
+    };
+    const installedRetainedRoles = installedRetainedRolesByOperation[`${route.family}:${route.operation}`] ?? [];
     for (const role of installedRetainedRoles) {
       if (!environmentRoles.has(role)) {
         fail(`${label}: ${role} fixture is missing`);
@@ -1350,14 +1356,14 @@ export function validateResourceAccounting({
         fail(`${label}: keyed production work/workspace and Host cancellation evidence are required`);
       }
     }
-    const validateAssurance = (scope, boundaryAssurance, rolePrefix) => {
+    const validateAssurance = (scope: string, boundaryAssurance: LifecycleAssurance | undefined, rolePrefix?: string) => {
       if (boundaryAssurance === undefined) return;
       const requiredProofs = [
         'exact_limit',
         'one_short_limit',
         'in_flight_cancel',
         'cleanup',
-      ];
+      ] as const;
       if (!boundaryAssurance || typeof boundaryAssurance !== 'object' ||
         Array.isArray(boundaryAssurance) ||
         Object.keys(boundaryAssurance).length !== requiredProofs.length ||
@@ -1366,7 +1372,7 @@ export function validateResourceAccounting({
         fail(`${label}: ${scope} assurance must name all four proof roles`);
       } else {
         for (const proof of requiredProofs) {
-          const role = boundaryAssurance[proof];
+          const role = boundaryAssurance[proof]!;
           const roles = proof === 'in_flight_cancel'
             ? environmentRoles
             : boundaryRoles;
@@ -1391,8 +1397,8 @@ export function validateResourceAccounting({
       ...(route.view_entrypoint ? ['view_entrypoint'] : []),
     ];
     const pathAssurance = route.path_assurance ?? {};
-    const proofPaths = new Map();
-    const recordProofPaths = (pathName, assurance) => {
+    const proofPaths = new Map<string, Set<string>>();
+    const recordProofPaths = (pathName: string, assurance: LifecycleAssurance | undefined) => {
       const proofSets = route.family === 'RelA' &&
         ['assert_rows', 'group'].includes(route.operation) &&
         assurance?.variants
@@ -1402,7 +1408,7 @@ export function validateResourceAccounting({
         for (const role of Object.values(proofSet ?? {})) {
           if (typeof role !== 'string') continue;
           if (!proofPaths.has(role)) proofPaths.set(role, new Set());
-          proofPaths.get(role).add(pathName);
+          proofPaths.get(role)!.add(pathName);
         }
       }
     };
@@ -1476,29 +1482,30 @@ export function validateResourceAccounting({
         const rowVariants = route.family === 'RelA' &&
           ['selected_entrypoint', 'ordinary_entrypoint', 'entrypoint']
             .includes(pathName)
-            ? {take: ['unkeyed', 'keyed'], sort: ['ordered', 'empty'],
-              distinct: ['unkeyed', 'keyed']}[
+            ? ({take: ['unkeyed', 'keyed'], sort: ['ordered', 'empty'],
+              distinct: ['unkeyed', 'keyed']} as Partial<Record<string, string[]>>)[
               route.operation
             ]
           : undefined;
+        const variants = dimensions?.variants;
         if ((assertion || countGroup) &&
           (Object.keys(dimensions ?? {}).length !== 1 ||
-            Object.keys(dimensions?.variants ?? {}).length !== 2 ||
+            Object.keys(variants ?? {}).length !== 2 ||
             (assertion
-              ? !dimensions.variants.where || !dimensions.variants.unique_by
-              : !dimensions.variants.global || !dimensions.variants.keyed))) {
+              ? !variants?.where || !variants.unique_by
+              : !variants?.global || !variants.keyed))) {
           fail(`${label}: ${pathName} needs both resource variants`);
           continue;
         }
         if (rowVariants &&
           (Object.keys(dimensions ?? {}).length !== 1 ||
-            Object.keys(dimensions?.variants ?? {}).length !== 2 ||
-            rowVariants.some(variant => !dimensions.variants[variant]))) {
+            Object.keys(variants ?? {}).length !== 2 ||
+            rowVariants.some(variant => !variants?.[variant]))) {
           fail(`${label}: ${pathName} needs ${rowVariants.join(' and ')} resource variants`);
           continue;
         }
-        const proofSets = assertion || countGroup || rowVariants
-          ? Object.entries(dimensions.variants)
+        const proofSets: [string, ResourceProofs][] = assertion || countGroup || rowVariants
+          ? Object.entries(variants ?? {})
           : [['operation', dimensions]];
         for (const [variant, proofSet] of proofSets) {
           if (!proofSet || typeof proofSet !== 'object' ||
@@ -1508,7 +1515,7 @@ export function validateResourceAccounting({
             fail(`${label}: ${pathName} ${variant} needs work and workspace assurance`);
             continue;
           }
-          for (const dimension of ['work', 'workspace']) {
+          for (const dimension of ['work', 'workspace'] as const) {
             const proofs = proofSet[dimension];
             if (!proofs || typeof proofs !== 'object' ||
               Array.isArray(proofs) ||
@@ -1519,7 +1526,7 @@ export function validateResourceAccounting({
               continue;
             }
             for (const role of Object.values(proofs)) {
-              if (!boundaryRoles.has(role) ||
+              if (role === undefined || !boundaryRoles.has(role) ||
                 (assertion && !role.startsWith(
                   variant === 'unique_by' ? 'assert_unique_' : 'assert_where_')) ||
                 (countGroup && !role.startsWith(
@@ -1528,8 +1535,10 @@ export function validateResourceAccounting({
                   !role.startsWith(`${route.operation}_${variant}_`))) {
                 fail(`${label}: ${pathName} ${variant} ${dimension} lacks an executable fixture`);
               }
-              if (!proofPaths.has(role)) proofPaths.set(role, new Set());
-              proofPaths.get(role).add(pathName);
+              if (role !== undefined) {
+                if (!proofPaths.has(role)) proofPaths.set(role, new Set());
+                proofPaths.get(role)!.add(pathName);
+              }
             }
           }
         }
@@ -1729,12 +1738,12 @@ export function validateResourceAccounting({
         typeof grant.reason !== 'string' || grant.reason.length < 40 ||
         !paths.every(pathName => requiredPaths.includes(pathName)) ||
         !paths.every(pathName =>
-          route[pathName]?.path === route[paths[0]]?.path &&
-          route[pathName]?.symbol === route[paths[0]]?.symbol) ||
+          route[pathName as EntrypointName]?.path === route[paths[0] as EntrypointName]?.path &&
+          route[pathName as EntrypointName]?.symbol === route[paths[0] as EntrypointName]?.symbol) ||
         !proofPaths.has(grant.role) ||
-        [...proofPaths.get(grant.role)].some(pathName =>
+        [...proofPaths.get(grant.role)!].some(pathName =>
           !paths.includes(pathName)) ||
-        paths.some(pathName => !proofPaths.get(grant.role).has(pathName))) {
+        paths.some(pathName => !proofPaths.get(grant.role)!.has(pathName))) {
         fail(`${label}: shared proof reuse lacks an exact common entrypoint`);
       }
     }
@@ -1776,7 +1785,7 @@ export function validateResourceAccounting({
     }
     if (route.family === 'SGA' && route.operation === 'normalize_graph') {
       if (route.selected_entrypoint?.symbol !== 'start_normalize_view' ||
-        !fs.readFileSync(path.join(root, route.dispatch.path), 'utf8')
+        !fs.readFileSync(path.join(root, dispatch.path!), 'utf8')
           .includes('@sga.start_normalize_view(')) {
         fail(`${label}: managed-view production route is missing`);
       }
@@ -1944,12 +1953,14 @@ export function validateResourceAccounting({
         !boundaryRoles.has('same_stage_values_derive_two_consumers'))) {
       fail(`${label}: same-stage values derive evidence is missing`);
     }
-    const compoundPortKinds = {join:'join', nest:'nest', interval_join:'interval',
+    const compoundPortKinds: Partial<Record<string, string>> = {join:'join', nest:'nest', interval_join:'interval',
       asof_join:'asof', sequence:'sequence'};
-    if (compoundPortKinds[route.operation] && ['RelA', 'TEA'].includes(route.family)) {
-      const kind = compoundPortKinds[route.operation];
-      const kernel = {interval:'interval_join', asof:'asof_join',
-        sequence:'sequence_match'}[kind] ?? kind;
+    const compoundKind = compoundPortKinds[route.operation];
+    if (compoundKind && ['RelA', 'TEA'].includes(route.family)) {
+      const kind = compoundKind;
+      const kernels: Partial<Record<string, string>> = {
+        interval:'interval_join', asof:'asof_join', sequence:'sequence_match'};
+      const kernel = kernels[kind] ?? kind;
       const file = path.join(root, `src/execution_relation/bounded_${kernel}.mbt`);
       const source = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
       if (['start_trusted_output_preparation(', 'advance_trusted_output_preparation(',
@@ -1965,7 +1976,7 @@ export function validateResourceAccounting({
       const role = `${kind}_compound_output_port_public`;
       if (!environmentRoles.has(role)) fail(`${label}: ${role} fixture is missing`);
     }
-    const metadataKinds = {join:'join', nest:'nest', interval_join:'interval',
+    const metadataKinds: Partial<Record<string, string>> = {join:'join', nest:'nest', interval_join:'interval',
       asof_join:'asof', group:'count', sequence:'sequence'};
     if (route.family === 'TEA' && route.operation === 'sequence') {
       const file = path.join(root,'src/execution_relation/bounded_sequence_match.mbt');
@@ -1989,9 +2000,11 @@ export function validateResourceAccounting({
         fail(`${label}: sequence_position_public fixture is missing`);
       }
     }
-    if (metadataKinds[route.operation] && ['RelA','TEA'].includes(route.family)) {
-      const kind = metadataKinds[route.operation];
-      const kernel = {group:'global_count', sequence:'sequence_match'}[route.operation] ?? route.operation;
+    const metadataKind = metadataKinds[route.operation];
+    if (metadataKind && ['RelA','TEA'].includes(route.family)) {
+      const kind = metadataKind;
+      const kernels: Partial<Record<string, string>> = {group:'global_count', sequence:'sequence_match'};
+      const kernel = kernels[route.operation] ?? route.operation;
       const file = path.join(root, `src/execution_relation/bounded_${kernel}.mbt`);
       const source = fs.existsSync(file) ? fs.readFileSync(file,'utf8') : '';
       const cursorFile = path.join(root,'src/execution_relation/row_metadata_cursor.mbt');
@@ -2022,12 +2035,14 @@ export function validateResourceAccounting({
       const role = `${kind}_compound_metadata_public`;
       if (!environmentRoles.has(role)) fail(`${label}: ${role} fixture is missing`);
     }
-    const unaryPortKinds = {group:['group','count'], analytic:['analytic'],
+    const unaryPortKinds: Partial<Record<string, string[]>> = {group:['group','count'], analytic:['analytic'],
       pivot:['pivot'], row_window:['window'], unpivot:['unpivot'], unnest:['unnest']};
-    if (route.family === 'RelA' && unaryPortKinds[route.operation]) {
-      for (const kind of unaryPortKinds[route.operation]) {
-        const kernel = {group:'group', count:'global_count', analytic:'group',
-          pivot:'group', window:'row_window', unpivot:'unpivot', unnest:'unnest'}[kind];
+    const unaryKinds = unaryPortKinds[route.operation];
+    if (route.family === 'RelA' && unaryKinds) {
+      const kernels: Partial<Record<string, string>> = {group:'group', count:'global_count', analytic:'group',
+        pivot:'group', window:'row_window', unpivot:'unpivot', unnest:'unnest'};
+      for (const kind of unaryKinds) {
+        const kernel = kernels[kind];
         const file = path.join(root, `src/execution_relation/bounded_${kernel}.mbt`);
         const source = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
         if (['start_trusted_output_preparation(', 'advance_trusted_output_preparation(',
@@ -2341,7 +2356,7 @@ export function validateResourceAccounting({
             `public retained ${labelName} publishes and cancels inside provisional record emission`) {
         fail(`${label}: stepped record public Store fixture is missing`);
       }
-      const kernel = fs.readFileSync(path.join(root, route.entrypoint.path), 'utf8');
+      const kernel = fs.readFileSync(path.join(root, entrypoint.path!), 'utf8');
       if (!kernel.includes('@records.start_record_append(') ||
           !kernel.includes('@records.advance_record_append(') ||
           !kernel.includes('@records.cleanup_record_append(') ||
@@ -2517,7 +2532,7 @@ export function validateResourceAccounting({
           graft_graph: ['src/local_sga/union.mbt', 'start_graph_composition_views'],
           mean_graphs: ['src/local_sga/mean.mbt', 'start_mean_views'],
         }[route.operation];
-        if (dispatch.path !== 'src/local_sga_provider/graph_pipeline.mbt' ||
+        if (!owner || dispatch.path !== 'src/local_sga_provider/graph_pipeline.mbt' ||
           dispatch.marker !== `@sga.${owner[1]}(` ||
           entrypoint.path !== owner[0] || entrypoint.symbol !== owner[1]) {
           fail(`${label}: current operation must reach its shared bounded Owner`);
@@ -2595,7 +2610,7 @@ export function validateResourceAccounting({
     }
     if (route.family === 'SGA' && ['reach', 'shortest_path'].includes(route.operation) &&
       productionTexts.has(dispatch.path)) {
-      const provider = productionTexts.get(dispatch.path);
+      const provider = productionTexts.get(dispatch.path)!;
       for (const symbol of ['start_traverse', 'start_traverse_view']) {
         const marker = `@sga.${symbol}(`;
         const start = provider.indexOf(marker);
@@ -2703,7 +2718,7 @@ export function validateResourceAccounting({
         fail(`${label}: Bridge value processing computes synchronously`);
       }
       if (route.operation === 'to_vectors' &&
-        !fs.readFileSync(path.join(root, route.entrypoint.path), 'utf8')
+        !fs.readFileSync(path.join(root, entrypoint.path!), 'utf8')
           .includes('start_rows_to_records(')) {
         fail(`${label}: shared Bridge execution connection is missing`);
       }
@@ -2743,7 +2758,7 @@ export function validateResourceAccounting({
         fail(`${label}: record projection cleanup custody is missing`);
       }
       if (route.operation === 'vectors' &&
-        !fs.readFileSync(path.join(root, route.entrypoint.path), 'utf8')
+        !fs.readFileSync(path.join(root, entrypoint.path!), 'utf8')
           .includes('start_records_to_rows(')) {
         fail(`${label}: shared record projection connection is missing`);
       }
@@ -2867,7 +2882,7 @@ export function validateResourceAccounting({
   // the Node driver may keep a synchronous whole-task lane, and the standard
   // Host suite must execute that route with an in-flight abort.
   if (requireBoundaryComplete) {
-    const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+    const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
     const plan = read('src/connectors/local/driver/dispatch.mbt');
     const attempt = read('src/connectors/local/materializing.mbt');
     const driver = read('adapters/local-node/strategy-bundle.mjs');

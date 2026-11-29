@@ -13,8 +13,8 @@ test('Node handles are opaque and uninhabited without the Node installer', {time
   const temporary = mkdtempSync(join(tmpdir(), 'actql-node-handles-'));
   t.after(() => rmSync(temporary, {recursive: true, force: true}));
   copyFileSync(join(root, 'moon.mod'), join(temporary, 'moon.mod'));
-  const visited = new Set();
-  function copyPackage(name) {
+  const visited = new Set<string>();
+  function copyPackage(name: string) {
     if (visited.has(name)) return;
     visited.add(name);
     const from = join(root, 'src', name), to = join(temporary, 'src', name);
@@ -32,7 +32,7 @@ test('Node handles are opaque and uninhabited without the Node installer', {time
   const probe = join(temporary, 'src', 'external_node_probe');
   mkdirSync(probe);
   writeFileSync(join(probe, 'moon.pkg'), 'supported_targets = "+js+wasm+native"\nimport { "actql/actql/physical_resources" @resources, }\n');
-  function check(target, source) {
+  function check(target: string, source: string) {
     writeFileSync(join(probe, 'probe.mbt'), source);
     const actual = spawnSync('moon', ['check', '--target', target, 'src/external_node_probe', '--deny-warn'], {
       cwd: temporary, encoding: 'utf8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024,

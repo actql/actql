@@ -3,6 +3,42 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+type CoverageSuite = { result?: string; path?: string; targets?: string[] };
+type CoverageEvidence = {
+  operation: string;
+  sha?: string;
+  suites?: CoverageSuite[];
+};
+type CoverageOperation = {
+  operation: string;
+  family: string;
+  status: string;
+  variants?: unknown[];
+  owner?: string;
+  blocker?: string;
+  canonical?: string[];
+  current_gap?: string;
+  current_evidence?: Omit<CoverageEvidence, "operation"> & { contract?: string };
+  completed_layers?: string[];
+};
+export type FamilyCoverageManifest = {
+  version?: string;
+  baseline?: string;
+  targets?: string[];
+  states?: string[];
+  operations: CoverageOperation[];
+  evidence: CoverageEvidence[];
+  current_graph_profile?: {
+    contract?: string;
+    source_sha?: string;
+    historical_inventory?: string;
+    classification?: Partial<Record<string, string>>;
+  };
+};
+type ExpressionContract = {
+  profile_extensions?: Record<string, { signatures?: Record<string, unknown> }>;
+};
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = process.env.ACTQL_LOCAL_FAMILY_COVERAGE_MANIFEST
   ? path.resolve(process.env.ACTQL_LOCAL_FAMILY_COVERAGE_MANIFEST)
@@ -24,19 +60,19 @@ const gapsPath = process.env.ACTQL_LOCAL_FAMILY_COVERAGE_GAPS
 const summaryStart = "<!-- local-family-coverage-summary:start -->";
 const summaryEnd = "<!-- local-family-coverage-summary:end -->";
 
-function readText(file) {
+function readText(file: string) {
   return fs.readFileSync(file, "utf8");
 }
 
-function readJson(file) {
+function readJson<Document>(file: string): Document {
   return JSON.parse(readText(file));
 }
 
-function codeSpans(cell) {
+function codeSpans(cell: string) {
   return [...cell.matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
 }
 
-function tableAfter(text, marker) {
+function tableAfter(text: string, marker: string) {
   const start = text.indexOf(marker);
   if (start < 0) throw new Error(`missing normative marker: ${marker}`);
   const rows = [];
@@ -64,7 +100,7 @@ function tableAfter(text, marker) {
   return rows;
 }
 
-function normalizedSources(cell) {
+function normalizedSources(cell: string) {
   const sources = codeSpans(cell);
   if (cell.includes("fixed/sliding `window_events`")) return ["window_events"];
   return sources;
@@ -79,9 +115,9 @@ const mappingRows = tableAfter(
   language,
   "<!-- requirement-block: algebra-lowering.actql-surface-form-canonical-aoa-registry-operation -->",
 );
-const manifest = readJson(manifestPath);
-const expressions = readJson(expressionContractPath);
-const errors = [];
+const manifest = readJson<FamilyCoverageManifest>(manifestPath);
+const expressions = readJson<ExpressionContract>(expressionContractPath);
+const errors: string[] = [];
 
 const expectedFamilies = new Map([
   ["SGA", 17],
@@ -91,7 +127,7 @@ const expectedFamilies = new Map([
   ["Bridge", 7],
   ["VecAExpression", 2],
 ]);
-const normative = new Map();
+const normative = new Map<string, string>();
 for (const row of inventoryRows) {
   if (!expectedFamilies.has(row[0]) || row[0] === "VecAExpression") continue;
   for (const operation of codeSpans(row[1])) {
@@ -101,7 +137,7 @@ for (const row of inventoryRows) {
 normative.set("vector_score", "VecAExpression");
 normative.set("vector_concat", "VecAExpression");
 
-const mapping = new Map();
+const mapping = new Map<string, string[]>();
 for (const row of mappingRows) {
   const canonical = codeSpans(row[1]);
   for (const operation of normalizedSources(row[0])) {
@@ -109,7 +145,7 @@ for (const row of mappingRows) {
   }
 }
 
-function fail(message) {
+function fail(message: string) {
   errors.push(message);
 }
 
@@ -124,7 +160,7 @@ if (JSON.stringify(manifest.targets) !== JSON.stringify(["js", "wasm", "native"]
 }
 
 const entries = manifest.operations ?? [];
-const entryNames = new Set();
+const entryNames = new Set<string>();
 const states = new Set(manifest.states ?? []);
 const counts = new Map([...expectedFamilies].map(([family]) => [family, 0]));
 for (const entry of entries) {
@@ -202,7 +238,7 @@ if (graphProfile?.contract !== "actql-graph-contract/0.1" ||
 }
 for (const entry of graphEntries) {
   const classification = graphProfile?.classification?.[entry.operation];
-  if (!states.has(classification) || entry.status !== classification) {
+  if (classification === undefined || !states.has(classification) || entry.status !== classification) {
     fail(`current Graph classification differs for ${entry.operation}`);
   }
   if (entry.status === "partial" && !entry.current_gap) {

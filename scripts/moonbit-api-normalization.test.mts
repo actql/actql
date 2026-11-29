@@ -40,7 +40,9 @@ options(targets: { "owner_js.mbt": ["js"], "owner_other.mbt": ["not", "js"] })
   const other = 'enum Owner[_] {}\n';
   writeFileSync(join(pkg, 'owner_js.mbt'), js);
   writeFileSync(join(pkg, 'owner_other.mbt'), other);
-  const run = (command, args) => execFileSync(command, args, {cwd: root, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe']});
+  const run = (command: string, args: string[]) => execFileSync(command, args, {
+    cwd: root, encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'pipe'],
+  });
   run('moon', ['info', '--target', 'js,wasm,native']);
   run('git', ['init', '-q']);
   run('git', ['add', '.']);

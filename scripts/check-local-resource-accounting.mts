@@ -4,6 +4,7 @@ import process from 'node:process';
 import {fileURLToPath} from 'node:url';
 import {validateResourceAccounting} from './validate-local-resource-accounting.mjs';
 import {loadResourceAccountingSources} from './local-resource-accounting-sources.mjs';
+import type {ProductionRouteInventory, ResourceAuditManifest} from './local-resource-accounting-contracts.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const defaultManifest = path.join(
@@ -12,9 +13,9 @@ const defaultManifest = path.join(
 const manifestPath = process.env.ACTQL_LOCAL_RESOURCE_AUDIT
   ? path.resolve(process.env.ACTQL_LOCAL_RESOURCE_AUDIT)
   : defaultManifest;
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+const manifest: ResourceAuditManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 const routesPath = path.resolve(root, manifest.production_routes ?? '');
-const routes = fs.existsSync(routesPath)
+const routes: ProductionRouteInventory = fs.existsSync(routesPath)
   ? JSON.parse(fs.readFileSync(routesPath, 'utf8')) : {routes: []};
 const defaultGaps = path.join(
   root, 'docs/reviews/2026-09-19-sga-veca-tea-local-gaps.md',

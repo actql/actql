@@ -1,23 +1,32 @@
 // Acceptance input only. This module is not shipped in an ActQL package.
-export function reachSelectorChainSource(template, count) {
+type ReachStep = {reach?: {max_depth: number}};
+export type ReachSelectorChainProgram = {stages: [{steps: [
+  ReachStep & {values: {rows: {id: string}[]}},
+  ReachStep & {values: {rows: {src: string; dst: string}[]}},
+  ReachStep,
+  {reach: {max_depth: number}},
+  ...ReachStep[],
+]}]};
+
+export function reachSelectorChainSource(template: string, count: number) {
   if (!Number.isInteger(count) || count < 1 || count > 99) {
     throw new Error('InvalidReachChainFixtureSize');
   }
   if (template.trimStart().startsWith('{')) {
-    const program = JSON.parse(template);
+    const program: ReachSelectorChainProgram = JSON.parse(template);
     const steps = program.stages[0].steps;
-    const id = index => `N${String(index).padStart(2, '0')}`;
+    const id = (index: number) => `N${String(index).padStart(2, '0')}`;
     steps[0].values.rows = Array.from({length: count}, (_, i) =>
       ({id: id(count - i - 1)}));
     steps[1].values.rows = Array.from({length: count - 1}, (_, i) =>
       ({src: id(i), dst: id(i + 1)}));
-    steps.find(step => step.reach).reach.max_depth = count - 1;
+    steps.find(step => step.reach)!.reach!.max_depth = count - 1;
     return JSON.stringify(program);
   }
   if (!template.includes('DATA seeds = FROM nodes;')) {
     throw new Error('ReachChainFixtureRequiresSharedProducer');
   }
-  const id = index => `N${String(index).padStart(2, '0')}`;
+  const id = (index: number) => `N${String(index).padStart(2, '0')}`;
   const nodes = Array.from({length: count}, (_, index) =>
     ({id: id(count - index - 1)}));
   const edges = Array.from({length: count - 1}, (_, index) =>
