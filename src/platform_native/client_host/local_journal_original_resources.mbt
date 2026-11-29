@@ -390,7 +390,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     adoption_body,
     adoption_cid,
     ownership,
-    journal_stamp_connection: None,
+    journal_stamp: None,
     closed: false,
     database_closed: false,
     session_closed: false,
@@ -436,8 +436,11 @@ fn NativeLocalJournalOriginalResources::check_opened_journal_originals(
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }
-  self.audit_read_stage(host.database, host.epoch.crypto, reads => {
-    host.session.settings.check_retained(host.database, reads=Some(reads))
+  self.audit_read_stage(host.database, host.epoch.crypto, queries => {
+    host.session.settings.check_retained(
+      host.database,
+      reads=Some(queries.access()),
+    )
   })
 }
 
@@ -446,6 +449,11 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
   self : NativeLocalJournalOriginalResources,
   host : NativeLocalHostConnection,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let mut admitted = false
+  defer (if !admitted && host.journal_stamp is Some(owner) {
+    owner.generation.invalidate()
+    owner.manifest = None
+  })
   // Runtime's current callback owns its same-pair Read bracket. An outer Read
   // here would be a nested entry. Retain the whole original fence order.
   match host.check_binding_read_prefix() {
@@ -470,12 +478,40 @@ fn NativeLocalJournalOriginalResources::check_journal_current(
     Err(issue) => return Err(issue)
     Ok(value) => value
   }
-  self.audit_read_stage(
+  let checked = self.audit_read_stage(
     host.database,
     host.epoch.crypto,
-    reads => host.check_binding_sqlite_original(reads=Some(reads)),
+    queries => {
+      let reads = queries.access()
+      queries.with_stamped_journal_rows(reads, stamp => {
+        let updated = match queries.check_configuration_manifest(host, stamp) {
+          Ok(value) => value
+          Err(issue) => return Err(issue)
+        }
+        host.session.settings
+        .check_retained_files(host.database, Some(reads))
+        .bind(_ => {
+          local_adoption_row(
+            host.database,
+            host.adoption_body,
+            reads=Some(reads),
+          )
+        })
+        .map(_ => updated)
+      })
+    },
     stamp_original=Some((host, file)),
   )
+  match checked {
+    Err(issue) => Err(issue)
+    Ok(fact) => {
+      if host.journal_stamp is Some(owner) {
+        owner.manifest = fact
+      }
+      admitted = true
+      Ok(())
+    }
+  }
 }
 
 ///|

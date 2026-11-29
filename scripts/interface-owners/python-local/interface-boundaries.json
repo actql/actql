@@ -105530,6 +105530,141 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_point_facts.mbt",
+      "sha256": "95afae9fb1a33b80e9b521767e26fccec5b21b884443cdca1602f966c0ef2bba",
+      "exports": [],
+      "operations": [
+        {
+          "name": "[E]ClientJournalPointFact::lookup",
+          "declaration": "[ E ] ClientJournalPointFact : : lookup ( self : ClientJournalPointFact , stamp : ClientJournalOriginalDataStamp , key : ClientJournalPhysicalKey , accept_body_extent : ( Int64 ) - > Result [ Unit , E ] , ) - > Result [ ClientJournalPointFactLookup , E ]"
+        },
+        {
+          "name": "[E]retain_client_journal_point_fact",
+          "declaration": "[ E ] retain_client_journal_point_fact ( stamp : ClientJournalOriginalDataStamp , target : ClientJournalPhysicalReadTarget , observed : Result [ ClientJournalPhysicalRow ? , E ] , ) - > ClientJournalPointFact ?"
+        },
+        {
+          "name": "bind_client_journal_fact_generation",
+          "declaration": "bind_client_journal_fact_generation ( connection : ClientJournalPhysicalConnection , ) - > ClientJournalFactGeneration"
+        },
+        {
+          "name": "ClientJournalFactGeneration::admit_read",
+          "declaration": "ClientJournalFactGeneration : : admit_read ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > ClientJournalOriginalDataStamp ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::advance",
+          "declaration": "ClientJournalFactGeneration : : advance ( self : ClientJournalFactGeneration , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalFactGeneration::begin_write",
+          "declaration": "ClientJournalFactGeneration : : begin_write ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > ClientJournalStampedWrite ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::finish_write",
+          "declaration": "ClientJournalFactGeneration : : finish_write ( self : ClientJournalFactGeneration , write : ClientJournalStampedWrite , step : ClientJournalPhysicalTransactionStep , disposition : ClientJournalTransactionDisposition , ) - > ClientJournalOriginalDataStamp ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::invalidate",
+          "declaration": "ClientJournalFactGeneration : : invalidate ( self : ClientJournalFactGeneration , ) - > Unit"
+        },
+        {
+          "name": "ClientJournalFactGeneration::observe",
+          "declaration": "ClientJournalFactGeneration : : observe ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalOriginalDataStamp::is_current",
+          "declaration": "ClientJournalOriginalDataStamp : : is_current ( self : ClientJournalOriginalDataStamp , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalOriginalDataStamp::same_original_data",
+          "declaration": "ClientJournalOriginalDataStamp : : same_original_data ( self : ClientJournalOriginalDataStamp , other : ClientJournalOriginalDataStamp , ) - > Bool"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal stamped point observations and own write settlement",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[E]ClientJournalPointFact::lookup",
+            "[E]retain_client_journal_point_fact",
+            "bind_client_journal_fact_generation",
+            "ClientJournalFactGeneration::admit_read",
+            "ClientJournalFactGeneration::advance",
+            "ClientJournalFactGeneration::begin_write",
+            "ClientJournalFactGeneration::finish_write",
+            "ClientJournalFactGeneration::invalidate",
+            "ClientJournalFactGeneration::observe",
+            "ClientJournalOriginalDataStamp::is_current",
+            "ClientJournalOriginalDataStamp::same_original_data"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Common tracking for one already admitted physical Store connection."
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "pub(all) enum ClientJournalPointFactLookup"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "physical_equal(self.connection, physical.connection)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "The caller still owns scope, capacity, and each authorization check."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Bind the mark sampled inside the original Write before its first mutation."
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "physical reply, matching scope return"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "An interrupted Write needs the original reconciliation."
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Check the current caller"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Journal facts distinguish rollback from lost reply or scope return\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],

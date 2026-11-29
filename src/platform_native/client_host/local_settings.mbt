@@ -576,6 +576,15 @@ fn NativeLocalConfigurationSelection::check_retained(
     original.body == self.manifest else {
     return Err(CustodyLost)
   }
+  self.check_retained_files(database, reads)
+}
+
+///|
+fn NativeLocalConfigurationSelection::check_retained_files(
+  self : NativeLocalConfigurationSelection,
+  database : @sqlite.Database,
+  reads : NativeClientJournalReadAccess?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   for file in self.files {
     guard read_client_journal_value(
         database,

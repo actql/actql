@@ -56,7 +56,7 @@ pub fn Database::owns_lookup_read(Self, NativeLookupRead) -> Bool
 pub fn Database::prepare_lookup_read(Self) -> Result[NativeLookupReadAcquisition, NativeSqliteIssue]
 pub fn Database::read(Self, String, String) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn Database::read_capacity(Self, String, String) -> Result[NativeCapacityUsage, NativeSqliteIssue]
-pub fn Database::read_data_version(Self) -> Result[Int64, NativeSqliteIssue]
+pub fn Database::read_data_version(Self) -> Result[(Int64, Int64), NativeSqliteIssue]
 pub fn Database::read_exact_body_extent(Self, String, String, NativeJournalHeader) -> Result[NativeJournalValue, NativeSqliteIssue]
 pub fn Database::read_header(Self, String, String) -> Result[NativeJournalHeader, NativeSqliteIssue]
 pub fn Database::read_with_body_limit(Self, String, String, Int64) -> Result[NativeJournalValue, NativeSqliteIssue]

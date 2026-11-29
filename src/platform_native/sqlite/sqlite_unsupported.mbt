@@ -221,7 +221,7 @@ pub fn Database::transaction_state(
 ///|
 pub fn Database::read_data_version(
   _self : Database,
-) -> Result[Int64, NativeSqliteIssue] {
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
   Err(UnsupportedTarget)
 }
 
