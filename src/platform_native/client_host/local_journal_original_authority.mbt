@@ -117,6 +117,9 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
     original,
     database: host.database,
     crypto: Some(host.epoch.crypto),
+    stamp_original: None,
+    write_host: Some(host),
+    stamped_write: None,
     failure: None,
     invalidate_snapshot: table => {
       match @host.client_journal_snapshot_invalidation(table) {

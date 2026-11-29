@@ -6,6 +6,9 @@ priv struct NativeLocalJournalReadQueries {
   original : NativeLocalJournalOriginalResources
   database : @sqlite.Database
   crypto : @crypto.Library?
+  stamp_original : (NativeLocalHostConnection, @filesystem.NativeFileGeneration)?
+  write_host : NativeLocalHostConnection?
+  mut stamped_write : @host.ClientJournalStampedWrite?
   mut failure : NativeLocalAdoptionIssue?
   invalidate_snapshot : (String?) -> Unit
 }
@@ -65,8 +68,9 @@ extern "C" fn journal_database_matches_store_receiver_ffi(
 fn[T] NativeLocalJournalReadQueries::query(
   self : NativeLocalJournalReadQueries,
   query : () -> T,
+  rollback? : Bool = false,
 ) -> Result[T, @sqlite.NativeSqliteIssue] {
-  if self.failure is Some(_) {
+  if self.failure is Some(_) && !rollback {
     return Err(@sqlite.Busy)
   }
   if self.original.store_operation is Some(receiver) &&
@@ -79,7 +83,9 @@ fn[T] NativeLocalJournalReadQueries::query(
   match self.original.query_while_read(query) {
     Ok(value) => Ok(value)
     Err(issue) => {
-      self.failure = Some(issue)
+      if self.failure is None {
+        self.failure = Some(issue)
+      }
       // The private audit immediately returns its recorded original scope
       // issue. This internal refusal never becomes a public replacement cause.
       Err(@sqlite.Busy)
@@ -408,15 +414,7 @@ fn NativeLocalJournalReadQueries::access(
     _observed_census: () => {
       self.query(() => submission_name_census_ffi(self.database)).unwrap_or(-1L)
     },
-    transaction: operation => {
-      let step = operation.sqlite_step()
-      match self.observe_original_sqlite_step(step) {
-        Ok(observation) => operation.check_observation(observation)
-        Err(PhysicalScope(issue, physical)) =>
-          Err(ScopeStep(step, issue, physical))
-        Err(_) => Err(ScopeStep(step, OriginalResourceScopePending, None))
-      }
-    },
+    transaction: operation => self.transaction_with_stamped_write(operation),
   }
 }
 
@@ -425,19 +423,31 @@ fn[T] NativeLocalJournalOriginalResources::audit_read_stage(
   self : NativeLocalJournalOriginalResources,
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  audit : (NativeClientJournalReadAccess) -> Result[T, NativeLocalAdoptionIssue],
+  audit : (NativeLocalJournalReadQueries) -> Result[T, NativeLocalAdoptionIssue],
+  stamp_original? : (
+    NativeLocalHostConnection,
+    @filesystem.NativeFileGeneration,
+  )? = None,
 ) -> Result[T, NativeLocalAdoptionIssue] {
   self.stage(@arena.HostRead, fn() {
     let queries : NativeLocalJournalReadQueries = {
       original: self,
       database,
       crypto: Some(crypto),
+      stamp_original,
+      write_host: None,
+      stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }
-    let result = audit(queries.access())
+    let result = audit(queries)
     match (queries.failure, result) {
-      (_, Err(Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _))))
+      (
+        _,
+        Err(
+          JournalStepFailed(_, _)
+          | Journal(JournalStepFailed(_, _) | Epoch(JournalStepFailed(_, _)))
+        ),
       ) => result
       (Some(original), _) => Err(original)
       (None, value) => value
@@ -510,6 +520,9 @@ fn[T] NativeLocalJournalOriginalResources::bootstrap_read_stage(
       original: self,
       database,
       crypto: Some(crypto),
+      stamp_original: None,
+      write_host: None,
+      stamped_write: None,
       failure: None,
       invalidate_snapshot: _ => (),
     }
@@ -633,4 +646,211 @@ fn NativeLocalJournalReadQueries::operation_access(
       ).map_err(issue => issue.sqlite_issue())
     },
   }
+}
+
+///|
+// Use this inside the existing retained-row Read. SQLite and the original host
+// route retain one separate observation per step. A failed physical return
+// keeps the original retained transaction and cleanup responsibility.
+fn[T] NativeLocalJournalReadQueries::with_stamped_journal_rows(
+  self : NativeLocalJournalReadQueries,
+  reads : NativeClientJournalReadAccess,
+  read : (@host.ClientJournalPhysicalReadStamp) -> Result[
+    T,
+    NativeLocalAdoptionIssue,
+  ],
+) -> Result[T, NativeLocalAdoptionIssue] {
+  match
+    client_journal_transaction_operation(
+      self.database,
+      JournalReadBegin,
+      Some(reads),
+    ) {
+    Ok(_) => ()
+    Err(failure) => {
+      if failure.requires_reconciliation() {
+        fence_client_journal_transactions(self.database, Some(reads))
+      }
+      return Err(JournalStepFailed(failure, None))
+    }
+  }
+  let result = match
+    (native_local_journal_physical_port.observe_read_stamp)(self) {
+    Ok(stamp) => read(stamp)
+    Err(PhysicalScope(issue, _)) => Err(issue)
+    Err(issue) => Err(Physical(issue.sqlite_issue()))
+  }
+  let stopped : Result[Unit, NativeClientJournalStepFailure] = match
+    self.observe_original_sqlite_step(@sqlite.Rollback, read_cleanup=true) {
+    Ok(observed) => JournalRollback.check_observation(observed)
+    Err(PhysicalScope(issue, physical)) =>
+      Err(ScopeStep(@sqlite.Rollback, issue, physical))
+    Err(_) =>
+      Err(ScopeStep(@sqlite.Rollback, OriginalResourceScopePending, None))
+  }
+  match stopped {
+    Ok(_) => result
+    Err(failure) => {
+      fence_client_journal_transactions(self.database, Some(reads))
+      let primary = match result {
+        Ok(_) => None
+        Err(issue) => Some(issue)
+      }
+      Err(JournalStepFailed(failure, primary))
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalReadQueries::check_configuration_manifest(
+  self : NativeLocalJournalReadQueries,
+  host : NativeLocalHostConnection,
+  physical : @host.ClientJournalPhysicalReadStamp,
+) -> Result[@host.ClientJournalPointFact?, NativeLocalAdoptionIssue] {
+  guard host.journal_stamp is Some(owner) &&
+    owner.generation.admit_read(physical) is Some(stamp) else {
+    return Err(Fenced)
+  }
+  let selected = host.session.settings.manifest
+  let limit = selected.length().to_int64()
+  let key : @host.ClientJournalPhysicalKey = {
+    namespace_name: "client_local_settings",
+    key: "manifest",
+  }
+  if owner.manifest is Some(original) {
+    match
+      original.lookup(stamp, key, bytes => {
+        if bytes == limit {
+          Ok(())
+        } else {
+          Err(NativeLocalAdoptionIssue::CustodyLost)
+        }
+      }) {
+      Ok(@host.PointObserved(Some(row))) if row.revision == 0L &&
+        row.body == selected => return Ok(Some(original))
+      Ok(@host.PointUnobserved) => ()
+      Ok(@host.PointObserved(_)) => return Err(CustodyLost)
+      Err(issue) => return Err(issue)
+    }
+    owner.manifest = None
+  }
+  let target = @host.ReadKey(key)
+  let row = match
+    self.funded_row(
+      target,
+      limit,
+      NativeLocalJournalReadQueries::fund_bounded_row,
+    ) {
+    Ok(row) if row.revision == 0L && row.body == selected => row
+    _ => return Err(CustodyLost)
+  }
+  // The original row backing already belongs to this Read. Retain the small
+  // Common wrapper only after the transaction and its original Read return.
+  let controls = @execution.preparation_representation_cost({
+    record_headers: 3L,
+    reference_slots: 8L,
+    scalar_words: 1L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  if self.prepare_metadata_construction(controls, controls, controls) is Err(_) {
+    return Err(ConfigurationLimit)
+  }
+  let observed : Result[
+    @host.ClientJournalPhysicalRow?,
+    NativeLocalAdoptionIssue,
+  ] = Ok(Some(row))
+  Ok(@host.retain_client_journal_point_fact(stamp, target, observed))
+}
+
+///|
+fn NativeLocalJournalReadQueries::transaction_with_stamped_write(
+  self : NativeLocalJournalReadQueries,
+  operation : NativeClientJournalTransactionOperation,
+) -> Result[Unit, NativeClientJournalStepFailure] {
+  let step = operation.sqlite_step()
+  let observed = self.observe_original_sqlite_step(step)
+  let result = match observed {
+    Ok(observation) => operation.check_observation(observation)
+    Err(PhysicalScope(issue, physical)) => Err(ScopeStep(step, issue, physical))
+    Err(_) => Err(ScopeStep(step, OriginalResourceScopePending, None))
+  }
+  guard self.write_host is Some(host) else { return result }
+  match step {
+    @sqlite.BeginImmediate => {
+      guard result is Ok(_) else {
+        if host.journal_stamp is Some(owner) {
+          owner.generation.invalidate()
+          owner.manifest = None
+        }
+        return result
+      }
+      match self.begin_stamped_write(host) {
+        Ok(_) => result
+        Err(issue) => {
+          // BEGIN is already known to have entered the original transaction.
+          // The caller owns its existing reconciliation and close.
+          if host.journal_stamp is Some(owner) {
+            owner.generation.invalidate()
+            owner.manifest = None
+          }
+          let physical = match observed {
+            Ok(value) => Some(value)
+            Err(_) => None
+          }
+          Err(ScopeStep(step, issue, physical))
+        }
+      }
+    }
+    @sqlite.BeginDeferred => result
+    @sqlite.Commit | @sqlite.Rollback => {
+      if host.journal_stamp is Some(owner) {
+        if self.stamped_write is Some(write) {
+          self.stamped_write = None
+          let physical_step : @host.ClientJournalPhysicalTransactionStep = if step
+            is @sqlite.Commit {
+            @host.Commit
+          } else {
+            @host.Rollback
+          }
+          let disposition : @host.ClientJournalTransactionDisposition = if result
+            is Ok(_) {
+            @host.TransactionAcknowledged
+          } else {
+            @host.TransactionRequiresReconciliation
+          }
+          owner.generation.finish_write(write, physical_step, disposition)
+          |> ignore
+        } else {
+          owner.generation.invalidate()
+        }
+        if step is @sqlite.Commit || result is Err(_) {
+          owner.manifest = None
+        }
+      }
+      result
+    }
+  }
+}
+
+///|
+fn NativeLocalJournalReadQueries::begin_stamped_write(
+  self : NativeLocalJournalReadQueries,
+  host : NativeLocalHostConnection,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let file = match host.observe_database_file_original() {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let stamp = match self.physical_read_stamp_original(host, file) {
+    Ok(value) => value
+    Err(PhysicalScope(issue, _)) => return Err(issue)
+    Err(issue) => return Err(Physical(issue.sqlite_issue()))
+  }
+  guard host.journal_stamp is Some(owner) &&
+    owner.generation.begin_write(stamp) is Some(write) else {
+    return Err(Fenced)
+  }
+  self.stamped_write = Some(write)
+  Ok(())
 }

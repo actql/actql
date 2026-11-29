@@ -105077,7 +105077,7 @@
     },
     {
       "module": "src/run_publication_host/client_journal_physical_port.mbt",
-      "sha256": "d568adbdff53b70fcec1e7c0154bd2c6c186a18b595c52537aa9dd96c7d2378e",
+      "sha256": "5c50f695d574931089a70422895fd803902c3b0659aed5a8c29bb31f30184dd1",
       "exports": [],
       "operations": [
         {
@@ -105418,6 +105418,246 @@
               {
                 "path": "src/run_publication_host/client_journal_funded_read_wbtest.mbt",
                 "anchor": "test \"funded Journal selection reaches exact row once in the original order\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+      "sha256": "ef64aab1a25e60baf6e68d93dfc4a46013db880a285604c20b25dd4bf8a8e9ad",
+      "exports": [],
+      "operations": [
+        {
+          "name": "bind_client_journal_physical_connection",
+          "declaration": "bind_client_journal_physical_connection ( database : ClientJournalPhysicalDatabaseIdentity , ) - > ClientJournalPhysicalConnection"
+        },
+        {
+          "name": "client_journal_physical_data_version",
+          "declaration": "client_journal_physical_data_version ( raw : Int64 ) - > UInt ?"
+        },
+        {
+          "name": "ClientJournalPhysicalConnection::observe_read_stamp",
+          "declaration": "ClientJournalPhysicalConnection : : observe_read_stamp ( self : ClientJournalPhysicalConnection , actual : ClientJournalPhysicalDatabaseIdentity , data_version : UInt , ) - > ClientJournalPhysicalReadStamp ?"
+        },
+        {
+          "name": "ClientJournalPhysicalReadStamp::data_version",
+          "declaration": "ClientJournalPhysicalReadStamp : : data_version ( self : ClientJournalPhysicalReadStamp , ) - > UInt"
+        },
+        {
+          "name": "ClientJournalPhysicalReadStamp::same_physical_mark",
+          "declaration": "ClientJournalPhysicalReadStamp : : same_physical_mark ( self : ClientJournalPhysicalReadStamp , other : ClientJournalPhysicalReadStamp , ) - > Bool"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal physical change stamp",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "bind_client_journal_physical_connection",
+            "client_journal_physical_data_version",
+            "ClientJournalPhysicalConnection::observe_read_stamp",
+            "ClientJournalPhysicalReadStamp::data_version",
+            "ClientJournalPhysicalReadStamp::same_physical_mark"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "A connection-local SQLite mark sampled from the original transaction."
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "pub(all) struct ClientJournalPhysicalDatabaseIdentity"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "physical_equal(self.connection, other.connection)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "The existing Store adapter binds one token per admitted physical open."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "main.data_version as the first read of the same physical transaction."
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "A read error or a changed file cannot produce a usable stamp."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "return acknowledgment or validity outside the observed transaction."
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "raw < -2147483648L || raw > 2147483647L"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp_wbtest.mbt",
+                "anchor": "test \"physical change stamp distinguishes matching marks on a reopened database\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "src/run_publication_host/client_journal_point_facts.mbt",
+      "sha256": "95afae9fb1a33b80e9b521767e26fccec5b21b884443cdca1602f966c0ef2bba",
+      "exports": [],
+      "operations": [
+        {
+          "name": "[E]ClientJournalPointFact::lookup",
+          "declaration": "[ E ] ClientJournalPointFact : : lookup ( self : ClientJournalPointFact , stamp : ClientJournalOriginalDataStamp , key : ClientJournalPhysicalKey , accept_body_extent : ( Int64 ) - > Result [ Unit , E ] , ) - > Result [ ClientJournalPointFactLookup , E ]"
+        },
+        {
+          "name": "[E]retain_client_journal_point_fact",
+          "declaration": "[ E ] retain_client_journal_point_fact ( stamp : ClientJournalOriginalDataStamp , target : ClientJournalPhysicalReadTarget , observed : Result [ ClientJournalPhysicalRow ? , E ] , ) - > ClientJournalPointFact ?"
+        },
+        {
+          "name": "bind_client_journal_fact_generation",
+          "declaration": "bind_client_journal_fact_generation ( connection : ClientJournalPhysicalConnection , ) - > ClientJournalFactGeneration"
+        },
+        {
+          "name": "ClientJournalFactGeneration::admit_read",
+          "declaration": "ClientJournalFactGeneration : : admit_read ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > ClientJournalOriginalDataStamp ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::advance",
+          "declaration": "ClientJournalFactGeneration : : advance ( self : ClientJournalFactGeneration , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalFactGeneration::begin_write",
+          "declaration": "ClientJournalFactGeneration : : begin_write ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > ClientJournalStampedWrite ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::finish_write",
+          "declaration": "ClientJournalFactGeneration : : finish_write ( self : ClientJournalFactGeneration , write : ClientJournalStampedWrite , step : ClientJournalPhysicalTransactionStep , disposition : ClientJournalTransactionDisposition , ) - > ClientJournalOriginalDataStamp ?"
+        },
+        {
+          "name": "ClientJournalFactGeneration::invalidate",
+          "declaration": "ClientJournalFactGeneration : : invalidate ( self : ClientJournalFactGeneration , ) - > Unit"
+        },
+        {
+          "name": "ClientJournalFactGeneration::observe",
+          "declaration": "ClientJournalFactGeneration : : observe ( self : ClientJournalFactGeneration , physical : ClientJournalPhysicalReadStamp , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalOriginalDataStamp::is_current",
+          "declaration": "ClientJournalOriginalDataStamp : : is_current ( self : ClientJournalOriginalDataStamp , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalOriginalDataStamp::same_original_data",
+          "declaration": "ClientJournalOriginalDataStamp : : same_original_data ( self : ClientJournalOriginalDataStamp , other : ClientJournalOriginalDataStamp , ) - > Bool"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal stamped point observations and own write settlement",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[E]ClientJournalPointFact::lookup",
+            "[E]retain_client_journal_point_fact",
+            "bind_client_journal_fact_generation",
+            "ClientJournalFactGeneration::admit_read",
+            "ClientJournalFactGeneration::advance",
+            "ClientJournalFactGeneration::begin_write",
+            "ClientJournalFactGeneration::finish_write",
+            "ClientJournalFactGeneration::invalidate",
+            "ClientJournalFactGeneration::observe",
+            "ClientJournalOriginalDataStamp::is_current",
+            "ClientJournalOriginalDataStamp::same_original_data"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Common tracking for one already admitted physical Store connection."
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "pub(all) enum ClientJournalPointFactLookup"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "physical_equal(self.connection, physical.connection)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "The caller still owns scope, capacity, and each authorization check."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Bind the mark sampled inside the original Write before its first mutation."
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "physical reply, matching scope return"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "An interrupted Write needs the original reconciliation."
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "Check the current caller"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Journal facts distinguish rollback from lost reply or scope return\""
               }
             ]
           }

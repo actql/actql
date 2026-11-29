@@ -431,18 +431,37 @@ Later admissions invalidate that absence coverage. Indexing authenticates the
 existing originals and changes only subordinate locators; missing or inconsistent
 history never permits a new execution or resend.
 
-The captured Read path retains validated immutable facts for the same public
-operation while its original pair, thread, entered Read and failure latches
-remain current. A trusted metadata read, transaction, phase exchange or pure
-getter does not create another authorization frame. Each distinct unchanged
-permission tuple is evaluated once; pure DATA work performs no authorization.
-Actual relevant target/policy/key changes, uncontrolled application reentry and
-the next public operation require the corresponding fresh observations. A real
-lifetime failure consumes the relevant observation instead of allowing a later
-cheap check to revive it. Close retires all operation facts. Uncaptured public
-entries retain their required entry checks. A publisher predicate consumes the
-same scope, Account, selected configuration and Run facts without rebuilding
-them between trusted reads.
+The captured Read path keeps the existing opened SQLite connection and the
+same named database identity. A short synchronous read samples
+`PRAGMA main.data_version` as the first access to `main` after its original
+`BEGIN DEFERRED`. A begin reply alone does not establish that snapshot. The
+actual transaction ends before any await, user callback, or provider send.
+
+Common may reuse immutable DATA from a fully observed exact point after
+successful return to its original scope. Reuse requires the same admitted
+connection, database identity, external data version and acknowledged local
+write generation. A fresh capacity check still precedes returning a retained
+row. Absence can be retained only after the complete original point operation
+answers absent. Changed or unavailable data versions, scope failures, close,
+and a different physical open retire the old observation. Native also observes
+SQLite write attempts on the same connection before reusing the selected
+configuration manifest. This catches changes made through unstamped write
+entrances. An attempt is physical evidence of possible change. Only the
+acknowledged original transaction advances the Common write generation.
+
+Account authorization and time are fresh at the existing action and return
+boundaries. A scope, key, role, target or physical custody change invokes its
+original guard. The read stamp grants no authority and supplies no cleanup
+acknowledgment. A trusted metadata operation under the same physical snapshot
+can reuse already validated DATA without repeating its row reads.
+
+The original Write samples its external mark before mutation. Common advances
+the successful local generation only when SQLite confirms COMMIT and the same
+scope returns. The resulting fact keeps the Write's original external mark. A
+peer commit before host return is detected at the next Read. An uncertain
+COMMIT preserves the existing reconciliation and cleanup obligations. The
+Native Journal continues to use EXCLUSIVE heap-backed WAL. A different
+connection can write after the original owner releases its lock.
 
 Source-free Compute separates cheap original-lifetime polling from authority
 validation at task dispatch, transfer and finalization entry/return. Existing

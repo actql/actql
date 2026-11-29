@@ -113,6 +113,7 @@ fn scan_client_journal_value(
 
 ///|
 priv enum NativeClientJournalTransactionOperation {
+  JournalReadBegin
   JournalBegin
   JournalCommit
   JournalRollback
@@ -138,6 +139,7 @@ fn NativeClientJournalTransactionOperation::sqlite_step(
   self : Self,
 ) -> @sqlite.NativeSqliteTransactionStep {
   match self {
+    JournalReadBegin => BeginDeferred
     JournalBegin => BeginImmediate
     JournalCommit => Commit
     JournalRollback => Rollback

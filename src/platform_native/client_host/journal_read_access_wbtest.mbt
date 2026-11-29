@@ -57,6 +57,7 @@ fn journal_test_read_access(
     transaction: operation => {
       calls.push(
         match operation {
+          JournalReadBegin => "read begin"
           JournalBegin => "begin"
           JournalCommit => "commit"
           JournalRollback => "rollback"
