@@ -16,7 +16,7 @@ const productFiles = files.filter(name =>
   !name.endsWith('_wbtest.mbt') &&
   !name.includes('.generated.'),
 );
-const sources = new Map(await Promise.all(productFiles.map(async name => [
+const sources = new Map(await Promise.all(productFiles.map(async (name): Promise<[string, string]> => [
   name,
   await readFile(path.join(executionRoot, name), 'utf8'),
 ])));
@@ -54,7 +54,13 @@ for (const [name, source] of sources) {
   );
 }
 
-const workspace = sources.get('row_workspace.mbt');
+function requireSource(files: ReadonlyMap<string, string>, file: string): string {
+  const source = files.get(file);
+  assert.ok(source !== undefined, `missing accounting source: ${file}`);
+  return source;
+}
+
+const workspace = requireSource(sources, 'row_workspace.mbt');
 for (const required of [
   'fn row_workspace(',
   'fn reserve_slots(',
@@ -73,15 +79,15 @@ for (const required of [
 assert.match(workspace, /count > w\.live[\s\S]*w\.live = -1/u);
 
 assert.ok(
-  sources.get('stable_order.mbt').includes('fn ordering_row_issue('),
+  requireSource(sources, 'stable_order.mbt').includes('fn ordering_row_issue('),
   'ordering resource conversion is not centralized',
 );
 assert.ok(
-  sources.get('rows.mbt').includes('fn evaluation_row_issue('),
+  requireSource(sources, 'rows.mbt').includes('fn evaluation_row_issue('),
   'evaluation resource conversion is not centralized',
 );
 
-function declaration(source, name) {
+function declaration(source: string, name: string) {
   const start = new RegExp(`\\bfn(?:\\[[^\\]]+\\])?\\s+${name}\\(`, 'u')
     .exec(source)?.index ?? -1;
   assert.ok(start >= 0, `missing production declaration ${name}`);
@@ -90,12 +96,12 @@ function declaration(source, name) {
 }
 
 const dispatch = declaration(
-  sources.get('sequence_driver.mbt'), 'run_sequence_steps',
+  requireSource(sources, 'sequence_driver.mbt'), 'run_sequence_steps',
 );
 const branches = [...dispatch.matchAll(
   /@lower\.(\w+Step)\([^)]*\)\s*=>\s*/gu,
 )];
-const dispatchFamilies = new Set();
+const dispatchFamilies = new Set<string>();
 for (let index = 0; index < branches.length; index++) {
   const branch = branches[index][1];
   const body = dispatch.slice(
@@ -118,7 +124,7 @@ for (const [driver, entry, rowEvaluator] of [
   ['sequence_driver.mbt', 'run_sequence_invocation',
     'evaluate_rows_with_workspace'],
 ]) {
-  const body = declaration(sources.get(driver), entry);
+  const body = declaration(requireSource(sources, driver), entry);
   const callbacks = [...body.matchAll(/evaluate_(\w+)=Some\(/gu)];
   const registered = new Set(['row']);
   assert.match(
@@ -151,7 +157,7 @@ for (const [driver, entry, rowEvaluator] of [
   );
 }
 
-const sequence = sources.get('bounded_sequence_match.mbt');
+const sequence = requireSource(sources, 'bounded_sequence_match.mbt');
 const prepareOutput = sequence.slice(
   sequence.indexOf('PrepareOutput =>'),
   sequence.indexOf('BuildOutputRow =>'),
@@ -181,11 +187,11 @@ assert.ok(cleanup.indexOf('state.workspace.live = 0') >
   cleanup.indexOf('state.checked_row.pop()'));
 
 const testFiles = files.filter(name => name.endsWith('_wbtest.mbt'));
-const testSources = new Map(await Promise.all(testFiles.map(async name => [
+const testSources = new Map(await Promise.all(testFiles.map(async (name): Promise<[string, string]> => [
   name,
   await readFile(path.join(executionRoot, name), 'utf8'),
 ])));
-const budgetFixture = testSources.get('kernel_budget_conformance_wbtest.mbt');
+const budgetFixture = requireSource(testSources, 'kernel_budget_conformance_wbtest.mbt');
 for (const required of [
   'fn[T] kernel_budget_attempt(',
   'fn[T] assert_kernel_budget_sweep(',

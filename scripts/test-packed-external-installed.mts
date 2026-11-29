@@ -19,9 +19,15 @@ import {authoringBinPath, authoringToolkitPath} from './connector-authoring-tool
 import {inventory, unpack} from './package-release.mjs';
 import {preparePackedClientInstallCache} from './prepare-packed-client-install-cache.mjs';
 
+import type {ExternalLocalNodePackageInputs} from './local-node-package-inputs.mjs';
+
+type PackEntry = {filename: string; name: string; integrity: string};
+type PackedArtifact = Omit<PackEntry, 'filename'> & {path: string; file: string; bytes: number; sha256: string};
+type BuiltProvider = {name: string; root: string};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-function run(command, args, cwd, env, timeout = 120000) {
+const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, timeout = 120000) {
   const result = spawnSync(command, args, {cwd, env, encoding: 'utf8', timeout,
     maxBuffer: 32 * 1024 * 1024});
   if (result.error || result.status !== 0) throw new Error(
@@ -30,7 +36,7 @@ function run(command, args, cwd, env, timeout = 120000) {
   return result.stdout;
 }
 
-export async function verifyExternalAuthoringPayload(packageRoot, expected) {
+export async function verifyExternalAuthoringPayload(packageRoot: string, expected: Awaited<ReturnType<typeof inventory>>) {
   const metadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(metadata.name, '@actql/local-node');
   assert.equal(metadata.bin?.['actql-connector'], authoringBinPath);
@@ -44,7 +50,9 @@ export async function verifyExternalAuthoringPayload(packageRoot, expected) {
 }
 
 // Called by the composed Host package's ordinary npm prepack lifecycle.
-export async function buildExternalInstalledFixture({coreRoot, hostRoot, providers}) {
+export async function buildExternalInstalledFixture({coreRoot, hostRoot, providers}: {
+  coreRoot: string; hostRoot: string; providers: readonly BuiltProvider[];
+}) {
   const inputs = resolveConnectorBuildInputs({target: 'js',
     modules: [{namespace: 'actql/actql', version: '0.0.1', root: coreRoot},
       {namespace: 'fixture/installed_host', version: '0.0.1', root: hostRoot},
@@ -54,7 +62,7 @@ export async function buildExternalInstalledFixture({coreRoot, hostRoot, provide
       directory: `src/connectors/${name}`}))});
   checkNodeAssembly(hostRoot, true, {buildInputs: inputs, installations: true,
     assembly: 'compute', bridge: 'runtime'});
-  const payload = localNodePackageInputs(hostRoot, {buildInputs: inputs});
+  const payload = localNodePackageInputs(hostRoot, {buildInputs: inputs}) as ExternalLocalNodePackageInputs;
   const destination = join(hostRoot, 'distribution');
   await buildExternalLocalNodeRuntime({inputs: payload, destination,
     compiledDirectory: join(hostRoot, '_build/external-compiled')});
@@ -84,13 +92,13 @@ async function acceptance() {
   const artifacts = join(scratch.path, 'artifacts');
   for (const path of [coreRoot, hostRoot, buildDeps, consumer, artifacts]) await mkdir(path);
   await mkdir(join(hostRoot, 'src'));
-  const environment = Object.fromEntries(Object.entries(process.env)
+  const environment: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => !key.startsWith('ACTQL_') && key !== 'NODE_PATH' && key !== 'NODE_OPTIONS'));
   environment.npm_config_cache = packedNpmCache(scratch.path);
   const listed = [...new Set(run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
     repository, environment).split('\0').filter(Boolean))];
   const paths = await normalPackSourceInputs(repository, listed);
-  const sourceHashes = [];
+  const sourceHashes: [path: string, sha256: string][] = [];
   for (const path of paths) {
     const source = join(repository, path);
     if (!existsSync(source)) {
@@ -107,17 +115,17 @@ async function acceptance() {
   initializeNormalPackSourceIndex(coreRoot, sourceHashes.map(([path]) => path));
   await prepareCopiedTypeScript({source: repository, root: coreRoot, environment, run});
   const fixture = join(coreRoot, 'scripts/fixtures/external-installed');
-  const packs = [];
-  const pack = async root => {
-    const metadata = parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]),
-      root, environment, 180000))[0];
+  const packs: PackedArtifact[] = [];
+  const pack = async (root: string) => {
+    const metadata = (parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]),
+      root, environment, 180000)) as PackEntry[])[0];
     const path = join(artifacts, metadata.filename), bytes = await readFile(path);
     assert.equal(metadata.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
     const result = {path, name: metadata.name, file: metadata.filename, bytes: bytes.length,
       sha256: sha256(bytes), integrity: metadata.integrity};
     packs.push(result); return result;
   };
-  const providers = [];
+  const providers: {name: string; npm: string; pack: Awaited<ReturnType<typeof pack>>; root?: string}[] = [];
   for (const role of ['read', 'effect']) {
     const source = join(scratch.path, `external-${role}`);
     await cp(join(fixture, `external-${role}`), source, {recursive: true});
@@ -131,7 +139,7 @@ async function acceptance() {
     'name = "fixture/installed_host"\nversion = "0.0.1"\nsource = "src"\nsupported_targets = "js"\n' +
     'import {\n  "actql/actql@0.0.1",\n' + providers.map(entry => `  "fixture/${entry.name}@0.0.1",\n`).join('') + '}\n');
   await writeFile(join(scratch.path, 'moon.work'), 'members = [\n' +
-    [coreRoot, hostRoot, ...providers.map(entry => entry.root)]
+    [coreRoot, hostRoot, ...providers.map(entry => entry.root!)]
       .map(path => `  ${JSON.stringify(relative(scratch.path, path))},\n`).join('') + ']\n');
   const destination = join(hostRoot, 'distribution'); await mkdir(destination);
   const packageSource = join(coreRoot, 'packages/local-node');

@@ -83,10 +83,6 @@
   "indirectVerificationModules": [],
   "excluded": [
     {
-      "module": "experiments/python-local-wasm/package/src/actql_local_probe/__init__.py",
-      "reason": "B public Client, diagnostics/types or experimental prototype scope; not the D Local facade/custody/Native launcher reference unit."
-    },
-    {
       "module": "packages/python-product/src/actql/__init__.py",
       "reason": "B public Client, diagnostics/types or experimental prototype scope; not the D Local facade/custody/Native launcher reference unit."
     },

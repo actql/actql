@@ -18927,7 +18927,7 @@
                 "anchor": "test("
               },
               {
-                "path": "scripts/typed-json-literal-contract.test.mjs",
+                "path": "scripts/typed-json-literal-contract.test.mts",
                 "anchor": "test('generated SDK serialization identities match all three independent existing wire vectors'"
               }
             ]
@@ -22349,7 +22349,7 @@
                 "anchor": "test("
               },
               {
-                "path": "scripts/typed-json-literal-contract.test.mjs",
+                "path": "scripts/typed-json-literal-contract.test.mts",
                 "anchor": "test('generated SDK serialization identities match all three independent existing wire vectors'"
               }
             ]

@@ -27,15 +27,16 @@ test('workspace custody assignments are rejected with each guarded operator', ()
 });
 
 const constructionModule = 'src/run_publication_host/client_keyed_example.mbt';
-const constructionInventory = [[constructionModule, 'construct']];
-const guardedConstruction = body => `fn construct(lookup : ClientKeyedLookupInput) -> Unit {
+const constructionInventory = [[constructionModule, 'construct']] as const;
+type FixtureSource = readonly [file: string, source: string];
+const guardedConstruction = (body: string) => `fn construct(lookup : ClientKeyedLookupInput) -> Unit {
   ${body}
   with_keyed_protocol_construction(lookup, 1, 4L, 10, 2,
     fn() { let writer = @encode.writer(1, 1, 1); Ok(keyed_protocol_built(())) },
     _ => Ok(()),
   ) |> ignore
 }`;
-const problems = (source, extra = []) => resourceLifecycleProblems(new Map([
+const problems = (source: string, extra: readonly FixtureSource[] = []) => resourceLifecycleProblems(new Map([
   [constructionModule, source], ...extra,
 ]), {inventory: constructionInventory});
 
@@ -63,7 +64,7 @@ test('managed lifecycle guard requires classified ownership in newly discovered 
     'keyed_lookup_body_grow(lookup, 0L, 0L, 1L, None)',
     '@resources.grow_execution_reservation_capacity(lookup.ledger, lookup.reservation, 1L, 1L)',
   ]) {
-    const extra = [['src/run_publication_host/new_receiver.mbt',
+    const extra: FixtureSource[] = [['src/run_publication_host/new_receiver.mbt',
       `fn added(lookup : ClientKeyedLookupInput) -> Unit { ${body} }`]];
     assert(problems(guardedConstruction(''), extra).some(issue =>
       ['unclassified-body-growth', 'unclassified-reservation-mutation'].includes(issue.rule)));
@@ -73,7 +74,7 @@ test('managed lifecycle guard requires classified ownership in newly discovered 
 test('managed lifecycle guard rejects raw builders and nominal exit forgery', () => {
   assert(problems(guardedConstruction('let raw = keyed_protocol_built(())'))
     .some(issue => issue.rule === 'unsettled-builder-escape'));
-  const extra = [['src/run_publication_host/new_receiver.mbt',
+  const extra: FixtureSource[] = [['src/run_publication_host/new_receiver.mbt',
     'fn forge() -> SettledKeyedProtocolMetadata[Unit] { { value: (), } }']];
   assert(problems(guardedConstruction(''), extra).some(issue => issue.rule === 'private-construction-forgery'));
   assert(problems('fn construct(lookup : ClientKeyedLookupInput) -> Unit { () }')
@@ -101,7 +102,7 @@ test('managed lifecycle guard refuses executable resource interpolation in new c
     '"\\{{ lookup.retained_bytes += 1L; true }}"',
     'let grow = @resources.grow_execution_reservation_capacity; "\\{grow(lookup.ledger, lookup.reservation, 1L, 1L) is Ok(_)}"',
   ]) {
-    const extra = [['src/run_publication_host/new_interpolating_caller.mbt',
+    const extra: FixtureSource[] = [['src/run_publication_host/new_interpolating_caller.mbt',
       `fn added(lookup : ClientKeyedLookupInput) -> String { ${body} }`]];
     assert(problems(guardedConstruction(''), extra).some(issue => issue.rule === 'unclassified-interpolation'));
     const addedFunction = guardedConstruction('') +
@@ -111,16 +112,16 @@ test('managed lifecycle guard refuses executable resource interpolation in new c
   }
   // Direct primitive references are also refused without an old inventory
   // entry or a recognizable parameter name/type at the interpolation site.
-  const extra = [['src/run_publication_host/new_module.mbt',
+  const extra: FixtureSource[] = [['src/run_publication_host/new_module.mbt',
     'fn added() -> String { "\\{@resources.reduce_execution_reservation(ledger, reservation, 1L) is Ok(_)}" }']];
   assert(problems(guardedConstruction(''), extra).some(issue => issue.rule === 'unclassified-interpolation'));
-  const aliased = [['src/run_publication_host/new_alias.mbt',
+  const aliased: FixtureSource[] = [['src/run_publication_host/new_alias.mbt',
     'fn added(ledger : Ledger, reservation : Reservation) -> String { let grow = @resources.grow_execution_reservation_capacity; "\\{grow(ledger, reservation, 1L, 1L) is Ok(_)}" }']];
   assert(problems(guardedConstruction(''), aliased).some(issue => issue.rule === 'unclassified-interpolation'));
-  const globalAlias = [['src/run_publication_host/new_alias.mbt',
+  const globalAlias: FixtureSource[] = [['src/run_publication_host/new_alias.mbt',
     'let grow = @resources.grow_execution_reservation_capacity\nfn added() -> String { "\\{grow(ledger, reservation, 1L, 1L) is Ok(_)}" }']];
   assert(problems(guardedConstruction(''), globalAlias).some(issue => issue.rule === 'unclassified-reservation-mutation'));
-  const rawData = [['src/run_publication_host/new_data.mbt',
+  const rawData: FixtureSource[] = [['src/run_publication_host/new_data.mbt',
     'fn data() -> String {\n #|\\{grow_keyed_lookup_protocol_metadata(lookup)}\n }']];
   assert.deepEqual(problems(guardedConstruction(''), rawData), []);
 });
@@ -136,7 +137,7 @@ test('serial dependency growth rejects unclassified direct and aliased callers',
     'let grow = grow_keyed_dependency_body',
     'let reserve = begin_keyed_dependency_serial_cursor',
   ]) {
-    const extra = [['src/run_publication_host/new_serial_receiver.mbt',
+    const extra: FixtureSource[] = [['src/run_publication_host/new_serial_receiver.mbt',
       `fn added(lookup : ClientKeyedLookupInput) -> Unit { ${body} }`]];
     assert(problems(guardedConstruction(''), extra).some(issue =>
       issue.function === 'added' && issue.rule === 'unclassified-serial-dependency-funding'));
@@ -148,7 +149,7 @@ test('measured dependency ranges only come from the returned body recorder', () 
     'ReturnedKeyedDependencyRange(bodies~, start=0, end=1, bytes=0L, previous=None)',
     'let make = ReturnedKeyedDependencyRange',
   ]) {
-    const extra = [['src/run_publication_host/new_serial_receiver.mbt',
+    const extra: FixtureSource[] = [['src/run_publication_host/new_serial_receiver.mbt',
       `fn added() -> Unit { ${body} }`]];
     assert(problems(guardedConstruction(''), extra).some(issue =>
       issue.function === 'added' && issue.rule === 'unclassified-measured-dependency-range'));
@@ -156,11 +157,11 @@ test('measured dependency ranges only come from the returned body recorder', () 
   const foreignProof = 'keyed_protocol_built(value, dependencies=Measured(forged))';
   assert(problems(guardedConstruction(foreignProof)).some(issue =>
     issue.rule === 'private-serial-dependency-forgery'));
-  const settlement = [['src/run_publication_host/client_keyed_lookup_identity.mbt',
+  const settlement: FixtureSource[] = [['src/run_publication_host/client_keyed_lookup_identity.mbt',
     'fn finish_keyed_lookup_protocol_metadata() -> Unit { let make = ReturnedKeyedDependencyRange }']];
   assert(problems(guardedConstruction(''), settlement).some(issue =>
     issue.rule === 'unclassified-measured-dependency-range'));
-  const embedded = [['src/run_publication_host/new_module.mbt',
+  const embedded: FixtureSource[] = [['src/run_publication_host/new_module.mbt',
     'fn added() -> String { "\\{ReturnedKeyedDependencyRange(bodies~, start=0, end=1, bytes=0L, previous=None)}" }']];
   assert(problems(guardedConstruction(''), embedded).some(issue =>
     issue.rule === 'unclassified-interpolation'));
@@ -176,7 +177,7 @@ test('only the funded Cursor and its seal may construct same-package controls', 
   for (const body of bodies) {
     assert(problems(guardedConstruction(body)).some(issue =>
       issue.rule === 'private-serial-dependency-forgery'));
-    const sameModule = [['src/run_publication_host/client_keyed_dependency_serial_cursor.mbt',
+    const sameModule: FixtureSource[] = [['src/run_publication_host/client_keyed_dependency_serial_cursor.mbt',
       `fn counterfeit() -> Unit { ${body} }`]];
     assert(problems(guardedConstruction(''), sameModule).some(issue =>
       issue.function === 'counterfeit' && issue.rule === 'private-serial-dependency-forgery'));
@@ -186,8 +187,8 @@ test('only the funded Cursor and its seal may construct same-package controls', 
 test('keyed dependency collectors cannot fall back to independent builder values and proofs', () => {
   const owner = 'src/run_publication_host/client_keyed_declared_file_journal.mbt';
   const method = 'prepare_declared_file_lookup_dependencies';
-  const make = body => new Map([[owner, `fn ${method}(lookup : ClientKeyedLookupInput) -> Unit { ${body} }`]]);
-  const selection = {inventory: [[owner, method]]};
+  const make = (body: string) => new Map([[owner, `fn ${method}(lookup : ClientKeyedLookupInput) -> Unit { ${body} }`]]);
+  const selection = {inventory: [[owner, method]]} as const;
   const fallback = 'with_keyed_protocol_construction(lookup, 1, 8L, 32, 8, _ => Ok(keyed_protocol_built(value)), adopt)';
   assert(resourceLifecycleProblems(make(fallback), selection)
     .some(issue => issue.rule === 'missing-managed-construction'));
@@ -207,7 +208,7 @@ test('keyed dependency collectors use one owner-selected slot for both operation
   ];
   for (const [file, method, kind] of collectors) {
     const owner = `src/run_publication_host/${file}.mbt`;
-    const check = body => resourceLifecycleProblems(new Map([[owner,
+    const check = (body: string) => resourceLifecycleProblems(new Map([[owner,
       `fn ${method}(lookup : ClientKeyedLookupInput) -> Unit { ${body} }`,
     ]]), {inventory: [[owner, method]]});
     const managed = `with_keyed_dependency_collection(lookup, ${kind}, 32, 8, build)`;

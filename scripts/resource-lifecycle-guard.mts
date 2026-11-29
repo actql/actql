@@ -5,8 +5,24 @@ import {readFileSync, readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import {tokens} from './portable-core.mjs';
 
+type Token = ReturnType<typeof tokens>[number];
+type LifecycleOwner = readonly [module: string, name: string];
+type LifecycleProblem = {rule: string; function?: string; module?: string; offset?: number};
+type FunctionBody = {
+  name: string;
+  start: number;
+  body: number;
+  end: number;
+  keyedOwner?: boolean;
+  resourceReferences?: boolean;
+};
+type LifecycleOptions = {
+  inventory?: readonly LifecycleOwner[];
+  scanInventory?: readonly LifecycleOwner[];
+};
+
 const directory = 'src/run_publication_host/';
-const entry = (file, name) => [directory + file + '.mbt', name];
+const entry = (file: string, name: string): LifecycleOwner => [directory + file + '.mbt', name];
 export const keyedProtocolConstructionInventory = Object.freeze([
   entry('client_keyed_declared_file_journal', 'prepare_declared_file_lookup_dependencies'),
   entry('client_effect_generic_keyed_dependency', 'prepare_client_effect_keyed_generic_dependencies'),
@@ -26,13 +42,13 @@ export const keyedProtocolConstructionInventory = Object.freeze([
   entry('client_keyed_native_sources', 'build_client_keyed_native_whole_source_evidence'),
   entry('client_keyed_native_sources', 'prepare_client_keyed_native_left_relation'),
   entry('client_keyed_request_plan', 'prepare_client_keyed_native_batch_plan'),
-].map(Object.freeze));
+].map(owner => Object.freeze(owner)));
 export const keyedScanConstructionInventory = Object.freeze([
   entry('client_keyed_lookup_body', 'build_keyed_lookup_identity_bodies'),
   entry('client_keyed_native_left_identity', 'build_client_keyed_native_left_identity'),
   entry('client_keyed_native_page', 'build_client_keyed_native_captured_page'),
   entry('client_keyed_native_sources', 'build_client_keyed_native_whole_source_evidence'),
-].map(Object.freeze));
+].map(owner => Object.freeze(owner)));
 const serialDependencyFunding = new Set([
   'begin_keyed_dependency_serial_cursor', 'grow_keyed_dependency_body',
 ]);
@@ -54,7 +70,7 @@ const scanBuilders = new Set([
   'scan_keyed_lookup_identity_bodies', 'scan_client_keyed_native_left_identity',
   'scan_client_keyed_native_page', 'scan_client_keyed_native_whole_source',
 ]);
-const identity = ([module, name]) => `${module}:${name}`;
+const identity = ([module, name]: LifecycleOwner) => `${module}:${name}`;
 const common = directory + 'client_keyed_protocol_construction.mbt';
 const dependencyCollection = 'with_keyed_dependency_collection';
 const dependencySettlement = 'settle_keyed_dependency_slot';
@@ -103,7 +119,7 @@ const bodyGrowthOwners = new Map([
   [...entry('client_effect_generic_keyed_completion', 'prepare_client_effect_keyed_generic_source_metadata'), 'retained generic Source/state controls'],
 ].map(([module, name, reason]) => [`${module}:${name}`, reason]));
 
-function close(list, start, open, end) {
+function close(list: readonly Token[], start: number, open: string, end: string) {
   let depth = 0;
   for (let i = start; i < list.length; i++) {
     if (list[i].kind !== 'symbol') continue;
@@ -113,8 +129,8 @@ function close(list, start, open, end) {
   throw new Error(`Unclosed lifecycle delimiter ${open}`);
 }
 
-function argumentStarts(list, open, end) {
-  const starts = [];
+function argumentStarts(list: readonly Token[], open: number, end: number) {
+  const starts: number[] = [];
   const delimiters = new Map([['(', ')'], ['[', ']'], ['{', '}']]);
   let start = open + 1;
   for (let i = start; i < end; i++) {
@@ -122,8 +138,9 @@ function argumentStarts(list, open, end) {
     if (list[i].value === ',') {
       starts.push(start);
       start = i + 1;
-    } else if (delimiters.has(list[i].value)) {
-      i = close(list, i, list[i].value, delimiters.get(list[i].value));
+    } else {
+      const delimiter = delimiters.get(list[i].value);
+      if (delimiter !== undefined) i = close(list, i, list[i].value, delimiter);
     }
   }
   if (start < end) starts.push(start);
@@ -132,8 +149,8 @@ function argumentStarts(list, open, end) {
 
 // Named top-level functions and their balanced bodies only, using the existing
 // comment/string-aware lexer. No evaluation, source slicing execution or new parser.
-function functions(list) {
-  const result = [], declarations = new Set();
+function functions(list: readonly Token[]) {
+  const result: FunctionBody[] = [], declarations = new Set<number>();
   let depth = 0;
   for (let i = 0; i < list.length; i++) {
     if (list[i].kind === 'symbol' && list[i].value === '{') depth++;
@@ -168,11 +185,11 @@ function functions(list) {
   return {result, declarations};
 }
 
-export function resourceLifecycleProblems(sources, {
+export function resourceLifecycleProblems(sources: Iterable<readonly [module: string, source: string]>, {
   inventory = keyedProtocolConstructionInventory,
   scanInventory = inventory === keyedProtocolConstructionInventory ? keyedScanConstructionInventory : [],
-} = {}) {
-  const problems = [], found = new Set(), expected = new Set(inventory.map(identity));
+}: LifecycleOptions = {}) {
+  const problems: LifecycleProblem[] = [], found = new Set<string>(), expected = new Set(inventory.map(identity));
   const scanExpected = new Set(scanInventory.map(identity));
   for (const [module, source] of sources) {
     const list = tokens(source, true, true);
@@ -183,9 +200,9 @@ export function resourceLifecycleProblems(sources, {
       fn.resourceReferences = list.slice(fn.body, fn.end).some(value => value.kind === 'word' &&
         (rawResource.has(value.value) || beginFinish.has(value.value) || ['keyed_lookup_body_grow', 'grow_keyed_body_construction'].includes(value.value)));
     }
-    const scopes = [];
-    const at = index => parsed.result.find(fn => index >= fn.start && index <= fn.end);
-    const issue = (rule, index, fn = at(index)) => problems.push({module, function: fn?.name,
+    const scopes: [start: number, end: number, kind: string][] = [];
+    const at = (index: number) => parsed.result.find(fn => index >= fn.start && index <= fn.end);
+    const issue = (rule: string, index: number, fn = at(index)) => problems.push({module, function: fn?.name,
       rule, offset: list[index]?.begin ?? 0});
     for (let i = 0; i < list.length; i++) {
       if (list[i].kind === 'word' && (protocolOwners.has(list[i].value) || list[i].value === 'with_keyed_body_construction') &&
@@ -201,7 +218,7 @@ export function resourceLifecycleProblems(sources, {
         }
       }
     }
-    const inScope = index => scopes.some(([start, end]) => index > start && index < end);
+    const inScope = (index: number) => scopes.some(([start, end]) => index > start && index < end);
     for (const fn of parsed.result) {
       const id = `${module}:${fn.name}`;
       if (scanExpected.has(id)) {
@@ -228,7 +245,8 @@ export function resourceLifecycleProblems(sources, {
         continue;
       }
       if (token.kind !== 'word' || parsed.declarations.has(i)) continue;
-      if (beginFinish.has(token.value) && !(module === common && (protocolOwners.has(fn?.name) ||
+      const functionName = fn?.name ?? '';
+      if (beginFinish.has(token.value) && !(module === common && (protocolOwners.has(functionName) ||
           (fn?.name === dependencySettlement && token.value === 'finish_keyed_lookup_protocol_metadata')))) {
         issue('manual-protocol-phase', i);
       }
@@ -237,11 +255,11 @@ export function resourceLifecycleProblems(sources, {
             !(serialDependencyConsumers.has(id) && inScope(i)) ||
           token.value === 'close_keyed_dependency_collection' &&
             !(module === serialDependencyModule &&
-              ['KeyedDependencySerialCursor::seal', 'complete_unmeasured_keyed_dependencies'].includes(fn?.name))) {
+              ['KeyedDependencySerialCursor::seal', 'complete_unmeasured_keyed_dependencies'].includes(functionName))) {
         issue('private-serial-dependency-forgery', i);
       }
-      if (dependencySlotOwners.has(token.value) &&
-          !(module === common && dependencySlotOwners.get(token.value).includes(fn?.name))) {
+      const slotOwners = dependencySlotOwners.get(token.value);
+      if (slotOwners !== undefined && !(module === common && slotOwners.includes(functionName))) {
         issue('private-dependency-slot-escape', i);
       }
       if (['NativeDependencySlot', 'GenericDependencySlot'].includes(token.value) &&
@@ -291,7 +309,7 @@ export function resourceLifecycleProblems(sources, {
         const declaration = serialBody && fn === undefined && list[i - 1]?.value === 'struct';
         const sharedType = module === common && token.value === 'KeyedDependencySerialCompletion' &&
           (list[i - 2]?.value === 'Measured' && list[i - 1]?.value === '(' ||
-            [dependencyCollection, dependencySettlement, 'validate_completed_keyed_dependencies'].includes(fn?.name));
+            [dependencyCollection, dependencySettlement, 'validate_completed_keyed_dependencies'].includes(functionName));
         const consumerType = serialDependencyConsumers.has(id) && inScope(i) &&
           token.value === 'KeyedDependencySerialCursor' && list[i - 1]?.value === ':';
         if (!declaration && (literal ? (!serialBody || fn?.name !== issuer) : !(serialBody || sharedType || consumerType))) {
@@ -315,8 +333,8 @@ export function resourceLifecycleProblems(sources, {
       if (privateTypes.has(token.value)) {
         const declaration = ['struct', 'enum'].includes(list[i - 1]?.value) &&
           module === common;
-        const owner = module === common && [...protocolOwners, ...dependencySlotOwners.keys(), 'keyed_protocol_built', 'validate_completed_keyed_dependencies', 'with_keyed_body_construction', 'grow_keyed_body_construction'].includes(fn?.name) ||
-          module === directory + 'client_keyed_lookup_identity.mbt' && beginFinish.has(fn?.name);
+        const owner = module === common && [...protocolOwners, ...dependencySlotOwners.keys(), 'keyed_protocol_built', 'validate_completed_keyed_dependencies', 'with_keyed_body_construction', 'grow_keyed_body_construction'].includes(functionName) ||
+          module === directory + 'client_keyed_lookup_identity.mbt' && beginFinish.has(functionName);
         const serialPhase = module === serialDependencyModule && token.value === 'KeyedProtocolConstruction' &&
           (fn === undefined || ['begin_keyed_dependency_serial_cursor', 'complete_unmeasured_keyed_dependencies',
             'close_keyed_dependency_collection'].includes(fn?.name));
@@ -346,7 +364,7 @@ export function resourceLifecycleProblems(sources, {
   return problems;
 }
 
-export function checkResourceLifecycle(root) {
+export function checkResourceLifecycle(root: string) {
   const names = readdirSync(join(root, directory)).filter(name => name.endsWith('.mbt') &&
     !/_(?:wb|bb)?test\.mbt$/u.test(name) && !name.includes('.generated.'));
   const sources = new Map(names.map(name => [directory + name, readFileSync(join(root, directory, name), 'utf8')]));

@@ -16,14 +16,17 @@ import {tokens} from './portable-core.mjs';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkNodeAssembly} from './connector-node-bundles.mjs';
 
+type PackEntry = {filename: string; name: string; integrity: string};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const quote = path => JSON.stringify(pathToFileURL(path).href);
-const inside = (parent, path) => {
+const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const quote = (path: string) => JSON.stringify(pathToFileURL(path).href);
+const inside = (parent: string, path: string) => {
   const child = relative(parent, path);
   return child === '' || !isAbsolute(child) && child !== '..' && !child.startsWith('..' + sep);
 };
-function run(command, args, cwd, environment, timeout = 120000) {
+function run(command: string, args: readonly string[], cwd: string, environment: NodeJS.ProcessEnv,
+    timeout = 120000) {
   const result = spawnSync(command, args, {cwd, env: environment, encoding: 'utf8',
     timeout, maxBuffer: 32 * 1024 * 1024});
   if (result.error || result.status !== 0) throw new Error(
@@ -32,7 +35,7 @@ function run(command, args, cwd, environment, timeout = 120000) {
   return result.stdout;
 }
 
-export function manifestImports(source) {
+export function manifestImports(source: string) {
   const list = tokens(source), result = [];
   for (let index = 0; index < list.length; index++) {
     if (list[index].kind !== 'word' || list[index].value !== 'import') continue;
@@ -53,9 +56,9 @@ export function manifestImports(source) {
   return result;
 }
 
-async function filesBelow(root) {
-  const result = [];
-  const visit = async directory => {
+async function filesBelow(root: string) {
+  const result: string[] = [];
+  const visit = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, {withFileTypes: true})) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await visit(path);
@@ -70,7 +73,9 @@ async function filesBelow(root) {
 }
 
 // Invoked by the Host fixture's normal npm prepack lifecycle.
-export async function buildExternalComputeFixture({coreRoot, connectorRoot, hostRoot, outputRoot}) {
+export async function buildExternalComputeFixture({coreRoot, connectorRoot, hostRoot, outputRoot}: {
+  coreRoot: string; connectorRoot: string; hostRoot: string; outputRoot: string;
+}) {
   assert.equal(existsSync(outputRoot), false, 'compiler output starts empty');
   const inputs = resolveConnectorBuildInputs({target: 'js',
     modules: [
@@ -86,7 +91,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   await cp(join(coreRoot, 'src/node_host_conformance/fixture.generated.mbt'),
     join(runtimeRoot, 'fixture.generated.mbt'));
   const runtimeManifest = join(runtimeRoot, 'moon.pkg');
-  const aliases = new Map();
+  const aliases = new Map<string | undefined, string>();
   for (const path of [runtimeManifest, join(hostRoot, 'src/scenario/moon.pkg')]) {
     for (const entry of manifestImports(await readFile(path, 'utf8'))) {
       assert.ok(!aliases.has(entry.alias) || aliases.get(entry.alias) === entry.path,
@@ -105,7 +110,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   assert.equal(runtimes.length, 1, 'one newly built Host runtime');
   await mkdir(join(hostRoot, 'dist'));
   const entry = join(hostRoot, 'entry.mjs');
-  const modulePath = path => JSON.stringify(relative(hostRoot, path).split(sep).join('/'));
+  const modulePath = (path: string) => JSON.stringify(relative(hostRoot, path).split(sep).join('/'));
   await writeFile(entry,
     `import * as moon from ${modulePath(runtimes[0])};\nexport {moon};\n` +
     `export {installStrategyContributions} from './adapters/installed/strategy.generated.mjs';\n` +
@@ -116,7 +121,7 @@ export async function buildExternalComputeFixture({coreRoot, connectorRoot, host
   // Preserve Node's URL semantics for relative ESM specifiers, and keep the
   // bundler inside the explicit package roots before it reads imported bytes.
   const roots = [coreRoot, connectorRoot, hostRoot, outputRoot];
-  const resolveOwned = path => {
+  const resolveOwned = (path: string) => {
     const owner = roots.find(root => inside(root, path));
     assert.ok(owner, `Escaped fixture build dependency: ${path}`);
     let current = owner;
@@ -159,13 +164,13 @@ async function acceptance() {
   const sourceRoot = join(scratch.path, 'connector-source'), buildDeps = join(scratch.path, 'build-dependencies');
   const consumer = join(scratch.path, 'consumer'), artifacts = join(scratch.path, 'artifacts');
   for (const path of [coreRoot, buildDeps, consumer, artifacts]) await mkdir(path);
-  const environment = Object.fromEntries(Object.entries(process.env)
+  const environment: NodeJS.ProcessEnv = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => !key.startsWith('ACTQL_') && key !== 'NODE_PATH'));
   environment.npm_config_cache = packedNpmCache(scratch.path);
   const listed = [...new Set(run('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'],
     repository, environment).split('\0').filter(Boolean))];
   const paths = await normalPackSourceInputs(repository, listed);
-  const sourceHashes = [];
+  const sourceHashes: [path: string, sha256: string][] = [];
   for (const path of paths) {
     const source = join(repository, path);
     if (!existsSync(source)) {
@@ -185,9 +190,9 @@ async function acceptance() {
   const fixture = join(coreRoot, 'scripts/fixtures/external-compute');
   await cp(join(fixture, 'external-numeric'), sourceRoot, {recursive: true});
   await cp(join(fixture, 'compute-host'), hostRoot, {recursive: true});
-  const pack = async root => {
-    const metadata = parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]),
-      root, environment, 180000))[0];
+  const pack = async (root: string) => {
+    const metadata = (parseNpmPackJson(run('npm', normalNpmPackJsonArgs(['pack', '--offline', '--json', '--pack-destination', artifacts]),
+      root, environment, 180000)) as PackEntry[])[0];
     const path = join(artifacts, metadata.filename), bytes = await readFile(path);
     assert.equal(metadata.integrity, 'sha512-' + createHash('sha512').update(bytes).digest('base64'));
     return {path, name: metadata.name, sha256: sha256(bytes), integrity: metadata.integrity};
