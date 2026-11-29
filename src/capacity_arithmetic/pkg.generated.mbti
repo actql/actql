@@ -14,6 +14,16 @@ pub fn checked_nonnegative_add_product(Int64, Int64, Int64) -> Int64?
 
 pub fn clamp(Value?, Value) -> Value
 
+pub fn journal_mutation_failure_confirmed(JournalMutationFailure, Bool, Bool) -> Bool
+
+pub fn journal_next_claim_ordinal(Int64, Int64) -> Int64?
+
+pub fn journal_reservation_fits((Int64, Int64), (Int64, Int64), (Int64, Int64)) -> Bool
+
+pub fn journal_reservation_insert((Int64, Int64)?, (Int64, Int64)) -> JournalReservationChange
+
+pub fn journal_reservation_remove((Int64, Int64)?, (Int64, Int64)) -> JournalReservationChange
+
 pub fn minimum(Value, Value) -> Value
 
 pub fn multiply(Value, Value) -> Result[Value, Issue]
@@ -31,6 +41,18 @@ pub(all) enum Issue {
   InvalidValue
   Overflow
 } derive(Eq, @debug.Debug)
+
+pub(all) enum JournalMutationFailure {
+  BodyRefused
+  CommitBusy
+  CommitUncertain
+}
+
+pub(all) enum JournalReservationChange {
+  Apply
+  AlreadySatisfied
+  DifferentOriginal
+}
 
 type Value derive(Eq, @debug.Debug)
 

@@ -296,3 +296,39 @@ pub(all) enum NativeLookupReadAcquisition {
   ReadyLookupRead(NativeLookupRead)
   PendingLookupRead(NativeLookupRead, NativeSqliteIssue)
 }
+
+///|
+/// Grow only the exact original key in the caller's active transaction. Bounds
+/// apply to this protocol scope, never to the namespace's retained history.
+/// A stale or absent nonzero original refuses; no accounting row is released.
+/// The caller owns commit/rollback and any unconfirmed transaction outcome.
+pub fn Database::grow_key_capacity_in_transaction(
+  self : Database,
+  scope : String,
+  key : String,
+  previous : NativeCapacityUsage,
+  bytes : Int64,
+  objects : Int64,
+  max_bytes : Int64,
+  max_objects : Int64,
+) -> Result[Unit, NativeSqliteIssue] {
+  let valid_limits = previous.reserved_bytes >= 0L &&
+    previous.reserved_objects >= 0L &&
+    bytes > 0L &&
+    objects > 0L &&
+    max_bytes >= 0L &&
+    max_objects >= 0L
+  let next = (
+    @arithmetic.checked_bounded_capacity_growth(
+      previous.reserved_bytes,
+      bytes,
+      max_bytes,
+    ),
+    @arithmetic.checked_bounded_capacity_growth(
+      previous.reserved_objects,
+      objects,
+      max_objects,
+    ),
+  )
+  self.apply_key_capacity_growth(scope, key, previous, next, valid_limits)
+}

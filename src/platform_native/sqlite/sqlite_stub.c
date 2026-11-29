@@ -2291,78 +2291,71 @@ void actql_native_sqlite_test_capacity_finish_fault(
   database->test_capacity_rollback_fault = rollback_fault != 0;
 }
 
-static int32_t actql_capacity_rollback(
-  actql_native_sqlite_database *database
-) {
+// Physical transaction steps for the existing bounded journal mutations.
+// The MoonBit owner decides when to issue these and which reply can be ACKed.
+int32_t actql_native_sqlite_capacity_rollback(actql_native_sqlite_database *database) {
   if (database->test_capacity_rollback_fault) {
     database->test_capacity_rollback_fault = false;
     return ACTQL_TRANSACTION_REFUSED_BEFORE_SQL;
   }
-  // The cleanup call must not replace the primary SQLite diagnostic.
+  // Keep the original SQLite diagnostic available to the caller.
   return ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_EXEC, database->library->exec)(
     database->database, "ROLLBACK", NULL, NULL, NULL);
 }
 
-static int32_t actql_capacity_finish_failure(
-  actql_native_sqlite_database *database, actql_capacity_failure_phase phase,
-  int32_t operation_tag, int32_t primary_observation
+void actql_native_sqlite_capacity_fence(
+  actql_native_sqlite_database *database, bool committing, int32_t primary,
+  int32_t rollback, int32_t state
 ) {
-  int32_t state = actql_native_sqlite_database_transaction_state(database);
-  int32_t rollback = ACTQL_TRANSACTION_NOT_ISSUED;
-  if (state == 1) {
-    rollback = actql_capacity_rollback(database);
-    state = actql_native_sqlite_database_transaction_state(database);
-  }
-  bool stopped = state == 0 && (rollback == SQLITE_OK ||
-    rollback == ACTQL_TRANSACTION_NOT_ISSUED);
-
-  // Keep the original body denial after cleanup. COMMIT BUSY retains its
-  // original category only when the transaction is confirmed stopped.
-  if (stopped && (phase == ACTQL_CAPACITY_FAILURE_BODY || operation_tag == 3))
-    return operation_tag;
-
-  // NoActive alone supplies neither durable outcome nor retry permission.
-  database->transaction_fenced = 1;
+  database->transaction_fenced = true;
   database->capacity_failure = (actql_capacity_failure){
-    phase, primary_observation, rollback, state
+    committing ? ACTQL_CAPACITY_FAILURE_COMMIT : ACTQL_CAPACITY_FAILURE_BODY,
+    primary, rollback, state
   };
-  return -1;
 }
 
-static int32_t actql_capacity_body_failure(
-  actql_native_sqlite_database *database, bool owns_transaction, int32_t primary
-) {
-  return owns_transaction ?
-    actql_capacity_finish_failure(database, ACTQL_CAPACITY_FAILURE_BODY,
-      primary, primary) : primary;
+int32_t actql_native_sqlite_capacity_prepare_commit(actql_native_sqlite_database *database) {
+  if (database->test_capacity_commit_fault != ACTQL_CAPACITY_COMMIT_DEFERRED_CONSTRAINT)
+    return SQLITE_OK;
+  database->test_capacity_commit_fault = ACTQL_CAPACITY_COMMIT_NORMAL;
+  return actql_native_sqlite_test_stage_deferred_constraint(database);
 }
 
-static int32_t actql_capacity_begin(
-  actql_native_sqlite_database *database
-) {
-  int code = actql_exec(database, "BEGIN IMMEDIATE");
-  return code == SQLITE_OK ? 0 : actql_operation_code(code);
-}
-
-static int32_t actql_capacity_commit(
-  actql_native_sqlite_database *database
-) {
+int32_t actql_native_sqlite_capacity_commit(actql_native_sqlite_database *database) {
   int fault = database->test_capacity_commit_fault;
   database->test_capacity_commit_fault = ACTQL_CAPACITY_COMMIT_NORMAL;
-  if (fault == ACTQL_CAPACITY_COMMIT_DEFERRED_CONSTRAINT) {
-    int staged = actql_native_sqlite_test_stage_deferred_constraint(database);
-    if (staged != SQLITE_OK)
-      return actql_capacity_finish_failure(database, ACTQL_CAPACITY_FAILURE_BODY,
-        actql_operation_code(staged), staged);
+  if (fault == ACTQL_CAPACITY_COMMIT_REFUSED) return ACTQL_TRANSACTION_REFUSED_BEFORE_SQL;
+  int code = actql_exec(database, "COMMIT");
+  return code == SQLITE_OK && fault == ACTQL_CAPACITY_COMMIT_REPLY_LOST
+    ? ACTQL_TRANSACTION_REPLY_LOST : code;
+}
+
+int32_t actql_native_sqlite_capacity_ready(
+  actql_native_sqlite_database *database, bool caller_claim
+) {
+  if (database == NULL || !database->opened ||
+      !actql_database_library_available(database->library)) return 5;
+  if (database->lookup_generation != 0) return -1;
+  if (database->transaction_fenced) {
+    if (caller_claim && database->error == NULL)
+      actql_replace_error_for(database->library, &database->error,
+        database->diagnostic_ceiling, "claim requires an active unfenced caller transaction");
+    return -1;
   }
-  int code = fault == ACTQL_CAPACITY_COMMIT_REFUSED ?
-    ACTQL_TRANSACTION_REFUSED_BEFORE_SQL : actql_exec(database, "COMMIT");
-  if (code == SQLITE_OK) {
-    if (fault != ACTQL_CAPACITY_COMMIT_REPLY_LOST) return 0;
-    code = ACTQL_TRANSACTION_REPLY_LOST;
-  }
-  return actql_capacity_finish_failure(database, ACTQL_CAPACITY_FAILURE_COMMIT,
-    actql_operation_code(code), code);
+  actql_clear_result(database);
+  return 0;
+}
+
+bool actql_native_sqlite_mutation_require_caller_transaction(
+  actql_native_sqlite_database *database, int32_t kind
+) {
+  if (!database->library->get_autocommit(database->database)) return true;
+  const char *reason = kind == 0 ? "capacity reservation requires an active transaction" :
+    kind == 1 ? "capacity release requires an active transaction" :
+      "claim requires an active unfenced caller transaction";
+  actql_replace_error_for(database->library, &database->error,
+    database->diagnostic_ceiling, reason);
+  return false;
 }
 
 static int32_t actql_capacity_existing(
@@ -2468,76 +2461,12 @@ static int32_t actql_capacity_sum(
   return result;
 }
 
-int32_t actql_native_sqlite_database_reserve_capacity(
+int32_t actql_native_sqlite_capacity_insert(
   actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t reserved_bytes,
-  int64_t reserved_objects,
-  int64_t max_bytes,
-  int64_t max_objects,
-  int32_t caller_transaction
+  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
+  moonbit_bytes_t key, int32_t key_length,
+  int64_t reserved_bytes, int64_t reserved_objects
 ) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->transaction_fenced || database->lookup_generation != 0)
-    return -1;
-  actql_clear_result(database);
-  if (reserved_bytes < 0 || reserved_objects < 0 || max_bytes < 0 ||
-      max_objects < 0 || reserved_bytes > max_bytes ||
-      reserved_objects > max_objects) {
-    return 6;
-  }
-  // An explicit caller transaction owns both the reservation and its record.
-  // Never commit or roll it back here; the caller retains any uncertain state.
-  const bool owns_transaction = caller_transaction == 0;
-  if (!owns_transaction &&
-      database->library->get_autocommit(database->database) != 0) {
-    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling, "capacity reservation requires an active transaction");
-    return -1;
-  }
-  int32_t result = owns_transaction ? actql_capacity_begin(database) : 0;
-  if (result != 0) return result;
-  int64_t existing_bytes = 0;
-  int64_t existing_objects = 0;
-  result = actql_capacity_existing(
-    database,
-    namespace_bytes,
-    namespace_length,
-    key,
-    key_length,
-    &existing_bytes,
-    &existing_objects
-  );
-  if (result == 0) {
-    if (existing_bytes != reserved_bytes ||
-        existing_objects != reserved_objects) {
-      return actql_capacity_body_failure(database, owns_transaction, 2);
-    }
-    result = owns_transaction ? actql_capacity_commit(database) : 0;
-    return result == 0 ? 7 : result;
-  }
-  if (result != 1) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  int64_t used_bytes = 0;
-  int64_t used_objects = 0;
-  result = actql_capacity_sum(
-    database,
-    namespace_bytes,
-    namespace_length,
-    &used_bytes,
-    &used_objects
-  );
-  if (result != 0) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  if (used_bytes < 0 || used_objects < 0 || used_bytes > max_bytes ||
-      used_objects > max_objects || reserved_bytes > max_bytes - used_bytes ||
-      reserved_objects > max_objects - used_objects) {
-    return actql_capacity_body_failure(database, owns_transaction, 6);
-  }
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
@@ -2550,9 +2479,9 @@ int32_t actql_native_sqlite_database_reserve_capacity(
   );
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare capacity reservation failed");
-    return actql_capacity_body_failure(database, owns_transaction, actql_operation_code(code));
+    return actql_operation_code(code);
   }
-  result = actql_bind_key(
+  int32_t result = actql_bind_key(
     database,
     statement,
     1,
@@ -2588,10 +2517,7 @@ int32_t actql_native_sqlite_database_reserve_capacity(
     actql_database_error(database, "finalize capacity reservation failed");
     result = actql_operation_code(finalize_code);
   }
-  if (result != 0) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  return owns_transaction ? actql_capacity_commit(database) : 0;
+  return result;
 }
 
 /* Grow one protocol scope in its original caller transaction. These limits
@@ -2666,62 +2592,26 @@ int32_t actql_native_sqlite_database_grow_key_capacity_in_transaction(
   return 2;
 }
 
-static int32_t actql_database_release_capacity(
+int32_t actql_native_sqlite_capacity_delete_exact(
   actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t reserved_bytes,
-  int64_t reserved_objects,
-  bool caller_transaction
+  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
+  moonbit_bytes_t key, int32_t key_length,
+  int64_t reserved_bytes, int64_t reserved_objects
 ) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->transaction_fenced || database->lookup_generation != 0)
-    return -1;
-  actql_clear_result(database);
-  if (reserved_bytes < 0 || reserved_objects < 0) return 2;
-  const bool owns_transaction = !caller_transaction;
-  if (caller_transaction && database->library->get_autocommit(database->database) != 0) {
-    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
-      "capacity release requires an active transaction");
-    return -1;
-  }
-  int32_t result = owns_transaction ? actql_capacity_begin(database) : 0;
-  if (result != 0) return result;
-  int64_t existing_bytes = 0;
-  int64_t existing_objects = 0;
-  result = actql_capacity_existing(
-    database,
-    namespace_bytes,
-    namespace_length,
-    key,
-    key_length,
-    &existing_bytes,
-    &existing_objects
-  );
-  if (result == 1) {
-    result = owns_transaction ? actql_capacity_commit(database) : 0;
-    return result == 0 ? 7 : result;
-  }
-  if (result != 0 || existing_bytes != reserved_bytes ||
-      existing_objects != reserved_objects) {
-    return actql_capacity_body_failure(database, owns_transaction, result == 0 ? 2 : result);
-  }
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
     "DELETE FROM actql_capacity WHERE namespace = ?1 "
-    "AND reservation_key = ?2",
+    "AND reservation_key = ?2 AND reserved_bytes = ?3 AND reserved_objects = ?4",
     -1,
     &statement,
     NULL
   );
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare capacity release failed");
-    return actql_capacity_body_failure(database, owns_transaction, actql_operation_code(code));
+    return actql_operation_code(code);
   }
-  result = actql_bind_key(
+  int32_t result = actql_bind_key(
     database,
     statement,
     1,
@@ -2731,6 +2621,14 @@ static int32_t actql_database_release_capacity(
     key,
     key_length
   );
+  if (result == 0) {
+    code = database->library->bind_int64(statement, 3, reserved_bytes);
+    if (code == SQLITE_OK) code = database->library->bind_int64(statement, 4, reserved_objects);
+    if (code != SQLITE_OK) {
+      actql_database_error(database, "bind exact capacity release failed");
+      result = actql_operation_code(code);
+    }
+  }
   if (result == 0) {
     code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
     if (code != SQLITE_DONE ||
@@ -2746,26 +2644,7 @@ static int32_t actql_database_release_capacity(
     actql_database_error(database, "finalize capacity release failed");
     result = actql_operation_code(finalize_code);
   }
-  if (result != 0) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  return owns_transaction ? actql_capacity_commit(database) : 0;
-}
-
-int32_t actql_native_sqlite_database_release_capacity(
-  actql_native_sqlite_database *database, moonbit_bytes_t scope, int32_t scope_length,
-  moonbit_bytes_t key, int32_t key_length, int64_t bytes, int64_t objects
-) {
-  return actql_database_release_capacity(database, scope, scope_length, key, key_length,
-    bytes, objects, false);
-}
-
-int32_t actql_native_sqlite_database_release_capacity_in_transaction(
-  actql_native_sqlite_database *database, moonbit_bytes_t scope, int32_t scope_length,
-  moonbit_bytes_t key, int32_t key_length, int64_t bytes, int64_t objects
-) {
-  return actql_database_release_capacity(database, scope, scope_length, key, key_length,
-    bytes, objects, true);
+  return result;
 }
 
 // Original-claim observation only: no BEGIN/COMMIT, INSERT, reservation or
@@ -2825,90 +2704,12 @@ int32_t actql_native_sqlite_database_lookup_claim_ordinal(
   return result;
 }
 
-static int32_t actql_claim_ordinal(
+int32_t actql_native_sqlite_claim_tail(
   actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes,
-  int32_t namespace_length,
-  moonbit_bytes_t key,
-  int32_t key_length,
-  int64_t max_claims,
-  bool caller_transaction
+  moonbit_bytes_t namespace_bytes, int32_t namespace_length
 ) {
-  if (database == NULL || !database->opened || !actql_database_library_available(database->library)) return 5;
-  if (database->lookup_generation != 0) return -1;
-  if (database->transaction_fenced) {
-    if (caller_transaction && database->error == NULL)
-      actql_replace_error_for(database->library, &database->error,
-        database->diagnostic_ceiling, "claim requires an active unfenced caller transaction");
-    return -1;
-  }
-  actql_clear_result(database);
-  if (max_claims <= 0) return 6;
-  // Caller mode never begins, commits or rolls back the owning journal TX.
-  // No autocommit fallback can split an ordinal from its original use row.
-  const bool owns_transaction = !caller_transaction;
-  if (caller_transaction && database->library->get_autocommit(database->database) != 0) {
-    actql_replace_error_for(database->library, &database->error, database->diagnostic_ceiling,
-                        "claim requires an active unfenced caller transaction");
-    return -1;
-  }
-  int32_t result = owns_transaction ? actql_capacity_begin(database) : 0;
-  if (result != 0) return result;
   sqlite3_stmt *statement = NULL;
   int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
-    database->database,
-    "SELECT ordinal FROM actql_claims "
-    "WHERE namespace = ?1 AND claim_key = ?2",
-    -1,
-    &statement,
-    NULL
-  );
-  if (code != SQLITE_OK) {
-    actql_database_error(database, "prepare bounded claim read failed");
-    return actql_capacity_body_failure(database, owns_transaction, actql_operation_code(code));
-  }
-  result = actql_bind_key(
-    database,
-    statement,
-    1,
-    namespace_bytes,
-    namespace_length,
-    2,
-    key,
-    key_length
-  );
-  if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
-    if (code == SQLITE_ROW) {
-      database->result_revision = (int64_t)database->library->column_int64(
-        statement,
-        0
-      );
-      result = database->result_revision > 0 ? 7 : -1;
-    } else if (code != SQLITE_DONE) {
-      actql_database_error(database, "read bounded claim failed");
-      result = actql_operation_code(code);
-    }
-  }
-  int finalize_code = database->library->finalize(statement);
-  statement = NULL;
-  if (result == 7) {
-    if (finalize_code != SQLITE_OK) {
-      actql_database_error(database, "finalize retained claim failed");
-      return actql_capacity_body_failure(database, owns_transaction,
-        actql_operation_code(finalize_code));
-    }
-    int32_t commit = owns_transaction ? actql_capacity_commit(database) : 0;
-    return commit == 0 ? 7 : commit;
-  }
-  if (result != 0 || finalize_code != SQLITE_OK) {
-    if (result == 0) {
-      actql_database_error(database, "finalize bounded claim read failed");
-      result = actql_operation_code(finalize_code);
-    }
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
     "SELECT COALESCE(MAX(ordinal), 0) FROM actql_claims "
     "WHERE namespace = ?1",
@@ -2918,7 +2719,7 @@ static int32_t actql_claim_ordinal(
   );
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare bounded claim count failed");
-    return actql_capacity_body_failure(database, owns_transaction, actql_operation_code(code));
+    return actql_operation_code(code);
   }
   code = database->library->bind_text(
     statement,
@@ -2927,6 +2728,7 @@ static int32_t actql_claim_ordinal(
     namespace_length,
     SQLITE_TRANSIENT
   );
+  int32_t result = 0;
   int64_t prior = 0;
   if (code == SQLITE_OK) code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
   if (code == SQLITE_ROW) {
@@ -2935,20 +2737,22 @@ static int32_t actql_claim_ordinal(
     actql_database_error(database, "count bounded claims failed");
     result = actql_operation_code(code);
   }
-  finalize_code = database->library->finalize(statement);
-  statement = NULL;
+  int finalize_code = database->library->finalize(statement);
   if (result == 0 && finalize_code != SQLITE_OK) {
     actql_database_error(database, "finalize bounded claim count failed");
-    result = actql_operation_code(finalize_code);
+    return actql_operation_code(finalize_code);
   }
-  if (result != 0) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  if (prior < 0 || prior >= max_claims || prior == INT64_MAX) {
-    return actql_capacity_body_failure(database, owns_transaction, 6);
-  }
-  int64_t ordinal = prior + 1;
-  code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
+  if (result == 0) database->result_revision = prior;
+  return result;
+}
+
+int32_t actql_native_sqlite_claim_insert(
+  actql_native_sqlite_database *database,
+  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
+  moonbit_bytes_t key, int32_t key_length, int64_t ordinal
+) {
+  sqlite3_stmt *statement = NULL;
+  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
     database->database,
     "INSERT INTO actql_claims(namespace, claim_key, ordinal) "
     "VALUES(?1, ?2, ?3)",
@@ -2958,9 +2762,9 @@ static int32_t actql_claim_ordinal(
   );
   if (code != SQLITE_OK) {
     actql_database_error(database, "prepare bounded claim insert failed");
-    return actql_capacity_body_failure(database, owns_transaction, actql_operation_code(code));
+    return actql_operation_code(code);
   }
-  result = actql_bind_key(
+  int32_t result = actql_bind_key(
     database,
     statement,
     1,
@@ -2986,36 +2790,12 @@ static int32_t actql_claim_ordinal(
       result = -1;
     }
   }
-  finalize_code = database->library->finalize(statement);
+  int finalize_code = database->library->finalize(statement);
   if (result == 0 && finalize_code != SQLITE_OK) {
     actql_database_error(database, "finalize bounded claim insert failed");
     result = actql_operation_code(finalize_code);
   }
-  if (result != 0) {
-    return actql_capacity_body_failure(database, owns_transaction, result);
-  }
-  result = owns_transaction ? actql_capacity_commit(database) : 0;
-  if (result == 0) database->result_revision = ordinal;
   return result;
-}
-
-// Existing self-owned ABI and transaction behavior are unchanged.
-int32_t actql_native_sqlite_database_claim_ordinal(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length, int64_t max_claims
-) {
-  return actql_claim_ordinal(database, namespace_bytes, namespace_length,
-                            key, key_length, max_claims, false);
-}
-
-int32_t actql_native_sqlite_database_claim_ordinal_in_transaction(
-  actql_native_sqlite_database *database,
-  moonbit_bytes_t namespace_bytes, int32_t namespace_length,
-  moonbit_bytes_t key, int32_t key_length, int64_t max_claims
-) {
-  return actql_claim_ordinal(database, namespace_bytes, namespace_length,
-                            key, key_length, max_claims, true);
 }
 
 // Read an existing reservation without acquiring, refreshing or releasing it.
