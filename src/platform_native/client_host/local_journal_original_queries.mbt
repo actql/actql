@@ -234,6 +234,72 @@ fn require_physical_journal_row(
 }
 
 ///|
+fn NativeLocalJournalReadQueries::fund_retained_row(
+  self : NativeLocalJournalReadQueries,
+  target : @host.ClientJournalPhysicalReadTarget,
+  header : @host.ClientJournalPhysicalHeader,
+  _bound : Unit,
+) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
+  let namespace_name = match target {
+    @host.ReadKey(key) | @host.ReadAfter(key) => key.namespace_name
+  }
+  // These two retained body kinds have their own existing physical extent.
+  if namespace_name == "client_task_run_materials" &&
+    header.body_bytes > 131072L {
+    return Err(PhysicalSqlite(@sqlite.BodyTooLarge))
+  }
+  if namespace_name == effect_ledger_entry_table &&
+    (
+      header.body_bytes <= 0L ||
+      header.body_bytes >
+      native_client_effect_ledger_limits().max_wire_bytes.to_int64()
+    ) {
+    return Err(PhysicalSqlite(@sqlite.BodyTooLarge))
+  }
+  self
+  .prepare_submitted_copy(header.body_bytes)
+  .map_err(_ => PhysicalSqlite(@sqlite.Busy))
+}
+
+///|
+fn NativeLocalJournalReadQueries::fund_bounded_row(
+  self : NativeLocalJournalReadQueries,
+  _target : @host.ClientJournalPhysicalReadTarget,
+  header : @host.ClientJournalPhysicalHeader,
+  maximum : Int64,
+) -> Result[Unit, NativeLocalJournalPhysicalIssue] {
+  if header.body_bytes <= 0L || header.body_bytes > maximum {
+    return Err(PhysicalSqlite(@sqlite.BodyTooLarge))
+  }
+  let (block_header, _, _, _, _) = @bootstrap.native_managed_value_layout()
+  let bytes = block_header + header.body_bytes + 1L
+  if block_header <= 0L ||
+    self.prepare_metadata_construction(bytes, 2L * bytes, bytes) is Err(_) {
+    return Err(PhysicalSqlite(@sqlite.Busy))
+  }
+  Ok(())
+}
+
+///|
+fn[Bound] NativeLocalJournalReadQueries::funded_row(
+  self : NativeLocalJournalReadQueries,
+  target : @host.ClientJournalPhysicalReadTarget,
+  bound : Bound,
+  fund : (
+    NativeLocalJournalReadQueries,
+    @host.ClientJournalPhysicalReadTarget,
+    @host.ClientJournalPhysicalHeader,
+    Bound,
+  ) -> Result[Unit, NativeLocalJournalPhysicalIssue],
+) -> Result[@host.ClientJournalPhysicalRow, @sqlite.NativeSqliteIssue] {
+  require_physical_journal_row(
+    @host.read_client_journal_funded_row(
+      native_local_journal_physical_port, self, target, bound, fund,
+    ).map_err(issue => issue.sqlite_issue()),
+  )
+}
+
+///|
 fn NativeLocalJournalReadQueries::access(
   self : NativeLocalJournalReadQueries,
 ) -> NativeClientJournalReadAccess {
@@ -278,38 +344,12 @@ fn NativeLocalJournalReadQueries::access(
         table_name == "client_runs" ||
         table_name == "client_task_run_materials" ||
         table_name == effect_ledger_entry_table {
-        let header = match
-          require_physical_journal_header(
-            (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
-                issue.sqlite_issue()
-              },
-            ),
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        // The original task-material codec slices UTF-8 Bytes at this exact
-        // physical chunk bound. Observe and fund those actual bytes before
-        // either adapter or Moon copy; no larger row policy is selected.
-        if table_name == "client_task_run_materials" &&
-          header.body_bytes > 131072L {
-          return Err(@sqlite.BodyTooLarge)
-        }
-        if table_name == effect_ledger_entry_table &&
-          (
-            header.body_bytes <= 0L ||
-            header.body_bytes >
-            native_client_effect_ledger_limits().max_wire_bytes.to_int64()
-          ) {
-          return Err(@sqlite.BodyTooLarge)
-        }
-        if self.prepare_submitted_copy(header.body_bytes) is Err(_) {
-          return Err(@sqlite.Busy)
-        }
-        return (native_local_journal_physical_port.read_exact_body)(
-            self, target, header,
+        return self
+          .funded_row(
+            target,
+            (),
+            NativeLocalJournalReadQueries::fund_retained_row,
           )
-          .map_err(issue => issue.sqlite_issue())
           .map(row => { revision: row.revision, body: row.body, })
       }
       require_physical_journal_row(
@@ -320,27 +360,12 @@ fn NativeLocalJournalReadQueries::access(
     },
     read_bounded: (table_name, key, maximum) => {
       let target = @host.ReadKey({ namespace_name: table_name, key, })
-      let header = match
-        require_physical_journal_header(
-          (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
-              issue.sqlite_issue()
-            },
-          ),
-        ) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if header.body_bytes <= 0L || header.body_bytes > maximum {
-        return Err(@sqlite.BodyTooLarge)
-      }
-      let (block_header, _, _, _, _) = @bootstrap.native_managed_value_layout()
-      let bytes = block_header + header.body_bytes + 1L
-      if block_header <= 0L ||
-        self.prepare_metadata_construction(bytes, 2L * bytes, bytes) is Err(_) {
-        return Err(@sqlite.Busy)
-      }
-      (native_local_journal_physical_port.read_exact_body)(self, target, header)
-      .map_err(issue => issue.sqlite_issue())
+      self
+      .funded_row(
+        target,
+        maximum,
+        NativeLocalJournalReadQueries::fund_bounded_row,
+      )
       .map(row => { revision: row.revision, body: row.body, })
     },
     observe_scan_body_extent: (table_name, cursor) => {
@@ -360,23 +385,12 @@ fn NativeLocalJournalReadQueries::access(
     scan: (table_name, cursor) => {
       let target = @host.ReadAfter({ namespace_name: table_name, key: cursor, })
       if table_name == "client_submitted_intents" || table_name == "client_runs" {
-        let header = match
-          require_physical_journal_header(
-            (native_local_journal_physical_port.observe_header)(self, target).map_err(issue => {
-                issue.sqlite_issue()
-              },
-            ),
-          ) {
-          Ok(value) => value
-          Err(issue) => return Err(issue)
-        }
-        if self.prepare_submitted_copy(header.body_bytes) is Err(_) {
-          return Err(@sqlite.Busy)
-        }
-        return (native_local_journal_physical_port.read_exact_body)(
-            self, target, header,
+        return self
+          .funded_row(
+            target,
+            (),
+            NativeLocalJournalReadQueries::fund_retained_row,
           )
-          .map_err(issue => issue.sqlite_issue())
           .map(row => { key: row.key, revision: row.revision, body: row.body, })
       }
       require_physical_journal_row(

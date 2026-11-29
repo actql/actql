@@ -105340,6 +105340,91 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_funded_read.mbt",
+      "sha256": "d7b455cbd512fc5e72d9a0f59e2716a8d2ac86451aa3282f83b5b961e520df97",
+      "exports": [],
+      "operations": [
+        {
+          "name": "[Store,E,Bound]read_client_journal_funded_row",
+          "declaration": "[ Store , E , Bound ] read_client_journal_funded_row ( port : ClientJournalPhysicalPort [ Store , E ] , store : Store , target : ClientJournalPhysicalReadTarget , bound : Bound , fund : ( Store , ClientJournalPhysicalReadTarget , ClientJournalPhysicalHeader , Bound , ) - > Result [ Unit , E ] , ) - > Result [ ClientJournalPhysicalRow ? , E ]"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal funded exact row read",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "[Store,E,Bound]read_client_journal_funded_row"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "An original bounded read can observe a header, fund its exact extent and copy"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "pub fn[Store, E, Bound] read_client_journal_funded_row("
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "exact header's row before copying, including an ordered next target"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The physical adapter owns its SQLite connection, entered scope and actual return."
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "match (port.observe_header)(store, target)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "Confirmed absence, query failure and funding refusal take no body loan."
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "read facts expire at the existing scope boundary, including callbacks, await"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read.mbt",
+                "anchor": "if fund(store, target, header, bound) is Err(issue)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "docs/design/core-host-custody-boundary.md",
+                "anchor": "The adapter retains one operation table and reuses it"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_funded_read_wbtest.mbt",
+                "anchor": "test \"funded Journal selection reaches exact row once in the original order\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_inventory.mbt",
       "sha256": "4f35b661d3b8587df962fc88935b9428612e770a4a02ead92817eb642f15f801",
       "exports": [],
