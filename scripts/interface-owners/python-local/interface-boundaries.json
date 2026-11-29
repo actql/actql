@@ -105166,6 +105166,91 @@
       ]
     },
     {
+      "module": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+      "sha256": "24ae1aa9bab6d18161d4b7841a3089a5fdadf1c1c36e9d1d84c7675ce48d31aa",
+      "exports": [],
+      "operations": [
+        {
+          "name": "client_journal_snapshot_invalidation",
+          "declaration": "client_journal_snapshot_invalidation ( mutated_namespace : String ? , ) - > ClientJournalSnapshotInvalidation"
+        }
+      ],
+      "role": "common-semantics",
+      "owner": "Common Local Journal snapshot invalidation",
+      "responsibilityFacet": "primary",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "client_journal_snapshot_invalidation"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "pub fn client_journal_snapshot_invalidation("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "pub(all) enum ClientJournalSnapshotInvalidation"
+              }
+            ],
+            "identity": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "mutated_namespace : String?"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "fn NativeLocalJournalCapture::retire_original_adoption_observation("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "match @host.client_journal_snapshot_invalidation(table)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "None => ReadFence"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "self.clear_read_operation_facts()"
+              }
+            ],
+            "resources": [
+              {
+                "path": "src/platform_native/client_host/local_journal_original_authority.mbt",
+                "anchor": "resources.retain_effect_journal_route_controls(additional_controls~)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation.mbt",
+                "anchor": "Some(_) => UnobservedRows"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_snapshot_invalidation_wbtest.mbt",
+                "anchor": "test \"Journal snapshot retirement follows exact mutation roles and the read fence\""
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "module": "src/run_publication_host/client_journal_transaction_confirmation.mbt",
       "sha256": "5b42283776592e3bcdd6f4ddc86a516aa3b5ebf85a7382cd41eb17d8e630ca3f",
       "exports": [],

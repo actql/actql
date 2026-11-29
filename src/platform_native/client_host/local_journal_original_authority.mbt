@@ -70,6 +70,16 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
 }
 
 ///|
+fn NativeLocalJournalCapture::retire_original_adoption_observation(
+  self : NativeLocalJournalCapture,
+  journal : NativeClientRunJournal,
+) -> Unit {
+  self.read_facts_valid = false
+  self.clear_read_operation_facts()
+  journal.admitted_adoption = None
+}
+
+///|
 // Only the current captured Read may invoke this observation. The same
 // physical Journal queries leave/reenter that Read around every SQLite call;
 // snapshot facts may be reused only while the same original remains live.
@@ -108,45 +118,23 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
     database: host.database,
     failure: None,
     invalidate_snapshot: table => {
-      if table is None ||
-        table
-        is Some("client_local_read_evidence" | "client_local_read_custody") {
-        self.clear_read_evidence_observations()
-      }
-      if table is Some("client_submission_epoch") {
-        host.epoch.invalidate_custody()
-      }
-      let installation = table
-        is Some(
-          "client_local_settings"
-          | "client_local_installation_originals"
-          | "client_local_installation_custody"
-        )
-      if installation && installation_written is Some(written) {
-        // The explicit installer owns one closed transaction. It authenticates
-        // any other installed roles under the same admitted Account and source
-        // files before the commit. Retire this observation before it returns.
-        written.val = true
-      } else if installation ||
-        table is None ||
-        table is Some("client_local_adoption") {
-        self.read_facts_valid = false
-        self.clear_read_operation_facts()
-        host.journal.admitted_adoption = None
-      }
-      if table
-        is Some("client_submitted_intents" | "client_submitted_intent_custody") {
-        host.journal.invalidate_operation_submission()
-      }
-      if table is None ||
-        table == Some(effect_ledger_entry_table) ||
-        table
-        is Some(
-          "client_runs"
-          | "client_effect_custody"
-          | "client_task_run_materials"
-        ) {
-        host.journal.invalidate_operation_run()
+      match @host.client_journal_snapshot_invalidation(table) {
+        @host.ReadFence => {
+          self.clear_read_evidence_observations()
+          self.retire_original_adoption_observation(host.journal)
+          host.journal.invalidate_operation_run()
+        }
+        @host.ReadEvidenceRows => self.clear_read_evidence_observations()
+        @host.EpochCustodyRow => host.epoch.invalidate_custody()
+        @host.InstallationRows if installation_written is Some(written) =>
+          // The explicit installer authenticates its other roles from the
+          // same original Account before returning its closed transaction.
+          written.val = true
+        @host.InstallationRows | @host.AdoptionRow =>
+          self.retire_original_adoption_observation(host.journal)
+        @host.SubmissionRows => host.journal.invalidate_operation_submission()
+        @host.RunRows => host.journal.invalidate_operation_run()
+        @host.UnobservedRows => ()
       }
     },
   }

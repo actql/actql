@@ -1181,6 +1181,8 @@ pub fn client_journal_physical_join_word64(ClientJournalPhysicalWord64) -> UInt6
 
 pub fn client_journal_physical_split_word64(UInt64) -> ClientJournalPhysicalWord64
 
+pub fn client_journal_snapshot_invalidation(String?) -> ClientJournalSnapshotInvalidation
+
 pub fn client_journal_transaction_disposition(ClientJournalPhysicalTransactionStep, ClientJournalTransactionScopeResult, ClientJournalPhysicalTransactionState?) -> ClientJournalTransactionDisposition
 
 pub fn client_keyed_acquisition_binding(ClientKeyedAcquisition) -> @program_check.KeyedExecution
@@ -5044,6 +5046,17 @@ pub(all) struct ClientJournalPhysicalWord64 {
   low : UInt
   high : UInt
 } derive(Eq, @debug.Debug)
+
+pub(all) enum ClientJournalSnapshotInvalidation {
+  ReadFence
+  ReadEvidenceRows
+  EpochCustodyRow
+  InstallationRows
+  AdoptionRow
+  SubmissionRows
+  RunRows
+  UnobservedRows
+}
 
 pub(all) enum ClientJournalTransactionDisposition {
   TransactionAcknowledged
