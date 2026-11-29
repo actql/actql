@@ -9,16 +9,37 @@ import {compileCapturedQueryJson as compileCapturedQueryWithCatalogJson, compile
   compileValuesQueryJson} from
   '../_build/js/debug/build/query_program_test_bridge/query_program_test_bridge.js';
 
-const sourceEnvironment = JSON.parse(await readFile(new URL(
+type FixtureStep = {
+  from?: string;
+  as?: string;
+  analytic?: unknown;
+  values?: unknown;
+  infer?: {input: unknown};
+  join?: {with: string};
+};
+type FixtureStage = {
+  id: string;
+  inputs: Record<string, unknown>;
+  steps: FixtureStep[];
+  results: Record<string, {fields: string[]}>;
+};
+type FixtureProgram = {
+  stages: FixtureStage[];
+  results: {answer: {from: {stage: string; result: string}}};
+};
+
+const sourceEnvironment: {evidence_bundle_cid: string} = JSON.parse(await readFile(new URL(
   '../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
 const sourceEnvironmentWire = canonicalText(sourceEnvironment);
 const sourceEnvironmentCid = sourceEnvironment.evidence_bundle_cid;
-const compileCapturedQueryJson = (...args) => compileCapturedQueryWithCatalogJson(
+const compileCapturedQueryJson = (...args: Parameters<typeof compileQueryJson>) => compileCapturedQueryWithCatalogJson(
   ...args, sourceEnvironmentWire, sourceEnvironmentCid);
 
-const fixture = name => fileURLToPath(new URL(
+const fixture = (name: string) => fileURLToPath(new URL(
   `../spec/frontend/fixtures/${name}`, import.meta.url));
-const expected = JSON.parse(await readFile(fixture(
+const expected: FixtureProgram & {stages: [FixtureStage & {
+  inputs: {orders: {schema: Record<string, unknown>}};
+}]} = JSON.parse(await readFile(fixture(
   'query-pair.expected-program.json'), 'utf8'));
 const input = expected.stages[0].inputs.orders;
 const fields = Object.keys(input.schema);
@@ -27,20 +48,21 @@ const pipe = await readFile(fixture('query-pair.pipe.sql'), 'utf8');
 
 test('packed analytic LEAD fixture preserves its original quoted output name', () => {
   const sql = quotedLeadQuery;
-  const compile = text => compileCapturedQueryJson(text, 'records', 'remote',
+  const compile = (text: string) => compileCapturedQueryJson(text, 'records', 'remote',
     JSON.stringify({connector: 'crm/main', resource: 'r'}),
     JSON.stringify(['id', 'amount']), 'fixture.analytic_lead');
   const wire = compile(sql);
   assert.notEqual(wire, '');
-  const program = JSON.parse(wire);
+  const program: FixtureProgram = JSON.parse(wire);
   const analytic = program.stages.flatMap(stage => stage.steps)
     .find(step => step.analytic)?.analytic;
   assert.deepEqual(analytic, {partition_by: [],
     order_by: [{field: 'id', dir: 'asc', nulls: 'first'}],
     functions: {following: {fn: 'lead', expr: {field: 'id'}}}});
   const result = program.results.answer.from;
-  assert.deepEqual(program.stages.find(stage => stage.id === result.stage)
-    .results[result.result].fields, ['id', 'following']);
+  const stage = program.stages.find(stage => stage.id === result.stage);
+  assert.ok(stage);
+  assert.deepEqual(stage.results[result.result].fields, ['id', 'following']);
   assert(sql.includes('`following`'));
   assert.equal(compile(sql.replace('`following`', 'following')), '',
     'The original reserved bare output name remains refused');
@@ -72,7 +94,7 @@ test('query pair can bind admitted source-free Values for the Host', async () =>
   const wire = compileValuesQueryJson(sql, 'orders', 'orders',
     JSON.stringify(values), JSON.stringify(fields), 'fixture.query_pair');
   assert.notEqual(wire, '');
-  const program = JSON.parse(wire);
+  const program: FixtureProgram = JSON.parse(wire);
   assert.deepEqual(program.stages[0].inputs, {});
   assert.deepEqual(program.stages[0].steps[0], values);
   assert.deepEqual(program.stages[0].steps.slice(1), expected.stages[0].steps);
@@ -136,13 +158,13 @@ test('INFER KEEP and omitted KEEP match independent complete Program fixtures', 
   const input = JSON.parse(await readFile(fixture('infer-keep/input.json'), 'utf8'));
   for (const name of ['kept', 'omitted']) {
     const text = await readFile(fixture(`infer-keep/${name}.aql`), 'utf8');
-    const expected = JSON.parse(await readFile(
+    const expected: FixtureProgram = JSON.parse(await readFile(
       fixture(`infer-keep/${name}.expected-program.json`), 'utf8'));
     const wire = compileValuesQueryJson(text, 'tickets', 'tickets',
       JSON.stringify(input), JSON.stringify(['id', 'text', 'secret']),
       'fixture.infer_keep');
     assert.notEqual(wire, '');
-    const actual = JSON.parse(wire);
+    const actual: FixtureProgram = JSON.parse(wire);
     assert.deepEqual(actual, expected);
     // Omitted KEEP is KEEP (*); explicit KEEP still has its authored subset.
     // These are public Result fields, independent of internal join-back slots.
@@ -150,7 +172,7 @@ test('INFER KEEP and omitted KEEP match independent complete Program fixtures', 
       ? ['id', 'text', 'secret', 'assessment'] : ['id', 'risk']);
     // Lowering emits no second Values/source acquisition or model egress from KEEP.
     assert.equal(expected.stages[0].steps.filter(step => step.values).length, 1);
-    assert.deepEqual(actual.stages[0].steps.find(step => step.infer).infer.input,
+    assert.deepEqual(actual.stages[0].steps.find(step => step.infer)?.infer?.input,
       {text: {field: 'text'}});
   }
 });
@@ -175,16 +197,19 @@ test('real-source CTE JOIN preserves one normal acquisition and shared producer'
     results: {answer: {from: {stage: 'main', result: 'rows'}}}};
   for (const predicate of ['', ' WHERE amount > 0']) {
     const authored = structuredClone(expected);
-    if (predicate !== '') authored.stages[0].steps = [
-      {from: 'orders', filter: {gt: [{field: 'amount'}, {literal: 0}]}},
-      {select: fields, as: 'aql_capture_0'}];
+    if (predicate !== '') {
+      const capture: {steps: unknown[]} = authored.stages[0];
+      capture.steps = [
+        {from: 'orders', filter: {gt: [{field: 'amount'}, {literal: 0}]}},
+        {select: fields, as: 'aql_capture_0'}];
+    }
     const wire = compileCapturedQueryJson(
       'WITH seed AS (SELECT id, amount FROM orders' + predicate + ') '
         + 'SELECT l.id AS id FROM seed l JOIN seed r ON l.id = r.id ORDER BY id',
       'orders', 'orders', JSON.stringify(input), JSON.stringify(fields),
       'fixture.cte_capture');
     assert.notEqual(wire, '');
-    const actual = JSON.parse(wire);
+    const actual: FixtureProgram = JSON.parse(wire);
     assert.deepEqual(actual, authored);
     assert.deepEqual(Object.keys(actual.stages[0].inputs), ['orders']);
     assert.deepEqual(actual.stages[0].inputs.orders, input);
@@ -194,6 +219,7 @@ test('real-source CTE JOIN preserves one normal acquisition and shared producer'
     const [producer, join] = computation.steps;
     assert.equal(computation.steps.filter(step => step.from === 'orders').length, 1);
     assert.equal(join.from, producer.as);
+    assert.ok(join.join);
     assert.equal(join.join.with, producer.as);
   }
 });
@@ -201,7 +227,7 @@ test('real-source CTE JOIN preserves one normal acquisition and shared producer'
 test('captured CTE and subquery compilation retains the original fixture Catalog', () => {
   const declaration = {connector: 'crm/main', resource: 'r'};
   const args = ['records', 'remote', JSON.stringify(declaration),
-    JSON.stringify(['id', 'amount']), 'fixture.catalog_capture'];
+    JSON.stringify(['id', 'amount']), 'fixture.catalog_capture'] as const;
   const queries = [
     'WITH chosen AS (SELECT id, amount FROM records WHERE id > 1) SELECT id FROM chosen',
     'SELECT outer_rows.id FROM (SELECT DISTINCT inner_rows.id FROM '
@@ -214,7 +240,7 @@ test('captured CTE and subquery compilation retains the original fixture Catalog
   for (const query of queries) {
     const wire = compileCapturedQueryJson(query, ...args);
     assert.notEqual(wire, '', query);
-    const program = JSON.parse(wire);
+    const program: FixtureProgram = JSON.parse(wire);
     assert.equal(program.stages.length, 2);
     assert.deepEqual(program.stages[0].inputs.remote, declaration);
     assert.deepEqual(program.stages[1].inputs.remote,
@@ -223,9 +249,8 @@ test('captured CTE and subquery compilation retains the original fixture Catalog
       sourceEnvironmentWire, 'sha256:' + '0'.repeat(64)), '');
     assert.equal(compileCapturedQueryWithCatalogJson(query, ...args,
       '{}', sourceEnvironmentCid), '');
-    assert.equal(compileCapturedQueryJson(query, ...[
-      ...args.slice(0, 2), JSON.stringify({connector: 'foreign', resource: 'r'}), ...args.slice(3),
-    ]), '');
+    assert.equal(compileCapturedQueryJson(query, args[0], args[1],
+      JSON.stringify({connector: 'foreign', resource: 'r'}), args[3], args[4]), '');
   }
 });
 
@@ -238,10 +263,13 @@ test('SQL signed hex zero normalizes without admitting canonical JSON negative z
   const emitted = compileValuesQueryJson(fixture.text, 'seed', 'seed',
     JSON.stringify(values), '["unit"]', 'fixture.hex_signed_zero');
   assert.notEqual(emitted, '');
-  const literals = [];
-  (function visit(value) {
+  const literals: number[] = [];
+  (function visit(value: unknown) {
     if (!value || typeof value !== 'object') return;
-    if (Object.hasOwn(value, 'literal') && typeof value.literal === 'number') literals.push(value.literal);
+    if (Object.hasOwn(value, 'literal')) {
+      const {literal} = value as {literal: unknown};
+      if (typeof literal === 'number') literals.push(literal);
+    }
     Object.values(value).forEach(visit);
   })(JSON.parse(emitted));
   assert.deepEqual(literals, [0]);

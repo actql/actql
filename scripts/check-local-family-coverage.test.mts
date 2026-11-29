@@ -4,7 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
+import type { TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import type { FamilyCoverageManifest } from "./check-local-family-coverage.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const script = path.join(root, "scripts/check-local-family-coverage.mjs");
@@ -13,7 +15,7 @@ const manifestPath = path.join(
   "docs/reviews/2026-09-19-sga-veca-tea-local-coverage.json",
 );
 
-function run(manifest, gaps) {
+function run(manifest: string, gaps?: string) {
   return spawnSync(process.execPath, [script], {
     cwd: root,
     encoding: "utf8",
@@ -25,12 +27,12 @@ function run(manifest, gaps) {
   });
 }
 
-async function withManifest(t, change) {
+async function withManifest(t: TestContext, change: (manifest: FamilyCoverageManifest) => void) {
   const directory = await mkdtemp(
     path.join(tmpdir(), "actql-local-family-coverage-"),
   );
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const manifest: FamilyCoverageManifest = JSON.parse(await readFile(manifestPath, "utf8"));
   change(manifest);
   const target = path.join(directory, "coverage.json");
   await writeFile(target, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -38,7 +40,7 @@ async function withManifest(t, change) {
 }
 
 test("local family coverage accepts the tracked normative gaps", async () => {
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const manifest: FamilyCoverageManifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const complete = manifest.operations.filter(
     entry => entry.status === "complete",
   ).length;
@@ -80,9 +82,11 @@ test("local family coverage rejects a completion without suite evidence", async 
 
 test("local family coverage rejects unexecuted suite evidence", async t => {
   const result = await withManifest(t, manifest => {
-    manifest.evidence.find(
+    const sequence = manifest.evidence.find(
       entry => entry.operation === "sequence",
-    ).suites[0].result = "not-run";
+    )?.suites?.[0];
+    assert.ok(sequence);
+    sequence.result = "not-run";
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /suite evidence is not passing: sequence/u);
@@ -90,7 +94,9 @@ test("local family coverage rejects unexecuted suite evidence", async t => {
 
 test("current Graph refusal cannot reuse historical completion", async t => {
   const result = await withManifest(t, manifest => {
-    manifest.operations.find(entry => entry.operation === "reach").status = "complete";
+    const reach = manifest.operations.find(entry => entry.operation === "reach");
+    assert.ok(reach);
+    reach.status = "complete";
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /current Graph classification differs for reach/u);
@@ -107,9 +113,11 @@ test("current Graph profile cannot be removed or covered by historical suites", 
 
 test("local family coverage rejects an unclassified variant surface", async t => {
   const result = await withManifest(t, manifest => {
-    manifest.operations.find(
+    const nearest = manifest.operations.find(
       entry => entry.operation === "nearest",
-    ).variants = [];
+    );
+    assert.ok(nearest);
+    nearest.variants = [];
   });
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /missing formal variant classification: nearest/u);
@@ -123,7 +131,7 @@ test("local family coverage rejects a stale generated summary", async t => {
   const target = path.join(directory, "coverage.json");
   const gaps = path.join(directory, "gaps.md");
   await writeFile(target, await readFile(manifestPath, "utf8"));
-  const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+  const manifest: FamilyCoverageManifest = JSON.parse(await readFile(manifestPath, "utf8"));
   const complete = manifest.operations.filter(
     entry => entry.status === "complete",
   ).length;

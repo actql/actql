@@ -7,15 +7,15 @@ test('hex integer public expectations distinguish value positions limits and dup
   assert.equal(hexIntegerSuccesses.length, 8);
   assert.equal(hexIntegerRefusals.length, 6);
   assert.deepEqual(hexIntegerProgram.stages[0].steps[1].derive, {value: {literal: 16}});
-  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('scalars')).expected,
+  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('scalars'))!.expected,
     [{zero: 0, positive: 16, negative: -31, maximum: 9007199254740991}]);
   assert.equal(BigInt('0x1fffffffffffff'), 9007199254740991n);
   assert.equal(BigInt('0x20000000000000'), 9007199254740992n);
-  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('set-position-limit-offset')).expected,
+  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('set-position-limit-offset'))!.expected,
     [{id: 1}, {id: 2}]);
-  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('empty-typed')).columns,
+  assert.deepEqual(hexIntegerSuccesses.find(item => item.name.endsWith('empty-typed'))!.columns,
     [{name: 'value', contract: {type: 'number', nullable: false}}]);
-  const signedZero = hexIntegerSuccesses.find(item => item.name === 'hex-integer-signed-zero');
+  const signedZero = hexIntegerSuccesses.find(item => item.name === 'hex-integer-signed-zero')!;
   assert.equal(signedZero.text, 'SELECT -0X0 AS value');
   assert.deepEqual(signedZero.expected, [{value: 0}]);
   assert.equal(Object.is(signedZero.expected[0].value, -0), false);
@@ -38,5 +38,10 @@ test('hex integer fixtures enter the ordinary and existing narrow packed paths',
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_HEX_INTEGER_ONLY = '1'"));
   assert.ok(driver.includes("['scripts/fixtures/hex-integer-source-input.mjs', 'hex-integer-source-input.mjs']"));
   assert.match(driver, /const narrowPublicQuery = [^;]*'--hex-integer-only'/u);
-  assert.ok(driver.includes("process.argv.includes('--hex-integer-only')) return;"));
+  const coldRead = driver.indexOf('// The first Host process has exited:');
+  assert.notEqual(coldRead, -1);
+  const narrowExit = driver.slice(0, coldRead).match(/if \(([^;]+)\) return;\s*$/u)?.[1];
+  assert.ok(narrowExit);
+  assert.equal(narrowExit.split(/\s*\|\|\s*/u).filter(term =>
+    term === "process.argv.includes('--hex-integer-only')").length, 1);
 });

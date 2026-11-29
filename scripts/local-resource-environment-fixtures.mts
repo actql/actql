@@ -1,9 +1,20 @@
 import {parse} from 'acorn';
+import type {ExpressionStatement, FunctionDeclaration, Node, VariableDeclaration} from 'acorn';
+
+type EnvironmentEvidence = Readonly<{suite?: string; case?: string; role?: string; fixture?: string}>;
+type SourceSpan = Pick<Node, 'start' | 'end'>;
+const cancellationByOperation: Readonly<Record<string, readonly [string, string] | undefined>> = {
+  reach: ['graph-reach', 'reach'],
+  shortest_path: ['graph-shortest', 'shortest'],
+  graft_graph: ['graph-graft', 'graft'],
+  mean_graphs: ['graph-mean', 'mean'],
+};
 
 // Recognize the bounded registration forms used by the public resource suites.
 // Read captured source bytes only; importing a suite would execute its tests,
 // while importing a registry would bypass the validator's source snapshot.
-export function registeredResourceEnvironmentCase(item, source, graphRegistry = '', operation) {
+export function registeredResourceEnvironmentCase(item: EnvironmentEvidence, source: string,
+  graphRegistry = '', operation?: string) {
   if (item.suite === 'node:embedded_property_names') {
     const metadata = /for\s*\(const\s*\[kind,title\]\s*of\s*\[([\s\S]*?)\]\)\s*\{([\s\S]*?)\n\}/u.exec(source);
     if (item.case === 'compoundCompletionProgram' && metadata) {
@@ -47,19 +58,14 @@ export function registeredResourceEnvironmentCase(item, source, graphRegistry = 
     for (const [, profile, title] of profiles?.[1].matchAll(/^\s*'([^']+)': '([^']+)',$/gmu) ?? []) {
       const selection = operation === 'node_rows' && profile === 'presence-selection' &&
         registration.includes("presenceFilterScenario(empty,profile==='presence-selection')");
-      const projection = ['node_rows', 'edge_rows'].includes(operation) &&
+      const projection = (operation === 'node_rows' || operation === 'edge_rows') &&
         profile === 'graph-projections' &&
         projectionBody.includes("for(constprojectionof['node_rows','edge_rows']){") &&
         projectionBody.includes("document.stages[0].steps[4]={from:'g',[projection]:true,as:'rows'}") &&
         projectionBody.includes('presenceRows[projection]');
       if (item.role === 'graph_projection_public_store' && (selection || projection) &&
           ['local', 'remote'].some(mode => item.fixture === `${title} ${mode}`)) return true;
-      const cancellation = {
-        reach: ['graph-reach', 'reach'],
-        shortest_path: ['graph-shortest', 'shortest'],
-        graft_graph: ['graph-graft', 'graft'],
-        mean_graphs: ['graph-mean', 'mean'],
-      }[operation];
+      const cancellation = operation === undefined ? undefined : cancellationByOperation[operation];
       if (cancellation?.[0] !== profile ||
           item.role !== `${cancellation[1]}_public_in_flight_cancel_cleanup` ||
           item.case !== 'assertOperationCancellation' ||
@@ -104,10 +110,10 @@ export function registeredResourceEnvironmentCase(item, source, graphRegistry = 
 
 // Preserve offsets while making comments and literal text opaque to declaration
 // and brace discovery. This is a narrow source guard, not a language parser.
-function lexicalSource(source, maskLiterals) {
+function lexicalSource(source: string, maskLiterals: boolean) {
   const chars = source.split('');
   let index = 0;
-  const blank = (start, end) => {
+  const blank = (start: number, end: number) => {
     for (let cursor = start; cursor < end; cursor++) {
       if (chars[cursor] !== '\n') chars[cursor] = ' ';
     }
@@ -139,7 +145,7 @@ function lexicalSource(source, maskLiterals) {
   return chars.join('');
 }
 
-function declaredFunctionBody(source, name) {
+function declaredFunctionBody(source: string, name: string) {
   const code = lexicalSource(source, true);
   const declaration = new RegExp(`(?:async\\s+function|function|pub\\s+fn|fn)\\s+${name}\\s*\\(`, 'gu');
   const matches = [...code.matchAll(declaration)];
@@ -164,22 +170,24 @@ function declaredFunctionBody(source, name) {
     .replace(/\s+/gu, '') : '';
 }
 
-function directHostSourceParts(source, name) {
+function directHostSourceParts(source: string, name: string): {body?: string; registration?: string} {
   try {
-    const comments = [];
+    const comments: SourceSpan[] = [];
     const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module',
       onComment: (_block, _text, start, end) => comments.push({start, end})});
-    const functions = ast.body.filter(node => node.type === 'FunctionDeclaration' &&
+    const functions = ast.body.filter((node): node is FunctionDeclaration => node.type === 'FunctionDeclaration' &&
       node.id?.name === 'fusedGraphHostCancellation');
-    const tests = ast.body.filter(node => node.type === 'ExpressionStatement' &&
-      node.expression.type === 'CallExpression' &&
-      node.expression.callee.type === 'Identifier' && node.expression.callee.name === 'test' &&
-      node.expression.arguments[0]?.value === name);
+    const tests = ast.body.filter((node): node is ExpressionStatement => {
+      if (node.type !== 'ExpressionStatement' || node.expression.type !== 'CallExpression') return false;
+      const {callee, arguments: [title]} = node.expression;
+      return callee.type === 'Identifier' && callee.name === 'test' &&
+        title?.type === 'Literal' && title.value === name;
+    });
     if (functions.length !== 1 || tests.length !== 1) return {};
-    const declarations = functions[0].body.body.filter(node =>
+    const declarations = functions[0].body.body.filter((node): node is VariableDeclaration =>
       node.type === 'VariableDeclaration' && node.kind === 'const')
       .flatMap(node => node.declarations);
-    const normalized = node => JSON.stringify(node, (key, value) =>
+    const normalized = (node: Node | null | undefined) => JSON.stringify(node, (key, value: unknown) =>
       ['start', 'end', 'raw'].includes(key) ? undefined : value);
     // These authored shapes are the premises of the independent 29-unit
     // constructor bound. More columns, nodes, or edges need a new proof.
@@ -192,10 +200,11 @@ function directHostSourceParts(source, name) {
     ]) {
       const declared = declarations.filter(node => node.id.type === 'Identifier' &&
         node.id.name === binding);
-      const expected = parse(expression, {ecmaVersion: 'latest'}).body[0].expression;
-      if (declared.length !== 1 || normalized(declared[0].init) !== normalized(expected)) return {};
+      const expected = parse(expression, {ecmaVersion: 'latest'}).body[0];
+      if (declared.length !== 1 || expected?.type !== 'ExpressionStatement' ||
+          normalized(declared[0].init) !== normalized(expected.expression)) return {};
     }
-    const withoutComments = node => {
+    const withoutComments = (node: SourceSpan) => {
       const chars = source.slice(node.start, node.end).split('');
       for (const comment of comments) {
         for (let index = Math.max(comment.start, node.start);
@@ -211,13 +220,13 @@ function directHostSourceParts(source, name) {
 
 // Internal owned-input entrypoints need their own delivered Host-driver proof.
 // A selected public task's cancellation cannot establish this constructor lifetime.
-export function registeredDirectTraversalHostCase(operation, source, preparer) {
+export function registeredDirectTraversalHostCase(operation: string, source: string, preparer: string) {
   const title = operation === 'reach' ? 'Reach'
     : operation === 'shortest_path' ? 'Shortest' : undefined;
   if (title === undefined) return false;
   const name = `unselected ${title} stops after exact constructor work through the Local Host driver`;
   const {body, registration} = directHostSourceParts(source, name);
-  if (!registration?.includes(`awaitfusedGraphHostCancellation('${operation}')`)) return false;
+  if (body === undefined || !registration?.includes(`awaitfusedGraphHostCancellation('${operation}')`)) return false;
   const fixture = declaredFunctionBody(preparer, 'subgraph_cancel_create');
   return [
     "rows:Array.from({length:8}",

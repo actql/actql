@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import type { SpawnSyncReturns } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,21 +9,21 @@ const divergence = /^#\n# Package ([^ ]+) (?:has diverging interfaces across bac
 // Opaque type binders have no public representation. Their spelling is alpha
 // equivalent (including a phantom wildcard), while arity and every other API
 // token remain significant. Constrained/structured declarations are untouched.
-export function normalizeOpaqueTypeBinders(text) {
+export function normalizeOpaqueTypeBinders(text: string) {
   return text.replace(/^type ([A-Za-z_][A-Za-z_0-9]*)\[([A-Za-z_][A-Za-z_0-9]*(?:, [A-Za-z_][A-Za-z_0-9]*)*)\]$/gm,
-    (_line, name, binders) => {
+    (_line, name: string, binders: string) => {
       const parts = binders.split(', ');
       if (!parts.every(part => part === '_' || /^[A-Z][A-Za-z_0-9]*$/.test(part))) return _line;
       return `type ${name}[${parts.map((_, index) => `T${index}`).join(', ')}]`;
     });
 }
 
-function withoutTargetOnlyPackages(root, report) {
+function withoutTargetOnlyPackages(root: string, report: string) {
   const moduleText = readFileSync(join(root, 'moon.mod'), 'utf8');
   const moduleName = /^name\s*=\s*"([^"]+)"/m.exec(moduleText)?.[1];
   const sourceRoot = /^source\s*=\s*"([^"]+)"/m.exec(moduleText)?.[1] ?? 'src';
   if (moduleName === undefined) return report;
-  return report.replace(divergence, (block, packageName) => {
+  return report.replace(divergence, (block, packageName: string) => {
     const prefix = `${moduleName}/`;
     if (!packageName.startsWith(prefix)) return block;
     const manifestPath = join(
@@ -52,7 +53,7 @@ function withoutTargetOnlyPackages(root, report) {
   });
 }
 
-export function checkInterfaces(root) {
+export function checkInterfaces(root: string) {
   const report = execFileSync('moon', ['info', '--target', 'js,wasm,native'], {
     cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -70,8 +71,9 @@ export function checkInterfaces(root) {
       cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (error) {
-    const stdout = error.stdout?.toString?.() ?? '';
-    const stderr = error.stderr?.toString?.() ?? '';
+    const failure = error as Partial<Pick<SpawnSyncReturns<string | Buffer>, 'stdout' | 'stderr'>>;
+    const stdout = failure.stdout?.toString?.() ?? '';
+    const stderr = failure.stderr?.toString?.() ?? '';
     throw new Error(
       `Generated public interfaces differ from tracked files.\n${stdout}${stderr}`,
     );

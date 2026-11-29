@@ -2,7 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {boundedSorterAliases, isProductionMoonSource} from './local-resource-api-guard.mjs';
 
-export function deepFreeze(value) {
+type AccountingSource = Readonly<
+  | {exists: false; directory?: never; text?: never; json?: never}
+  | {exists: true; directory: true; text?: never; json?: never}
+  | {exists: true; directory?: never; text: string; json?: unknown}
+>;
+export type AccountingSources = Readonly<Record<string, AccountingSource>>;
+type SnapshotInputs = {
+  root: string;
+  manifest: {inventories?: {rela?: string; families?: string}};
+  routes: unknown;
+  previousSources?: AccountingSources;
+};
+
+export function deepFreeze<T>(value: T): T {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) deepFreeze(child);
     Object.freeze(value);
@@ -71,12 +84,12 @@ const fixedSources = [
 // always does this). Tests extend one snapshot within a single suite run.
 export function loadResourceAccountingSources({
   root, manifest, routes, previousSources = {},
-}) {
-  const files = {...previousSources};
+}: SnapshotInputs): AccountingSources {
+  const files: Record<string, AccountingSource> = {...previousSources};
   // Discover imports independently of the route manifest, so a new consumer
   // cannot bypass the eager-sorter guard by omitting inventory registration.
-  const consumerPaths = [];
-  const discover = directory => {
+  const consumerPaths: string[] = [];
+  const discover = (directory: string) => {
     if (!fs.existsSync(directory)) return;
     const entries = fs.readdirSync(directory, {withFileTypes: true})
       .sort((left, right) => left.name.localeCompare(right.name));
@@ -97,9 +110,9 @@ export function loadResourceAccountingSources({
   const paths = new Set([path.resolve(root), ...consumerPaths,
     ...fixedSources.map(file => path.resolve(root, file))]);
   const pathKeys = new Set(['path', 'sources', 'rela', 'families', 'production_routes']);
-  const addPaths = (value, key) => {
+  const addPaths = (value: unknown, key?: string) => {
     if (typeof value === 'string') {
-      if (pathKeys.has(key) || value.includes('/') || /\.(?:json|mbt|mjs|md)$/u.test(value)) {
+      if ((key !== undefined && pathKeys.has(key)) || value.includes('/') || /\.(?:json|mbt|mjs|md)$/u.test(value)) {
         paths.add(path.resolve(root, value));
       }
     } else if (Array.isArray(value)) {
@@ -145,16 +158,20 @@ export function loadResourceAccountingSources({
   return Object.freeze(files);
 }
 
-export function sourceAccess(sources) {
-  const get = file => {
+export function sourceAccess(sources: AccountingSources): {
+  existsSync(file: string): boolean;
+  readFileSync(file: string, encoding?: 'utf8'): string;
+  readJson(file: string): unknown;
+} {
+  const get = (file: string) => {
     const source = sources[file];
     if (!source?.exists) throw new Error(`source snapshot lacks ${file}`);
     if (source.directory) throw new Error(`cannot read source directory ${file}`);
     return source;
   };
   return {
-    existsSync: file => sources[file]?.exists === true,
-    readFileSync: file => get(file).text,
-    readJson: file => get(file).json,
+    existsSync: (file: string) => sources[file]?.exists === true,
+    readFileSync: (file: string) => get(file).text,
+    readJson: (file: string) => get(file).json,
   };
 }

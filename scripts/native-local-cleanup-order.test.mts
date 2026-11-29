@@ -1,4 +1,5 @@
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -286,7 +287,7 @@ test "exact production exception shell transition matrix" {
 // Execute the exact Native caller record and its accounting/close methods.
 // The dependency packages are explicit typed Resource/transport/DATA ports:
 // this is a caller transition counter, not actual Native IO, debit or ACK.
-function nativeTargetCleanupProbe(t) {
+function nativeTargetCleanupProbe(t: TestContext) {
   const source = readFileSync(new URL('../src/cmd/native_client/local_effect_mock_targets.mbt', import.meta.url), 'utf8');
   const begin = source.indexOf('priv struct LocalNativeMockEffectTarget {');
   const end = source.indexOf('fn LocalCommandBusinessPreparation::observe_mock_effect_targets(');
@@ -641,9 +642,9 @@ test('Native Host settings runs original staged decoding only after same Read co
   const root = mkdtempSync(join(tmpdir(), 'actql-native-host-settings-parser-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const sourceRoot = new URL('../', import.meta.url);
-  const read = path => readFileSync(new URL(path, sourceRoot), 'utf8');
-  const blocks = path => read(path).split('///|');
-  const pick = (path, marker) => {
+  const read = (path: string) => readFileSync(new URL(path, sourceRoot), 'utf8');
+  const blocks = (path: string) => read(path).split('///|');
+  const pick = (path: string, marker: string) => {
     const value = blocks(path).find(body => body.includes(marker));
     assert(value, marker); return value;
   };
@@ -699,8 +700,8 @@ pub fn InstalledArenaHost::prepare_domain_original_read_construction(self : Self
     submission_ttl_ms:1000, journal_record_limit:1025, journal_snapshot_bytes:4096,
     installation_files:Array.from({length:9},(_,i)=>`original-${i}.json`),
   }}});
-  const withModel = (responseProfile, extraTask) => {
-    const settings = JSON.parse(wire);
+  const withModel = (responseProfile: string, extraTask?: string) => {
+    const settings: {native: {local: {model_http_installations?: unknown[]}}} = JSON.parse(wire);
     const first = {
       task_id: 'first-task',
       provider_id: 'models/fixture',

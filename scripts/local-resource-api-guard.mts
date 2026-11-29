@@ -1,4 +1,9 @@
 import path from 'node:path';
+import type {AccountingSources} from './local-resource-accounting-sources.mjs';
+
+type CodeToken = {kind: 'code'; value: string};
+type LiteralToken = {kind: 'literal'; value?: string};
+type Token = CodeToken | LiteralToken;
 
 const sorterPackage = 'actql/actql/bounded_tuple_sort';
 
@@ -6,8 +11,8 @@ const sorterPackage = 'actql/actql/bounded_tuple_sort';
 // text is opaque; interpolation expressions remain code. Retain punctuation
 // so whitespace cannot hide references. This regression check does not prove
 // language semantics or replace compilation and bounded execution tests.
-function tokens(source) {
-  const result = [];
+function tokens(source: string): Token[] {
+  const result: Token[] = [];
   const identifier = /[A-Za-z_][A-Za-z_0-9]*/y;
   let index = 0;
   const literal = () => result.push({kind: 'literal'});
@@ -45,7 +50,7 @@ function tokens(source) {
         }
       } else if (source[index] === '"' || source[index] === "'") {
         const quote = source[index++];
-        const token = {kind: 'literal'};
+        const token: LiteralToken = {kind: 'literal'};
         result.push(token);
         while (index < source.length) {
           if (source[index] === quote) { index++; break; }
@@ -76,10 +81,10 @@ function tokens(source) {
 // Reuse lexical work only for the exact immutable captured text value. A weak
 // key follows that snapshot's lifetime; mutable/accessor inputs are always read
 // afresh. Validation, alias Sets and error collections still run on every call.
-const capturedTokens = new WeakMap();
-function capturedSourceTokens(source, snapshot) {
-  const field = snapshot && typeof snapshot === 'object'
-    ? Object.getOwnPropertyDescriptor(snapshot, 'text') : undefined;
+const capturedTokens = new WeakMap<object, readonly Token[]>();
+function capturedSourceTokens(source: string, snapshot: unknown): readonly Token[] {
+  if (!snapshot || typeof snapshot !== 'object') return tokens(source);
+  const field = Object.getOwnPropertyDescriptor(snapshot, 'text');
   if (!field || typeof field.value !== 'string' || field.value !== source ||
       !Object.isFrozen(snapshot)) return tokens(source);
   let items = capturedTokens.get(snapshot);
@@ -90,11 +95,11 @@ function capturedSourceTokens(source, snapshot) {
   return items;
 }
 
-function is(token, value) {
+function is(token: Token | undefined, value: string) {
   return token?.kind === 'code' && token.value === value;
 }
 
-function closingBrace(items, start) {
+function closingBrace(items: readonly Token[], start: number) {
   let depth = 1;
   let end = start + 1;
   for (; end < items.length && depth > 0; end++) {
@@ -104,14 +109,14 @@ function closingBrace(items, start) {
   return end;
 }
 
-export function boundedSorterAliases(packageSource, snapshot) {
-  const aliases = new Set();
+export function boundedSorterAliases(packageSource: string, snapshot?: unknown) {
+  const aliases = new Set<string | undefined>();
   const items = capturedSourceTokens(packageSource, snapshot);
   for (let index = 0; index < items.length; index++) {
     if (!is(items[index], 'import') || !is(items[index + 1], '{')) continue;
     const end = closingBrace(items, index + 1);
-    const testOnly = is(items[end], 'for') &&
-      ['test', 'wbtest'].includes(items[end + 1]?.value);
+    const testKind = items[end + 1]?.value;
+    const testOnly = is(items[end], 'for') && (testKind === 'test' || testKind === 'wbtest');
     if (!testOnly) {
       for (let entry = index + 2; entry < end - 1; entry++) {
         if (items[entry].kind !== 'literal' || items[entry].value !== sorterPackage) continue;
@@ -124,11 +129,11 @@ export function boundedSorterAliases(packageSource, snapshot) {
   return aliases;
 }
 
-export function isProductionMoonSource(file) {
+export function isProductionMoonSource(file: string) {
   return file.endsWith('.mbt') && !/_(?:wb|bb)?test\.mbt$/u.test(file);
 }
 
-function productionTokens(source, snapshot) {
+function productionTokens(source: string, snapshot: unknown) {
   const items = capturedSourceTokens(source, snapshot);
   const result = [];
   let depth = 0;
@@ -147,13 +152,13 @@ function productionTokens(source, snapshot) {
   return result;
 }
 
-function hasRequiredWorkspace(source, name, snapshot) {
+function hasRequiredWorkspace(source: string, name: string, snapshot: unknown) {
   const items = productionTokens(source, snapshot);
   const start = items.findIndex((item, index) => is(item, 'pub') &&
     is(items[index + 1], 'fn') && is(items[index + 2], name) && is(items[index + 3], '('));
   if (start < 0) return false;
   let depth = 0;
-  let parameter = [];
+  let parameter: Token[] = [];
   for (let index = start + 4; index < items.length; index++) {
     const item = items[index];
     if (depth === 0 && (is(item, ',') || is(item, ')'))) {
@@ -174,7 +179,7 @@ function hasRequiredWorkspace(source, name, snapshot) {
 
 // Consumes only caller-owned snapshot bytes. Discovery and filesystem reads
 // belong to loadResourceAccountingSources, never to this validator helper.
-export function localResourceApiIssues({root, sources}) {
+export function localResourceApiIssues({root, sources}: {root: string; sources: AccountingSources}) {
   const issues = [];
   for (const [relative, name] of [
     ['src/managed_record_storage/append_steps.mbt', 'start_append'],
@@ -185,7 +190,7 @@ export function localResourceApiIssues({root, sources}) {
       issues.push(`${relative}: ${name} must require external_workspace_slots~ : Int without a default`);
     }
   }
-  const packages = new Map();
+  const packages = new Map<string, ReturnType<typeof boundedSorterAliases>>();
   for (const [file, source] of Object.entries(sources)) {
     if (path.basename(file) !== 'moon.pkg' || !source.exists || !source.text) continue;
     const aliases = boundedSorterAliases(source.text, source);
@@ -194,7 +199,7 @@ export function localResourceApiIssues({root, sources}) {
   for (const [file, source] of Object.entries(sources)) {
     const aliases = packages.get(path.dirname(file));
     if (!aliases || !source.exists || !isProductionMoonSource(file)) continue;
-    const items = productionTokens(source.text, source);
+    const items = productionTokens(source.text!, source);
     for (let index = 0; index < items.length - 3; index++) {
       if (is(items[index], '@') && aliases.has(items[index + 1]?.value) &&
           is(items[index + 2], '.') && is(items[index + 3], 'prepare')) {

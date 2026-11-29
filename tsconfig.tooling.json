@@ -39,6 +39,8 @@
   },
   "include": [
     "scripts/**/*.mts",
+    "scripts/fixtures/compiled-aql-text-bridge.d.ts",
+    "scripts/fixtures/compiled-query-program-test-bridge.d.ts",
     "benchmarks/retained-results/controller-memory.mts",
     "benchmarks/retained-results/environment.mts",
     "benchmarks/retained-results/fixtures.mts",
