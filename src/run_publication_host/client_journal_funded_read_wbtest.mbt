@@ -11,6 +11,7 @@ let journal_funded_read_test_port : ClientJournalPhysicalPort[
   JournalFundedReadFixture,
   String,
 ] = {
+  observe_read_stamp: _ => abort("unexpected read stamp"),
   read_row: (_, _) => abort("unexpected unbounded read"),
   observe_header: (store, _) => {
     store.events.push("header")

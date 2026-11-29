@@ -125,6 +125,7 @@ typedef struct {
   int32_t result_key_length;
   int64_t result_revision;
   int64_t result_header_body_bytes;
+  int64_t journal_write_attempt;
   int64_t result_capacity_bytes;
   int64_t result_capacity_objects;
   int64_t result_record_count;
@@ -1885,6 +1886,14 @@ int32_t actql_native_sqlite_database_scan_exact_body_extent(
     expected_revision, expected_bytes);
 }
 
+/* This physical observation covers DML through routed transactions and
+ * direct entry points, including statements whose triggers change rows. Saturation disables reuse.
+ * It is not a commit, a Common generation, or a transaction acknowledgement. */
+static int actql_step_journal_write(actql_native_sqlite_database *database, sqlite3_stmt *statement) {
+  if (database->journal_write_attempt < INT64_MAX) database->journal_write_attempt++;
+  return ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+}
+
 static int32_t actql_database_insert(
   actql_native_sqlite_database *database,
   moonbit_bytes_t namespace_bytes,
@@ -1939,7 +1948,7 @@ static int32_t actql_database_insert(
     }
   }
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if ((code & 0xff) == SQLITE_CONSTRAINT) {
       result = 2;
     } else if (code != SQLITE_DONE) {
@@ -2046,7 +2055,7 @@ static int32_t actql_database_compare_exchange(
     }
   }
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if ((code & 0xff) == SQLITE_CONSTRAINT) {
       result = 2;
     } else if (code != SQLITE_DONE) {
@@ -2129,7 +2138,7 @@ int32_t actql_native_sqlite_database_remove_exact(
     }
   }
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if (code != SQLITE_DONE) {
       actql_database_error(database, "exact journal retirement failed");
       result = actql_operation_code(code);
@@ -2159,7 +2168,7 @@ int32_t actql_native_sqlite_test_remove_journal_record(
   if (code != SQLITE_OK) return 0;
   int bound = actql_bind_key(database, statement, 1, namespace_bytes,
     namespace_length, 2, key, key_length);
-  int removed = bound == 0 && ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement) == SQLITE_DONE &&
+  int removed = bound == 0 && actql_step_journal_write(database, statement) == SQLITE_DONE &&
     database->library->changes64(database->database) == 1;
   int finalized = database->library->finalize(statement);
   return removed && finalized == SQLITE_OK;
@@ -2227,6 +2236,47 @@ int32_t actql_native_sqlite_database_transaction_state(
     return ACTQL_TRANSACTION_STATE_UNAVAILABLE;
   }
   return database->library->get_autocommit(database->database) ? 0 : 1;
+}
+
+/* Observe the first access to main under the caller's original transaction.
+ * SQLite returns a signed 32-bit cookie. The Common caller normalizes it after
+ * admission; failures have their own status and never alias a cookie value. */
+int32_t actql_native_sqlite_database_read_data_version(
+    actql_native_sqlite_database *database) {
+  if (database == NULL || !database->opened || database->database == NULL ||
+      !actql_database_library_available(database->library)) return 5;
+  if (database->transaction_fenced || database->lookup_generation != 0 ||
+      database->library->get_autocommit(database->database)) return 3;
+  actql_clear_result(database);
+  sqlite3_stmt *statement = NULL;
+  int code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_QUERY, database->library->prepare_v2)(
+      database->database, "PRAGMA main.data_version", -1, &statement, NULL);
+  if (code != SQLITE_OK) {
+    actql_database_error(database, "prepare database data_version failed");
+    return actql_operation_code(code);
+  }
+  code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+  int64_t raw = 0;
+  if (code == SQLITE_ROW) {
+    raw = database->library->column_int64(statement, 0);
+  } else {
+    actql_database_error(database, "read database data_version failed");
+  }
+  int finalized = database->library->finalize(statement);
+  if (code != SQLITE_ROW) return actql_operation_code(code);
+  if (finalized != SQLITE_OK) {
+    actql_database_error(database, "finalize database data_version failed");
+    return actql_operation_code(finalized);
+  }
+  database->result_revision = raw;
+  return 0;
+}
+
+int64_t actql_native_sqlite_database_journal_write_attempt(
+    actql_native_sqlite_database *database) {
+  if (database == NULL || !database->opened ||
+      !actql_database_library_available(database->library)) return -1;
+  return database->journal_write_attempt;
 }
 
 int32_t actql_native_sqlite_database_commit(
@@ -2506,7 +2556,7 @@ int32_t actql_native_sqlite_capacity_insert(
     }
   }
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if (code != SQLITE_DONE) {
       actql_database_error(database, "insert capacity reservation failed");
       result = actql_operation_code(code);
@@ -2562,7 +2612,7 @@ int32_t actql_native_sqlite_capacity_write_key_growth(
   }
   int64_t changed = 0;
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if (code != SQLITE_DONE) {
       actql_database_error(database, "key capacity growth failed");
       result = (code & 0xff) == SQLITE_CONSTRAINT ? 2 : actql_operation_code(code);
@@ -2618,7 +2668,7 @@ int32_t actql_native_sqlite_capacity_delete_exact(
     }
   }
   if (result == 0) {
-    code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    code = actql_step_journal_write(database, statement);
     if (code != SQLITE_DONE ||
         database->library->changes64(database->database) != 1) {
       if (code != SQLITE_DONE) {
@@ -2768,7 +2818,7 @@ int32_t actql_native_sqlite_claim_insert(
       3,
       (sqlite3_int64)ordinal
     );
-    if (code == SQLITE_OK) code = ACTQL_NATIVE_TIMED_CALL(ACTQL_NATIVE_COUNT_SQL_STEP, database->library->step)(statement);
+    if (code == SQLITE_OK) code = actql_step_journal_write(database, statement);
     if (code != SQLITE_DONE) {
       actql_database_error(database, "insert bounded claim failed");
       result = actql_operation_code(code);

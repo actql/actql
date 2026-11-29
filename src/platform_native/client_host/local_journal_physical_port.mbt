@@ -44,6 +44,111 @@ fn[T] NativeLocalJournalReadQueries::physical_sql(
 }
 
 ///|
+fn NativeLocalJournalReadQueries::physical_read_stamp(
+  self : NativeLocalJournalReadQueries,
+) -> Result[
+  @host.ClientJournalPhysicalReadStamp,
+  NativeLocalJournalPhysicalIssue,
+] {
+  guard self.stamp_original is Some((host, actual)) else {
+    return Err(PhysicalScope(OriginalResourceScopePending, None))
+  }
+  self.physical_read_stamp_original(host, actual)
+}
+
+///|
+fn NativeLocalJournalReadQueries::physical_read_stamp_original(
+  self : NativeLocalJournalReadQueries,
+  host : NativeLocalHostConnection,
+  actual : @filesystem.NativeFileGeneration,
+) -> Result[
+  @host.ClientJournalPhysicalReadStamp,
+  NativeLocalJournalPhysicalIssue,
+] {
+  guard !host.closed &&
+    physical_equal(host.database, self.database) &&
+    self.failure is None &&
+    !self.original.interrupted &&
+    self.original.active_phase is Some(@arena.HostRead) else {
+    return Err(PhysicalScope(OriginalResourceScopePending, None))
+  }
+  if actual.device != host.ownership.device ||
+    actual.inode != host.ownership.inode {
+    return Err(PhysicalScope(CustodyLost, None))
+  }
+  let retained = if host.journal_stamp is None {
+    @execution.preparation_representation_cost({
+      record_headers: 4L,
+      reference_slots: 8L,
+      scalar_words: 6L,
+      owned_utf16_units: 0L,
+      owned_wire_bytes: 0L,
+    }).unwrap()
+  } else {
+    0L
+  }
+  // Scope, Result and stamp controls share this Read with the original rows.
+  // Charge the connection only on its first admitted physical Read.
+  let peak = @execution.preparation_representation_cost({
+    record_headers: 13L,
+    reference_slots: 23L,
+    scalar_words: 15L,
+    owned_utf16_units: 0L,
+    owned_wire_bytes: 0L,
+  }).unwrap()
+  let (header, _, _, _, word) = @bootstrap.native_managed_value_layout()
+  if header <= 0L ||
+    word <= 0L ||
+    self.prepare_metadata_construction(retained, peak, header + 2L * word)
+    is Err(_) {
+    return self.physical_result(Err(@sqlite.CapacityExceeded))
+  }
+  let (raw, write_attempt) = match
+    self.physical_sql(() => self.database.read_data_version()) {
+    Err(issue) => return Err(issue)
+    Ok(value) => value
+  }
+  guard @host.client_journal_physical_data_version(raw) is Some(version) else {
+    return Err(PhysicalScope(CustodyLost, None))
+  }
+  let owner = match host.journal_stamp {
+    Some(original) => {
+      if original.journal_write_attempt != write_attempt ||
+        write_attempt == 9223372036854775807L {
+        if original.manifest is Some(_) {
+          original.generation.invalidate()
+          original.manifest = None
+        }
+        original.journal_write_attempt = write_attempt
+      }
+      original
+    }
+    None => {
+      let connection = @host.bind_client_journal_physical_connection({
+        device: host.ownership.device,
+        inode: host.ownership.inode,
+      })
+      let original = {
+        connection,
+        generation: @host.bind_client_journal_fact_generation(connection),
+        journal_write_attempt: write_attempt,
+        manifest: None,
+      }
+      host.journal_stamp = Some(original)
+      original
+    }
+  }
+  match
+    owner.connection.observe_read_stamp(
+      { device: actual.device, inode: actual.inode, },
+      version,
+    ) {
+    Some(stamp) => Ok(stamp)
+    None => Err(PhysicalScope(CustodyLost, None))
+  }
+}
+
+///|
 fn native_sqlite_journal_step(
   step : @host.ClientJournalPhysicalTransactionStep,
 ) -> @sqlite.NativeSqliteTransactionStep {
@@ -90,17 +195,21 @@ fn native_journal_physical_state(
 fn NativeLocalJournalReadQueries::observe_original_sqlite_step(
   self : NativeLocalJournalReadQueries,
   step : @sqlite.NativeSqliteTransactionStep,
+  read_cleanup? : Bool = false,
 ) -> Result[
   @sqlite.NativeSqliteTransactionObservation,
   NativeLocalJournalPhysicalIssue,
 ] {
   let mut physical = None
   match
-    self.query(() => {
-      let observed = self.database.observe_transaction_step(step)
-      physical = Some(observed)
-      observed
-    }) {
+    self.query(
+      () => {
+        let observed = self.database.observe_transaction_step(step)
+        physical = Some(observed)
+        observed
+      },
+      rollback=read_cleanup && step is @sqlite.Rollback,
+    ) {
     Ok(observed) => Ok(observed)
     Err(_) =>
       Err(
@@ -199,6 +308,7 @@ let native_local_journal_physical_port : @host.ClientJournalPhysicalPort[
   NativeLocalJournalReadQueries,
   NativeLocalJournalPhysicalIssue,
 ] = {
+  observe_read_stamp: NativeLocalJournalReadQueries::physical_read_stamp,
   read_row: (store, target) => {
     store.physical_result(store.physical_read_row(target))
   },

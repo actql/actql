@@ -10,6 +10,7 @@ struct NativeLocalHostConnection {
   adoption_body : Bytes
   adoption_cid : String
   ownership : @filesystem.NativeFileOwnership
+  mut journal_stamp : NativeLocalJournalStamp?
   mut worker_provisioning_attempt : NativeLocalWorkerProvisioningAttempt?
   mut reviewer_signing_attempt : NativeLocalInitialResolutionSigning?
   mut host_attestation_signing_attempt : NativeLocalInitialHostAttestationSigning?
@@ -17,6 +18,14 @@ struct NativeLocalHostConnection {
   mut closed : Bool
   mut database_closed : Bool
   mut session_closed : Bool
+}
+
+///|
+priv struct NativeLocalJournalStamp {
+  connection : @host.ClientJournalPhysicalConnection
+  generation : @host.ClientJournalFactGeneration
+  mut journal_write_attempt : Int64
+  mut manifest : @host.ClientJournalPointFact?
 }
 
 ///|
@@ -283,6 +292,7 @@ fn NativeLocalAdoptionSession::bind_journal(
     adoption_body,
     adoption_cid,
     ownership,
+    journal_stamp: None,
     closed: false,
     database_closed: false,
     session_closed: false,
