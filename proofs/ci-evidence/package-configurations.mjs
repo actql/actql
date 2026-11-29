@@ -174,9 +174,9 @@ export const currentPackageConfigurations = Object.freeze({
   'src/platform_native/result_access/moon.pkg': Object.freeze({digest: '3857eed803af513e307d4f6a8f3450edbed4f94e830e38af3b3a88ab5d448697', rule: 'literal-native-options-with-bound-source-membership'}),
   'src/platform_native/runtime_bundle/moon.pkg': Object.freeze({digest: '1d8c003fea820e24835d1b6539d0e42e5908103e8d776a7c91b525b64dee02e4', rule: 'literal-native-options-with-bound-source-membership', revision: '66e7845f75c4eef5ebbb8d59d5fb4b652f73aa0c'}),
   'src/platform_native/signature/moon.pkg': Object.freeze({digest: '0d1a2b5edbd15f8f19232819cdf6e7947ce3d5c53491b25397e61c51ba25f872', rule: 'literal-native-options-with-bound-source-membership', revision: 'f86f409e62d39511380497cb0fe5639d5259f191'}),
-  // One current Native-only key-capacity fixture; imports/native options unchanged.
-  // See docs/reviews/2026-11-19-session-sqlite-key-capacity-selector-review.json.
-  'src/platform_native/sqlite/moon.pkg': Object.freeze({digest: 'a0daf570148be64164de728248ed8f4b3df02262b9d4873cd04e2445c3b40281', rule: 'literal-native-options-with-bound-source-membership', revision: '24bf383caf9ad31fe921410ee6da2cd30ee4cb47'}),
+  // One literal Common capacity_arithmetic import on the reviewed key-capacity
+  // descriptor. Its full package membership is part of the selected input.
+  'src/platform_native/sqlite/moon.pkg': Object.freeze({digest: '89b8f42a7fd17decf2451d0d7a361b1ec86040d72513e0ca55c5336921861305', rule: 'literal-native-options-with-bound-source-membership', revision: '39dd62b8c546a0240ca472f1d940076921f3afce'}),
   'src/platform_native/trusted_clock/moon.pkg': Object.freeze({digest: '19f2c6b1beb2a401a9152b82e679f0df352d11da6efeb1bc79f56ab516537ab0', rule: 'literal-native-options-with-bound-source-membership'}),
   'src/query_integration/moon.pkg': Object.freeze({digest: '85c6a9e865217e88e0322ca57208d43cc60742d508da3f04d5be00c724f8c15b', rule: 'literal-native-options-with-bound-source-membership', revision: 'd0a65454c66690c3725c9cfbcc31ee84fdd4c3f1'}),
   'src/connectors/kintone/host/moon.pkg': Object.freeze({digest: '23ed01e36e53c962cbe05b3be0555ce78a511cd44735c3faa35543f5442a4f8b', rule: 'literal-target-selectors-with-bound-source-membership', revision: '0e2eec632ffb99c4efc4e986bd068afc57768720'}),
