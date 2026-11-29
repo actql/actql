@@ -8,8 +8,7 @@ import { spawnProofCommand } from '../bounded-session/native-command.mjs';
 import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';
 import type { Stats } from 'node:fs';
-// @ts-expect-error TS7016: The existing relation engine is still authored in JavaScript.
-import { program } from './engine.mjs';
+import { program, type Case, type Registry } from './engine.mjs';
 // @ts-expect-error TS7016: The bounded Session evidence inventory is still authored in JavaScript.
 import { artifacts } from '../bounded-session/evidence.mjs';
 import { body, boundFixture, executionCommand, fixturePath, payload, inputVariable } from './fixture.mjs';
@@ -20,7 +19,6 @@ import type { WorkspaceIdentity } from './workspaces.mjs';
 import { invocationIdentity, receiptBasename } from './execution-names.mjs';
 
 type ToolchainPin = { version: string; moonc: string };
-type PipelineCase = { id: string };
 type ArtifactDigests = Record<string, string>;
 export type RawPipelineObservation = {
   id: string;
@@ -64,10 +62,10 @@ export type PipelineReceipt = {
   logDigest: string;
   artifacts: ArtifactDigests;
   archives: Record<string, string>;
-  cases: { testCase: PipelineCase; id: string; program: PipelineProgram; caseDigest: string; observation: PipelineObservation }[];
+  cases: { testCase: Case; id: string; program: PipelineProgram; caseDigest: string; observation: PipelineObservation }[];
 };
 export type PipelineExecution = { path: string; digest: string; receipt: PipelineReceipt };
-type Execute = (cases: readonly PipelineCase[], registry: readonly unknown[], target: ExecutionTarget,
+type Execute = (cases: readonly Case[], registry: Registry, target: ExecutionTarget,
   correspondence?: boolean, label?: string) => PipelineObservation[];
 type Executor = Readonly<{ execute: Execute; close(): void }>;
 
@@ -221,7 +219,7 @@ export function createExecutor(workspace: WorkspaceIdentity = workspaceIdentity(
     process.removeListener('exit', close);
   };
   process.once('exit', close);
-  function execute(cases: readonly PipelineCase[], registry: readonly unknown[], target: ExecutionTarget,
+  function execute(cases: readonly Case[], registry: Registry, target: ExecutionTarget,
     correspondence = false, label = 'probe'): PipelineObservation[] {
     assert(!closed, 'Execution workspace is closed');
     if (!allowedTargets.has(target) || !cases.length) throw new Error('Bad execution request or target outside owner scope');
