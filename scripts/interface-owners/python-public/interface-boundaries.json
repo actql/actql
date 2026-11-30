@@ -9468,7 +9468,7 @@
                 "anchor": "const retained: WireNamedSubmissionAttempt = value;"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "export function pythonTypes(schemas) {"
               }
             ]

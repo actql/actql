@@ -1484,7 +1484,7 @@
             ],
             "inputsOutputs": [
               {
-                "path": "scripts/check-connector.mjs",
+                "path": "scripts/check-connector.mts",
                 "anchor": "export function parseConnectorCheckArguments"
               }
             ],
@@ -1502,7 +1502,7 @@
             ],
             "synchronization": [
               {
-                "path": "scripts/check-connector.mjs",
+                "path": "scripts/check-connector.mts",
                 "anchor": "name: 'complete normal connector generation (read-only)'"
               }
             ],
@@ -1520,13 +1520,13 @@
             ],
             "resources": [
               {
-                "path": "scripts/check-connector.mjs",
+                "path": "scripts/check-connector.mts",
                 "anchor": "checkBudget(timeoutSeconds, workflow.jobs.lint['timeout-minutes'])"
               }
             ],
             "extension": [
               {
-                "path": "scripts/check-connector.mjs",
+                "path": "scripts/check-connector.mts",
                 "anchor": "Select each affected test file once."
               }
             ],

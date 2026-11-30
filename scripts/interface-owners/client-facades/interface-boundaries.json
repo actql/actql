@@ -4460,7 +4460,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -4748,7 +4748,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -13054,7 +13054,7 @@
                 "anchor": "// Do not defer the original synchronous SDK capture until an await."
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "assert.deepEqual([...reads.values()], required.map(() => 1));"
               }
             ],
@@ -13084,11 +13084,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "private Source forwarding retains the same receiver and original arguments"
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
@@ -13096,7 +13096,7 @@
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "structural in-process wire ports gain no Source preparation while selected bindings stay strict"
               },
               {
@@ -13668,7 +13668,7 @@
                 "anchor": "// Do not defer the original synchronous SDK capture until an await."
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "assert.deepEqual([...reads.values()], required.map(() => 1));"
               }
             ],
@@ -13698,11 +13698,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "private Source forwarding retains the same receiver and original arguments"
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
@@ -13710,7 +13710,7 @@
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "structural in-process wire ports gain no Source preparation while selected bindings stay strict"
               },
               {
@@ -18507,7 +18507,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "structural in-process wire ports gain no Source preparation while selected bindings stay strict"
               }
             ]
@@ -18734,7 +18734,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/private-source-preparation.test.mjs",
+                "path": "packages/sdk/private-source-preparation.test.mts",
                 "anchor": "structural in-process wire ports gain no Source preparation while selected bindings stay strict"
               }
             ]
