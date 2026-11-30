@@ -5461,3 +5461,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/source-query-observation-failure.test.mjs
 /packages/sdk/submission-explanations.test.d.mts
 /packages/sdk/submission-explanations.test.mjs
+/packages/sdk/effect-uncertainty.test.d.mts
+/packages/sdk/effect-uncertainty.test.mjs
+/packages/sdk/request-recovery.test.d.mts
+/packages/sdk/request-recovery.test.mjs
+/packages/sdk/submission-check-observations.test.d.mts
+/packages/sdk/submission-check-observations.test.mjs

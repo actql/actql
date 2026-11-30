@@ -59309,7 +59309,7 @@
                 "anchor": "compatible work code retains actual Journal"
               },
               {
-                "path": "packages/sdk/submission-check-observations.test.mjs",
+                "path": "packages/sdk/submission-check-observations.test.mts",
                 "anchor": "compatible work code public display"
               },
               {

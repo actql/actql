@@ -1,37 +1,75 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import * as sdk from './index.mjs';
-import {checkReasonSchemaCid, checkOutcomeSchemaCid, validCheckOutcome} from '@actql/client-wire';
+import {checkReasonSchemaCid, checkOutcomeSchemaCid, validCheckOutcome,
+  type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
 import {submissionEpoch, originalSubmission, submissionAttempt} from './submission-fixture.mjs';
+
+type Phase = 'not_accepted' | 'preparation_failed';
+type Submit = WireClientBodyByOperation['submit-intent'];
+type Lookup = WireClientBodyByOperation['lookup-submission'];
+type Refusal = Pick<Submit, 'submissionRef' | 'intentCid'> & {
+  kind: Phase; problem: {code: string; classification: string}; checkObservation?: unknown;
+};
+type ReportReason = {code: string; location?: unknown; facts?: unknown};
+type ReportRequirement = ReportReason & {facts: {admission: {contract_schema_cid: string} & Record<string, unknown>}
+  & Record<string, unknown>};
+type Completed = Extract<sdk.CheckOutcome, {outcome: 'completed'}>;
+
+function completed(value: sdk.CheckOutcome | undefined): Completed {
+  assert.ok(value?.outcome === 'completed');
+  return value;
+}
+function originalText(value: sdk.CheckOutcome, revision?: string) {
+  const input = sdk.getCheckInput(value, 'source', revision);
+  return input?.kind === 'text' ? input.text : undefined;
+}
+function publicProblem(value: unknown) {
+  const explanation = sdk.explainSubmission(value);
+  assert.ok(explanation && 'problem' in explanation);
+  return explanation.problem;
+}
+
+import type {EmbeddedLocalOptions} from './host-port.mjs';
+import type {RuntimeHostPort} from './internal/transport.mjs';
+
+const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
+  ReturnType<typeof sdk.connectInProcess> = (options, port) =>
+  Reflect.apply(sdk.connectInProcess, undefined, [options, port]);
 
 const revision = 'rev:' + '4'.repeat(64);
 const text = '/*😀*/\r\nSELECT';
 const original = originalSubmission('syntax-original');
 const location = {kind: 'text', document_id: 'source', revision,
-  start_byte: 16, end_byte: 16, precision: 'exact'};
+  start_byte: 16, end_byte: 16, precision: 'exact'} as const;
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'durable', scopeRef: 'submission-checks', capabilities: [], submissionEpoch,
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 2, maxBatchRetainedValueBytes: 2048}};
 function observation(verdict = 'invalid') {
+  const reasons: ReportReason[] = verdict === 'invalid'
+    ? [{code: 'query_syntax_invalid', location: {...location}}] : [];
+  const requirements: ReportRequirement[] = [];
+  const limits: {code: string}[] = [];
   return {version: 'actql-check-outcome/0.1', reason_schema_cid: checkReasonSchemaCid,
     outcome_schema_cid: checkOutcomeSchemaCid, outcome: 'completed', report: {
       context_ref: 'ctx:original', scope: {kind: 'bound_input'}, verdict,
       runnable: verdict === 'verified' ? {verdict: 'yes', reasons: []} :
         {verdict: 'no', reasons: [{code: 'query_syntax_invalid'}]},
       inputs: [{document_id: 'source', kind: 'text', revision, byte_length: verdict === 'verified' ? 13 : 16}],
-      reasons: verdict === 'invalid' ? [{code: 'query_syntax_invalid', location: {...location}}] : [],
-      requirements: [], coverage: {limits: [], unresolved: []}}};
+      reasons, requirements, coverage: {limits, unresolved: []}}};
 }
-async function fixture(t, {phase = 'not_accepted', change = () => {}, verified = false} = {}) {
-  const calls = [];
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, body) {
+type FixtureOptions = {phase?: Phase; change?: (checked: ReturnType<typeof observation>) => void; verified?: boolean};
+async function fixture(t: TestContext, {phase = 'not_accepted', change = () => {}, verified = false}: FixtureOptions = {}) {
+  const calls: ClientHostOperation[] = [];
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {perform(operation, body) {
     calls.push(operation);
     if (operation === 'connect') return profile;
-    if (operation === 'close') return;
+    if ((operation as string) === 'close') return;
     assert.equal(operation, 'submit-intent');
+    const submitted = body as Submit;
     const checked = observation(verified ? 'verified' : 'invalid'); change(checked);
-    return submissionAttempt(body, {kind: phase, submissionRef: body.submissionRef, intentCid: body.intentCid,
+    return submissionAttempt(submitted, {kind: phase, submissionRef: submitted.submissionRef, intentCid: submitted.intentCid,
       problem: {code: verified ? 'ClientProgramRejected' : 'ClientProgramInvalidInput',
         classification: verified ? 'operation_failed' : 'invalid_input'}, checkObservation: checked});
   }});
@@ -39,85 +77,90 @@ async function fixture(t, {phase = 'not_accepted', change = () => {}, verified =
   let error;
   try {await client.startSource(verified ? 'SELECT 1 AS n' : text, {format: 'sql', submissionRef: original});}
   catch (cause) {error = cause;}
+  assert.ok(error instanceof sdk.ClientError);
   return {error, calls};
 }
-for (const phase of ['not_accepted', 'preparation_failed']) {
+for (const phase of ['not_accepted', 'preparation_failed'] as const) {
   test(`submission check binds original UTF-8 syntax bytes without changing ${phase}`, async t => {
     const {error, calls} = await fixture(t, {phase});
     assert.equal(sdk.getSubmissionOutcome(error)?.kind, phase, '[check-mutation:submission-check-phase]');
-    const checked = sdk.getSubmissionCheckObservation(error);
+    const observed = sdk.getSubmissionCheckObservation(error);
     assert.match(error.message, /getSubmissionCheckObservation/);
     assert.match(error.message, /formatCheckOutcome/);
     assert.match(error.message, /ClientProgramInvalidInput/);
     assert.equal(error.message.includes(text), false, 'the passive pointer does not serialize original Source');
-    assert.deepEqual(checked, observation(), '[check-mutation:submission-check-observation]');
-    assert.equal(sdk.getCheckInput(checked, 'source', revision).text, text);
-    assert.deepEqual(sdk.resolveCheckTextRange(checked, location).range,
+    assert.deepEqual(observed, observation(), '[check-mutation:submission-check-observation]');
+    const checked = completed(observed);
+    assert.equal(originalText(checked, revision), text);
+    assert.deepEqual(sdk.resolveCheckTextRange(checked, location)?.range,
       {start: {line: 1, character: 6}, end: {line: 1, character: 6}},
       '[check-mutation:submission-check-position]');
+    const originalInput = sdk.getCheckInput(checked, 'source');
+    assert.ok(originalInput?.kind === 'text');
     assert.equal(sdk.resolveCheckTextRange(checked, location,
-      {...sdk.getCheckInput(checked, 'source'), text: 'SELECT 1'}), undefined);
+      {...originalInput, text: 'SELECT 1'}), undefined);
     assert.equal(sdk.getCheckInput(structuredClone(checked), 'source'), undefined);
     assert.equal(sdk.getSubmissionCheckObservation(structuredClone(error)), undefined);
-    assert.equal(Object.hasOwn(sdk.getSubmissionOutcome(error), 'checkObservation'), false);
+    assert.equal(Object.hasOwn(sdk.getSubmissionOutcome(error)!, 'checkObservation'), false);
     assert.deepEqual(calls, ['connect', 'submit-intent']);
   });
 }
 for (const [name, change] of [
   ['wrong original byte length', checked => {checked.report.inputs[0].byte_length = 17;}],
   ['split UTF-8 scalar', checked => {checked.report.reasons[0].location = {...location, start_byte: 3, end_byte: 4};}],
-]) {
+] satisfies readonly [string, NonNullable<FixtureOptions['change']>][]) {
   test(`submission check refuses ${name} without acquiring report custody`, async t => {
     const {error} = await fixture(t, {change});
     assert.equal(error.code, 'SubmissionUnknown', '[check-mutation:submission-check-binding]');
     assert.equal(sdk.getSubmissionOutcome(error), undefined);
     assert.equal(typeof sdk.getSubmissionCheckObservation, 'function');
     assert.equal(sdk.getSubmissionCheckObservation(error), undefined);
-    assert.deepEqual(sdk.getSubmissionInput(error).input, {text, format: 'sql'});
+    assert.deepEqual(sdk.getSubmissionInput(error)?.input, {text, format: 'sql'});
   });
 }
 test('verified checking does not convert accepted preparation failure into execution success', async t => {
   const {error} = await fixture(t, {phase: 'preparation_failed', verified: true});
   assert.equal(sdk.getSubmissionOutcome(error)?.kind, 'preparation_failed', '[check-mutation:submission-check-phase]');
-  assert.equal(sdk.getSubmissionCheckObservation(error).report.verdict, 'verified');
-  assert.equal(sdk.explainSubmission(error).observation, 'preparation_failed');
+  assert.equal(completed(sdk.getSubmissionCheckObservation(error)).report.verdict, 'verified');
+  assert.equal(sdk.explainSubmission(error)?.observation, 'preparation_failed');
 });
 
 test('reused submission replies preserve each owned source observation', async t => {
   const shared = observation();
   let call = 0;
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, body) {
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {perform(operation, body) {
     if (operation === 'connect') return profile;
-    if (operation === 'close') return;
+    if ((operation as string) === 'close') return;
     assert.equal(operation, 'submit-intent');
+    const submitted = body as Submit;
     if (++call === 2) {
       shared.report.inputs[0] = {document_id: 'source', kind: 'text',
         revision: 'rev:' + '5'.repeat(64), byte_length: 6};
       shared.report.reasons[0].location = {...location, revision: 'rev:' + '5'.repeat(64),
         start_byte: 6, end_byte: 6};
     }
-    return submissionAttempt(body, {kind: 'not_accepted', submissionRef: body.submissionRef, intentCid: body.intentCid,
+    return submissionAttempt(submitted, {kind: 'not_accepted', submissionRef: submitted.submissionRef, intentCid: submitted.intentCid,
       problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}, checkObservation: shared});
   }});
   t.after(() => client.close());
-  const errors = [];
+  const errors: unknown[] = [];
   for (const [source, nonce] of [[text, 'first-source'], ['SELECT', 'second-source']]) {
     try {await client.startSource(source, {format: 'sql', submissionRef: originalSubmission(nonce)});}
     catch (error) {errors.push(error);}
   }
   assert.equal(errors.length, 2);
-  const first = sdk.getSubmissionCheckObservation(errors[0]);
-  const second = sdk.getSubmissionCheckObservation(errors[1]);
+  const first = completed(sdk.getSubmissionCheckObservation(errors[0]));
+  const second = completed(sdk.getSubmissionCheckObservation(errors[1]));
   assert.notEqual(first, second);
-  assert.equal(sdk.getCheckInput(first, 'source').text, text,
+  assert.equal(originalText(first), text,
     '[check-mutation:submission-check-reuse]');
-  assert.equal(sdk.getCheckInput(second, 'source').text, 'SELECT');
-  assert.deepEqual(sdk.resolveCheckTextRange(first, first.report.reasons[0].location).range,
+  assert.equal(originalText(second), 'SELECT');
+  assert.deepEqual(sdk.resolveCheckTextRange(first, first.report.reasons[0].location)?.range,
     {start: {line: 1, character: 6}, end: {line: 1, character: 6}});
   assert.equal(Object.isFrozen(shared), false);
 });
 
-for (const phase of ['not_accepted', 'preparation_failed']) {
+for (const phase of ['not_accepted', 'preparation_failed'] as const) {
   test(`missing submission requirements bind pre-await declarations without changing ${phase}`, async t => {
     const source = 'SELECT @x AS n';
     const declarations = {x: {type: 'number'}};
@@ -129,7 +172,7 @@ for (const phase of ['not_accepted', 'preparation_failed']) {
         contract: {nullable: false, type: 'number'},
         constraints: [{kind: 'numeric', path: [], integer: false}], supplier: 'caller'}},
       location: {kind: 'structured', document_id: 'parameter_declarations',
-        revision: declarationRevision, pointer: '/x'}};
+        revision: declarationRevision, pointer: '/x'} as const};
     const report = {version: 'actql-check-outcome/0.1', reason_schema_cid: checkReasonSchemaCid,
       outcome_schema_cid: checkOutcomeSchemaCid, outcome: 'completed', report: {
         context_ref: 'ctx:missing-original', scope: {kind: 'bound_input'}, verdict: 'undetermined',
@@ -140,15 +183,16 @@ for (const phase of ['not_accepted', 'preparation_failed']) {
             revision: declarationRevision, byte_length: 23}],
         reasons: [], requirements: [requirement],
         coverage: {limits: [{code: 'bound_values_missing'}], unresolved: []}}};
-    let entered, release;
-    const dispatched = new Promise(resolve => {entered = resolve;});
-    const response = new Promise(resolve => {release = resolve;});
-    const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, body) {
+    let entered!: (request: Submit) => void, release!: (outcome: Refusal) => void;
+    const dispatched = new Promise<Submit>(resolve => {entered = resolve;});
+    const response = new Promise<Refusal>(resolve => {release = resolve;});
+    const client = await connectSynchronous({mode: 'local', owner: 'local'}, {perform(operation, body) {
       if (operation === 'connect') return profile;
-      if (operation === 'close') return;
+      if ((operation as string) === 'close') return;
       assert.equal(operation, 'submit-intent');
-      entered(body);
-      return response.then(outcome => submissionAttempt(body, outcome));
+      const submitted = body as Submit;
+      entered(submitted);
+      return response.then(outcome => submissionAttempt(submitted, outcome));
     }});
     t.after(() => client.close());
     const pending = client.startSource(source, {format: 'sql', parameterDeclarations: declarations,
@@ -160,25 +204,29 @@ for (const phase of ['not_accepted', 'preparation_failed']) {
     let error;
     try {await pending;} catch (cause) {error = cause;}
     assert.equal(sdk.getSubmissionOutcome(error)?.kind, phase, '[check-mutation:submission-missing-phase]');
-    const checked = sdk.getSubmissionCheckObservation(error);
-    assert.equal(checked?.report.verdict, 'undetermined', '[check-mutation:submission-missing-verdict]');
+    const observed = sdk.getSubmissionCheckObservation(error);
+    const verdict = observed?.outcome === 'completed' ? observed.report.verdict : undefined;
+    assert.equal(verdict, 'undetermined', '[check-mutation:submission-missing-verdict]');
+    const checked = completed(observed);
     assert.deepEqual(checked.report.requirements, [requirement], '[check-mutation:submission-missing-requirement]');
     const owned = sdk.getCheckInput(checked, 'parameter_declarations');
+    assert.ok(owned?.kind === 'structured');
     assert.deepEqual(owned.value, {x: {type: 'number'}}, '[check-mutation:submission-missing-custody]');
     const resolved = sdk.resolveCheckLocation(checked, requirement.location);
+    assert.ok(resolved?.kind === 'structured' && resolved.input.kind === 'structured');
     assert.equal(resolved.input, owned);
     assert.equal(resolved.pointer, '/x');
-    assert.equal(resolved.input.value.x.type, 'number');
+    assert.equal((resolved.input.value as {x: {type: string}}).x.type, 'number');
     assert.equal(sdk.resolveCheckLocation(checked, {...requirement.location, revision}), undefined);
     assert.equal(sdk.getCheckInput(structuredClone(checked), 'parameter_declarations'), undefined);
     assert.deepEqual(sdk.getCheckParameterAdmission(checked, 'x'), requirement.facts.admission);
-    assert.equal(sdk.getCheckRequirementFrontier(checked).requirements.length, 1);
+    assert.equal(sdk.getCheckRequirementFrontier(checked)?.requirements.length, 1);
     assert.equal(sdk.equalCheckRequirementFrontiers(checked, structuredClone(checked)), undefined);
     assert.equal(declarations.x.type, 'string');
   });
 }
 
-for (const phase of ['not_accepted', 'preparation_failed']) {
+for (const phase of ['not_accepted', 'preparation_failed'] as const) {
   test(`submission requirements reject the old admission pin without acquiring ${phase} facts`, async t => {
     let currentPinVerified = false;
     const {error, calls} = await fixture(t, {phase, change(checked) {
@@ -204,36 +252,41 @@ for (const phase of ['not_accepted', 'preparation_failed']) {
     assert.equal(error.code, 'SubmissionUnknown');
     assert.equal(sdk.getSubmissionOutcome(error), undefined);
     assert.equal(sdk.getSubmissionCheckObservation(error), undefined);
-    assert.equal(sdk.getSubmissionInput(error).input.text, text);
+    const input = sdk.getSubmissionInput(error)?.input;
+    assert.ok(input && typeof input === 'object' && 'text' in input);
+    assert.equal(input.text, text);
     assert.deepEqual(calls, ['connect', 'submit-intent']);
   });
 }
 
-for(const phase of ['not_accepted','preparation_failed']) {
+for(const phase of ['not_accepted','preparation_failed'] as const) {
   test(`compatible work code public display and reference lookup preserve ${phase}`,async t=>{
-    const calls=[], problem={code:'ClientProgramRuntimeFragmentWorkLimit',classification:'operation_failed'};
-    let saved;
-    const port={perform(operation,body) {
+    const calls: ClientHostOperation[] = [], problem={code:'ClientProgramRuntimeFragmentWorkLimit',classification:'operation_failed'};
+    let saved: Refusal | undefined;
+    const port: RuntimeHostPort = {perform(operation, body) {
       calls.push(operation);
       if(operation==='connect')return profile;
-      if(operation==='close')return;
+      if ((operation as string) === 'close') return;
       if(operation==='lookup-submission')return structuredClone(saved);
       assert.equal(operation,'submit-intent');
-      saved={kind:phase,submissionRef:body.submissionRef,intentCid:body.intentCid,problem};
-      return submissionAttempt(body,saved);
+      const submitted = body as Submit;
+      saved={kind:phase,submissionRef:submitted.submissionRef,intentCid:submitted.intentCid,problem};
+      return submissionAttempt(submitted,saved);
     }};
-    const first=await sdk.connectInProcess({mode:'local',owner:'local'},port);
+    const first=await connectSynchronous({mode:'local',owner:'local'},port);
     t.after(()=>first.close());
     let error;try{await first.startSource('SELECT 1 AS n',{format:'sql',submissionRef:original});}catch(cause){error=cause;}
+    assert.ok(error instanceof sdk.ClientError);
     assert.equal(error.code,phase==='not_accepted'?'SubmissionNotAccepted':'SubmissionPreparationFailed');
     assert.equal(error.message,`${error.code}: phase=${phase}; problem=${problem.code}`);
     assert.equal(sdk.getSubmissionCheckObservation(error),undefined);
-    assert.deepEqual(sdk.explainSubmission(error).problem,problem);
-    for(const format of ['text','html','json']) {
-      assert.match(sdk.formatSubmission(error,{format}),/ClientProgramRuntimeFragmentWorkLimit/);
+    assert.deepEqual(publicProblem(error),problem);
+    for(const format of ['text','html','json'] as const) {
+      assert.match(sdk.formatSubmission(error,{format})!,/ClientProgramRuntimeFragmentWorkLimit/);
     }
-    const second=await sdk.connectInProcess({mode:'local',owner:'local'},port);
+    const second=await connectSynchronous({mode:'local',owner:'local'},port);
     t.after(()=>second.close());
+    assert.ok(saved);
     const observed=await second.lookupSubmission(saved.submissionRef);
     assert.deepEqual(observed,saved);
     assert.deepEqual(calls,['connect','submit-intent','connect','lookup-submission']);
@@ -251,53 +304,60 @@ for (const [problemCode, classification, source, reason] of [
   test(`SQL cause ${problemCode} stays public with its original report phase and retained identity`, async t => {
     // Explicit Host wire ports qualify the public SDK binding/presentation,
     // not a new Common parser, Host admission or durable Saved execution.
-    for (const phase of ['not_accepted', 'preparation_failed']) {
-      const calls = [], problem = {code: problemCode, classification};
+    for (const phase of ['not_accepted', 'preparation_failed'] as const) {
+      const calls: ClientHostOperation[] = [], problem = {code: problemCode, classification};
       const reference = originalSubmission(`${problemCode}-${phase}`);
-      let saved;
+      let saved: Refusal | undefined;
       const checked = observation();
       checked.report.inputs[0].byte_length = new TextEncoder().encode(source).byteLength;
       checked.report.reasons = [{code: reason,
         ...(reason === 'query_expression_invalid' ? {facts: {issue: 'invalid_arguments'}} : {})}];
       checked.report.runnable.reasons = [{code: reason}];
       assert.equal(validCheckOutcome(checked), true);
-      const port = {perform(operation, body) {
+      const port: RuntimeHostPort = {perform(operation, body) {
         calls.push(operation);
         if (operation === 'connect') return profile;
-        if (operation === 'close') return;
+        if ((operation as string) === 'close') return;
         if (operation === 'lookup-submission') {
-          assert.deepEqual(body.submissionRef, reference);
+          assert.deepEqual((body as Lookup).submissionRef, reference);
           return structuredClone(saved);
         }
         assert.equal(operation, 'submit-intent');
-        assert.deepEqual(body.submissionRef, reference); assert.equal(body.input.text, source);
-        saved = {kind: phase, submissionRef: body.submissionRef, intentCid: body.intentCid, problem};
-        return submissionAttempt(body, {...saved,
+        const submitted = body as Submit;
+        assert.deepEqual(submitted.submissionRef, reference);
+        assert.equal((submitted.input as {text: string}).text, source);
+        saved = {kind: phase, submissionRef: submitted.submissionRef, intentCid: submitted.intentCid, problem};
+        return submissionAttempt(submitted, {...saved,
           ...(phase === 'not_accepted' ? {checkObservation: checked} : {})});
       }};
-      const first = await sdk.connectInProcess({mode: 'local', owner: 'local'}, port);
+      const first = await connectSynchronous({mode: 'local', owner: 'local'}, port);
       t.after(() => first.close());
       const pending = first.startSource(source, {format: 'sql', submissionRef: reference});
-      assert.deepEqual(sdk.getSubmissionInput(pending).submissionRef, reference);
-      let error;
-      await assert.rejects(pending, cause => {error = cause; return cause.code ===
-        (phase === 'not_accepted' ? 'SubmissionNotAccepted' : 'SubmissionPreparationFailed');});
+      assert.deepEqual(sdk.getSubmissionInput(pending)?.submissionRef, reference);
+      let error: sdk.ClientError | undefined;
+      await assert.rejects(pending, cause => {
+        assert.ok(cause instanceof sdk.ClientError);
+        error = cause;
+        return cause.code === (phase === 'not_accepted' ? 'SubmissionNotAccepted' : 'SubmissionPreparationFailed');
+      });
+      assert.ok(error);
       assert.deepEqual(sdk.getSubmissionOutcome(error), saved);
-      assert.deepEqual(sdk.explainSubmission(error).problem, problem);
+      assert.deepEqual(publicProblem(error), problem);
       assert.equal(error.message.includes(`problem=${problemCode}`), true);
-      for (const format of ['text', 'html', 'json']) {
-        assert.equal(sdk.formatSubmission(error, {format}).includes(problemCode), true);
+      for (const format of ['text', 'html', 'json'] as const) {
+        assert.equal(sdk.formatSubmission(error, {format})?.includes(problemCode), true);
       }
       if (phase === 'not_accepted') {
         const report = sdk.getSubmissionCheckObservation(error);
         assert.deepEqual(report, checked);
-        assert.equal(sdk.getCheckInput(report, 'source', revision).text, source);
+        assert.equal(originalText(completed(report), revision), source);
       } else assert.equal(sdk.getSubmissionCheckObservation(error), undefined);
       assert.equal(sdk.getSubmissionOutcome({...error}), undefined);
-      const second = await sdk.connectInProcess({mode: 'local', owner: 'local'}, port);
+      const second = await connectSynchronous({mode: 'local', owner: 'local'}, port);
       t.after(() => second.close());
       const retained = await second.lookupSubmission(reference);
-      assert.deepEqual(retained, saved); assert.equal(retained.checkObservation, undefined);
+      assert.deepEqual(retained, saved); assert.ok(retained);
+      assert.equal((retained as {checkObservation?: unknown}).checkObservation, undefined);
       assert.deepEqual(calls, ['connect', 'submit-intent', 'connect', 'lookup-submission']);
     }
   });

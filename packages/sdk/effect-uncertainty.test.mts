@@ -2,8 +2,15 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {connect, connectInProcess, explainEffectUncertainty, explainRunObservationFailure} from './index.mjs';
-import {validRunState} from '@actql/client-wire';
+import {ClientError, connect, connectInProcess, explainEffectUncertainty, explainRunObservationFailure} from './index.mjs';
+import type {EmbeddedLocalOptions} from './host-port.mjs';
+import type {RuntimeHostPort} from './internal/transport.mjs';
+import {validRunState, type ClientHostOperation, type WireClientBodyByOperation} from '@actql/client-wire';
+
+// These fixtures supply synchronous Host values through the runtime port.
+const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
+  ReturnType<typeof connectInProcess> = (options, port) =>
+  Reflect.apply(connectInProcess, undefined, [options, port]);
 
 const ref = {namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
@@ -16,7 +23,13 @@ const profile = {version: 'actql-client-host/0.1',
     maxBatchRetainedValueBytes: 1024}};
 // Explicit published state revisions are distinct from cancellation-control
 // revisions. Changing published control facts below advances the former too.
-const state = (revision, control) => ({version: 'actql-run-state/0.1',
+interface EffectControl {
+  revision: number;
+  cancellation_requested: boolean;
+  physical_stop: string;
+}
+
+const state = (revision: number, control?: EffectControl) => ({version: 'actql-run-state/0.1',
   run_id: 'run-a', revision, status: 'needs_reconciliation',
   updated_at: '2026-10-05T00:00:00.000Z',
   next_action: {kind: 'reconcile', effects: ['save', 'notify']},
@@ -25,7 +38,7 @@ const state = (revision, control) => ({version: 'actql-run-state/0.1',
     reason: 'not_published'}},
   ...(control === undefined ? {} : {control})});
 
-const expected = (physicalStop, controlRevision) => ({
+const expected = (physicalStop: string, controlRevision?: number) => ({
   observation: 'effect_outcome_unknown',
   summary: 'External Effect outcomes are unknown. Computation stop does not establish their outcome or resource release.',
   effects: ['save', 'notify'], physicalStop,
@@ -33,11 +46,11 @@ const expected = (physicalStop, controlRevision) => ({
   next: {operation: 'reconcile', ref},
 });
 
-for (const operation of ['status', 'wait', 'reconcile']) {
+for (const operation of ['status', 'wait', 'reconcile'] as const) {
   test(`${operation}: Effect uncertainty retains only validated Owner observations`, async t => {
-    let reply;
-    const operations = [];
-    t.mock.method(globalThis, 'fetch', async (url, options) => {
+    let reply: object | undefined;
+    const operations: (string | undefined)[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: URL, options: {body: string}) => {
       const current = url.pathname.split('/').at(-1);
       operations.push(current);
       if (current === 'connect') return Response.json(profile);
@@ -52,19 +65,21 @@ for (const operation of ['status', 'wait', 'reconcile']) {
     const execution = await client.attach(ref);
     for (const [revision, control] of [[20, undefined],
       [21, {revision: 4, cancellation_requested: true, physical_stop: 'unknown'}],
-      [22, {revision: 7, cancellation_requested: false, physical_stop: 'confirmed'}]]) {
+      [22, {revision: 7, cancellation_requested: false, physical_stop: 'confirmed'}]] as const) {
       reply = state(revision, control);
       const response = await execution[operation]();
       const explanation = explainEffectUncertainty(response);
       assert.deepEqual(explanation, expected(control?.physical_stop ?? 'unknown',
         control?.revision), '[check-mutation:effect-control]');
+      assert.ok(explanation);
       assert.ok(Object.isFrozen(explanation));
       assert.ok(Object.isFrozen(explanation.effects));
       assert.ok(Object.isFrozen(explanation.next.ref));
       assert.equal(explainEffectUncertainty({...response}), undefined);
-      response.status = 'succeeded';
-      response.next_action.effects.length = 0;
-      if (response.control) response.control.revision = 999;
+      Object.assign(response, {status: 'succeeded'});
+      assert.ok(response.next_action?.kind === 'reconcile');
+      Object.assign(response.next_action.effects, {length: 0});
+      if (response.control) Object.assign(response.control, {revision: 999});
       assert.deepEqual(explainEffectUncertainty(response), explanation);
     }
     assert.deepEqual(operations, ['connect', 'attach', operation, operation, operation],
@@ -90,14 +105,15 @@ test('Local response reuse cannot rebind an earlier Effect explanation to anothe
   const otherRef = {...ref, runDefinitionCid: `sha256:${'c'.repeat(64)}`};
   const shared = state(20, {revision: 4, cancellation_requested: false,
     physical_stop: 'unknown'});
-  const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation, body) {
       if (operation === 'connect') return {...profile, mode: 'local', owner: 'local'};
-      if (operation === 'attach') return {ref: body.ref, durability: 'durable', revision: 1};
+      if (operation === 'attach') return {ref: (body as WireClientBodyByOperation['attach']).ref, durability: 'durable', revision: 1};
       assert.equal(operation, 'status');
-      if (body.ref.runDefinitionCid === otherRef.runDefinitionCid) {
+      if ((body as WireClientBodyByOperation['status']).ref.runDefinitionCid === otherRef.runDefinitionCid) {
         shared.run_id = 'run-b';
         shared.next_action.effects = ['other-write'];
+        assert.ok(shared.control);
         shared.control.revision = 7;
       }
       return shared;
@@ -124,7 +140,7 @@ test('typed Effect explanations separate physical stop, owner revision and recon
   {cwd: fileURLToPath(new URL('../../', import.meta.url)), timeout: 30000});
 });
 
-for (const operation of ['status', 'wait', 'reconcile']) {
+for (const operation of ['status', 'wait', 'reconcile'] as const) {
   for (const kind of ['proxy', 'date', 'control-date', 'action-date']) {
     test(`Local ${operation}: Effect custody captures ${kind} data without a verification clone`, async t => {
       const value = state(20, {revision: 4, cancellation_requested: false,
@@ -136,16 +152,17 @@ for (const operation of ['status', 'wait', 'reconcile']) {
       assert.equal(validRunState(reply), true);
       const nativeClone = globalThis.structuredClone;
       let conversions = 0;
-      t.mock.method(globalThis, 'structuredClone', received => {
-        if (received?.run_id === value.run_id) conversions++;
+      t.mock.method(globalThis, 'structuredClone', (received: unknown) => {
+        if (received !== null && typeof received === 'object' &&
+            Reflect.get(received, 'run_id') === value.run_id) conversions++;
         return nativeClone(received);
       });
-      const operations = [];
-      const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+      const operations: ClientHostOperation[] = [];
+      const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
         perform(current, body) {
           operations.push(current);
           if (current === 'connect') return {...profile, mode: 'local', owner: 'local'};
-          if (current === 'attach') return {ref: body.ref, durability: 'durable', revision: 1};
+          if (current === 'attach') return {ref: (body as WireClientBodyByOperation['attach']).ref, durability: 'durable', revision: 1};
           assert.equal(current, operation);
           return reply;
         },
@@ -164,7 +181,7 @@ for (const operation of ['status', 'wait', 'reconcile']) {
 
 // Negative custody fixtures retain invalid DATA or an actual capture failure.
 // Valid enumerable Proxy/Date fields above remain supported without a clone.
-for (const operation of ['status', 'wait', 'reconcile']) {
+for (const operation of ['status', 'wait', 'reconcile'] as const) {
   for (const kind of ['proxy', 'date', 'control-date', 'action-date']) {
     test(`Local ${operation}: Effect custody refuses ${kind} clone failure or shape loss`, async t => {
       const value = state(20, {revision: 4, cancellation_requested: false,
@@ -178,21 +195,21 @@ for (const operation of ['status', 'wait', 'reconcile']) {
         : kind === 'control-date' ? {...value,
           control: Object.assign(new Date(0), value.control, {physical_stop: 'invalid'})}
           : {...value, next_action: Object.assign(new Date(0), {kind: 'reconcile', effects: 42})};
-      const operations = [];
-      const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+      const operations: ClientHostOperation[] = [];
+      const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
         perform(current, body) {
           operations.push(current);
           if (current === 'connect') return {...profile, mode: 'local', owner: 'local'};
-          if (current === 'attach') return {ref: body.ref, durability: 'durable', revision: 1};
+          if (current === 'attach') return {ref: (body as WireClientBodyByOperation['attach']).ref, durability: 'durable', revision: 1};
           assert.equal(current, operation);
           return reply;
         },
       });
       t.after(() => client.close());
       const execution = await client.attach(ref);
-      let failure;
+      let failure: unknown;
       try { await execution[operation](); } catch (cause) { failure = cause; }
-      assert.equal(failure?.code, 'InvalidHostRunState', '[check-mutation:effect-copied-shape]');
+      assert.equal(failure instanceof ClientError ? failure.code : undefined, 'InvalidHostRunState', '[check-mutation:effect-copied-shape]');
       assert.equal(explainRunObservationFailure(failure)?.problem, 'malformed_response');
       assert.equal(explainEffectUncertainty(failure), undefined);
       assert.deepEqual(operations, ['connect', 'attach', operation]);
