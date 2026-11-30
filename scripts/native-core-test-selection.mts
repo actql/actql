@@ -199,6 +199,9 @@ export const nativeScopedTestFiles = Object.freeze([
   nativeRequestEffectHandoffTestFile,
   nativeJournalMetadataOriginalReadTestFile,
   nativeAccountConstructionOriginalReadTestFile,
+  'src/platform_native/client_host/local_saved_policy_canonical_wbtest.mbt',
+  'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt',
+  'src/platform_native/client_host/local_run_policy_operation_wbtest.mbt',
   nativeMockPhysicalTestFile,
   'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt',
   // Its first-member control uses that same real Request/Arena facility.

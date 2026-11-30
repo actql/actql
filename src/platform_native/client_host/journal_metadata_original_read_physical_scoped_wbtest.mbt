@@ -72,18 +72,19 @@ fn journal_metadata_original_read_resources(
   workspace? : Int64 = 1048576L,
 ) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
+  let arena_bytes = 256L * mib
   let host = @arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    256L * mib,
+    arena_bytes,
     {
       planning_work: 4096,
       attempts: 2048,
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: 256L * mib,
+      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
     },
     65536L,
     journal_shared_wal_bytes=shared_wal_bytes,

@@ -3527,6 +3527,8 @@ pub fn restore_client_run_observation_originals_wire(@run_publication.Publicatio
 
 pub fn restore_client_run_state_original(@run_publication.PublicationContract, String, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
+pub fn[E] restore_client_saved_run_state(@run_publication.PublicationContract, Int64, ClientCheckpointJournalRecord?, String?, (Int64, String?)?, ClientRetainedRunStateOriginal?, model? : ((String, String) -> Result[@run_publication.BoundModelHttpFailure, E], (String, String) -> Result[Unit, E])?) -> Result[ClientSavedRunState?, ClientSavedRunStateRestoreIssue[E]]
+
 pub fn restore_prepared_client_effect_normalization(PreparedClientEffectComputation, ClientEffectNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientEffectNormalizationIssue]
 
 pub fn restore_prepared_client_local_normalization(PreparedClientProgram, ClientLocalNormalization, String, String) -> Result[@run_publication.RunEvidenceValue, ClientLocalNormalizationIssue]
@@ -6903,8 +6905,6 @@ pub struct ClientRetainedRunStateOriginal {
   // private fields
 }
 pub fn ClientRetainedRunStateOriginal::matches(Self, @run_publication.PublicationContract, String, Int64, String) -> Bool
-pub fn ClientRetainedRunStateOriginal::requires_dependent_model_unknown_proof(Self) -> Bool
-pub fn ClientRetainedRunStateOriginal::requires_model_proof(Self) -> Bool
 pub fn ClientRetainedRunStateOriginal::resolve(Self, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?, resolve_dependent_model_unknown? : ((String, String) -> Bool)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
 pub struct ClientRetainedSourceCleanup {
@@ -7160,6 +7160,18 @@ pub struct ClientSavedRunPolicyEvidence {
   definition : @run_publication.PublicationContract
   policy : Bytes
   observation : ClientRunObservationOriginals
+}
+
+pub struct ClientSavedRunState {
+  original : ClientRunStateOriginal?
+  state_wire : String
+  control_revision : Int64
+}
+
+pub(all) enum ClientSavedRunStateRestoreIssue[E] {
+  InvalidSavedState
+  SavedModelProofRequired
+  SavedModelObservation(E)
 }
 
 pub struct ClientSavedRunStateUpdate {

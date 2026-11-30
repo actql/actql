@@ -4,7 +4,7 @@
 fn[T] canonical_saved_policy_read(
   name : String,
   existing : Bool,
-  observe : (NativeLocalJournalCapture) -> T,
+  observe : (NativeLocalJournalCapture) -> T raise,
   effect_files? : Array[(String, Bytes)]? = None,
 ) -> T raise {
   let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
@@ -130,7 +130,9 @@ fn[T] canonical_saved_policy_read(
       metadata_retained=fixture.original.metadata_retained,
     )
     .unwrap()
-  let output = capture.with_original_read(_ => observe(capture)).unwrap()
+  let output : Result[T, Error] = capture
+    .with_original_read(_ => Ok(observe(capture)) catch { issue => Err(issue) })
+    .unwrap()
   assert_true(capture.close().issue() is None)
   fixture.original
   .stage(
@@ -150,7 +152,10 @@ fn[T] canonical_saved_policy_read(
   }
   crypto.close_checked().unwrap()
   close_journal_metadata_read_resources(fixture)
-  output
+  match output {
+    Ok(value) => value
+    Err(issue) => raise issue
+  }
 }
 
 ///|
