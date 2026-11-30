@@ -97,25 +97,6 @@ pub fn bind_client_local_node_values_policy(
 }
 
 ///|
-pub fn admit_client_local_node_values_policy(
-  body : Bytes,
-  selected : ClientLocalNodeValuesInstalledPolicy,
-  reference : ClientSubmissionReferenceRecord,
-  request : ClientRequestIdentity,
-  definition : @publication.PublicationContract,
-) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue] {
-  admit_client_local_run_policy_original(
-    body,
-    selected.profile,
-    reference,
-    request,
-    definition,
-    selected.adoption_cid,
-    @publication.local_sdk_result_read_selection_cid(selected.read),
-  )
-}
-
-///|
 fn client_local_node_values_run_lifetime(
   definition : @publication.PublicationContract,
   started_at : String,

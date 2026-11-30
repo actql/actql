@@ -144,22 +144,21 @@ fn begin_saved_result_read(
       Err(code) => return Err(code)
     }
   }
-  guard @host.client_saved_submission_run_row(snapshot) is Some(row) &&
-    @host.decode_client_run_journal_row_with_observation_originals(row.body)
-    is Ok((run, Some(policy_wire), Some(observation_wire))) else {
+  guard @host.client_saved_submission_run_row(snapshot) is Some(row) else {
     return Err(-42)
   }
   let submitted = @host.client_saved_submission_record(snapshot)
-  if @host.restore_client_run_observation_originals_wire(
-      run.definition,
-      observation_wire,
-      131072,
-      8192,
-      64,
-    )
-    is Err(_) {
-    return Err(-32)
+  let run_original = match
+    @host.inspect_client_saved_run_original(
+      submitted.reference,
+      row,
+      -42,
+      invalid_observation=Some(-32),
+    ) {
+    Ok(value) => value
+    Err(code) => return Err(code)
   }
+  let (run, _, _) = @host.client_saved_run_originals(run_original)
   guard run.publication_binding is Some(publication_binding) &&
     publication_binding ==
     @host.client_local_publication_store_binding(sdk.publication_store) else {
@@ -270,12 +269,9 @@ fn begin_saved_result_read(
   // Match the retained finite body against the allowed selections in one
   // admission. Its exact CID chooses the mode, never the outcome of a read.
   let finite = match
-    @host.admit_client_local_run_policy_original(
-      @utf8.encode(policy_wire),
+    @host.admit_client_saved_run_original_policy(
+      run_original,
       sdk.profile,
-      submitted.reference,
-      run.request,
-      run.definition,
       sdk.adoption_cid,
       @publication.local_sdk_result_read_selection_cid(sdk.read),
       admit_alternate_read_selection=admit_alternate,

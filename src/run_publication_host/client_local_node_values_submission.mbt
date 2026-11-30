@@ -92,13 +92,8 @@ pub fn[E] read_client_local_node_values_submission(
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
-  let (inspection, _) = match
-    inspect_client_local_node_values_run(
-      reference,
-      run,
-      fund_run,
-      custody_lost,
-    ) {
+  let inspection = match
+    inspect_client_saved_source_free_run(reference, run, fund_run, custody_lost) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

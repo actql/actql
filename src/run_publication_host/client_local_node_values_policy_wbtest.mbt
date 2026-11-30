@@ -63,7 +63,16 @@ fn verify_node_values_original_finite_policy(
     @publication.result_retention_available_until(retention),
     Ok("2026-10-13T00:00:00.000Z"),
   )
-  let restored = admit_client_local_node_values_policy(body, selected, reference, request, definition).unwrap()
+  let read_cid = @publication.local_sdk_result_read_selection_cid(selected.read)
+  let restored = admit_client_local_run_policy_original(
+    body,
+    selected.profile,
+    reference,
+    request,
+    definition,
+    selected.adoption_cid,
+    read_cid,
+  ).unwrap()
   assert_eq(client_local_run_policy_original_body(restored), body)
   assert_eq(
     @publication.publication_contract_identity(client_local_run_policy_original_retention(restored)),
@@ -73,9 +82,16 @@ fn verify_node_values_original_finite_policy(
     configured.profile, "2026-10-12T00:00:00.001Z",
   ).unwrap()
   assert_true(bind_client_local_node_values_policy(first, selected, shifted) is Err(InvalidOriginal))
-  let foreign = { ..selected, adoption_cid: "sha256:" + "1".repeat(64), }
   assert_true(
-    admit_client_local_node_values_policy(body, foreign, reference, request, definition)
+    admit_client_local_run_policy_original(
+      body,
+      selected.profile,
+      reference,
+      request,
+      definition,
+      "sha256:" + "1".repeat(64),
+      read_cid,
+    )
     is Err(InvalidOriginal),
   )
   verify_node_values_first_write(first, selected, retention)

@@ -60,29 +60,30 @@ pub fn[E] read_client_local_node_values_saved(
       definition_cid,
       read_original,
       (reference, row) => {
-        inspect_client_local_node_values_run(
+        let original = inspect_client_saved_run_original(
           reference,
           row,
-          fund_run,
           custody_lost,
-          validate_policy=Some((body, request, definition) => {
-            match admit_client_local_node_values_policy(
-              body, selected_policy, reference, request, definition,
-            ) {
-              Ok(policy) => {
-                selected.val = Some(policy)
-                true
-              }
-              Err(_) => false
-            }
-          }),
-          retain_publication_binding=Some(binding => {
-            publication_binding.val = binding
-          }),
-        ).map(value => {
-          let (inspection, observation) = value
+          before_construction=Some(fund_run),
+          source_free=true,
+        )
+        original.bind(value => {
+          guard admit_client_saved_run_original_policy(
+              value,
+              selected_policy.profile,
+              selected_policy.adoption_cid,
+              @publication.local_sdk_result_read_selection_cid(
+                selected_policy.read,
+              ),
+            )
+            is Ok(policy) else {
+            return Err(custody_lost)
+          }
+          let (run, _, observation) = client_saved_run_originals(value)
+          selected.val = Some(policy)
           retained.val = Some(observation)
-          inspection
+          publication_binding.val = run.publication_binding
+          Ok(client_saved_source_free_run_inspection(value))
         })
       },
       custody_lost,
@@ -129,65 +130,4 @@ pub fn client_local_node_values_saved_publication_binding(
   value : ClientLocalNodeValuesSaved,
 ) -> String? {
   value.publication_binding
-}
-
-///|
-fn[E] inspect_client_local_node_values_run(
-  reference : ClientSubmissionReferenceRecord,
-  row : ClientJournalPhysicalRow,
-  fund_run : (ClientRunJournalConstruction) -> Result[
-    Unit,
-    ClientJournalDecodingIssue,
-  ],
-  custody_lost : E,
-  validate_policy? : ((Bytes, ClientRequestIdentity, @publication.PublicationContract) -> Bool)? = None,
-  retain_publication_binding? : ((String?) -> Unit)? = None,
-) -> Result[
-  (ClientRunJournalInspection, ClientRunObservationOriginals),
-  E,
-] {
-  guard row.revision >= 0L &&
-    row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES &&
-    decode_client_run_journal_row_with_observation_originals(
-      row.body,
-      before_construction=Some(fund_run),
-    )
-    is Ok((run, Some(policy_wire), Some(observation_wire))) &&
-    row.key == client_request_scope_cid(run.request) &&
-    client_request_input_cid(run.request) ==
-    source_free_caller_input_intent_cid() &&
-    run.checkpoint is None &&
-    run.task_materials_cid is None &&
-    run.effect_material_originals is None &&
-    client_submission_reference_matches_request(reference, run.request) &&
-    restore_client_run_observation_originals_wire(
-      run.definition,
-      observation_wire,
-      CLIENT_RUN_JOURNAL_BODY_BYTES,
-      8192,
-      64,
-    )
-    is Ok(observation) else {
-    return Err(custody_lost)
-  }
-  let body = @utf8.encode(policy_wire)
-  let admitted = match validate_policy {
-    Some(validate) => validate(body, run.request, run.definition)
-    None =>
-      validate_client_local_run_policy_original_run(
-        body, run.request, run.definition,
-      ) is Ok(_)
-  }
-  guard admitted else { return Err(custody_lost) }
-  let inspection : ClientRunJournalInspection = {
-    request: run.request,
-    definition: run.definition,
-    checkpoint: None,
-    cancellation_head: run.cancellation_head,
-    task_materials_cid: None,
-  }
-  if retain_publication_binding is Some(retain) {
-    retain(run.publication_binding)
-  }
-  Ok((inspection, observation))
 }

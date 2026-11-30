@@ -105,8 +105,6 @@ pub fn admit_client_local_effect_attestation_selection(String, String, String) -
 
 pub fn admit_client_local_node_values_execution_owner_receipt(ClientRequestIdentity, @run_publication.PublicationContract, ClientJournalPhysicalRow) -> Result[ClientLocalNodeValuesExecutionOwnerReceipt, ClientLocalOriginalCodecIssue]
 
-pub fn admit_client_local_node_values_policy(Bytes, ClientLocalNodeValuesInstalledPolicy, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
-
 pub fn admit_client_local_product_retained_standard_sdk_control(ClientLocalJournalInstallationOriginal, @execution_authorization.AdmittedAccountConfiguration, String, String, String, String, String, Bytes) -> Result[(String, String), ClientLocalProductConfigurationIssue]
 
 pub fn admit_client_local_run_policy_original(Bytes, ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
@@ -144,6 +142,8 @@ pub fn admit_client_retained_task_input(@remote_site_protocol.RemoteInputBinding
 pub fn admit_client_retained_task_route(@remote_site_protocol.RemoteInputBinding, ClientRetainedInputEdge, @remote_site_protocol.DispatchRequest, Int, Int, Int, Int64) -> Result[ClientRetainedTaskRoute, ClientRetainedTaskInputIssue]
 
 pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
+
+pub fn admit_client_saved_run_original_policy(ClientSavedRunOriginal, ClientLocalRunPolicyProfile, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn admit_client_serialization_captured_input(PreparedClientProgram, ClientSerializationPlanGraph, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
@@ -1873,6 +1873,8 @@ pub fn client_saved_run_id_locator_mutation(ClientSavedRunIdLocatorPlan) -> Clie
 
 pub fn client_saved_run_id_locator_point(String, String) -> ClientJournalPhysicalBodyTarget
 
+pub fn client_saved_run_originals(ClientSavedRunOriginal) -> (ClientRunJournalEncoding, Int64, ClientRunObservationOriginals)
+
 pub fn client_saved_run_reference_locator(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[(String, Bytes), ClientJournalEncodingIssue]
 
 pub fn client_saved_run_reference_locator_key(String, String, String) -> String
@@ -2368,6 +2370,8 @@ pub fn[E] inspect_client_run_journal_inventory(Int, (String, String) -> Result[C
 pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, ClientTaskMaterialsOriginal[Plan]?, task_material_count? : ((Int) -> Result[Bool?, E])?, validate_cancellation_run? : ((ClientJournalPhysicalRow, (ClientRequestIdentity, @run_publication.PublicationContract)?) -> Result[ClientCancellationRunJournalInspection, E])?) -> Result[(Int, Int64), E]
 
 pub fn inspect_client_run_materials_execution_family(String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientProgramPreparationLimits) -> Result[ClientRunExecutionFamily, ClientValuesRunMaterialsIssue]
+
+pub fn[E] inspect_client_saved_run_original(ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, E, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, retained_identity? : (ClientRequestIdentity, @run_publication.PublicationContract)?, source_free? : Bool, invalid_observation? : E?) -> Result[ClientSavedRunOriginal, E]
 
 pub fn[E] inspect_client_saved_submission(ClientSubmissionReferenceRecord, Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int) -> Result[Bool?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
 
@@ -3644,6 +3648,8 @@ pub fn validate_client_retained_input_transfer_current(ClientRetainedInputProduc
 pub fn validate_client_retained_task_input_current(ClientRetainedTaskInput, ClientRetainedInputCurrent) -> Result[Unit, ClientRetainedTaskInputIssue]
 
 pub fn validate_client_run_binding(ClientRequestIdentity, PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientRunBindingIssue]
+
+pub fn validate_client_saved_run_original_policy(ClientSavedRunOriginal) -> Result[Unit, ClientLocalRunPolicyProfileIssue]
 
 pub fn validate_client_saved_run_state_update_original(ClientSavedRunStateUpdate, ClientSavedSubmissionSnapshot) -> Result[Unit, ClientSavedRunStateUpdateIssue]
 
@@ -6978,6 +6984,14 @@ pub struct ClientSavedRunIdLocatorPlan {
   reference_wire : String
   previous : ClientJournalPhysicalRow?
   mutation : ClientJournalPhysicalMutation?
+}
+
+pub struct ClientSavedRunOriginal {
+  reference : ClientSubmissionReferenceRecord
+  run : ClientRunJournalEncoding
+  revision : Int64
+  policy : Bytes
+  observation : ClientRunObservationOriginals
 }
 
 pub struct ClientSavedRunStateUpdate {

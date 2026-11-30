@@ -124,14 +124,7 @@ pub fn[E] prepare_client_node_submission_preparing(
       }
     },
     _ => Err(custody_lost),
-    row => {
-      inspect_client_local_node_values_run(
-        reference,
-        row,
-        fund_run,
-        custody_lost,
-      ).map(value => value.0)
-    },
+    row => inspect_client_saved_source_free_run(reference, row, fund_run, custody_lost),
     custody_lost,
     task_original,
     before_decode_construction=Some(fund_submission),

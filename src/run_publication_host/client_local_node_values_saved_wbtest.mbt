@@ -49,6 +49,68 @@ fn verify_node_values_saved_originals(
   let (snapshot, policy, observation) = client_local_node_values_saved_originals(observed)
   assert_eq(client_saved_submission_run_row(snapshot).unwrap().body, first_rows[1].1.body)
   assert_eq(source.wire().unwrap(), observation.wire().unwrap())
+  let held_row = client_saved_submission_run_row(snapshot).unwrap()
+  let original = inspect_client_saved_run_original(
+    reference,
+    held_row,
+    "foreign",
+    retained_identity=Some((request, definition)),
+  ).unwrap()
+  let (original_run, revision, original_observation) = client_saved_run_originals(
+    original,
+  )
+  assert_eq(revision, held_row.revision)
+  assert_eq(client_request_scope_cid(original_run.request), held_row.key)
+  assert_eq(original_observation.wire().unwrap(), observation.wire().unwrap())
+  assert_eq(validate_client_saved_run_original_policy(original), Ok(()))
+  let constructed = Ref(false)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, revision: -1L, },
+      "foreign",
+      before_construction=Some(_ => {
+        constructed.val = true
+        Ok(())
+      }),
+    )
+    is Err("foreign"),
+  )
+  assert_false(constructed.val)
+  assert_true(
+    inspect_client_saved_run_original(
+      reference,
+      { ..held_row, key: scope, },
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  let (decoded, policy_wire, _) =
+    decode_client_run_journal_row_with_observation_originals(held_row.body).unwrap()
+  let incomplete = client_run_journal_row_body(
+    decoded, local_run_policy_originals=policy_wire,
+  ).unwrap()
+  let invalid_observation = client_run_journal_row_body(
+    decoded, local_run_policy_originals=policy_wire,
+    run_observation_originals=Some("invalid"),
+  ).unwrap()
+  assert_true(
+    inspect_client_saved_run_original(
+      reference, { ..held_row, body: incomplete }, "row",
+      invalid_observation=Some("observation"),
+    ) is Err("row"),
+  )
+  assert_true(
+    inspect_client_saved_run_original(
+      reference, { ..held_row, body: invalid_observation }, "row",
+      invalid_observation=Some("observation"),
+    ) is Err("observation"),
+  )
+  assert_true(
+    inspect_client_saved_run_original(
+      reference, { ..held_row, body: invalid_observation }, "row",
+    ) is Err("row"),
+  )
   let original_retention = client_local_run_policy_original_retention(policy)
   assert_eq(
     @publication.result_retention_available_until(original_retention),
