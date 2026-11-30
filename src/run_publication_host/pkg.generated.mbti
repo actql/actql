@@ -1385,6 +1385,8 @@ pub fn client_local_node_values_first_write_issued_point(Int) -> (ClientJournalP
 
 pub fn client_local_node_values_first_write_matches_reference(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord) -> Bool
 
+pub fn client_local_node_values_installed_scope_cid(ClientLocalNodeValuesInstalledPolicy) -> String
+
 pub fn client_local_node_values_pending_start_originals(ClientLocalNodeValuesPendingStart) -> (ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract)
 
 pub fn client_local_node_values_preparing_point(ClientSubmissionReferenceRecord) -> (ClientJournalPhysicalKey, Int64)

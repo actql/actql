@@ -268,7 +268,7 @@ pub fn client_select_node_values_installed_policy(
   connection : String,
   adoption : Bytes,
 ) -> Result[
-  (@publication_host.ClientLocalNodeValuesInstalledPolicy, String),
+  (@publication_host.ClientLocalNodeValuesInstalledPolicy, String, String),
   @publication_host.ClientLocalRunPolicyProfileIssue,
 ] {
   guard originals.length() == 7 else { return Err(InvalidOriginal) }
@@ -286,5 +286,12 @@ pub fn client_select_node_values_installed_policy(
     principal,
     connection,
     adoption,
-  )
+  ).map(value => {
+    let (policy, data_policy) = value
+    (
+      policy,
+      data_policy,
+      @publication_host.client_local_node_values_installed_scope_cid(policy),
+    )
+  })
 }

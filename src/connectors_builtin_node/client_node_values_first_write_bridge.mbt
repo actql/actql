@@ -59,6 +59,15 @@ pub fn client_prepare_node_values_first_write(
   if !current() {
     return Err(@publication_host.Observation(1))
   }
+  let (_, _, request, _, _, _) = @publication_host.client_local_node_values_admission_originals(
+    admission,
+  )
+  if @publication_host.client_request_authority_scope_cid(request) !=
+    @publication_host.client_local_node_values_installed_scope_cid(
+      selected_policy,
+    ) {
+    return Err(@publication_host.Observation(2))
+  }
   let selected = @publication_host.prepare_client_local_node_values_first_write(
     admission,
     selected_policy,

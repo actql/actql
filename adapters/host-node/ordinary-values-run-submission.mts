@@ -59,7 +59,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
         prepared.current() !== true) throw unavailable();
     const {plan, requested, compilation, managedRun} = journal.withPublisherInstallation(moon, (_, policy) => {
-      if (policy === undefined) throw unavailable();
+      if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
       return prepare(submission, policy);
     });
     const definition = plan.runDefinition;

@@ -28,7 +28,7 @@ declare const installedOriginal: unique symbol, adoptedOriginal: unique symbol;
 export type SelectedNodeJournalInstallation = Readonly<{[installedOriginal]: true}>;
 export type SelectedNodeJournalAdoption<Kind extends ActiveAdoption> = Readonly<{[adoptedOriginal]: Kind}>;
 export type NodeValuesInstalledPolicy = Readonly<{
-  original: object; dataPolicyCid: string; then?: never;
+  original: object; dataPolicyCid: string; authorityScopeCid: string; then?: never;
 }>;
 export type NodeValuesPolicyFiles = Readonly<{
   bytes: readonly Uint8Array[]; principal: string; connection: string;
@@ -170,7 +170,8 @@ export function selectNodeValuesInstalledPolicy(moon: unknown, installation: Sel
     installation, files.bytes, files.principal, files.connection, adoption));
   const original = runtimeField(selected, 0);
   const dataPolicyCid = runtimeField(selected, 1);
+  const authorityScopeCid = runtimeField(selected, 2);
   if (original === null || typeof original !== 'object' || Reflect.has(original, 'then') ||
-      typeof dataPolicyCid !== 'string') return fail();
-  return Object.freeze({original, dataPolicyCid});
+      typeof dataPolicyCid !== 'string' || typeof authorityScopeCid !== 'string') return fail();
+  return Object.freeze({original, dataPolicyCid, authorityScopeCid});
 }

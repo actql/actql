@@ -4,6 +4,7 @@ struct ClientLocalNodeValuesInstalledPolicy {
   profile : ClientLocalRunPolicyProfile
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
+  authority_scope_cid : String
 }
 
 ///|
@@ -49,7 +50,31 @@ pub fn select_client_local_node_values_installed_policy(
     return Err(InvalidOriginal)
   }
   let adoption_cid = "sha256:" + @sha.hex(adoption)
-  Ok(({ profile, read, adoption_cid, }, profile.result_policy_cid))
+  let body = match
+    client_local_authority_scope_body(
+      installation.account,
+      adoption_cid,
+      principal,
+      connection,
+    ) {
+    Ok(original) => original
+    Err(_) => return Err(InvalidOriginal)
+  }
+  let authority_scope_cid = "sha256:" + @sha.hex(body)
+  Ok(
+    (
+      { profile, read, adoption_cid, authority_scope_cid, },
+      profile.result_policy_cid,
+    ),
+  )
+}
+
+///|
+/// The immutable scope selected with the original adopted SDK control subject.
+pub fn client_local_node_values_installed_scope_cid(
+  selected : ClientLocalNodeValuesInstalledPolicy,
+) -> String {
+  selected.authority_scope_cid
 }
 
 ///|

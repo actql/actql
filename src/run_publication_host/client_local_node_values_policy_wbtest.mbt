@@ -49,6 +49,17 @@ fn verify_node_values_original_finite_policy(
     principal, connection, adoption,
   ).unwrap()
   assert_eq(data_policy, "sha256:" + @sha.hex(configured.original.common.result_policy))
+  let scope = client_local_authority_scope_body(
+    account,
+    "sha256:" + @sha.hex(adoption),
+    principal,
+    connection,
+  ).unwrap()
+  assert_eq(
+    client_local_node_values_installed_scope_cid(selected),
+    "sha256:" + @sha.hex(scope),
+  )
+
   assert_true(
     select_client_local_node_values_installed_policy(
       installation, configured.original.common, profile_wire, read_wire,
