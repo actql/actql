@@ -2,6 +2,7 @@ import {installNodeValuesPlanFirstWrite, installNodeValuesPublicationBinding}
   from './client-values-first-write.mjs';
 import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNodeValuesPhysicalClaim}
   from './client-values-dispatch-reservation.mjs';
+import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
@@ -34,6 +35,7 @@ type Installation = Readonly<{
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
+  settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
 }> & PublisherSelection;
 
 const isDispatchDefinition = (definition: Plan['runDefinition']): definition is DispatchDefinition =>
@@ -78,6 +80,9 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       accepted, requested, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
       authorizeRunStart: selected => authorizeStart(submission, selected),
+      ...(original.settle === undefined ? {} : {
+        settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
+      }),
     }, failureObserved => stopFacts(ref, failureObserved));
     void start(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch});

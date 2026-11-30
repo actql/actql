@@ -1409,6 +1409,8 @@ pub fn run_publication_template_cid(RunPublicationAdmission) -> String
 
 pub fn run_state_observation_construction_inventory(Int, Int, Int) -> (EffectPreviewIdentityConstructionInventory, EffectPreviewIdentityConstructionInventory)?
 
+pub fn run_state_wire_with_control(String, Int, Bool, Bool, Bool, Bool, Int, Int, Int) -> Result[String, RunStateObservationIssue]
+
 pub fn run_wait_ready(String, Int64?, Int, Int, Int) -> Result[Bool, RunWaitIssue]
 
 pub fn run_wait_ready_until(String, Int64?, RunWaitUntil, Int, Int, Int) -> Result[Bool, RunWaitIssue]
@@ -2934,6 +2936,7 @@ pub(all) enum RunStateIssue {
 } derive(Eq, @debug.Debug)
 
 type RunStateObservation
+pub fn RunStateObservation::control_revision_and_stop(Self) -> (Int64, Bool)?
 pub fn RunStateObservation::key(Self) -> String
 pub fn RunStateObservation::next_revision(Self, String?, Int64) -> Result[Int64, RunStateObservationIssue]
 pub fn RunStateObservation::wire(Self, Int64) -> Result[String, RunStateObservationIssue]

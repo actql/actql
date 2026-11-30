@@ -56,6 +56,25 @@ type StopExecutionBinding = (execution: PhysicalExecution) =>
   (settled: object, causes: StopCauses) => Promise<StopStatus>;
 type Publisher = Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
 type ObservePublication = (ref: Ref) => boolean | Promise<boolean>;
+declare const settledStopBrand: unique symbol;
+export type NodeValuesSettledStop = Readonly<{
+  ref: Ref;
+  publicationCommitted: boolean;
+  causes: StopCauses;
+  [settledStopBrand]: true;
+}>;
+const settledStops = new WeakMap<NodeValuesSettledStop, () => RuntimeObject>();
+
+export function borrowNodeValuesSettledStop(stop: NodeValuesSettledStop, ref: Ref): RuntimeObject {
+  const borrow = settledStops.get(stop);
+  if (borrow === undefined || stop.ref.namespaceId !== ref.namespaceId ||
+      stop.ref.authorityScopeCid !== ref.authorityScopeCid ||
+      stop.ref.runDefinitionCid !== ref.runDefinitionCid) {
+    throw new Error('ClientRunStopCleanupOriginalUnavailable');
+  }
+  return borrow();
+}
+
 type Input = Readonly<{
   accepted: AcceptedNodeValuesFirstWrite;
   requested: object;
@@ -68,6 +87,7 @@ type Input = Readonly<{
   fundSubmission: FundDecode;
   fundDecode: FundDecode;
   fundEncode: FundEncode;
+  settle?(stop: NodeValuesSettledStop): Promise<void>;
 }>;
 
 function original(value: unknown): RuntimeObject {
@@ -142,7 +162,7 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
 }
 
 type PhysicalClaimInput = Pick<Input, 'requested' | 'referenceWire' | 'current' |
-  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode'>;
+  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'>;
 
 type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
@@ -256,7 +276,22 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
           // Completion of this successful Values route uses both the actual
           // cleanup receipt and the committed result of this original Run.
           if (!publicationCommitted && !causes.failureObserved && !causes.cancellationRequested) throw denied();
-          observeClaim();
+          if (input.settle === undefined) {
+            observeClaim();
+          } else {
+            const stop = Object.freeze({ref: reservation.ref, publicationCommitted, causes}) as NodeValuesSettledStop;
+            settledStops.set(stop, () => {
+              if (current() !== true || !matchesSettledDispatchExecution(settled, execution)) throw denied();
+              assertSameOwner();
+              observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
+              return committed;
+            });
+            try {
+              await input.settle(stop);
+            } finally {
+              settledStops.delete(stop);
+            }
+          }
           return 'observed';
         } finally {
           observing = false;

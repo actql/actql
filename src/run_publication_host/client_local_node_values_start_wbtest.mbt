@@ -204,6 +204,7 @@ fn verify_node_values_pending_start(
   assert_true(physical.dispatch_reserved)
   assert_true(physical.physical_start_claimed)
   rows[1] = ("client_runs", { ..reserved_before, revision: 2L, body: claimed, })
+  verify_node_values_settled_control(claim, rows)
   let claimed_observed = observe_client_local_node_values_start_step(
     claim,
     reference,

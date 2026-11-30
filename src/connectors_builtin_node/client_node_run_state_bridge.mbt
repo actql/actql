@@ -8,6 +8,8 @@ pub fn client_prepare_node_run_state_storage_update(
   manifest : @publication.PublicationContract?,
   wire : String,
   fund : (Double, Double, Double, Double) -> Bool,
+  settled : ClientNodeValuesPhysicalClaim?,
+  physical_read : ClientNodeSubmissionPhysicalRead,
 ) -> Result[
   (@publication_host.ClientRunStateStorageUpdate, String?)?,
   @publication_host.ClientSavedRunStateUpdateIssue,
@@ -21,6 +23,22 @@ pub fn client_prepare_node_run_state_storage_update(
     is Some((_, definition)) else {
     return Err(@publication_host.OriginalUnavailable)
   }
+  let lost : @publication_host.ClientSavedRunStateUpdateIssue = OriginalUnavailable
+  let settle = settled.map(claim => {
+    snapshot => {
+      @publication_host.read_client_local_node_values_settled_owner(
+        claim.step,
+        claim.receipt,
+        snapshot,
+        (namespace_name, key, extent) => {
+          client_node_submission_read_point(
+            physical_read, namespace_name, key, extent,
+          ).map_err(_ => lost)
+        },
+        lost,
+      )
+    }
+  })
   @publication_host.prepare_client_run_state_storage_update(
     before,
     current,
@@ -41,6 +59,8 @@ pub fn client_prepare_node_run_state_storage_update(
         working.high.to_double(),
       )
     },
+    settle~,
+    project_control=true,
   ).map(candidate => {
     candidate.map(update => {
       (
@@ -58,20 +78,19 @@ pub fn client_visit_node_run_state_storage_update(
   guard_row : (String, String, Double, Double, Bytes) -> Bool,
   mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
 ) -> Bool {
-  let (guards, write) = @publication_host.client_run_state_storage_update_rows(
+  let (guards, writes) = @publication_host.client_run_state_storage_update_rows(
     update,
   )
   client_visit_node_submission_exact_rows(guards, guard_row) &&
-  (match write {
-    None => false
-    Some(write) =>
-      client_visit_node_submission_mutation(
-        write.target.namespace_name,
-        write.target.key,
-        write.expected_revision,
-        write.body,
-        mutation,
-      )
+  !writes.is_empty() &&
+  writes.all(write => {
+    client_visit_node_submission_mutation(
+      write.target.namespace_name,
+      write.target.key,
+      write.expected_revision,
+      write.body,
+      mutation,
+    )
   })
 }
 
@@ -82,12 +101,16 @@ pub fn client_confirm_node_run_state_storage_update(
   acknowledged : @publication_host.ClientJournalOriginalDataStamp?,
   observed : @publication_host.ClientJournalOriginalDataStamp?,
   read_current : () -> @publication_host.ClientSavedSubmissionSnapshot,
+  guard_owner : (String, String, Double, Double, Bytes) -> Bool,
 ) -> Result[String, @publication_host.ClientSavedRunStateUpdateIssue] {
   @publication_host.confirm_client_run_state_storage_update(
     update,
     read_current,
     acknowledged~,
     observed~,
+    confirm_owner=Some(owner => {
+      client_visit_node_submission_exact_rows([owner], guard_owner)
+    }),
   )
 }
 

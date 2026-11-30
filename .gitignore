@@ -4665,6 +4665,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/client-values-publication-commit.mjs
 /adapters/host-node/client-values-publication-installation.d.mts
 /adapters/host-node/client-values-publication-installation.mjs
+/adapters/host-node/client-values-run-state.d.mts
+/adapters/host-node/client-values-run-state.mjs
 /adapters/host-node/client-values-saved-original.d.mts
 /adapters/host-node/client-values-saved-original.mjs
 /adapters/host-node/client-values-submission.d.mts

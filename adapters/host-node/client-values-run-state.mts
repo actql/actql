@@ -1,7 +1,9 @@
 import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
-import {stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
+import {bindDeliveryStorageRead, journalNonnegativeI64, stageSdkDeliveryStoragePlan}
+  from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindNodeValuesSavedRead} from './client-values-saved-original.mjs';
+import {borrowNodeValuesSettledStop, type NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import type {WireRunRef, WireRunState} from '../../packages/client-wire/index.js';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 
@@ -12,16 +14,21 @@ type Funding = Parameters<ReadSaved>[3] & Readonly<{
 type Rows = Parameters<ReadSaved>[1];
 type DataStamp = Parameters<Parameters<NodeValuesJournal['facts']['read']>[0]>[1];
 type RuntimeObject = object & Readonly<{then?: never}>;
+type ReadPhysical = (namespace: string, key: string, low: number, high: number,
+  present: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
+  missing: SynchronousRuntimeData) => SynchronousRuntimeData;
+type CheckPhysical = (namespace: string, key: string, low: number, high: number, body: Uint8Array) => boolean;
 type Runtime = Readonly<{
   clientPrepareNodeRunStateStorageUpdate(
     before: object, beforeMark: DataStamp, currentMark: DataStamp, read: () => object,
     manifest: object | undefined, wire: string, fund: Funding['state'],
+    settled: RuntimeObject | undefined, physicalRead: ReadPhysical,
   ): unknown;
   clientVisitNodeRunStateStorageUpdate(
     update: RuntimeObject, ...visit: Parameters<Parameters<typeof stageSdkDeliveryStoragePlan>[1]>
   ): boolean;
   clientConfirmNodeRunStateStorageUpdate(update: RuntimeObject, acknowledged: DataStamp | undefined,
-    observed: DataStamp | undefined, read: () => object): unknown;
+    observed: DataStamp | undefined, read: () => object, checkOwner: CheckPhysical): unknown;
 }>;
 type RunStateObservation = Readonly<{
   wire: string;
@@ -34,6 +41,7 @@ type Operation = Readonly<{
   current(): boolean;
   observe(saved: object): RunStateObservation | PromiseLike<RunStateObservation>;
   fund: Funding;
+  settled?: NodeValuesSettledStop;
 }>;
 
 const fail = (code: string) => Object.assign(new Error(code), {code});
@@ -50,10 +58,11 @@ export function bindNodeValuesRunState(moon: unknown,
     throw fail('RunStateObservationUnavailable');
   }
   const readSaved = bindNodeValuesSavedRead(moon);
-  return async ({ref: originalRef, current, authorize, observe, fund}: Operation): Promise<WireRunState> => {
+  return async ({ref: originalRef, current, authorize, observe, fund, settled}: Operation): Promise<WireRunState> => {
     const ref = Object.freeze({...originalRef});
     const assertCurrent = () => {
       if (current() !== true) throw fail('RunStateAccessDenied');
+      if (settled !== undefined) borrowNodeValuesSettledStop(settled, ref);
     };
     const withRead = <Value extends SynchronousRuntimeData>(rows: Rows,
       use: (read: () => ReturnType<ReadSaved>) => Value) =>
@@ -63,9 +72,11 @@ export function bindNodeValuesRunState(moon: unknown,
         if (policy === undefined) throw fail('RunStateObservationUnavailable');
         return use(() => readSaved(ref, rows, current, fund, policy));
       });
-    const confirm = (plan: RuntimeObject, read: () => object,
+    const confirm = (plan: RuntimeObject, rows: Rows, read: () => object,
       acknowledged?: DataStamp, observed?: DataStamp) => {
-      const wire = checked(runtime.clientConfirmNodeRunStateStorageUpdate(plan, acknowledged, observed, read));
+      const wire = checked(runtime.clientConfirmNodeRunStateStorageUpdate(plan, acknowledged, observed, read,
+        (namespace, key, low, high, body) =>
+          rows.matchExact([{key: {namespace, key}, revision: journalNonnegativeI64([low, high]), body}])));
       if (typeof wire !== 'string') throw fail('RunStateObservationUnavailable');
       assertCurrent();
       return wire;
@@ -80,8 +91,14 @@ export function bindNodeValuesRunState(moon: unknown,
     assertCurrent();
 
     const selected = journal.facts.read((rows, mark) => withRead(rows, read => {
+      const physicalRead = bindDeliveryStorageRead(rows, fund.body);
+      const claim = settled === undefined ? undefined : borrowNodeValuesSettledStop(settled, ref);
       const plan = runtimeUnboxedReferenceOption(checked(runtime.clientPrepareNodeRunStateStorageUpdate(
-        before.saved.snapshot, before.mark, mark, () => read().snapshot, manifest, wire, fund.state)));
+        before.saved.snapshot, before.mark, mark, () => read().snapshot, manifest, wire, fund.state, claim,
+        (namespace, key, low, high, present, missing) => {
+          const original = physicalRead(namespace, key, [low, high]);
+          return original === undefined ? missing : present(original.key, ...original.revision, original.body);
+        })));
       if (plan === undefined) throw fail('RunStateObservationChanged');
       const update = runtimeField(plan, 0);
       const retainedWire = runtimeUnboxedReferenceOption(runtimeField(plan, 1));
@@ -103,7 +120,7 @@ export function bindNodeValuesRunState(moon: unknown,
     const {original} = selected;
     const confirmRows = (rows: Rows, acknowledged?: DataStamp, mark?: DataStamp) =>
       withRead(rows, read => observation.withCurrent(() =>
-        confirm(original, () => read().snapshot, acknowledged, mark)));
+        confirm(original, rows, () => read().snapshot, acknowledged, mark)));
     let staged = false;
     let rolledBack = false;
     let acknowledged: DataStamp;
