@@ -132,6 +132,8 @@
     "proofs/ci-evidence/mutation-inventory.mts",
     "proofs/ci-evidence/check.mts",
     "proofs/ci-evidence/check.test.mts",
+    "proofs/ci-evidence/checker-plan-fixture.mts",
+    "proofs/ci-evidence/check-structural.test.mts",
     "proofs/ci-evidence/transport.mts",
     "proofs/ci-evidence/transport.test.mts",
     "proofs/events-bridge/check.mts",

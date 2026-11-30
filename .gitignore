@@ -6067,3 +6067,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/transport.d.mts
 /proofs/ci-evidence/transport.test.mjs
 /proofs/ci-evidence/transport.test.d.mts
+/proofs/ci-evidence/checker-plan-fixture.mjs
+/proofs/ci-evidence/checker-plan-fixture.d.mts
+/proofs/ci-evidence/check-structural.test.mjs
+/proofs/ci-evidence/check-structural.test.d.mts
