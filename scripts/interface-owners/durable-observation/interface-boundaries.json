@@ -2876,7 +2876,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3086,7 +3086,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3334,7 +3334,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-capture-custody.mts",
@@ -3580,7 +3580,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               }
             ],
             "identity": [
@@ -3652,7 +3652,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               }
             ],
             "identity": [
@@ -4094,7 +4094,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4255,7 +4255,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4425,7 +4425,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4579,7 +4579,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -4736,7 +4736,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
@@ -5042,7 +5042,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.mts",
-                "anchor": "original.entry"
+                "anchor": "original?.entry === undefined"
               },
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
