@@ -6097,3 +6097,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/observation-ack-loss-proxy.test.mjs
 /scripts/fixtures/hubspot-approval/three-source-mock-project.d.mts
 /scripts/fixtures/hubspot-approval/three-source-mock-project.mjs
+/scripts/javascript-source-inventory.mjs
+/scripts/javascript-source-inventory.d.mts
+/scripts/javascript-source-inventory.test.mjs
+/scripts/javascript-source-inventory.test.d.mts
