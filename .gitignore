@@ -808,6 +808,22 @@ target/
 /scripts/generate-local-sqlite-format.d.mts
 /adapters/store-local/local-sqlite-format.generated.mjs
 /adapters/store-local/local-sqlite-format.generated.d.mts
+/adapters/store-local/local-sqlite-format-inspection.d.mts
+/adapters/store-local/local-sqlite-format-inspection.mjs
+/adapters/store-local/local-sqlite-format-inspection.test.d.mts
+/adapters/store-local/local-sqlite-format-inspection.test.mjs
+/adapters/store-local/local-sqlite-record-rows.d.mts
+/adapters/store-local/local-sqlite-record-rows.mjs
+/adapters/store-local/local-sqlite-state-directory.d.mts
+/adapters/store-local/local-sqlite-state-directory.mjs
+/adapters/store-local/local-sqlite-store.d.mts
+/adapters/store-local/local-sqlite-store.mjs
+/scripts/ordinary-priority-evidence.d.mts
+/scripts/ordinary-priority-evidence.mjs
+/scripts/python-performance-artifact.d.mts
+/scripts/python-performance-artifact.mjs
+/scripts/python-release-cold-archive.d.mts
+/scripts/python-release-cold-archive.mjs
 
 /scripts/generate-ledger-transport-contract.test.mjs
 /scripts/generate-ledger-transport-contract.test.d.mts
