@@ -603,39 +603,12 @@ fn exercise_original_s7_memory_saved(
   lose_publication_ack? : Bool = false,
   lose_delivery_ack? : Bool = false,
 ) -> String raise {
-  let (memory, intent, reference, submitted) = prepare_s7_memory_submission(
-    source_text,
-    None,
+  let (memory, keys, scope) = s7_memory_publish_sdk_original(
+    source_text, expected_rows, expected_storage, expected_fields, expected_schema,
+    unordered, lose_publication_ack,
   )
+  let reference = scope.saved.reference
   let port = @memory_test.funded_memory_port()
-  let mut plan_cid = None
-  let mut keys = None
-  exercise_source_free_named_publication(
-    source_text,
-    expected_rows,
-    expected_storage,
-    expected_fields,
-    (name, _, schema) => {
-      assert_eq(name, "answer")
-      assert_eq(schema, expected_schema)
-    },
-    unordered~,
-    original=Some((submitted, reference)),
-    before_compute=Some(plan => {
-      assert_true(plan_cid is None)
-      s7_memory_stage_run(memory, reference, intent, plan)
-      plan_cid = Some(local_run_definition_cid(plan))
-    }),
-    on_publication=Some(original => {
-      assert_true(keys is None)
-      keys = Some(
-        s7_memory_publish(
-          memory, original, expected_fields, lose_publication_ack,
-        ),
-      )
-    }),
-  )
-  let keys = keys.unwrap()
   assert_eq(@memory_test.memory_write_counts(memory).0, 3)
   let (memory, initial_receipt, initial_bytes) = s7_memory_verify_delivery(
     memory,
@@ -644,6 +617,7 @@ fn exercise_original_s7_memory_saved(
     expected_rows,
     expected_fields,
     unordered,
+    First(scope),
     lose_terminal_ack=lose_delivery_ack,
   )
   let before = @memory_test.memory_write_counts(memory)
@@ -667,7 +641,7 @@ fn exercise_original_s7_memory_saved(
     is Ok(_),
   )
   let run = @host.client_saved_submission_record(saved).run_admission.unwrap()
-  assert_eq(run.1, plan_cid.unwrap())
+  assert_eq(run.1, local_run_definition_cid(scope.preflight.intent.plan))
   let index = s7_memory_contract(memory, "public_index_entry", keys.index)
   let manifest = s7_memory_contract(memory, "result_manifest", keys.manifest)
   let receipt = s7_memory_contract(memory, "run_receipt", keys.receipt)
@@ -737,7 +711,13 @@ fn exercise_original_s7_memory_saved(
   )
   assert_eq(@memory_test.memory_write_counts(memory), before)
   let (memory, saved_receipt, saved_bytes) = s7_memory_verify_delivery(
-    memory, keys, "saved-result", expected_rows, expected_fields, unordered,
+    memory,
+    keys,
+    "saved-result",
+    expected_rows,
+    expected_fields,
+    unordered,
+    Reopened(scope.saved),
   )
   assert_true(saved_receipt != initial_receipt)
   assert_eq(initial_bytes, saved_bytes)

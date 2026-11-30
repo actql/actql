@@ -397,26 +397,75 @@ fn original_s7_check_report(source_text : String) -> Map[String, Json] raise {
 }
 
 ///|
+fn s7_original_check_reason_codes(
+  report : Map[String, Json],
+) -> Array[String] raise {
+  guard report.get("reasons") is Some(Array(reasons)) else {
+    fail("the original Check must report ordered reasons")
+  }
+  reasons.map(reason => {
+    guard reason is Object(value) && value.get("code") is Some(String(code)) else {
+      fail("the original Check reason must have a code")
+    }
+    code
+  })
+}
+
+///|
 fn assert_original_s7_default_check_codes(
   case_id : String,
   source_text : String,
   report : Map[String, Json],
   expected : Array[String],
 ) -> Unit raise {
-  guard report.get("reasons") is Some(Array(reasons)) else {
-    fail("the original Check must report ordered reasons")
-  }
-  let codes = reasons.map(reason => {
-    guard reason is Object(value) && value.get("code") is Some(String(code)) else {
-      fail("the original Check reason must have a code")
-    }
-    code
-  })
+  let codes = s7_original_check_reason_codes(report)
   assert_eq(codes, expected)
   println(
-    "S7_DEFAULT_CHECK\t" + case_id + "\t" +
-    @sha.hex(@utf8.encode(source_text)) + "\t" + codes.join(","),
+    "S7_DEFAULT_CHECK\t" +
+    case_id +
+    "\t" +
+    @sha.hex(@utf8.encode(source_text)) +
+    "\t" +
+    codes.join(","),
   )
+}
+
+///|
+test "S7 original pre-Run Check compares the public reasons without creating a Run" {
+  let memory = @memory_test.new_memory_submission_journal()
+  let port = @memory_test.funded_memory_port()
+  for
+    (case_id, source_text, expected) in @memory_test.original_pre_run_check_cases() {
+    let report = original_s7_check_report(source_text)
+    guard report.get("runnable") is Some(Object(runnable)) else {
+      fail("missing public Check runnability for " + case_id)
+    }
+    assert_eq(runnable.get("verdict"), Some(Json::string("no")), msg=case_id)
+    let codes = s7_original_check_reason_codes(runnable)
+    assert_eq(codes, [expected], msg=case_id)
+    assert_true(
+      @memory_test.memory_step_disposition(memory, port, BeginDeferred)
+      is TransactionAcknowledged,
+    )
+    s7_memory_assert_empty(memory, [
+      "client_submitted_intents", "client_runs", "client_run_reference_index", "publication_contract",
+      "result_payload",
+    ])
+    assert_true(
+      @memory_test.memory_step_disposition(memory, port, Commit)
+      is TransactionAcknowledged,
+    )
+    assert_eq(@memory_test.memory_write_counts(memory), (0, 0))
+    println(
+      "S7_PRE_RUN_CHECK\t" +
+      case_id +
+      "\t" +
+      @sha.hex(@utf8.encode(source_text)) +
+      "\t" +
+      codes.join(","),
+    )
+  }
+  @memory_test.close_memory_journal(memory).unwrap() |> ignore
 }
 
 ///|

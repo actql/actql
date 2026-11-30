@@ -70,6 +70,82 @@ priv enum S7MemorySDKDeliverySource {
 }
 
 ///|
+priv struct S7MemoryPreparedDelivery {
+  first : LocalSDKReadDeliveryPreparation
+  source : LocalSDKReadSource
+  account : @authorization.AdmittedAccountConfiguration
+  finite : @host.ClientLocalRunPolicyOriginal
+  saved : S7MemorySDKSavedScope
+}
+
+///|
+fn s7_memory_stage_sdk_terminal(
+  memory : @memory_test.MemoryJournal,
+  delivery : S7MemoryPreparedDelivery,
+  encoding : LocalSDKPayloadEncoding,
+  owner : @publication.PublicationCommitPreparation,
+  view : @publication.PublicationCommitReadView,
+  attempt_id : String,
+) -> String raise {
+  let read = (table, key) => s7_memory_point(memory, table, key)
+  let terminal = encoding
+    .prepare_terminal_for_source(
+      delivery.source,
+      delivery.account,
+      delivery.finite,
+      delivery.saved.selection,
+      delivery.saved.adoption,
+      owner,
+      view,
+      "answer",
+      "jsonl",
+      attempt_id,
+      "2026-10-13T00:00:05.000Z",
+      16,
+      read,
+      () => Ok(()),
+    )
+    .unwrap()
+  let writes = terminal
+    .storage_mutations_from_store(read, () => Ok(()))
+    .unwrap()
+  assert_eq(writes.map(write => write.expected_revision), [None, None, Some(0L)])
+  let port = @memory_test.funded_memory_port()
+  let staged : Array[@host.ClientJournalPhysicalStagedMutation] = []
+  for write in writes {
+    let revision = match write.expected_revision {
+      None => (port.insert)(memory, write.target, write.body).unwrap()
+      Some(revision) =>
+        (port.compare_exchange)(memory, write.target, revision, write.body).unwrap()
+    }
+    assert_eq(
+      revision,
+      write.expected_revision.map(old => old + 1L).unwrap_or(0L),
+    )
+    staged.push(@host.AppliedMutation(revision))
+  }
+  terminal
+  .validate_applied_for_source(
+    delivery.source,
+    delivery.account,
+    delivery.finite,
+    delivery.saved.selection,
+    delivery.saved.adoption,
+    owner,
+    view,
+    "answer",
+    "jsonl",
+    attempt_id,
+    16,
+    staged,
+    () => (Ok(()) : Result[Unit, String]),
+  )
+  .unwrap()
+  terminal.observe_staged_successor_rows(read).unwrap()
+  @publication.publication_contract_identity(terminal.receipt.unwrap())
+}
+
+///|
 fn s7_memory_verify_delivery(
   memory : @memory_test.MemoryJournal,
   keys : S7MemoryPublicationKeys,
@@ -77,8 +153,9 @@ fn s7_memory_verify_delivery(
   expected_rows : Array[String],
   expected_fields : Array[String],
   unordered : Bool,
+  sdk_scope : S7MemorySDKDeliverySource,
   lose_terminal_ack? : Bool = false,
-  sdk_scope? : S7MemorySDKDeliverySource? = None,
+  emit_wire? : Bool = false,
 ) -> (@memory_test.MemoryJournal, String, Bytes) raise {
   let port = @memory_test.funded_memory_port()
   let before = @memory_test.memory_write_counts(memory)
@@ -102,182 +179,73 @@ fn s7_memory_verify_delivery(
     keys.manifest,
   )
   let at = "2026-10-13T00:00:04.000Z"
-  let (prepared, grant, attempt, streaming, usage, attempt_key) = match
-    sdk_scope {
-    Some(scope) => {
-      let (source, account, finite, saved) = match scope {
-        First(first) =>
-          (
-            local_sdk_read_source(
-              first.preflight,
-              selection=first.saved.selection,
-            ),
-            @authorization.admit_account_configuration_json(
-              @utf8.decode(first.saved.account_wire),
-            ).unwrap(),
-            first.finite,
-            first.saved,
-          )
-        Reopened(saved) => {
-          let (source, account, finite) = s7_memory_sdk_saved_source(
-            run, saved, owner, view, read,
-          )
-          (source, account, finite, saved)
-        }
-      }
-      let prepared = prepare_local_sdk_read_delivery_group_for_source(
-        source,
-        account,
-        finite,
-        saved.selection,
-        saved.adoption,
-        owner,
-        view,
-        "answer",
-        "jsonl",
-        attempt_id,
-        at,
-        16,
-        read,
-        () => Ok(()),
-      ).unwrap()
-      if prepared.install_evidence {
-        let evidence = prepared.evidence
-        s7_memory_insert(
-          memory,
-          "client_local_read_evidence",
-          evidence.key,
-          evidence.body,
-        )
-      }
-      assert_eq(prepared.usage_revision, None)
+  let (source, account, finite, saved) = match sdk_scope {
+    First(first) =>
       (
-        Some(prepared),
-        prepared.grant,
-        prepared.attempt,
-        prepared.streaming,
-        prepared.usage,
-        prepared.attempt_key,
+        local_sdk_read_source(first.preflight, selection=first.saved.selection),
+        @authorization.admit_account_configuration_json(
+          @utf8.decode(first.saved.account_wire),
+        ).unwrap(),
+        first.finite,
+        first.saved,
       )
-    }
-    None => {
-      let grant = @publication.issue_result_read_grant(
-        materials.index,
-        materials.manifest,
-        ["answer"],
-        ["jsonl"],
-        "local-user",
-        "download",
-        "sha256:" + "a".repeat(64),
-        65536,
-        1,
-        "2026-10-13T00:00:10.000Z",
-        "sha256:" + "b".repeat(64),
-        "sha256:" + @sha.hex(@utf8.encode(attempt_id)),
-        65536,
-        8192,
-        64,
-      ).unwrap()
-      let attempt_key = @sha.hex(@utf8.encode(attempt_id))
-      assert_true(read("delivery_attempt", attempt_key).unwrap() is None)
-      let attempt = @publication.issue_delivery_attempt(
-        materials.index,
-        materials.manifest,
-        grant,
-        "answer",
-        "jsonl",
-        attempt_id,
-        at,
-        65536,
-        8192,
-        64,
-      ).unwrap()
-      let grant_cid = @publication.publication_contract_identity(grant)
-      assert_true(read("result_read_grant_usage", grant_cid).unwrap() is None)
-      let usage = @publication.prepare_delivery_grant_usage_claim(
-        grant,
-        None,
-        attempt,
-        65536,
-        8192,
-        64,
-      ).unwrap()
-      assert_true(@publication.delivery_grant_usage_claim_is_new(usage))
-      let streaming = @publication.issue_delivery_record(
-        attempt,
-        None,
-        "streaming",
-        0,
-        "exact",
-        None,
-        None,
-        None,
-        None,
-        at,
-        [],
-        65536,
-        8192,
-        64,
-      ).unwrap()
-      (None, grant, attempt, streaming, usage, attempt_key)
+    Reopened(saved) => {
+      let (source, account, finite) = s7_memory_sdk_saved_source(
+        run, saved, owner, view, read,
+      )
+      (source, account, finite, saved)
     }
   }
-  for contract in [grant, attempt, streaming] {
+  let prepared = prepare_local_sdk_read_delivery_group_for_source(
+    source,
+    account,
+    finite,
+    saved.selection,
+    saved.adoption,
+    owner,
+    view,
+    "answer",
+    "jsonl",
+    attempt_id,
+    at,
+    16,
+    read,
+    () => Ok(()),
+  ).unwrap()
+  assert_eq(prepared.usage_revision, None)
+  let writes = sdk_read_delivery_installation_mutations(prepared)
+  assert_eq(writes.length(), 7)
+  for write in writes {
+    assert_eq(write.expected_revision, None)
     s7_memory_insert(
       memory,
-      "publication_contract",
-      @publication.publication_contract_identity(contract),
-      @utf8.encode(@publication.publication_contract_json(contract)),
+      write.target.namespace_name,
+      write.target.key,
+      write.body,
     )
   }
-  let grant_cid = @publication.publication_contract_identity(grant)
-  let attempt_cid = @publication.publication_contract_identity(attempt)
-  if prepared is Some(sdk) {
-    let (usage_key, _, _) = local_sdk_read_delivery_usage_row(sdk)
-    assert_eq(usage_key, grant_cid)
+  prepared.validate_first_commit(read, () => Ok(())).unwrap()
+  let delivery : S7MemoryPreparedDelivery = {
+    first: prepared,
+    source,
+    account,
+    finite,
+    saved,
   }
-  s7_memory_insert(
-    memory,
-    "delivery_attempt",
-    attempt_key,
-    @utf8.encode(attempt_cid),
-  )
-  s7_memory_insert(
-    memory,
-    "result_read_grant_usage",
-    grant_cid,
-    @utf8.encode(@publication.delivery_grant_usage_claim_wire(usage)),
-  )
-  s7_memory_insert(
-    memory,
-    "delivery_record_head",
-    attempt_cid,
-    @utf8.encode(@publication.publication_contract_json(streaming)),
-  )
-  if prepared is Some(sdk) {
-    sdk.validate_first_commit(read, () => Ok(())).unwrap()
-  }
+  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
   assert_true(
     @memory_test.memory_step_disposition(memory, port, Commit)
     is TransactionAcknowledged,
   )
-  if prepared is Some(sdk) {
-    assert_true(sdk.observe_first_commit(FirstCommitConfirmed))
-  }
-  owner.release_observed_commit(view).unwrap()
-  owner.release_view(view).unwrap()
+  assert_true(delivery.first.observe_first_commit(FirstCommitConfirmed))
 
   assert_true(
     @memory_test.memory_step_disposition(memory, port, BeginDeferred)
     is TransactionAcknowledged,
   )
-  let grant = s7_memory_contract(memory, "result_read_grant", grant_cid)
-  let attempt = s7_memory_contract(memory, "delivery_attempt", attempt_cid)
   let head = read("delivery_record_head", attempt_cid).unwrap().unwrap()
   assert_eq(head.revision, 0L)
-  if prepared is Some(sdk) {
-    observe_sdk_read_delivery_group(sdk, read).unwrap()
-  }
+  observe_sdk_read_delivery_group(delivery.first, read).unwrap()
   let streaming = @publication.admit_publication_contract(
     "delivery_record",
     @utf8.decode(head.body),
@@ -306,78 +274,49 @@ fn s7_memory_verify_delivery(
     unordered,
   )
   let output_bytes = @utf8.encode(output)
+  let encoding = prepare_local_sdk_payload_encoding_for_source(
+    delivery.source,
+    delivery.account,
+    delivery.finite,
+    delivery.saved.selection,
+    delivery.saved.adoption,
+    owner,
+    view,
+    delivery.first,
+    "answer",
+    "jsonl",
+    attempt_id,
+    at,
+    16,
+    65536,
+    65536,
+    read,
+    () => Ok(()),
+  ).unwrap()
+  let offered = encoding.feed(payload, true).unwrap()
+  assert_eq(offered, output_bytes)
+  if offered.length() == 0 {
+    assert_eq(encoding.observe_empty_output(), Ok(0L))
+  } else {
+    assert_true(
+      encoding.confirm_finished() is Err(Sink(DeliverySinkSourceIncomplete)),
+    )
+    assert_eq(encoding.confirm_chunk(), Ok(offered.length().to_int64()))
+  }
   assert_true(
     @memory_test.memory_step_disposition(memory, port, Commit)
     is TransactionAcknowledged,
   )
 
-  let length = output_bytes.length()
-  let sink = @publication.prepare_delivery_sink_progress(length.to_int64()).unwrap()
-  if length == 0 {
-    sink.offer(b"", true).unwrap()
-    assert_eq(sink.observe_empty_output(), Ok(0L))
-  } else {
-    let split = length / 2
-    assert_true(split > 0)
-    sink.offer(output_bytes[:split].to_owned(), false).unwrap()
-    assert_eq(sink.confirmed_bytes(), 0L)
-    assert_eq(sink.confirm_chunk(), Ok(split.to_int64()))
-    sink.offer(output_bytes[split:].to_owned(), true).unwrap()
-    assert_true(sink.confirm_finished() is Err(DeliverySinkSourceIncomplete))
-    assert_eq(sink.confirm_chunk(), Ok(length.to_int64()))
-  }
-  let acknowledged = sink.confirm_finished().unwrap()
-  assert_eq(acknowledged.confirmed_bytes, length.to_int64())
-  let output_digest = @sha.hex(output_bytes)
-  assert_eq(acknowledged.delivered_sha256, "sha256:" + output_digest)
-  let receipt = @publication.issue_result_delivery_receipt(
-    materials.index,
-    materials.manifest,
-    grant,
-    attempt,
-    acknowledged.confirmed_bytes.to_int(),
-    output_digest,
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  let terminal = @publication.issue_delivery_record(
-    attempt,
-    Some(streaming),
-    "succeeded",
-    acknowledged.confirmed_bytes.to_int(),
-    "exact",
-    None,
-    Some(output_digest),
-    Some(receipt),
-    None,
-    "2026-10-13T00:00:05.000Z",
-    [],
-    65536,
-    8192,
-    64,
-  ).unwrap()
-  @publication.validate_delivery_record_transition(Some(streaming), terminal).unwrap()
-  let receipt_cid = @publication.publication_contract_identity(receipt)
   assert_true(
     @memory_test.memory_step_disposition(memory, port, BeginImmediate)
     is TransactionAcknowledged,
   )
-  s7_memory_insert(
-    memory,
-    "publication_contract",
-    receipt_cid,
-    @utf8.encode(@publication.publication_contract_json(receipt)),
+  let receipt_cid = s7_memory_stage_sdk_terminal(
+    memory, delivery, encoding, owner, view, attempt_id,
   )
-  assert_eq(
-    (port.compare_exchange)(
-      memory,
-      { namespace_name: "delivery_record_head", key: attempt_cid, },
-      head.revision,
-      @utf8.encode(@publication.publication_contract_json(terminal)),
-    ).unwrap(),
-    1L,
-  )
+  owner.release_observed_commit(view).unwrap()
+  owner.release_view(view).unwrap()
   if lose_terminal_ack {
     @memory_test.lose_memory_commit_ack(memory).unwrap()
   }
@@ -391,23 +330,15 @@ fn s7_memory_verify_delivery(
   }
   let after = @memory_test.memory_write_counts(memory)
   assert_eq(after.0, before.0 + 2)
-  let retained = match sdk_scope {
-    Some(scope) => {
-      let saved = match scope {
-        First(first) => first.saved
-        Reopened(saved) => saved
-      }
-      s7_memory_sdk_lookup_reply(
-        memory,
-        run,
-        saved,
-        attempt_id,
-        receipt_cid,
-        reject_replay=lose_terminal_ack,
-      )
-    }
-    None => s7_memory_lookup_delivery_receipt(memory, keys, attempt_id)
-  }
+  let retained = s7_memory_sdk_lookup_reply(
+    memory,
+    run,
+    delivery.saved,
+    attempt_id,
+    receipt_cid,
+    reject_replay=lose_terminal_ack,
+    emit_wire~,
+  )
   assert_eq(retained, receipt_cid)
   assert_eq(@memory_test.memory_write_counts(memory), after)
   (memory, retained, output_bytes)
@@ -449,8 +380,8 @@ fn s7_memory_lookup_delivery_receipt(
     namespace_id: run.namespace_id,
     authority_scope_cid: run.authority_scope_cid,
     run_definition_cid: run.run_definition_cid,
-    principal_id: "local-user",
-    purpose: "download",
+    principal_id: "local-cli",
+    purpose: "python-local-read",
     result_name: "answer",
     attempt_id,
   }
@@ -462,6 +393,20 @@ fn s7_memory_lookup_delivery_receipt(
     @publication.delivery_attempt_lookup_matches_scope(attempt, grant, {
       ..scope,
       result_name: "other",
+    }),
+    Ok(false),
+  )
+  assert_eq(
+    @publication.delivery_attempt_lookup_matches_scope(attempt, grant, {
+      ..scope,
+      principal_id: "local-user",
+    }),
+    Ok(false),
+  )
+  assert_eq(
+    @publication.delivery_attempt_lookup_matches_scope(attempt, grant, {
+      ..scope,
+      purpose: "download",
     }),
     Ok(false),
   )
@@ -575,6 +520,7 @@ fn s7_memory_sdk_lookup_reply(
   attempt_id : String,
   receipt_cid : String,
   reject_replay? : Bool = false,
+  emit_wire? : Bool = false,
 ) -> String raise {
   let port = @memory_test.funded_memory_port()
   let before = @memory_test.memory_write_counts(memory)
@@ -674,18 +620,20 @@ fn s7_memory_sdk_lookup_reply(
     is TransactionAcknowledged,
   )
   assert_eq(@memory_test.memory_write_counts(memory), before)
-  println(
-    "S7_CLIENT_WIRE\tdelivery-attempt\t" +
-    run.namespace_id +
-    "\t" +
-    run.authority_scope_cid +
-    "\t" +
-    run.run_definition_cid +
-    "\t" +
-    attempt_id +
-    "\t" +
-    wire,
-  )
+  if emit_wire {
+    println(
+      "S7_CLIENT_WIRE\tdelivery-attempt\t" +
+      run.namespace_id +
+      "\t" +
+      run.authority_scope_cid +
+      "\t" +
+      run.run_definition_cid +
+      "\t" +
+      attempt_id +
+      "\t" +
+      wire,
+    )
+  }
   receipt_cid
 }
 
@@ -940,9 +888,19 @@ test "S7 original compat-13 reconciles cancel in the same memory Store after a l
 }
 
 ///|
-test "S7 original compat-13 restores Saved policy for receipt lookup and a cold named read" {
-  let text =
-    #|SELECT n FROM UNNEST([1,2,2,3]) AS n EXCEPT DISTINCT SELECT n FROM UNNEST([2,4]) AS n ORDER BY n
+fn s7_memory_publish_sdk_original(
+  text : String,
+  expected : Array[String],
+  storage : String,
+  fields : Array[String],
+  schema : String,
+  unordered : Bool,
+  lose_publication_ack : Bool,
+) -> (
+  @memory_test.MemoryJournal,
+  S7MemoryPublicationKeys,
+  S7MemorySDKLookupScope,
+) raise {
   let at = "2026-10-13T00:00:00.001Z"
   let bootstrap = @host.client_local_product_sdk_bootstrap_originals(
     "/private/local", at,
@@ -983,18 +941,18 @@ test "S7 original compat-13 restores Saved policy for receipt lookup and a cold 
     reference,
     policy: policy_original,
   }
-  let expected = ["{\"n\":1}", "{\"n\":3}"]
   let published = Ref(None)
   let first_policy = Ref(None)
   exercise_source_free_named_publication(
     text,
     expected,
-    "[{\"n\":1},{\"n\":3}]",
-    ["n"],
-    (name, _, schema) => {
+    storage,
+    fields,
+    (name, _, actual_schema) => {
       assert_eq(name, "answer")
-      assert_eq(schema, "{\"n\":{\"nullable\":false,\"type\":\"number\"}}")
+      assert_eq(actual_schema, schema)
     },
+    unordered~,
     original=Some((submitted, reference)),
     prepare_original=Some(input => {
       let tuple : @authorization.AccessTuple = {
@@ -1049,7 +1007,9 @@ test "S7 original compat-13 restores Saved policy for receipt lookup and a cold 
       )
     }),
     on_publication=Some(original => {
-      let keys = s7_memory_publish(memory, original, ["n"], false)
+      let keys = s7_memory_publish(
+        memory, original, fields, lose_publication_ack,
+      )
       let scope : S7MemorySDKLookupScope = {
         preflight: original.preflight,
         finite: first_policy.val.unwrap(),
@@ -1059,6 +1019,23 @@ test "S7 original compat-13 restores Saved policy for receipt lookup and a cold 
     }),
   )
   let (keys, scope) = published.val.unwrap()
+  (memory, keys, scope)
+}
+
+///|
+test "S7 original compat-13 restores Saved policy for receipt lookup and a cold named read" {
+  let text =
+    #|SELECT n FROM UNNEST([1,2,2,3]) AS n EXCEPT DISTINCT SELECT n FROM UNNEST([2,4]) AS n ORDER BY n
+  let expected = ["{\"n\":1}", "{\"n\":3}"]
+  let (memory, keys, scope) = s7_memory_publish_sdk_original(
+    text,
+    expected,
+    "[{\"n\":1},{\"n\":3}]",
+    ["n"],
+    "{\"n\":{\"nullable\":false,\"type\":\"number\"}}",
+    false,
+    false,
+  )
   let (reopened, original_receipt, first_bytes) = s7_memory_verify_delivery(
     memory,
     keys,
@@ -1066,8 +1043,9 @@ test "S7 original compat-13 restores Saved policy for receipt lookup and a cold 
     expected,
     ["n"],
     false,
+    First(scope),
     lose_terminal_ack=true,
-    sdk_scope=Some(First(scope)),
+    emit_wire=true,
   )
   let (reopened, saved_receipt, saved_bytes) = s7_memory_verify_delivery(
     reopened,
@@ -1076,7 +1054,8 @@ test "S7 original compat-13 restores Saved policy for receipt lookup and a cold 
     expected,
     ["n"],
     false,
-    sdk_scope=Some(Reopened(saved)),
+    Reopened(scope.saved),
+    emit_wire=true,
   )
   assert_eq(first_bytes, b"{\"n\":1}\n{\"n\":3}\n")
   assert_eq(saved_bytes, first_bytes)
