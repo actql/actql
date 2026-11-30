@@ -37,6 +37,18 @@
     ],
     "declaration": true
   },
+  "files": [
+    "benchmarks/retained-results/baseline-acquisition-capacity.mts",
+    "benchmarks/retained-results/baseline-feasibility.mts",
+    "benchmarks/retained-results/baseline-feasibility.test.mts",
+    "benchmarks/retained-results/baseline-small-join.mts",
+    "benchmarks/retained-results/comparison-eligibility.mts",
+    "benchmarks/retained-results/comparison-eligibility.test.mts",
+    "benchmarks/retained-results/equivalent-matrix-cases.mts",
+    "benchmarks/retained-results/release-artifacts.mts",
+    "benchmarks/retained-results/selection.mts",
+    "portability/corpus/nest-graph-fixtures.mts"
+  ],
   "include": [
     "scripts/**/*.mts",
     "scripts/fixtures/compiled-aql-text-bridge.d.ts",
