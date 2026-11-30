@@ -3,21 +3,22 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {retainedCase, workloads} from './fixtures.mjs';
 import {admitNativeEstimateProfile} from './native-estimate-profile.mjs';
+import type {NativeFreshCalibrationObservation, NativeFreshEstimateProfile} from './native-estimate-profile.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const revision = 'a'.repeat(40);
 const binaryDigest = cid('release probe');
 const trainingFixture = retainedCase(workloads[0], 'narrow', 1000);
 const targetFixture = retainedCase(workloads[0], 'narrow', 100);
 
-function bindTraining(profile) {
+function bindTraining(profile: NativeFreshEstimateProfile) {
   profile.estimateSource = cid(JSON.stringify({revision,
     trainingCaseId: trainingFixture.id, targetCaseId: targetFixture.id,
     binaryDigest, observations: profile.observations}));
 }
 
 function example() {
-  const observe = (fixture, selected) => ({
+  const observe = (fixture: ReturnType<typeof retainedCase>, selected: string[]): NativeFreshCalibrationObservation => ({
     case: fixture.id, status: 'verified-diagnostic',
     result: {rows_cid: fixture.identity().rowsCid, task_count: 3},
     taskIntervals: selected.map((name, index) => ({task: index + 1,
@@ -34,7 +35,7 @@ function example() {
   const ordinary = observe(targetFixture, ['local', 'local', 'local']);
   ordinary.selectionInput.localRates = ['2', '2', '2'];
   ordinary.selectionInput.nativeRates = ['5', '5', '5'];
-  const profile = {version: 'actql-native-retained-estimate-profile/0.1',
+  const profile: NativeFreshEstimateProfile = {version: 'actql-native-retained-estimate-profile/0.1',
     revision, binaryDigest, trainingCaseId: trainingFixture.id,
     targetCaseId: targetFixture.id,
     trainingSourceDefinitionSha256: cid(trainingFixture.createSourceSql),
@@ -54,9 +55,9 @@ test('admit explicit fresh training and held-out real choice correspondence', ()
   assert.deepEqual(result.nativeTaskMilliseconds, ['5', '5', '5']);
 });
 
-for (const [name, change, issue] of [
+const cases: [name: string, change: (item: NativeFreshCalibrationObservation) => void, issue: RegExp][] = [
   ['resident DuckDB sharing the fresh registration name', item => {
-    item.ownerCorrespondence.observations.choices[0].resident = true;
+    item.ownerCorrespondence!.observations.choices[0].resident = true;
   }, /NativeResidentTimingCannotCalibrateFresh/],
   ['resident offers enabled despite fresh selection', item => {
     item.selectionInput.residentPolicy = true;
@@ -68,15 +69,16 @@ for (const [name, change, issue] of [
     delete item.ownerCorrespondence;
   }, /MissingNativeCalibrationChoices/],
   ['choice for a different task', item => {
-    item.ownerCorrespondence.observations.choices[0].task = 2;
+    item.ownerCorrespondence!.observations.choices[0].task = 2;
   }, /NativeCalibrationChoiceTasksMismatch/],
   ['name-only substitution', item => {
-    item.ownerCorrespondence.observations.choices[0].name = 'local';
+    item.ownerCorrespondence!.observations.choices[0].name = 'local';
   }, /NativeCalibrationChoiceMismatch/],
   ['different actual registration', item => {
-    item.ownerCorrespondence.observations.choices[0].registration = 'local';
+    item.ownerCorrespondence!.observations.choices[0].registration = 'local';
   }, /NativeCalibrationRegistrationMismatch/],
-]) test(`reject training with ${name}, even with a matching training digest`, () => {
+];
+for (const [name, change, issue] of cases) test(`reject training with ${name}, even with a matching training digest`, () => {
   const input = example();
   change(input.profile.observations[1]);
   bindTraining(input.profile);
@@ -85,10 +87,10 @@ for (const [name, change, issue] of [
 
 test('held-out candidate choices obey the same fresh realization boundary', () => {
   const input = example();
-  input.profile.ordinary.ownerCorrespondence.observations.choices[0].resident = true;
+  input.profile.ordinary.ownerCorrespondence!.observations.choices[0].resident = true;
   assert.throws(() => admitNativeEstimateProfile(input),
     /NativeResidentTimingCannotCalibrateFresh/);
-  input.profile.ordinary.ownerCorrespondence.observations.choices[0].resident = false;
+  input.profile.ordinary.ownerCorrespondence!.observations.choices[0].resident = false;
   input.profile.ordinary.selectionInput.residentPolicy = true;
   assert.throws(() => admitNativeEstimateProfile(input),
     /NativeFreshCalibrationRequiresResidentDisabled/);

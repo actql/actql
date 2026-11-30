@@ -4,7 +4,15 @@
 import assert from 'node:assert/strict';
 import {admitNativePhysicalPhases} from './native-physical-phases.mjs';
 
-export function nativeCostObservation(observation) {
+type PhaseInput = Parameters<typeof admitNativePhysicalPhases>[0];
+type Correspondence = Pick<PhaseInput['ownerCorrespondence'], 'attempts'> &
+  {observations: {choices: readonly {task: number; resident: boolean; name: string}[]}};
+type CostObservation = {status: string; host: string; selectionInput?: {phaseObserver: boolean};
+  physicalPhaseEvents?: PhaseInput['events']; ownerCorrespondence: Correspondence;
+  taskIntervals: PhaseInput['taskIntervals']; result: {cleanup_us: number};
+  physicalPhases: ReturnType<typeof admitNativePhysicalPhases>};
+
+export function nativeCostObservation(observation: CostObservation) {
   assert.equal(observation.status, 'verified-diagnostic');
   assert.equal(observation.host, 'native');
   assert.equal(observation.selectionInput?.phaseObserver, true,
@@ -15,12 +23,12 @@ export function nativeCostObservation(observation) {
     cleanupMicroseconds: observation.result.cleanup_us});
   assert.deepEqual(observation.physicalPhases, phases,
     'NativeCostPhaseProjectionMismatch');
-  const sum = intervals => intervals.reduce((total, item) => total + item.elapsedMicroseconds, 0);
+  const sum = (intervals: readonly {elapsedMicroseconds: number}[]) => intervals.reduce((total, item) => total + item.elapsedMicroseconds, 0);
   const tasks = phases.taskExecutionIntervals.map(outer => {
-    const choice = observation.ownerCorrespondence.observations.choices.find(item => item.task === outer.task);
+    const choice = observation.ownerCorrespondence.observations.choices.find(item => item.task === outer.task)!;
     const shared = phases.intervals.filter(item => item.task === outer.task &&
       ['environment', 'import'].includes(item.phase));
-    const release = phases.taskReleaseIntervals.find(item => item.task === outer.task);
+    const release = phases.taskReleaseIntervals.find(item => item.task === outer.task)!;
     const execution = outer.elapsedMicroseconds - sum(shared);
     const total = execution + release.elapsedMicroseconds;
     assert(Number.isSafeInteger(total) && total >= 0, 'InvalidNativeTaskCost');

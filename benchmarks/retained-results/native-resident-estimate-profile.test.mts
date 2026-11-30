@@ -4,6 +4,7 @@ import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {retainedCase, workloads} from './fixtures.mjs';
 import {admitNativeOwnerObservations} from './native-owner-observations.mjs';
+import type {NativeOwnerObservations, NativeUsage} from './native-owner-observations.mjs';
 import {admitNativePhysicalPhases} from './native-physical-phases.mjs';
 import {nativeCostObservation} from './native-cost-observation.mjs';
 import {managedCaseLedgerLimits} from './managed-configuration.mjs';
@@ -14,34 +15,49 @@ const trainingFixture = retainedCase(workloads[0], 'narrow', 1000);
 const targetFixture = retainedCase(workloads[0], 'narrow', 100);
 const revision = 'a'.repeat(40), binaryDigest = 'sha256:' + 'b'.repeat(64);
 const input = {trainingFixture, targetFixture, revision, binaryDigest};
-const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+type Training = Parameters<typeof deriveNativeResidentRates>[0][number];
+type Observation = Training['observation'];
+type PhaseEvent = NonNullable<Parameters<typeof admitNativePhysicalPhases>[0]['events']>[number];
+type Profile = NonNullable<Parameters<typeof admitNativeResidentEstimateProfile>[0]['profile']>;
+type Rates = Profile['rates'];
+type ResidentRates = Profile['residentEstimates'];
+type Leg = Training['leg'];
+type Offer = NonNullable<NativeOwnerObservations['candidates'][number]['body'][5][number][5][number]>;
+type Assignment = NativeOwnerObservations['candidates'][number]['body'][5][number];
+const digest = (bytes: string) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 const resident = {preparationMilliseconds: '1', cleanupMilliseconds: '1',
   taskMilliseconds: ['1', '1', '1'], importMilliseconds: ['1', '1', null, null]};
 
-function observation(fixture, leg, rates, residentEstimates) {
+function observation(fixture: ReturnType<typeof retainedCase>, leg: Leg,
+  rates: Rates, residentEstimates?: ResidentRates): Observation {
   const selected = leg === 'resident' ? ['resident', 'resident', 'resident'] :
     leg === 'mixed' ? ['local', 'resident', 'resident'] :
       Array(3).fill(leg === 'fresh' ? 'duckdb' : 'local');
-  const kinds = ['local', 'fresh', ...(residentEstimates ? ['resident'] : [])];
-  const offer = (kind, task) => [task, kind === 'local' ? 'local' : 'duckdb', '2', 1,
+  const kinds: Exclude<Leg, 'mixed'>[] = ['local', 'fresh', ...(residentEstimates ? ['resident'] as const : [])];
+  const offer = (kind: Exclude<Leg, 'mixed'>, task: number): Offer => [task, kind === 'local' ? 'local' : 'duckdb', '2', 1,
     '0', '100', '256', '0', [[[], (kind === 'resident'
-      ? residentEstimates.taskMilliseconds : rates[kind])[task - 1]]],
-    kind === 'resident' ? ['128', {lines: [{milliseconds: residentEstimates.preparationMilliseconds}]},
-      {lines: [{milliseconds: residentEstimates.cleanupMilliseconds}]},
-      residentEstimates.importMilliseconds.map(milliseconds => [{lines: [{milliseconds}]}])] : null];
-  const assignments = kinds.map((kind, position) => [position, '10', '0', '100', '256',
+      ? residentEstimates!.taskMilliseconds : rates[kind])[task - 1]]],
+    kind === 'resident' ? ['128', {lines: [{milliseconds: residentEstimates!.preparationMilliseconds}]},
+      {lines: [{milliseconds: residentEstimates!.cleanupMilliseconds}]},
+      residentEstimates!.importMilliseconds.map(milliseconds => [{lines: [{milliseconds}]}])] : null];
+  const assignments = kinds.map<Assignment>((kind, position) => [position, '10', '0', '100', '256',
     [null, ...[1, 2, 3].map(task => offer(kind, task))]]);
   const zero = {task: 1, planningWork: 0, attempts: 0, holdings: 0, heldBytes: 0,
     reservedExecutionBytes: 0, reservedRetentionBytes: 0, reservedTransferBytes: 0,
     uncertainTransferBytes: 0, environments: 0, imports: 0, borrowedInputs: 0,
     importedRows: 0, unconfirmedEnvironments: 0, importScratchBytes: 0,
     taskDemandBytes: 0, temporaryViews: 0, tables: 0};
-  const owners = [], choices = [], candidates = [], explanations = [], events = [], intervals = [];
+  const owners: NativeOwnerObservations['owners'] = [];
+  const choices: NativeOwnerObservations['choices'] = [];
+  const candidates: NativeOwnerObservations['candidates'] = [];
+  const explanations: NativeOwnerObservations['explanations'] = [];
+  const events: PhaseEvent[] = [];
+  const intervals: {task: number; elapsedMicroseconds: number; elapsedMilliseconds: number}[] = [];
   let current = zero, clock = 0, environment = false;
-  const event = (phase, task, producer, boundary) => events.push({phase, task, producer,
+  const event = (phase: string, task: number, producer: number | null, boundary: PhaseEvent['boundary']) => events.push({phase, task, producer,
     boundary, success: boundary === 'begin' ? null : true,
     elapsedMicroseconds: clock, observerMicroseconds: 0});
-  const span = (phase, task, producer, duration) => {
+  const span = (phase: string, task: number, producer: number | null, duration: number) => {
     event(phase, task, producer, 'begin'); clock += duration;
     event(phase, task, producer, 'end');
   };
@@ -84,7 +100,7 @@ function observation(fixture, leg, rates, residentEstimates) {
   if (environment) span('environment-close', 0, 0, 100);
   for (const task of [3, 2, 1]) span('task-release', task, null, 500);
   if (environment) span('environment-release', 0, 0, 150);
-  const result = {task_count: 3, rows_cid: fixture.identity().rowsCid,
+  const result: {task_count: number; rows_cid: string; cleanup_us: number; usage: NativeUsage} = {task_count: 3, rows_cid: fixture.identity().rowsCid,
     cleanup_us: clock - cleanupStart + 5, usage: {attempts: current.attempts, holdings: 0}};
   const holdings = [1, 2, 3].map(task => ({task, bytes: 24, rows: 2, rowsCid: fixture.identity().rowsCid}));
   const raw = {owners, choices, candidates, explanations,
@@ -102,12 +118,12 @@ function observation(fixture, leg, rates, residentEstimates) {
       ownerCorrespondence, taskIntervals: intervals, cleanupMicroseconds: result.cleanup_us})};
 }
 
-function bind(profile) {
+function bind(profile: Profile) {
   profile.estimateSource = digest(JSON.stringify({...nativeResidentCalibrationBasis(input), observations: profile.observations}));
 }
 function example() {
   const observations = [0, 1, 2].flatMap(round => (round % 2
-    ? ['mixed', 'resident', 'fresh', 'local'] : ['local', 'fresh', 'resident', 'mixed']).map(leg => {
+    ? ['mixed', 'resident', 'fresh', 'local'] as const : ['local', 'fresh', 'resident', 'mixed'] as const).map(leg => {
     const rates = {local: Array(3).fill(leg === 'local' ? '1' : '1000000'),
       fresh: Array(3).fill(leg === 'fresh' ? '1' : '1000000')};
     if (leg === 'mixed') rates.local[0] = '1';
@@ -118,7 +134,7 @@ function example() {
   }));
   const measured = deriveNativeResidentRates(observations, trainingFixture);
   const value = observation(targetFixture, 'local', measured.rates, measured.residentEstimates);
-  const profile = {...nativeResidentCalibrationBasis(input), status: 'completed', observations,
+  const profile: Profile = {...nativeResidentCalibrationBasis(input), status: 'completed', observations,
     ...measured, ordinary: {round: 3, leg: 'ordinary', observation: value, cost: nativeCostObservation(value)}};
   bind(profile);
   return {...input, profile};
@@ -149,12 +165,12 @@ test('offline profile re-admission binds observed Run limits to each original ca
   bind(value.profile);
   assert.deepEqual(admitNativeResidentEstimateProfile(value).selected, ['local', 'local', 'local']);
   for (const owner of value.profile.observations[0].observation.ownerCorrespondence.observations.owners) {
-    owner.retentionLimitBytes *= 2;
+    owner.retentionLimitBytes = owner.retentionLimitBytes! * 2;
   }
   bind(value.profile);
   assert.throws(() => admitNativeResidentEstimateProfile(value), /NativeRunRetentionLimitMismatch/);
 });
-for (const [name, mutate, issue] of [
+const mutations: [name: string, mutate: (value: ReturnType<typeof example>) => void, issue: RegExp][] = [
   ['another revision', value => {value.profile.revision = 'c'.repeat(40);}, /NativeResidentProfileMismatch:revision/],
   ['another binary', value => {value.profile.binaryDigest = 'sha256:' + 'c'.repeat(64);}, /NativeResidentProfileMismatch:binaryDigest/],
   ['partial training', value => {value.profile.observations.pop(); bind(value.profile);}, /IncompleteNativeResidentTraining/],
@@ -165,7 +181,7 @@ for (const [name, mutate, issue] of [
     value.profile.observations[2].observation.ownerCorrespondence.observations.choices[0].resident = false; bind(value.profile);
   }, /NativeExplanationTaskMismatch/],
   ['early holding release', value => {
-    value.profile.observations[0].observation.ownerCorrespondence.observations.owners.at(-3).heldBytes = 0; bind(value.profile);
+    value.profile.observations[0].observation.ownerCorrespondence.observations.owners.at(-3)!.heldBytes = 0; bind(value.profile);
   }, /NativeHoldingLostBeforeClose/],
   ['altered phase projection', value => {
     value.profile.observations[0].cost.tasks[0].estimatedMicroseconds++; bind(value.profile);
@@ -176,9 +192,11 @@ for (const [name, mutate, issue] of [
   ['target changed with training unchanged', value => {value.profile.ordinary.observation.case = trainingFixture.id;}, /NativeResidentObservationCaseMismatch/],
   ['held-out input rates changed', value => {value.profile.ordinary.observation.selectionInput.localRates = ['1', '1', '1'];}, /Expected values to be strictly deep-equal/],
   ['actual offer changed while input remains', value => {
-    value.profile.ordinary.observation.ownerCorrespondence.observations.candidates[0].body[5][0][5][1][8][0][1] = '1';
+    const rates = value.profile.ordinary.observation.ownerCorrespondence.observations.candidates[0].body[5][0][5][1]![8] as [unknown, string][];
+    rates[0][1] = '1';
   }, /MeasuredRateNotInActualOffer/],
-]) test(`reject ${name}`, () => {
+];
+for (const [name, mutate, issue] of mutations) test(`reject ${name}`, () => {
   const value = example(); mutate(value);
   assert.throws(() => admitNativeResidentEstimateProfile(value), issue);
 });

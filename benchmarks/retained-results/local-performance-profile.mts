@@ -2,17 +2,33 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
-export const captureModes = Object.freeze(['off', 'metadata-only', 'evidence-enabled']);
+export const captureModes = Object.freeze(['off', 'metadata-only', 'evidence-enabled'] as const);
+export type CaptureMode = (typeof captureModes)[number];
 export const profileMetrics = Object.freeze(['processCycleMs', 'coldMs', 'warmMs',
-  'cleanupMs', 'executionMs', 'captureMs', 'recordingMs', 'observedEndToEndMs']);
-const outcomes = ['succeeded', 'failed', 'cancelled', 'interrupted', 'unobserved'];
+  'cleanupMs', 'executionMs', 'captureMs', 'recordingMs', 'observedEndToEndMs'] as const);
+const outcomes = ['succeeded', 'failed', 'cancelled', 'interrupted', 'unobserved'] as const;
+const identityConditions = ['runtimeRevision', 'binaryDigest', 'inputDigest', 'programDigest',
+  'instrumentationRevision', 'measurementScopeRevision', 'environmentDigest', 'controlDigest'] as const;
+type Conditions = Record<(typeof identityConditions)[number], string> & {
+  captureMode: CaptureMode; host: string; realization: string; concurrency: number; osCache: string;
+  inputRows: number; processState: string;
+};
+export type LocalObservation = {
+  version: string; id: string; round: number; observedAt: number; ownerAccepted: boolean;
+  outcome: (typeof outcomes)[number]; conditions: Conditions;
+  metrics: Record<(typeof profileMetrics)[number], number | null>;
+  capture: {status: string}; unknown: readonly unknown[]; candidateSnapshotDigest?: string;
+  mapping?: {choices: readonly unknown[]; attemptIdentity: string; hostSelection: string; selectionMode: string};
+};
+type Freshness = {now: number; maxAgeMs: number};
+type ProcessFailure = {killed?: boolean; signal?: string | null; code?: string | number};
 // Process crashes are failures, not cancellation or successful cleanup.
-export const localProcessFailureOutcome = error => error?.killed ||
-  ['SIGINT','SIGTERM','SIGKILL'].includes(error?.signal) ? 'interrupted' : 'failed';
+export const localProcessFailureOutcome = (error: ProcessFailure | undefined) => error?.killed ||
+  ['SIGINT','SIGTERM','SIGKILL'].includes(error?.signal ?? '') ? 'interrupted' : 'failed';
 
-export const profileDigest = value => 'sha256:' + createHash('sha256')
+export const profileDigest = (value: unknown) => 'sha256:' + createHash('sha256')
   .update(typeof value === 'string' || Buffer.isBuffer(value) ? value : JSON.stringify(value)).digest('hex');
-const duration = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+const duration = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 export function nativeProfileSchedule() {
   return Array.from({length: 3}, (_, round) => {
@@ -29,7 +45,7 @@ export const nativeOperationalSchedule = () => Array.from({length: 3}, (_, round
 
 // Every arm sees the same resident-enabled offer configuration. The intervention
 // is recorded separately from conditions; chosen realization stays in mapping.
-export function nativeEmpiricalSchedule(stage) {
+export function nativeEmpiricalSchedule(stage: string) {
   assert(['comparison', 'evaluation'].includes(stage));
   const arms = stage === 'comparison' ? ['position-0', 'position-7'] : ['empirical', 'offline-fallback'];
   return Array.from({length:3}, (_, round) => (round % 2 ? [...arms].reverse() : arms)
@@ -37,7 +53,7 @@ export function nativeEmpiricalSchedule(stage) {
     .flat().map((entry,index) => Object.freeze({...entry,index}));
 }
 
-export function validateLocalObservation(value) {
+export function validateLocalObservation<T extends LocalObservation>(value: T) {
   assert.equal(value?.version, 'actql-local-performance-observation/0.1');
   assert.equal(typeof value.id, 'string');
   assert(outcomes.includes(value.outcome), 'InvalidObservationOutcome');
@@ -45,8 +61,7 @@ export function validateLocalObservation(value) {
   assert.equal(value.conditions.host, 'native');
   assert.equal(value.conditions.concurrency, 1);
   assert.equal(value.conditions.osCache, 'uncontrolled');
-  for (const key of ['runtimeRevision', 'binaryDigest', 'inputDigest', 'programDigest',
-    'instrumentationRevision', 'measurementScopeRevision', 'environmentDigest', 'controlDigest']) {
+  for (const key of identityConditions) {
     assert.equal(typeof value.conditions[key], 'string', `MissingCondition:${key}`);
     assert(value.conditions[key].length > 0, `EmptyCondition:${key}`);
   }
@@ -64,11 +79,11 @@ export function validateLocalObservation(value) {
     assert.equal(value.mapping.attemptIdentity, 'unknown-counter-correspondence-only');
     assert.equal(value.mapping.hostSelection, 'explicit-experiment-condition');
     assert.equal(value.mapping.selectionMode, 'experiment-controlled-real-planner');
-    for (const metric of ['processCycleMs', 'coldMs', 'warmMs', 'cleanupMs']) {
+    for (const metric of ['processCycleMs', 'coldMs', 'warmMs', 'cleanupMs'] as const) {
       assert(duration(value.metrics[metric]), `MissingSuccessDuration:${metric}`);
     }
-    assert(Math.abs(value.metrics.coldMs + value.metrics.cleanupMs -
-      value.metrics.processCycleMs) < 0.000001, 'ColdBoundaryMismatch');
+    assert(Math.abs(value.metrics.coldMs! + value.metrics.cleanupMs! -
+      value.metrics.processCycleMs!) < 0.000001, 'ColdBoundaryMismatch');
   } else {
     // Censored/failed durations may describe elapsed work, never a completed time.
     assert.equal(value.ownerAccepted, false);
@@ -76,20 +91,23 @@ export function validateLocalObservation(value) {
   return value;
 }
 
-const descriptive = values => {
+const descriptive = (values: readonly number[]) => {
   if (!values.length) return {count: 0, median: null, min: null, max: null};
   const ordered = [...values].sort((a, b) => a - b), mid = Math.floor(ordered.length / 2);
   return {count: ordered.length, median: ordered.length % 2 ? ordered[mid]
-    : (ordered[mid - 1] + ordered[mid]) / 2, min: ordered[0], max: ordered.at(-1)};
+    : (ordered[mid - 1] + ordered[mid]) / 2, min: ordered[0], max: ordered[ordered.length - 1]};
 };
 
 // Exact condition partitioning prevents mode, binary, limits or environment mixing.
-export function aggregateLocalProfiles(observations, {now, maxAgeMs, minimumSamples = 3}) {
+export function aggregateLocalProfiles(observations: readonly LocalObservation[],
+  {now, maxAgeMs, minimumSamples = 3}: Freshness & {minimumSamples?: number}) {
   assert(Array.isArray(observations) && observations.length <= 18, 'ProfileObservationLimit');
   assert(duration(now) && duration(maxAgeMs) && maxAgeMs > 0, 'InvalidProfileFreshness');
   assert(Number.isSafeInteger(minimumSamples) && minimumSamples >= 1 && minimumSamples <= 18);
-  const ids = new Set(), groups = new Map();
-  for (const item of observations) {
+  const ids = new Set<string>();
+  const groups = new Map<string, {key: string; conditions: Conditions; items: LocalObservation[]}>();
+  for (const original of observations) {
+    const item: LocalObservation = original;
     validateLocalObservation(item);
     assert(!ids.has(item.id), 'DuplicateObservation'); ids.add(item.id);
     const key = profileDigest(item.conditions);
@@ -126,7 +144,8 @@ export function aggregateLocalProfiles(observations, {now, maxAgeMs, minimumSamp
   });
 }
 
-export function matchLocalProfile(profile, conditions, {now, maxAgeMs}) {
+export function matchLocalProfile(profile: ReturnType<typeof aggregateLocalProfiles>[number], conditions: Conditions,
+  {now, maxAgeMs}: Freshness) {
   assert.equal(profile.key, profileDigest(profile.conditions), 'ProfileConditionKeyMismatch');
   if (profile.key !== profileDigest(conditions)) return {status: 'unknown', reason: 'conditions-mismatch'};
   if (!duration(now) || !duration(maxAgeMs) || maxAgeMs <= 0 ||
@@ -138,7 +157,7 @@ export function matchLocalProfile(profile, conditions, {now, maxAgeMs}) {
 }
 
 // Paired diagnostic differences are descriptions, not confidence or causal bounds.
-export function describeObservationOverhead(observations) {
+export function describeObservationOverhead(observations: readonly LocalObservation[]) {
   const differences = [];
   for (const realization of ['fresh', 'resident']) {
     for (const mode of captureModes.slice(1)) {
@@ -150,10 +169,10 @@ export function describeObservationOverhead(observations) {
         const observed = items.find(item => item.conditions.captureMode === mode);
         if (baseline?.outcome === 'succeeded' && observed?.outcome === 'succeeded' &&
           !baseline.unknown.length && !observed.unknown.length && observed.capture.status === 'complete') {
-          const common = value => ({...value.conditions, captureMode: null});
+          const common = (value: LocalObservation) => ({...value.conditions, captureMode: null});
           assert.deepEqual(common(baseline), common(observed), 'OverheadConditionsMismatch');
-          paired.push({round, processCycleMs: observed.metrics.processCycleMs - baseline.metrics.processCycleMs,
-            observedEndToEndMs: observed.metrics.observedEndToEndMs - baseline.metrics.observedEndToEndMs});
+          paired.push({round, processCycleMs: Number(observed.metrics.processCycleMs) - Number(baseline.metrics.processCycleMs),
+            observedEndToEndMs: Number(observed.metrics.observedEndToEndMs) - Number(baseline.metrics.observedEndToEndMs)});
         }
       }
       differences.push({realization, mode, pairs: paired,

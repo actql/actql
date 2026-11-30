@@ -6,10 +6,13 @@ import {join} from 'node:path';
 import {nativeProfileSchedule, aggregateLocalProfiles, profileDigest,
   validateLocalObservation, matchLocalProfile, describeObservationOverhead, localProcessFailureOutcome} from './local-performance-profile.mjs';
 import {captureLocalExecution} from './local-profile-capture.mjs';
+import type {LocalObservation} from './local-performance-profile.mjs';
+
+type ObservationFixture = LocalObservation & {originalRecordDigest?: string; capture: {status: string; reason?: string}};
 import {readLocalNativeProfile} from './read-local-native-profile.mjs';
 import {retainedCase, workloads} from './fixtures.mjs';
 
-const observation = (index, changes = {}) => ({
+const observation = (index: number, changes: Partial<ObservationFixture> = {}): ObservationFixture => ({
   version: 'actql-local-performance-observation/0.1', id: `o-${index}`, round: index,
   observedAt: 1000, outcome: 'succeeded', ownerAccepted: true,
   conditions: {host: 'native', realization: 'resident', captureMode: 'off',
@@ -44,9 +47,9 @@ test('three compatible observations produce descriptive median/range, no estimat
 });
 
 test('failure, cancellation, interruption and unobserved samples never become fast successes', () => {
-  const samples = [observation(0), ...['failed', 'cancelled', 'interrupted', 'unobserved'].map((outcome, index) =>
+  const samples = [observation(0), ...(['failed', 'cancelled', 'interrupted', 'unobserved'] as const).map((outcome, index) =>
     observation(index + 1, {outcome, ownerAccepted: false,
-      metrics: Object.fromEntries(Object.keys(observation(0).metrics).map(key => [key, 0]))}))];
+      metrics: Object.fromEntries(Object.keys(observation(0).metrics).map(key => [key, 0])) as LocalObservation['metrics']}))];
   const [profile] = aggregateLocalProfiles(samples, options);
   assert.equal(profile.status, 'unknown'); assert.equal(profile.attempted, 5);
   assert.equal(profile.metrics.processCycleMs.count, 1); assert.equal(profile.metrics.processCycleMs.min, 100);
@@ -66,11 +69,13 @@ test('missing or failed capture leaves completed execution visible but profile u
 });
 
 for (const field of ['captureMode', 'runtimeRevision', 'binaryDigest', 'inputRows',
-  'instrumentationRevision', 'measurementScopeRevision', 'environmentDigest', 'controlDigest']) {
+  'instrumentationRevision', 'measurementScopeRevision', 'environmentDigest', 'controlDigest'] as const) {
   test(`incompatible ${field} splits profiles and refuses matching`, () => {
     const samples = [observation(0), observation(1), observation(2)];
     const changed = observation(3);
-    changed.conditions[field] = field === 'inputRows' ? 2000 : field === 'captureMode' ? 'metadata-only' : 'different';
+    if (field === 'inputRows') changed.conditions[field] = 2000;
+    else if (field === 'captureMode') changed.conditions[field] = 'metadata-only';
+    else changed.conditions[field] = 'different';
     if (field === 'captureMode') changed.capture.status = 'complete';
     const groups = aggregateLocalProfiles([...samples, changed], options);
     assert.equal(groups.length, 2); assert.equal(groups[1].status, 'unknown');
@@ -132,7 +137,7 @@ test('off reads no payload; metadata mode stores no raw stream; overflow and sin
   const directory = await mkdtemp(join(tmpdir(), 'actql-profile-modes-'));
   try {
     const off = await captureLocalExecution({mode: 'off', directory,
-      get stdout() {throw new Error('forbidden payload access');}});
+      get stdout(): never {throw new Error('forbidden payload access');}});
     assert.equal(off.status, 'omitted'); assert.deepEqual(await readdir(directory), []);
     const limited = await captureLocalExecution({mode: 'evidence-enabled', directory,
       metadata: {}, stdout: 'too large', stderr: '', maxBytes: 1});

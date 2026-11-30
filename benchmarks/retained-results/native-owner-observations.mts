@@ -3,40 +3,71 @@
 import assert from 'node:assert/strict';
 
 const liveCapacity = ['heldBytes', 'reservedExecutionBytes',
-  'reservedRetentionBytes', 'reservedTransferBytes', 'uncertainTransferBytes'];
+  'reservedRetentionBytes', 'reservedTransferBytes', 'uncertainTransferBytes'] as const;
 const counters = ['task', 'planningWork', 'attempts', 'holdings', ...liveCapacity,
   'environments', 'imports', 'borrowedInputs', 'importedRows',
-  'unconfirmedEnvironments', 'importScratchBytes', 'taskDemandBytes'];
-const parsed = (lines, prefix) => lines.filter(line => line.startsWith(prefix))
+  'unconfirmedEnvironments', 'importScratchBytes', 'taskDemandBytes'] as const;
+type OwnerSample = Record<(typeof counters)[number], number> & {
+  boundary: string; retentionLimitBytes?: number; temporaryViews: number; tables: number;
+};
+type Offer = [task: number, registration: string, estimate: unknown, revision: unknown, transferBytes: unknown,
+  retainedBytes: string | number, executionBytes: unknown, work: unknown, requirements: unknown, resident: unknown];
+type Assignment = [position: number, estimatedMilliseconds: string, transferBytes: string,
+  retainedBytes: string, executionBytes: string, offers: (Offer | null)[]];
+type CandidateBody = [version: string, program: unknown, revision: unknown, work: unknown,
+  exhaustive: unknown, assignments: Assignment[]];
+type SelectionSource = 'OfflineLatency' | 'BoundedLatency' | 'HostProposal' | 'ExternalPolicy';
+type Policy = {policy_id: string; revision: string; request_id: string; explanation: string};
+export type NativeChoice = {task: number; position: number; revision: number; source: SelectionSource;
+  registration: string; name: string; resident: boolean; policy?: Policy};
+type Explanation = {kind: string; selection_state: string; assessment_revision: number;
+  selection: {dispatch_authorized: boolean; revision: number; reason: string; policy?: Policy;
+    remaining_at_selection?: {position: number; estimated_milliseconds: string; transfer_bytes: string;
+      retained_bytes: string; execution_bytes: string; rejection: unknown};
+    tasks: {task: number; completed: boolean; capability: string; resident_profile: unknown}[]}};
+type PlannerMetric = {task: number; value: number};
+type NativeAcquisitionChoice = {host: string; provided: readonly string[]; registration: string;
+  reason: string; capacityScope: string};
+export type NativeOwnerObservations = {
+  owners: OwnerSample[]; candidates: {task: number; body: CandidateBody}[]; choices: NativeChoice[];
+  explanations: {task: number; body: Explanation}[];
+  phases: {boundary: string; elapsedMicroseconds: number}[]; observerMicroseconds: number[];
+  acquisitionChoices?: readonly NativeAcquisitionChoice[]; plannerObserverTime: PlannerMetric[]; plannerObserverWork: PlannerMetric[];
+};
+export type NativeUsage = {attempts: number; holdings: number; peak_retention_bytes?: number};
+export type NativeHolding = {task: number; bytes: number; rows?: number; rowsCid?: string};
+const parsed = <T,>(lines: readonly string[], prefix: string): T[] => lines.filter(line => line.startsWith(prefix))
   .map(line => JSON.parse(line.slice(prefix.length)));
-const safe = (value, label) => assert(Number.isSafeInteger(value) && value >= 0,
-  `InvalidNativeOwnerQuantity:${label}`);
+function safe(value: unknown, label: string): asserts value is number {
+  assert(typeof value === 'number' && Number.isSafeInteger(value) && value >= 0,
+    `InvalidNativeOwnerQuantity:${label}`);
+}
 
-export function nativeOwnerObservations(stdout) {
+export function nativeOwnerObservations(stdout: string): NativeOwnerObservations & {acquisitionChoices: NativeAcquisitionChoice[]} {
   const lines = stdout.split('\n');
-  const owners = parsed(lines, 'owner-observation:');
+  const owners = parsed<OwnerSample>(lines, 'owner-observation:');
   for (const owner of owners) {
     for (const key of counters) safe(owner[key], key);
-    for (const key of ['temporaryViews', 'tables']) {
+    for (const key of ['temporaryViews', 'tables'] as const) {
       assert(Number.isSafeInteger(owner[key]) && owner[key] >= -1,
         `InvalidNativeOwnerQuantity:${key}`);
     }
   }
-  const candidates = lines.filter(line => line.startsWith('compute-candidates:'))
+  const candidates: NativeOwnerObservations['candidates'] = lines.filter(line => line.startsWith('compute-candidates:'))
     .map(line => {
       const match = /^compute-candidates:([1-9][0-9]*):(.*)$/.exec(line);
       assert(match, 'InvalidNativeCandidateObservation');
       return {task: Number(match[1]), body: JSON.parse(match[2])};
     });
-  const choices = parsed(lines, 'compute-choice:');
-  const explanations = lines.filter(line => line.startsWith('compute-explanation:'))
+  const choices = parsed<NativeChoice>(lines, 'compute-choice:');
+  const explanations: NativeOwnerObservations['explanations'] = lines.filter(line => line.startsWith('compute-explanation:'))
     .map(line => {
       const match = /^compute-explanation:([1-9][0-9]*):(.*)$/.exec(line);
       assert(match, 'InvalidNativePlannerExplanation');
       return {task: Number(match[1]), body: JSON.parse(match[2])};
     });
-  const acquisitionChoices = parsed(lines, 'acquisition-choice:');
-  const plannerObserver = prefix => lines.filter(line => line.startsWith(prefix))
+  const acquisitionChoices = parsed<NativeAcquisitionChoice>(lines, 'acquisition-choice:');
+  const plannerObserver = (prefix: string) => lines.filter(line => line.startsWith(prefix))
     .map(line => {
       const match = new RegExp('^' + prefix + '([1-9][0-9]*):(0|[1-9][0-9]*)$').exec(line);
       assert(match, 'InvalidNativePlannerObserver');
@@ -75,36 +106,39 @@ export function nativeOwnerObservations(stdout) {
     acquisitionChoices, plannerObserverTime, plannerObserverWork};
 }
 
-export function admitNativeOwnerObservations(observations, taskHoldings, selected,
-  finalUsage, retainedLimitBytes) {
+export function admitNativeOwnerObservations(observations: NativeOwnerObservations,
+  taskHoldings: readonly NativeHolding[], selected: readonly (string | undefined)[],
+  finalUsage: NativeUsage, retainedLimitBytes?: bigint | number) {
   const {owners, candidates, choices, phases, observerMicroseconds} = observations;
   // Current materializing constructors fund actual growth on the same Task.
   // The selected offer remains its startup admission, not its final holding.
   // Bind this observation to the invoking case's original Run policy; an
   // observed, self-selected larger limit cannot stand in for that policy.
   const hasRunLimit = owners.some(owner => Object.hasOwn(owner, 'retentionLimitBytes'));
-  let runLimit;
+  let runLimit: bigint | undefined;
   if (hasRunLimit) {
     assert((typeof retainedLimitBytes === 'bigint' && retainedLimitBytes >= 0n) ||
-      (Number.isSafeInteger(retainedLimitBytes) && retainedLimitBytes >= 0),
+      (typeof retainedLimitBytes === 'number' && Number.isSafeInteger(retainedLimitBytes) && retainedLimitBytes >= 0),
     'MissingNativeRunRetentionLimit');
-    runLimit = BigInt(retainedLimitBytes);
+    const limit = BigInt(retainedLimitBytes);
+    runLimit = limit;
     for (const owner of owners) {
       safe(owner.retentionLimitBytes, 'retentionLimitBytes');
       assert.equal(BigInt(owner.retentionLimitBytes), runLimit,
         'NativeRunRetentionLimitMismatch');
-      assert(BigInt(owner.heldBytes) + BigInt(owner.reservedRetentionBytes) <= runLimit,
+      assert(BigInt(owner.heldBytes) + BigInt(owner.reservedRetentionBytes) <= limit,
         'NativeOwnerExceedsRunRetentionLimit');
     }
-    safe(finalUsage.peak_retention_bytes, 'peak_retention_bytes');
-    assert(BigInt(finalUsage.peak_retention_bytes) <= runLimit,
+    const peak = finalUsage.peak_retention_bytes;
+    safe(peak, 'peak_retention_bytes');
+    assert(BigInt(peak) <= limit,
       'NativePeakExceedsRunRetentionLimit');
     for (const owner of owners) assert(BigInt(owner.heldBytes) +
-      BigInt(owner.reservedRetentionBytes) <= BigInt(finalUsage.peak_retention_bytes),
+      BigInt(owner.reservedRetentionBytes) <= BigInt(peak),
     'NativeOwnerExceedsRecordedRetentionPeak');
   }
   const ids = taskHoldings.map(holding => holding.task);
-  for (const key of ['plannerObserverTime', 'plannerObserverWork']) {
+  for (const key of ['plannerObserverTime', 'plannerObserverWork'] as const) {
     assert.deepEqual(observations[key]?.map(item => item.task), ids,
       'MissingNativePlannerObserver');
   }
@@ -146,7 +180,8 @@ export function admitNativeOwnerObservations(observations, taskHoldings, selecte
       Array.isArray(body[5]), 'InvalidNativePlannerProjection');
     const choice = choices[index];
     assert.equal(choice.name, selected[index], 'NativeExecutionSelectionChanged');
-    const assignment = body[5].find(candidate => candidate[0] === choice.position);
+    const assignments: Assignment[] = body[5];
+    const assignment = assignments.find(candidate => candidate[0] === choice.position);
     assert(assignment, 'NativeChoiceOutsideCandidateSet');
     const offer = assignment[5].find(offer => offer?.[0] === task);
     assert(offer && offer[1] === choice.registration,
@@ -180,7 +215,7 @@ export function admitNativeOwnerObservations(observations, taskHoldings, selecte
         typeof selection.policy.explanation === 'string', 'NativePolicyExplanationMissing');
       assert.deepEqual(selection.policy, choice.policy, 'NativePolicyExplanationMismatch');
     }
-    if (hasRunLimit) {
+    if (runLimit !== undefined) {
       const startup = BigInt(offer[5]);
       assert(startup >= 0n && BigInt(before.heldBytes) +
         BigInt(before.reservedRetentionBytes) + startup <= runLimit,
@@ -206,6 +241,7 @@ export function admitNativeOwnerObservations(observations, taskHoldings, selecte
       physicalAttempts: after.attempts - before.attempts};
   });
   const beforeClose = owners.at(-3), afterClose = owners.at(-2);
+  assert(beforeClose && afterClose);
   assert.deepEqual(beforeClose, {...owners.at(-4), boundary: 'before-close'},
     'NativeHoldingLostBeforeClose');
   assert.equal(afterClose.attempts, beforeClose.attempts);

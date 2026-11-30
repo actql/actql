@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {nativeOwnerObservations, admitNativeOwnerObservations} from './native-owner-observations.mjs';
+import type {NativeOwnerObservations, NativeHolding, NativeUsage} from './native-owner-observations.mjs';
 
-function evidence() {
+type Evidence = {observations: NativeOwnerObservations; holdings: NativeHolding[];
+  selected: string[]; final: NativeUsage};
+type Mutation = [name: string, mutate: (evidence: Evidence) => void, issue: RegExp, limit?: bigint];
+
+function evidence(): Evidence {
   const base = {task: 1, planningWork: 0, attempts: 0, holdings: 0, heldBytes: 0,
     reservedExecutionBytes: 0, reservedRetentionBytes: 0, reservedTransferBytes: 0,
     uncertainTransferBytes: 0, environments: 0, imports: 0, borrowedInputs: 0,
@@ -12,7 +17,7 @@ function evidence() {
     reservedExecutionBytes: 128, environments: 1, imports: 1, importedRows: 2,
     tables: 2};
   const closed = {...held, holdings: 0, heldBytes: 0, reservedExecutionBytes: 0, tables: 0};
-  const offer = [1, 'duckdb', '2', 1, '0', '64', '512', '0', [], ['128']];
+  const offer: NonNullable<NativeOwnerObservations['candidates'][number]['body'][5][number][5][number]> = [1, 'duckdb', '2', 1, '0', '64', '512', '0', [], ['128']];
   return {observations: {
     owners: [{...base, boundary: 'before-task'}, {...held, boundary: 'after-task'},
       {...held, boundary: 'before-close'}, {...closed, boundary: 'after-close'},
@@ -36,7 +41,7 @@ function evidence() {
   holdings: [{task: 1, rows: 2, rowsCid: 'oracle', bytes: 12}],
   selected: ['duckdb'], final: {attempts: 1, holdings: 0}};
 }
-const admit = e => admitNativeOwnerObservations(e.observations, e.holdings,
+const admit = (e: Evidence) => admitNativeOwnerObservations(e.observations, e.holdings,
   e.selected, e.final);
 
 test('resident environment/import observations stay separate from consumed parent task attempts', () => {
@@ -47,7 +52,7 @@ test('resident environment/import observations stay separate from consumed paren
   assert.equal(result.observerMicroseconds, 5);
   assert.equal(result.phaseIntervals[1].precedingIntervalMicroseconds, 16);
 });
-for (const [name, mutate, issue] of [
+const mutations: Mutation[] = [
   ['unsupported candidate contract', e => { e.observations.candidates[0].body[0] = 'unsupported-policy-candidates'; }, /InvalidNativePlannerProjection/],
   ['extra parent attempt despite matching final totals and cold environment/import', e => {
     for (const owner of e.observations.owners.slice(1)) owner.attempts++;
@@ -56,7 +61,7 @@ for (const [name, mutate, issue] of [
   ['missing intermediate owner', e => { e.observations.owners.splice(1, 1); }, /MissingNativeOwnerBoundary/],
   ['wrong registration', e => { e.observations.choices[0].registration = 'local'; }, /NativeChoiceRegistrationMismatch/],
   ['explanation for another revision', e => { e.observations.explanations[0].body.selection.revision++; }, /NativeExplanationSelectionMismatch/],
-  ['explanation for another assessment', e => { e.observations.explanations[0].body.selection.remaining_at_selection.position++; }, /NativeExplanationAssessmentMismatch/],
+  ['explanation for another assessment', e => { e.observations.explanations[0].body.selection.remaining_at_selection!.position++; }, /NativeExplanationAssessmentMismatch/],
   ['post-execution explanation', e => { e.observations.explanations[0].body.selection.tasks[0].completed = true; }, /NativeExplanationTaskMismatch/],
   ['invented selection reason', e => { e.observations.explanations[0].body.selection.reason = 'host_preferred'; }, /NativeExplanationReasonMismatch/],
   ['wrong resident choice', e => { e.observations.choices[0].resident = false; }, /NativeExplanationTaskMismatch/],
@@ -64,9 +69,12 @@ for (const [name, mutate, issue] of [
   ['early holding release', e => { e.observations.owners[2].heldBytes = 0; }, /NativeHoldingLostBeforeClose/],
   ['early environment release', e => { e.observations.owners[1].reservedExecutionBytes = 0; }, /NativeResidentReservationReleasedEarly/],
   ['duplicate close changes live count', e => { e.observations.owners[4].holdings++; }, /NativeDuplicateCloseChangedOwner/],
-  ['excess retention', e => { e.observations.candidates[0].body[5][0][5][1][5] = '30'; }, /NativeHoldingExceedsSelectedBound/],
+  ['excess retention', e => { e.observations.candidates[0].body[5][0][5][1]![5] = '30'; }, /NativeHoldingExceedsSelectedBound/],
   ['clock retreat', e => { e.observations.phases[1].elapsedMicroseconds = 1; }, /NativePhaseClockRetreat/],
-]) test(`refuse ${name}`, () => {const e = evidence(); mutate(e); assert.throws(() => admit(e), issue);});
+];
+for (const [name, mutate, issue] of mutations) test(`refuse ${name}`, () => {
+  const e = evidence(); mutate(e); assert.throws(() => admit(e), issue);
+});
 
 test('parse actual owner output and refuse missing observer timings', () => {
   const e = evidence().observations;
@@ -80,7 +88,7 @@ test('external policy explanation must agree with the actually selected history'
   e.observations.choices[0].policy = policy;
   Object.assign(e.observations.explanations[0].body.selection, {reason:'external_policy',policy:{...policy}});
   admit(e);
-  e.observations.explanations[0].body.selection.policy.revision = 'other';
+  e.observations.explanations[0].body.selection.policy!.revision = 'other';
   assert.throws(() => admit(e), /NativePolicyExplanationMismatch/);
 });
 
@@ -95,7 +103,7 @@ function fundedGrowthEvidence() {
   e.final.peak_retention_bytes = 80;
   return e;
 }
-const admitGrowth = (e, limit = 128n) => admitNativeOwnerObservations(
+const admitGrowth = (e: Evidence, limit = 128n) => admitNativeOwnerObservations(
   e.observations, e.holdings, e.selected, e.final, limit);
 
 test('same Run growth is checked against original policy and observed peak, independently of startup', () => {
@@ -110,7 +118,7 @@ test('same Run growth refuses a missing original policy', () => {
     e.selected, e.final), /MissingNativeRunRetentionLimit/);
 });
 
-for (const [name, mutate, issue, limit = 128n] of [
+const growthMutations: Mutation[] = [
   ['foreign original policy', () => {}, /NativeRunRetentionLimitMismatch/, 256n],
   ['consistent foreign observed policy', e => {
     for (const owner of e.observations.owners) owner.retentionLimitBytes = 256;
@@ -123,9 +131,10 @@ for (const [name, mutate, issue, limit = 128n] of [
   ['overbudget peak', e => { e.final.peak_retention_bytes = 129; }, /NativePeakExceedsRunRetentionLimit/],
   ['underreported peak', e => { e.final.peak_retention_bytes = 79; }, /NativeOwnerExceedsRecordedRetentionPeak/],
   ['missing peak', e => { delete e.final.peak_retention_bytes; }, /InvalidNativeOwnerQuantity:peak_retention_bytes/],
-  ['unavailable startup', e => { e.observations.candidates[0].body[5][0][5][1][5] = '129'; }, /NativeStartupExceedsAvailableRetention/],
+  ['unavailable startup', e => { e.observations.candidates[0].body[5][0][5][1]![5] = '129'; }, /NativeStartupExceedsAvailableRetention/],
   ['startup beside a coheld reservation', e => { e.observations.owners[0].reservedRetentionBytes = 65; }, /NativeStartupExceedsAvailableRetention/],
-]) test(`same Run growth refuses ${name}`, () => {
+];
+for (const [name, mutate, issue, limit = 128n] of growthMutations) test(`same Run growth refuses ${name}`, () => {
   const e = fundedGrowthEvidence(); mutate(e);
   assert.throws(() => admitNativeOwnerObservations(e.observations, e.holdings,
     e.selected, e.final, limit), issue);

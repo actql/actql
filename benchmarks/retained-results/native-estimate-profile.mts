@@ -3,15 +3,36 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {workloads} from './fixtures.mjs';
+import type {retainedCase} from './fixtures.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-const duration = value => Number.isFinite(value) && value >= 0;
+type Fixture = ReturnType<typeof retainedCase>;
+type Choice = {task: number; name: string; registration: string; resident: boolean};
+export type NativeFreshCalibrationObservation = {
+  case: string; status: string; result: {rows_cid: string; task_count: number};
+  taskIntervals: {task: number; elapsedMicroseconds: number; elapsedMilliseconds: number}[];
+  cleanupMilliseconds: number; selected: (string | undefined)[];
+  selectionInput: {localEligible: boolean; residentPolicy?: boolean; localRates?: string[]; nativeRates?: string[]};
+  ownerCorrespondence?: {observations: {choices: Choice[]}};
+};
+type TrainingObservation = NativeFreshCalibrationObservation & {round: number; candidate: string};
+export type NativeFreshEstimateProfile = {version: string; revision: string; binaryDigest: string;
+  trainingCaseId: string; targetCaseId: string; trainingSourceDefinitionSha256: string;
+  targetSourceDefinitionSha256: string; trainingProgramSha256: string; targetProgramSha256: string;
+  localEligible: boolean; acceptanceEligible: boolean; estimateSource?: string;
+  localTaskMilliseconds: string[] | null; nativeTaskMilliseconds: string[];
+  observations: TrainingObservation[]; ordinary: NativeFreshCalibrationObservation};
+type NativeFreshEstimateInput = {profile?: NativeFreshEstimateProfile; trainingFixture?: Fixture;
+  targetFixture?: Fixture; revision: string; binaryDigest: string};
+
+const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const duration = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0;
 
 // This profile measures Local and fresh DuckDB. Both DuckDB realizations use
 // the same registration name, so names alone cannot identify the training
 // candidate. Bind the explicit offer policy and the pre-execution choice.
-function requireFreshChoices(observation, taskCount) {
+function requireFreshChoices(observation: NativeFreshCalibrationObservation, taskCount: number) {
   assert.equal(observation.selectionInput?.residentPolicy, false,
     'NativeFreshCalibrationRequiresResidentDisabled');
   const choices = observation.ownerCorrespondence?.observations?.choices;
@@ -30,7 +51,7 @@ function requireFreshChoices(observation, taskCount) {
 }
 
 export function admitNativeEstimateProfile({profile, trainingFixture,
-  targetFixture, revision, binaryDigest}) {
+  targetFixture, revision, binaryDigest}: NativeFreshEstimateInput) {
   assert(profile && trainingFixture && targetFixture,
     'IncompleteNativeEstimateProfile');
   assert.equal(profile.version, 'actql-native-retained-estimate-profile/0.1');
@@ -90,8 +111,8 @@ export function admitNativeEstimateProfile({profile, trainingFixture,
       assert.equal(item.selectionInput.localEligible, localEligible);
     }
   }
-  const median = values => [...values].sort((a, b) => a - b)[1];
-  const rates = candidate => Array.from({length: taskCount}, (_, task) =>
+  const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[1];
+  const rates = (candidate: 'local' | 'duckdb') => Array.from({length: taskCount}, (_, task) =>
     String(Math.max(1, Math.ceil(median(observations
       .filter(item => item.candidate === candidate)
       .map(item => item.taskIntervals[task].elapsedMilliseconds))))));

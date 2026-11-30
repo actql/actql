@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {admitNativePhysicalPhases, nativePreparationObservations} from './native-physical-phases.mjs';
 
+type PhaseEvent = NonNullable<Parameters<typeof admitNativePhysicalPhases>[0]['events']>[number];
+
 test('preparation uses operation-start boundaries and binds the observed source-open mode', () => {
   const names = ['application', 'library', 'database', 'acquisition-start',
     'acquisition-execute', 'acquisition-output', 'source', 'capture', 'dispatch',
@@ -15,25 +17,26 @@ test('preparation uses operation-start boundaries and binds the observed source-
   assert.equal(result.acquisitionMs, 2);
   assert.equal(result.computeAndIdentityMs, 2);
   assert.throws(() => nativePreparationObservations(lines.join('\n'), false), /NativeSourceOpenModeMismatch/);
-  for (const mutate of [
+  const mutations: ((lines: string[]) => unknown)[] = [
     lines => lines.splice(3, 1),
     lines => lines.push(lines[2]),
     lines => {lines[3] = 'phase-time-us:database:9999999999999999999';},
     lines => {lines[4] = 'phase-time-us:acquisition-start:0';},
     lines => {[lines[2], lines[3]] = [lines[3], lines[2]];},
-  ]) {
+  ];
+  for (const mutate of mutations) {
     const changed = [...lines]; mutate(changed);
     assert.throws(() => nativePreparationObservations(changed.join('\n'), true));
   }
 });
 
 function example(resident = true) {
-  const events = [];
+  const events: PhaseEvent[] = [];
   let clock = 10;
-  const boundary = (phase, task, producer, kind) => events.push({phase, task, producer,
+  const boundary = (phase: string, task: number, producer: number | null, kind: PhaseEvent['boundary']) => events.push({phase, task, producer,
     boundary: kind, success: kind === 'begin' ? null : true,
     elapsedMicroseconds: clock++, observerMicroseconds: 1});
-  const interval = (phase, task, producer) => {
+  const interval = (phase: string, task: number, producer: number | null) => {
     boundary(phase, task, producer, 'begin'); clock += 4;
     boundary(phase, task, producer, 'end');
   };
@@ -58,12 +61,15 @@ function example(resident = true) {
         {task: 2, environments: 0, imports: 0}],
     }};
 }
-const removePhase = (input, phase, task) => {
+const removePhase = (input: ReturnType<typeof example>, phase: string, task?: number) => {
   input.events = input.events.filter(event => !(event.phase === phase &&
     (task === undefined || event.task === task)));
 };
-const at = (input, phase, kind) => input.events.find(event =>
-  event.phase === phase && event.boundary === kind);
+function at(input: ReturnType<typeof example>, phase: string, kind: PhaseEvent['boundary']) {
+  const event = input.events.find(event => event.phase === phase && event.boundary === kind);
+  assert(event);
+  return event;
+}
 
 test('measure matched outer tasks, nested resident work and owned cleanup separately', () => {
   const result = admitNativePhysicalPhases(example());
@@ -75,7 +81,7 @@ test('measure matched outer tasks, nested resident work and owned cleanup separa
     ['environment-close', 'environment-release']);
 });
 
-for (const [name, change, issue] of [
+const changes: [name: string, change: (input: ReturnType<typeof example>) => unknown, issue: RegExp][] = [
   ['missing import', input => removePhase(input, 'import'), /NativeImportPhaseCountMismatch/],
   ['missing environment', input => removePhase(input, 'environment'), /NativeEnvironmentPhaseCountMismatch/],
   ['missing resident Compute', input => removePhase(input, 'compute', 2), /NativeComputePhaseCountMismatch/],
@@ -107,7 +113,8 @@ for (const [name, change, issue] of [
     }
   }, /NativeCleanupPhaseOrderMismatch/],
   ['excess cleanup time', input => {input.cleanupMicroseconds = 19;}, /NativePhysicalPhasesExceedCleanupInterval/],
-]) test(`refuse ${name}`, () => {
+];
+for (const [name, change, issue] of changes) test(`refuse ${name}`, () => {
   const input = example(); change(input);
   assert.throws(() => admitNativePhysicalPhases(input), issue);
 });

@@ -3,16 +3,21 @@ import test from 'node:test';
 import {admitNativePhysicalPhases} from './native-physical-phases.mjs';
 import {nativeCostObservation} from './native-cost-observation.mjs';
 
+type PhaseEvent = NonNullable<Parameters<typeof admitNativePhysicalPhases>[0]['events']>[number];
+type Bounds = [phase: string, task: number, producer: number | null, begin: number, end: number];
+const residentBeforeClose: Bounds[] = [['environment', 1, null, 1, 6], ['import', 1, 0, 7, 10],
+  ['compute', 1, null, 11, 18], ['environment-close', 0, 0, 21, 25]];
+const residentAfterClose: Bounds[] = [['environment-release', 0, 0, 29, 30]];
+
 function observation(resident = true) {
-  const boundaries = [
+  const boundaries: Bounds[] = [
     ['task', 1, null, 0, 20],
-    ...(resident ? [['environment', 1, null, 1, 6], ['import', 1, 0, 7, 10],
-      ['compute', 1, null, 11, 18], ['environment-close', 0, 0, 21, 25]] : []),
+    ...(resident ? residentBeforeClose : []),
     ['task-release', 1, null, 26, 28],
-    ...(resident ? [['environment-release', 0, 0, 29, 30]] : []),
+    ...(resident ? residentAfterClose : []),
   ];
   const events = boundaries.flatMap(([phase, task, producer, begin, end]) =>
-    ['begin', 'end'].map((boundary, index) => ({phase, task, producer, boundary,
+    (['begin', 'end'] as const).map<PhaseEvent>((boundary, index) => ({phase, task, producer, boundary,
       success: index === 0 ? null : true, elapsedMicroseconds: index === 0 ? begin : end,
       observerMicroseconds: 0}))).sort((a, b) => a.elapsedMicroseconds - b.elapsedMicroseconds);
   const ownerCorrespondence = {observations: {choices: [{task: 1, name: 'local', resident}]},
@@ -46,7 +51,7 @@ test('reject a rate projection changed without changing actual boundary events',
   assert.throws(() => nativeCostObservation(value), /NativeCostPhaseProjectionMismatch/);
 });
 test('reject missing underlying events rather than trusting cost labels', () => {
-  const value = observation(); delete value.physicalPhaseEvents;
+  const value = observation(); Reflect.deleteProperty(value, 'physicalPhaseEvents');
   assert.throws(() => nativeCostObservation(value), /MissingNativePhysicalPhaseEvents/);
 });
 test('reject an observer-disabled observation', () => {

@@ -3,13 +3,24 @@
 // durations are estimates, not logical work or capacity bounds.
 import assert from 'node:assert/strict';
 
-const safe = value => Number.isSafeInteger(value) && value >= 0;
-const sameBoundary = (left, right) => left.phase === right.phase &&
+type Boundary = {phase: string; task: number; producer: number | null};
+type Event = Boundary & {boundary: 'begin' | 'end'; success: boolean | null;
+  elapsedMicroseconds: number; observerMicroseconds: number};
+type Interval = Boundary & {elapsedMicroseconds: number; clockObservationMicroseconds: number;
+  success?: boolean; beganAtMicroseconds?: number; endedAtMicroseconds?: number};
+type PhaseInput = {events?: Event[]; ownerCorrespondence: {observations: {choices: readonly {task: number; resident: boolean}[]};
+  attempts: readonly {task: number; environments: number; imports: number}[]};
+  taskIntervals: readonly {task: number; elapsedMicroseconds: number}[];
+  cleanupMicroseconds: number; cleanupRetry?: boolean};
+
+const safe = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+const sameBoundary = (left: Boundary, right: Boundary) => left.phase === right.phase &&
   left.task === right.task && left.producer === right.producer;
 
 // These labels mark the start of the named operation. Keep the enclosing
 // intervals separate from nested physical phases and parent process time.
-export function nativePreparationObservations(stdout, expectedReadOnly) {
+export function nativePreparationObservations(stdout: string, expectedReadOnly: boolean) {
   assert(typeof expectedReadOnly === 'boolean', 'MissingNativeSourceOpenExpectation');
   const modes = stdout.split('\n').filter(line => line.startsWith('source-open-mode:'));
   assert.deepEqual(modes, ['source-open-mode:' + (expectedReadOnly ? 'read-only' : 'read-write')],
@@ -29,7 +40,7 @@ export function nativePreparationObservations(stdout, expectedReadOnly) {
   assert(boundaries.every((item, index) => !index ||
     item.microseconds >= boundaries[index - 1].microseconds), 'NativePreparationClockRetreat');
   const at = Object.fromEntries(boundaries.map(item => [item.name, item.microseconds]));
-  const elapsed = (start, end) => (at[end] - at[start]) / 1000;
+  const elapsed = (start: string, end: string) => (at[end] - at[start]) / 1000;
   return Object.freeze({sourceReadOnly: expectedReadOnly, boundaries,
     applicationMs: elapsed('application', 'library'),
     libraryMs: elapsed('library', 'database'),
@@ -44,16 +55,16 @@ export function nativePreparationObservations(stdout, expectedReadOnly) {
 }
 
 export function admitNativePhysicalPhases({events, ownerCorrespondence, taskIntervals,
-  cleanupMicroseconds, cleanupRetry = false}) {
+  cleanupMicroseconds, cleanupRetry = false}: PhaseInput) {
   assert(Array.isArray(events), 'MissingNativePhysicalPhaseEvents');
   const choices = ownerCorrespondence.observations.choices;
   const attempts = ownerCorrespondence.attempts;
   const durations = new Map(taskIntervals.map(item => [item.task, item.elapsedMicroseconds]));
-  const intervals = [];
-  const taskExecutionIntervals = [], taskReleaseIntervals = [], environmentCleanupIntervals = [];
-  const failedTaskReleaseIntervals = [];
+  const intervals: Interval[] = [];
+  const taskExecutionIntervals: Interval[] = [], taskReleaseIntervals: Interval[] = [];
+  const environmentCleanupIntervals: Interval[] = [], failedTaskReleaseIntervals: Interval[] = [];
   let previous = -1;
-  const pending = [];
+  const pending: Event[] = [];
   let cleanup = false, cleanupRank = -1;
   const childPhases = ['environment', 'import', 'compute'];
   const cleanupPhases = ['environment-close', 'task-release', 'environment-release'];
@@ -118,7 +129,8 @@ export function admitNativePhysicalPhases({events, ownerCorrespondence, taskInte
       attempts.map(item => item.task).sort((a,b)=>a-b), 'NativeFailedReleasePhaseCountMismatch');
     for (const failed of failedTaskReleaseIntervals) {
       const retry=taskReleaseIntervals.find(item=>item.task===failed.task);
-      assert(retry && retry.beganAtMicroseconds >= failed.endedAtMicroseconds,
+      assert(retry && safe(retry.beganAtMicroseconds) && safe(failed.endedAtMicroseconds) &&
+        retry.beganAtMicroseconds >= failed.endedAtMicroseconds,
         'NativeReleaseRetryWithoutPriorFailure');
     }
   }
@@ -134,12 +146,13 @@ export function admitNativePhysicalPhases({events, ownerCorrespondence, taskInte
     assert.equal(new Set(imports.map(item => item.producer)).size, imports.length,
       'DuplicateNativePhysicalImport');
     assert.equal(phases.filter(item => item.phase === 'compute').length,
-      choices.find(choice => choice.task === attempt.task).resident ? 1 : 0,
+      choices.find(choice => choice.task === attempt.task)!.resident ? 1 : 0,
     'NativeComputePhaseCountMismatch');
     const span = phases.reduce((total, phase) => total + phase.elapsedMicroseconds, 0);
-    const outer = taskExecutionIntervals.find(item => item.task === attempt.task);
+    const outer = taskExecutionIntervals.find(item => item.task === attempt.task)!;
+    const duration = durations.get(attempt.task);
     assert(safe(span) && span <= outer.elapsedMicroseconds &&
-      safe(durations.get(attempt.task)) && outer.elapsedMicroseconds <= durations.get(attempt.task),
+      safe(duration) && outer.elapsedMicroseconds <= duration,
     'NativePhysicalPhasesExceedTaskInterval');
   }
   const environments = attempts.reduce((sum, attempt) => sum + attempt.environments, 0);
