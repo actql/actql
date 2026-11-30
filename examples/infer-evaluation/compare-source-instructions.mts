@@ -1,9 +1,9 @@
 // A bounded user-owned example. Execution and Evidence retrieval remain with
 // the normal Client and the original authorized sink, respectively.
 import {instructionCandidate, evaluationValueCid} from './evaluate.mjs';
-import {checkEvidenceReference, evidenceParts} from './evidence-reference.mjs';
+import {checkEvidenceReference, evidenceParts, type EvidenceSubject} from './evidence-reference.mjs';
 
-const fail = code => {throw Object.assign(new Error(code), {code});};
+const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 const unavailable = new Set(['RequiredEvidenceUnavailable', 'EvidenceExpired',
   'EvidenceReadDenied', 'EvidenceExternalSendDenied', 'EvidenceOriginalMissing',
   'EvidenceSubjectMismatch', 'InvalidEvidenceReference', 'InvalidEvidencePolicy',
@@ -25,8 +25,28 @@ export const sourceEvaluationCases = Object.freeze({
 // executeTrial submits one complete Program, then stops its Host process.
 // collectEvidence returns all four original call references; evaluate resolves
 // them using current permission and invokes a separate evaluator process.
-export async function compareSourceInstructions({candidates, executeTrial,
-  collectEvidence, evaluate, limits = sourceExperimentLimits, now = Date.now}) {
+type Role = 'selection' | 'final_test';
+type Candidate = ReturnType<typeof instructionCandidate>;
+type TrialInput = Readonly<{candidate: Candidate; role: Role; deadline: number}>;
+type TrialSubject = Readonly<{subject: EvidenceSubject}>;
+type EvidenceInput = Readonly<{target: string; key: readonly number[];
+  evidence?: Readonly<{status: string; attemptCid: unknown;
+    references?: Partial<Record<typeof evidenceParts[number], unknown>>}>}>;
+type ReportedEvidence = EvidenceInput & {evidence: NonNullable<EvidenceInput['evidence']>};
+type EvaluatorJob = Readonly<{subject: EvidenceSubject; evidence: ReportedEvidence['evidence'];
+  caseId: string; role: Role; deadline: number; expected: string}>;
+type Score = Readonly<{caseId: string; score: number; reason: string; evaluator: string; rubric: string}>;
+type SourceRecord = Score & Readonly<{candidateId: string; target: string; key: readonly number[];
+  role: Role; subject: EvidenceSubject; attemptCid: unknown}>;
+type Limits = Readonly<Record<keyof typeof sourceExperimentLimits, number>>;
+export type SourceComparisonOptions<Trial extends TrialSubject> = {candidates: unknown;
+  executeTrial: (input: TrialInput) => Trial | Promise<Trial>;
+  collectEvidence: (trial: Trial) => readonly EvidenceInput[] | Promise<readonly EvidenceInput[]>;
+  evaluate: (request: Readonly<{trial: Trial; item: ReportedEvidence; job: EvaluatorJob}>) => Score | Promise<Score>;
+  limits?: Limits; now?: () => number};
+
+export async function compareSourceInstructions<Trial extends TrialSubject>({candidates, executeTrial,
+  collectEvidence, evaluate, limits = sourceExperimentLimits, now = Date.now}: SourceComparisonOptions<Trial>) {
   if (!Array.isArray(candidates) || candidates.length !== 2 ||
       [executeTrial, collectEvidence, evaluate, now].some(fn => typeof fn !== 'function')) fail('InvalidEvaluationExperiment');
   const proposals = candidates.map(candidate => instructionCandidate(candidate, 'first_assessment'));
@@ -39,11 +59,11 @@ export async function compareSourceInstructions({candidates, executeTrial,
   let lastObserved = now();
   if (!Number.isFinite(lastObserved)) fail('InvalidEvaluationClock');
   const deadline = lastObserved + limits.deadlineMs;
-  const records = [], subjects = new Set();
+  const records: SourceRecord[] = [], subjects = new Set<string>();
   const used = {trials: 0, providerCalls: 0, evaluatorCalls: 0, retainedBytes: 0};
   const datasetCid = evaluationValueCid(sourceEvaluationCases);
-  let selectedCandidate;
-  const result = (status, reason) => ({status, ...(reason === undefined ? {} : {reason}),
+  let selectedCandidate: string | undefined;
+  const result = (status: 'scored' | 'incomplete' | 'error', reason?: string) => ({status, ...(reason === undefined ? {} : {reason}),
     datasetCid, selectedCandidate, records: [...records], used: {...used}});
   const checkDeadline = () => {
     const at = now();
@@ -51,11 +71,11 @@ export async function compareSourceInstructions({candidates, executeTrial,
     lastObserved = at;
     if (at >= deadline) fail('EvaluationDeadlineExceeded');
   };
-  async function trial(candidate, role) {
+  async function trial(candidate: Candidate, role: Role) {
     const selection = role === 'selection';
     checkDeadline();
-    for (const [name, charge] of [['trials', 1], ['providerCalls', 4], ['evaluatorCalls', 4]]) {
-      const ceiling = limits[name] - (selection ? limits['final' + name[0].toUpperCase() + name.slice(1)] : 0);
+    for (const [name, charge] of [['trials', 1], ['providerCalls', 4], ['evaluatorCalls', 4]] as const) {
+      const ceiling = limits[name] - (selection ? limits[`final${name[0].toUpperCase()}${name.slice(1)}` as 'finalTrials' | 'finalProviderCalls' | 'finalEvaluatorCalls'] : 0);
       if (used[name] + charge > ceiling) fail('EvaluationBudgetExceeded');
     }
     // Unknown send outcomes do not refund calls or trigger a retry.
@@ -65,9 +85,10 @@ export async function compareSourceInstructions({candidates, executeTrial,
     const identity = evaluationValueCid(trialValue.subject);
     if (subjects.has(identity)) fail('ReusedEvaluationRun');
     subjects.add(identity);
-    const items = await collectEvidence(trialValue);
+    const collected = await collectEvidence(trialValue);
     checkDeadline();
-    if (!Array.isArray(items) || items.length !== 4) fail('RequiredEvidenceUnavailable');
+    if (!Array.isArray(collected) || collected.length !== 4) fail('RequiredEvidenceUnavailable');
+    const items: readonly EvidenceInput[] = collected;
     let bytes = 0;
     const expected = sourceEvaluationCases[selection ? 'selection' : 'final'];
     const seen = new Set();
@@ -90,9 +111,9 @@ export async function compareSourceInstructions({candidates, executeTrial,
     used.retainedBytes += bytes;
     // Each item is evaluated even when another item scores zero. Missing items
     // and process failures stop with a reason, never synthetic zero scores.
-    for (const item of items) {
+    for (const item of items as readonly ReportedEvidence[]) {
       checkDeadline(); used.evaluatorCalls++;
-      const entry = expected.find(entry => entry.key === item.key[0]);
+      const entry = expected.find(entry => entry.key === item.key[0])!;
       const job = {subject: trialValue.subject, evidence: item.evidence,
         caseId: `${entry.id}:${item.target}`, role, deadline,
         expected: item.target === 'first_assessment' ? entry.first : entry.second};
@@ -108,14 +129,14 @@ export async function compareSourceInstructions({candidates, executeTrial,
   }
   try {
     for (const candidate of proposals) await trial(candidate, 'selection');
-    const total = candidate => records.filter(record => record.candidateId === candidate.id &&
+    const total = (candidate: Candidate) => records.filter(record => record.candidateId === candidate.id &&
       record.target === 'first_assessment').reduce((sum, record) => sum + record.score, 0);
     const winner = total(proposals[1]) > total(proposals[0]) ? proposals[1] : proposals[0];
     selectedCandidate = winner.id; // Frozen before the final trial is submitted.
     await trial(winner, 'final_test');
     return result('scored');
   } catch (error) {
-    const reason = error?.code ?? 'EvaluatorInfrastructureFailure';
+    const reason = (error as {code?: string} | null)?.code ?? 'EvaluatorInfrastructureFailure';
     return result(unavailable.has(reason) ? 'incomplete' : 'error', reason);
   }
 }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {referenceCid} from './evidence-reference.mjs';
-import {compareInstructions, instructionCandidate, evaluationValueCid as cid} from './evaluate.mjs';
+import {compareInstructions, instructionCandidate, evaluationValueCid as cid, type EvaluationOptions, type TrialInput,
+  type EvidenceInput, type EvaluationJob} from './evaluate.mjs';
 
 const target = 'classify_priority';
 const candidates = [{id: 'A', target, instructions: 'Classify exact lowercase urgent.'},
@@ -13,11 +14,11 @@ const limits = {trials: 3, providerCalls: 3, evaluatorCalls: 3, retainedBytes: 3
 
 // Synthetic references only in this isolated driver unit test. Public
 // acceptance must obtain original capture/Result references and current authorization.
-function fixture(overrides = {}) {
-  const calls = [], jobs = [], evidenceReads = [];
-  const subjects = new Map();
+function fixture(overrides: Partial<EvaluationOptions> = {}) {
+  const calls: TrialInput[] = [], jobs: EvaluationJob[] = [], evidenceReads: EvidenceInput['subject'][] = [];
+  const subjects = new Map<string, TrialInput>();
   const config = {target, candidates, selectionCases, finalCases, limits,
-    async executeTrial(trial) {
+    async executeTrial(trial: TrialInput) {
       calls.push(trial);
       assert.equal(Object.hasOwn(trial.case, 'expected'), false);
       assert.equal(Object.hasOwn(trial.case, 'role'), false);
@@ -25,11 +26,12 @@ function fixture(overrides = {}) {
       subjects.set(subject.runDefinitionCid, trial);
       return subject;
     },
-    async readEvidence({subject}) {
+    async readEvidence({subject}: EvidenceInput) {
       evidenceReads.push(subject);
       const trial = subjects.get(subject.runDefinitionCid);
+      assert(trial);
       const attemptCid = cid({subject, attempt: 1});
-      const policy = {kind: 'data_policy', wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'};
+      const policy: {kind: string; wire: string; cid?: string} = {kind: 'data_policy', wire: '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}'};
       policy.cid = referenceCid(JSON.parse(policy.wire));
       const references = Object.fromEntries(['typedInput', 'typedOutput', 'renderedInput', 'contextManifest', 'validation']
         .map(name => {
@@ -44,12 +46,12 @@ function fixture(overrides = {}) {
         instructionCid: trial.candidate.instructionCid, inputCid: cid(trial.case.input),
         programCid: cid(trial.case.input), modelTaskCid: cid(trial.candidate.instructions), providerBindingCid: cid('fixture-provider')};
     },
-    async evaluate(job) {
+    async evaluate(job: EvaluationJob) {
       jobs.push(job);
       return {caseId: job.caseId, score: job.candidateId === 'A' ? 0 : 1,
         reason: job.candidateId === 'A' ? 'The uppercase urgency case was missed.' : 'The allowed instruction handles uppercase urgency.',
         evaluator: cid('independent-evaluator/1'), rubric: cid('exact-priority/1')};
-    }, ...overrides};
+    }, ...overrides} satisfies EvaluationOptions;
   return {config, calls, jobs, subjects, evidenceReads};
 }
 
@@ -145,9 +147,9 @@ test('lost original execution response is never automatically retried', async ()
 test('a changed INFER instruction cannot be evaluated with the previous candidate Evidence', async () => {
   const f = fixture();
   const read = f.config.readEvidence;
-  let first;
+  let first: Readonly<{instructionCid: string}> | undefined;
   f.config.readEvidence = async request => {
-    const current = await read(request);
+    const current = await read(request) as Readonly<{instructionCid: string}>;
     if (first === undefined) {first = current; return current;}
     return {...current, instructionCid: first.instructionCid};
   };

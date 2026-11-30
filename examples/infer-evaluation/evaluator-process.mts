@@ -3,15 +3,16 @@
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {canonicalJson as sdkCanonicalJson} from '../../packages/sdk/host-port.mjs';
-import {checkResolvedEvidence} from './evidence-reference.mjs';
+import {checkResolvedEvidence, type EvidenceJob} from './evidence-reference.mjs';
 
-const canonicalJson = value => sdkCanonicalJson(value, {dataKeys: true});
+const canonicalJson = (value: unknown) => sdkCanonicalJson(value, {dataKeys: true});
 
-const fail = code => Object.assign(new Error(code), {code});
+const fail = (code: string) => Object.assign(new Error(code), {code});
 const evaluator = fileURLToPath(new URL('./evaluator-worker.mjs', import.meta.url));
 
 export async function runEvaluatorProcess({job, resolvedEvidence, deadline,
-  onProcess = () => {}, signal}) {
+  onProcess = () => {}, signal}: Readonly<{job: EvidenceJob; resolvedEvidence: unknown;
+    deadline: number; onProcess?: (pid: number | undefined) => void; signal?: AbortSignal}>): Promise<unknown> {
   const remaining = deadline - Date.now();
   if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 300000) throw fail('EvaluationDeadlineExceeded');
   checkResolvedEvidence(job, resolvedEvidence);
@@ -20,22 +21,23 @@ export async function runEvaluatorProcess({job, resolvedEvidence, deadline,
   signal?.throwIfAborted();
   const child = spawn(process.execPath, [evaluator], {stdio: ['pipe', 'pipe', 'pipe'],
     env: {PATH: process.env.PATH}, shell: false});
-  let code, stderrBytes = 0, outputBytes = 0;
-  const stdout = [], stderr = [];
-  const stop = problem => {code ??= problem; child.kill('SIGTERM');};
+  let code: string | undefined;
+  let stderrBytes = 0, outputBytes = 0;
+  const stdout: Buffer[] = [], stderr: Buffer[] = [];
+  const stop = (problem: string) => {code ??= problem; child.kill('SIGTERM');};
   const abort = () => stop('EvaluatorInfrastructureFailure');
   signal?.addEventListener('abort', abort, {once: true});
   // A deadline does not report settlement: keep ownership until close.
   const timer = setTimeout(() => stop('EvaluationDeadlineExceeded'), remaining);
-  let hardStop;
-  child.stdout.on('data', bytes => {
+  let hardStop: NodeJS.Timeout | undefined;
+  child.stdout.on('data', (bytes: Buffer) => {
     outputBytes += bytes.length;
     if (outputBytes > 16384) stop('EvaluatorInfrastructureFailure');
     else stdout.push(bytes);
   });
-  child.stderr.on('data', bytes => {stderrBytes += bytes.length; if (stderrBytes > 4096) stop('EvaluatorInfrastructureFailure'); else stderr.push(bytes);});
+  child.stderr.on('data', (bytes: Buffer) => {stderrBytes += bytes.length; if (stderrBytes > 4096) stop('EvaluatorInfrastructureFailure'); else stderr.push(bytes);});
   child.stdin.on('error', () => stop('EvaluatorInfrastructureFailure'));
-  const closed = new Promise((resolve, reject) => {
+  const closed = new Promise<unknown>((resolve, reject) => {
     child.once('error', () => {code ??= 'EvaluatorInfrastructureFailure';});
     child.once('close', (exit, killed) => {
       clearTimeout(timer); clearTimeout(hardStop); signal?.removeEventListener('abort', abort);

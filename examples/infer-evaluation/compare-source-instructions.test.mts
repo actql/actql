@@ -1,22 +1,24 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {compareSourceInstructions, sourceExperimentLimits, sourceEvaluationCases} from './compare-source-instructions.mjs';
+import {compareSourceInstructions, sourceExperimentLimits, sourceEvaluationCases, type SourceComparisonOptions} from './compare-source-instructions.mjs';
 import {evaluationValueCid as cid} from './evaluate.mjs';
-import {referenceCid, evidenceParts} from './evidence-reference.mjs';
+import {referenceCid, evidenceParts, type EvidenceSubject} from './evidence-reference.mjs';
 
 const candidates = [{id: 'A', target: 'first_assessment', instructions: 'A'},
   {id: 'B', target: 'first_assessment', instructions: 'B'}];
 // Synthetic metadata only here; the public tests retrieve real original
 // captures after terminating the Host, then invoke the external evaluator.
 function fixture() {
-  const submitted = [], evaluated = [];
-  const config = {candidates,
+  type Trial = {subject: EvidenceSubject; trial: Parameters<SourceComparisonOptions<Trial>['executeTrial']>[0]};
+  const submitted: Trial['trial'][] = [];
+  const evaluated: Parameters<SourceComparisonOptions<Trial>['evaluate']>[0]['job'][] = [];
+  const config: SourceComparisonOptions<Trial> = {candidates,
     async executeTrial(trial) {
       assert.equal(Object.hasOwn(trial, 'expected'), false);
       submitted.push(trial);
       return {trial, subject: {runDefinitionCid: cid({trial: submitted.length}), authorityScopeCid: cid('scope')}};
     },
-    async collectEvidence({subject, trial}) {
+    async collectEvidence({subject}) {
       return ['second_assessment', 'first_assessment'].flatMap(target => [2, 1].map(key => {
         const attemptCid = cid({subject, target, key});
         const policyWire = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
@@ -47,7 +49,7 @@ test('all four calls count before each fresh trial; the winner freezes before th
     [['A', 'selection'], ['B', 'selection'], ['B', 'final_test']]);
   assert.equal(result.records.length, 12);
   assert.deepEqual(result.used, {trials: 3, providerCalls: 12, evaluatorCalls: 12, retainedBytes: 6000});
-  const inputs = entries => new Set(entries.map(entry => entry.text));
+  const inputs = (entries: readonly {text: string}[]) => new Set(entries.map(entry => entry.text));
   assert(sourceEvaluationCases.final.every(entry => !inputs(sourceEvaluationCases.selection).has(entry.text)));
 });
 test('selection cannot spend the four provider calls reserved for final evaluation', async () => {
@@ -65,7 +67,7 @@ test('a missing item is incomplete, not a zero score or a silently removed case'
 });
 test('duplicate target/key association cannot replace a legitimate occurrence', async () => {
   const f = fixture(), collect = f.config.collectEvidence;
-  f.config.collectEvidence = async trial => {const items = await collect(trial); items[3] = items[2]; return items;};
+  f.config.collectEvidence = async trial => {const items = await collect(trial); (items as typeof items[number][])[3] = items[2]; return items;};
   const result = await compareSourceInstructions(f.config);
   assert.equal(result.status, 'incomplete'); assert.equal(result.reason, 'EvidenceSubjectMismatch');
   assert.equal(f.evaluated.length, 0);

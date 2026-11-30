@@ -3,8 +3,8 @@ import fsPromises, {mkdtemp, rm, unlink} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
-import {createCaptureSink} from './capture-sink.mjs';
+import test, {type TestContext} from 'node:test';
+import {createCaptureSink, type CapturePermission} from './capture-sink.mjs';
 import {contentCid, referenceCid} from './evidence-reference.mjs';
 import {runEvaluatorProcess} from './evaluator-process.mjs';
 
@@ -29,17 +29,17 @@ const wires = {typedInput: JSON.stringify({model_task_contract_cid: task,
   contextManifest: JSON.stringify({selectedFields: ['text'], retrievalPolicy: 'none', providerHiddenContext: 'unknown'}),
   validation: JSON.stringify({outcome: 'accepted', evidence, captureBundleWire: JSON.stringify({...body, bundle_cid: bundleCid})})};
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-o3-capture-test-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   let allowed = true, external = true, at = Date.now();
-  const calls = [];
+  const calls: CapturePermission[] = [];
   const sink = await createCaptureSink({directory, destination: 'local:independent-evaluator',
     maxBytes: 4096, maxPendingBytes: 1048576, retentionMs: 10000, now: () => at,
     authorize(facts) {calls.push(facts); return allowed && (facts.purpose !== 'external_evaluation' || external);}});
   const capture = await sink.capture({subject, attemptCid, original,
     policy: {kind: 'data_policy', cid: contentCid(policyWire), wire: policyWire}, wires});
-  assert.equal(capture.status, 'complete');
+  assert(capture.status === 'complete');
   const request = {subject, attemptCid, references: capture.references};
   return {directory, sink, capture, request, calls,
     denyRead() {allowed = false;}, denySend() {external = false;}, expire() {at += 10000;}};
@@ -49,16 +49,18 @@ test('unknown provenance remains capture metadata and an independent evaluator p
   const f = await fixture(t);
   assert.equal(f.capture.references.typedOutput.kind, 'model_capture');
   assert.equal(JSON.parse(f.capture.references.typedOutput.policy.wire).unknown_provenance, true);
-  let pid;
+  let pid: number | undefined;
   const result = await f.sink.withEvaluatorEvidence(f.request, async resolvedEvidence => {
     assert.equal(Buffer.from(resolvedEvidence.renderedInput.base64, 'base64').toString(), wires.renderedInput);
     assert(f.sink.pendingBytes() > 0);
-    return runEvaluatorProcess({job: {caseId: 'held-out', expected: 'high', role: 'final_test',
-      subject, evidence: {...f.capture, attemptCid}}, resolvedEvidence, deadline: Date.now() + 10000,
+    const job = {caseId: 'held-out', expected: 'high', role: 'final_test',
+      subject, evidence: {...f.capture, attemptCid}};
+    return runEvaluatorProcess({job, resolvedEvidence, deadline: Date.now() + 10000,
       onProcess(value) {pid = value;}});
   });
   assert.notEqual(pid, process.pid);
   assert(Number.isInteger(pid));
+  assert(result && typeof result === 'object' && 'score' in result);
   assert.equal(result.score, 1);
   assert.equal(f.sink.pendingBytes(), 0);
 });
@@ -70,7 +72,7 @@ for (const [name, change, code] of [
   ['other attempt reference reuse', f => {f.request = {...f.request, attemptCid: referenceCid('other-attempt')};}, 'EvidenceSubjectMismatch'],
   ['external destination not permitted by read grant', f => f.denySend(), 'EvidenceExternalSendDenied'],
   ['original removed from sink', async f => unlink(join(f.directory, f.capture.references.typedInput.evidenceRefCid.slice(7))), 'EvidenceOriginalMissing'],
-]) {
+] satisfies readonly (readonly [string, (value: Awaited<ReturnType<typeof fixture>>) => void | Promise<void>, string])[]) {
   test(name, async t => {
     const f = await fixture(t);
     await change(f);
@@ -85,7 +87,7 @@ test('incomplete evidence is rejected before spawning the evaluator and cannot b
   const f = await fixture(t);
   let started = 0;
   await f.sink.withEvaluatorEvidence(f.request, async copies => {
-    delete copies.validation;
+    delete (copies as Partial<typeof copies>).validation;
     await assert.rejects(runEvaluatorProcess({job: {subject, evidence: {...f.capture, attemptCid}},
       resolvedEvidence: copies, deadline: Date.now() + 10000, onProcess() {started++;}}), {code: 'RequiredEvidenceUnavailable'});
   });
@@ -102,7 +104,7 @@ test('retained sink quota survives reopen and immutable captures are not overwri
   assert.equal(reopened.retainedBytes(), bytes);
   const denied = await reopened.capture({subject, attemptCid: referenceCid('new-attempt'), original,
     policy: {kind: 'data_policy', cid: contentCid(policyWire), wire: policyWire}, wires});
-  assert.equal(denied.status, 'incomplete');
+  assert(denied.status === 'incomplete');
   assert.equal(denied.reason, 'EvaluationBudgetExceeded');
   assert.equal(reopened.retainedBytes(), bytes);
   assert.equal(reopened.pendingBytes(), 0);
@@ -142,10 +144,12 @@ test('an independent evaluator resolves one original slot from a multi-call bund
     policy: {kind: 'data_policy', cid: contentCid(policyWire), wire: policyWire},
     wires: {...wires, validation: JSON.stringify({outcome: 'accepted', evidence,
       captureBundleWire: JSON.stringify({...multi, bundle_cid: multiCid})})}});
-  assert.equal(captured.status, 'complete');
+  assert(captured.status === 'complete');
+  const job = {caseId: 'original-slot', expected: 'high', role: 'final_test',
+    subject, evidence: {...captured, attemptCid}};
   const result = await f.sink.withEvaluatorEvidence({subject, attemptCid, references: captured.references},
-    resolvedEvidence => runEvaluatorProcess({job: {caseId: 'original-slot', expected: 'high', role: 'final_test',
-      subject, evidence: {...captured, attemptCid}}, resolvedEvidence, deadline: Date.now() + 10000}));
+    resolvedEvidence => runEvaluatorProcess({job, resolvedEvidence, deadline: Date.now() + 10000}));
+  assert(result && typeof result === 'object' && 'score' in result);
   assert.equal(result.score, 1);
   assert.equal(f.sink.pendingBytes(), 0);
 });
@@ -171,8 +175,9 @@ test('altered captured output cannot be scored as the original common response',
     const changedRef = {...nextBody, evidenceRefCid: referenceCid(nextBody)};
     const references = {...f.capture.references, typedOutput: changedRef};
     const resolved = {...copies, typedOutput: {refCid: changedRef.evidenceRefCid, base64: Buffer.from(changed).toString('base64')}};
-    await assert.rejects(runEvaluatorProcess({job: {caseId: 'altered-output', expected: 'high', role: 'selection',
-      subject, evidence: {...f.capture, references, attemptCid}}, resolvedEvidence: resolved,
+    const job = {caseId: 'altered-output', expected: 'high', role: 'selection',
+      subject, evidence: {...f.capture, references, attemptCid}};
+    await assert.rejects(runEvaluatorProcess({job, resolvedEvidence: resolved,
       deadline: Date.now() + 10000}), {code: 'RequiredEvidenceUnavailable'});
   });
 });
@@ -185,7 +190,9 @@ for (const kind of ['original', 'manifest']) {
     const name = f.capture.references.typedInput.evidenceRefCid.slice(7);
     // Match the manifest by its prefix; the product's canonical member order
     // is irrelevant to this physical close failure.
-    let handle, actualClose, closeCalls = 0, handedOff = 0;
+    let handle: Awaited<ReturnType<typeof originalOpen>> | undefined;
+    let actualClose: (() => Promise<void>) | undefined;
+    let closeCalls = 0, handedOff = 0;
     fsPromises.open = async (...args) => {
       const opened = await originalOpen(...args);
       if (kind === 'original' ? String(args[0]).endsWith(name) :
@@ -195,7 +202,7 @@ for (const kind of ['original', 'manifest']) {
         opened.close = async () => {
           closeCalls++;
           if (closeCalls <= 2) throw Object.assign(new Error('read close failed'), {code: 'EIO'});
-          return actualClose();
+          return actualClose!();
         };
       }
       return opened;
