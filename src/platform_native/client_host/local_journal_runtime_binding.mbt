@@ -138,6 +138,58 @@ pub fn NativeLocalJournalCapture::bind_packaged_runtime_in_original_read(
 }
 
 ///|
+/// Join the packaged Runtime to the exact SDK originals already selected by
+/// the current adoption. The ordinary Store borrows this same runtime binding.
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_runtime_in_original_read(
+  self : NativeLocalJournalCapture,
+  current : NativeLocalPackagedRuntime,
+  policy : NativeLocalRunPolicyBinding,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  self.with_runtime_binding_access((host, access, _) => {
+    guard physical_equal(host, policy.host) &&
+      policy.sdk_read is Some(_) &&
+      (access.read_allowed)(policy.principal, policy.connection) &&
+      (access.runtime_current)(current) &&
+      current.installed_assets() is Ok(installed_assets) else {
+      return Err(AuthorizationDenied)
+    }
+    let roles = @host.client_local_product_sdk_settings()
+    guard (access.selected)(roles.environment) is Ok(environment) &&
+      (access.selected)(roles.compute) is Ok(compute) &&
+      (access.selected)(roles.result_policy) is Ok(result_policy) &&
+      physical_equal(compute, policy.run_file) else {
+      return Err(CustodyLost)
+    }
+    let (assets, contracts) = installed_assets
+    guard environment.body == @utf8.encode(assets.environment) &&
+      result_policy.body == @utf8.encode(assets.result_policy) &&
+      @local.admit_client_local_shared_compute_original(
+        compute.body,
+        assets.registry,
+        assets.values,
+        assets.fragment,
+        assets.ordered,
+        Some(contracts),
+      )
+      is Ok(_) else {
+      return Err(CustodyLost)
+    }
+    host.retain_packaged_runtime_original(
+      {
+        current,
+        installed_assets,
+        files: [environment, compute, result_policy],
+        pair: None,
+        principal: policy.principal,
+        connection: policy.connection,
+        scope: policy.scope,
+      },
+      access,
+    )
+  })
+}
+
+///|
 /// The unchanged cohort needs no migration. Historical operational witnesses
 /// remain unavailable, just as at the original binding entrance; a scalar pair
 /// or caller label cannot select an unsupported upgrade through this route.

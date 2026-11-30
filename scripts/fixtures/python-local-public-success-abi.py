@@ -249,11 +249,12 @@ async def main():
                 assert before_code in (-33, 0, 1) and after_code in (-33, 0, 1)
                 if before_progress is not None and after_progress is not None:
                     assert 0 <= before_progress <= after_progress
-                if after_code == -33:
-                    assert before_code in (-33, 1)
-                    counts[3] += int(before_code == 1)
+                if before_code >= 0 and after_code == -33:
+                    # The same quantum can finish execution and enter finalization.
+                    assert not complete and counts[3] == 0
+                    counts[3] += 1
                 if complete:
-                    assert before_code == after_code == 1 and counts[3] == 1
+                    assert after_code == 1 and counts[3] == 1
                 assert host._installation.binding._observed_reader is reader
                 assert core._task_loans[task.handle] is task
                 counts[0] += 1

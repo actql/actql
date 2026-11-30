@@ -382,20 +382,10 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
     self.prepare_host_metadata(retained, execution),
     stage=Some("adopted-result-runtime"),
   )
-  let assets = runtime.assets
-  guard original(roles.environment) == @utf8.encode(assets.environment) &&
-    @local_values.admit_client_local_shared_compute_original(
-      compute,
-      assets.registry,
-      assets.values,
-      assets.fragment,
-      assets.ordered,
-      Some(runtime.installed_contracts),
-    )
-    is Ok(_) &&
-    runtime.physical.check_current() is Ok(_) else {
-    stop("PackagedLocalRuntimeChanged")
-  }
+  local_result_host_value(
+    capture.bind_adopted_sdk_runtime_in_original_read(runtime.physical, policy),
+    "adopted Runtime",
+  )
   let run = @local_values.admit_client_local_standard_saved_store(
     source_path,
     principal,
