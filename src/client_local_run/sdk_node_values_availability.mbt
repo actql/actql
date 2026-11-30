@@ -67,7 +67,15 @@ pub fn[E] observe_local_node_values_run_availability(
       @publication.result_retention_clock_contract_cid(materials.retention) is Ok(clock) else {
       return Err(ChangedOriginal)
     }
-    if !generation_current(observed.directory_name, observed.directory, observed.name, observed.generation) {
+    let payload_name = @payload.publication_payload_object_name(
+      @payload.publication_payload_record_request(observed.record),
+    )
+    if !generation_current(
+        @payload.publication_payload_allocation_name(observed.allocation),
+        observed.directory,
+        payload_name,
+        observed.generation,
+      ) {
       observations.push({ name, state: @publication.Unknown, reason: @publication.StoreQueryFailed })
       continue
     }

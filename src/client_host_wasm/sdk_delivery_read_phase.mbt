@@ -282,86 +282,52 @@ fn[T] with_sdk_ordered_body_bundle(
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
   }
-  let (keys, request_bytes, response_capacity) = match
-    sdk_body_bundle_geometry(expected) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(expected)
+    is Some((keys, request_bytes, response_capacity)) else {
+    return Err(-4)
   }
   // Charge both the transfer slab and decoded row bodies, plus the fixed
   // request/response metadata before issuing the original physical read.
   let working = (2 * response_capacity + request_bytes + 4096).to_int64()
   with_sdk_export_transport_capacity(value, output, working, () => {
-    let mut rows : Array[Result[@host.ClientJournalPhysicalRow?, Int]]? = None
-    let mut ordinal = 0
-    consume((table, key) => {
-      if schema_first &&
-        table == "result_schema" &&
-        ordinal == 0 &&
-        rows is None {
-        return sdk_run_journal_port(
-          value,
-          context.current,
-          1,
-          table,
-          key,
-          publication=true,
+    let read = @local_run.local_sdk_ordered_body_reader(
+      keys,
+      () => {
+        read_sdk_delivery_body_bundle(
+          current.publication_ticket,
+          {
+            targets: keys,
+            exact: [],
+            max_response_bytes: response_capacity.to_int64(),
+          },
+          request_bytes,
+          oversized_code,
+          mode~,
         )
-      }
-      guard ordinal < expected.length() &&
-        expected[ordinal].0 == table &&
-        expected[ordinal].1 == key else {
-        return Err(-41)
-      }
-      let bundle = match rows {
-        Some(bundle) => bundle
-        None => {
-          let bundle = match
-            read_sdk_delivery_body_bundle(
-              current.publication_ticket,
-              {
-                targets: keys,
-                exact: [],
-                max_response_bytes: response_capacity.to_int64(),
-              },
-              request_bytes,
-              oversized_code,
-              mode~,
-            ) {
-            Ok(bundle) => bundle
-            Err(code) => return Err(code)
-          }
-          rows = Some(bundle)
-          bundle
-        }
-      }
-      guard ordinal < bundle.length() else { return Err(-41) }
-      let row = bundle[ordinal]
-      ordinal += 1
-      row
-    })
+      },
+      -41,
+      leading=if schema_first {
+        Some(
+          (
+            "result_schema",
+            key => {
+              sdk_run_journal_port(
+                value,
+                context.current,
+                1,
+                "result_schema",
+                key,
+                publication=true,
+              )
+            },
+          ),
+        )
+      } else {
+        None
+      },
+    )
+    consume(read)
   })
-}
-
-///|
-fn sdk_body_bundle_geometry(
-  expected : Array[(String, String, Int)],
-) -> Result[(Array[@host.ClientJournalPhysicalBodyTarget], Int, Int), Int] {
-  let keys : Array[@host.ClientJournalPhysicalBodyTarget] = []
-  let mut request_bytes = 0
-  let (control, slot) = @host.client_journal_physical_body_response_layout()
-  let mut response_capacity = control.to_int()
-  for (namespace_name, key, cap) in expected {
-    let table_bytes = @utf8.encode(namespace_name).length()
-    let key_bytes = @utf8.encode(key).length()
-    guard cap >= 0 && cap <= 524288 else { return Err(-4) }
-    request_bytes += 12 + table_bytes + key_bytes
-    response_capacity += slot.to_int() + key_bytes + cap
-    keys.push({ key: { namespace_name, key, }, max_body_bytes: cap.to_int64(), })
-  }
-  if request_bytes > 8192 || response_capacity > 524288 {
-    return Err(-4)
-  }
-  Ok((keys, request_bytes, response_capacity))
 }
 
 ///|
@@ -475,10 +441,9 @@ fn[T] with_saved_sdk_delivery_body(
   for target in targets {
     expected.push(target)
   }
-  let (keys, request_bytes, response_capacity) = match
-    sdk_body_bundle_geometry(expected) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(expected)
+    is Some((keys, request_bytes, response_capacity)) else {
+    return Err(-4)
   }
   let working = (2 * response_capacity + request_bytes + 4096).to_int64()
   with_sdk_export_transport_capacity(value, output, working, () => {
@@ -567,18 +532,11 @@ fn[T] with_saved_sdk_delivery_body(
       Err(code) => return Err(code)
     }
     guard retained_rows is Some(rows) else { return Err(-41) }
-    let mut ordinal = 0
-    let read = (table, key) => {
-      guard ordinal < expected.length() &&
-        expected[ordinal].0 == table &&
-        expected[ordinal].1 == key else {
-        return Err(-41)
-      }
-      guard ordinal < rows.length() else { return Err(-41) }
-      let row = rows[ordinal]
-      ordinal += 1
-      row
-    }
+    let read = @local_run.local_sdk_ordered_body_reader(
+      keys,
+      () => Ok(rows),
+      -41,
+    )
     match batch_use {
       FirstDeliveryPayload | CodecDeliveryPayload(_) => ()
       TerminalDeliveryPayload => {

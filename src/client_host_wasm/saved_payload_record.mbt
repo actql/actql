@@ -93,23 +93,26 @@ fn observe_saved_payload_record(
         key,
       )
     })
-    match read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
-      Ok(Some(row)) if row.key == key &&
-        row.revision == revision &&
-        row.body == body => ()
-      Err(code) => return Err(code)
-      _ => return Err(-41)
+    let read_original = (table, key, _) => read(table, key)
+    match @local_run.match_local_sdk_payload_row(
+      { key, revision, body, },
+      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+      read_original,
+    ) {
+      Ok(_) => ()
+      Err(issue) => return Err(saved_payload_original_code(issue))
     }
     guard record.saved_allocation
       is Some((allocation_revision, allocation_body, _)) else {
       return Err(-32)
     }
-    match read("publication_payload_allocation", key) {
-      Ok(Some(row)) if row.key == key &&
-        row.revision == allocation_revision &&
-        row.body == allocation_body => ()
-      Err(code) => return Err(code)
-      _ => return Err(-41)
+    match @local_run.match_local_sdk_payload_row(
+      { key, revision: allocation_revision, body: allocation_body, },
+      @payload.publication_payload_allocation_namespace(),
+      read_original,
+    ) {
+      Ok(_) => ()
+      Err(issue) => return Err(saved_payload_original_code(issue))
     }
     // Consume this invocation's original validator result once, after the
     // physical row fences. It is not cached across calls or Store snapshots.
@@ -151,6 +154,17 @@ fn saved_payload_record_current(
 }
 
 ///|
+fn saved_payload_original_code(
+  issue : @local_run.LocalSDKPayloadOriginalIssue[Int],
+) -> Int {
+  match issue {
+    @local_run.PayloadObservation(code) => code
+    @local_run.ChangedPayloadRow => -41
+    @local_run.InvalidSealedRecord(_) | @local_run.InvalidPayloadAllocation => -32
+  }
+}
+
+///|
 const SAVED_PAYLOAD_ROW_BYTES : Int = 65536
 
 ///|
@@ -174,13 +188,12 @@ fn[T] with_saved_payload_descriptor_rows(
     value.host_currents.get(handle) is Some(reader) else {
     return Err(-32)
   }
-  let (targets, request_bytes, response_bytes) = match
-    sdk_body_bundle_geometry([
+  guard @local_run.local_sdk_ordered_body_window([
       (@payload.PUBLICATION_PAYLOAD_NAMESPACE, key, SAVED_PAYLOAD_ROW_BYTES),
-      ("publication_payload_allocation", key, SAVED_PAYLOAD_ROW_BYTES),
-    ]) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+      (@payload.publication_payload_allocation_namespace(), key, SAVED_PAYLOAD_ROW_BYTES),
+    ])
+    is Some((targets, request_bytes, response_bytes)) else {
+    return Err(-4)
   }
   let working = (2 * response_bytes + request_bytes + 4096).to_int64()
   fn read_rows() -> Result[T, Int] {
@@ -203,19 +216,8 @@ fn[T] with_saved_payload_descriptor_rows(
         Err(code) => return Err(code)
         Ok(_) => ()
       }
-      let mut ordinal = 0
       consume(
-        (table, wanted) => {
-          guard ordinal < targets.length() &&
-            table == targets[ordinal].key.namespace_name &&
-            wanted == key else {
-            return Err(-41)
-          }
-          guard ordinal < rows.length() else { return Err(-41) }
-          let row = rows[ordinal]
-          ordinal += 1
-          row
-        },
+        @local_run.local_sdk_ordered_body_reader(targets, () => Ok(rows), -41),
         phase_current,
       )
     })
@@ -295,56 +297,30 @@ fn load_saved_payload_record(
       Ok(_) => ()
     }
     guard plan.source() is Some(source) else { return Err(-32) }
-    let row = match read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
-      Ok(Some(row)) if row.key == key &&
-        row.revision >= 0L &&
-        row.body.length() <= SAVED_PAYLOAD_ROW_BYTES => row
-      Err(code) => return Err(code)
-      _ => return Err(-41)
-    }
-    record.saved_row = Some((row.revision, row.body))
-    let (original, _) = match
-      @local_run.restore_local_sdk_saved_payload_record(
-        source,
-        current.account,
-        owner,
-        view,
-        saved.request.result_name,
-        row.body,
-      ) {
+    let observed = match @local_run.observe_local_sdk_saved_payload_original(
+      source,
+      current.account,
+      owner,
+      view,
+      saved.request.result_name,
+      key,
+      SAVED_PAYLOAD_ROW_BYTES,
+      (namespace_name, key, _) => read(namespace_name, key),
+    ) {
       Ok(value) => value
-      Err(_) => return Err(-32)
-    }
-    if row.revision !=
-      @payload.publication_payload_record_revision(original).to_int64() {
-      return Err(-41)
-    }
-    record.record = Some(original)
-    let allocation_row = match read("publication_payload_allocation", key) {
-      Ok(Some(row)) if row.key == key &&
-        row.revision >= 0L &&
-        row.body.length() <= SAVED_PAYLOAD_ROW_BYTES => row
-      Err(code) => return Err(code)
-      _ => return Err(-41)
-    }
-    let allocation = match
-      @payload.admit_publication_payload_allocation(
-        @payload.publication_payload_record_request(original),
-        allocation_row.body,
-      ) {
-      Ok(value) => value
-      Err(_) => return Err(-32)
+      Err(issue) => return Err(saved_payload_original_code(issue))
     }
     // The allocation owns its directory. The Sealed record owns the file.
-    // Neither of these durable rows replaces the subsequent FD observation.
-    if @payload.publication_payload_allocation_ownership(allocation) is None {
-      return Err(-32)
-    }
+    // Both rows still require the subsequent physical FD observation.
     if record.closing || parent.output_closed {
       return Err(-5)
     }
+    let row = observed.sealed_row
+    let allocation_row = observed.allocation_row
+    record.saved_row = Some((row.revision, row.body))
+    record.record = Some(observed.record)
     record.saved_allocation = Some(
-      (allocation_row.revision, allocation_row.body, allocation),
+      (allocation_row.revision, allocation_row.body, observed.allocation),
     )
     record.confirmed = true
     if current.host_current is Some(handle) &&
@@ -357,7 +333,7 @@ fn load_saved_payload_record(
       is Some(payload_point) &&
       retain_saved_source_point(
         scope.publication_read,
-        "publication_payload_allocation",
+        @payload.publication_payload_allocation_namespace(),
         allocation_row,
       )
       is Some(allocation_point) {

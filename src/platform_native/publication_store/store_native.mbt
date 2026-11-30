@@ -762,12 +762,10 @@ fn owned_allocation(
   store : Store,
   request : @payload.PublicationPayloadRequest,
 ) -> Result[OwnedAllocation?, NativePublicationStoreIssue] {
-  guard recorded_allocation(store, request)
-    is Ok(Some({ name, identity: Some(identity), })) else {
-    return match recorded_allocation(store, request) {
-      Err(issue) => Err(issue)
-      _ => Ok(None)
-    }
+  let (name, identity) = match recorded_allocation(store, request) {
+    Ok(Some({ name, identity: Some(identity), })) => (name, identity)
+    Ok(_) => return Ok(None)
+    Err(issue) => return Err(issue)
   }
   let actual = match store.root.inspect_directory(name) {
     Ok(Some(value)) => value
@@ -1380,26 +1378,29 @@ fn record_key(request : @payload.PublicationPayloadRequest) -> String {
 }
 
 ///|
+fn admit_observed_payload_record(
+  key : String,
+  revision : Int64,
+  body : Bytes,
+) -> Result[@payload.DurablePublicationPayloadRecord, NativePublicationStoreIssue] {
+  match @payload.admit_observed_publication_payload_record(key, revision, body) {
+    Err(@payload.StateCollision) => Err(StateCollision)
+    observed => protocol(observed)
+  }
+}
+
+///|
 fn load_record(
   store : Store,
   key : String,
 ) -> Result[@payload.PublicationPayloadRecord, NativePublicationStoreIssue] {
-  let value = match store.database.read("publication_payload", key) {
+  let value = match store.database.read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key) {
     Ok(value) => value
     Err(issue) => return Err(Database(issue))
   }
-  let durable = match
-    @payload.admit_durable_publication_payload_record(value.body) {
-    Ok(value) => value
-    Err(issue) => return Err(Protocol(issue))
-  }
-  if @payload.durable_publication_payload_record_material_identity(durable) !=
-    key ||
-    @payload.durable_publication_payload_record_revision(durable).to_int64() !=
-    value.revision {
-    return Err(StateCollision)
-  }
-  protocol(@payload.restore_durable_publication_payload_record(durable))
+  admit_observed_payload_record(key, value.revision, value.body).bind(durable => {
+    protocol(@payload.restore_durable_publication_payload_record(durable))
+  })
 }
 
 ///|
@@ -5173,22 +5174,18 @@ fn Store::recover_in_scope(
   }
   let mut reclaimed = 0
   while true {
-    let entry = match self.database.scan_after("publication_payload", cursor) {
+    let entry = match
+      self.database.scan_after(@payload.PUBLICATION_PAYLOAD_NAMESPACE, cursor) {
       Ok(value) => value
       Err(@sqlite.NotFound) => break
       Err(issue) => return Err(Database(issue))
     }
     cursor = entry.key
-    let durable = match
-      @payload.admit_durable_publication_payload_record(entry.body) {
+    let durable = match admit_observed_payload_record(entry.key, entry.revision, entry.body) {
       Ok(value) => value
-      Err(issue) => return Err(Protocol(issue))
+      Err(issue) => return Err(issue)
     }
-    if @payload.durable_publication_payload_record_material_identity(durable) !=
-      entry.key ||
-      @payload.durable_publication_payload_record_revision(durable).to_int64() !=
-      entry.revision ||
-      @payload.publication_payload_request_store_authority(
+    if @payload.publication_payload_request_store_authority(
         @payload.durable_publication_payload_record_request(durable),
       ) !=
       self.authority_cid {

@@ -684,3 +684,87 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     ),
   )
 }
+
+///|
+test "ordered SDK window budgets original UTF-8 and exact body limits" {
+  let (positions, request, response) = local_sdk_ordered_body_window([
+    ("é", "a", 0),
+    ("r", "雪", 9),
+  ]).unwrap()
+  assert_eq(request, 31)
+  assert_eq(response, 93)
+  assert_eq(positions[0].key.namespace_name, "é")
+  assert_eq(positions[1].key.key, "雪")
+  assert_eq(positions[1].max_body_bytes, 9L)
+  assert_true(
+    local_sdk_ordered_body_window([("r", "k", 524239)]) is Some((_, _, 524288)),
+  )
+  assert_true(local_sdk_ordered_body_window([("r", "k", 524240)]) is None)
+  assert_true(local_sdk_ordered_body_window([("r", "k", -1)]) is None)
+  assert_true(
+    local_sdk_ordered_body_window([("r", "é".repeat(4096), 1)]) is None,
+  )
+}
+
+///|
+test "ordered SDK body window admits only its current key and loads once" {
+  let (targets, _, _) = local_sdk_ordered_body_window([
+    ("contracts", "a", 32),
+    ("contracts", "b", 32),
+  ]).unwrap()
+  let loads = Ref(0)
+  let schemas = Ref(0)
+  let original : @host.ClientJournalPhysicalRow = {
+    key: "a",
+    revision: 4L,
+    body: b"original",
+  }
+  let read = local_sdk_ordered_body_reader(
+    targets,
+    () => {
+      loads.val += 1
+      Ok([Ok(Some(original)), Ok(None)])
+    },
+    "not the current position",
+    leading=Some(
+      (
+        "schema",
+        key => {
+          schemas.val += 1
+          Ok(Some({ key, revision: 0L, body: b"schema", }))
+        },
+      ),
+    ),
+  )
+  assert_true(read("contracts", "b") is Err("not the current position"))
+  assert_true(read("schema", "schema-id") is Ok(Some(_)))
+  assert_eq(loads.val, 0)
+  assert_true(
+    read("contracts", "a") is Ok(Some(row)) &&
+    row.key == original.key &&
+    row.revision == original.revision &&
+    row.body == original.body,
+  )
+  assert_true(read("schema", "schema-id") is Err("not the current position"))
+  assert_true(read("contracts", "b") is Ok(None))
+  assert_true(read("contracts", "b") is Err("not the current position"))
+  assert_eq(loads.val, 1)
+  assert_eq(schemas.val, 1)
+}
+
+///|
+test "a failed ordered SDK physical window stays failed" {
+  let (targets, _, _) = local_sdk_ordered_body_window([("contracts", "a", 32)]).unwrap()
+  let loads = Ref(0)
+  let read = local_sdk_ordered_body_reader(
+    targets,
+    () => {
+      loads.val += 1
+      Err("first physical refusal")
+    },
+    "not the current position",
+  )
+  assert_true(read("contracts", "a") is Err("first physical refusal"))
+  assert_true(read("contracts", "a") is Err("first physical refusal"))
+  assert_eq(loads.val, 1)
+}
