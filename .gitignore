@@ -5863,3 +5863,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/local-run-policy-upgrade-contract.test.mjs
 /scripts/pipe-join-input.test.d.mts
 /scripts/pipe-join-input.test.mjs
+/proofs/relation-pipeline/capacity/parent-audit-order.test.d.mts
+/proofs/relation-pipeline/capacity/parent-audit-order.test.mjs
+/proofs/relation-pipeline/capacity/restored-owner.test.d.mts
+/proofs/relation-pipeline/capacity/restored-owner.test.mjs
+/proofs/relation-pipeline/driver-retirement-source-witness.test.d.mts
+/proofs/relation-pipeline/driver-retirement-source-witness.test.mjs
