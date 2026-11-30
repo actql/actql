@@ -1,6 +1,6 @@
 // Independent stored-ZIP fixture for exercising the real offline CLI and its
 // archive/receipt hashes, rather than only the in-memory projection boundary.
-export function storedZip(entries) {
+export function storedZip(entries: Readonly<Record<string, unknown>>) {
   const locals = [], centrals = [];
   let offset = 0;
   for (const [path, value] of Object.entries(entries)) {

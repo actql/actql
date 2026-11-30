@@ -5393,3 +5393,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/statistical-aggregate-source-input.test.mjs
 /scripts/typed-subscript-input.test.d.mts
 /scripts/typed-subscript-input.test.mjs
+/scripts/fixtures/ci-artifact-zip.d.mts
+/scripts/fixtures/ci-artifact-zip.mjs
