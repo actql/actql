@@ -17,15 +17,20 @@ test('window group independent rows preserve duplicate contributions and aggrega
   ]);
   const field = normal.find(c => c.name === 'window-group-json-field');
   const expression = normal.find(c => c.name === 'window-group-json-expression-filter-distinct');
+  assert(field?.format === 'json');
   assert.deepEqual(field.results.answer.rows, [
     {window_start: 0, window_end: 60000, cohort: 'a', n: 2, total: 20},
     {window_start: 0, window_end: 60000, cohort: 'b', n: 2, total: 60},
   ]);
+  assert(expression?.format === 'json');
   assert.deepEqual(expression.results.answer.rows.map(r => r.total), [21, 31]);
-  const program = JSON.parse(expression.text);
+  const program = JSON.parse(expression.text) as {
+    stages: {inputs: unknown; steps: {window_group?: {aggregates: {n: unknown; total: unknown}}}[]}[];
+  };
   assert.equal(program.stages.length, 2);
   assert.deepEqual(program.stages[1].inputs, {records: {result: {stage: 'capture', result: 'source'}}});
-  const grouped = program.stages[1].steps.find(s => s.window_group).window_group;
+  const grouped = program.stages[1].steps.find(s => s.window_group)?.window_group;
+  assert(grouped);
   assert.deepEqual(grouped.aggregates.n, {fn: 'count'});
   assert.deepEqual(grouped.aggregates.total, {fn: 'sum',
     expr: {add: [{coalesce: [{field: 'amount'}, {literal: 0}]}, {literal: 1}]},
@@ -44,14 +49,17 @@ test('SQL AQL and JSON controls share full ordered schemas and one acquisition i
     const cases = normal.filter(c => c.name.endsWith('-' + variant));
     assert.equal(cases.length, 3);
     assert.deepEqual(cases.map(c => c.format), ['json', 'sql', 'aql-text']);
+    const jsonCase = cases[0];
+    assert(jsonCase.format === 'json');
     for (const c of cases) {
       const resultName = c.format === 'json' ? 'answer' : 'main';
       assert.equal(c.sourceReadSessionCount, 1);
-      assert.deepEqual(c.results[resultName].columns, expectedColumns);
-      assert.deepEqual(c.results, {[resultName]: cases[0].results.answer});
+      const selected = c.format === 'json' ? c.results.answer : c.results.main;
+      assert.deepEqual(selected.columns, expectedColumns);
+      assert.deepEqual(c.results, {[resultName]: jsonCase.results.answer});
       if (variant === 'empty') {
         assert.deepEqual(c.sourceRows, []);
-        assert.deepEqual(c.results[resultName].rows, []);
+        assert.deepEqual(selected.rows, []);
       }
     }
   }
@@ -75,7 +83,7 @@ test('window group public matrix uses normal module delivery and completed-case 
 });
 
 const windowSource = '76ad7a71f078a53db76965c33a6d9717c06254ed';
-const windowHistory = path => JSON.parse(execFileSync('git', ['show', `${windowSource}:${path}`],
+const windowHistory = (path: string) => JSON.parse(execFileSync('git', ['show', `${windowSource}:${path}`],
   {encoding: 'utf8', maxBuffer: 4 * 1024 * 1024}));
 
 test('window group registration changes only its declared nine controls and nine refusals', () => {
@@ -85,7 +93,7 @@ test('window group registration changes only its declared nine controls and nine
   const submitted = readFileSync('scripts/fixtures/submitted-window-group-public-query-inventory.json');
   assert.equal(createHash('sha256').update(submitted).digest('hex'),
     '0821f649f37a036e489e556ca27566a150bcb15777225b7504408b82b34eb97b');
-  const after = JSON.parse(submitted);
+  const after = JSON.parse(submitted.toString('utf8'));
   assert.equal(after.version, before.version);
   assert.equal(after.sourceBaseline, before.sourceBaseline);
   assert.equal(after.totalCases, before.totalCases + 18);
@@ -120,7 +128,9 @@ test('window source rules change containing grammar and Run identity without rew
   assert.deepEqual(after.program_identity, before.program_identity);
   assert.deepEqual(after.run_preimages.executable.resolved_limits, before.run_preimages.executable.resolved_limits);
   assert.notEqual(after.run_preimages.run.run_definition_cid, before.run_preimages.run.run_definition_cid);
-  const profile = JSON.parse(readFileSync('spec/frontend/frontend-profile-r1.json', 'utf8'));
-  assert.ok(profile.features.find(f => f.feature_id === 'query.cte').surface_forms.some(f => f.startsWith('|> window_group(')));
+  const profile = JSON.parse(readFileSync('spec/frontend/frontend-profile-r1.json', 'utf8')) as {
+    features: {feature_id: string; surface_forms: string[]}[];
+  };
+  assert.ok(profile.features.find(f => f.feature_id === 'query.cte')?.surface_forms.some(f => f.startsWith('|> window_group(')));
   assert.match(readFileSync('spec/grammar/actql-query-0.1.ebnf', 'utf8'), /"window_group"/u);
 });

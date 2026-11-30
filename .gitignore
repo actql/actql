@@ -5721,3 +5721,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-common/model-original-pre-restore-control.test.mjs
 /adapters/host-common/recovered-effect-capture-control.test.d.mts
 /adapters/host-common/recovered-effect-capture-control.test.mjs
+/scripts/computed-object-property-source-input.test.d.mts
+/scripts/computed-object-property-source-input.test.mjs
+/scripts/correlated-unnest-source-input.test.d.mts
+/scripts/correlated-unnest-source-input.test.mjs
+/scripts/unnest-source-input.test.d.mts
+/scripts/unnest-source-input.test.mjs
+/scripts/window-group-source-input.test.d.mts
+/scripts/window-group-source-input.test.mjs
+/scripts/window-scalar-source-input.test.d.mts
+/scripts/window-scalar-source-input.test.mjs
