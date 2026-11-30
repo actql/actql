@@ -47,6 +47,17 @@
       "writeOwner": "select_client_local_journal_adoption",
       "writeBoundary": "initial journal write, insert once"
     },
+    "settings": {
+      "store": "journal",
+      "namespace": "client_local_settings",
+      "manifestKey": "manifest",
+      "manifestBodyVersion": "actql-native-local-configuration-selection/0.1",
+      "manifestBodyOwner": "client_local_configuration_selection_body",
+      "fileKeyPrefix": "file:",
+      "fileBody": "exact bytes of each selected original configuration file",
+      "initialRevision": 0,
+      "writeBoundary": "initial journal write, all selected rows insert once"
+    },
     "runIdLocator": {
       "store": "journal",
       "namespace": "client_run_id_index",

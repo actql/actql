@@ -195,9 +195,7 @@ pub fn client_local_configuration_selection_body(
       }
     }
     @encode.key(writer, "version")
-    @encode.string_value(
-      writer, "actql-native-local-configuration-selection/0.1",
-    )
+    @encode.string_value(writer, CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION)
     @encode.end_object(writer)
     Ok(@utf8.encode(@encode.finish(writer)))
   } catch {

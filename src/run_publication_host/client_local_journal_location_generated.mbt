@@ -30,6 +30,18 @@ const CLIENT_LOCAL_JOURNAL_ADOPTION_KEY : String = "adoption"
 const CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION : String = "actql-native-local-journal-custody/0.1"
 
 ///|
+const CLIENT_LOCAL_SETTINGS_NAMESPACE : String = "client_local_settings"
+
+///|
+const CLIENT_LOCAL_SETTINGS_MANIFEST_KEY : String = "manifest"
+
+///|
+const CLIENT_LOCAL_SETTINGS_MANIFEST_VERSION : String = "actql-native-local-configuration-selection/0.1"
+
+///|
+const CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX : String = "file:"
+
+///|
 const CLIENT_LOCAL_RUN_ID_INDEX_NAMESPACE : String = "client_run_id_index"
 
 ///|
