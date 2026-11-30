@@ -127,6 +127,8 @@
     "scripts/fixtures/observation-ack-loss-proxy.mts",
     "scripts/observation-ack-loss-proxy.test.mts",
     "scripts/fixtures/hubspot-approval/three-source-mock-project.mts",
+    "scripts/diagnose-native-resident-functions.mts",
+    "scripts/fixtures/native-resident-function-loader.mts",
     "proofs/relation-pipeline/execution-names.mts",
     "proofs/relation-pipeline/execution-names.test.mts",
     "proofs/relation-pipeline/workspaces.mts",

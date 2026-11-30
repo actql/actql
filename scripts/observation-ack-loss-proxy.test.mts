@@ -140,10 +140,7 @@ test('resident cancellation uses the tested selector and exact refusal identity'
   assert.match(source, /line.kind === 'cancel-unreported' &&\s*line.request_cid === siteControl.identity\(dispatch\)/u);
   // Any resident fixture edit also has to retain its diagnostic's whole-source
   // fence. Run that real consumer here so the focused ACK gate closes the pin.
-  type RewriteResidentSource = (source: string, diagnostic: {python: string; wrapper: string; report: string}) => string;
-  const {rewriteResidentControlSpawn}: {rewriteResidentControlSpawn: RewriteResidentSource} =
-    // @ts-expect-error TS7016: The resident source-hash diagnostic is still authored in JavaScript.
-    await import('./diagnose-native-resident-functions.mjs');
+  const {rewriteResidentControlSpawn} = await import('./diagnose-native-resident-functions.mjs');
   const diagnostic = {python: '/usr/bin/python3', wrapper: '/test/wrapper.py', report: '/test/report.json'};
   assert.notEqual(rewriteResidentControlSpawn(source, diagnostic), source);
   assert.throws(() => rewriteResidentControlSpawn(source + '\n', diagnostic), /Source hash differs/u);

@@ -2,6 +2,7 @@
 // Native case, its 60-second assertions, or the preparation's original checks.
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import type {SpawnSyncOptions} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {linkSync, mkdirSync, mkdtempSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -16,7 +17,11 @@ const conditions = new Set(['debugger-unavailable', 'permission-denied',
   'debugger-platform-unsupported', 'trace-unavailable', 'registers-unavailable',
   'no-stack', 'stage-not-observed', 'report-unavailable']);
 
-export function rewriteResidentControlSpawn(source, {python, wrapper, report}) {
+type Original = {python: string; wrapper: string; report: string};
+type CaseResult = {status?: number | null; signal?: string | null; error?: Partial<NodeJS.ErrnoException>};
+type Launcher = (command: string, args: readonly string[], options: SpawnSyncOptions) => CaseResult;
+
+export function rewriteResidentControlSpawn(source: string, {python, wrapper, report}: Original) {
   assert.equal(createHash('sha256').update(source).digest('hex'), sourceSha,
     'Native diagnostic Source hash differs');
   const original = "const child = spawn(executable, ['run', ...configured,";
@@ -25,26 +30,27 @@ export function rewriteResidentControlSpawn(source, {python, wrapper, report}) {
     `[${JSON.stringify(wrapper)}, ${JSON.stringify(report)}, executable, 'run', ...configured,`);
 }
 
-export function functionDiagnosticSummary(result, report) {
-  const selected = report && typeof report === 'object' ? report : {};
+export function functionDiagnosticSummary(result: CaseResult, report: unknown) {
+  const selected = report && typeof report === 'object' ? report as Record<string, unknown> : {};
   const functions = Array.isArray(selected.functions) ? selected.functions
-    .filter(name => typeof name === 'string' && /^[A-Za-z_][A-Za-z_0-9:.$~]{0,179}$/u.test(name))
+    .filter((name: unknown): name is string => typeof name === 'string' && /^[A-Za-z_][A-Za-z_0-9:.$~]{0,179}$/u.test(name))
     .slice(0, 64) : [];
   return {version: 1, diagnosticOnly: true,
     sampleTarget: selected.sampleTarget === 'holder-descendant'
       ? 'holder-descendant' : 'unrecorded',
-    caseExit: Number.isInteger(result.status) ? result.status : null,
-    caseSignal: ['SIGTERM', 'SIGKILL', 'SIGABRT', 'SIGSEGV', 'SIGINT'].includes(result.signal)
-      ? result.signal : null,
+    caseExit: Number.isInteger(result.status) ? result.status! : null,
+    caseSignal: ['SIGTERM', 'SIGKILL', 'SIGABRT', 'SIGSEGV', 'SIGINT'].includes(result.signal!)
+      ? result.signal! : null,
     timedOut: result.error?.code === 'ETIMEDOUT',
     consumerExecutorEntered: selected.consumerExecutorEntered === true,
     sampleRequested: selected.sampleRequested === true,
     functions,
     conditions: Array.isArray(selected.conditions) ? [...new Set(selected.conditions
-      .filter(value => conditions.has(value)))] : ['report-unavailable']};
+      .filter((value: unknown): value is string => conditions.has(value as string)))] : ['report-unavailable']};
 }
 
-export function runFunctionDiagnosticCase(report, {execute = spawnSync, env = process.env} = {}) {
+export function runFunctionDiagnosticCase(report: string,
+  {execute = spawnSync, env = process.env}: {execute?: Launcher; env?: NodeJS.ProcessEnv} = {}): CaseResult {
   assert(env.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_PREPARATION && env.ACTQL_TEST_NATIVE_HTTP_COMPONENT_RECEIPT,
     'Same-job Native preparation is required; there is no producer fallback');
   const data = {sourceUrl, python: '/usr/bin/python3',
@@ -60,7 +66,7 @@ export function runFunctionDiagnosticCase(report, {execute = spawnSync, env = pr
     cwd: root, env, stdio: 'ignore', timeout: 285000, killSignal: 'SIGTERM'});
 }
 
-function readReport(path) {
+function readReport<Value>(path: string): Value | undefined {
   try {
     const wire = readFileSync(path);
     assert(wire.length <= 65536);
@@ -68,8 +74,8 @@ function readReport(path) {
   } catch { /* Closed unavailable metadata; never forward raw exceptions. */ }
 }
 
-export function publishFunctionDiagnostic(output, report, supervisorExit) {
-  const result = readReport(report + '.case') ?? {status: null};
+export function publishFunctionDiagnostic(output: string, report: string, supervisorExit: number) {
+  const result: CaseResult = readReport<CaseResult>(report + '.case') ?? {status: null};
   if (supervisorExit === 124) result.error = {code: 'ETIMEDOUT'};
   const summary = {...functionDiagnosticSummary(result, readReport(report)), supervisorExit};
   mkdirSync(dirname(output), {recursive: true});
@@ -81,8 +87,8 @@ export function publishFunctionDiagnostic(output, report, supervisorExit) {
   return summary;
 }
 
-function executeChild(report) {
-  let result;
+function executeChild(report: string) {
+  let result: CaseResult;
   try { result = runFunctionDiagnosticCase(report); }
   catch { result = {status: 1}; }
   // The outer parent owns final publication. If this child is killed, the

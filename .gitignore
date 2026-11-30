@@ -5985,3 +5985,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/observation-ack-loss-proxy.test.mjs
 /scripts/fixtures/hubspot-approval/three-source-mock-project.d.mts
 /scripts/fixtures/hubspot-approval/three-source-mock-project.mjs
+/scripts/diagnose-native-resident-functions.d.mts
+/scripts/diagnose-native-resident-functions.mjs
+/scripts/fixtures/native-resident-function-loader.d.mts
+/scripts/fixtures/native-resident-function-loader.mjs
