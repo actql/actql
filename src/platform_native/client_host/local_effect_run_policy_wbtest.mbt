@@ -175,10 +175,34 @@ fn finite_policy_accept_effect(
 test "Native Effect finite Policy commits with original material and reopens without issuance" {
   with_canonical_saved_policy_resources(fixture => {
     let name = "effect-finite-policy-original"
-    let (reference, request, wire, revision) = with_effect_finite_policy_fixture(
-      fixture,
-      name,
-      (capture, policy) => {
+    if canonical_saved_policy_retained_phase() {
+      with_effect_finite_policy_fixture(
+        fixture,
+        name,
+        (capture, policy) => {
+          let selected = observe_canonical_saved_policy_run(
+            capture, "finite-original",
+          )
+          let restored = capture
+            .lookup_run_policy_in_original_read(
+              policy,
+              selected.reference(),
+              selected.request(),
+              1004.0,
+            )
+            .unwrap()
+          let record = finite_policy_saved_row(capture, selected.request()).unwrap()
+          compare_canonical_saved_policy_witness(
+            true,
+            selected,
+            restored,
+            record.revision,
+          )
+        },
+        existing=true,
+      )
+    } else {
+      with_effect_finite_policy_fixture(fixture, name, (capture, policy) => {
         let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
           capture, policy, "finite-original",
         )
@@ -267,26 +291,11 @@ test "Native Effect finite Policy commits with original material and reopens wit
           run_record_body(after).unwrap(),
           run_record_body(record).unwrap(),
         )
-        (reference, request, wire, record.revision)
-      },
-    )
-    with_effect_finite_policy_fixture(
-      fixture,
-      name,
-      (capture, policy) => {
-        let restored = capture
-          .lookup_run_policy_in_original_read(
-            policy, reference, request, 1004.0,
-          )
-          .unwrap()
-        assert_eq(@host.client_local_run_policy_original_body(restored), wire)
-        assert_eq(
-          finite_policy_saved_row(capture, request).unwrap().revision,
-          revision,
+        record_canonical_saved_policy_witness(
+          capture, "finite-original", saved, false,
         )
-      },
-      existing=true,
-    )
+      })
+    }
   })
 }
 
@@ -493,10 +502,94 @@ fn[T] with_finite_policy_observed_queries(
 test "saved Run policy joins the command context without a read transaction" {
   with_canonical_saved_policy_resources(fixture => {
     let name = "effect-policy-command-read"
-    let (reference, request) = with_effect_finite_policy_fixture(
-      fixture,
-      name,
-      (capture, policy) => {
+    if canonical_saved_policy_retained_phase() {
+      with_effect_finite_policy_fixture(
+        fixture,
+        name,
+        (capture, policy) => {
+          let selected = observe_canonical_saved_policy_run(
+            capture, "command-read",
+          )
+          let reference = selected.reference()
+          let request = selected.request()
+          let calls : Array[String] = []
+          with_finite_policy_observed_queries(capture, calls, (host, operations) => {
+            let current = () => {
+              policy.current_in_original_read(capture, Some(request), false)
+            }
+            let first = policy
+              .lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                current,
+                operations=Some(operations),
+              )
+              .unwrap()
+            // Only the acknowledged epoch clock can write. The restored immutable
+            // original adds no transaction to the selected command.
+            assert_eq(calls.filter(value => value == "begin").length(), 1)
+            assert_eq(calls.filter(value => value == "commit").length(), 1)
+            assert_false(calls.contains("read-begin"))
+            calls.clear()
+            let again = policy
+              .lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                current,
+                operations=Some(operations),
+              )
+              .unwrap()
+            assert_eq(
+              @host.client_local_run_policy_original_body(first),
+              @host.client_local_run_policy_original_body(again),
+            )
+            assert_false(calls.contains("begin"))
+            assert_false(calls.contains("read-begin"))
+            assert_false(calls.contains("commit"))
+            // Preserve the outstanding-transaction control on this same connection.
+            host.journal.transaction_active = true
+            let busy = policy.lookup_submitted_run_policy_with_operations(
+              reference,
+              request,
+              1003.0,
+              current,
+              operations=Some(operations),
+            )
+            host.journal.transaction_active = false
+            assert_true(busy is Err(Physical(@sqlite.Busy)))
+            assert_true(host.journal.operation_record is None)
+            assert_true(host.journal.operation_submission is None)
+            calls.clear()
+            assert_true(
+              policy.lookup_submitted_run_policy_with_operations(
+                reference,
+                request,
+                1003.0,
+                () => false,
+                operations=Some(operations),
+              )
+              is Err(AuthorizationDenied),
+            )
+            assert_false(calls.contains("begin"))
+            assert_false(calls.contains("read-begin"))
+            let retained_run = host.journal
+              .retained(request, reads=Some(operations.reads))
+              .unwrap()
+              .unwrap()
+            compare_canonical_saved_policy_witness(
+              true,
+              selected,
+              again,
+              retained_run.revision,
+            )
+          })
+        },
+        existing=true,
+      )
+    } else {
+      with_effect_finite_policy_fixture(fixture, name, (capture, policy) => {
         let (reference, preparation, request, allowed, definition, issued) = finite_policy_effect_input(
           capture, policy, "command-read",
         )
@@ -505,78 +598,15 @@ test "saved Run policy joins the command context without a read transaction" {
           issued, "2026-10-10T00:00:00.000Z", 1002.0,
         ).unwrap()
         |> ignore
-        (reference, request)
-      },
-    )
-    with_effect_finite_policy_fixture(
-      fixture,
-      name,
-      (capture, policy) => {
-        let calls : Array[String] = []
-        with_finite_policy_observed_queries(capture, calls, (host, operations) => {
-          let current = () => {
-            policy.current_in_original_read(capture, Some(request), false)
-          }
-          let first = policy
-            .lookup_submitted_run_policy_with_operations(
-              reference,
-              request,
-              1003.0,
-              current,
-              operations=Some(operations),
-            )
-            .unwrap()
-          // Only the acknowledged epoch clock can write. The restored immutable
-          // original adds no transaction to the selected command.
-          assert_eq(calls.filter(value => value == "begin").length(), 1)
-          assert_eq(calls.filter(value => value == "commit").length(), 1)
-          assert_false(calls.contains("read-begin"))
-          calls.clear()
-          let again = policy
-            .lookup_submitted_run_policy_with_operations(
-              reference,
-              request,
-              1003.0,
-              current,
-              operations=Some(operations),
-            )
-            .unwrap()
-          assert_eq(
-            @host.client_local_run_policy_original_body(first),
-            @host.client_local_run_policy_original_body(again),
+        let saved = capture
+          .lookup_run_policy_in_original_read(
+            policy, reference, request, 1002.0,
           )
-          assert_false(calls.contains("begin"))
-          assert_false(calls.contains("read-begin"))
-          assert_false(calls.contains("commit"))
-          // Preserve the outstanding-transaction control on this same connection.
-          host.journal.transaction_active = true
-          let busy = policy.lookup_submitted_run_policy_with_operations(
-            reference,
-            request,
-            1003.0,
-            current,
-            operations=Some(operations),
-          )
-          host.journal.transaction_active = false
-          assert_true(busy is Err(Physical(@sqlite.Busy)))
-          assert_true(host.journal.operation_record is None)
-          assert_true(host.journal.operation_submission is None)
-          calls.clear()
-          assert_true(
-            policy.lookup_submitted_run_policy_with_operations(
-              reference,
-              request,
-              1003.0,
-              () => false,
-              operations=Some(operations),
-            )
-            is Err(AuthorizationDenied),
-          )
-          assert_false(calls.contains("begin"))
-          assert_false(calls.contains("read-begin"))
-        })
-      },
-      existing=true,
-    )
+          .unwrap()
+        record_canonical_saved_policy_witness(
+          capture, "command-read", saved, false,
+        )
+      })
+    }
   })
 }

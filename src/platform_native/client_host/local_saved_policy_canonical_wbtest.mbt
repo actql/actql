@@ -27,6 +27,87 @@ fn[T] with_canonical_saved_policy_resources(
 }
 
 ///|
+fn canonical_saved_policy_retained_phase() -> Bool raise {
+  match @env.get_env_var("ACTQL_TEST_NATIVE_SAVED_POLICY_PHASE") {
+    Some("admit") => false
+    Some("retained") => true
+    _ =>
+      fail(
+        "Saved Policy fixture requires the selected admit or retained process",
+      )
+  }
+}
+
+///|
+// The test witness stays outside the adopted installation. Its bytes are
+// comparison data only. Both processes select the Run and Policy themselves.
+fn compare_canonical_saved_policy_witness(
+  retained : Bool,
+  selected : NativeClientOriginalRunSelection,
+  original : @host.ClientLocalRunPolicyOriginal,
+  revision : Int64,
+) -> Unit raise {
+  let witness = @utf8.encode(
+    @sha.hex(@utf8.encode(selected.reference().wire)) +
+    "\n" +
+    @host.client_request_scope_cid(selected.request()) +
+    "\n" +
+    @publication.publication_contract_identity(selected.definition()) +
+    "\n" +
+    @sha.hex(@host.client_local_run_policy_original_body(original)) +
+    "\n" +
+    revision.to_string(),
+  )
+  let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+  guard @filesystem.open_private_root_in_current_read_context_with_custody(
+      top, 256,
+    )
+    is Ok(root) else {
+    fail("Unable to open the Saved Policy test witness root")
+  }
+  let name = "saved-policy-witness"
+  if retained {
+    let (before, _) = local_adoption_read(root, name, 512L).unwrap()
+    root.close().unwrap()
+    assert_eq(witness, before)
+  } else {
+    local_adoption_write(root, name, witness).unwrap() |> ignore
+    root.close().unwrap()
+  }
+}
+
+///|
+fn observe_canonical_saved_policy_run(
+  capture : NativeLocalJournalCapture,
+  run_id : String,
+) -> NativeClientOriginalRunSelection {
+  let (principal, connection) = @host.client_local_product_default_control()
+  capture
+  .lookup_submitted_run_original_by_id_in_original_read(
+    principal, connection, run_id,
+  )
+  .unwrap()
+  .unwrap()
+}
+
+///|
+fn record_canonical_saved_policy_witness(
+  capture : NativeLocalJournalCapture,
+  run_id : String,
+  original : @host.ClientLocalRunPolicyOriginal,
+  retained : Bool,
+) -> Unit raise {
+  let selected = observe_canonical_saved_policy_run(capture, run_id)
+  let record = finite_policy_saved_row(capture, selected.request()).unwrap()
+  compare_canonical_saved_policy_witness(
+    retained,
+    selected,
+    original,
+    record.revision,
+  )
+}
+
+///|
 // Exercise the same installed Product, adopted state and publication pair as
 // the ordinary Native commands. No Journal rows are written by the fixture.
 fn[T] canonical_saved_policy_read(
@@ -184,11 +265,31 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
   with_canonical_saved_policy_resources(fixture => {
     let name = "saved-sdk-policy"
     let issued_at = "2026-10-10T00:00:00.000Z"
-    let (reference, request, original) = canonical_saved_policy_read(
-      fixture,
-      name,
-      false,
-      capture => {
+    if canonical_saved_policy_retained_phase() {
+      canonical_saved_policy_read(fixture, name, true, capture => {
+        let binding = capture
+          .bind_adopted_sdk_run_policy_in_original_read()
+          .unwrap()
+        let selected = observe_canonical_saved_policy_run(
+          capture, "saved-sdk-original",
+        )
+        let reference = selected.reference()
+        let request = selected.request()
+        let original = capture
+          .lookup_run_policy_in_original_read(
+            binding, reference, request, 1004.0,
+          )
+          .unwrap()
+        let record = finite_policy_saved_row(capture, request).unwrap()
+        compare_canonical_saved_policy_witness(
+          true,
+          selected,
+          original,
+          record.revision,
+        )
+      })
+    } else {
+      canonical_saved_policy_read(fixture, name, false, capture => {
         let (principal, connection) = @host.client_local_product_default_control()
         let scope = capture
           .authority_scope_cid_in_original_read(principal, connection)
@@ -249,23 +350,11 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
           @host.client_local_run_policy_original_body(original) {
           abort("Saved Policy lookups disagreed")
         }
-        (
-          reference,
-          request,
-          @host.client_local_run_policy_original_body(original),
+        record_canonical_saved_policy_witness(
+          capture, "saved-sdk-original", original, false,
         )
-      },
-    )
-    let reopened = canonical_saved_policy_read(fixture, name, true, capture => {
-      let binding = capture
-        .bind_adopted_sdk_run_policy_in_original_read()
-        .unwrap()
-      let original = capture
-        .lookup_run_policy_in_original_read(binding, reference, request, 1004.0)
-        .unwrap()
-      @host.client_local_run_policy_original_body(original)
-    })
-    assert_eq(reopened, original)
+      })
+    }
   })
 }
 
@@ -284,90 +373,107 @@ test "Native canonical Saved preserves authorised Effect compiler evidence and f
       shared_journal=true,
     ).unwrap()
     let (principal, connection) = @host.client_local_product_default_control()
-    let (reference, request, original) = canonical_saved_policy_read(
-      fixture,
-      name,
-      false,
-      capture => {
-        let scope = capture
-          .authority_scope_cid_in_original_read(principal, connection)
-          .unwrap()
-        let account = capture.configuration_in_original_read().unwrap()
-        let epoch = capture
-          .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
-          .unwrap()
-        let nonce = "saved-effect-original"
-        let reference = prepare_native_client_submission_reference(epoch, nonce).unwrap()
-        let (intent, preparation, request, allowed, definition, issued) = effect_values_policy_original_test_input(
-          reference,
-          scope,
-          account.configuration_cid(),
-          nonce,
-          issued_at,
-          "2026-10-11T00:00:00.000Z",
-        ) catch {
-          _ => abort("Saved Effect test preparation unavailable")
-        }
-        capture
-        .record_submitted_intent_in_original_read(
-          principal, connection, scope, reference, intent, 1001.0,
-        )
-        .unwrap()
-        |> ignore
-        let binding = capture
-          .bind_run_policy_profile_in_original_read(
-            principal, connection, "profile.json", "read.json", "run.json",
+    if canonical_saved_policy_retained_phase() {
+      canonical_saved_policy_read(
+        fixture,
+        name,
+        true,
+        capture => {
+          let binding = capture
+            .bind_run_policy_profile_in_original_read(
+              principal, connection, "profile.json", "read.json", "run.json",
+            )
+            .unwrap()
+          let selected = observe_canonical_saved_policy_run(
+            capture, "saved-effect-original",
+          )
+          let reference = selected.reference()
+          let request = selected.request()
+          let saved = capture
+            .lookup_run_policy_in_original_read(
+              binding, reference, request, 1004.0,
+            )
+            .unwrap()
+          let record = finite_policy_saved_row(capture, request).unwrap()
+          compare_canonical_saved_policy_witness(
+            true,
+            selected,
+            saved,
+            record.revision,
+          )
+        },
+        effect_files=Some(files),
+      )
+    } else {
+      canonical_saved_policy_read(
+        fixture,
+        name,
+        false,
+        capture => {
+          let scope = capture
+            .authority_scope_cid_in_original_read(principal, connection)
+            .unwrap()
+          let account = capture.configuration_in_original_read().unwrap()
+          let epoch = capture
+            .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+            .unwrap()
+          let nonce = "saved-effect-original"
+          let reference = prepare_native_client_submission_reference(
+            epoch, nonce,
+          ).unwrap()
+          let (intent, preparation, request, allowed, definition, issued) = effect_values_policy_original_test_input(
+            reference,
+            scope,
+            account.configuration_cid(),
+            nonce,
+            issued_at,
+            "2026-10-11T00:00:00.000Z",
+          ) catch {
+            _ => abort("Saved Effect test preparation unavailable")
+          }
+          capture
+          .record_submitted_intent_in_original_read(
+            principal, connection, scope, reference, intent, 1001.0,
           )
           .unwrap()
-        let retention = @host.issue_client_local_run_retention_policy(
-          binding.profile,
-          issued_at,
-        ).unwrap()
-        capture
-        .accept_issued_effect_policy_run_in_original_read(
-          binding,
-          reference,
-          preparation,
-          request,
-          allowed,
-          definition,
-          issued,
-          retention,
-          issued_at,
-          1002.0,
-          source_free=true,
-        )
-        .unwrap()
-        .unwrap()
-        |> ignore
-        let saved = capture
-          .lookup_run_policy_in_original_read(
-            binding, reference, request, 1003.0,
+          |> ignore
+          let binding = capture
+            .bind_run_policy_profile_in_original_read(
+              principal, connection, "profile.json", "read.json", "run.json",
+            )
+            .unwrap()
+          let retention = @host.issue_client_local_run_retention_policy(
+            binding.profile,
+            issued_at,
+          ).unwrap()
+          capture
+          .accept_issued_effect_policy_run_in_original_read(
+            binding,
+            reference,
+            preparation,
+            request,
+            allowed,
+            definition,
+            issued,
+            retention,
+            issued_at,
+            1002.0,
+            source_free=true,
           )
           .unwrap()
-        (reference, request, @host.client_local_run_policy_original_body(saved))
-      },
-      effect_files=Some(files),
-    )
-    let reopened = canonical_saved_policy_read(
-      fixture,
-      name,
-      true,
-      capture => {
-        let binding = capture
-          .bind_run_policy_profile_in_original_read(
-            principal, connection, "profile.json", "read.json", "run.json",
-          )
           .unwrap()
-        let saved = capture
-          .lookup_run_policy_in_original_read(
-            binding, reference, request, 1004.0,
+          |> ignore
+          let saved = capture
+            .lookup_run_policy_in_original_read(
+              binding, reference, request, 1003.0,
+            )
+            .unwrap()
+          record_canonical_saved_policy_witness(
+            capture, "saved-effect-original", saved, false,
           )
-          .unwrap()
-        @host.client_local_run_policy_original_body(saved)
-      },
-      effect_files=Some(files),
-    )
-    assert_eq(reopened, original)
+        },
+        effect_files=Some(files),
+      )
+    }
   })
 }
