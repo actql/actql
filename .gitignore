@@ -6013,3 +6013,15 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/check.mjs
 /proofs/ci-evidence/check.test.d.mts
 /proofs/ci-evidence/check.test.mjs
+/scripts/native-filesystem-private-root-close.test.d.mts
+/scripts/native-filesystem-private-root-close.test.mjs
+/scripts/native-filesystem-retained-writer.test.d.mts
+/scripts/native-filesystem-retained-writer.test.mjs
+/scripts/native-filesystem-writer-close.test.d.mts
+/scripts/native-filesystem-writer-close.test.mjs
+/scripts/native-initial-crypto-backing.test.d.mts
+/scripts/native-initial-crypto-backing.test.mjs
+/scripts/native-journal-private-index.test.d.mts
+/scripts/native-journal-private-index.test.mjs
+/scripts/native-store-reopen-format.test.d.mts
+/scripts/native-store-reopen-format.test.mjs
