@@ -23,6 +23,127 @@ struct LocalSDKReadDeliveryPreparation {
 }
 
 ///|
+priv enum LocalSDKDeliveryPayloadPhase {
+  BeforeSDKDeliveryPayload
+  PreparingSDKDeliveryPayload
+  EncodingSDKDeliveryPayload(LocalSDKPayloadEncoding)
+  SDKDeliveryTerminalWithPayload(LocalSDKPayloadEncoding)
+  SDKDeliveryTerminalWithoutPayload(LocalSDKDeliveryTerminal)
+  RetiredSDKDeliveryPayload
+}
+
+///|
+/// Post-COMMIT custody for the original first delivery and its one encoder.
+/// The first-delivery proof does not retain this owner or the encoder.
+priv struct LocalSDKDeliveryPayloadProgress {
+  first : LocalSDKReadDeliveryPreparation
+  mut phase : LocalSDKDeliveryPayloadPhase
+}
+
+///|
+fn sdk_delivery_payload_progress(
+  first : LocalSDKReadDeliveryPreparation,
+) -> LocalSDKDeliveryPayloadProgress {
+  { first, phase: BeforeSDKDeliveryPayload, }
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::can_begin_payload(
+  self : Self,
+) -> Bool {
+  self.first.first_phase is CommittedFirstDelivery &&
+  self.phase is BeforeSDKDeliveryPayload
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::begin_payload(self : Self) -> Bool {
+  guard self.can_begin_payload() else { return false }
+  self.phase = PreparingSDKDeliveryPayload
+  true
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::retain_payload(
+  self : Self,
+  encoding : LocalSDKPayloadEncoding,
+) -> Bool {
+  guard self.phase is PreparingSDKDeliveryPayload &&
+    physical_equal(encoding.first, self.first) else {
+    return false
+  }
+  self.phase = EncodingSDKDeliveryPayload(encoding)
+  true
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::payload_encoding(
+  self : Self,
+) -> LocalSDKPayloadEncoding? {
+  match self.phase {
+    EncodingSDKDeliveryPayload(encoding)
+    | SDKDeliveryTerminalWithPayload(encoding) => Some(encoding)
+    _ => None
+  }
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::can_prepare_payload_terminal(
+  self : Self,
+) -> Bool {
+  self.first.first_phase is CommittedFirstDelivery &&
+  (
+    self.phase is BeforeSDKDeliveryPayload ||
+    self.phase is PreparingSDKDeliveryPayload ||
+    self.phase is EncodingSDKDeliveryPayload(_)
+  )
+}
+
+///|
+// Retain a proposal only after the caller's original Read validated it.
+// Physical application and COMMIT acknowledgement remain separate.
+fn LocalSDKDeliveryPayloadProgress::retain_payload_terminal(
+  self : Self,
+  terminal : LocalSDKDeliveryTerminal,
+) -> Bool {
+  guard self.can_prepare_payload_terminal() &&
+    physical_equal(terminal.first, self.first) else {
+    return false
+  }
+  match self.phase {
+    EncodingSDKDeliveryPayload(encoding) if encoding.terminal is Some(original) &&
+      physical_equal(original, terminal) => {
+      self.phase = SDKDeliveryTerminalWithPayload(encoding)
+      true
+    }
+    BeforeSDKDeliveryPayload | PreparingSDKDeliveryPayload if terminal.disposition !=
+      Succeeded => {
+      self.phase = SDKDeliveryTerminalWithoutPayload(terminal)
+      true
+    }
+    _ => false
+  }
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::payload_terminal(
+  self : Self,
+) -> LocalSDKDeliveryTerminal? {
+  match self.phase {
+    SDKDeliveryTerminalWithPayload(encoding) => encoding.terminal
+    SDKDeliveryTerminalWithoutPayload(terminal) => Some(terminal)
+    _ => None
+  }
+}
+
+///|
+fn LocalSDKDeliveryPayloadProgress::release_payload(self : Self) -> Unit {
+  if self.payload_encoding() is Some(encoding) {
+    encoding.cancel_frames()
+  }
+  self.phase = RetiredSDKDeliveryPayload
+}
+
+///|
 /// Admit the first delivery and codec's original execution allowance before
 /// assembly. Mutation transfer and physical file work have separate funding.
 pub fn reserve_local_sdk_first_delivery_workspace(

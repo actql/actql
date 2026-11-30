@@ -137,10 +137,7 @@ struct LocalSavedReadPlan {
   request : LocalSavedReadRequest
   mut view : @publication.PublicationCommitReadView?
   mut delivery_started : Bool
-  mut delivery : LocalSDKReadDeliveryPreparation?
-  mut encoding_started : Bool
-  mut encoding : LocalSDKPayloadEncoding?
-  mut terminal_prepared : Bool
+  mut delivery : LocalSDKDeliveryPayloadProgress?
   mut observing : Bool
   mut state : LocalSavedReadPlanState
 }
@@ -159,9 +156,6 @@ pub fn local_saved_read_plan(
     view: None,
     delivery_started: false,
     delivery: None,
-    encoding_started: false,
-    encoding: None,
-    terminal_prepared: false,
     observing: false,
     state: PlanningSavedRead(SAVED_READ_ADVANCE_QUANTUM),
   }
@@ -204,7 +198,7 @@ pub fn LocalSavedReadPlan::retain_first_delivery(
     @publication.delivery_attempt_storage_key(self.request.attempt_id) else {
     return false
   }
-  self.delivery = Some(first)
+  self.delivery = Some(sdk_delivery_payload_progress(first))
   true
 }
 
@@ -212,18 +206,12 @@ pub fn LocalSavedReadPlan::retain_first_delivery(
 pub fn LocalSavedReadPlan::first_delivery(
   self : LocalSavedReadPlan,
 ) -> LocalSDKReadDeliveryPreparation? {
-  self.delivery
+  self.delivery.map(progress => progress.first)
 }
 
 ///|
 pub fn LocalSavedReadPlan::begin_encoding(self : LocalSavedReadPlan) -> Bool {
-  guard self.delivery is Some(first) &&
-    first.first_phase is CommittedFirstDelivery &&
-    !self.encoding_started else {
-    return false
-  }
-  self.encoding_started = true
-  true
+  self.delivery.map(progress => progress.begin_payload()).unwrap_or(false)
 }
 
 ///|
@@ -231,22 +219,14 @@ pub fn LocalSavedReadPlan::retain_encoding(
   self : LocalSavedReadPlan,
   encoding : LocalSDKPayloadEncoding,
 ) -> Bool {
-  guard self.delivery is Some(first) &&
-    first.first_phase is CommittedFirstDelivery &&
-    self.encoding_started &&
-    self.encoding is None &&
-    physical_equal(encoding.first, first) else {
-    return false
-  }
-  self.encoding = Some(encoding)
-  true
+  self.delivery.map(progress => progress.retain_payload(encoding)).unwrap_or(false)
 }
 
 ///|
 pub fn LocalSavedReadPlan::encoding(
   self : LocalSavedReadPlan,
 ) -> LocalSDKPayloadEncoding? {
-  self.encoding
+  self.delivery.bind(progress => progress.payload_encoding())
 }
 
 ///|
@@ -256,32 +236,23 @@ pub fn LocalSavedReadPlan::retain_prepared_terminal(
   self : LocalSavedReadPlan,
   terminal : LocalSDKDeliveryTerminal,
 ) -> Bool {
-  guard !self.terminal_prepared &&
-    self.encoding is Some(encoding) &&
-    encoding.terminal is Some(original) &&
-    physical_equal(terminal, original) else {
-    return false
-  }
-  self.terminal_prepared = true
-  true
+  guard self.encoding() is Some(_) else { return false }
+  self.delivery
+  .map(progress => progress.retain_payload_terminal(terminal))
+  .unwrap_or(false)
 }
 
 ///|
 pub fn LocalSavedReadPlan::terminal(
   self : LocalSavedReadPlan,
 ) -> LocalSDKDeliveryTerminal? {
-  if self.terminal_prepared {
-    self.encoding.bind(encoding => encoding.terminal)
-  } else {
-    None
-  }
+  self.delivery.bind(progress => progress.payload_terminal())
 }
 
 ///|
 pub fn LocalSavedReadPlan::release_delivery(self : LocalSavedReadPlan) -> Unit {
-  if self.encoding is Some(encoding) {
-    encoding.cancel_frames()
-    self.encoding = None
+  if self.delivery is Some(progress) {
+    progress.release_payload()
   }
   self.delivery = None
 }
@@ -520,7 +491,7 @@ pub fn LocalSavedReadPlan::refuse_awaiting(self : LocalSavedReadPlan) -> Unit {
 
 ///|
 pub fn LocalSavedReadPlan::close(self : LocalSavedReadPlan) -> Bool {
-  guard self.delivery is None && self.encoding is None else { return false }
+  guard self.delivery is None else { return false }
   self.owner.cancel()
   if self.view is Some(view) {
     if self.observing {

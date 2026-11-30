@@ -2,12 +2,9 @@
 /// One live named delivery. The first Store acknowledgement and the
 /// already-selected read clock are retained independently of physical Reads.
 struct LocalNodeValuesSDKDelivery {
-  first : LocalSDKReadDeliveryPreparation
+  progress : LocalSDKDeliveryPayloadProgress
   clock : @host.ClientLocalNodeReadClock
   max_bytes : Int
-  mut encoding_entered : Bool
-  mut payload_origin : LocalNodeValuesSDKPayload?
-  mut stopped : LocalSDKDeliveryTerminal?
 }
 
 ///|
@@ -15,7 +12,7 @@ pub fn LocalNodeValuesSDKDelivery::observe_first_commit(
   self : Self,
   outcome : LocalSDKFirstDeliveryOutcome,
 ) -> Bool {
-  self.first.observe_first_commit(outcome)
+  self.progress.first.observe_first_commit(outcome)
 }
 
 ///|
@@ -302,6 +299,6 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
         },
         current,
       )
-      .map(_ => { first: prepared, clock, max_bytes, encoding_entered: false, payload_origin: None, stopped: None, })
+      .map(_ => { progress: sdk_delivery_payload_progress(prepared), clock, max_bytes, })
   }
 }

@@ -106,7 +106,7 @@ fn[E] validate_node_values_sdk_delivery_binding(
   @publication.ObservedResultReadMaterials,
   LocalSDKReadPayloadCodecIssue[E],
 ] {
-  let first = delivery.first
+  let first = delivery.progress.first
   guard first.first_phase is CommittedFirstDelivery &&
     first.account_cid == account.configuration_cid() &&
     first.attempt_key == @publication.delivery_attempt_storage_key(attempt_id) else {
@@ -158,7 +158,7 @@ fn[E] observe_node_values_sdk_payload_current(
     Err(issue) => return Err(Original(Observation(issue)))
     Ok(_) => ()
   }
-  let first = delivery.first
+  let first = delivery.progress.first
   let materials = match
     validate_node_values_sdk_delivery_binding(
       delivery, saved, account, owner, view, attempt_id, max_results,
@@ -219,9 +219,8 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
   (LocalNodeValuesSDKPayload, @publication.CommittedResultRead),
   LocalSDKPayloadPreparationIssue[E],
 ] {
-  let first = delivery.first
-  guard first.first_phase is CommittedFirstDelivery &&
-    !delivery.encoding_entered else {
+  let first = delivery.progress.first
+  guard delivery.progress.can_begin_payload() else {
     return Err(FirstDeliveryUnconfirmed)
   }
   if max_row_bytes < 1 ||
@@ -230,7 +229,7 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     input_chunk_bytes > delivery.max_bytes {
     return Err(Codecs(InvalidLimits))
   }
-  delivery.encoding_entered = true
+  guard delivery.progress.begin_payload() else { return Err(FirstDeliveryUnconfirmed) }
   match current() {
     Err(issue) => return Err(Codecs(Observation(issue)))
     Ok(_) => ()
@@ -278,10 +277,12 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     delivery.max_bytes,
   )
   .map_err(issue => LocalSDKPayloadPreparationIssue::Encoding(issue))
-  .map(encoding => {
-    let payload = { encoding, sealed_row, allocation, name, generation, }
-    delivery.payload_origin = Some(payload)
-    (payload, first.materials.read)
+  .bind(encoding => {
+    if !delivery.progress.retain_payload(encoding) {
+      encoding.cancel_frames()
+      return Err(Codecs(ChangedOriginal))
+    }
+    Ok(({ encoding, sealed_row, allocation, name, generation, }, first.materials.read))
   })
 }
 
@@ -302,7 +303,8 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
   current : () -> Result[Unit, E],
   custody_lost : E,
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  guard physical_equal(delivery.first, payload.encoding.first) else {
+  guard delivery.progress.payload_encoding() is Some(original) &&
+    physical_equal(original, payload.encoding) else {
     return Err(ChangedOriginal)
   }
   match
