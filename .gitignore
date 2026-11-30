@@ -5831,3 +5831,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/check-disclosure-mutations.mjs
 /scripts/check-disclosure-mutations.test.d.mts
 /scripts/check-disclosure-mutations.test.mjs
+/adapters/connectors/duckdb/node/bench/equivalent-admission.d.mts
+/adapters/connectors/duckdb/node/bench/equivalent-admission.mjs
+/adapters/connectors/duckdb/node/bench/equivalent-capacity.d.mts
+/adapters/connectors/duckdb/node/bench/equivalent-capacity.mjs
+/adapters/connectors/duckdb/node/test/equivalent-admission.test.d.mts
+/adapters/connectors/duckdb/node/test/equivalent-admission.test.mjs
+/adapters/connectors/duckdb/node/test/equivalent-capacity.test.d.mts
+/adapters/connectors/duckdb/node/test/equivalent-capacity.test.mjs

@@ -7,8 +7,9 @@ import {
   equivalentAdmissionVersion,
 } from '../bench/equivalent-admission.mjs';
 
-function input(fixture) {
-  const stages = [
+function input(fixture: ReturnType<typeof retainedCase>) {
+  assert('c' in fixture.cardinalities);
+  const stages: [string, number][] = [
     ['capture', fixture.cardinalities.capture],
     ['a', fixture.cardinalities.a],
     ['b', fixture.cardinalities.b],
@@ -52,7 +53,7 @@ function input(fixture) {
     logicalAccountingEquivalent: true,
     acquisitionMetadataEquivalent: true,
     transferWorkAccountingEquivalent: true,
-    unresolved: [],
+    unresolved: [] as string[],
   };
 }
 

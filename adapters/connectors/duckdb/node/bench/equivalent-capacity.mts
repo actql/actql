@@ -4,7 +4,14 @@
 const nativeVectorRows = 2048n;
 const deliveredChunkRows = 128n;
 
-export function equivalentExecutionCapacity(fixture) {
+type CapacityInput = Readonly<{limits: Readonly<{
+  executionMemoryBytes: number;
+  batchBytes: number;
+  intermediateRows: number;
+  maxColumns: number;
+}>}>;
+
+export function equivalentExecutionCapacity(fixture: CapacityInput) {
   const limits = fixture?.limits;
   if (!limits || !Number.isSafeInteger(limits.executionMemoryBytes) ||
       limits.executionMemoryBytes < 2 ||
