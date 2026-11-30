@@ -13,13 +13,16 @@ test('original fragmented header concat precedes overflow refusal and same socke
   assert.equal(require('undici/package.json').version, '7.30.0');
   const firstValue = 'A'.repeat(100), nextValue = 'B'.repeat(2048);
   const maxHeaderBytes = 256;
-  let resolveFirstRead;
-  const firstRead = new Promise(resolve => { resolveFirstRead = resolve; });
-  let port, requests = 0, connections = 0, clientCloses = 0, clientSocket, call;
-  const sockets = new Set(), concats = [];
+  let resolveFirstRead!: () => void;
+  const firstRead = new Promise<void>(resolve => { resolveFirstRead = resolve; });
+  let port: number | undefined, clientSocket: net.Socket | undefined;
+  let call: ReturnType<typeof prepareOriginalUndiciFetch>;
+  let requests = 0, connections = 0, clientCloses = 0;
+  const sockets = new Set<net.Socket>();
+  const concats: {inputs: number[]; length: number; backingBytes: number}[] = [];
   const read = net.Socket.prototype.read, concat = Buffer.concat;
-  net.Socket.prototype.read = function(...args) {
-    const bytes = Reflect.apply(read, this, args);
+  net.Socket.prototype.read = function(this: net.Socket, ...args: Parameters<typeof read>) {
+    const bytes = Reflect.apply(read, this, args) as Buffer | null;
     if (this.remotePort === port) {
       if (clientSocket === undefined) {
         clientSocket = this;
@@ -30,9 +33,9 @@ test('original fragmented header concat precedes overflow refusal and same socke
     }
     return bytes;
   };
-  Buffer.concat = function(chunks, ...args) {
-    const bytes = Reflect.apply(concat, Buffer, [chunks, ...args]);
-    if (new Error().stack.includes('Parser.onHeaderValue')) {
+  Buffer.concat = function(...[chunks, ...args]: Parameters<typeof concat>) {
+    const bytes = Reflect.apply(concat, Buffer, [chunks, ...args]) as ReturnType<typeof concat>;
+    if (new Error().stack?.includes('Parser.onHeaderValue')) {
       concats.push({inputs: chunks.map(chunk => chunk.length), length: bytes.length,
         backingBytes: bytes.buffer.byteLength});
     }
@@ -57,10 +60,12 @@ test('original fragmented header concat precedes overflow refusal and same socke
     });
   });
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
     });
-    port = server.address().port;
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    port = address.port;
     const endpoint = `http://127.0.0.1:${port}/chat/completions`;
     const limits = {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 32,
       maxHeaderBytes, observedHeaders: []};
@@ -70,7 +75,9 @@ test('original fragmented header concat precedes overflow refusal and same socke
         maxPlaintextBytes: 65536, maxBorrowedBackingBytes: 131072, maxReads: 64}});
     call = prepareOriginalUndiciFetch(fetch, endpoint, {method: 'POST', body: '{}',
       headers: [], redirect: 'error', signal: new AbortController().signal}, limits);
-    await assert.rejects(call.invoke(), {code: 'UND_ERR_HEADERS_OVERFLOW'});
+    assert.ok(call);
+    const original = call;
+    await assert.rejects(original.invoke(), {code: 'UND_ERR_HEADERS_OVERFLOW'});
     assert.equal(concats.length, 1);
     assert.deepEqual(concats[0].inputs, [100, 2048]);
     assert.equal(concats[0].length, 2148);
@@ -83,7 +90,7 @@ test('original fragmented header concat precedes overflow refusal and same socke
     assert.equal(requests, 1);
     assert.equal(connections, 1);
     assert.equal(clientCloses, 1);
-    assert.throws(() => call.invoke(), {code: 'UndiciOriginalTransportRetired'});
+    assert.throws(() => original.invoke(), {code: 'UndiciOriginalTransportRetired'});
     t.diagnostic(JSON.stringify({maxHeaderBytes, concats, requests, connections, clientCloses,
       normalNumericProfile: null, publicE2E: 0}));
   } finally {
@@ -92,7 +99,7 @@ test('original fragmented header concat precedes overflow refusal and same socke
     } finally {
       net.Socket.prototype.read = read; Buffer.concat = concat;
       for (const socket of sockets) socket.destroy();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<void>(resolve => server.close(() => resolve()));
     }
   }
 });

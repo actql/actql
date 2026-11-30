@@ -20,12 +20,15 @@ async function witness() {
   assert.equal(process.versions.node, '22.22.0');
   const expected = Buffer.alloc(8192);
   for (let index = 0; index < expected.length; index++) expected[index] = index % 251;
-  const key = await readFile(process.env.ACTQL_TEST_ORIGINAL_TLS_KEY);
-  const cert = await readFile(process.env.ACTQL_TEST_ORIGINAL_TLS_CERT);
+  const keyPath = process.env.ACTQL_TEST_ORIGINAL_TLS_KEY;
+  const certPath = process.env.ACTQL_TEST_ORIGINAL_TLS_CERT;
+  assert.ok(keyPath && certPath);
+  const key = await readFile(keyPath);
+  const cert = await readFile(certPath);
   let requests = 0, secureConnections = 0, requestBytes = 0;
-  let resolveWritten;
-  const written = new Promise(resolve => { resolveWritten = resolve; });
-  const serverSockets = new Set();
+  let resolveWritten!: () => void;
+  const written = new Promise<void>(resolve => { resolveWritten = resolve; });
+  const serverSockets = new Set<tls.TLSSocket>();
   const server = createServer({key, cert}, async (request, response) => {
     requests++;
     assert.equal(request.method, 'POST');
@@ -48,28 +51,32 @@ async function witness() {
     serverSockets.add(socket);
     socket.once('close', () => serverSockets.delete(socket));
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
   });
-  const endpoint = `https://127.0.0.1:${server.address().port}/chat/completions`;
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const endpoint = `https://127.0.0.1:${address.port}/chat/completions`;
   const limits = {maxBytes: 8192, maxChunkBytes: 8192, maxChunks: 32,
     maxHeaderBytes: 16384, observedHeaders: ['content-type']};
   const slow = Buffer.allocUnsafeSlow, connect = tls.connect;
-  const allocations = [];
-  let clientSocket, closes = 0, preparing = false, call;
-  Buffer.allocUnsafeSlow = function(length) {
-    const bytes = Reflect.apply(slow, Buffer, [length]);
-    if (new Error().stack.includes('/adapters/host-node/original-model-http-transport.mjs:')) {
+  const allocations: {bytes: Buffer; preparation: boolean}[] = [];
+  let clientSocket: tls.TLSSocket | undefined;
+  let closes = 0, preparing = false;
+  let call: ReturnType<typeof prepareOriginalUndiciFetch>;
+  Buffer.allocUnsafeSlow = function(length: number) {
+    const bytes = Reflect.apply(slow, Buffer, [length]) as ReturnType<typeof slow>;
+    if (new Error().stack?.includes('/adapters/host-node/original-model-http-transport.mjs:')) {
       allocations.push({bytes, preparation: preparing});
     }
     return bytes;
   };
-  tls.connect = function(...args) {
+  tls.connect = function(...args: unknown[]) {
     assert.equal(clientSocket, undefined, 'the same Call must not reconnect');
-    clientSocket = Reflect.apply(connect, tls, args);
+    clientSocket = Reflect.apply(connect, tls, args) as tls.TLSSocket;
     clientSocket.once('close', () => { closes++; });
     return clientSocket;
-  };
+  } as typeof connect;
   syncBuiltinESMExports();
   try {
     const fetch = createOriginalUndiciFetch({endpoint,
@@ -88,15 +95,17 @@ async function witness() {
     const input = prepared[0].bytes;
     assert.equal(input.byteOffset, 0);
     assert.equal(input.buffer.byteLength, 8192);
+    assert.ok(call);
     const response = await call.invoke();
     assert.equal(response.status, 200);
     // Let TLS refill the input repeatedly before exposing any body borrower.
     await written;
     const reader = response.body.getReader();
-    const received = [];
+    const received: Uint8Array[] = [];
     for (;;) {
       const next = await reader.read();
       if (next.done) break;
+      assert.ok(next.value instanceof Uint8Array);
       assert.notEqual(next.value.buffer, input.buffer);
       received.push(next.value);
     }
@@ -135,9 +144,12 @@ async function witness() {
 }
 
 async function registeredCredentialWitness() {
-  const key = await readFile(process.env.ACTQL_TEST_ORIGINAL_TLS_KEY);
-  const cert = await readFile(process.env.ACTQL_TEST_ORIGINAL_TLS_CERT);
-  const requests = [];
+  const keyPath = process.env.ACTQL_TEST_ORIGINAL_TLS_KEY;
+  const certPath = process.env.ACTQL_TEST_ORIGINAL_TLS_CERT;
+  assert.ok(keyPath && certPath);
+  const key = await readFile(keyPath);
+  const cert = await readFile(certPath);
+  const requests: {path: string | undefined; credential: string | string[] | undefined; authorization: string | undefined}[] = [];
   const server = createServer({key, cert}, async (request, response) => {
     for await (const _chunk of request) {}
     requests.push({path: request.url, credential: request.headers['x-api-key'],
@@ -145,7 +157,7 @@ async function registeredCredentialWitness() {
     response.writeHead(200, {'content-type': 'application/json', connection: 'close'});
     response.end('{}');
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
   });
   const responseLimits = {maxBytes: 16, maxChunkBytes: 16, maxChunks: 2,
@@ -157,7 +169,9 @@ async function registeredCredentialWitness() {
       ['/named-key', 'x-api-key', ''],
       ['/bearer-key', 'authorization', 'Bearer '],
     ]) {
-      const endpoint = 'https://127.0.0.1:' + server.address().port + path;
+      const address = server.address();
+      assert.ok(address && typeof address !== 'string');
+      const endpoint = 'https://127.0.0.1:' + address.port + path;
       const registeredCredential = {endpoint, reference: 'ACTQL_TEST_REGISTERED_MODEL_KEY',
         header, prefix, placeholder: 'unbound-test-marker', maxBytes: 32};
       assert.throws(() => createOriginalUndiciFetch({...factory, endpoint: endpoint + '/foreign', registeredCredential}),
@@ -173,19 +187,23 @@ async function registeredCredentialWitness() {
         {...init, headers: [...init.headers, ...init.headers]}, responseLimits),
       {code: 'UndiciOriginalRequestMismatch'});
       const call = prepareOriginalUndiciFetch(fetch, endpoint, init, responseLimits);
+      assert.ok(call?.bindCredential);
+      const bindBeforeAdmission = call.bindCredential;
       const requestCount = requests.length;
       try {
         assert.throws(() => call.invoke(), {code: 'ModelProjectCredentialPreparationUnavailable'});
-        assert.throws(() => call.bindCredential(), {code: 'ModelProjectCredentialUnavailable'});
+        assert.throws(() => bindBeforeAdmission.call(call), {code: 'ModelProjectCredentialUnavailable'});
         assert.equal(requests.length, requestCount);
       } finally {
         assert.equal(await call.cleanup(), true);
       }
       const admitted = prepareOriginalUndiciFetch(fetch, endpoint, init, responseLimits);
+      assert.ok(admitted?.bindCredential);
+      const bindCredential = admitted.bindCredential;
       try {
         process.env.ACTQL_TEST_REGISTERED_MODEL_KEY = 'fixture-key';
-        admitted.bindCredential();
-        assert.throws(() => admitted.bindCredential(), {code: 'ModelProjectCredentialPreparationUnavailable'});
+        bindCredential.call(admitted);
+        assert.throws(() => bindCredential.call(admitted), {code: 'ModelProjectCredentialPreparationUnavailable'});
         assert.equal(requests.length, requestCount);
         const response = await admitted.invoke();
         assert.equal(response.status, 200);
@@ -212,7 +230,7 @@ async function registeredCredentialWitness() {
   }
 }
 
-async function runTlsWitness(t, mode, verify) {
+async function runTlsWitness(t: test.TestContext, mode: '1' | 'registered', verify: (report: Record<string, unknown>) => void) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-native-input-tls-'));
   const key = join(directory, 'key.pem'), cert = join(directory, 'cert.pem');
   let passed = false;
@@ -225,7 +243,7 @@ async function runTlsWitness(t, mode, verify) {
     '-nodes', '-days', '1', '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert],
   {timeout: 10000, maxBuffer: 1048576});
-  const env = {...process.env, NODE_EXTRA_CA_CERTS: cert, ACTQL_TEST_ORIGINAL_TLS_CHILD: mode,
+  const env: NodeJS.ProcessEnv = {...process.env, NODE_EXTRA_CA_CERTS: cert, ACTQL_TEST_ORIGINAL_TLS_CHILD: mode,
     ACTQL_TEST_ORIGINAL_TLS_KEY: key, ACTQL_TEST_ORIGINAL_TLS_CERT: cert};
   delete env.ACTQL_TEST_REGISTERED_MODEL_KEY;
   const result = await execute(process.execPath, [fileURLToPath(import.meta.url)],

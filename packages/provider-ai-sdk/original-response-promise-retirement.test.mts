@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
+import type {Socket} from 'node:net';
+import type {Dispatcher} from 'undici';
 import {once} from 'node:events';
 import {channel} from 'node:diagnostics_channel';
 import {setImmediate as turn} from 'node:timers/promises';
@@ -10,13 +12,14 @@ import {readBoundedInferResponse} from './_internal/bounded-response.mjs';
 // Delegating observations of the actual pinned Client and original Socket.
 // WeakRef checks alias reachability, not heap bytes, GC completion or an ACK.
 const require = createRequire(import.meta.resolve('@actql/local-node/_internal/model-http-transport'));
-const undici = require('undici');
+const undici: typeof import('undici') = require('undici');
 const OriginalClient = undici.Client;
-const headerRefs = [];
-const sockets = [];
+const headerRefs: WeakRef<Dispatcher.ResponseData['headers']>[] = [];
+const sockets: {socket: Socket; closes: number; finish?: () => void}[] = [];
 let delayClose = false;
-const observeSocket = ({socket}) => {
-  const record = {socket, closes: 0, finish: undefined};
+const observeSocket: Parameters<ReturnType<typeof channel>['subscribe']>[0] = message => {
+  const {socket} = message as {socket: Socket};
+  const record: typeof sockets[number] = {socket, closes: 0, finish: undefined};
   socket.once('close', () => { record.closes++; });
   if (delayClose) {
     const destroy = socket._destroy;
@@ -33,17 +36,19 @@ const observeSocket = ({socket}) => {
 const connected = channel('undici:client:connected');
 connected.subscribe(observeSocket);
 undici.Client = new Proxy(OriginalClient, {construct(target, args) {
-  const client = Reflect.construct(target, args, target);
+  const client = Reflect.construct(target, args, target) as InstanceType<typeof OriginalClient>;
   const request = client.request;
-  client.request = function(options) {
-    return Reflect.apply(request, this, [options]).then(response => {
+  const observeRequest = function(this: typeof client, options: Dispatcher.RequestOptions) {
+    const pending = Reflect.apply(request, this, [options]) as Promise<Dispatcher.ResponseData>;
+    return pending.then(response => {
       headerRefs.push(new WeakRef(response.headers));
       return response;
     });
   };
+  client.request = observeRequest as typeof request;
   return client;
 }});
-let physical;
+let physical: typeof import('@actql/local-node/_internal/model-http-transport');
 try { physical = await import('@actql/local-node/_internal/model-http-transport'); }
 finally { undici.Client = OriginalClient; }
 
@@ -51,24 +56,26 @@ const limits = {maxBytes: 256, maxChunkBytes: 256, maxChunks: 8,
   maxHeaderBytes: 1024, observedHeaders: ['content-type']};
 const acquisition = {maxPlaintextBytes: 65536,
   maxBorrowedBackingBytes: 131072, maxReads: 64};
-async function collected(ref) {
+type Call = NonNullable<ReturnType<typeof physical.prepareOriginalUndiciFetch>>;
+
+async function collected(ref: WeakRef<object>) {
   assert.equal(typeof global.gc, 'function', 'Select this test with --expose-gc');
   for (let index = 0; index < 24; index++) {
     await turn();
-    global.gc();
+    global.gc!();
     await turn();
     if (ref.deref() === undefined) return true;
   }
   return false;
 }
-async function consume(call, escapeHeaders) {
+async function consume(call: Call, escapeHeaders: boolean) {
   const view = await call.invoke();
   const raw = await readBoundedInferResponse(view, limits);
   assert.equal(raw.transportComplete, true);
   assert.equal(await raw.readerRetirement, true);
   return {raw, headers: escapeHeaders ? view.headers : undefined};
 }
-async function fixture(t, {delayed = false} = {}) {
+async function fixture(t: test.TestContext, {delayed = false} = {}) {
   let requests = 0;
   const beforeHeaders = headerRefs.length, beforeSockets = sockets.length;
   const server = createServer((request, response) => {
@@ -78,13 +85,16 @@ async function fixture(t, {delayed = false} = {}) {
     response.end('{"original":true}');
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const endpoint = `http://127.0.0.1:${server.address().port}/chat/completions`;
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const endpoint = `http://127.0.0.1:${address.port}/chat/completions`;
   const fetch = physical.createOriginalUndiciFetch({endpoint,
     requestLimits: {maxBytes: 256, maxHeaderBytes: 1024, maxHeaders: 8},
     responseLimits: limits, physicalAcquisitionLimits: acquisition});
   const call = physical.prepareOriginalUndiciFetch(fetch, endpoint,
     {method: 'POST', body: '{}', headers: [], redirect: 'error',
       signal: new AbortController().signal}, limits);
+  assert.ok(call);
   delayClose = delayed;
   t.after(async () => {
     delayClose = false;
@@ -114,6 +124,7 @@ test('fulfilled original request does not retain unused headers while actual Soc
     assert.equal(retired, false);
     assert.equal(socket.closes, 0);
     assert.equal(f.requests(), 1);
+    assert.ok(socket.finish);
     socket.finish();
     assert.equal(await cleanup, true);
     assert.equal(socket.closes, 1);
@@ -125,6 +136,7 @@ test('an escaped original header view remains unchanged after request and physic
   {timeout: 10000}, async t => {
     const f = await fixture(t);
     const saved = await consume(f.call, true);
+    assert.ok(saved.headers);
     assert.equal(saved.headers.get('x-original'), 'first, second');
     assert.equal(await f.call.cleanup(), true);
     assert.equal(await collected(f.header()), false, 'the escaped view still borrows its original map');

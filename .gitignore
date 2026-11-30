@@ -5869,3 +5869,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/restored-owner.test.mjs
 /proofs/relation-pipeline/driver-retirement-source-witness.test.d.mts
 /proofs/relation-pipeline/driver-retirement-source-witness.test.mjs
+/packages/provider-ai-sdk/original-header-concat.test.d.mts
+/packages/provider-ai-sdk/original-header-concat.test.mjs
+/packages/provider-ai-sdk/original-input-tls.test.d.mts
+/packages/provider-ai-sdk/original-input-tls.test.mjs
+/packages/provider-ai-sdk/original-response-promise-retirement.test.d.mts
+/packages/provider-ai-sdk/original-response-promise-retirement.test.mjs
+/packages/provider-ai-sdk/original-unread-body-cleanup.test.d.mts
+/packages/provider-ai-sdk/original-unread-body-cleanup.test.mjs
+/packages/provider-ai-sdk/raw-header-phase-roots.test.d.mts
+/packages/provider-ai-sdk/raw-header-phase-roots.test.mjs

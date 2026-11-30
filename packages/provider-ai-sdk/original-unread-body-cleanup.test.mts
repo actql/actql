@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {createServer} from 'node:http';
+import {createServer, type ServerResponse} from 'node:http';
+import type {Socket} from 'node:net';
+import type {Dispatcher} from 'undici';
 import {once} from 'node:events';
 import {setImmediate as turn} from 'node:timers/promises';
 import {channel} from 'node:diagnostics_channel';
@@ -9,26 +11,30 @@ import {channel} from 'node:diagnostics_channel';
 // Delegating observers only: the same pinned Client, BodyReadable and real
 // original _destroy drive closure. No fixture callback manufactures an ACK.
 const require = createRequire(import.meta.resolve('@actql/local-node/_internal/model-http-transport'));
-const undici = require('undici');
+const undici: typeof import('undici') = require('undici');
 const OriginalClient = undici.Client;
-const bodies = [];
-const sockets = [];
+type Body = Dispatcher.ResponseData['body'];
+const bodies: {body: Body; iterators: number; closes: number; finish?: () => void}[] = [];
+const sockets: {socket: Socket; closes: number}[] = [];
 const connected = channel('undici:client:connected');
-const observeSocket = ({socket}) => {
+const observeSocket: Parameters<typeof connected.subscribe>[0] = message => {
+  // The pinned Undici client emits this diagnostic event.
+  const {socket} = message as {socket: Socket};
   const record = {socket, closes: 0};
   socket.once('close', () => { record.closes++; });
   sockets.push(record);
 };
 connected.subscribe(observeSocket);
 undici.Client = new Proxy(OriginalClient, {construct(target, args) {
-  const client = Reflect.construct(target, args, target);
+  const client = Reflect.construct(target, args, target) as InstanceType<typeof OriginalClient>;
   const request = client.request;
-  client.request = function(options) {
-    return Reflect.apply(request, this, [options]).then(response => {
+  const observeRequest = function(this: typeof client, options: Dispatcher.RequestOptions) {
+    const pending = Reflect.apply(request, this, [options]) as Promise<Dispatcher.ResponseData>;
+    return pending.then(response => {
       const body = response.body;
-      const record = {body, iterators: 0, closes: 0, finish: undefined};
+      const record: typeof bodies[number] = {body, iterators: 0, closes: 0, finish: undefined};
       const iterator = body[Symbol.asyncIterator];
-      body[Symbol.asyncIterator] = function(...args) {
+      body[Symbol.asyncIterator] = function(...args: Parameters<typeof iterator>) {
         record.iterators++;
         return Reflect.apply(iterator, this, args);
       };
@@ -47,9 +53,13 @@ undici.Client = new Proxy(OriginalClient, {construct(target, args) {
       return response;
     });
   };
+  // This fixture observes the Promise overload used by the original transport.
+  client.request = observeRequest as typeof request;
   return client;
 }});
-let physical, sdk, chat;
+let physical: typeof import('@actql/local-node/_internal/model-http-transport');
+let sdk: typeof import('./_internal/intercepted-request.mjs');
+let chat: typeof import('./selected-chat.fixture.mjs');
 try {
   physical = await import('@actql/local-node/_internal/model-http-transport');
   sdk = await import('./_internal/intercepted-request.mjs');
@@ -61,7 +71,7 @@ const responseLimits = {maxBytes: 4096, maxChunkBytes: 512, maxChunks: 16,
   maxHeaderBytes: 1024, observedHeaders: ['content-type']};
 const physicalAcquisitionLimits = {maxPlaintextBytes: 65536,
   maxBorrowedBackingBytes: 131072, maxReads: 64};
-async function until(read, accepted) {
+async function until<T>(read: () => T, accepted: (value: T) => boolean) {
   for (let index = 0; index < 1000; index++) {
     const value = read();
     if (accepted(value)) return value;
@@ -72,8 +82,9 @@ async function until(read, accepted) {
 
 test('actual SDK header refusal before getReader keeps unread body close pending and another Call alive',
   {timeout: 5000}, async t => {
-    const handles = [];
-    let requests = 0, secondResponse;
+    const handles: ReturnType<typeof chat.prepareSelectedChat>[] = [];
+    let requests = 0;
+    let secondResponse: ServerResponse | undefined;
     const server = createServer((request, response) => {
       request.resume();
       requests++;
@@ -86,7 +97,9 @@ test('actual SDK header refusal before getReader keeps unread body close pending
     try {
       server.listen(0, '127.0.0.1');
       await once(server, 'listening');
-      const endpoint = `http://127.0.0.1:${server.address().port}/chat/completions`;
+      const address = server.address();
+      assert.ok(address && typeof address !== 'string');
+      const endpoint = `http://127.0.0.1:${address.port}/chat/completions`;
       const fetch = physical.createOriginalUndiciFetch({endpoint,
         requestLimits, responseLimits, physicalAcquisitionLimits});
       async function start() {
@@ -120,19 +133,23 @@ test('actual SDK header refusal before getReader keeps unread body close pending
         await turn();
       }
       assert.throws(() => sdk.startSdkTransport(first), {code: 'SdkTransportStartRefused'});
-      bodies[0].finish();
+      bodies[0].finish!();
       await until(() => sdk.cleanupSdkPreparation(first), value => value === true);
       assert.equal(bodies[0].closes, 1);
       assert.equal(sdk.cleanupSdkPreparation(first), true);
       assert.throws(() => sdk.startSdkTransport(first), {code: 'ForeignSdkPreparation'});
+      assert.ok(secondResponse);
       secondResponse.end('}');
       await until(() => sdk.pollSdkTransport(second), value => value.kind === 'response');
-      assert.equal(Buffer.from(sdk.sdkTransportRawObservation(second).body).toString(), '{}');
+      const observation = sdk.sdkTransportRawObservation(second);
+      assert.ok(observation);
+      assert.equal(Buffer.from(observation.body).toString(), '{}');
       await until(() => sdk.cleanupSdkPreparation(second), value => value === true);
       assert.equal(requests, 2, 'one send per original Call, no retry');
       assert.equal(bodies[1].closes, 1);
     } catch (error) {
-      t.diagnostic(JSON.stringify({primary: error.message, stack: error.stack,
+      const failure = error as {message?: string; stack?: string};
+      t.diagnostic(JSON.stringify({primary: failure.message, stack: failure.stack,
         requests, bodies: bodies.map(record => ({iterators: record.iterators,
           closes: record.closes, delayed: typeof record.finish === 'function'})),
         socketCloses: sockets.map(record => record.closes)}));
