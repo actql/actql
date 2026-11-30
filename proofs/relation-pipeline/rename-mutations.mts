@@ -1,7 +1,6 @@
 import {oracle, type Arguments, type Case, type Occurrence, type Registry, type State} from './engine.mjs';
 import type {MutationVariant} from './sites.mjs';
 import type {orderMismatch} from './mismatch.mjs';
-// @ts-expect-error TS7016: The existing Pipeline evidence module is still authored in JavaScript.
 import { expectedContracts } from './evidence.mjs';
 type ObservedOrder = NonNullable<Parameters<typeof orderMismatch>[1]>;
 type ObservationFlags = Pick<ObservedOrder, 'checked' | 'registered' | 'kind'>;
@@ -15,7 +14,6 @@ type ContractAnchor = Readonly<{
   expected: ContractValue; wrong: ContractValue;
 }>;
 type SwapAnchor = Readonly<{kind: string; step: string; input: string; output: string; row: string}>;
-type CheckedContracts = readonly Readonly<{checked: State['schema']}>[];
 type ContractVariant = MutationVariant<ContractAnchor, ContractObservation | null | undefined>;
 type SwapVariant = MutationVariant<SwapAnchor, ObservedOrder | null | undefined>;
 
@@ -28,7 +26,7 @@ function contractMismatch(c: Case, observed: ContractObservation | null | undefi
   if (!emptyContractDomain(c) || !observed?.checked || !observed.registered || observed.kind !== 'complete') return false;
   const index = c.steps.findIndex(s => s.id === anchor.step && s.op === 'rename');
   if (index < 0) return false;
-  const expected: CheckedContracts = expectedContracts(c, anchor.registry);
+  const expected = expectedContracts(c, anchor.registry);
   const field = anchor.field;
   const actual = observed.contracts?.[index];
   return expected[index].checked[field]?.[anchor.property] === anchor.expected &&
@@ -44,7 +42,7 @@ function contractVariant(name: string, property: ContractField, expected: Contra
     anchor: (c, o, registry) => {
       const index = c.steps.findIndex(s => s.op === 'rename');
       if (index < 0) return null;
-      const contracts: CheckedContracts = expectedContracts(c, registry);
+      const contracts = expectedContracts(c, registry);
       for (const field of Object.keys(contracts[index].checked)) {
         const anchor: ContractAnchor = { kind: name, step: c.steps[index].id, field, property, expected, wrong };
         if (contractMismatch(c, o, { ...anchor, registry })) return anchor;

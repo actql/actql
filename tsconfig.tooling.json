@@ -185,6 +185,8 @@
     "proofs/relation-pipeline/mutation-registry.mts",
     "proofs/relation-pipeline/mutation-source-sites.test.mts",
     "proofs/relation-pipeline/rename.test.mts",
+    "proofs/relation-pipeline/evidence.mts",
+    "proofs/relation-pipeline/evidence.test.mts",
     "proofs/relation-chain/mutation-retirement.test.mts",
     "proofs/bounded-session/mutation-command.mts",
     "proofs/bounded-session/native-command.mts",

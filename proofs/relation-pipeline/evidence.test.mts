@@ -2,7 +2,7 @@ import { fixedCorpus, coverage } from './corpus.mjs';
 import { registrations } from './obligations.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { generate, oracle, program, clone } from './engine.mjs';
+import { generate, oracle, program, clone, type Case, type State } from './engine.mjs';
 import { baseRegistry } from './registry.mjs';
 import { profile, inherited, premises, validate, expectedContracts, auditModelLogs, observeModel } from './evidence.mjs';
 import { hash } from './inventory.mjs';
@@ -14,9 +14,9 @@ function fixture() {
   const testCase = cases[0];
   const expected = oracle(testCase, baseRegistry);
   const p = program(testCase, baseRegistry);
-  const source = { sources: { 'example': hash('source') } };
+  const source = { sources: { 'example': hash('source') } } as {sources: {example: string}; digest: string};
   source.digest = hash(JSON.stringify(source.sources));
-  const origin = expected.states.at(-1).order.origin;
+  const origin = expected.states.at(-1)!.order.origin!;
   const observation = { id: 'executed:0', source: p.source, steps: p.steps,
     kind: 'complete', checked: true, registered: true, correspondence: true, contracts: expectedContracts(testCase, baseRegistry),
     columns: expected.columns, schemaColumns: [...expected.columns].sort(), rows: expected.rows,
@@ -26,7 +26,7 @@ function fixture() {
     work: 3, referenceWork: 3, cancelConfirmedChildren: 2, alreadyTerminalChildren: 0, faults: [] };
   const entries = cases.map((testCase, index) => {
     const expected = oracle(testCase, baseRegistry), p = program(testCase, baseRegistry);
-    const origin = expected.states.at(-1).order.origin;
+    const origin = expected.states.at(-1)!.order.origin!;
     const actual = { ...observation, id: `executed:${index}`, source: p.source, steps: p.steps,
       stageValues: expected.stages.map(stage => ({ columns: stage.columns,
         schemaColumns: [...stage.columns].sort(),
@@ -56,7 +56,10 @@ function fixture() {
     executions: [{ receipt, digest: hash(JSON.stringify(receipt)) }] };
   return { report, source };
 }
-function reseal(report) {
+type FixtureReport = ReturnType<typeof fixture>['report'];
+type Mutation<Value> = readonly [string, (value: Value) => void];
+
+function reseal(report: FixtureReport) {
   const execution = report.executions[0];
   execution.digest = hash(JSON.stringify(execution.receipt));
 }
@@ -71,7 +74,7 @@ test('copied operation names cannot substitute an unreviewed variant/oracle', ()
 });
 for (const [name, change] of [
   ['intermediate value error hidden by empty final output', r => { r.executions[0].receipt.cases[0].observation.stageValues[0].wireRows = [{extra: 2}]; }],
-  ['concrete obligation record omitted', r => { delete r.obligations; }],
+  ['concrete obligation record omitted', r => { delete (r as Partial<FixtureReport>).obligations; }],
   ['profile widened on both requested/derived sides', r => { r.profile = 'UNCHECKED arbitrary field types'; }],
   ['target relabeled', r => { r.target = 'native'; }],
   ['unreviewed premise substituted', r => { r.premises = ['any provider is stopped after cancel']; }],
@@ -84,7 +87,7 @@ for (const [name, change] of [
   }],
   ['order origin relabeled', r => { r.executions[0].receipt.cases[0].observation.orderOrigin = 'physical enumeration'; }],
   ['selected adapter correspondence absent', r => { r.executions[0].receipt.correspondence = false; }],
-  ['kernel binding differs despite correct checked schema', r => { r.executions[0].receipt.cases[0].observation.contracts[0].kernel = {}; }],
+  ['kernel binding differs despite correct checked schema', r => { (r.executions[0].receipt.cases[0].observation.contracts[0] as {kernel: State['schema']}).kernel = {}; }],
   ['nullable contract relabeled on both checked/kernel sides', r => {
     const c = r.executions[0].receipt.cases[0].observation.contracts[0];
     c.checked.k.nullable = false; c.kernel.k.nullable = false;
@@ -93,7 +96,7 @@ for (const [name, change] of [
   ['consumed budget reset', r => { r.executions[0].receipt.cases[0].observation.work++; }],
   ['models substituted', r => { r.models.chain.command = ['node', 'proofs/bounded-session/check.mjs']; }],
   ['cell/wire observations inconsistent', r => { r.executions[0].receipt.cases[0].observation.tableRows = [[99]]; }],
-]) test(`reject ${name}, including resealed execution metadata`, () => {
+] satisfies Mutation<FixtureReport>[]) test(`reject ${name}, including resealed execution metadata`, () => {
   const { report, source } = fixture(); change(report); reseal(report);
   assert.throws(() => validate(report, source, baseRegistry));
 });
@@ -109,7 +112,7 @@ test('shrinking connection witness cannot change to a different failed edge', ()
   assert(!connectionMismatch(c, { ...observation, faults: [] }, anchor));
 });
 test('order mismatch requires the same distinguishable equal-key occurrence pair', () => {
-  const c = { id: 'pair', rows: [
+  const c: Case = { id: 'pair', rows: [
     { id: 'a', values: { extra: 0, k: null, tag: 1 } },
     { id: 'b', values: { extra: 0, k: null, tag: -1 } },
   ], steps: [{ id: 's', op: 'sort', args: { field: 'k', dir: 'asc', nulls: 'first' } }] };
@@ -122,6 +125,8 @@ test('order mismatch requires the same distinguishable equal-key occurrence pair
   assert(!orderMismatch(changed, actual, anchor, baseRegistry));
 });
 
+type ModelFixture = FixtureReport['models'][string];
+type InvalidModel = Omit<ModelFixture, 'count' | 'target'> & {count?: number | null; target?: string};
 for (const id of ['session', 'chain']) {
   for (const [label, change] of [
     ['zero laws', r => { r.count = 0; }],
@@ -132,19 +137,20 @@ for (const id of ['session', 'chain']) {
     ['missing target', r => { delete r.target; }],
     ['other executor', r => { r.command[0] = 'python'; }],
     ['extra arguments', r => { r.command.push('--skip-audit'); }],
-  ]) test(`pipeline refuses ${id} ${label} with unchanged semantic observations`, () => {
+  ] satisfies Mutation<InvalidModel>[]) test(`pipeline refuses ${id} ${label} with unchanged semantic observations`, () => {
     const {report, source} = fixture(); change(report.models[id]);
     assert.throws(() => validate(report, source, baseRegistry));
   });
 }
+type LoggedModelFixture = ModelFixture & {logPath: string; logDigest: string};
 function modelLogsFixture() {
-  const {report} = fixture(), logs = {};
-  for (const [id, count] of [['session', 14], ['chain', 54]]) {
+  const {report} = fixture(), logs: Record<string, string> = {};
+  for (const [id, count] of [['session', 14], ['chain', 54]] as const) {
     const log = `Checked ${count} theorems, expected claim types and axiom dependencies\n`;
-    report.models[id].logPath = `${id}.log`;
-    report.models[id].logDigest = hash(log); logs[`${id}.log`] = log;
+    (report.models[id] as LoggedModelFixture).logPath = `${id}.log`;
+    (report.models[id] as LoggedModelFixture).logDigest = hash(log); logs[`${id}.log`] = log;
   }
-  return {report, logs};
+  return {report: report as FixtureReport & {models: Record<string, LoggedModelFixture>}, logs};
 }
 test('archived model consumer rechecks bytes and actual summary independently of labels', () => {
   const {report, logs} = modelLogsFixture();

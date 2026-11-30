@@ -69,6 +69,8 @@ const pipelineTypeScriptStems = [
   'mutation-registry',
   'mutation-source-sites.test',
   'rename.test',
+  'evidence',
+  'evidence.test',
   'capacity/parent-control/native-code-disassembly',
   'capacity/parent-control/native-code-disassembly.test',
   'capacity/parent-control/native-code-inspection',
