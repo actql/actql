@@ -301,6 +301,7 @@ pub fn client_model_waiting_checkpoint_projection(
 pub struct ClientModelWaitingOriginal {
   submission : ClientSavedSubmissionSnapshot
   checkpoint : ClientCheckpointJournalRecord
+  publication_binding : String
 }
 
 ///|
@@ -421,7 +422,7 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
   )
   submission.bind(value => {
     if current() {
-      Ok({ submission: value, checkpoint, })
+      Ok({ submission: value, checkpoint, publication_binding: store_binding, })
     } else {
       Err(custody_lost)
     }
@@ -462,4 +463,158 @@ pub fn ClientModelWaitingOriginal::write_summary(
     Some(@publication.model_invocation_scope_prepared_cid(scope)),
   ) &&
   current()
+}
+
+///|
+/// Select the original Model checkpoint and its continuation under the
+/// current adopted Publication Read. The Host retains authorization and the
+/// epoch secret and opens the exact physical holding.
+pub fn ClientModelWaitingOriginal::review_opening(
+  self : ClientModelWaitingOriginal,
+  adoption : String,
+  binding : String,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue] {
+  let checkpoint = self.checkpoint.artifact
+  guard current() &&
+    valid_client_request_cid(adoption) &&
+    self.publication_binding == binding &&
+    @checkpoint.checkpoint_expired_at(checkpoint, observed_at) is Ok(false) else {
+    return Err(InvalidMaterial)
+  }
+  client_local_private_evidence_key_preimage(
+    adoption,
+    binding,
+    ModelEvidenceKey,
+  )
+  .map_err(_ => ClientCheckpointJournalIssue::InvalidMaterial)
+  .bind(preimage => {
+    if current() {
+      Ok(
+        (
+          checkpoint.checkpoint_cid,
+          checkpoint.checkpoint.continuation_state_cid,
+          preimage,
+        ),
+      )
+    } else {
+      Err(InvalidMaterial)
+    }
+  })
+}
+
+///|
+/// Exact review object selected by the original sealed continuation. The
+/// check retains the storage digest separately from the public evidence CID.
+pub struct ClientModelSavedReviewReference {
+  waiting : ClientModelWaitingOriginal
+  review_storage_cid : String
+}
+
+///|
+/// Admit the existing continuation record after authenticated opening. The
+/// continuation CID covers the complete original bytes and selects only the
+/// review associated with this Model Checkpoint and Run.
+pub fn ClientModelWaitingOriginal::admit_review_continuation(
+  self : ClientModelWaitingOriginal,
+  bytes : Bytes,
+  max_bytes : Int,
+  fund : (Int, Int, Int) -> Bool,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue] {
+  let checkpoint = self.checkpoint.artifact.checkpoint
+  let extent = bytes.length()
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(self.checkpoint.artifact, observed_at)
+    is Ok(false) &&
+    max_bytes > 0 &&
+    max_bytes <= 1048576 &&
+    extent > 0 &&
+    extent <= max_bytes &&
+    fund(extent, 4096, 16) &&
+    current() &&
+    "sha256:" + @sha.hex(bytes) == checkpoint.continuation_state_cid &&
+    @source.parse_json_bytes_preserving(bytes, {
+      max_input_bytes: max_bytes,
+      max_nodes: 4096,
+      max_depth: 16,
+    })
+    is Ok(source) &&
+    @decode.admit(source, {
+      max_nodes: 4096,
+      max_depth: 16,
+      max_string_bytes: max_bytes,
+      max_total_string_bytes: max_bytes,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "version", "run_definition_cid", "model_invocation_scope_cid", "review_projection_cid",
+      "review_storage_cid", "continuation_wire",
+    ])
+    is Ok(fields) &&
+    client_checkpoint_text(fields, "version") ==
+    Some("actql-installed-model-checkpoint-storage/0.1") &&
+    checkpoint.subject is @checkpoint.RunUnit(run_definition_cid~, ..) &&
+    client_checkpoint_text(fields, "run_definition_cid") ==
+    Some(run_definition_cid) &&
+    client_checkpoint_text(fields, "model_invocation_scope_cid") ==
+    Some(checkpoint.required_artifact_cid) &&
+    client_checkpoint_text(fields, "review_projection_cid") ==
+    Some(checkpoint.review_projection_cid) &&
+    client_checkpoint_text(fields, "review_storage_cid")
+    is Some(review_storage_cid) &&
+    valid_client_request_cid(review_storage_cid) &&
+    client_checkpoint_text(fields, "continuation_wire") is Some(wire) &&
+    !wire.is_empty() &&
+    current() else {
+    return Err(InvalidMaterial)
+  }
+  Ok({ waiting: self, review_storage_cid, })
+}
+
+///|
+pub fn ClientModelSavedReviewReference::storage_cid(
+  self : ClientModelSavedReviewReference,
+) -> String {
+  self.review_storage_cid
+}
+
+///|
+/// Confirm the exact UTF-8 Review from the current physical holding. Return
+/// the original bytes only after its two identities, bound scope, expiry and
+/// current Review authorization have all been checked.
+pub fn ClientModelSavedReviewReference::confirm_review(
+  self : ClientModelSavedReviewReference,
+  scope : @publication.BoundModelInvocationScope,
+  bytes : Bytes,
+  max_bytes : Int,
+  fund : (Int, Int, Int) -> Bool,
+  observed_at : String,
+  current : () -> Bool,
+) -> Result[Bytes, ClientCheckpointJournalIssue] {
+  let artifact = self.waiting.checkpoint.artifact
+  let extent = bytes.length()
+  guard current() &&
+    @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
+    max_bytes > 0 &&
+    max_bytes <= 1048576 &&
+    extent > 0 &&
+    extent <= max_bytes &&
+    fund(extent, 10000, 64) &&
+    current() &&
+    "sha256:" + @sha.hex(bytes) == self.review_storage_cid else {
+    return Err(InvalidMaterial)
+  }
+  let wire = @utf8.decode(bytes) catch { _ => return Err(InvalidMaterial) }
+  guard @publication.admit_run_evidence_value(
+      "run_review_projection", wire, max_bytes, 10000, 64,
+    )
+    is Ok(review) &&
+    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
+    current() else {
+    return Err(InvalidMaterial)
+  }
+  Ok(bytes)
 }

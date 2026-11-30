@@ -52,10 +52,28 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     ).unwrap()
   }
   let review = seal_review(review_body)
+  let review_wire = @publication.run_evidence_value_json(review)
+  let review_bytes = @utf8.encode(review_wire)
+  let review_storage_cid = "sha256:" + @sha.hex(review_bytes)
+  let review_cid = @publication.run_evidence_value_identity(review)
+  assert_false(review_storage_cid == review_cid)
+  let continuation = @utf8.encode(
+    fixture_canonical(
+      Json::object({
+        "version": Json::string("actql-installed-model-checkpoint-storage/0.1"),
+        "run_definition_cid": Json::string(definition_cid),
+        "model_invocation_scope_cid": Json::string(scope_cid),
+        "review_projection_cid": Json::string(review_cid),
+        "review_storage_cid": Json::string(review_storage_cid),
+        "continuation_wire": Json::string("original continuation for this test"),
+      }),
+    ),
+  )
+  let continuation_cid = "sha256:" + @sha.hex(continuation)
   let checkpoint = @checkpoint.seal_checkpoint(
     {
       checkpoint_id: "model-original",
-      continuation_state_cid: field_cid,
+      continuation_state_cid: continuation_cid,
       subject: @checkpoint.RunUnit(
         run_id~,
         unit_id~,
@@ -385,7 +403,6 @@ test "Model waiting requires the exact original Run and commits one scoped locat
     original.write_summary(scope, review, at, () => entitled.val, summary),
   )
   let body = @encode.finish(summary)
-  let review_cid = @publication.run_evidence_value_identity(review)
   assert_eq(
     body,
     "{\"checkpointId\":\"model-original\",\"checkpointCid\":\"" +
@@ -427,6 +444,117 @@ test "Model waiting requires the exact original Run and commits one scoped locat
   )
   @encode.string_value(denied, "untouched")
   assert_eq(@encode.finish(denied), "\"untouched\"")
+  let (chosen_checkpoint, chosen_continuation, key_preimage) = original
+    .review_opening(field_cid, store_binding, written_at, () => true)
+    .unwrap()
+  assert_eq(chosen_checkpoint, checkpoint.checkpoint_cid)
+  assert_eq(chosen_continuation, continuation_cid)
+  assert_eq(
+    key_preimage,
+    @publication_host.client_local_private_evidence_key_preimage(
+      field_cid,
+      store_binding,
+      @publication_host.ModelEvidenceKey,
+    ).unwrap(),
+  )
+  assert_true(
+    original.review_opening(field_cid, "foreign-store", written_at, () => true)
+    is Err(_),
+  )
+  assert_true(
+    original.review_opening(
+      field_cid,
+      store_binding,
+      checkpoint.checkpoint.expires_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let funded = Ref(0)
+  let fund = (bytes, _, _) => {
+    funded.val += bytes
+    true
+  }
+  let selected = original
+    .admit_review_continuation(
+      continuation,
+      continuation.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    .unwrap()
+  assert_eq(selected.storage_cid(), review_storage_cid)
+  assert_eq(funded.val, continuation.length())
+  assert_true(
+    original.admit_review_continuation(
+      continuation,
+      continuation.length() - 1,
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  assert_eq(funded.val, continuation.length())
+  assert_true(
+    original.admit_review_continuation(
+      @utf8.encode("{}"),
+      continuation.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let retained_review = selected
+    .confirm_review(
+      scope,
+      review_bytes,
+      review_bytes.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    .unwrap()
+  assert_eq(retained_review, review_bytes)
+  assert_true(
+    selected.confirm_review(
+      scope,
+      @utf8.encode(" " + review_wire),
+      review_bytes.length() + 1,
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  assert_true(
+    selected.confirm_review(
+      other_scope,
+      review_bytes,
+      review_bytes.length(),
+      fund,
+      written_at,
+      () => true,
+    )
+    is Err(_),
+  )
+  let current_review = Ref(true)
+  assert_true(
+    selected.confirm_review(
+      scope,
+      review_bytes,
+      review_bytes.length(),
+      (_, _, _) => {
+        current_review.val = false
+        true
+      },
+      written_at,
+      () => current_review.val,
+    )
+    is Err(_),
+  )
   physical_points.clear()
   assert_true(
     lookup({ ..locator, revision: 1L, }, field_cid, store_binding) is Err(9),

@@ -6198,6 +6198,13 @@ pub(all) enum ClientModelReadPreparationIssue {
 
 type ClientModelReadScope
 
+pub struct ClientModelSavedReviewReference {
+  waiting : ClientModelWaitingOriginal
+  review_storage_cid : String
+}
+pub fn ClientModelSavedReviewReference::confirm_review(Self, @run_publication.BoundModelInvocationScope, Bytes, Int, (Int, Int, Int) -> Bool, String, () -> Bool) -> Result[Bytes, ClientCheckpointJournalIssue]
+pub fn ClientModelSavedReviewReference::storage_cid(Self) -> String
+
 pub(all) enum ClientModelWaitingCheckpointIssue {
   NotCurrent
   ForeignOriginal
@@ -6212,7 +6219,10 @@ type ClientModelWaitingCheckpointWrite
 pub struct ClientModelWaitingOriginal {
   submission : ClientSavedSubmissionSnapshot
   checkpoint : ClientCheckpointJournalRecord
+  publication_binding : String
 }
+pub fn ClientModelWaitingOriginal::admit_review_continuation(Self, Bytes, Int, (Int, Int, Int) -> Bool, String, () -> Bool) -> Result[ClientModelSavedReviewReference, ClientCheckpointJournalIssue]
+pub fn ClientModelWaitingOriginal::review_opening(Self, String, String, String, () -> Bool) -> Result[(String, String, Bytes), ClientCheckpointJournalIssue]
 pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 
 pub struct ClientNativeLocalRuntime {
