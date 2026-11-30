@@ -5879,3 +5879,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/original-unread-body-cleanup.test.mjs
 /packages/provider-ai-sdk/raw-header-phase-roots.test.d.mts
 /packages/provider-ai-sdk/raw-header-phase-roots.test.mjs
+/packages/provider-ai-sdk/original-undici-transport.test.mjs
+/packages/provider-ai-sdk/original-undici-transport.test.d.mts

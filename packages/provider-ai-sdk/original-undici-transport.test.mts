@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createServer} from 'node:http';
+import {createServer, type IncomingHttpHeaders, type IncomingMessage, type Server as HttpServer, type ServerResponse} from 'node:http';
 import {mkdtempSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -12,11 +12,40 @@ import {setImmediate as turn} from 'node:timers/promises';
 import {gzipSync} from 'node:zlib';
 import {fixtureStructuredChatOptions, prepareSelectedChat} from './selected-chat.fixture.mjs';
 import {createOriginalUndiciFetch, fixedOriginalTransportTimeouts} from '@actql/local-node/_internal/model-http-transport';
-import {createSdkStructuredModelPreflight} from './_internal/model-port.mjs';
-import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport,
+import {createSdkStructuredModelPreflight as createModelPort} from './_internal/model-port.mjs';
+import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport as prepareTransport,
   startSdkTransport, pollSdkTransport, sdkTransportRawObservation,
   pollSdkDecode, confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult, cleanupSdkPreparation, cancelSdkPreparation,
   progressSdkOriginalIoCleanup} from './_internal/intercepted-request.mjs';
+
+type TransportInput = Parameters<typeof createOriginalUndiciFetch>[0];
+type Save = NonNullable<Parameters<typeof createModelPort>[0]['persistRaw']>;
+type Saved = Awaited<ReturnType<Save>>;
+type Model = Parameters<typeof createModelPort>[0];
+type Raw = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
+type Call = {poll(): {kind?: string; call?: unknown; quiescent?: boolean; inner?: {kind: string}}; cleanup(): boolean; cancel(): void};
+type Plan = {start(entry: unknown): Call | undefined};
+type State = {kind: string; issue?: string};
+type Preparation = ReturnType<typeof interceptSdkRequest>;
+type TransportState = ReturnType<typeof pollSdkTransport>;
+type UndiciEvent = {request: {origin: string | URL}; error?: NodeJS.ErrnoException};
+type TransportOptions = Parameters<typeof prepareTransport>[1];
+type RequestObservation = {method: string | undefined; path: string | undefined; body: string;
+  headers: IncomingHttpHeaders; socket: net.Socket};
+
+const prepareSdkTransport = prepareTransport as (handle: unknown, options: Omit<TransportOptions, 'fetch'> & {
+  fetch?: TransportOptions['fetch'] | ((input: RequestInfo | URL, init: RequestInit) => unknown);
+}) => ReturnType<typeof prepareTransport>;
+function originalRaw(handle: unknown) {
+  const raw = sdkTransportRawObservation(handle);
+  assert.ok(raw);
+  return raw;
+}
+// The tests supply only the selected Common callbacks around actual HTTP I/O.
+const createSdkStructuredModelPreflight = createModelPort as (
+  options: Omit<Model, 'moon'> & {moon: Partial<Model['moon']>},
+  admission: unknown,
+) => ReturnType<typeof createModelPort> & {preflight: {advance(): {_0: boolean; _1?: Plan}; cleanup(): boolean}};
 
 const requestLimits = {maxBytes: 256, maxHeaderBytes: 1024, maxHeaders: 8};
 // Explicit private fixture clamps, not an adopted numerical profile.
@@ -83,7 +112,7 @@ test('registered credential transport refuses a different endpoint', () => {
   }
 });
 
-async function until(read, accepted) {
+async function until<T>(read: () => T, accepted: (value: T) => boolean) {
   for (let index = 0; index < 500; index++) {
     const value = read();
     if (accepted(value)) return value;
@@ -91,13 +120,14 @@ async function until(read, accepted) {
   }
   assert.fail('Finite original transport observation not reached');
 }
-async function fixture(t, respond, {transportTimeouts, stalledTls = false} = {}) {
-  const calls = [];
-  const signals = [];
-  const sockets = new Set();
+async function fixture(t: test.TestContext, respond: (request: IncomingMessage, response: ServerResponse, count: number) => void,
+  {transportTimeouts, stalledTls = false}: {transportTimeouts?: TransportInput['transportTimeouts']; stalledTls?: boolean} = {}) {
+  const calls: RequestObservation[] = [];
+  const signals: AbortSignal[] = [];
+  const sockets = new Set<net.Socket>();
   let connections = 0;
   const server = stalledTls ? net.createServer(socket => socket.resume()) : createServer(async (request, response) => {
-    const chunks = [];
+    const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk);
     calls.push({method: request.method, path: request.url,
       body: Buffer.concat(chunks).toString('utf8'), headers: request.headers,
@@ -111,9 +141,11 @@ async function fixture(t, respond, {transportTimeouts, stalledTls = false} = {})
   });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  const endpoint = `${stalledTls ? 'https' : 'http'}://127.0.0.1:${server.address().port}/chat/completions`;
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const endpoint = `${stalledTls ? 'https' : 'http'}://127.0.0.1:${address.port}/chat/completions`;
   const fetch = createOriginalUndiciFetch({endpoint, requestLimits, responseLimits, physicalAcquisitionLimits, transportTimeouts});
-  const preparations = [];
+  const preparations: ReturnType<typeof interceptSdkRequest>[] = [];
   t.after(async () => {
     try {
       for (const handle of preparations) {
@@ -122,8 +154,8 @@ async function fixture(t, respond, {transportTimeouts, stalledTls = false} = {})
     } finally {
       // Fixture shutdown only; never product retirement evidence.
       if (stalledTls) for (const socket of sockets) socket.destroy();
-      else server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
+      else (server as HttpServer).closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
   function prepare({transport = true, notify = () => {}} = {}) {
@@ -153,7 +185,7 @@ test('original IO retirement keeps raw backing and SDK holding until independent
   assert.equal(f.calls.length, 0);
   startSdkTransport(handle); // Common Entry is a fixture double, not admission.
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   const backing = raw.body.buffer;
   await until(() => progressSdkOriginalIoCleanup(handle), value => value === true);
   assert.strictEqual(sdkTransportRawObservation(handle), raw);
@@ -167,7 +199,7 @@ test('original IO retirement keeps raw backing and SDK holding until independent
 });
 
 test('original IO observation never stops an unfinished normal read', {timeout: 5000}, async t => {
-  let output;
+  let output: ServerResponse | undefined;
   const f = await fixture(t, (request, response) => { output = response; });
   const handle = f.prepare();
   startSdkTransport(handle);
@@ -178,12 +210,13 @@ test('original IO observation never stops an unfinished normal read', {timeout: 
     assert.equal(f.sockets.size, 1);
     await turn();
   }
+  assert.ok(output);
   output.setHeader('content-type', 'application/json');
   output.end('{}');
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
   await until(() => progressSdkOriginalIoCleanup(handle), value => value === true);
   assert.equal(f.calls.length, 1);
-  assert.equal(sdkTransportRawObservation(handle).transportComplete, true);
+  assert.equal(originalRaw(handle).transportComplete, true);
 });
 
 test('generic fetch default retirement is not an original physical IO observation', {timeout: 5000}, async () => {
@@ -218,11 +251,11 @@ test('original Model port drives IO close while the same raw Store save stays pe
   const handle = f.prepare({transport: false});
   const request = Object.freeze({original: Symbol('request double')});
   const entry = Object.freeze({original: Symbol('Entry double')});
-  let heldRaw;
-  let completeSave;
+  let heldRaw: Raw | undefined;
+  let completeSave: ((saved: Saved) => void) | undefined;
   let rawReleased = false;
   let saves = 0;
-  const moon = {
+  const moon: Partial<Model['moon']> = {
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(_admission, actual, bytes, tokens, cost, duration,
       profile, installation, start) {
@@ -250,9 +283,12 @@ test('original Model port drives IO close while the same raw Store save stays pe
       return new Promise(resolve => { completeSave = resolve; });
     }, cleanupRaw: () => rawReleased}, Object.freeze({}));
   const {_1: plan} = await until(() => port.preflight.advance(), value => value._0);
+  assert.ok(plan);
   const call = plan.start(entry);
-  await until(() => { call.poll(); return heldRaw; }, value => value !== undefined);
-  const backing = heldRaw.body.buffer;
+  assert.ok(call);
+  const original = await until(() => { call.poll(); return heldRaw; }, value => value !== undefined);
+  assert.ok(original);
+  const backing = original.body.buffer;
   // Real original Client/socket cleanup is driven by this existing port;
   // Common Entry/receipt and Store persistence remain explicit doubles.
   await until(() => { call.poll(); return progressSdkOriginalIoCleanup(handle); }, value => value === true);
@@ -261,29 +297,32 @@ test('original Model port drives IO close while the same raw Store save stays pe
   assert.equal(io.quiescent, true);
   assert.deepEqual(io.inner, {kind: 'pending'});
   assert.equal(call.cleanup(), false);
-  assert.strictEqual(heldRaw.body.buffer, backing);
-  assert.equal(Buffer.from(heldRaw.body).toString(), '{"answer":"original"}');
+  assert.strictEqual(original.body.buffer, backing);
+  assert.equal(Buffer.from(original.body).toString(), '{"answer":"original"}');
   assert.equal(saves, 1);
   assert.equal(f.calls.length, 1);
   assert.equal(plan.start(entry), undefined);
-  completeSave({receipt: {original: heldRaw, nominal: Symbol('saved double')}, bytes: heldRaw.body});
+  assert.ok(completeSave);
+  completeSave({receipt: {original, nominal: Symbol('saved double')}, bytes: original.body});
   await until(() => call.poll(), value => value.inner?.kind === 'saved');
   assert.equal(call.cleanup(), false, 'actual raw alias cleanup remains independent');
   rawReleased = true;
   await until(() => call.cleanup(), value => value === true);
   assert.equal(saves, 1);
   assert.equal(f.calls.length, 1);
-  assert.strictEqual(heldRaw.body.buffer, backing, 'escaped immutable raw view not mutated');
+  assert.strictEqual(original.body.buffer, backing, 'escaped immutable raw view not mutated');
 });
 
 test('Model port retains its response before same Socket late close and independent holding cleanup',
   {timeout: 5000}, async t => {
     const originalConnect = net.connect;
-    let socket, finishClose, closes = 0;
+    let socket: net.Socket | undefined;
+    let finishClose: (() => void) | undefined;
+    let closes = 0;
     net.connect = (...args) => {
-      socket = Reflect.apply(originalConnect, net, args);
-      const destroy = socket._destroy;
-      const owner = socket;
+      const owner: net.Socket = Reflect.apply(originalConnect, net, args);
+      socket = owner;
+      const destroy = owner._destroy;
       owner._destroy = (error, callback) => {
         finishClose = () => {
           finishClose = undefined;
@@ -299,8 +338,9 @@ test('Model port retains its response before same Socket late close and independ
       response.end('{"answer":"original"}');
     });
     const handle = f.prepare({transport: false});
-    let raw, released = false, saves = 0;
-    const moon = {
+    let raw: Raw | undefined;
+    let released = false, saves = 0;
+    const moon: Partial<Model['moon']> = {
       clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
       clientProgramModelStructuredRequestPlan: (...args) => ({start: args.at(-2)}),
       clientProgramModelPhysicalCallForRequest: (entry, request, poll, cancel, cleanup) =>
@@ -318,16 +358,20 @@ test('Model port retains its response before same Socket late close and independ
       persistRaw(call, observed) { raw = observed; saves++; return {receipt: {raw}, bytes: raw.body}; },
       cleanupRaw: () => released}, Object.freeze({}));
     const {_1: plan} = await until(() => port.preflight.advance(), value => value._0);
+    assert.ok(plan);
     const call = plan.start({});
+    assert.ok(call);
     const first = await until(() => call.poll(), value => value.inner?.kind === 'saved');
     assert.strictEqual(first.call, call);
     assert.equal(first.quiescent, false);
     assert.equal(closes, 0);
     assert.equal(call.cleanup(), false);
-    await until(() => finishClose, value => typeof value === 'function');
+    const closeSocket = await until(() => finishClose, value => typeof value === 'function');
+    assert.ok(closeSocket);
+    assert.ok(raw);
     const saved = first.inner;
     const backing = raw.body.buffer;
-    finishClose();
+    closeSocket();
     const late = await until(() => call.poll(), value => value.quiescent === true);
     assert.strictEqual(late.call, call);
     assert.strictEqual(late.inner, saved, 'no new saved projection while waiting for original close');
@@ -339,6 +383,7 @@ test('Model port retains its response before same Socket late close and independ
     await until(() => call.cleanup(), value => value === true);
     assert.equal(f.calls.length, 1);
     assert.equal(saves, 1);
+    assert.ok(socket);
     assert.equal(socket.destroyed, true);
     t.diagnostic('Actual selected Undici/Socket/reader; Common Entry/ACK and Store are doubles, numeric/public0');
   });
@@ -348,7 +393,7 @@ test('missing Common I/O carrier refuses the original physical plan before Entry
     const f = await fixture(t, (request, response) => response.end('{}'));
     const handle = f.prepare({transport: false});
     let plans = 0, entries = 0;
-    const moon = {
+    const moon: Partial<Model['moon']> = {
       clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
       clientProgramModelStructuredRequestPlan() { plans++; assert.fail('No physical plan'); },
       clientProgramModelPhysicalSavedStructured() { assert.fail('No saved response'); },
@@ -376,11 +421,12 @@ test('per-call Client is prepared without IO and raw response/Unicode stay origi
   await turn();
   assert.equal(f.calls.length, 0);
   assert.equal(f.sockets.size, 0);
-  assert.throws(() => f.fetch(f.endpoint, {}), {code: 'UndiciOriginalRequestNotPrepared'});
+  // Exercise the same unprepared call with JavaScript arguments outside its typed signature.
+  assert.throws(() => Reflect.apply(f.fetch, f, [f.endpoint, {}]), {code: 'UndiciOriginalRequestNotPrepared'});
   startSdkTransport(handle); // Existing Core gate is a test double here.
   assert.throws(() => startSdkTransport(handle), {code: 'SdkTransportStartRefused'});
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   assert.equal(raw.transportComplete, true);
   assert.equal(raw.status, 200);
   assert.equal(Buffer.from(raw.body).toString(), '{"answer":"é\\n雪","usage":null}');
@@ -395,7 +441,7 @@ test('per-call Client is prepared without IO and raw response/Unicode stay origi
 });
 
 test('four original SDK calls have separate Clients rather than one serial queue', {timeout: 5000}, async t => {
-  const responses = [];
+  const responses: ServerResponse[] = [];
   const f = await fixture(t, (request, response) => {
     responses.push(response);
     if (responses.length === 4) for (const pending of responses) pending.end('{}');
@@ -417,7 +463,7 @@ test('redirect is an original response without follow-up request', {timeout: 500
   const handle = f.prepare();
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  assert.equal(sdkTransportRawObservation(handle).status, 307);
+  assert.equal(originalRaw(handle).status, 307);
   assert.equal(f.calls.length, 1);
 });
 
@@ -430,7 +476,7 @@ test('compressed bytes are retained without automatic content decoding', {timeou
   const handle = f.prepare();
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  assert.deepEqual(Buffer.from(sdkTransportRawObservation(handle).body), compressed);
+  assert.deepEqual(Buffer.from(originalRaw(handle).body), compressed);
   assert.equal(f.calls.length, 1);
 });
 
@@ -453,7 +499,10 @@ test('pending body abort retains incomplete raw and awaits original physical cle
   const handle = f.prepare();
   let incomingChunks = 0;
   const received = channel('undici:request:bodyChunkReceived');
-  const count = ({request}) => { if (String(request.origin) === new URL(f.endpoint).origin) incomingChunks++; };
+  const count = (event: unknown) => {
+    const {request} = event as UndiciEvent;
+    if (String(request.origin) === new URL(f.endpoint).origin) incomingChunks++;
+  };
   received.subscribe(count);
   t.after(() => received.unsubscribe(count));
   startSdkTransport(handle);
@@ -462,8 +511,8 @@ test('pending body abort retains incomplete raw and awaits original physical cle
   // Original request is entered; cancellation never returns it to unsent.
   cancelSdkPreparation(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  assert.equal(sdkTransportRawObservation(handle).transportComplete, false);
-  assert.equal(sdkTransportRawObservation(handle).status, 200);
+  assert.equal(originalRaw(handle).transportComplete, false);
+  assert.equal(originalRaw(handle).status, 200);
   assert.equal(cleanupSdkPreparation(handle), false);
   await until(() => cleanupSdkPreparation(handle), value => value === true);
   assert.equal(f.calls.length, 1);
@@ -496,7 +545,7 @@ test('physical body byte ceiling refuses excess without a second request', {time
   const handle = f.prepare();
   startSdkTransport(handle);
   const terminal = await until(() => pollSdkTransport(handle), value => value.kind === 'unknown' || value.kind === 'response');
-  if (terminal.kind === 'response') assert.equal(sdkTransportRawObservation(handle).transportComplete, false);
+  if (terminal.kind === 'response') assert.equal(originalRaw(handle).transportComplete, false);
   assert.equal(f.calls.length, 1);
 });
 
@@ -505,7 +554,7 @@ test('physical body byte exact-fit succeeds at the original declaration', {timeo
   const handle = f.prepare();
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   assert.equal(raw.transportComplete, true);
   assert.equal(raw.body.byteLength, 256);
   assert.equal(Buffer.from(raw.body).toString(), 'x'.repeat(256));
@@ -527,7 +576,7 @@ test('actual header field/value sum below ceiling succeeds while exact ceiling r
     const terminal = await until(() => pollSdkTransport(handle),
       value => value.kind === 'response' || value.kind === 'unknown');
     assert.equal(terminal.kind, fill === 987 ? 'response' : 'unknown');
-    if (terminal.kind === 'response') assert.equal(sdkTransportRawObservation(handle).transportComplete, true);
+    if (terminal.kind === 'response') assert.equal(originalRaw(handle).transportComplete, true);
     assert.equal(f.calls.length, 1);
   }
 });
@@ -552,7 +601,7 @@ test('actual pinned OpenAI SDK decodes only after original loopback Raw confirma
   assert.equal(f.calls.length, 0);
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), value => value.kind === 'response');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   assert.equal(raw.transportComplete, true);
   assert.equal(Buffer.from(raw.body).toString(),
     '{"id":"original","model":"synthetic-model","choices":[{"index":0,"message":{"role":"assistant","content":"{}"},"finish_reason":"stop"}],"usage":null}');
@@ -560,7 +609,9 @@ test('actual pinned OpenAI SDK decodes only after original loopback Raw confirma
   const receipt = Object.freeze({original: Symbol('Store receipt double')});
   confirmSavedSdkTransportResponse(handle, raw, {receipt, bytes: raw.body});
   await until(() => pollSdkDecode(handle), value => value.kind === 'ready');
-  assert.deepEqual(takeSavedSdkDecodedResult(handle, receipt, raw.body).content, [{type:'text',text:'{}'}]);
+  const decoded = takeSavedSdkDecodedResult(handle, receipt, raw.body);
+  assert.ok(decoded && typeof decoded === 'object' && 'content' in decoded);
+  assert.deepEqual(decoded.content, [{type:'text',text:'{}'}]);
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].headers.authorization, 'Bearer synthetic-only');
   const request = JSON.parse(f.calls[0].body);
@@ -576,7 +627,8 @@ test('connecting Client destroy cannot retire the original socket before its rea
   const originalConnect = net.connect;
   const socket = new net.Socket();
   const originalDestroy = socket._destroy;
-  let finishClose, socketCloses = 0, connects = 0;
+  let finishClose: (() => void) | undefined;
+  let socketCloses = 0, connects = 0;
   // Socket disables generic stream emitClose. Only its original _destroy
   // closes/emits the actual Socket event; calling callback alone is not that
   // operation. Delay, then invoke that same original with exact arguments.
@@ -589,7 +641,7 @@ test('connecting Client destroy cannot retire the original socket before its rea
   socket.on('error', () => {});
   socket.once('close', () => { socketCloses++; });
   net.connect = () => { connects++; return socket; };
-  let handle;
+  let handle: Preparation | undefined;
   t.after(async () => {
     net.connect = originalConnect;
     finishClose?.();
@@ -612,7 +664,7 @@ test('connecting Client destroy cannot retire the original socket before its rea
     assert.equal(cleanupSdkPreparation(handle), false);
     await turn();
   }
-  assert.equal(typeof finishClose, 'function');
+  assert.ok(finishClose);
   finishClose();
   await until(() => cleanupSdkPreparation(handle), value => value === true);
   assert.equal(socketCloses, 1);
@@ -843,14 +895,16 @@ for (const phase of ['headers', 'body']) {
       // ends this original; there is no fixture abort or response-loss trigger.
     }, {transportTimeouts: settings});
     settings.headersMs = settings.bodyMs = 100000; // Cannot retarget the snapshot.
-    const nativeErrors = [];
+    const nativeErrors: (string | undefined)[] = [];
     const errors = channel('undici:request:error');
-    const onError = ({request, error}) => {
-      if (String(request.origin) === new URL(f.endpoint).origin) nativeErrors.push(error.code);
+    const onError = (event: unknown) => {
+      const {request, error} = event as UndiciEvent;
+      if (String(request.origin) === new URL(f.endpoint).origin) nativeErrors.push(error?.code);
     };
     errors.subscribe(onError); t.after(() => errors.unsubscribe(onError));
-    let handle, observed;
-    const terminal = new Promise(resolve => {observed = resolve;});
+    let handle: Preparation | undefined;
+    let observed!: (state: TransportState) => void;
+    const terminal = new Promise<TransportState>(resolve => {observed = resolve;});
     handle = f.prepare({notify() {
       if (handle === undefined) return;
       const state = pollSdkTransport(handle);
@@ -866,7 +920,7 @@ for (const phase of ['headers', 'body']) {
       assert.equal(sdkTransportRawObservation(handle), undefined);
     } else {
       assert.equal(outcome.kind, 'response');
-      const raw = sdkTransportRawObservation(handle);
+      const raw = originalRaw(handle);
       assert.equal(raw.status, 200); assert.equal(raw.transportComplete, false);
       assert.equal(Buffer.from(raw.body).toString(), '{');
     }
@@ -883,13 +937,16 @@ test('explicit physical connect timeout settles the same stalled TLS connector w
   const f = await fixture(t, () => assert.fail('TLS never completes into HTTP'), {
     stalledTls: true, transportTimeouts: {connectMs: 30, headersMs: 1000, bodyMs: 1000},
   });
-  const codes = [], errors = channel('undici:request:error');
-  const onError = ({request, error}) => {
-    if (String(request.origin) === new URL(f.endpoint).origin) codes.push(error.code);
+  const codes: (string | undefined)[] = [];
+  const errors = channel('undici:request:error');
+  const onError = (event: unknown) => {
+    const {request, error} = event as UndiciEvent;
+    if (String(request.origin) === new URL(f.endpoint).origin) codes.push(error?.code);
   };
   errors.subscribe(onError); t.after(() => errors.unsubscribe(onError));
-  let handle, observed;
-  const terminal = new Promise(resolve => {observed = resolve;});
+  let handle: Preparation | undefined;
+  let observed!: (state: TransportState) => void;
+  const terminal = new Promise<TransportState>(resolve => {observed = resolve;});
   handle = f.prepare({notify() {
     if (handle === undefined) return;
     const state = pollSdkTransport(handle);
@@ -909,7 +966,7 @@ test('explicit physical connect timeout settles the same stalled TLS connector w
 
 for (const flowing of [false, true]) {
   test(`whole physical call clock stops ${flowing ? 'continuous body data' : 'missing headers'} on the same SDK controller`, {timeout: 5000}, async t => {
-    let pulse;
+    let pulse: ReturnType<typeof setInterval> | undefined;
     t.after(() => clearInterval(pulse));
     const f = await fixture(t, (request, response) => {
       if (flowing) {
@@ -922,8 +979,9 @@ for (const flowing of [false, true]) {
         response.once('close', () => clearInterval(pulse));
       }
     }, {transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 100}});
-    let handle, observed;
-    const terminal = new Promise(resolve => {observed = resolve;});
+    let handle: Preparation | undefined;
+    let observed!: (state: TransportState) => void;
+    const terminal = new Promise<TransportState>(resolve => {observed = resolve;});
     handle = f.prepare({notify() {
       if (handle === undefined) return;
       const state = pollSdkTransport(handle);
@@ -940,7 +998,7 @@ for (const flowing of [false, true]) {
     assert.throws(() => startSdkTransport(handle), {code: 'SdkTransportStartRefused'});
     if (flowing) {
       assert.equal(outcome.kind, 'response');
-      const raw = sdkTransportRawObservation(handle);
+      const raw = originalRaw(handle);
       assert.equal(raw.status, 200); assert.equal(raw.transportComplete, false);
       assert.equal(raw.issue, 'InferResponseReadCancelled');
       assert(Buffer.from(raw.body).toString().startsWith('{ '), 'Continuous original data precedes total expiry');
@@ -958,13 +1016,14 @@ test('whole physical call clock retires at original response settlement without 
   const f = await fixture(t, (request, response) => {
     response.setHeader('content-type', 'application/json'); response.end('{}');
   }, {transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 100}});
-  let handle, observed;
-  const terminal = new Promise(resolve => {observed = resolve;});
+  let handle: Preparation | undefined;
+  let observed!: () => void;
+  const terminal = new Promise<void>(resolve => {observed = resolve;});
   handle = f.prepare({notify() {
     if (handle !== undefined && pollSdkTransport(handle).kind === 'response') observed();
   }});
   startSdkTransport(handle); await terminal;
-  assert.equal(sdkTransportRawObservation(handle).transportComplete, true);
+  assert.equal(originalRaw(handle).transportComplete, true);
   await new Promise(resolve => setTimeout(resolve, 150));
   assert.equal(f.signals[0].aborted, false, 'Settled physical read must not become a later Run cancel');
   assert.equal(f.calls.length, 1);
@@ -973,12 +1032,13 @@ test('whole physical call clock retires at original response settlement without 
 });
 
 test('physical timeout snapshots preserve canonical three and four key order for every permutation', () => {
-  const permute = keys => keys.length === 0 ? [[]] : keys.flatMap((key, index) =>
+  const permute = (keys: string[]): string[][] => keys.length === 0 ? [[]] : keys.flatMap((key, index) =>
     permute(keys.filter((_, position) => position !== index)).map(rest => [key, ...rest]));
-  for (const [values, expected] of [
+  const cases: [Record<string, number>, string][] = [
     [{bodyMs: 300, connectMs: 100, headersMs: 200}, '{"bodyMs":300,"connectMs":100,"headersMs":200}'],
     [{bodyMs: 300, callMs: 400, connectMs: 100, headersMs: 200}, '{"bodyMs":300,"callMs":400,"connectMs":100,"headersMs":200}'],
-  ]) for (const keys of permute(Object.keys(values))) {
+  ];
+  for (const [values, expected] of cases) for (const keys of permute(Object.keys(values))) {
     const selected = fixedOriginalTransportTimeouts(Object.fromEntries(keys.map(key => [key, values[key]])));
     assert.equal(JSON.stringify(selected), expected);
     assert(Object.isFrozen(selected));
@@ -990,10 +1050,12 @@ test('deadline cleanup aborts the original controller before stopping a pending 
     response.setHeader('content-type', 'application/json'); response.write('{');
   }, {transportTimeouts: {connectMs: 1000, headersMs: 1000, bodyMs: 1000, callMs: 1000}});
   let received = false;
-  const errors = [], incoming = channel('undici:request:bodyChunkReceived'), failures = channel('undici:request:error');
-  const same = request => String(request.origin) === new URL(f.endpoint).origin;
-  const onChunk = ({request}) => {if (same(request)) received = true;};
-  const onFailure = ({request}) => {if (same(request)) errors.push(f.signals[0].aborted);};
+  const errors: boolean[] = [];
+  const incoming = channel('undici:request:bodyChunkReceived');
+  const failures = channel('undici:request:error');
+  const same = (event: unknown) => String((event as UndiciEvent).request.origin) === new URL(f.endpoint).origin;
+  const onChunk = (event: unknown) => {if (same(event)) received = true;};
+  const onFailure = (event: unknown) => {if (same(event)) errors.push(f.signals[0].aborted);};
   incoming.subscribe(onChunk); failures.subscribe(onFailure);
   t.after(() => {incoming.unsubscribe(onChunk); failures.unsubscribe(onFailure);});
   const handle = f.prepare(); startSdkTransport(handle);
