@@ -90,6 +90,8 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_requested(operation, child)
   let status = operation == "status"
+  let saved_explain = operation == "explain"
+  let observe_only = status || saved_explain
   if status {
     command_preparation_diagnostic.val = RunObservationFailed
   }
@@ -108,12 +110,18 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
     .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
     is None
   let source_path = parent + "/source"
-  if first && !status {
+  if first && !observe_only {
     self.stage_fresh_sdk_product(location, source_path)
   }
   let roles = @run_host.client_local_product_sdk_settings()
-  self.prepare_sdk_product_journal(parent, source_path, roles, first && !status)
-  if status || (!quick_query && !child.flags.get("json").unwrap_or(false)) {
+  self.prepare_sdk_product_journal(
+    parent,
+    source_path,
+    roles,
+    first && !observe_only,
+  )
+  if status ||
+    (!observe_only && !quick_query && !child.flags.get("json").unwrap_or(false)) {
     command_preparation_result(self.prepare_run_observation_operation())
   }
   command_preparation_result(
@@ -129,6 +137,20 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
           principal,
           connection,
           account_id: account.account_id(),
+        }
+        if saved_explain {
+          guard self.inner_library is Some(crypto) else {
+            stop("LocalBusinessOriginalUnavailable")
+          }
+          return Ok(
+            local_saved_run_explain(
+              host,
+              settings,
+              crypto,
+              child,
+              capture=Some(capture),
+            ),
+          )
         }
         let assets = runtime.assets
         let environment = @decode.open_object(

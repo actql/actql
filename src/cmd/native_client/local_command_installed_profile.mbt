@@ -266,6 +266,7 @@ fn local_sdk_product_command_requested(
   match operation {
     "adopt" => !child.flags.get("initialize-signing").unwrap_or(false)
     "sql" | "run" | "status" => true
+    "explain" => optional(child, "run") is Some(_)
     "aql" => local_quick_query_requested(operation, child)
     _ => false
   }
