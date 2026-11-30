@@ -145,17 +145,13 @@ pub fn NativeLocalHostConnection::migrate_journal_append_metadata(
     is Ok(Allow(_)) else {
     return Err(AuthorizationDenied)
   }
-  let body = match
-    @host.client_local_adopted_authority_scope_body(
+  let scope = match
+    @host.client_local_adopted_authority_scope_cid(
       material,
       self.database,
       principal,
       connection,
     ) {
-    Ok(value) => value
-    Err(_) => return Err(AuthorizationDenied)
-  }
-  let scope = match local_adoption_digest(self.epoch.crypto, body) {
     Ok(value) => value
     Err(_) => return Err(AuthorizationDenied)
   }

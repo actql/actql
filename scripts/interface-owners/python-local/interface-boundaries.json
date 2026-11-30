@@ -90797,7 +90797,7 @@
     },
     {
       "module": "src/client_host_wasm/host_current.mbt",
-      "sha256": "1a493d2c815557abb89b938750c61c66287e5d3ddc285a33d359f24e244df06c",
+      "sha256": "2ed4a08f9dbc72dfb75c983928ae83795d7dafe2aa215dccbbb4d73ce3364c27",
       "exports": [],
       "operations": [
         {
@@ -93305,7 +93305,7 @@
     },
     {
       "module": "src/client_host_wasm/project_check_writes.mbt",
-      "sha256": "8ac2e09f74362294afa5829e48f8e7f3cfd94736213d753baee2fb9f2314efa4",
+      "sha256": "49c4504d9f7e60e5b16e007c5793f97aca93a2e0c0d39afcbf3ed75b7c552360",
       "exports": [],
       "operations": [
         {
@@ -95866,7 +95866,7 @@
     },
     {
       "module": "src/client_host_wasm/run.mbt",
-      "sha256": "2fb22889d4e1d9bab720643d740467b6952c55ad96a40c45bce39811f8b5ca91",
+      "sha256": "a8743a71d2be073f275d57bff40b7f2f8385edd49f0a9f5c9845000f67d25c38",
       "exports": [],
       "operations": [
         {
@@ -99789,7 +99789,7 @@
     },
     {
       "module": "src/client_local_run/publication_run_binding.mbt",
-      "sha256": "a23056a7ae2a587d58ab9d7e2cfdaff07a201447d54e45576a8c8d03f10678cf",
+      "sha256": "c952cb2a400667d8cc96c0282b8bf7d6e86d83e1338f3aaa8441c859358e8684",
       "exports": [],
       "operations": [
         {

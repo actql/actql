@@ -221,7 +221,6 @@ test "initial signing cannot turn copied callback metadata into an original Read
   }
   let actual_allow = host.authorize(tuple).unwrap()
   assert_true(actual_allow is @authorization.Allow(_))
-  capture.read_decisions.push((tuple, actual_allow))
   assert_true(scoped.require_current() is Err(OriginalResourceScopePending))
   assert_true(scoped.authorize(tuple) is Err(OriginalResourceScopePending))
   assert_true(

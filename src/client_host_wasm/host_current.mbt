@@ -403,8 +403,8 @@ pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
     record.connection is Some(connection) else {
     return -33
   }
-  let body = match
-    @host.client_local_adopted_authority_scope_body(
+  let scope = match
+    @host.client_local_adopted_authority_scope_cid(
       material,
       record.store,
       principal,
@@ -418,11 +418,7 @@ pub fn project_host_authority_scope(nonce : Int64, handle : Int) -> Int {
     return 0
   }
   let result = status(
-    @buffers.supply_buffer_output(
-      value.pool,
-      record.slot,
-      @utf8.encode("sha256:" + @sha.hex(body)),
-    ),
+    @buffers.supply_buffer_output(value.pool, record.slot, @utf8.encode(scope)),
   )
   if result == 0 {
     record.produced = true

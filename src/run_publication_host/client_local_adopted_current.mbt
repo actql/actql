@@ -37,7 +37,7 @@ pub struct ClientLocalAdoptedHostMaterial[Store, E] {
   adoption_cid : String
   generation : (UInt64, UInt64)
   current : () -> Result[ClientLocalAdoptionCurrentObservation[Store], E]
-  mut scope_cache : (String, String, Bytes)?
+  mut scope_cache : (String, String, String)?
 }
 
 ///|
@@ -46,7 +46,8 @@ fn client_local_original_adoption(
   generation : (UInt64, UInt64),
 ) -> Bool {
   let point = client_local_journal_adoption_point()
-  if row.key != point.key.key || row.revision != 0L ||
+  if row.key != point.key.key ||
+    row.revision != 0L ||
     row.body.length().to_int64() > point.max_body_bytes {
     return false
   }
@@ -228,22 +229,23 @@ pub fn[Store, E] client_local_adopted_current_account(
 }
 
 ///|
-/// Scope from the original adopted/current material; still not an Allow grant.
-pub fn[Store, E] client_local_adopted_authority_scope_body(
+/// Derive the scope CID from the original adopted Account and custody. Reuse
+/// an immutable CID only after this caller's own current observation.
+pub fn[Store, E] client_local_adopted_authority_scope_cid(
   material : ClientLocalAdoptedHostMaterial[Store, E],
   store : Store,
   principal : String,
   connection : String,
   retain? : Bool = true,
-) -> Result[Bytes, ClientLocalAdoptedCurrentIssue[E]] {
+) -> Result[String, ClientLocalAdoptedCurrentIssue[E]] {
   let account = match client_local_adopted_current_account(material, store) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if material.scope_cache is Some((cached_principal, cached_connection, body)) &&
+  if material.scope_cache is Some((cached_principal, cached_connection, cid)) &&
     principal == cached_principal &&
     connection == cached_connection {
-    return Ok(Bytes::makei(body.length(), index => body[index]))
+    return Ok(cid)
   }
   let body = match
     client_local_authority_scope_body(
@@ -255,16 +257,11 @@ pub fn[Store, E] client_local_adopted_authority_scope_body(
     Ok(value) => value
     Err(issue) => return Err(Scope(issue))
   }
-  // This pure typed construction invokes no external callback. A new public
-  // operation or protected dispatch must enter through the current port again.
-  // Retain only one private principal/connection projection, not an unbounded
-  // cache. A Host byte view may mutate its returned buffer, so never expose
-  // the retained canonical bytes. The copy keeps the existing 8192-byte bound.
-  if !retain {
-    return Ok(body)
+  let cid = "sha256:" + @sha.hex(body)
+  if retain {
+    material.scope_cache = Some((principal, connection, cid))
   }
-  material.scope_cache = Some((principal, connection, body))
-  Ok(Bytes::makei(body.length(), index => body[index]))
+  Ok(cid)
 }
 
 ///|
