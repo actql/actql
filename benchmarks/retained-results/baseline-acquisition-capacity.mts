@@ -1,11 +1,16 @@
 // Pure, audited capacity adaptation of one pinned example assembly file.
 // No runtime implementation, query, claim, or performance threshold is changed.
 import {createHash} from 'node:crypto';
+import type {retainedCase} from './fixtures.mjs';
+
+type Fixture = Pick<ReturnType<typeof retainedCase>, 'id' | 'workload' | 'layout' | 'rows' |
+  'fields' | 'cardinalities' | 'limits'>;
+type Adjustment = {section: string; field: string; before: number; after: number};
 
 export const baselineHostLimitsSha256 = '905a1ac2bbd1fa702b4da3a07b1ebd1a39c0b4141cc0875f00f60858dca4dc9a';
 export const baselineApplicationSha256 = 'e842e7d05dba4f596f4e74e257ce55f59c50ba14a3f300168fca8f8df727478d';
 
-export function adaptBaselineAcquisitionLedger(source, receiverBytes, sourceColumns = 10) {
+export function adaptBaselineAcquisitionLedger(source: string, receiverBytes: number, sourceColumns = 10) {
   if (createHash('sha256').update(source).digest('hex') !== baselineApplicationSha256) {
     throw Error('UnrecognizedBaselineApplication');
   }
@@ -46,7 +51,7 @@ export function adaptBaselineAcquisitionLedger(source, receiverBytes, sourceColu
     transferBytes: bytes, sourceColumns: columns, originalSha256: baselineApplicationSha256});
 }
 
-export function adaptBaselineAcquisitionCapacity(source, fixture) {
+export function adaptBaselineAcquisitionCapacity(source: string, fixture: Fixture) {
   if (createHash('sha256').update(source).digest('hex') !== baselineHostLimitsSha256) {
     throw Error('UnrecognizedBaselineHostLimits');
   }
@@ -72,11 +77,11 @@ export function adaptBaselineAcquisitionCapacity(source, fixture) {
     Number.isSafeInteger(value) && value > 0 && value <= 2147483647)) {
     throw Error('InvalidBaselineAcquisitionCapacity');
   }
-  const changes = [];
-  const between = (value, name, next) => value.slice(value.indexOf(`fn ${name}(`), value.indexOf(`fn ${next}(`));
+  const changes: Adjustment[] = [];
+  const between = (value: string, name: string, next: string) => value.slice(value.indexOf(`fn ${name}(`), value.indexOf(`fn ${next}(`));
   const originalMeasurement = between(source, 'measurement', 'native_query_limits');
   const originalTransport = between(source, 'transport', 'acquisition_limits');
-  function section(name, next, fields) {
+  function section(name: string, next: string, fields: Readonly<Record<string, number>>) {
     const start = source.indexOf(`fn ${name}(`);
     const end = source.indexOf(`fn ${next}(`, start);
     if (start < 0 || end < start) throw Error('MissingBaselineCapacitySection');
@@ -88,7 +93,7 @@ export function adaptBaselineAcquisitionCapacity(source, fixture) {
         (recordsStart < 0 || recordsEnd <= recordsStart || retentionEnd <= recordsEnd)) {
       throw Error('MissingBaselineRecordSection');
     }
-    const replaced = original.replace(/\b([a-z_]+): (\d+)(?=[, ])/g, (match, key, number, offset) => {
+    const replaced = original.replace(/\b([a-z_]+): (\d+)(?=[, ])/g, (match, key: string, number: string, offset: number) => {
       // Records contain contracts/identities and the two-row capture. Scaling
       // their allowances with the source scan fabricates retention pressure.
       if (recordsStart >= 0 && offset >= recordsStart && offset < retentionEnd) return match;
@@ -126,7 +131,7 @@ export function adaptBaselineAcquisitionCapacity(source, fixture) {
     measured.replace('fn measurement(', 'fn acquisition_measurement(') +
     transported.replace('fn transport(', 'fn acquisition_transport(') +
     acquisition.replaceAll('measurement()', 'acquisition_measurement()').replaceAll('transport()', 'acquisition_transport()'));
-  return Object.freeze({source, changes: Object.freeze(changes.map(Object.freeze)),
+  return Object.freeze({source, changes: Object.freeze(changes.map<Readonly<Adjustment>>(Object.freeze)),
     originalSha256: baselineHostLimitsSha256,
     adaptedSha256: createHash('sha256').update(source).digest('hex'),
     receiverBytes: bytes,

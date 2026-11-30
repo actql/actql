@@ -2,8 +2,8 @@
 import {createHash} from 'node:crypto';
 import {baselineHostLimitsSha256} from './baseline-acquisition-capacity.mjs';
 
-export function adaptBaselineSmallJoin(host, generation) {
-  const hash = text => createHash('sha256').update(text).digest('hex');
+export function adaptBaselineSmallJoin(host: string, generation: string) {
+  const hash = (text: string) => createHash('sha256').update(text).digest('hex');
   if (hash(host) !== baselineHostLimitsSha256 || hash(generation) !==
       '326711dc0f3c014e19538acdce34c7ca560e9bb6de40e31f322067187609b7ba') {
     throw Error('UnrecognizedBaselineSmallJoinSource');

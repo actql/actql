@@ -4,11 +4,11 @@ import {readFileSync} from 'node:fs';
 import {adaptBaselineSmallJoin} from './baseline-small-join.mjs';
 
 test('small join adaptation changes capacities without changing topology or algorithms', () => {
-  const read = name => readFileSync(new URL(name, import.meta.url), 'utf8');
+  const read = (name: string) => readFileSync(new URL(name, import.meta.url), 'utf8');
   const host = read('./baseline-host-limits.mbt.txt');
   const generation = read('./baseline-generation.mbt.txt');
   const result = adaptBaselineSmallJoin(host, generation);
-  const numeric = text => text.replace(/\d+/g, '#');
+  const numeric = (text: string) => text.replace(/\d+/g, '#');
   assert.equal(numeric(result.host), numeric(host));
   assert.equal(numeric(result.generation), numeric(generation));
   assert.equal(result.generation.slice(0, result.generation.indexOf('fn generate(')),

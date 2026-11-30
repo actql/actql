@@ -7,7 +7,10 @@ import {baselineRetentionFeasibility, verifyBaselineCapacityEvidence} from './ba
 export const acceptanceAddendum = 'acceptance-addendum-2026-09-16';
 const originalHash = '83fc5ce32f20de2492ef862726e057a03b43d46e0488023742550a25b4fff305';
 
-export function comparisonEligibility(caseId, {retained, baseline, equivalent} = {}) {
+type Completion = Readonly<{status: string}>;
+type ComparisonReports = Readonly<{retained?: Completion; baseline?: Completion; equivalent?: Completion}>;
+
+export function comparisonEligibility(caseId: string, {retained, baseline, equivalent}: ComparisonReports = {}) {
   const registration = readFileSync(new URL('experiment.json', import.meta.url));
   if (createHash('sha256').update(registration).digest('hex') !== originalHash) {
     throw Error('OriginalRegistrationChanged');

@@ -10,7 +10,7 @@ test('baseline ledger adaptation leaves native offers and execution logic unchan
   const result = adaptBaselineAcquisitionLedger(application, 2560000);
   assert.equal(result.transferBytes, 2860000);
   assert.equal(result.source.replace(/\d+/g, '#'), application.replace(/\d+/g, '#'));
-  const dispatch = value => value.slice(value.indexOf('pub fn application_dispatch('));
+  const dispatch = (value: string) => value.slice(value.indexOf('pub fn application_dispatch('));
   assert.equal(dispatch(result.source), dispatch(application));
   assert(result.source.includes('retained_bytes: 1073741824L'));
   assert(result.source.includes('execution_bytes: 4294967296L'));
@@ -35,9 +35,9 @@ test('baseline receiver adaptation preserves original dispatch and query logic',
     assert.equal(result.profile, fixture.id);
     assert.equal(result.source.slice(result.source.indexOf('fn dispatch_limits(')),
       original.slice(original.indexOf('fn dispatch_limits(')));
-    const query = value => value.slice(value.indexOf('fn native_query_limits('), value.indexOf('fn transport('));
+    const query = (value: string) => value.slice(value.indexOf('fn native_query_limits('), value.indexOf('fn transport('));
     assert.equal(query(result.source), query(original));
-    const records = value => value.slice(value.indexOf('      records: {'), value.indexOf('    output_rows:'));
+    const records = (value: string) => value.slice(value.indexOf('      records: {'), value.indexOf('    output_rows:'));
     assert.equal(records(result.source), records(original));
     const acquisition = result.source.slice(result.source.indexOf('fn acquisition_limits('),
       result.source.indexOf('fn dispatch_limits('));

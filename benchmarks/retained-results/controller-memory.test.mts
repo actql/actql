@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setTimeout as delay} from 'node:timers/promises';
 import {sampleControllerMemory} from './controller-memory.mjs';
 
-const usage = n => ({rss: n, heapTotal: n, heapUsed: n, external: n, arrayBuffers: n});
+const usage = (n: number) => ({rss: n, heapTotal: n, heapUsed: n, external: n, arrayBuffers: n});
 
 test('memory sampling aggregates bounded snapshots and stops idempotently', async () => {
   let reads = 0;

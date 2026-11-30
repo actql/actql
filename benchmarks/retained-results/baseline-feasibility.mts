@@ -20,7 +20,8 @@ export function verifyBaselineCapacityEvidence() {
     'src/connectors/duckdb/host/native_capacity.mbt': 'baseline-native-capacity.mbt.txt',
     'src/connectors/duckdb/adapter/physical_result.mbt': 'baseline-physical-result.mbt.txt',
   };
-  for (const [path, expected] of Object.entries(baselineCapacityEvidence.files)) {
+  for (const [path, expected] of Object.entries(baselineCapacityEvidence.files) as
+    [keyof typeof snapshots, string][]) {
     // Exact archived source fixtures keep shallow CI checkouts independent of
     // history availability; hashes are those of the pinned revision's blobs.
     const source = readFileSync(new URL(snapshots[path], import.meta.url));
@@ -31,7 +32,7 @@ export function verifyBaselineCapacityEvidence() {
   return baselineCapacityEvidence;
 }
 
-export function baselineRetentionFeasibility(workload, layout, rows, retentionBytes = 1073741824n) {
+export function baselineRetentionFeasibility(workload: string, layout: string, rows: number, retentionBytes: unknown = 1073741824n) {
   if (typeof retentionBytes !== 'bigint' || retentionBytes < 0n) throw TypeError('InvalidRetentionCeiling');
   const fixture = retainedCase(workload, layout, rows);
   // PhysicalResult accumulates rows/cells/text across the entire validation
