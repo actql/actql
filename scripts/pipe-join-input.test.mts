@@ -6,20 +6,27 @@ import {pipeJoinInputProgram, pipeJoinInputSuccesses, pipeJoinInputRefusals}
 
 test('Pipe JOIN independent obligations detect lost predicates limits and multiplicity', () => {
   const cases = new Map(pipeJoinInputSuccesses.map(item => [item.name, item]));
-  const control = JSON.parse(cases.get('pipe-join-input-independent-json').text);
+  const getCase = (name: string) => {
+    const fixture = cases.get(name);
+    assert(fixture, name);
+    return fixture;
+  };
+  const control: typeof pipeJoinInputProgram = JSON.parse(getCase('pipe-join-input-independent-json').text);
   assert.deepEqual(control, pipeJoinInputProgram);
-  assert.deepEqual(control.stages[1].steps[2].filter,
-    {gte: [{field: 'key'}, {$param: 'minimum'}]});
-  assert.deepEqual(control.stages[1].steps[4].take, {count: {$param: 'take'}, offset: 0});
-  assert.equal(control.stages[1].steps[6].join.max_output_rows, 10);
-  assert.deepEqual(cases.get('pipe-join-input-projected-prefix').expected,
+  const steps = control.stages[1]?.steps;
+  const filter = steps?.[2], take = steps?.[4], join = steps?.[6];
+  assert(filter && 'filter' in filter && take && 'take' in take && join && 'join' in join && join.join);
+  assert.deepEqual(filter.filter, {gte: [{field: 'key'}, {$param: 'minimum'}]});
+  assert.deepEqual(take.take, {count: {$param: 'take'}, offset: 0});
+  assert.equal(join.join.max_output_rows, 10);
+  assert.deepEqual(getCase('pipe-join-input-projected-prefix').expected,
     [{amount: 30, key: 13, matched: 13}]);
-  assert.deepEqual(cases.get('pipe-join-input-set-then-rebind').expected,
+  assert.deepEqual(getCase('pipe-join-input-set-then-rebind').expected,
     [{amount: 20, key: 13, matched: 13}]);
-  assert.deepEqual(cases.get('pipe-join-input-empty-typed').columns,
-    cases.get('pipe-join-input-projected-prefix').columns);
-  assert.equal(cases.get('pipe-join-input-nullable-left').columns.at(-1).contract.nullable, true);
-  assert.equal(cases.get('pipe-join-input-where-between-fused-joins').expected.length, 2);
+  assert.deepEqual(getCase('pipe-join-input-empty-typed').columns,
+    getCase('pipe-join-input-projected-prefix').columns);
+  assert.equal(getCase('pipe-join-input-nullable-left').columns.at(-1)?.contract.nullable, true);
+  assert.equal(getCase('pipe-join-input-where-between-fused-joins').expected.length, 2);
   assert.ok(pipeJoinInputRefusals.some(item => item.name.endsWith('removed-range')));
   const all = [...pipeJoinInputSuccesses, ...pipeJoinInputRefusals];
   assert.equal(new Set(all.map(item => item.name)).size, all.length);
@@ -32,9 +39,9 @@ test('removed Pipe JOIN names and duplicate ranges are invalid input', () => {
     {name: 'pipe-join-input-refuse-removed-column', expectedCode: 'ClientProgramInvalidInput'},
     {name: 'pipe-join-input-refuse-duplicate-range', expectedCode: 'ClientProgramInvalidInput'},
   ]);
-  assert.ok(pipeJoinInputRefusals[0].text.includes('ON old.id = r.key'));
-  assert.ok(pipeJoinInputRefusals[1].text.includes('ON l.id = r.key'));
-  assert.ok(pipeJoinInputRefusals[2].text.includes('AS l ON l.key = l.key'));
+  assert.ok(pipeJoinInputRefusals[0]?.text.includes('ON old.id = r.key'));
+  assert.ok(pipeJoinInputRefusals[1]?.text.includes('ON l.id = r.key'));
+  assert.ok(pipeJoinInputRefusals[2]?.text.includes('AS l ON l.key = l.key'));
 });
 
 test('ordinary and narrow packed acceptance use the same Pipe JOIN corpus', async () => {

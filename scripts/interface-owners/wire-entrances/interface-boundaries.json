@@ -18074,7 +18074,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18249,7 +18249,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18473,7 +18473,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18630,7 +18630,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18972,7 +18972,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -19189,7 +19189,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -19582,7 +19582,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {

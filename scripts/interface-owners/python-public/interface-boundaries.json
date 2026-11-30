@@ -9911,7 +9911,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {
@@ -10341,7 +10341,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate captures data, key and primitive receivers before first asynchronous digest'"
               },
               {

@@ -5,17 +5,28 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {test} from 'node:test';
 import {canonicalJson, bytesCid} from '../packages/sdk/checkpoints.mjs';
-import {createCheckpointAnswerCodec} from '../packages/sdk/internal/checkpoint-answer-construction.generated.mjs';
+import {createCheckpointAnswerCodec, type AnswerDecision} from '../packages/sdk/internal/checkpoint-answer-construction.generated.mjs';
 import {checkpointAnswerContract} from './checkpoint-answer-wire.mjs';
 
+type Summary = Record<string, unknown> & {checkpointCid: string; reviewProjectionCid: string;
+  subject: {kind: string}; requiredArtifact: {cid: string}};
+type Vector = {name: string; keyId: string; actor: string; authorityScopeCid: string | null;
+  summary: Summary; decision: AnswerDecision; decidedAt: string;
+  approvalPreimage: string | null; approvalSignature: string | null;
+  resolutionPreimage: string; resolutionSignature: string; resolutionWire: string; evidenceWire: string};
+
+function issueCode(cause: unknown) {
+  return cause instanceof Error && 'code' in cause ? cause.code : undefined;
+}
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-const corpus = JSON.parse(await readFile(new URL('../portability/corpus/checkpoint-answer-candidates.json', import.meta.url), 'utf8'));
+const corpus: {publicKeySpkiHex: string; vectors: Vector[]} = JSON.parse(await readFile(new URL('../portability/corpus/checkpoint-answer-candidates.json', import.meta.url), 'utf8'));
 const limits = {maxWireBytes: 16384, maxNodes: 1000, maxDepth: 16};
-const actor = value => ({keyId: value.keyId, reviewerId: value.actor,
+const actor = (value: Vector) => ({keyId: value.keyId, reviewerId: value.actor,
   ...(value.authorityScopeCid === null ? {} : {authorityScopeCid: value.authorityScopeCid})});
 const codec = () => createCheckpointAnswerCodec({canonicalJson, bytesCid});
 const publicKey = createPublicKey({key: Buffer.from(corpus.publicKeySpkiHex, 'hex'), format: 'der', type: 'spki'});
-async function finish(selected, value, selectedLimits = limits, summary = value.summary) {
+async function finish(selected: ReturnType<typeof codec>, value: Vector, selectedLimits = limits, summary = value.summary) {
   const prepared = await selected.prepareAnswerCandidate(summary, value.decision, actor(value), value.decidedAt, selectedLimits);
   const preimage = selected.answerCandidateApprovalPreimage(prepared);
   assert.equal(preimage, value.approvalPreimage ?? undefined);
@@ -29,17 +40,20 @@ for (const value of corpus.vectors) test('generated candidate matches independen
     resolutionWire: value.resolutionWire, approvalEvidenceWire: value.evidenceWire});
   for (const [preimage, signature] of [[value.approvalPreimage, value.approvalSignature],
     [value.resolutionPreimage, value.resolutionSignature]]) {
-    if (preimage !== null) assert.equal(verify(null, Buffer.from(preimage, 'utf8'), publicKey,
-      Buffer.from(signature, 'base64')), true);
+    if (preimage !== null) {
+      assert.ok(signature);
+      assert.equal(verify(null, Buffer.from(preimage, 'utf8'), publicKey, Buffer.from(signature, 'base64')), true);
+    }
   }
 });
 
 test('candidate captures data, key and primitive receivers before first asynchronous digest', async () => {
   const value = corpus.vectors[0], summary = structuredClone(value.summary), selectedActor = actor(value);
-  let release, arrive, first = true;
-  const entered = new Promise(resolve => {arrive = resolve;});
-  const pending = new Promise(resolve => {release = resolve;});
-  const primitives = {
+  let release!: () => void, arrive!: () => void;
+  let first = true;
+  const entered = new Promise<void>(resolve => {arrive = resolve;});
+  const pending = new Promise<void>(resolve => {release = resolve;});
+  const primitives: Parameters<typeof createCheckpointAnswerCodec>[0] = {
     canonicalJson(body) {assert.equal(this, primitives); return canonicalJson(body);},
     async bytesCid(bytes) {
       assert.equal(this, primitives);
@@ -58,24 +72,31 @@ test('candidate captures data, key and primitive receivers before first asynchro
   release();
   const prepared = await preparation;
   assert.equal(selected.answerCandidateApprovalPreimage(prepared), value.approvalPreimage);
-  const resolution = await selected.prepareAnswerResolution(prepared, value.approvalSignature);
+  const resolution = await selected.prepareAnswerResolution(prepared, value.approvalSignature!);
   const result = await selected.finishAnswerCandidate(resolution, value.resolutionSignature);
   assert.equal(result.resolutionWire, value.resolutionWire);
   assert.equal(result.approvalEvidenceWire, value.evidenceWire);
-  await assert.rejects(codec().prepareAnswerResolution(prepared, value.approvalSignature),
-    cause => cause.code === 'InvalidShape');
+  await assert.rejects(codec().prepareAnswerResolution(prepared, value.approvalSignature!),
+    cause => issueCode(cause) === 'InvalidShape');
 });
 
 test('identity domains reject noncanonical originals while display data and year zero stay valid', async () => {
   const value = corpus.vectors[0], run = corpus.vectors.find(item => item.summary.subject.kind === 'run_unit');
-  for (const [fixture, path] of [[value, ['checkpointId']], [value, ['subject', 'prepareAttemptId']],
-    [value, ['subject', 'requestId']], [run, ['subject', 'runId']]]) {
+  assert.ok(run);
+  const paths: [Vector, [string, ...string[]]][] = [[value, ['checkpointId']], [value, ['subject', 'prepareAttemptId']],
+    [value, ['subject', 'requestId']], [run, ['subject', 'runId']]];
+  for (const [fixture, path] of paths) {
     const summary = structuredClone(fixture.summary);
-    let parent = summary;
-    for (const key of path.slice(0, -1)) parent = parent[key];
-    parent[path.at(-1)] = 'e\u0301';
+    let parent: Record<string, unknown> = summary;
+    for (const key of path.slice(0, -1)) {
+      const child = parent[key];
+      assert.ok(child && typeof child === 'object');
+      parent = child as Record<string, unknown>;
+    }
+    parent[path[path.length - 1]] = 'e\u0301';
     await assert.rejects(codec().prepareAnswerCandidate(summary, fixture.decision, actor(fixture),
-      fixture.decidedAt, limits), cause => cause.code === 'InvalidField' && cause.field === path.join('.'));
+      fixture.decidedAt, limits), cause => issueCode(cause) === 'InvalidField' &&
+        cause instanceof Error && 'field' in cause && cause.field === path.join('.'));
   }
   for (const display of ['', 'e\u0301\r\narbitrary display']) {
     const summary = {...value.summary, humanSummary: display};
@@ -84,26 +105,29 @@ test('identity domains reject noncanonical originals while display data and year
   const summary = {...value.summary, createdAt: '0000-01-01T00:00:00.000Z', expiresAt: '0001-01-01T00:00:00.000Z'};
   const selected = codec(), stage = await selected.prepareAnswerCandidate(summary, value.decision, actor(value),
     '0000-06-01T00:00:00.000Z', limits);
-  assert.match(selected.answerCandidateApprovalPreimage(stage), /^sha256:[0-9a-f]{64}$/u);
-  for (const field of ['checkpointCid', 'reviewProjectionCid']) {
+  const preimage = selected.answerCandidateApprovalPreimage(stage);
+  assert.ok(preimage);
+  assert.match(preimage, /^sha256:[0-9a-f]{64}$/u);
+  for (const field of ['checkpointCid', 'reviewProjectionCid'] as const) {
     await assert.rejects(codec().prepareAnswerCandidate({...value.summary, [field]: value.summary[field] + '\n'},
-      value.decision, actor(value), value.decidedAt, limits), cause => ['InvalidShape', 'InvalidField'].includes(cause.code));
+      value.decision, actor(value), value.decidedAt, limits), cause => issueCode(cause) === 'InvalidShape' || issueCode(cause) === 'InvalidField');
   }
 });
 
 test('candidate refuses missing signatures, profile substitutions and exact output overflow without partial evidence', async () => {
   const value = corpus.vectors[0], selected = codec();
   const prepared = await selected.prepareAnswerCandidate(value.summary, value.decision, actor(value), value.decidedAt, limits);
-  await assert.rejects(selected.prepareAnswerResolution(prepared), cause => cause.code === 'InvalidField');
+  await assert.rejects(selected.prepareAnswerResolution(prepared), cause => issueCode(cause) === 'InvalidField');
   for (const signature of ['', 'AAAA', 'A'.repeat(85) + 'B==', value.approvalSignature + '\n']) {
-    await assert.rejects(selected.prepareAnswerResolution(prepared, signature), cause => cause.code === 'InvalidField');
+    await assert.rejects(selected.prepareAnswerResolution(prepared, signature), cause => issueCode(cause) === 'InvalidField');
   }
   const rejectedValue = corpus.vectors.find(item => item.decision === 'rejected');
+  assert.ok(rejectedValue);
   const rejected = await selected.prepareAnswerCandidate(rejectedValue.summary, rejectedValue.decision,
     actor(rejectedValue), rejectedValue.decidedAt, limits);
   assert.equal(selected.answerCandidateApprovalPreimage(rejected), undefined);
-  await assert.rejects(selected.prepareAnswerResolution(rejected, value.approvalSignature),
-    cause => cause.code === 'InvalidField');
+  await assert.rejects(selected.prepareAnswerResolution(rejected, value.approvalSignature!),
+    cause => issueCode(cause) === 'InvalidField');
   for (const summary of [{...value.summary, preparedInvocationCid: null},
     {...value.summary, requirements: ['invocation_scope_approved', 'invocation_scope_approved']}]) {
     await assert.rejects(selected.prepareAnswerCandidate(summary, value.decision, actor(value), value.decidedAt, limits));
@@ -115,7 +139,7 @@ test('candidate refuses missing signatures, profile substitutions and exact outp
   const expectedBound = Math.max(Buffer.byteLength(value.resolutionWire), Buffer.byteLength(value.evidenceWire));
   assert.equal(expectedBound, 930);
   assert.equal((await finish(codec(), value, {...limits, maxWireBytes: expectedBound})).resolutionWire, value.resolutionWire);
-  await assert.rejects(finish(codec(), value, {...limits, maxWireBytes: expectedBound - 1}), cause => cause.code === 'Encoding');
+  await assert.rejects(finish(codec(), value, {...limits, maxWireBytes: expectedBound - 1}), cause => issueCode(cause) === 'Encoding');
 });
 
 test('candidate inventories derive from protocol and unknown construction expressions refuse generation', async () => {
@@ -124,8 +148,8 @@ test('candidate inventories derive from protocol and unknown construction expres
   const changed = structuredClone(protocol);
   changed.artifact_schemas.execution_checkpoint.oneOf[0].properties.required_artifact.properties.artifact_type.const = 'independent-artifact';
   const model = checkpointAnswerContract(registry, changed);
-  assert.equal(model.candidates.find(item => item.name === 'preparation_run').artifactType, 'independent-artifact');
-  assert.deepEqual(model.candidates.find(item => item.name === 'effect').requirements,
+  assert.equal(model.candidates.find(item => item.name === 'preparation_run')?.artifactType, 'independent-artifact');
+  assert.deepEqual(model.candidates.find(item => item.name === 'effect')?.requirements,
     [['effect_scope_approved'], ['effect_scope_approved', 'partial_application_accepted']]);
   const invalid = structuredClone(registry);
   invalid.checkpoint_answer_construction.documents.resolution.checkpoint_id = {source: 'summary.missing', transform: 'invented'};

@@ -4,13 +4,40 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {isDeepStrictEqual} from 'node:util';
 
-const schema = JSON.parse(readFileSync(new URL(
-  '../spec/contracts/actql-local-run-policy-profile.schema.json', import.meta.url)));
-const vector = JSON.parse(readFileSync(new URL(
-  '../reviews/2026-10-12-d-native-local-expiry-1701/profile-vector.json', import.meta.url)));
+type Schema = {
+  type?: 'object' | 'boolean' | 'integer' | 'array' | 'string';
+  required?: string[];
+  properties?: Record<string, Schema>;
+  not?: Schema;
+  anyOf?: Schema[];
+  allOf?: Schema[];
+  oneOf?: Schema[];
+  const?: unknown;
+  enum?: unknown[];
+  items?: Schema;
+  uniqueItems?: boolean;
+  minItems?: number;
+  maxItems?: number;
+  minimum?: number;
+  maximum?: number;
+  pattern?: string;
+  maxLength?: number;
+  minLength?: number;
+};
+type Json = null | boolean | number | string | Json[] | {[key: string]: Json};
+type ReadFixture = {native: {result_read: Record<string, unknown>}};
+
+function readFixture<Value>(path: string): Value {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
+}
+const schema = readFixture<Schema>('../spec/contracts/actql-local-run-policy-profile.schema.json');
+const vector = readFixture<{cid: string; canonical: string}>(
+  '../reviews/2026-10-12-d-native-local-expiry-1701/profile-vector.json');
+const readSchemaPath = '../spec/contracts/actql-native-local-result-read.schema.json';
+const readVectorPath = '../reviews/2026-10-12-d-native-local-expiry-1701/finite-read-selection-vector.json';
 // Test-only interpreter for this flat closed schema, following the existing
 // source-state schema tests. New unsupported keywords must fail explicitly.
-function valid(shape, value) {
+function valid(shape: Schema, value: unknown): boolean {
   for (const keyword of Object.keys(shape)) assert.ok([
     '$schema', '$id', 'type', 'additionalProperties', 'required', 'properties', 'const', 'pattern', 'maxLength',
     'minLength', 'not', 'anyOf', 'allOf', 'enum', 'items', 'uniqueItems', 'minItems', 'maxItems', 'minimum', 'maximum', 'oneOf',
@@ -24,23 +51,23 @@ function valid(shape, value) {
   if (shape.type === 'object') {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
     return Object.entries(value).every(([key, item]) =>
-      Object.hasOwn(shape.properties, key) && valid(shape.properties[key], item));
+      Object.hasOwn(shape.properties!, key) && valid(shape.properties![key], item));
   }
   if (Object.hasOwn(shape, 'const')) return isDeepStrictEqual(value, shape.const);
   if (shape.enum) return shape.enum.some(item => isDeepStrictEqual(item, value));
   if (shape.type === 'boolean') return typeof value === 'boolean';
-  if (shape.type === 'integer') return Number.isSafeInteger(value) && value >= shape.minimum && value <= shape.maximum;
+  if (shape.type === 'integer') return typeof value === 'number' && Number.isSafeInteger(value) && value >= shape.minimum! && value <= shape.maximum!;
   if (shape.type === 'array') return Array.isArray(value)
-    && value.length >= shape.minItems && value.length <= shape.maxItems
+    && value.length >= shape.minItems! && value.length <= shape.maxItems!
     && (!shape.uniqueItems || new Set(value.map(item => JSON.stringify(item))).size === value.length)
-    && value.every(item => valid(shape.items, item));
+    && value.every(item => valid(shape.items!, item));
   if (!shape.type) return true;
   return shape.type === 'string' && typeof value === 'string'
-    && (!Object.hasOwn(shape, 'pattern') || new RegExp(shape.pattern).test(value))
-    && (!Object.hasOwn(shape, 'maxLength') || [...value].length <= shape.maxLength)
-    && (!Object.hasOwn(shape, 'minLength') || [...value].length >= shape.minLength);
+    && (!Object.hasOwn(shape, 'pattern') || new RegExp(shape.pattern!).test(value))
+    && (!Object.hasOwn(shape, 'maxLength') || [...value].length <= shape.maxLength!)
+    && (!Object.hasOwn(shape, 'minLength') || [...value].length >= shape.minLength!);
 }
-const validate = value => valid(schema, value);
+const validate = (value: unknown) => valid(schema, value);
 
 test('independent finite profile vector has its fixed identity and closed shape', () => {
   assert.equal(vector.cid, 'sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243');
@@ -49,14 +76,14 @@ test('independent finite profile vector has its fixed identity and closed shape'
 });
 
 test('finite read mode is explicit and exclusive of the legacy absolute endpoint', () => {
-  const shape = JSON.parse(readFileSync(new URL('../spec/contracts/actql-native-local-result-read.schema.json', import.meta.url)));
-  const vector = JSON.parse(readFileSync(new URL('../reviews/2026-10-12-d-native-local-expiry-1701/finite-read-selection-vector.json', import.meta.url)));
-  const body = JSON.parse(vector.body);
+  const shape = readFixture<Schema>(readSchemaPath);
+  const vector = readFixture<{cid: string; body: string}>(readVectorPath);
+  const body: ReadFixture = JSON.parse(vector.body);
   assert.equal(vector.cid, 'sha256:a9f3763dd497b71ef891cb741842cc5e608cfe522474b841b083550d962d385a');
   assert.equal('sha256:' + createHash('sha256').update(vector.body).digest('hex'), vector.cid);
   assert.equal(valid(shape, body), true);
   const read = body.native.result_read;
-  const check = value => valid(shape, {...body, native: {result_read: value}});
+  const check = (value: unknown) => valid(shape, {...body, native: {result_read: value}});
   const {run_policy_profile_cid: profile, run_file: run, retention_file: retention, store_file: store, ...withoutExpiry} = read;
   assert.deepEqual([run, retention, store], ['run.json', 'retention.json', 'store.json']);
   assert.equal(profile, 'sha256:1f4fe66d15e3cb0b6e2515d6f3734202d404fabf980c4939e0b41faef5be2243');
@@ -81,12 +108,13 @@ test('finite read mode is explicit and exclusive of the legacy absolute endpoint
 });
 
 test('profile schema refuses extended lifetimes missing bindings and extra fields', () => {
-  const original = JSON.parse(vector.canonical);
-  for (const field of ['available_for_ms', 'delete_after_ms', 'metadata_after_ms', 'read_for_ms']) {
+  const durationFields = ['available_for_ms', 'delete_after_ms', 'metadata_after_ms', 'read_for_ms'] as const;
+  const original: Record<string, unknown> & Record<typeof durationFields[number], number> = JSON.parse(vector.canonical);
+  for (const field of durationFields) {
     assert.equal(validate({...original, [field]: original[field] + 1}), false);
     assert.equal(validate({...original, [field]: String(original[field])}), false);
   }
-  for (const field of schema.required) {
+  for (const field of schema.required!) {
     const missing = {...original};
     delete missing[field];
     assert.equal(validate(missing), false);
@@ -96,15 +124,14 @@ test('profile schema refuses extended lifetimes missing bindings and extra field
 });
 
 test('independent original packet identity and closed shape retain original bindings', () => {
-  const packetSchema = JSON.parse(readFileSync(new URL(
-    '../spec/contracts/actql-local-run-policy-original.schema.json', import.meta.url)));
-  const packet = JSON.parse(readFileSync(new URL(
-    '../reviews/2026-10-12-d-native-local-expiry-1701/original-packet-vector.json', import.meta.url)));
+  const packetSchema = readFixture<Schema>('../spec/contracts/actql-local-run-policy-original.schema.json');
+  const packet = readFixture<{cid: string; body: string}>(
+    '../reviews/2026-10-12-d-native-local-expiry-1701/original-packet-vector.json');
   assert.equal(packet.cid, 'sha256:24d9f490b5dbb2a3db3cf499badfb521fa7d4f0ce6806ef84e97b21e38639014');
   assert.equal('sha256:' + createHash('sha256').update(packet.body).digest('hex'), packet.cid);
-  const body = JSON.parse(packet.body);
+  const body: Record<string, unknown> = JSON.parse(packet.body);
   assert.equal(valid(packetSchema, body), true);
-  for (const field of packetSchema.required) {
+  for (const field of packetSchema.required!) {
     const missing = {...body};
     delete missing[field];
     assert.equal(valid(packetSchema, missing), false);
@@ -116,9 +143,9 @@ test('independent original packet identity and closed shape retain original bind
 });
 
 test('requested original Result purpose is closed and exclusive of historical finite lists', () => {
-  const shape = JSON.parse(readFileSync(new URL('../spec/contracts/actql-native-local-result-read.schema.json', import.meta.url)));
-  const original = JSON.parse(readFileSync(new URL('../reviews/2026-10-12-d-native-local-expiry-1701/finite-read-selection-vector.json', import.meta.url))).body;
-  const old = JSON.parse(original), purpose = structuredClone(old);
+  const shape = readFixture<Schema>(readSchemaPath);
+  const original = readFixture<{cid: string; body: string}>(readVectorPath).body;
+  const old: ReadFixture = JSON.parse(original), purpose = structuredClone(old);
   delete purpose.native.result_read.result_names;
   purpose.native.result_read.result_selection = {kind: 'requested_original_result'};
   assert.equal(valid(shape, old), true);
@@ -127,7 +154,7 @@ test('requested original Result purpose is closed and exclusive of historical fi
   accepted.native.result_read.accepted_run_policy = true;
   assert.equal(valid(shape, accepted), true);
   assert.equal(valid(shape, {...accepted, native: {result_read: {...accepted.native.result_read, data_policy_cids: ['sha256:'+'a'.repeat(64)]}}}), false);
-  const check = value => valid(shape, {...purpose, native: {result_read: value}});
+  const check = (value: unknown) => valid(shape, {...purpose, native: {result_read: value}});
   const read = purpose.native.result_read;
   assert.equal(check({...read, result_names: ['answer']}), false);
   assert.equal(check({...read, result_selection: {kind: 'all'}}), false);
@@ -141,11 +168,12 @@ test('requested original Result purpose is closed and exclusive of historical fi
 });
 
 test('requested original purpose has a complete independent canonical preimage', () => {
-  const vector = JSON.parse(readFileSync(new URL('../reviews/2026-10-12-d-native-local-expiry-1701/finite-read-selection-vector.json', import.meta.url)));
-  const previous = JSON.parse(vector.body), current = structuredClone(previous);
+  const vector = readFixture<{cid: string; body: string}>(readVectorPath);
+  const previous: {native: {result_read: Record<string, Json>}} = JSON.parse(vector.body);
+  const current = structuredClone(previous);
   delete current.native.result_read.result_names;
   current.native.result_read.result_selection = {kind: 'requested_original_result'};
-  const canonical = value => value && typeof value === 'object'
+  const canonical = (value: Json): string => value && typeof value === 'object'
     ? Array.isArray(value) ? '['+value.map(canonical).join(',')+']'
       : '{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}'
     : JSON.stringify(value);

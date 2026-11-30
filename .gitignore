@@ -5855,3 +5855,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/original-body-queue.test.mjs
 /packages/provider-ai-sdk/original-header-view-retention.test.d.mts
 /packages/provider-ai-sdk/original-header-view-retention.test.mjs
+/scripts/checkpoint-answer-construction.test.d.mts
+/scripts/checkpoint-answer-construction.test.mjs
+/scripts/local-run-policy-profile-contract.test.d.mts
+/scripts/local-run-policy-profile-contract.test.mjs
+/scripts/local-run-policy-upgrade-contract.test.d.mts
+/scripts/local-run-policy-upgrade-contract.test.mjs
+/scripts/pipe-join-input.test.d.mts
+/scripts/pipe-join-input.test.mjs
