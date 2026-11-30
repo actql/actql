@@ -194,6 +194,7 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
         database,
         crypto,
         adoption_body,
+        initialization=self.initialization,
         settings=Some(self.settings),
         initial_signing=initial,
         bootstrap~,

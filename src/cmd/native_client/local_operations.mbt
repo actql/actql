@@ -406,10 +406,14 @@ fn local_cancellation_operation(
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
-  recovery_reference : Ref[String?],
-  capture? : @local_host.NativeLocalJournalCapture? = None,
-  prepared? : (LocalCommandPreparationOriginal, LocalCommandConfiguration)? = None,
+  prepared~ : (
+    LocalCommandPreparationOriginal,
+    LocalCommandConfiguration,
+    @local_host.NativeLocalJournalCapture,
+  ),
 ) -> String raise ClientStop {
+  let (owner, configuration, original) = prepared
+  let capture = Some(original)
   let selected = local_cancellation_selection(
     host,
     settings,
@@ -440,23 +444,14 @@ fn local_cancellation_operation(
   if !current() {
     stop("LocalCancellationAuthorizationDenied")
   }
-  let store = match (capture, prepared) {
-    (Some(original), Some((owner, configuration))) =>
-      owner.open_captured_reference_store(
-        host,
-        original,
-        configuration,
-        sqlite,
-        selected.namespace_id,
-      )
-    (None, None) =>
-      local_original_result_store(host, settings, sqlite, selected.namespace_id)
-    _ => stop("LocalRunObservationOriginalUnavailable")
-  }
+  let store = owner.open_captured_reference_store(
+    host,
+    original,
+    configuration,
+    sqlite,
+    selected.namespace_id,
+  )
   let reply = {
-    errdefer (if capture is None && !(store.close() is Ok(true)) {
-      stop("LocalCancellationStoreCleanupPending")
-    })
     let publication = @local_host.install_native_client_cancellation_publication(
       store,
       selected.namespace_id,
@@ -467,46 +462,23 @@ fn local_cancellation_operation(
     // Keep the exact submitted operation key before the transaction. If its
     // outcome or a later close is lost, recovery observes this same key only.
     let reference_wire = encode_request_json(selected.cancel_ref, 4096)
-    match (capture, prepared) {
-      (Some(original), Some((owner, _))) => {
-        if !physical_equal(recovery_reference, owner.cancellation_recovery) {
-          stop("LocalRunObservationOriginalUnavailable")
-        }
-        command_preparation_result(
-          owner.retain_cancellation_recovery(original, reference_wire),
-        )
-      }
-      (None, None) => recovery_reference.val = Some(reference_wire)
-      _ => stop("LocalRunObservationOriginalUnavailable")
-    }
-    let result = match capture {
-      Some(original) =>
-        match
-          original.cancel_operation_in_original_read(
-            settings.principal,
-            settings.connection,
-            selected.scope,
-            selected.request,
-            selected.namespace_id,
-            selected.cancel_id,
-            selected.revision,
-            publication,
-          ) {
-          Ok(value) => Ok(value)
-          Err(@local_host.Journal(issue)) => Err(issue)
-          Err(_) => stop("LocalCancellationRecordUnconfirmed")
-        }
-      None => {
-        let journal = local_host_result(host.run_journal())
-        journal.cancel_operation(
-          selected.request,
-          selected.namespace_id,
-          selected.cancel_id,
-          selected.revision,
-          current,
-          publication,
-        )
-      }
+    command_preparation_result(
+      owner.retain_cancellation_recovery(original, reference_wire),
+    )
+    let result = match
+      original.cancel_operation_in_original_read(
+        settings.principal,
+        settings.connection,
+        selected.scope,
+        selected.request,
+        selected.namespace_id,
+        selected.cancel_id,
+        selected.revision,
+        publication,
+      ) {
+      Ok(value) => Ok(value)
+      Err(@local_host.Journal(issue)) => Err(issue)
+      Err(_) => stop("LocalCancellationRecordUnconfirmed")
     }
     let recorded = match result {
       Ok(value) => value
@@ -529,9 +501,6 @@ fn local_cancellation_operation(
     // does not claim an independent durable invocation refusal certificate.
     fields["invocationRef"] = invocation
     encode_request_json(Json::object(fields), 4096)
-  }
-  if capture is None && !(store.close() is Ok(true)) {
-    stop("LocalCancellationStoreCleanupPending")
   }
   if !current() {
     stop("LocalCancellationAuthorizationDenied")

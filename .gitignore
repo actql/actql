@@ -916,6 +916,8 @@ target/
 /scripts/ordinary-parity-workload-process.d.mts
 /scripts/ordinary-parity-workloads.mjs
 /scripts/ordinary-parity-workloads.d.mts
+/scripts/ordinary-currentness-readback.mjs
+/scripts/ordinary-currentness-readback.d.mts
 /scripts/prepare-packed-client-install-cache.mjs
 /scripts/prepare-packed-client-install-cache.d.mts
 

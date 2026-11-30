@@ -133,6 +133,7 @@ priv struct LocalCommandPreparationOriginal {
   mut product : @local_host.NativeLocalProductConfigurationCapture?
   mut initial_product_selected : Bool
   mut adoption : @local_host.NativeLocalAdoptionCapture?
+  mut retained_product : @local_host.NativeLocalRetainedProductOpening?
   mut product_parent : @local_filesystem.Root?
   mut product_parent_failure : @local_filesystem.NativeRootOpenFailure?
   mut selected_root : @local_filesystem.Root?
@@ -306,6 +307,7 @@ fn prepare_local_command_preparation_original(
     product: None,
     initial_product_selected: false,
     adoption: None,
+    retained_product: None,
     product_parent: None,
     product_parent_failure: None,
     selected_root: None,
@@ -858,6 +860,13 @@ fn LocalCommandPreparationOriginal::close_checked(
   try {
     self.cleanup_stage = "leave-command-read"
     command_preparation_value(self.leave())
+    if self.retained_product is Some(original) {
+      self.cleanup_stage = "retained-installation"
+      command_preparation_value(
+        original.close().map_err(issue => CommandAdoption(issue)),
+      )
+      self.retained_product = None
+    }
     if self.remote_http is Some(remote) {
       self.cleanup_stage = "remote-http"
       command_preparation_value(remote.close(self))
@@ -1356,6 +1365,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
   retained_sdk_read? : Bool = false,
+  initialization~ : @local_host.NativeLocalJournalInitialization,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
   LocalCommandPreparationIssue,
@@ -1373,7 +1383,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   try {
     let crypto = command_preparation_value(self.library(true))
     let construction = Some(value => self.prepare_account_construction(value))
-    let selected = if initialize {
+    let selected = if initialize && self.retained_product is None {
       @local_host.prepare_native_local_initial_adoption_capture_in_current_read_context(
         input,
         crypto,
@@ -1410,6 +1420,8 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         construction~,
         canonical_journal=true,
         retained_sdk_read~,
+        retained_product=self.retained_product,
+        initialization~,
       )
       .issue()
       is Some(issue) {

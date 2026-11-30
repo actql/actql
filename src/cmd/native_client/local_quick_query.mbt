@@ -87,6 +87,7 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   matches : @argparse.Matches,
   operation : String,
   child : @argparse.Matches,
+  first : Bool,
 ) -> String raise ClientStop {
   let quick_query = local_quick_query_requested(operation, child)
   let status = operation == "status"
@@ -101,14 +102,6 @@ fn LocalCommandPreparationOriginal::execute_sdk_product_operation(
   let input_root = optional(matches, "input-root").unwrap_or_else(() => {
     @env.current_dir().unwrap_or_else(() => stop("LocalDocumentRootUnavailable"))
   })
-  let product_parent = command_preparation_result(
-    self.select_product_parent(location.parent_path),
-    stage=Some("product-parent"),
-  )
-  let first = product_parent
-    .inspect_directory(location.directory_name)
-    .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
-    is None
   let source_path = parent + "/source"
   if first && !observe_only {
     self.stage_fresh_sdk_product(location, source_path)

@@ -2,72 +2,20 @@
 // Result lookup has explicit current Run and named-Result authority. A
 // Submission, grant reference or historical attempt supplies no permission.
 fn local_delivery_lookup_allowed(
-  host : @local_host.NativeLocalHostConnection,
+  capture : @local_host.NativeLocalJournalCapture,
   settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
   scope : String,
   result_name : String,
-  capture? : @local_host.NativeLocalJournalCapture? = None,
 ) -> Bool {
-  local_run_operation_allowed(host, settings, crypto, scope, "read", capture~) &&
-  (match capture {
-    None =>
-      host.authorize({
-        principal: settings.principal,
-        connection: settings.connection,
-        resource: "result/" + result_name,
-        operation: "read",
-      })
-    Some(original) =>
-      original.authorize_in_original_read({
-        principal: settings.principal,
-        connection: settings.connection,
-        resource: "result/" + result_name,
-        operation: "read",
-      })
+  native_timing_count(19)
+  local_captured_run_operation_allowed(capture, settings, scope, "read") &&
+  capture.authorize_in_original_read({
+    principal: settings.principal,
+    connection: settings.connection,
+    resource: "result/" + result_name,
+    operation: "read",
   })
   is Ok(Allow(_))
-}
-
-///|
-fn local_original_result_store(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  sqlite : @local_sqlite.Library,
-  namespace_id : String,
-) -> @local_store.Store raise ClientStop {
-  let file = settings.run_file.unwrap_or_else(() => {
-    stop("LocalRunOriginalNotSelected")
-  })
-  let original = local_host_result(host.selected_configuration(file))
-  let run = local_run_installation(
-    @utf8.decode(original) catch {
-      _ => stop("InvalidLocalRunInstallation")
-    },
-  )
-  if run.namespace_id != namespace_id {
-    stop("LocalOriginalRunReferenceMismatch")
-  }
-  let managed = local_host_result(host.managed_root_path()).unwrap_or_else(() => {
-    stop("LocalManagedRootRequired")
-  })
-  let root = @local_filesystem.open_private_root(managed).unwrap_or_else(() => {
-    stop("LocalManagedRootUntrusted")
-  })
-  root
-  .open_child(run.store_name)
-  .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-  .private_ownership()
-  .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-  |> ignore
-  @local_store.open_existing_store(
-    sqlite,
-    managed + "/" + run.store_name,
-    run.store_authority_cid,
-    run.store_capacity_bytes,
-    run.store_objects,
-    run.store_record_bytes,
-  ).unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
 }
 
 ///|
@@ -161,13 +109,14 @@ fn local_delivery_attempt_lookup(
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
-  prepared? : (
+  prepared~ : (
     LocalCommandPreparationOriginal,
     LocalCommandConfiguration,
     @local_host.NativeLocalJournalCapture,
-  )? = None,
+  ),
 ) -> String raise ClientStop {
-  let capture = prepared.map(value => value.2)
+  let (owner, configuration, original) = prepared
+  let capture = Some(original)
   let scope = local_host_result(
     host.authority_scope_cid(
       settings.principal,
@@ -198,45 +147,25 @@ fn local_delivery_attempt_lookup(
     stop("InvalidLocalDeliveryLookup")
   }
   let current = () => {
-    local_delivery_lookup_allowed(
-      host,
-      settings,
-      crypto,
-      scope,
-      result_name,
-      capture~,
-    )
+    local_delivery_lookup_allowed(original, settings, scope, result_name)
   }
   if !current() {
     stop("LocalDeliveryLookupAuthorizationDenied")
   }
-  let selected = match capture {
-    None =>
-      local_original_run_selection(host, input_root, child, scope, current)
-    Some(original) =>
-      local_captured_read_run_selection(
-        original, settings, input_root, child, scope, current,
-      )
-  }
+  let selected = local_captured_read_run_selection(
+    original, settings, input_root, child, scope, current,
+  )
   if !current() {
     stop("LocalDeliveryLookupAuthorizationDenied")
   }
-  let store = match prepared {
-    Some((owner, configuration, original)) =>
-      owner.open_captured_reference_store(
-        host,
-        original,
-        configuration,
-        sqlite,
-        selected.namespace_id,
-      )
-    None =>
-      local_original_result_store(host, settings, sqlite, selected.namespace_id)
-  }
+  let store = owner.open_captured_reference_store(
+    host,
+    original,
+    configuration,
+    sqlite,
+    selected.namespace_id,
+  )
   let reply = {
-    errdefer (if prepared is None && !(store.close() is Ok(true)) {
-      stop("LocalDeliveryStoreCleanupPending")
-    })
     let authority = @local_result.install_native_result_access_authority(
       _ => false,
       _ => None,
@@ -263,30 +192,14 @@ fn local_delivery_attempt_lookup(
       attempt_id,
     }
     let now = @env.now().to_double()
-    let lookup = match capture {
-      Some(original) =>
-        original.lookup_submitted_delivery_attempt_in_original_read(
-          selected.submission,
-          scope,
-          current,
-          now,
-          service,
-          selection,
-        )
-      None => {
-        let journal = local_host_result(host.run_journal())
-        let epoch = local_host_result(host.epoch_authority())
-        journal.lookup_submitted_result_delivery(
-          epoch,
-          selected.submission,
-          scope,
-          current,
-          now,
-          service,
-          selection,
-        )
-      }
-    }
+    let lookup = original.lookup_submitted_delivery_attempt_in_original_read(
+      selected.submission,
+      scope,
+      current,
+      now,
+      service,
+      selection,
+    )
     let observed = match lookup {
       Ok(value) => value
       Err(_) => stop("LocalDeliveryLookupUnavailable")
@@ -317,9 +230,6 @@ fn local_delivery_attempt_lookup(
       }
     }
     encode_request_json(Json::object(fields), 65536)
-  }
-  if prepared is None && !(store.close() is Ok(true)) {
-    stop("LocalDeliveryStoreCleanupPending")
   }
   if !current() {
     stop("LocalDeliveryLookupAuthorizationDenied")

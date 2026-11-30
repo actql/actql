@@ -123,7 +123,7 @@
       "role": "physical-io",
       "owner": "Existing Native Result command and same captured Read/Store/Account owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "56fc12631a1a93834da77366ef4c7cc43f118363d6aaadb5e53134d62bfdf98c",
+      "sha256": "3e678be6b096294530de1b1f5c338be5de9ab17b8a268f4d3f3fb1b1d7e6d1dd",
       "exports": [],
       "operations": [
         {

@@ -121729,7 +121729,7 @@
     },
     {
       "module": "src/run_publication_host/client_native_local_runtime.mbt",
-      "sha256": "0081c77cbb542052e2c5fa76409dbb5d4696a7980d2b2ba3e8f23073ac434ae8",
+      "sha256": "fdb00c60bf88fe5f11078c6a124c0a707fb396a6b721ba50116a156201cf6bb4",
       "exports": [],
       "operations": [
         {
@@ -122920,7 +122920,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "06331c2340ccb8c23acb364db9d88aae5677b127c345ed20613e31e6af961bc3",
+      "sha256": "aed2cfaf939c17a3ee1683e2a8527f3dd536f11d6dfe3036c348df3b135ade38",
       "exports": [],
       "operations": [
         {
