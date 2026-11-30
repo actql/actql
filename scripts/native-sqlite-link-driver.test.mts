@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
+import {spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -9,8 +9,8 @@ import test from 'node:test';
 test('native SQLite link driver rescans dependency-first archives without changing the implementation', () => {
   const root = mkdtempSync(join(tmpdir(), 'actql-native-link-'));
   const driver = fileURLToPath(new URL('./native-sqlite-link-driver.sh', import.meta.url));
-  const run = (command, args) => spawnSync(command, args, {cwd: root, encoding: 'utf8'});
-  const success = result => assert.equal(result.status, 0, result.stderr || result.error?.message);
+  const run = (command: string, args: readonly string[]) => spawnSync(command, args, {cwd: root, encoding: 'utf8'});
+  const success = (result: SpawnSyncReturns<string>) => assert.equal(result.status, 0, result.stderr || result.error?.message);
   try {
     writeFileSync(join(root, 'provider.c'), 'int timing_count(void) { return 7; }\n');
     writeFileSync(join(root, 'sqlite.c'), 'int timing_count(void); int sqlite_count(void) { return timing_count(); }\n');

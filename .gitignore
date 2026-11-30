@@ -5403,3 +5403,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/fixtures/effect-crash-evidence.mjs
 /adapters/host-node/installed-reader-binding-retirement.test.d.mts
 /adapters/host-node/installed-reader-binding-retirement.test.mjs
+/scripts/external-installed-helper-types.test.d.mts
+/scripts/external-installed-helper-types.test.mjs
+/scripts/fixtures/two-source-optional-effect.d.mts
+/scripts/fixtures/two-source-optional-effect.mjs
+/scripts/native-signature-linux-declarations.test.d.mts
+/scripts/native-signature-linux-declarations.test.mjs
+/scripts/native-sqlite-link-driver.test.d.mts
+/scripts/native-sqlite-link-driver.test.mjs
+/scripts/two-source-optional-effect.test.d.mts
+/scripts/two-source-optional-effect.test.mjs

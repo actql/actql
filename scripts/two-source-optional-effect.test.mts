@@ -37,7 +37,7 @@ test('text pair shares exact submitted bytes up to the terminal Effect', () => {
   assert.equal(plain.format, 'aql-text');
   assert.equal(effect.format, 'aql-text');
   assert.equal(effect.document.slice(0, effect.document.indexOf('  |> EFFECT')), plain.document);
-  assert.equal(plain.document.match(/WHERE id >= 0/gu).length, 2);
+  assert.equal(plain.document.match(/WHERE id >= 0/gu)!.length, 2);
   assert.ok(plain.document.includes('MAX_OUTPUT_ROWS 100'));
   assert.ok(effect.document.includes('FROM RESULT updates ID target_id SET (Name = next_name)'));
 });
