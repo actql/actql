@@ -5343,3 +5343,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/check-session-presentation.test.mjs
 /packages/sdk/check-locations.test.d.mts
 /packages/sdk/check-locations.test.mjs
+/scripts/ci-balanced-lanes.test.d.mts
+/scripts/ci-balanced-lanes.test.mjs
+/scripts/ci-native-lanes.test.d.mts
+/scripts/ci-native-lanes.test.mjs
+/scripts/table-public-acceptance-cases.d.mts
+/scripts/table-public-acceptance-cases.mjs
