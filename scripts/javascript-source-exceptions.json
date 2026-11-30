@@ -212,7 +212,7 @@
     {
       "path": "packages/run-host-core/result-delivery.mjs",
       "mode": "100644",
-      "object": "6732121d245d273adab8ea00f90cebbc211ec82f",
+      "object": "d8ef41b2a66c87f9dfd159cb78e53b46d81e69b9",
       "role": "generated",
       "owner": "scripts/build-run-host-core-package.mts",
       "reason": "Run Host runtime member copied from the strict Host Common emit by the normal package builder."
