@@ -9,34 +9,40 @@ import {contentCid} from '../adapters/host-node/local-account-config.mjs';
 // Independent policy preimages for the historical recovery inputs. Exercise
 // the actual selectors, without executing private snippets from a fixture or
 // the Checkpoint service. Real held-request recovery tests admit the bindings.
+type Capacity = Record<string, number>;
+type FixtureEnvironment = {evidence_bundle_cid?: string; host_policy_profile: {capacity: Capacity}};
+type Checker = Parameters<typeof selectInstalledHostEnvironment>[0];
+type LocalChecker = Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0];
+type MutableLocalChecker = {-readonly [Key in keyof LocalChecker]: LocalChecker[Key]};
+
 const baseWire = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8');
-const {evidence_bundle_cid: ignored, ...base} = JSON.parse(baseWire); void ignored;
-const genericCapacity = {max_graph_construction_edges: 1000,
+const {evidence_bundle_cid: ignored, ...base} = JSON.parse(baseWire) as FixtureEnvironment; void ignored;
+const genericCapacity: Capacity = {max_graph_construction_edges: 1000,
   max_graph_construction_input_rows: 1000, max_graph_construction_nodes: 1000,
   ...base.host_policy_profile.capacity};
 const localCapacity = {...genericCapacity, max_relation_output_rows: 536870912 / 256,
   max_artifact_rows: 536870912 / 256, max_file_listing_items: 536870912 / 256,
   max_model_request_bytes_per_item: 65536};
-const wire = value => value === null || typeof value !== 'object' ? JSON.stringify(value)
+const wire = (value: unknown): string => value === null || typeof value !== 'object' ? JSON.stringify(value)
   : Array.isArray(value) ? '[' + value.map(wire).join(',') + ']'
-    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + wire(value[key])).join(',') + '}';
-const cid = value => 'sha256:' + createHash('sha256').update(wire(value)).digest('hex');
-const environment = capacity => ({...structuredClone(base), host_policy_profile:
+    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + wire((value as Record<string, unknown>)[key])).join(',') + '}';
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(wire(value)).digest('hex');
+const environment = (capacity: Capacity) => ({...structuredClone(base), host_policy_profile:
   {...structuredClone(base.host_policy_profile), capacity}});
-const checkedEnvironment = selected => {
-  const {evidence_bundle_cid: evidenceCid, ...body} = JSON.parse(selected);
+const checkedEnvironment = (selected: string) => {
+  const {evidence_bundle_cid: evidenceCid, ...body} = JSON.parse(selected) as FixtureEnvironment;
   assert.equal(evidenceCid, cid(body), 'the selected Environment carries its actual canonical preimage');
   return body;
 };
-const admission = {clientProgramCheckEnvironment(selected, evidenceCid) {
+const admission: Checker = {clientProgramCheckEnvironment(selected, evidenceCid) {
   assert.equal(evidenceCid, cid(checkedEnvironment(selected)));
   return {};
 }};
 const localMoon = () => {
   const original = Object.freeze({});
   return {...admission, clientLocalResourcePolicyOriginal: () => original,
-    clientLocalResourcePolicyRowCeiling(value) {assert.equal(value, original); return 536870912 / 256;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value) {assert.equal(value, original); return 65536n;}};
+    clientLocalResourcePolicyRowCeiling(value: Parameters<LocalChecker['clientLocalResourcePolicyRowCeiling']>[0]) {assert.equal(value, original); return 536870912 / 256;},
+    clientLocalResourcePolicyModelRequestByteCeiling(value: Parameters<LocalChecker['clientLocalResourcePolicyModelRequestByteCeiling']>[0]) {assert.equal(value, original); return 65536n;}} as MutableLocalChecker;
 };
 
 test('source-free Local selection retains the independent historical typed-value policy identities', () => {
@@ -56,9 +62,9 @@ test('source-free Local selection retains the independent historical typed-value
   const previous = structuredClone(expected);
   delete previous.host_policy_profile.capacity.max_file_listing_items;
   const changed = structuredClone(expected);
-  changed.host_policy_profile.capacity.max_artifact_rows--;
+  changed.host_policy_profile.capacity.max_artifact_rows!--;
   const scope = 'sha256:' + 'b'.repeat(64);
-  const binding = (environmentCid, authorityScopeCid = scope) => ({
+  const binding = (environmentCid: string, authorityScopeCid = scope) => ({
     version: 'actql-remote-run-acceptance-environment/0.1', site_key: 'actql-remote-host',
     realization_key: 'source-free-values', environment_cid: environmentCid,
     authority_scope_cid: authorityScopeCid});
@@ -84,7 +90,7 @@ test('published Source and independent Effect selectors retain their generic dec
 });
 
 test('explicit Local selection preserves optional listing policy and its distinct original identity', () => {
-  const explicit = {...genericCapacity, max_relation_output_rows: 31, max_artifact_rows: 17};
+  const explicit: Capacity = {...genericCapacity, max_relation_output_rows: 31, max_artifact_rows: 17};
   delete explicit.max_file_listing_items;
   for (const original of [explicit, {...explicit, max_file_listing_items: 7}]) {
     const moon = localMoon();

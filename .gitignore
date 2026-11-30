@@ -6137,3 +6137,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/prepared-custody-pending-admission.test.d.mts
 /adapters/store-local/streaming-object-read-bound.test.mjs
 /adapters/store-local/streaming-object-read-bound.test.d.mts
+/scripts/generate-check-reason-catalog.test.mjs
+/scripts/generate-check-reason-catalog.test.d.mts
+/scripts/historical-typed-values-binding.test.mjs
+/scripts/historical-typed-values-binding.test.d.mts
