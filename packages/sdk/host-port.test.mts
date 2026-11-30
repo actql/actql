@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import test, {mock} from 'node:test';
 import './private-source-preparation.test.mjs';
-import {connectInProcess} from './host-port.mjs';
+import {connectInProcess, type InProcessHostPort, type InProcessHostRequest} from './host-port.mjs';
+import type {ClientHostOperation} from '@actql/client-wire';
 import {ClientError} from './index.mjs';
 import {submissionEpoch, originalSubmission, readySubmissionAttempt} from './submission-fixture.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid: cid('a'),
   runDefinitionCid: cid('b')};
 const profile = {version: 'actql-client-host/0.1',
@@ -22,14 +23,15 @@ test('one Client facade reads typed Local frames without HTTP or JSONL',
       throw new Error('UnexpectedCloudOrHTTP');
     });
     t.after(() => mock.restoreAll());
-    const calls = [];
-    const port = {async perform(operation, request, signal) {
+    const calls: {operation: ClientHostOperation; request: InProcessHostRequest}[] = [];
+    const port: InProcessHostPort = {async perform(operation, request, signal) {
       calls.push({operation, request});
       if (operation === 'connect') return profile;
       if (operation === 'submit-intent') return readySubmissionAttempt(request, admission);
       if (operation === 'attach') return admission;
       if (operation === 'read') {
-        assert.equal(request.format, 'typed');
+        assert.ok('format' in request && request.format === 'typed');
+        assert.ok(signal);
         return {kind: 'rows', frames: (async function* () {
           signal.throwIfAborted();
           if (request.resultName === 'empty') return;
@@ -53,10 +55,10 @@ test('one Client facade reads typed Local frames without HTTP or JSONL',
     ]);
     assert.deepEqual(await execution.result('empty').all(), []);
     const partial = result.rows({maxWireBytes: 50});
-    const prefix = [];
+    const prefix: unknown[] = [];
     await assert.rejects(async () => {
       for await (const row of partial) prefix.push(row);
-    }, error => error.code === 'ResultWireLimit' &&
+    }, error => error instanceof ClientError && error.code === 'ResultWireLimit' &&
       error.attemptId === partial.attemptId);
     assert.deepEqual(prefix, [{id: 1, label: null}]);
     assert.equal(partial.state(), 'prefix');
@@ -82,7 +84,7 @@ test('in-process submit uncertainty retains the request ID', async () => {
     }});
   await assert.rejects(client.start({version: 'actql/0.1'},
     {submissionRef: originalSubmission('saved-local-id')}), error =>
-    error.code === 'SubmissionUnknown' &&
+    error instanceof ClientError && error.code === 'SubmissionUnknown' &&
     error.requestId === 'saved-local-id');
   client.close();
 });
@@ -104,9 +106,9 @@ test('an unrecorded in-process Host error cannot establish submission nonaccepta
 for (const count of [1, 2]) {
   test(`typed read abort stays a prefix after the first of ${count} frames`,
     async () => {
-      const operations = [];
+      const operations: ClientHostOperation[] = [];
       let released = 0;
-      const port = {async perform(operation) {
+      const port: InProcessHostPort = {async perform(operation) {
         operations.push(operation);
         if (operation === 'connect') return profile;
         if (operation === 'attach') return admission;
@@ -129,9 +131,9 @@ for (const count of [1, 2]) {
       assert.deepEqual(await iterator.next(), {done: false, value: {n: 1}});
       controller.abort();
       await assert.rejects(iterator.next(), error =>
-        error.code === 'ResultReadUnknown' &&
+        error instanceof ClientError && error.code === 'ResultReadUnknown' &&
         error.attemptId === reader.attemptId &&
-        error.cause?.name === 'AbortError');
+        error.cause instanceof Error && error.cause.name === 'AbortError');
       assert.equal(reader.state(), 'prefix');
       assert.equal(released, 1);
       assert.deepEqual(operations, ['connect', 'attach', 'read']);

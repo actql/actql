@@ -5325,3 +5325,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/submission-attempt.test.mjs
 /packages/sdk/submission-identity.test.d.mts
 /packages/sdk/submission-identity.test.mjs
+/packages/sdk/host-port.test.d.mts
+/packages/sdk/host-port.test.mjs
+/packages/sdk/http-redirect.test.d.mts
+/packages/sdk/http-redirect.test.mjs
+/packages/sdk/private-source-preparation.test.d.mts
+/packages/sdk/private-source-preparation.test.mjs
