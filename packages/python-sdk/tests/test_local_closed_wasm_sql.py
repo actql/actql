@@ -808,10 +808,17 @@ class ClosedWasmSqlTests(unittest.TestCase):
         core, binding, journal, _ = self.fixture(stamped_store=True)
         publication = binding._publication
         scalar = core._call
+        journal_ticket = binding._current.ticket
+        publication_ticket = core._inputs[journal_ticket].publication_ticket
+        stamps = {}
 
         def call(family, name, *args):
             if family == 'current' and name in ('enter_read', 'leave_read'):
-                return LocalCore._call(core, family, name, *args)
+                result = LocalCore._call(core, family, name, *args)
+                if name == 'enter_read' and result == 0:
+                    _, ticket, _, _, _, device, inode, version, _, writer = args
+                    stamps[ticket] = (device, inode, version, writer)
+                return result
             return scalar(family, name, *args)
 
         core._call = call
@@ -829,6 +836,22 @@ class ClosedWasmSqlTests(unittest.TestCase):
             binding.inspect_publication(inspect, _sample_stamp=True, _closed_read=True)
 
         read()
+        initial = dict(stamps)
+        self.assertNotEqual(initial[journal_ticket][:2], initial[publication_ticket][:2])
+        for store, changed, unchanged in (
+                (publication, publication_ticket, journal_ticket),
+                (journal, journal_ticket, publication_ticket)):
+            # Deliberately exercise a peer WAL commit on only one of the test
+            # Store's actual files. A transaction on the other file is absent.
+            with closing(sqlite3.connect(store._physical_path)) as peer, peer:
+                peer.execute('INSERT INTO actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                             ('probe_mark', 'peer_commit', b'new'))
+            read()
+            self.assertEqual(stamps[unchanged], initial[unchanged])
+            self.assertEqual(stamps[changed][:2], initial[changed][:2])
+            self.assertNotEqual(stamps[changed][2], initial[changed][2])
+            self.assertEqual(stamps[changed][3], initial[changed][3])
+            initial = dict(stamps)
         database = type(publication._physical)
         finish = database.finish_read
         failure = OSError('Original Publication Read return reply lost')
@@ -843,7 +866,8 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 read()
         self.assertIs(caught.exception, failure)
         read()
-        self.assertEqual([row[2] for row in reads], [0, reads[0][1], 0])
+        self.assertEqual([row[2] for row in reads],
+                         [0, reads[0][1], reads[1][1], reads[2][1], 0])
         self.assertFalse(journal._connection.in_transaction)
         self.assertFalse(publication._connection.in_transaction)
         self.assertEqual(core._call('probe', 'publication_frame'), 0)

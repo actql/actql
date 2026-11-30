@@ -195,6 +195,28 @@ pub fn ClientJournalOriginalDataStamp::same_original_data(
 }
 
 ///|
+/// Verify the entered reader and completed predecessor recorded at admission.
+pub fn ClientJournalOriginalDataStamp::matches_read_return(
+  self : ClientJournalOriginalDataStamp,
+  reader : Int64,
+  returned : Int64,
+) -> Bool {
+  self.is_current() &&
+  self.owner.read_return is Some(loan) &&
+  loan.entered == reader &&
+  loan.returned == returned
+}
+
+///|
+/// A Journal and Publication pair must come from distinct database files.
+pub fn ClientJournalOriginalDataStamp::same_physical_database(
+  self : ClientJournalOriginalDataStamp,
+  other : ClientJournalOriginalDataStamp,
+) -> Bool {
+  self.owner.connection.database == other.owner.connection.database
+}
+
+///|
 /// A complete installation verification belongs to the already selected
 /// original in this Store generation. Callers still check live authorization.
 pub fn ClientJournalOriginalDataStamp::installation_rows_current(

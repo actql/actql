@@ -9,11 +9,27 @@ struct LocalSDKPayloadEncoding {
   materials : @publication.ObservedResultReadMaterials
   first : LocalSDKReadDeliveryPreparation
   max_bytes : Int
-  mut saved_read : (Int64, @host.ClientJournalOriginalDataStamp)?
+  mut saved_read : LocalSDKSavedRead?
   mut prefix : String?
   mut chunk_pending : Bool
   mut issue : LocalSDKPayloadEncodingIssue?
   mut terminal : LocalSDKDeliveryTerminal?
+}
+
+///|
+/// Active readers for the exact Saved Run and its separate Publication Store.
+pub(all) struct LocalSDKSavedRead {
+  journal : (Int64, @host.ClientJournalOriginalDataStamp, Int64)
+  publication : (Int64, @host.ClientJournalOriginalDataStamp, Int64)
+}
+
+///|
+fn LocalSDKSavedRead::is_current(self : LocalSDKSavedRead) -> Bool {
+  let (journal, journal_stamp, journal_returned) = self.journal
+  let (publication, publication_stamp, publication_returned) = self.publication
+  !journal_stamp.same_physical_database(publication_stamp) &&
+  journal_stamp.matches_read_return(journal, journal_returned) &&
+  publication_stamp.matches_read_return(publication, publication_returned)
 }
 
 ///|
@@ -105,7 +121,7 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   input_chunk_bytes : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  saved_read? : (Int64, @host.ClientJournalOriginalDataStamp)? = None,
+  saved_read? : LocalSDKSavedRead? = None,
 ) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadPreparationIssue[E]] {
   guard first.first_phase is CommittedFirstDelivery else {
     return Err(FirstDeliveryUnconfirmed)
@@ -127,9 +143,8 @@ pub fn[E] prepare_local_sdk_payload_encoding_for_source(
   )
   .map(encoding => {
     if source.origin is Saved(_) &&
-      saved_read is Some((reader, stamp)) &&
-      reader > 0L &&
-      stamp.same_original_data(stamp) {
+      saved_read is Some(read) &&
+      read.is_current() {
       encoding.saved_read = saved_read
     }
     encoding
@@ -190,12 +205,7 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
   max_results : Int,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-  saved_read? : (
-    LocalSDKPayloadEncoding,
-    Int64,
-    @host.ClientJournalOriginalDataStamp,
-    Int64,
-  )? = None,
+  saved_read? : (LocalSDKPayloadEncoding, LocalSDKSavedRead)? = None,
 ) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
   match current() {
     Err(issue) => return Err(Original(Observation(issue)))
@@ -209,10 +219,10 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let reuses = if saved_read is Some((encoding, reader, stamp, returned)) {
+  let reuses = if saved_read is Some((encoding, read)) {
     source.origin is Saved(_) &&
     physical_equal(encoding.first, first) &&
-    encoding.matches_saved_read(reader, stamp, returned)
+    encoding.matches_saved_read(read)
   } else {
     false
   }
@@ -259,20 +269,37 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
   if !@publication.result_read_grant_valid_at(first.grant, observed_at) {
     return Err(Store(Preparation(Expired)))
   }
+  if reuses && saved_read is Some((encoding, read)) {
+    // A successful check rebinds the facts to the two active Read owners.
+    // The next caller still has to present their actual completed returns.
+    guard encoding.matches_saved_read(read) else {
+      return Err(ChangedOriginal)
+    }
+    encoding.saved_read = Some(read)
+  }
   Ok(())
 }
 
 ///|
-/// Match a closed physical observation of this encoder's original delivery.
-/// A different Read must attest actual return of the previous Read before
-/// its unchanged generation can carry any of these facts.
+/// Require both original Reads. Each changes independently, and must attest
+/// the completed previous Read before handing over its retained facts.
 pub fn LocalSDKPayloadEncoding::matches_saved_read(
   self : LocalSDKPayloadEncoding,
-  reader : Int64,
-  stamp : @host.ClientJournalOriginalDataStamp,
-  returned : Int64,
+  read : LocalSDKSavedRead,
 ) -> Bool {
-  self.saved_read is Some((origin, observed)) &&
+  self.saved_read is Some(original) &&
+  read.is_current() &&
+  same_saved_store_read(original.journal, read.journal) &&
+  same_saved_store_read(original.publication, read.publication)
+}
+
+///|
+fn same_saved_store_read(
+  original : (Int64, @host.ClientJournalOriginalDataStamp, Int64),
+  current : (Int64, @host.ClientJournalOriginalDataStamp, Int64),
+) -> Bool {
+  let (origin, observed, _) = original
+  let (reader, stamp, returned) = current
   (origin == reader || (origin == returned && returned < reader)) &&
   observed.same_original_data(stamp)
 }

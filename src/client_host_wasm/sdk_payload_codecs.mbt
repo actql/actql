@@ -33,6 +33,22 @@ fn original_sdk_payload_codecs(
 }
 
 ///|
+fn saved_sdk_delivery_read(
+  value : Instance,
+  configuration : StoredRunConfiguration,
+) -> @local_run.LocalSDKSavedRead? {
+  guard configuration_host_current(value, configuration)
+    is Some({
+      installed_read: Some(journal),
+      publication_read: Some(publication),
+      ..
+    }) else {
+    return None
+  }
+  Some({ journal, publication, })
+}
+
+///|
 fn sdk_payload_codecs_from_rows(
   value : Instance,
   record : StoredPublicationCommitExport,
@@ -48,11 +64,8 @@ fn sdk_payload_codecs_from_rows(
     sdk_payload_observed_at(observed_at_ms) is Some(observed_at) else {
     return Err(-30)
   }
-  let saved_read = if saved_payload is Some(_) &&
-    context.closed_saved_read &&
-    configuration_host_current(value, context.current)
-    is Some({ installed_read: Some((reader, stamp, _)), .. }) {
-    Some((reader, stamp))
+  let saved_read = if saved_payload is Some(_) && context.closed_saved_read {
+    saved_sdk_delivery_read(value, context.current)
   } else {
     None
   }

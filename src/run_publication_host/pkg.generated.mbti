@@ -5279,9 +5279,11 @@ pub(all) enum ClientJournalGenesisCounters {
 
 type ClientJournalOriginalDataStamp
 pub fn ClientJournalOriginalDataStamp::installation_rows_current(Self, ClientLocalJournalInstallationOriginal) -> Bool
+pub fn ClientJournalOriginalDataStamp::matches_read_return(Self, Int64, Int64) -> Bool
 pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(Self, ClientLocalJournalInstallationOriginal, Int64, Int64, () -> Result[Unit, E], E, epoch_pinned? : Bool) -> Result[Unit, E]
 pub fn ClientJournalOriginalDataStamp::retain_installation_rows_after_return(Self, ClientLocalJournalInstallationOriginal) -> Bool
 pub fn ClientJournalOriginalDataStamp::same_original_data(Self, Self) -> Bool
+pub fn ClientJournalOriginalDataStamp::same_physical_database(Self, Self) -> Bool
 
 pub(all) struct ClientJournalPhysicalBodyBatch {
   exact : Array[ClientJournalPhysicalExactRow]

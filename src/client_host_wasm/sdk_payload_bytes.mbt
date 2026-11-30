@@ -36,9 +36,7 @@ fn sdk_payload_access_current(
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
     saved_read : (
       @local_run.LocalSDKPayloadEncoding,
-      Int64,
-      @host.ClientJournalOriginalDataStamp,
-      Int64,
+      @local_run.LocalSDKSavedRead,
     )?,
   ) -> Result[Unit, Int] {
     guard retained_sdk_read_request(value, first) is Some(request) &&
@@ -71,9 +69,8 @@ fn sdk_payload_access_current(
     first.sdk_payload_record is Some((payload_handle, _, _)) {
     if sdk_delivery_encoding(first) is Some(encoding) &&
       value.run_configurations.get(current_configuration) is Some(current) &&
-      configuration_host_current(value, current)
-      is Some({ installed_read: Some((reader, stamp, returned)), .. }) &&
-      encoding.matches_saved_read(reader, stamp, returned) {
+      saved_sdk_delivery_read(value, current) is Some(read) &&
+      encoding.matches_saved_read(read) {
       let context = match
         saved_sdk_read_context(
           value,
@@ -107,7 +104,7 @@ fn sdk_payload_access_current(
       return validate(
         context,
         (_, _) => Err(-41),
-        Some((encoding, reader, stamp, returned)),
+        Some((encoding, read)),
       )
     }
     return with_saved_sdk_delivery_body(
