@@ -6,10 +6,16 @@ import {packedClientPackage} from '../../scripts/packed-client-packages.mjs';
 
 // The actual tarball supplies the package report. A standalone run still
 // executes normal prepack, whose diagnostics can surround npm's JSON output.
-export async function packSdkFixture({name, repository, destination, run, shared}) {
+export async function packSdkFixture({name, repository, destination, run, shared}: {
+  name: string;
+  repository: string;
+  destination: string;
+  run: (command: string, args: readonly string[], cwd?: string) => string;
+  shared?: string;
+}) {
   const directory = join(repository, 'packages', name);
   const original = readFileSync(join(directory, 'package.json'), 'utf8');
-  const manifest = JSON.parse(original);
+  const manifest = JSON.parse(original) as {name: string; version: string};
   assert.equal(manifest.name, `@actql/${name}`);
   assert.match(manifest.version, /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/u);
   const filename = `actql-${name}-${manifest.version}.tgz`;

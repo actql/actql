@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync,
@@ -8,7 +8,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {packSdkFixture} from './packed-package.fixture.mjs';
 
-function fixture(t, mode = 'normal') {
+type Run = Parameters<typeof packSdkFixture>[0]['run'];
+
+function fixture(t: TestContext, mode = 'normal') {
   const root = mkdtempSync(join(tmpdir(), 'sdk-packed-package-'));
   t.after(() => rmSync(root, {recursive: true}));
   const directory = join(root, 'packages', 'sdk');
@@ -25,8 +27,8 @@ function fixture(t, mode = 'normal') {
   execFileSync('tar', ['-czf', template, '-C', join(root, 'archive'), 'package']);
   const filename = 'actql-sdk-0.0.0-development.tgz';
   const target = join(destination, filename);
-  const calls = [];
-  const run = (command, args, cwd) => {
+  const calls: {command: string; args: readonly string[]; cwd?: string}[] = [];
+  const run: Run = (command, args, cwd) => {
     calls.push({command, args, cwd});
     if (command === 'npm') {
       assert.deepEqual(args, ['pack', '--json', '--cache', destination,

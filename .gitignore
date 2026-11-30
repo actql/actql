@@ -5483,3 +5483,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-graph-argument-check-cases.mjs
 /scripts/release-graph-argument-check-cases.test.d.mts
 /scripts/release-graph-argument-check-cases.test.mjs
+/packages/sdk/check-presentation.test.d.mts
+/packages/sdk/check-presentation.test.mjs
+/packages/sdk/packed-package.fixture.d.mts
+/packages/sdk/packed-package.fixture.mjs
+/packages/sdk/packed-package.fixture.test.d.mts
+/packages/sdk/packed-package.fixture.test.mjs

@@ -5,10 +5,12 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {buildSync} from 'esbuild';
+import {buildSync, type BuildResult, type Metafile} from 'esbuild';
 import {packSdkFixture} from './packed-package.fixture.mjs';
 
-function assertBrowserClosure(bundle, checkInput) {
+function assertBrowserClosure(bundle: BuildResult, checkInput: (path: string) => void):
+  asserts bundle is BuildResult & {metafile: Metafile} {
+  assert(bundle.metafile);
   const inputs = Object.keys(bundle.metafile.inputs);
   assert(inputs.some(path => path.endsWith('/sdk/check-presentation.mjs')));
   assert(inputs.some(path => path.endsWith('/sdk/operation-presentation.mjs')));
@@ -25,13 +27,13 @@ test('packed SDK public exports and browser bundle include their presentation mo
   t.after(() => rmSync(cache, {recursive: true}));
   const environment = {...process.env};
   delete environment.NODE_TEST_CONTEXT;
-  const run = (command, args, cwd = cache) => execFileSync(command, args, {
+  const run: Parameters<typeof packSdkFixture>[0]['run'] = (command, args, cwd = cache) => execFileSync(command, args, {
     cwd, env: environment, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'pipe'],
   });
   // Real tarballs and an external install expose missing transitive modules
   // that source imports and a dry-run inventory cannot exercise.
   const repository = fileURLToPath(new URL('../../', import.meta.url));
-  const packages = [];
+  const packages: Awaited<ReturnType<typeof packSdkFixture>>[] = [];
   for (const name of ['client-wire', 'sdk']) {
     packages.push(await packSdkFixture({name, repository, destination: cache, run}));
   }
@@ -75,7 +77,9 @@ test('packed SDK public exports and browser bundle include their presentation mo
     report = run(process.execPath, ['--test-reporter=tap', '--test',
       ...consumers.map(name => `${name}.test.mjs`)]);
   } catch (error) {
-    throw new Error([error.message, error.stdout, error.stderr].filter(Boolean).join('\n'), {cause: error});
+    if (!(error instanceof Error)) throw error;
+    throw new Error([error.message, 'stdout' in error ? error.stdout : undefined,
+      'stderr' in error ? error.stderr : undefined].filter(Boolean).join('\n'), {cause: error});
   }
   const count = Number(/^# tests (\d+)$/mu.exec(report)?.[1]);
   assert(count > 0, report);
@@ -97,8 +101,8 @@ test('packed SDK public exports and browser bundle include their presentation mo
     assert(path.startsWith(prefix), `Unexpected browser dependency: ${path}`);
     const [name, ...parts] = path.slice(prefix.length).split('/');
     assert(['sdk', 'client-wire'].includes(name));
-    assert(packages.find(entry => entry.name === `@actql/${name}`).files
-      .some(file => file.path === parts.join('/')), `Missing packed input: ${path}`);
+    const packed = packages.find(entry => entry.name === `@actql/${name}`);
+    assert(packed?.files.some(file => file.path === parts.join('/')), `Missing packed input: ${path}`);
   });
   assert(Object.values(bundle.metafile.outputs).every(output => output.imports.length === 0));
 });

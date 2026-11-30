@@ -4456,7 +4456,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-presentation.test.mjs",
+                "path": "packages/sdk/check-presentation.test.mts",
                 "anchor": "test("
               },
               {
@@ -4744,7 +4744,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-presentation.test.mjs",
+                "path": "packages/sdk/check-presentation.test.mts",
                 "anchor": "test("
               },
               {
