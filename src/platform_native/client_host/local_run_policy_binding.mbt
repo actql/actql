@@ -822,24 +822,14 @@ fn NativeLocalRunPolicyBinding::prepare_submission_policy_with_operations(
           Ok(None) => return Err(CustodyLost)
           Err(issue) => return Err(issue)
         }
-        guard run.local_run_policy_originals is Some(wire) &&
-          admission.run_definition_cid ==
+        guard admission.run_definition_cid ==
           @publication.publication_contract_identity(run.definition) else {
           return Err(CustodyLost)
         }
-        let ref_record = reference.original
         let saved = match
-          @host.admit_client_local_run_policy_original(
-            @utf8.encode(wire),
-            self.profile,
-            ref_record,
-            request,
-            run.definition,
-            self.host.adoption_cid(),
-            self.read_selection_cid,
-          ) {
+          self.admit_saved_run_policy(run, reference, None, reads) {
           Ok(value) => value
-          Err(_) => return Err(CustodyLost)
+          Err(issue) => return Err(issue)
         }
         if !current_read() {
           return Err(AuthorizationDenied)

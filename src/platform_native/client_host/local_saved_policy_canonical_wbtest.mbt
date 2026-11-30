@@ -1,0 +1,262 @@
+///|
+// Exercise the same installed Product, adopted state and publication pair as
+// the ordinary Native commands. No Journal rows are written by the fixture.
+fn[T] canonical_saved_policy_read(
+  name : String,
+  existing : Bool,
+  observe : (NativeLocalJournalCapture) -> T,
+  effect_files? : Array[(String, Bytes)]? = None,
+) -> T raise {
+  let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+  let parent = top + "/" + name
+  let source = parent + "/source"
+  let roles = @host.client_local_product_sdk_settings()
+  // This bounded fixture offers ample independent WAL-index space for the
+  // selected eight-MiB snapshot and the two real physical Database owners.
+  let fixture = journal_metadata_original_read_resources(
+    32L * 1048576L,
+    shared_wal_bytes=1048576L,
+    workspace=16L * 1048576L,
+  )
+  let crypto = epoch_test_crypto()
+  let (account_id, _) = @host.client_local_product_default_control()
+  let configuration_files = match effect_files {
+    Some(files) =>
+      files.filter_map(file => {
+        if file.0 == roles.account { None } else { Some(file.0) }
+      })
+    None => roles.file_names()
+  }
+  let input : NativeLocalExistingAdoptionInput = {
+    parent_path: parent,
+    state_name: @host.client_local_journal_state_directory(),
+    source_path: source,
+    source_name: roles.account,
+    account_id,
+    configuration_files,
+    managed_root_path: Some(
+      parent + "/" + @host.client_local_publication_results_directory(),
+    ),
+  }
+  let retained = if existing {
+    let original = prepare_native_local_retained_product_opening(
+      parent, 256, fixture.host, fixture.pair, fixture.read, crypto, 0L,
+    )
+    match (effect_files, original.observe().unwrap()) {
+      (None, @host.SdkProduct) | (Some(_), @host.OperatorProduct("config.json")) => ()
+      _ => fail("Unexpected admitted Saved Policy fixture configuration")
+    }
+    Some(original)
+  } else {
+    None
+  }
+  let (product, adoption) = fixture.original
+    .stage(@arena.HostRead, fn() {
+      let product = if !existing {
+        let staged = prepare_native_local_product_configuration_capture_in_current_read_context(
+          top, name, 256,
+        ).unwrap()
+        let originals = match effect_files {
+          Some(files) => files
+          None =>
+            @host.client_local_product_sdk_bootstrap_originals(
+              source, "2026-10-10T00:00:00.000Z",
+            ).unwrap().source_files()
+        }
+        staged.stage_installation_configuration(originals).unwrap()
+        Some(staged)
+      } else {
+        None
+      }
+      let construction = Some(value => {
+        fixture.original.prepare_account_construction(value)
+      })
+      let adoption = if existing {
+        prepare_native_local_existing_adoption_capture_in_current_read_context(
+          input, crypto, 256, construction~,
+        ).unwrap()
+      } else {
+        prepare_native_local_initial_adoption_capture_in_current_read_context(
+          input, crypto, 256, construction~,
+        ).unwrap()
+      }
+      guard adoption.open(
+          product~,
+          construction~,
+          canonical_journal=true,
+          retained_sdk_read=existing && effect_files is None,
+          retained_product=retained,
+          initialization=if effect_files is None {
+            SharedGenesis
+          } else {
+            WithOperationCustody
+          },
+        ).issue() is None else {
+        return Err(CustodyLost)
+      }
+      Ok((product, adoption))
+    })
+    .unwrap()
+  let capture = adoption
+    .capture_command_journal_with_original_resources(
+      fixture.host,
+      fixture.pair,
+      fixture.read,
+      roles.journal_ttl_ms,
+      roles.journal_record_limit,
+      roles.journal_snapshot_bytes,
+      metadata_retained=fixture.original.metadata_retained,
+    )
+    .unwrap()
+  let output = capture.with_original_read(_ => observe(capture)).unwrap()
+  assert_true(capture.close().issue() is None)
+  fixture.original
+  .stage(
+    @arena.HostRead,
+    fn() {
+      guard adoption.close().issue() is None else { return Err(CustodyLost) }
+      if product is Some(original) {
+        original.close().unwrap()
+      }
+      Ok(())
+    },
+    cleanup=true,
+  )
+  .unwrap()
+  if retained is Some(original) {
+    original.close().unwrap()
+  }
+  crypto.close_checked().unwrap()
+  close_journal_metadata_read_resources(fixture)
+  output
+}
+
+///|
+test "Native canonical Saved restores the exact accepted SDK policy across close and reopen" {
+  let name = "saved-sdk-policy"
+  let issued_at = "2026-10-10T00:00:00.000Z"
+  let (reference, request, original) = canonical_saved_policy_read(
+    name,
+    false,
+    capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let scope = capture.authority_scope_cid_in_original_read(
+        principal, connection,
+      ).unwrap()
+      let epoch = capture.issue_epoch_in_original_read(
+        principal, connection, scope, 1000.0,
+      ).unwrap()
+      let reference = prepare_native_client_submission_reference(
+        epoch, "saved-sdk-original",
+      ).unwrap()
+      let (intent, preparation, request, compiled, definition) = submitted_run_test_input(
+        reference, "saved-sdk-original", scope~,
+      ) catch { _ => abort("Saved SDK test preparation unavailable") }
+      capture.record_submitted_intent_in_original_read(
+        principal, connection, scope, reference, intent, 1001.0,
+      ).unwrap()
+      |> ignore
+      let binding = capture.bind_adopted_sdk_run_policy_in_original_read().unwrap()
+      let retention = @host.issue_client_local_run_retention_policy(
+        binding.profile, issued_at,
+      ).unwrap()
+      capture.accept_issued_policy_run_in_original_read(
+        binding, reference, preparation, request, compiled, definition,
+        retention, issued_at, 1002.0,
+      ).unwrap()
+      |> ignore
+      let original = capture.lookup_run_policy_in_original_read(
+        binding, reference, request, 1003.0,
+      ).unwrap()
+      guard capture.prepare_run_policy_in_original_read(
+          binding, reference, preparation, request, "unused", 1003.0,
+        ) is Ok(Accepted(repeated)) else {
+        abort("Known Run did not restore its original Policy during preparation")
+      }
+      if @host.client_local_run_policy_original_body(repeated) !=
+        @host.client_local_run_policy_original_body(original) {
+        abort("Saved Policy lookups disagreed")
+      }
+      (reference, request, @host.client_local_run_policy_original_body(original))
+    },
+  )
+  let reopened = canonical_saved_policy_read(name, true, capture => {
+    let binding = capture.bind_adopted_sdk_run_policy_in_original_read().unwrap()
+    let original = capture.lookup_run_policy_in_original_read(
+      binding, reference, request, 1004.0,
+    ).unwrap()
+    @host.client_local_run_policy_original_body(original)
+  })
+  assert_eq(reopened, original)
+}
+
+///|
+test "Native canonical Saved preserves authorised Effect compiler evidence and finite policy" {
+  let name = "saved-effect-policy"
+  let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+  let issued_at = "2026-10-10T00:00:00.000Z"
+  let files = @host.client_local_product_finite_originals(
+    top + "/" + name,
+    @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap(),
+    @env.get_env_var("ACTQL_TEST_CRYPTO_COMPONENT").unwrap(),
+    issued_at,
+    @host.client_local_product_assets(),
+    shared_journal=true,
+  ).unwrap()
+  let (principal, connection) = @host.client_local_product_default_control()
+  let (reference, request, original) = canonical_saved_policy_read(
+    name,
+    false,
+    capture => {
+      let scope = capture.authority_scope_cid_in_original_read(
+        principal, connection,
+      ).unwrap()
+      let account = capture.configuration_in_original_read().unwrap()
+      let epoch = capture.issue_epoch_in_original_read(
+        principal, connection, scope, 1000.0,
+      ).unwrap()
+      let nonce = "saved-effect-original"
+      let reference = prepare_native_client_submission_reference(epoch, nonce).unwrap()
+      let (intent, preparation, request, allowed, definition, issued) =
+        effect_values_policy_original_test_input(
+          reference, scope, account.configuration_cid(), nonce, issued_at,
+          "2026-10-11T00:00:00.000Z",
+        ) catch { _ => abort("Saved Effect test preparation unavailable") }
+      capture.record_submitted_intent_in_original_read(
+        principal, connection, scope, reference, intent, 1001.0,
+      ).unwrap()
+      |> ignore
+      let binding = capture.bind_run_policy_profile_in_original_read(
+        principal, connection, "profile.json", "read.json", "run.json",
+      ).unwrap()
+      let retention = @host.issue_client_local_run_retention_policy(
+        binding.profile, issued_at,
+      ).unwrap()
+      capture.accept_issued_effect_policy_run_in_original_read(
+        binding, reference, preparation, request, allowed, definition, issued,
+        retention, issued_at, 1002.0, source_free=true,
+      ).unwrap().unwrap()
+      |> ignore
+      let saved = capture.lookup_run_policy_in_original_read(
+        binding, reference, request, 1003.0,
+      ).unwrap()
+      (reference, request, @host.client_local_run_policy_original_body(saved))
+    },
+    effect_files=Some(files),
+  )
+  let reopened = canonical_saved_policy_read(
+    name,
+    true,
+    capture => {
+      let binding = capture.bind_run_policy_profile_in_original_read(
+        principal, connection, "profile.json", "read.json", "run.json",
+      ).unwrap()
+      let saved = capture.lookup_run_policy_in_original_read(
+        binding, reference, request, 1004.0,
+      ).unwrap()
+      @host.client_local_run_policy_original_body(saved)
+    },
+    effect_files=Some(files),
+  )
+  assert_eq(reopened, original)
+}
