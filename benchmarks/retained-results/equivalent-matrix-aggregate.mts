@@ -3,14 +3,15 @@ import {join, resolve} from 'node:path';
 import {retainedMatrix} from './fixtures.mjs';
 import {assessEquivalentMatrix, formatEquivalentMatrix} from
   './equivalent-matrix-assessment.mjs';
+import type {EquivalentRecord} from './equivalent-matrix-assessment.mjs';
 
 const revisionPattern = /^[0-9a-f]{40}$/;
 
 // Download each case artifact into its own directory. The case index is a
 // transport label; only the registered case ID and pair provenance can admit
 // its measurements into the fixed-revision assessment.
-export async function aggregateEquivalentArtifacts(partsDirectory, outputDirectory,
-  revision) {
+export async function aggregateEquivalentArtifacts(partsDirectory: string, outputDirectory: string,
+  revision: string) {
   if (typeof partsDirectory !== 'string' || !partsDirectory.length ||
       typeof outputDirectory !== 'string' || !outputDirectory.length ||
       !revisionPattern.test(revision ?? '')) {
@@ -33,18 +34,18 @@ export async function aggregateEquivalentArtifacts(partsDirectory, outputDirecto
     !expected.some(item => item.artifact === name));
   const missingArtifacts = expected.filter(item => !available.has(item.artifact))
     .map(item => item.artifact);
-  const records = [];
+  const records: EquivalentRecord[] = [];
   const invalidArtifacts = [];
   for (const item of expected) {
     if (!available.has(item.artifact)) continue;
     try {
-      const record = JSON.parse(await readFile(join(parts, item.artifact,
+      const record: EquivalentRecord | null = JSON.parse(await readFile(join(parts, item.artifact,
         'case-00.json'), 'utf8'));
       if (record?.caseId !== item.fixture.id) throw new Error('ForeignCaseInArtifact');
       records.push(record);
     } catch (error) {
       invalidArtifacts.push({artifact: item.artifact,
-        error: error?.message ?? String(error)});
+        error: error instanceof Error ? error.message : String(error)});
     }
   }
   const assessment = assessEquivalentMatrix(records, revision);

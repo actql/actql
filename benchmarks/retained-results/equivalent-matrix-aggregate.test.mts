@@ -10,10 +10,10 @@ import {aggregateEquivalentArtifacts} from './equivalent-matrix-aggregate.mjs';
 
 const revision = 'a'.repeat(40);
 const equivalent = 'direct-duckdb-with-identical-obligations-and-independent-holding';
-const digest = value => createHash('sha256').update(value).digest('hex');
+const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const registrationSha256 = digest(readFileSync(new URL('experiment.json', import.meta.url)));
 
-function passingRecord(fixture) {
+function passingRecord(fixture: ReturnType<typeof retainedMatrix>[number]) {
   const provenance = {revision, sourceContentSha256: 'b'.repeat(64),
     releaseArtifactSha256: 'd'.repeat(64), runtime: 'v22.23.2',
     registrationSha256, programSha256: digest(JSON.stringify(fixture.program())),

@@ -8,10 +8,10 @@ import {assessEquivalentMatrix, formatEquivalentMatrix} from
 
 const revision = 'a'.repeat(40);
 const equivalent = 'direct-duckdb-with-identical-obligations-and-independent-holding';
-const digest = value => createHash('sha256').update(value).digest('hex');
+const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const registrationSha256 = digest(readFileSync(new URL('experiment.json', import.meta.url)));
 
-function record(fixture) {
+function record(fixture: ReturnType<typeof retainedMatrix>[number]) {
   const provenance = {
     revision,
     sourceContentSha256: 'b'.repeat(64),
@@ -40,7 +40,7 @@ function record(fixture) {
         [equivalent]: {status: 'diagnostic-completed',
           warmMs: 100, coldMs: 200, executionMs: 100, cleanupMs: 1},
         'retained-actql': {status: 'completed', acceptanceEligible: true,
-          warmMs: 105, coldMs: 250, executionMs: 120, cleanupMs: 1},
+          warmMs: 105, coldMs: 250, executionMs: 120, cleanupMs: 1 as number | undefined},
       },
     })),
   };
@@ -72,7 +72,7 @@ test('missing, duplicate and foreign cases remain visible and incomplete', () =>
 
 test('one-case provenance and release mutations cannot be aggregated as pass', () => {
   const [fixture] = retainedMatrix();
-  const mutations = [
+  const mutations: ((value: ReturnType<typeof record>) => void)[] = [
     value => { value.pairs.pop(); },
     value => { value.pairs[0].provenance.revision = 'c'.repeat(40); },
     value => { value.pairs[0].provenance.programSha256 = 'c'.repeat(64); },
@@ -87,8 +87,9 @@ test('one-case provenance and release mutations cannot be aggregated as pass', (
   }
   const wrongRevision = record(fixture);
   for (const pair of wrongRevision.pairs) pair.provenance.revision = 'c'.repeat(40);
-  assert.equal(assessEquivalentMatrix([wrongRevision], revision).cases[0].reason,
-    'mixed-or-unexpected-revision');
+  const unexpected = assessEquivalentMatrix([wrongRevision], revision).cases[0];
+  assert('reason' in unexpected);
+  assert.equal(unexpected.reason, 'mixed-or-unexpected-revision');
 });
 
 test('a 27-case verdict requires one generated release build', () => {
@@ -98,6 +99,8 @@ test('a 27-case verdict requires one generated release build', () => {
   }
   const assessed = assessEquivalentMatrix(cases, revision);
   assert.equal(assessed.status, 'incomplete');
-  assert.equal(assessed.cases[1].reason, 'mixed-release-build');
+  const mixed = assessed.cases[1];
+  assert('reason' in mixed);
+  assert.equal(mixed.reason, 'mixed-release-build');
   assert.equal(assessed.cases.length, 27);
 });

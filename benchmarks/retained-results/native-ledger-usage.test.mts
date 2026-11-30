@@ -4,7 +4,7 @@ import test from 'node:test';
 import {ledgerUsageFields} from '../../adapters/host-common/ledger-contract.generated.mjs';
 import {admitNativeDiagnosticLedgerUsage} from './native-ledger-usage.mjs';
 
-const empty = () => Object.fromEntries(ledgerUsageFields.map(({name}) => [name, 0]));
+const empty = (): Record<string, number> => Object.fromEntries(ledgerUsageFields.map(({name}) => [name, 0]));
 
 test('complete Core usage preserves spent work after live resources settle', () => {
   const usage = {...empty(), planning_work: 5, attempts: 2,

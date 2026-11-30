@@ -6,13 +6,13 @@ import {retainedCase} from './fixtures.mjs';
 import {assessEquivalentSeries} from './equivalent-series-assessment.mjs';
 
 const fixture = retainedCase('native-acquisition-full-validation-low-selectivity', 'narrow', 100);
-const digest = value => createHash('sha256').update(value).digest('hex');
+const digest = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const equivalent = 'direct-duckdb-with-identical-obligations-and-independent-holding';
 
 function admittedPairs() {
   const provenance = {
     revision: 'a'.repeat(40), sourceContentSha256: 'b'.repeat(64),
-    releaseArtifactSha256: 'd'.repeat(64), runtime: 'v22.23.2',
+    releaseArtifactSha256: 'd'.repeat(64) as string | undefined, runtime: 'v22.23.2',
     registrationSha256: digest(readFileSync(new URL('experiment.json', import.meta.url))),
     programSha256: digest(JSON.stringify(fixture.program())),
     sourceDefinitionSha256: digest(fixture.createSourceSql),
@@ -29,7 +29,7 @@ function admittedPairs() {
       [equivalent]: {status: 'diagnostic-completed', warmMs: 10,
         coldMs: 100, executionMs: 100, cleanupMs: 1},
       'retained-actql': {status: 'completed', acceptanceEligible: true,
-        warmMs: 12, coldMs: 120, executionMs: 110, cleanupMs: 1},
+        warmMs: 12, coldMs: 120, executionMs: 110, cleanupMs: 1 as number | undefined},
     },
   }));
 }
@@ -38,20 +38,24 @@ test('one comparator assessment uses registered warm and cold limits', () => {
   const result = assessEquivalentSeries(fixture, admittedPairs());
   assert.equal(result.scope, 'one-equivalent-comparator-only');
   assert.equal(result.status, 'pass');
-  assert.deepEqual(result.gates.map(gate => gate.threshold), [10, 100]);
+  assert('gates' in result);
+  assert.deepEqual(result.gates.map(gate => {
+    assert(gate.status !== 'incomplete');
+    return gate.threshold;
+  }), [10, 100]);
   const failing = admittedPairs();
   for (const pair of failing) pair.samples['retained-actql'].warmMs = 30;
   assert.equal(assessEquivalentSeries(fixture, failing).status, 'fail');
 });
 
 test('missing, changed, unqualified and unreleased evidence never passes', () => {
-  const mutations = [
+  const mutations: ((pairs: ReturnType<typeof admittedPairs>) => unknown)[] = [
     pairs => pairs.pop(),
     pairs => { pairs[3].provenance.revision = 'c'.repeat(40); },
     pairs => { pairs[3].provenance.programSha256 = 'c'.repeat(64); },
     pairs => { pairs[3].provenance.sourceContentSha256 = 'c'.repeat(64); },
     pairs => { pairs[3].provenance.releaseArtifactSha256 = 'c'.repeat(64); },
-    pairs => { delete pairs[3].provenance.releaseArtifactSha256; },
+    pairs => { Reflect.deleteProperty(pairs[3].provenance, 'releaseArtifactSha256'); },
     pairs => { pairs[3].equivalentObligationAdmission.accepted = false; },
     pairs => { pairs[3].samples['retained-actql'].acceptanceEligible = false; },
     pairs => { pairs[3].samples['retained-actql'].cleanupMs = undefined; },
@@ -80,7 +84,10 @@ test('large cases use the registered equivalent-obligations ratio', () => {
   }
   const result = assessEquivalentSeries(large, pairs);
   assert.equal(result.status, 'fail');
-  assert.equal(result.gates[0].threshold, 1.25);
+  assert('gates' in result);
+  const [gate] = result.gates;
+  assert(gate.status !== 'incomplete');
+  assert.equal(gate.threshold, 1.25);
 });
 
 test('the Native small profile needs its own exact admission and one rate source', () => {
@@ -95,8 +102,9 @@ test('the Native small profile needs its own exact admission and one rate source
   }));
   const accepted = assessEquivalentSeries(fixture, nativePairs());
   assert.equal(accepted.status, 'pass');
+  assert('productProfile' in accepted);
   assert.equal(accepted.productProfile, 'native-direct');
-  const mutations = [
+  const mutations: ((pairs: ReturnType<typeof nativePairs>) => void)[] = [
     pairs => { pairs[2].selectionProfile.estimateSource = 'sha256:' + 'f'.repeat(64); },
     pairs => { pairs[2].nativeObligationAdmission.accepted = false; },
     pairs => { pairs[2].stageContentsEqual = false; },

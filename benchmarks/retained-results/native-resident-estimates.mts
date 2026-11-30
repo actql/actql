@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 
 // A trusted experiment supplies duration estimates only. Limits, owner and
 // activation facts continue to come from the ordinary configured Host.
-export function nativeResidentEstimateArguments(estimates, tasks) {
-  if (estimates === undefined) return [];
-  const rate = value => typeof value === 'string' && /^[1-9][0-9]*$/.test(value) &&
+export function nativeResidentEstimateArguments(original: unknown, tasks: number) {
+  if (original === undefined) return [];
+  const rate = (value: unknown): value is string => typeof value === 'string' && /^[1-9][0-9]*$/.test(value) &&
     BigInt(value) <= 2147483647n;
-  assert(estimates && typeof estimates === 'object' && !Array.isArray(estimates),
+  assert(original && typeof original === 'object' && !Array.isArray(original),
     'InvalidNativeResidentEstimates');
+  const estimates = original as Record<string, unknown>;
   assert.deepEqual(Object.keys(estimates).sort(),
     ['cleanupMilliseconds', 'importMilliseconds', 'preparationMilliseconds', 'taskMilliseconds'],
     'IncompleteNativeResidentEstimates');

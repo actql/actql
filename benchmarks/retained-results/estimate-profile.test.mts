@@ -5,7 +5,7 @@ import {retainedCase, workloads} from './fixtures.mjs';
 import {admitRetainedEstimateProfile} from './estimate-profile.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
 
-const sha256 = value => createHash('sha256').update(value).digest('hex');
+const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 const trainingFixture = retainedCase(workloads[0], 'narrow', 100);
 const targetFixture = retainedCase(workloads[0], 'narrow', 1000);
 const revision = 'a'.repeat(40);
@@ -32,7 +32,9 @@ function example() {
     localEligibility: registeredLocalEligibility(trainingFixture),
     acceptanceEligible: false, observations};
   const trainingBytes = JSON.stringify(training);
-  const profile = {version: 'actql-retained-estimate-profile/0.1', revision,
+  const localTaskMilliseconds: string[] | null = ['12', '3', '4'];
+  const profile: Omit<NonNullable<Parameters<typeof admitRetainedEstimateProfile>[0]['profile']>,
+    'localTaskMilliseconds'> & {localTaskMilliseconds: string[] | null} = {version: 'actql-retained-estimate-profile/0.1', revision,
     trainingCaseId: trainingFixture.id, targetCaseId: targetFixture.id,
     trainingSha256: sha256(trainingBytes),
     trainingSourceSha256: sourceHash, targetSourceSha256: targetSourceHash,
@@ -40,7 +42,7 @@ function example() {
     targetSourceDefinitionSha256: sha256(targetFixture.createSourceSql),
     trainingProgramSha256: training.programSha256,
     targetProgramSha256: sha256(JSON.stringify(targetFixture.program())),
-    localTaskMilliseconds: ['12', '3', '4'],
+    localTaskMilliseconds,
     nativeTaskMilliseconds: ['18', '9', '8'],
     localEligibility: registeredLocalEligibility(targetFixture),
     acceptanceEligible: false};
@@ -91,17 +93,18 @@ test('ineligible Local has no fabricated duration and retains DuckDB samples', (
 });
 
 test('case, source, revision and observation changes cannot reuse training rates', () => {
-  for (const change of [
+  const changes: ((input: ReturnType<typeof example>) => void)[] = [
     input => { input.targetFixture = input.trainingFixture; },
     input => { input.targetSourceSha256 = 'd'.repeat(64); },
     input => { input.revision = 'e'.repeat(40); },
-    input => { input.profile.localTaskMilliseconds[0] = '1'; },
+    input => { assert(input.profile.localTaskMilliseconds); input.profile.localTaskMilliseconds[0] = '1'; },
     input => { input.profile.targetCaseId = trainingFixture.id; },
     input => { input.trainingBytes = input.trainingBytes.replace('"releaseConfirmed":true',
       '"releaseConfirmed":false'); },
     input => { input.trainingBytes = input.trainingBytes.replace('"candidate":"local"',
       '"candidate":"duckdb"'); },
-  ]) {
+  ];
+  for (const change of changes) {
     const input = example();
     change(input);
     assert.throws(() => admitRetainedEstimateProfile(input));

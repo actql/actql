@@ -17,7 +17,7 @@ const calibration = Object.freeze({verified: true,
 
 function sample() {
   return {fixture, estimates, calibration, report: {
-    status: 'completed', comparator: 'retained-actql', caseId: fixture.id,
+    status: 'completed', comparator: 'retained-actql', caseId: fixture.id as string,
     expectedRowsCid: fixture.identity().rowsCid,
     rows: fixture.identity().rows,
     selection: {resident: true, localEligible: true, nativeMilliseconds: '18',
@@ -26,27 +26,28 @@ function sample() {
       nativeTaskMilliseconds: [...estimates.nativeTaskMilliseconds]},
     tasks: [1, 2, 3].map(task => ({task, realization: 'duckdb-resident'})),
     completionDescriptors: [1, 2, 3].map(() => ({
-      rows_cid: fixture.identity().rowsCid})),
-    storage: {cleanupPending: false}, cleanupMs: 1,
+      rows_cid: fixture.identity().rowsCid as string})),
+    storage: {cleanupPending: false}, cleanupMs: 1 as number | undefined,
   }};
 }
 
 test('only a released held-out normal selection qualifies for timing', () => {
   assert.equal(admitRetainedProductSample(sample()).accepted, true);
-  for (const change of [
-    input => { input.estimates = undefined; },
-    input => { input.calibration.verified = false; },
-    input => { input.calibration.targetSourceSha256 = 'invalid'; },
+  const changes: ((input: ReturnType<typeof sample>) => void)[] = [
+    input => { Object.assign(input, {estimates: undefined}); },
+    input => { Object.assign(input.calibration, {verified: false}); },
+    input => { Object.assign(input.calibration, {targetSourceSha256: 'invalid'}); },
     input => { input.report.caseId = estimates.trainingCaseId; },
     input => { input.report.selection.nativeMilliseconds = '1'; },
     input => { input.report.selection.nativeTaskMilliseconds[1] = '1'; },
-    input => { input.report.selection.estimateSource = `sha256:${'c'.repeat(64)}`; },
+    input => { Object.assign(input.report.selection, {estimateSource: `sha256:${'c'.repeat(64)}`}); },
     input => { input.report.tasks[1].task = 1; },
     input => { input.report.tasks[1].realization = 'forced'; },
     input => { input.report.completionDescriptors[2].rows_cid = 'foreign'; },
     input => { input.report.storage.cleanupPending = true; },
     input => { input.report.cleanupMs = undefined; },
-  ]) {
+  ];
+  for (const change of changes) {
     const input = sample();
     input.calibration = {...input.calibration};
     change(input);

@@ -1,10 +1,17 @@
 // Timing evidence only. This cannot certify identity, resource accounting,
 // comparator equivalence, matrix completeness or whole-experiment acceptance.
 // Resample whole pairs so within-pair environmental variation stays paired.
-export function assessPairedTiming(pairs, {
+export type TimingSample = {status?: string} & Record<string, unknown>;
+export type TimingPair = {index: number; caseId: string; order?: readonly string[];
+  samples?: Readonly<Record<string, TimingSample | undefined>>};
+type TimingOptions = {
+  comparator: string; field: string; mode: string; threshold: number;
+  minimumPairs?: number; resamples?: number; confidence?: number; seed?: number;
+};
+export function assessPairedTiming(pairs: readonly TimingPair[] | undefined, {
   comparator, field, mode, threshold,
   minimumPairs = 7, resamples = 10000, confidence = 0.95, seed = 0x41637451,
-}) {
+}: TimingOptions) {
   if (!['baseline-actql', 'direct-duckdb',
     'direct-duckdb-with-identical-obligations-and-independent-holding',
     'uncalibrated-native-selection', 'artifact-read-buffer-64k', 'source-open-read-write', 'native-ascii-word-loop', 'canonical-continuation-rewrap', 'retained-preflight-iterator', 'bounded-text-retention', 'native-per-row-drain'].includes(comparator) ||
@@ -20,16 +27,16 @@ export function assessPairedTiming(pairs, {
       !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff) {
     throw new TypeError('InvalidTimingAssessment');
   }
-  const incomplete = reason => Object.freeze({status: 'incomplete', reason,
+  const incomplete = (reason: string) => Object.freeze({status: 'incomplete', reason,
     scope: 'paired-timing-only', comparator, field, mode});
-  if (!Array.isArray(pairs) || pairs.length < minimumPairs) return incomplete('insufficient-pairs');
+  if (pairs === undefined || !Array.isArray(pairs) || pairs.length < minimumPairs) return incomplete('insufficient-pairs');
   if (pairs.length > 10000 || pairs.length * resamples > 10000000) {
     throw new RangeError('TimingAssessmentWorkLimit');
   }
-  let caseId, firstOrder;
-  const values = [];
+  let caseId: string | undefined, firstOrder: string | undefined;
+  const values: [number, number][] = [];
   for (let index = 0; index < pairs.length; index++) {
-    const pair = pairs[index];
+    const pair: TimingPair | undefined = pairs[index];
     if (!pair || pair.index !== index || typeof pair.caseId !== 'string' || !pair.caseId.length) {
       return incomplete('invalid-pair-identity');
     }
@@ -50,11 +57,12 @@ export function assessPairedTiming(pairs, {
       return incomplete('unsuccessful-sample');
     }
     const a = reference[field], b = retained[field];
-    if (!Number.isFinite(a) || a < 0 || !Number.isFinite(b) || b < 0 ||
+    if (typeof a !== 'number' || !Number.isFinite(a) || a < 0 ||
+        typeof b !== 'number' || !Number.isFinite(b) || b < 0 ||
         (mode === 'ratio' && a === 0)) return incomplete('invalid-duration');
     values.push([a, b]);
   }
-  const statistic = indices => {
+  const statistic = (indices: readonly number[]) => {
     let a = 0, b = 0;
     // Sum scaled values to avoid overflowing merely because there are N samples.
     for (const index of indices) {
@@ -70,8 +78,8 @@ export function assessPairedTiming(pairs, {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return Math.floor(state / 0x100000000 * values.length);
   };
-  const draws = new Array(resamples);
-  const indices = new Array(values.length);
+  const draws = new Array<number>(resamples);
+  const indices = new Array<number>(values.length);
   for (let iteration = 0; iteration < resamples; iteration++) {
     for (let index = 0; index < indices.length; index++) indices[index] = randomIndex();
     draws[iteration] = statistic(indices);

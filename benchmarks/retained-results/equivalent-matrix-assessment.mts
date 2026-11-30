@@ -1,19 +1,23 @@
 // Aggregate raw paired evidence for the registered equivalent-obligations
 // comparator. This is one mandatory gate, not whole-experiment acceptance.
 import {assessEquivalentSeries} from './equivalent-series-assessment.mjs';
+import type {EquivalentPair} from './equivalent-series-assessment.mjs';
 import {retainedMatrix} from './fixtures.mjs';
 
-export function assessEquivalentMatrix(records, expectedRevision) {
+export type EquivalentRecord = {caseId: string; pairs?: readonly EquivalentPair[]};
+
+export function assessEquivalentMatrix(records: readonly (EquivalentRecord | null)[], expectedRevision: string) {
   if (!Array.isArray(records) ||
       !/^[0-9a-f]{40}$/.test(expectedRevision ?? '')) {
     throw new TypeError('InvalidEquivalentMatrixAssessment');
   }
   const fixtures = retainedMatrix();
-  const registered = new Set(fixtures.map(fixture => fixture.id));
-  const seen = new Map();
+  const registered = new Set<string>(fixtures.map(fixture => fixture.id));
+  const seen = new Map<string, EquivalentRecord['pairs']>();
   const unexpected = [];
   const duplicated = [];
-  for (const record of records) {
+  for (const candidate of records) {
+    const record: EquivalentRecord | null = candidate;
     if (!record || typeof record.caseId !== 'string' ||
         !registered.has(record.caseId)) {
       unexpected.push(record?.caseId ?? null);
@@ -25,7 +29,7 @@ export function assessEquivalentMatrix(records, expectedRevision) {
     }
     seen.set(record.caseId, record.pairs);
   }
-  let runtime, releaseArtifactSha256;
+  let runtime: string | undefined, releaseArtifactSha256: string | undefined;
   const cases = fixtures.map(fixture => {
     const assessment = assessEquivalentSeries(fixture, seen.get(fixture.id));
     if (assessment.status === 'incomplete') return assessment;
@@ -67,7 +71,7 @@ export function assessEquivalentMatrix(records, expectedRevision) {
   });
 }
 
-export function formatEquivalentMatrix(assessment) {
+export function formatEquivalentMatrix(assessment: ReturnType<typeof assessEquivalentMatrix>) {
   if (!assessment || assessment.scope !==
       'equivalent-obligations-27-case-timing-only') {
     throw new TypeError('InvalidEquivalentMatrixReport');
@@ -87,13 +91,13 @@ export function formatEquivalentMatrix(assessment) {
     '| --- | --- | ---: | --- | --- |',
   ];
   for (const entry of assessment.cases) {
-    const gates = entry.gates?.map(gate =>
+    const gates = ('gates' in entry ? entry.gates : undefined)?.map(gate =>
       gate.status === 'incomplete'
         ? `${gate.field}: incomplete (${gate.reason})`
         : `${gate.field}: ${gate.lower.toFixed(3)}–${gate.upper.toFixed(3)} ` +
           `(limit ${gate.threshold}, ${gate.status})`).join('; ') ?? '';
-    lines.push(`| ${entry.caseId} | ${entry.status} | ${entry.pairs ?? ''} | ` +
-      `${gates} | ${entry.reason ?? ''} |`);
+    lines.push(`| ${entry.caseId} | ${entry.status} | ${'pairs' in entry ? entry.pairs : ''} | ` +
+      `${gates} | ${'reason' in entry ? entry.reason : ''} |`);
   }
   if (assessment.unexpected.length || assessment.duplicated.length) {
     lines.push('', `Unexpected records: ${assessment.unexpected.length}. ` +

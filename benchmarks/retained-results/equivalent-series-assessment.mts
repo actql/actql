@@ -4,17 +4,34 @@ import {readFileSync} from 'node:fs';
 import {assessPairedTiming} from './paired-assessment.mjs';
 import {retainedMatrix} from './fixtures.mjs';
 import {workloads} from './fixtures.mjs';
+import type {TimingPair, TimingSample} from './paired-assessment.mjs';
 
-const sha256 = value => createHash('sha256').update(value).digest('hex');
+type Fixture = ReturnType<typeof retainedMatrix>[number];
+type Provenance = {revision?: string; sourceContentSha256?: string; releaseArtifactSha256?: string;
+  runtime?: string; registrationSha256?: string; programSha256?: string; sourceDefinitionSha256?: string};
+type PairSample = TimingSample & {acceptanceEligible?: boolean; cleanupMs?: number};
+export type EquivalentPair = TimingPair & {
+  status?: string; acceptanceEligible?: boolean; productProfile?: string; provenance?: Provenance;
+  nativeObligationAdmission?: {version?: string; accepted?: boolean};
+  selectionProfile?: {admitted?: boolean; estimateSource?: string};
+  identityEqual?: boolean; metadataEqual?: boolean; stageRowsEqual?: boolean; stageContentsEqual?: boolean;
+  equivalentObligationAdmission?: {accepted?: boolean};
+  transferWorkComparison?: {terminalReleaseConfirmed?: boolean};
+  logicalAccountingEquivalent?: boolean; acquisitionMetadataEquivalent?: boolean;
+  transferWorkAccountingEquivalent?: boolean;
+  samples?: Readonly<Record<string, PairSample | undefined>>;
+};
+
+const sha256 = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const registeredExperimentSha256 =
   '83fc5ce32f20de2492ef862726e057a03b43d46e0488023742550a25b4fff305';
 const equivalent = 'direct-duckdb-with-identical-obligations-and-independent-holding';
 const retained = 'retained-actql';
 
-export function assessEquivalentSeries(fixture, pairs) {
-  const incomplete = reason => Object.freeze({status: 'incomplete',
+export function assessEquivalentSeries(fixture: Fixture | undefined, pairs: readonly EquivalentPair[] | undefined) {
+  const incomplete = (reason: string) => Object.freeze({status: 'incomplete',
     scope: 'one-equivalent-comparator-only', caseId: fixture?.id, reason});
-  if (!fixture || !Array.isArray(pairs) || pairs.length < 7 || pairs.length > 1000) {
+  if (!fixture || pairs === undefined || !Array.isArray(pairs) || pairs.length < 7 || pairs.length > 1000) {
     return incomplete('missing-or-invalid-pairs');
   }
   const registrationSha256 = sha256(readFileSync(new URL('experiment.json', import.meta.url)));
@@ -30,10 +47,12 @@ export function assessEquivalentSeries(fixture, pairs) {
   }
   const programSha256 = sha256(JSON.stringify(fixture.program()));
   const sourceDefinitionSha256 = sha256(fixture.createSourceSql);
-  let revision, sourceContentSha256, releaseArtifactSha256, runtime;
-  let productProfile, nativeEstimateSource;
-  const timingPairs = [];
-  for (const [index, pair] of pairs.entries()) {
+  let revision: string | undefined, sourceContentSha256: string | undefined;
+  let releaseArtifactSha256: string | undefined, runtime: string | undefined;
+  let productProfile: 'native-direct' | 'node-managed' | undefined, nativeEstimateSource: string | undefined;
+  const timingPairs: TimingPair[] = [];
+  for (const [index, candidate] of pairs.entries()) {
+    const pair: EquivalentPair | undefined = candidate;
     const provenance = pair?.provenance;
     const native = pair?.productProfile === 'native-direct';
     if (native && fixture.rows !== 100 && fixture.rows !== 1000 &&
@@ -61,11 +80,11 @@ export function assessEquivalentSeries(fixture, pairs) {
     if (productProfile !== undefined &&
         productProfile !== (native ? 'native-direct' : 'node-managed') ||
         native && nativeEstimateSource !== undefined &&
-        nativeEstimateSource !== pair.selectionProfile.estimateSource) {
+        nativeEstimateSource !== pair.selectionProfile?.estimateSource) {
       return incomplete(`mixed-product-profile:${index}`);
     }
     productProfile = native ? 'native-direct' : 'node-managed';
-    if (native) nativeEstimateSource = pair.selectionProfile.estimateSource;
+    if (native) nativeEstimateSource = pair.selectionProfile?.estimateSource;
     if (!provenance || provenance.registrationSha256 !== registrationSha256 ||
       provenance.programSha256 !== programSha256 ||
       provenance.sourceDefinitionSha256 !== sourceDefinitionSha256 ||
@@ -93,8 +112,8 @@ export function assessEquivalentSeries(fixture, pairs) {
       b.acceptanceEligible !== true) {
       return incomplete(`unqualified-product-sample:${index}`);
     }
-    if (!Number.isFinite(a.cleanupMs) || a.cleanupMs < 0 ||
-      !Number.isFinite(b.cleanupMs) || b.cleanupMs < 0) {
+    if (typeof a.cleanupMs !== 'number' || !Number.isFinite(a.cleanupMs) || a.cleanupMs < 0 ||
+      typeof b.cleanupMs !== 'number' || !Number.isFinite(b.cleanupMs) || b.cleanupMs < 0) {
       return incomplete(`unreleased-sample:${index}`);
     }
     timingPairs.push({index, caseId: fixture.id, order: pair.order,
