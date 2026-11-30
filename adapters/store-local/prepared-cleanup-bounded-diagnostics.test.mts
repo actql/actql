@@ -1,7 +1,7 @@
 // Real Store/FD/prepared ownership; the portable contract-control is a double.
 // Bounded diagnostics do not establish Resource admission or a numeric profile.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
@@ -11,9 +11,9 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const cid = (value: string | Uint8Array) => 'sha256:' + createHash('sha256').update(value).digest('hex');
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-prepared-bounded-errors-'));
   const bytes = Buffer.from('original finite prepared bytes\n');
   const store = await openLocalPublicationStore({directory,
@@ -22,7 +22,9 @@ async function fixture(t) {
     maxContractNodes: 256, maxContractDepth: 32},
   createPublicationContractControlFixture());
   const originalUnlink = fs.unlink;
-  let prepared, passed = false;
+  type Writer = ReturnType<typeof store.createPreparedObjectWriter>;
+  type Prepared = Awaited<ReturnType<Writer['seal']>>['prepared'];
+  let prepared: Prepared | undefined, passed = false;
   t.after(async () => {
     fs.unlink = originalUnlink;
     syncBuiltinESMExports();
@@ -39,7 +41,7 @@ async function fixture(t) {
   prepared = physical.prepared;
   const objectPath = join(directory, 'objects', cid(bytes).slice(7));
   return {store, bytes, prepared, objectPath,
-    setFault(fault) {
+    setFault(fault: () => void | Promise<void>) {
       fs.unlink = async path => String(path) === objectPath ? fault() : originalUnlink(path);
       syncBuiltinESMExports();
     },

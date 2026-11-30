@@ -1,7 +1,7 @@
 // Independent physical-profile witnesses for C's pending Model capacity sum.
 // These do not admit a Model observation, install extra holding, or prove the
 // complete memory cost of crypto, parsing, control records or stream buffers.
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdtemp, open, rm, writeFile} from 'node:fs/promises';
@@ -11,13 +11,15 @@ import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
-const digest = text => `sha256:${createHash('sha256')
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+
+const digest = (text: string) => `sha256:${createHash('sha256')
   .update(text, 'utf8').digest('hex')}`;
 const control = createPublicationContractControlFixture();
 
-async function fixture(t, maxObjectBytes = 128 * 1024) {
+async function fixture(t: TestContext, maxObjectBytes = 128 * 1024) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-model-profile-'));
-  const stores = [];
+  const stores: Store[] = [];
   let passed = false;
   // One existing fixture cleanup: close every original Store before removing
   // its paths. FIFO after-hooks must not erase a live ownership file first.
@@ -45,7 +47,7 @@ async function fixture(t, maxObjectBytes = 128 * 1024) {
   const store = await openLocalPublicationStore(configuration, control);
   stores.push(store);
   return {store, configuration,
-    ownStore(value) { stores.push(value);return value; },
+    ownStore(value: Store) { stores.push(value);return value; },
     pass() { passed = true; }};
 }
 
@@ -56,7 +58,7 @@ test('Model physical profile: independent UTF-8 envelope sizes and original '
   // Fixed arithmetic: AES-GCM ciphertext length B; base64 4*ceil(B/3);
   // the closed envelope is 128 ASCII bytes before ciphertext. Expectations
   // are not calculated by the Store or from its observed envelope.
-  const vectors = [
+  const vectors: readonly (readonly [string, number, number])[] = [
     ['', 0, 128], ['a', 1, 132], ['ab', 2, 132], ['abc', 3, 132],
     ['é', 2, 132], ['e\u0301', 3, 132], ['\r\n', 2, 132],
     ['{"p":null}', 10, 144], ['x'.repeat(49153), 49153, 65668],

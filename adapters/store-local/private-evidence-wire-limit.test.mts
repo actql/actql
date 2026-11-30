@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -10,9 +10,9 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 
 // Actual encrypted Store; the existing protocol control is an explicit Core
 // double. This scalar clamp does not reserve bytes or acknowledge persistence.
-const cid = text => `sha256:${createHash('sha256').update(text).digest('hex')}`;
+const cid = (text: string | Uint8Array) => `sha256:${createHash('sha256').update(text).digest('hex')}`;
 const control = createPublicationContractControlFixture();
-async function fixture(t, maxObjectBytes) {
+async function fixture(t: TestContext, maxObjectBytes: number) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-wire-limit-'));
   const configuration = {directory, storeAuthorityCid: cid('wire-limit-authority'),
     privateEvidenceKey: Buffer.alloc(32, 9), capacityBytes: 1024 * 1024,

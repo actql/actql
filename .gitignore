@@ -6071,3 +6071,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/checker-plan-fixture.d.mts
 /proofs/ci-evidence/check-structural.test.mjs
 /proofs/ci-evidence/check-structural.test.d.mts
+/adapters/store-local/model-evidence-physical-profile.test.mjs
+/adapters/store-local/model-evidence-physical-profile.test.d.mts
+/adapters/store-local/prepared-cleanup-bounded-diagnostics.test.mjs
+/adapters/store-local/prepared-cleanup-bounded-diagnostics.test.d.mts
+/adapters/store-local/private-evidence-wire-limit.test.mjs
+/adapters/store-local/private-evidence-wire-limit.test.d.mts
