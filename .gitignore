@@ -5953,3 +5953,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/regression-workers.d.mts
 /proofs/relation-pipeline/capacity/regression-workers.test.mjs
 /proofs/relation-pipeline/capacity/regression-workers.test.d.mts
+/proofs/relation-pipeline/exploration-impact.mjs
+/proofs/relation-pipeline/exploration-impact.d.mts
+/proofs/relation-pipeline/corpus.test.mjs
+/proofs/relation-pipeline/corpus.test.d.mts

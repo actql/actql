@@ -2,7 +2,9 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { hash } from './inventory.mjs';
-export function classify(paths, failure = null) {
+type Decision = {required: boolean; reason: string; paths: readonly string[]};
+type Exploration = Decision & {revision: string | null; base: string | null; classifierDigest: string};
+export function classify(paths: readonly string[], failure: string | null = null): Decision {
   if (failure) return { required: true, reason: `Cannot establish diff: ${failure}`, paths: [] };
   if (!paths.length) return { required: true, reason: 'Empty diff cannot establish unchanged assumptions', paths };
   // Only these reviewed presentation-only files can skip fresh exploration.
@@ -13,13 +15,14 @@ export function classify(paths, failure = null) {
   return { required: relevant.length > 0, reason: relevant.length
     ? 'Runtime, proof, build, CI, specification or unclassified change' : 'Only reviewed presentation-only files changed', paths };
 }
-export function decision(root, env = process.env) {
-  const git = args => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+export function decision(root: string, env: NodeJS.ProcessEnv = process.env): Exploration {
+  const git = (args: readonly string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
   const head = git(['rev-parse', 'HEAD']);
   let base = env.ACTQL_PIPELINE_BASE;
   if (!base && env.GITHUB_EVENT_PATH) {
     try {
-      const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH));
+      const event: {pull_request?: {base?: {sha?: string}}; before?: string} =
+        JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
       base = event.pull_request?.base?.sha ?? event.before;
     } catch { /* Missing/invalid event is handled by the fail-open rule. */ }
   }

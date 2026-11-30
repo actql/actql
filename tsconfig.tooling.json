@@ -180,6 +180,8 @@
     "proofs/relation-pipeline/select.mts",
     "proofs/relation-pipeline/sort.mts",
     "proofs/relation-pipeline/take.mts",
+    "proofs/relation-pipeline/exploration-impact.mts",
+    "proofs/relation-pipeline/corpus.test.mts",
     "proofs/relation-pipeline/corpus.mts",
     "proofs/relation-pipeline/derive-acceptance.mts",
     "proofs/relation-pipeline/distinct-acceptance.mts",

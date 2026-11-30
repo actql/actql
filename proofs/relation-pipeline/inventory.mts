@@ -49,6 +49,7 @@ const pipelineTypeScriptStems = [
   'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
   'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
   'derive', 'distinct', 'filter', 'registry', 'rename', 'select', 'sort', 'take',
+  'exploration-impact', 'corpus.test',
   'corpus',
   'derive-acceptance',
   'distinct-acceptance',
