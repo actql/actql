@@ -312,20 +312,19 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     location.parent_path + "/" + location.directory_name
   }
   let (_, selected_child) = matches.subcommand.unwrap()
-  if operation == "result" {
+  let source_path = configuration_root + "/source"
+  let operator_roles = self.project is Some(project) &&
+    (
+      project.mock_declarations is Some(_) ||
+      project.portable_model is Some(_) ||
+      project.source_free_bindings is Some(_)
+    )
+  if operation == "result" && !operator_roles {
     return self.execute_adopted_saved_result(
       configuration_root, runtime, selected_child,
     )
   }
-  if local_sdk_product_command_requested(matches) {
-    if self.project is Some(project) &&
-      (
-        project.mock_declarations is Some(_) ||
-        project.portable_model is Some(_) ||
-        project.source_free_bindings is Some(_)
-      ) {
-      stop("LocalExecutionProfileUnsupported")
-    }
+  if local_sdk_product_command_requested(matches) && !operator_roles {
     if operation == "adopt" {
       return self.execute_sdk_product_adoption(
         location, configuration_root, selected_child,
@@ -335,8 +334,10 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       location, configuration_root, runtime, matches, operation, selected_child,
     )
   }
-  let quick_query = local_quick_query_requested(operation, selected_child)
-  let originals = if operation == "adopt" || quick_query {
+  let initializes = operation == "adopt" ||
+    local_quick_query_requested(operation, selected_child) ||
+    matches.subcommand is Some(("run", _))
+  let originals = if initializes {
     let parent = command_preparation_result(
       self.select_product_parent(location.parent_path),
       stage=Some("product-parent"),
@@ -344,17 +345,16 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     let ownership = parent
       .bootstrap_parent_ownership()
       .unwrap_or_else(() => stop("LocalProductHomeUntrusted"))
-    let intent = parent
-      .inspect_generation("product-initialization.json")
+    if parent
+      .inspect_directory(location.directory_name)
       .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
-    if intent is Some(_) {
-      None // Restore the original selection; never regenerate expiry or keys.
+      is Some(_) {
+      None
     } else {
-      if parent
-        .inspect_directory(location.directory_name)
-        .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
-        is Some(_) {
-        stop("LocalProductCustodyLost")
+      if operation != "adopt" &&
+        self.project is Some(project) &&
+        project.mock_declarations is Some(_) {
+        stop("ExplicitLocalAdoptionRequired")
       }
       let (mock, mock_preparation, host_configuration) = match self.project {
         Some(project) if operation == "adopt" &&
@@ -454,7 +454,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
         local_utc_now(),
         runtime.assets,
         runtime.manifest,
-        shared_journal=self.native_storage.journal_shared_wal_bytes > 0L,
+        shared_journal=true,
         query_contracts=runtime.physical
           .query_contract_assets()
           .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged")),
@@ -475,21 +475,20 @@ fn LocalCommandPreparationOriginal::execute_product_command(
   } else {
     None
   }
-  command_preparation_result(
-    self.stage_product(location.parent_path, location.directory_name, originals),
-    stage=Some("product-stage"),
-  )
-  // Selection is remembered only after the original excluded Product capture
-  // staged these initial bodies. The Native Session still proves first-key
-  // eligibility independently; restored/missing adopted state cannot rekey.
-  self.initial_product_selected = originals is Some(_)
-  let original_runtime = text_file(configuration_root, "runtime.json", 65536L)
+  if originals is Some(files) {
+    command_preparation_result(
+      self.stage_installation(location, files),
+      stage=Some("product-stage"),
+    )
+    self.initial_product_selected = true
+  }
+  let original_runtime = text_file(source_path, "runtime.json", 65536L)
   local_product_require_same_runtime_wire(
     original_runtime,
     @run_host.client_native_local_runtime_original(runtime.manifest),
   )
   let configuration = local_host_configuration_text_file(
-    configuration_root, "config.json",
+    source_path, "config.json",
   )
   let settings = local_host_settings(configuration)
   if settings.sqlite_library != runtime.sqlite ||
@@ -497,10 +496,8 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     !settings.installation_files.contains("runtime.json") {
     stop("PackagedLocalRuntimeChanged")
   }
-  // The same Product capture has already staged or restored these originals
-  // under its retained Lock. Internal runtime/settings reads do not start a
-  // second Product operation; the adoption Owner still binds their exact
-  // selection and observes current Account state before protected work.
+  // Bind runtime and configuration bytes to the same adoption before the
+  // state owner enters its first or retained Journal Read.
   if optional(matches, "input-root") is None {
     matches.values["input-root"] = [
       @env.current_dir().unwrap_or_else(() => {
@@ -508,7 +505,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       }),
     ]
   }
-  matches.values["config-root"] = [configuration_root]
+  matches.values["config-root"] = [source_path]
   matches.values["config-file"] = ["config.json"]
   let (_, child) = matches.subcommand.unwrap()
   execute_native_local_adoption(
@@ -573,7 +570,7 @@ fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
     local_utc_now(),
   ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
   command_preparation_result(
-    self.stage_sdk_product(location, originals),
+    self.stage_installation(location, originals.source_files()),
     stage=Some("product-stage"),
   )
 }
@@ -647,11 +644,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
           @run_host.client_local_publication_results_directory(),
         ),
       },
-      operation == "adopt" ||
-      (
-        local_quick_query_requested(operation, child) &&
-        self.initial_product_selected
-      ),
+      operation == "adopt" || self.initial_product_selected,
       model_configurations=settings.model_http_installations.map(models => {
         models.map(selected => {
           provider_id: selected.provider_id,
@@ -684,15 +677,9 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   // the original Session still checks eligibility before issuing material.
   let initialize_signing = (
       operation == "adopt" &&
-      (
-        child.flags.get("initialize-signing").unwrap_or(false) ||
-        self.initial_product_selected
-      )
+      child.flags.get("initialize-signing").unwrap_or(false)
     ) ||
-    (
-      local_quick_query_requested(operation, child) &&
-      self.initial_product_selected
-    )
+    (self.initial_product_selected && settings.initial_host_signing is Some(_))
   command_preparation_result(
     self.prepare_adopted_journal({
       initialize_signing,

@@ -171,21 +171,14 @@ fn local_result_file_deliveries(
       result_cid = committed.read.result_artifact_cid
       Ok(
         local_admitted_result_stream(
-          host~,
-          settings~,
           selected~,
           binding~,
           request~,
-          scope=actual.scope,
-          purpose=parameters.purpose,
-          result_name~,
-          format=destination.format,
-          attempt_id~,
           max_output=parameters.max_output_bytes,
           current~,
           store=actual.store,
-          retained=Some(business),
-          captured_selection=Some(actual.original),
+          retained=business,
+          captured_selection=actual.original,
           file_destination=Some(destination),
         ),
       )

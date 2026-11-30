@@ -122920,7 +122920,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "7205672ed14a95ef32f464661f02bebda03572cc1f1813187e8aa6fe2623392f",
+      "sha256": "06331c2340ccb8c23acb364db9d88aae5677b127c345ed20613e31e6af961bc3",
       "exports": [],
       "operations": [
         {
@@ -122996,12 +122996,8 @@
           "declaration": "LocalCommandPreparationOriginal : : select_product_parent ( self : LocalCommandPreparationOriginal , path : String , ) - > Result [ @ local_filesystem . Root , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::stage_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_product ( self : LocalCommandPreparationOriginal , parent : String , name : String , originals : Array [ ( String , Bytes ) ] ? , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
-        },
-        {
-          "name": "LocalCommandPreparationOriginal::stage_sdk_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_sdk_product ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : @ run_host . ClientLocalProductSDKBootstrapOriginals , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "name": "LocalCommandPreparationOriginal::stage_installation",
+          "declaration": "LocalCommandPreparationOriginal : : stage_installation ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : Array [ ( String , Bytes ) ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::text_file",
@@ -123038,10 +123034,9 @@
             "LocalCommandPreparationOriginal::retain_primary",
             "LocalCommandPreparationOriginal::select_configuration_root",
             "LocalCommandPreparationOriginal::select_product_parent",
-            "LocalCommandPreparationOriginal::stage_product",
             "LocalCommandPreparationOriginal::text_file",
             "prepare_local_command_preparation_original",
-            "LocalCommandPreparationOriginal::stage_sdk_product"
+            "LocalCommandPreparationOriginal::stage_installation"
           ],
           "exports": [],
           "attributes": {

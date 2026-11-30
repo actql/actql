@@ -568,9 +568,8 @@ come before or after the Program path.
 Local `adopt` and `sql` use `results/.actql-publication.sqlite3` and
 `state/client.sqlite3` in the installation directory. Explicit profiles use
 the same locations. Their source, Effect, and File output policies must be
-selected in the admitted configuration. A standard project with mock, model,
-or configured source bindings that requires those profiles reports
-`LocalExecutionProfileUnsupported` before it creates an installation.
+selected in the admitted configuration. For a new Mock installation, run
+`adopt` with the project's declared configuration before running SQL.
 
 If a first adoption stops after creating the Publication Store and before
 committing the Journal, preserve the entire original installation directory

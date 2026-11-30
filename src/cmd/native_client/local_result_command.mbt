@@ -219,21 +219,14 @@ fn LocalCommandResultOriginal::deliver(
     Err(issue) => stop(local_read_issue(issue))
   }
   local_admitted_result_stream(
-    host~,
-    settings~,
     selected~,
     binding~,
     request~,
-    scope~,
-    purpose~,
-    result_name~,
-    format~,
-    attempt_id~,
     max_output~,
     current~,
     store~,
-    retained=self.owner.business,
-    captured_selection=Some(original),
+    retained=self.owner.business.unwrap(),
+    captured_selection=original,
     material~,
   )
 }

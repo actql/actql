@@ -1242,64 +1242,10 @@ fn command_preparation_read_return_issue(
 }
 
 ///|
-// The trusted command snapshots selection inside its actual Read. The same
-// captured Product originals are rechecked; this never synthesizes a missing
-// installation marker, creates a replacement selection, or skips its claim.
-fn LocalCommandPreparationOriginal::stage_product(
-  self : LocalCommandPreparationOriginal,
-  parent : String,
-  name : String,
-  originals : Array[(String, Bytes)]?,
-) -> Result[Unit, LocalCommandPreparationIssue] {
-  native_timing_begin(13)
-  defer native_timing_end(13)
-  if !self.phase_open || self.closing || self.closed || self.primary is Some(_) {
-    return Err(CommandUnavailable)
-  }
-  try {
-    let product = match self.product {
-      Some(original) => original
-      None => {
-        let crypto = command_preparation_value(self.library(false))
-        let original = command_preparation_value(
-          @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
-            parent,
-            name,
-            crypto,
-            self.profile.diagnostic_ceiling,
-            originals~,
-          ).map_err(issue => CommandAdoption(issue)),
-        )
-        self.product = Some(original)
-        original
-      }
-    }
-    command_preparation_value(
-      product.open().map_err(issue => CommandAdoption(issue)),
-    )
-    |> ignore
-    // Restore already validates and stages the selected originals while
-    // holding this same Product Lock. Only an explicit initial selection
-    // reaches the constructor before its first staging attempt.
-    if originals is Some(_) {
-      command_preparation_value(
-        product.stage_configuration().map_err(issue => CommandAdoption(issue)),
-      )
-    }
-    Ok(())
-  } catch {
-    LocalCommandPreparationStop(issue) => {
-      self.retain_primary(issue)
-      Err(issue)
-    }
-  }
-}
-
-///|
-fn LocalCommandPreparationOriginal::stage_sdk_product(
+fn LocalCommandPreparationOriginal::stage_installation(
   self : LocalCommandPreparationOriginal,
   location : LocalProductLocation,
-  originals : @run_host.ClientLocalProductSDKBootstrapOriginals,
+  originals : Array[(String, Bytes)],
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   guard self.phase_open &&
     !self.closing &&
@@ -1309,19 +1255,17 @@ fn LocalCommandPreparationOriginal::stage_sdk_product(
     return Err(CommandUnavailable)
   }
   try {
-    let crypto = command_preparation_value(self.library(false))
     let product = command_preparation_value(
       @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
         location.parent_path,
         location.directory_name,
-        crypto,
         self.profile.diagnostic_ceiling,
       ).map_err(issue => CommandAdoption(issue)),
     )
     self.product = Some(product)
     command_preparation_value(
       product
-      .stage_sdk_configuration(originals)
+      .stage_installation_configuration(originals)
       .map_err(issue => CommandAdoption(issue)),
     )
     Ok(())
@@ -1422,7 +1366,8 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
     self.closing ||
     self.closed ||
     self.primary is Some(_) ||
-    self.adoption is Some(_) {
+    self.adoption is Some(_) ||
+    self.native_storage.journal_shared_wal_bytes <= 0L {
     return Err(CommandUnavailable)
   }
   try {
@@ -1458,13 +1403,12 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         )
       None => None
     }
-    let canonical_journal = self.native_storage.journal_shared_wal_bytes > 0L
     if capture
       .open(
         product=self.product,
         operator_host~,
         construction~,
-        canonical_journal~,
+        canonical_journal=true,
         retained_sdk_read~,
       )
       .issue()

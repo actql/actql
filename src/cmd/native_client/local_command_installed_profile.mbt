@@ -335,7 +335,7 @@ fn prepare_native_command_invocation(
     Ok(Some(value)) => value
     Ok(None) if explicit_operational =>
       stop("ExplicitLocalConfigurationRequiresOriginalSupplier")
-    Ok(None) => return // Separate unselected compatibility entrance only.
+    Ok(None) => stop("PackagedLocalRuntimeUnavailable")
     Err(_) => stop("LocalCommandPreparationUnavailable")
   }
   if command_preparation_invocation.val is Some(_) {

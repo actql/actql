@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "492772d76152d33766709a5502232ed769843d10322f99523dbfa1fd2796917e",
+  "syntaxProjectionSha256": "b2cdeeefc83aa27a614b303abbf55c490c83aac39f0f9b91fc30395ba38aca2c",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -100766,7 +100766,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_check.mbt",
-      "sha256": "36f51b217fb4269aa669e1e1111c2c647256605d470b04cc8d782fad561b34a2",
+      "sha256": "4dad45cda0f5f32f70dad3fbd6e2d5c2f69c522dd1c69a0472d65fe03607dada",
       "exports": [],
       "operations": [
         {
@@ -101070,7 +101070,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "7205672ed14a95ef32f464661f02bebda03572cc1f1813187e8aa6fe2623392f",
+      "sha256": "06331c2340ccb8c23acb364db9d88aae5677b127c345ed20613e31e6af961bc3",
       "exports": [],
       "operations": [
         {
@@ -101146,12 +101146,8 @@
           "declaration": "LocalCommandPreparationOriginal : : select_product_parent ( self : LocalCommandPreparationOriginal , path : String , ) - > Result [ @ local_filesystem . Root , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::stage_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_product ( self : LocalCommandPreparationOriginal , parent : String , name : String , originals : Array [ ( String , Bytes ) ] ? , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
-        },
-        {
-          "name": "LocalCommandPreparationOriginal::stage_sdk_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_sdk_product ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : @ run_host . ClientLocalProductSDKBootstrapOriginals , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "name": "LocalCommandPreparationOriginal::stage_installation",
+          "declaration": "LocalCommandPreparationOriginal : : stage_installation ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : Array [ ( String , Bytes ) ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::text_file",
@@ -101187,10 +101183,9 @@
             "LocalCommandPreparationOriginal::retain_primary",
             "LocalCommandPreparationOriginal::select_configuration_root",
             "LocalCommandPreparationOriginal::select_product_parent",
-            "LocalCommandPreparationOriginal::stage_product",
             "LocalCommandPreparationOriginal::text_file",
             "prepare_local_command_preparation_original",
-            "LocalCommandPreparationOriginal::stage_sdk_product"
+            "LocalCommandPreparationOriginal::stage_installation"
           ],
           "exports": [],
           "attributes": {

@@ -7,7 +7,7 @@
       "role": "common-semantics",
       "owner": "Existing Native command profile and original Local finite policy owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "bf595553ac9c9f862c1be544f45b0a38ecfc90ee276b143e508bb95d6d88a7cd",
+      "sha256": "b024566c0a20e41b26cff3e85b77a0ff09760e031d2c9b8342a677d453603170",
       "exports": [],
       "operations": [
         {
@@ -123,12 +123,12 @@
       "role": "physical-io",
       "owner": "Existing Native Result command and same captured Read/Store/Account owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "19eca1be260539f1efccc6dd215dd359f2f49e12192e8bd3a1ac1059405433b2",
+      "sha256": "56fc12631a1a93834da77366ef4c7cc43f118363d6aaadb5e53134d62bfdf98c",
       "exports": [],
       "operations": [
         {
           "name": "local_admitted_result_stream",
-          "declaration": "local_admitted_result_stream ( host ~ : @ local_host . NativeLocalHostConnection , settings ~ : LocalHostSettings , selected ~ : LocalOriginalRunSelection , binding ~ : @ local_host . NativeLocalReadPolicyBinding , request ~ : @ local_result . NativeResultAccessRequest , scope ~ : String , purpose ~ : String , result_name ~ : String , format ~ : String , attempt_id ~ : String , max_output ~ : Int , current ~ : ( ) - > Bool , store ~ : @ local_store . Store , retained ? : LocalCommandBusinessOriginal ?"
+          "declaration": "local_admitted_result_stream ( selected ~ : LocalOriginalRunSelection , binding ~ : @ local_host . NativeLocalReadPolicyBinding , request ~ : @ local_result . NativeResultAccessRequest , max_output ~ : Int , current ~ : ( ) - > Bool , store ~ : @ local_store . Store , retained ~ : LocalCommandBusinessOriginal , captured_selection ~ : @ local_host . NativeClientOriginalRunSelection , material ? : @ local_result . NativeResultMaterialReceiver ?"
         },
         {
           "name": "local_read_issue",

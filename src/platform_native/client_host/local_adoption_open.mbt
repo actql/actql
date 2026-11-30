@@ -14,8 +14,7 @@ fn begin_native_local_host_adoption_original(
   existing_only? : Bool = false,
   custody? : NativeLocalAdoptionOpenFailure? = None,
   root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
-  product_original? : NativeLocalProductConfigurationSession? = None,
-  sdk_product? : NativeLocalStagedSDKProduct? = None,
+  staged_product? : NativeLocalStagedProduct? = None,
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
@@ -83,15 +82,11 @@ fn begin_native_local_host_adoption_original(
   // Ordinary/manual adoption still refuses a named but uninstalled profile.
   if !standard_saved_account &&
     configuration.bootstrap_profile() is Some(profile) {
-    guard product_original is Some(product) else {
+    guard canonical_journal &&
+      profile == @authorization.local_mock_profile_identity() &&
+      source_name == "account.json" &&
+      (staged_product is Some(_) || existing_only) else {
       return Err(UninstalledBootstrapProfile)
-    }
-    match
-      product.require_mock_bootstrap_original(
-        source_ownership, source_name, source_body, profile,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
     }
   }
   let parent = match
@@ -122,7 +117,7 @@ fn begin_native_local_host_adoption_original(
     Err(issue) => return Err(Filesystem(issue))
   }
   let created = match original {
-    Some(_) if sdk_product is Some(_) => return Err(AmbiguousInitialization)
+    Some(_) if staged_product is Some(_) => return Err(AmbiguousInitialization)
     Some(value) => value
     None if existing_only => return Err(CustodyLost)
     None =>
@@ -186,7 +181,7 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if sdk_product is Some(staged) &&
+  if staged_product is Some(staged) &&
     !staged.matches_selection(
       parent,
       parent_ownership,
