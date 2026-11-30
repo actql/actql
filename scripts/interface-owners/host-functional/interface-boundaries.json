@@ -31224,7 +31224,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -32546,7 +32546,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -34367,7 +34367,7 @@
               },
               {
                 "path": "adapters/host-node/client-request-journal-submission-originals.mts",
-                "anchor": "if (!timingSafeEqual(Buffer.from(authenticated,"
+                "anchor": "if (!matchesEpochTag(Buffer.from(authority.authentication_key, 'hex'),"
               }
             ],
             "cancellation": [
@@ -36012,7 +36012,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -37380,7 +37380,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -38178,7 +38178,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -40949,7 +40949,7 @@
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/client-request-journal-sql.mts",
+                "path": "adapters/host-node/client-request-journal.mts",
                 "anchor": "const transaction = createSqliteTransaction(database, 'ClientRequestJournal');"
               },
               {
@@ -45757,7 +45757,7 @@
             "responsibility": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "docs/design/oss-host-authorization.md",
@@ -45799,7 +45799,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
@@ -45833,7 +45833,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "validSubmissionName, validNamedSubmissionAttempt} from"
+                "anchor": "validSubmissionName, validNamedSubmissionAttempt, validSubmissionAttempt} from"
               },
               {
                 "path": "docs/spec/execution.md",
@@ -45913,7 +45913,7 @@
             "synchronization": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "docs/design/oss-host-authorization.md",
@@ -46437,7 +46437,7 @@
             "responsibility": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "docs/design/oss-host-authorization.md",
@@ -46475,7 +46475,7 @@
             "inputsOutputs": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
@@ -46505,7 +46505,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "validSubmissionName, validNamedSubmissionAttempt} from"
+                "anchor": "validSubmissionName, validNamedSubmissionAttempt, validSubmissionAttempt} from"
               },
               {
                 "path": "docs/spec/execution.md",
@@ -46581,7 +46581,7 @@
             "synchronization": [
               {
                 "path": "adapters/host-node/client-submission.mts",
-                "anchor": "export function installNodeClientSubmission({journal, moon, authorizedScope,"
+                "anchor": "function installJournalSubmission({journal, moon, authorizedScope,"
               },
               {
                 "path": "docs/design/oss-host-authorization.md",
@@ -58215,7 +58215,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
-                "anchor": "Reflect.apply(originalStatus, originalStore, []).closed !== false"
+                "anchor": "Reflect.apply(status, store, []).closed !== false"
               }
             ],
             "resources": [
@@ -121045,7 +121045,7 @@
             "synchronization": [
               {
                 "path": "adapters/host-node/ordinary-host-journal.mts",
-                "anchor": "return Object.freeze({pending: nativePending() || privateEvidencePending()});"
+                "anchor": "if (nativePending() || privateEvidencePending() || valuesStateUnknown) return Object.freeze({pending: true});"
               }
             ],
             "failure": [
@@ -121122,7 +121122,7 @@
             "synchronization": [
               {
                 "path": "adapters/host-node/ordinary-host-journal.mts",
-                "anchor": "return Object.freeze({pending: nativePending() || privateEvidencePending()});"
+                "anchor": "if (nativePending() || privateEvidencePending() || valuesStateUnknown) return Object.freeze({pending: true});"
               }
             ],
             "failure": [
@@ -134531,7 +134531,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
-                "anchor": "Reflect.apply(originalStatus, originalStore, []).closed !== false"
+                "anchor": "Reflect.apply(status, store, []).closed !== false"
               }
             ],
             "resources": [
@@ -134599,7 +134599,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
-                "anchor": "Reflect.apply(originalStatus, originalStore, []).closed !== false"
+                "anchor": "Reflect.apply(status, store, []).closed !== false"
               }
             ],
             "resources": [

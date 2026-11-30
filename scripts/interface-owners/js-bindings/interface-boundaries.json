@@ -61598,7 +61598,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -62402,7 +62402,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
-                "anchor": "Reflect.apply(originalStatus, originalStore, []).closed !== false"
+                "anchor": "Reflect.apply(status, store, []).closed !== false"
               }
             ],
             "resources": [
@@ -65303,7 +65303,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -69456,7 +69456,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "authorization = await standardAccountPreparation!.adopt(moon, {"
+                "anchor": "subjects => standardAccountPreparation!.adopt(moon, subjects, store!));"
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
@@ -126406,7 +126406,7 @@
             "resources": [
               {
                 "path": "adapters/host-node/local-acquired-task-publication.mts",
-                "anchor": "effectiveDataPolicyCid, localRetentionTimes(now), retentionDependencies, limits);"
+                "anchor": "effectiveDataPolicyCid, control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);"
               }
             ],
             "extension": [
@@ -127062,7 +127062,7 @@
             "resources": [
               {
                 "path": "adapters/host-node/local-source-free-plan.mts",
-                "anchor": "localRetentionTimes(now), retentionDependencies, limits);"
+                "anchor": "control.selectLocalNodePublicationClock(now()), retentionDependencies, limits);"
               }
             ],
             "extension": [

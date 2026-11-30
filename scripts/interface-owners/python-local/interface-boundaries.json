@@ -105166,7 +105166,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "row.body.length() > 131072"
+                "anchor": "row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES"
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
@@ -105302,7 +105302,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "row.body.length() > 131072"
+                "anchor": "row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES"
               }
             ],
             "extension": [
@@ -106606,7 +106606,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "row.body.length() > 131072"
+                "anchor": "row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES"
               }
             ],
             "extension": [
@@ -107317,7 +107317,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "row.body.length() > 131072"
+                "anchor": "row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES"
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
@@ -107461,7 +107461,7 @@
               },
               {
                 "path": "src/run_publication_host/client_task_material_original.mbt",
-                "anchor": "row.body.length() > 131072"
+                "anchor": "row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES"
               }
             ],
             "extension": [
