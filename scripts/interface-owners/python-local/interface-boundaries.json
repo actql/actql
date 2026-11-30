@@ -4,6 +4,18 @@
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
+      "module": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+      "sha256": "700b7e2073d57e602c40171c9e6b858438695f95029172cb5e48c81d965a7816",
+      "generator": {
+        "path": "scripts/generate-local-sqlite-format.mts",
+        "anchor": "generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',"
+      },
+      "freshness": {
+        "path": "scripts/generate-local-sqlite-format.mts",
+        "anchor": "if (mode === '--check') throw new Error('Local SQLite format drift: ' + path);"
+      }
+    },
+    {
       "module": "packages/python-sdk/src/actql_sdk/_duckdb_environment.py",
       "sha256": "23c0704887bd927ceef9b67e060dc37dff950396c7df8b50aeddde812cbfbab8",
       "generator": {
@@ -136,6 +148,157 @@
     }
   ],
   "declarations": [
+    {
+      "exports": [
+        "APPLICATION_ID",
+        "CATALOG",
+        "JOURNAL_DATABASE_FILE",
+        "JOURNAL_MODE",
+        "LOCKING_MODE",
+        "ORDINARY_RESERVATION_LIMIT",
+        "PUBLICATION_APPLICATION_ID",
+        "PUBLICATION_CATALOG",
+        "PUBLICATION_DATABASE_FILE",
+        "PUBLICATION_READ_EVIDENCE_FOR_SCOPE",
+        "PUBLICATION_RESULTS_DIRECTORY",
+        "READ_CATALOG",
+        "READ_PUBLICATION_CATALOG",
+        "RUN_DEFINITION_EXPRESSION",
+        "RUN_DEFINITION_NAMESPACE",
+        "RUN_ID_LOCATOR_NAMESPACE",
+        "STATE_DIRECTORY",
+        "SYNCHRONOUS"
+      ],
+      "imports": [],
+      "module": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+      "operations": [],
+      "sha256": "700b7e2073d57e602c40171c9e6b858438695f95029172cb5e48c81d965a7816",
+      "responsibilityFacet": "primary",
+      "role": "generated-binding",
+      "owner": "Local SQLite format and Python LocalByteStore",
+      "contracts": [
+        {
+          "operations": [
+            "<module>"
+          ],
+          "exports": [
+            "APPLICATION_ID",
+            "CATALOG",
+            "JOURNAL_DATABASE_FILE",
+            "JOURNAL_MODE",
+            "LOCKING_MODE",
+            "ORDINARY_RESERVATION_LIMIT",
+            "PUBLICATION_APPLICATION_ID",
+            "PUBLICATION_CATALOG",
+            "PUBLICATION_DATABASE_FILE",
+            "PUBLICATION_READ_EVIDENCE_FOR_SCOPE",
+            "PUBLICATION_RESULTS_DIRECTORY",
+            "READ_CATALOG",
+            "READ_PUBLICATION_CATALOG",
+            "RUN_DEFINITION_EXPRESSION",
+            "RUN_DEFINITION_NAMESPACE",
+            "RUN_ID_LOCATOR_NAMESPACE",
+            "STATE_DIRECTORY",
+            "SYNCHRONOUS"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"connectionProfile\": {"
+              },
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+                "anchor": "# Generated from scripts/local-sqlite-format.json."
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',"
+              },
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+                "anchor": "# Generated from scripts/local-sqlite-format.json."
+              }
+            ],
+            "identity": [
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+                "anchor": "PUBLICATION_APPLICATION_ID = "
+              },
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+                "anchor": "APPLICATION_ID = "
+              }
+            ],
+            "ownership": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"stateOwnership\": {"
+              },
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_storage.py",
+                "anchor": "def reopen_owned_file("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"connectionProfile\": {"
+              },
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_storage.py",
+                "anchor": "f'PRAGMA main.locking_mode = {_sqlite_format.LOCKING_MODE}'"
+              }
+            ],
+            "failure": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "if (mode === '--check') throw new Error('Local SQLite format drift: ' + path);"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_retained_store_open.py",
+                "anchor": "def test_ordinary_wal_checks_committed_schema_before_opening_original("
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "Importing storage constants does not start a database operation."
+            },
+            "resources": [
+              {
+                "path": "packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py",
+                "anchor": "ORDINARY_RESERVATION_LIMIT = "
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_retained_store_open.py",
+                "anchor": "def test_ordinary_wal_checks_committed_schema_before_opening_original("
+              }
+            ],
+            "extension": [
+              {
+                "path": "scripts/local-sqlite-format.json",
+                "anchor": "\"connectionProfile\": {"
+              },
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',"
+              }
+            ],
+            "verification": [
+              {
+                "path": "scripts/generate-local-sqlite-format.mts",
+                "anchor": "if (mode === '--check') throw new Error('Local SQLite format drift: ' + path);"
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_retained_store_open.py",
+                "anchor": "def test_ordinary_wal_checks_committed_schema_before_opening_original("
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
       "module": "packages/native-cli/bin/actql.mjs",
       "responsibilityFacet": "primary",
