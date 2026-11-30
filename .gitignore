@@ -6093,3 +6093,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/execution-recipes.test.d.mts
 /proofs/ci-evidence/protected-registration.test.mjs
 /proofs/ci-evidence/protected-registration.test.d.mts
+/proofs/ci-evidence/mutation-observation.mjs
+/proofs/ci-evidence/mutation-observation.d.mts

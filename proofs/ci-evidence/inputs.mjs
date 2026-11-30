@@ -72,6 +72,8 @@ const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.t
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
 export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
+export const mutationObservationRuntime = 'proofs/ci-evidence/mutation-observation.mjs';
+export const mutationObservationOriginal = 'proofs/ci-evidence/mutation-observation.mts';
 export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
 export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
 export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
@@ -92,7 +94,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/ci-evidence/isolation.mjs', 'proofs/ci-evidence/isolated-mutations.mjs',
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
   mutationInventoryRuntime,
-  'proofs/ci-evidence/mutation-observation.mjs',
+  mutationObservationRuntime,
   'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', proofOriginTransportRuntime, 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
   'proofs/ci-evidence/Reuse.lean', 'proofs/ci-evidence/Claims.lean',
@@ -109,6 +111,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
+  [mutationObservationRuntime, mutationObservationOriginal],
   [planCheckerRuntime, planCheckerOriginal],
   [proofOriginTransportRuntime, proofOriginTransportOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],

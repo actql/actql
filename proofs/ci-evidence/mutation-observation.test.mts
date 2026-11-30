@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mutationIds, mutationContracts} from './mutation-inventory.mjs';
-// @ts-expect-error TS7016: The scientific observation projection is maintained in JavaScript.
 import {mutationObservation} from './mutation-observation.mjs';
 
 type ObservationFixture = {

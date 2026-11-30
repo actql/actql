@@ -135,6 +135,7 @@
     "proofs/ci-evidence/checker-plan-fixture.mts",
     "proofs/ci-evidence/check-structural.test.mts",
     "proofs/ci-evidence/git-inputs.test.mts",
+    "proofs/ci-evidence/mutation-observation.mts",
     "proofs/ci-evidence/mutation-observation.test.mts",
     "proofs/ci-evidence/execution-recipes.test.mts",
     "proofs/ci-evidence/protected-registration.test.mts",
