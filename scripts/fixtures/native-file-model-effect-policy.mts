@@ -6,7 +6,8 @@ const view = 'sha256:6adb9500ec361c701d568825b2d32acf78fd74f88aa4c5b570487b24423
 
 export function nativeFileModelEffectPolicy() {
   const expectedPolicy = () => ({
-    version: 'actql-effective-data-policy/0.1', classification: 'unknown', unknown_provenance: true,
+    version: 'actql-effective-data-policy/0.1' as const,
+    classification: 'unknown' as const, unknown_provenance: true as const,
     source_data_policy_cids: [dataPolicy], source_response_policy_cids: [response],
   });
   return {modelRawDataPolicy: expectedPolicy(), finalResultPolicy: expectedPolicy(),
