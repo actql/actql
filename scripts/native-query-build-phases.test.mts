@@ -3,9 +3,12 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import {nativeQueryCoverage,runNativeQueryTests,readNativeQuerySources,selectNativeQueryTests} from './native-query-coverage.mjs';
 import {nativeQuerySourceFixture} from './fixtures/native-query-source-fixture.mjs';
-function fixture(t){
+type Invocation = {args: string[]; original: string};
+type PhaseObservation = {scope: string; owner: string; phase: string; succeeded: boolean; milliseconds: number};
+function fixture(t: TestContext){
  const root=mkdtempSync(join(tmpdir(),'actql-query-build-phases-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
  const cwd=join(root,'source');
  for(const [path,text] of Object.entries(nativeQuerySourceFixture())){
@@ -26,15 +29,15 @@ if(compile){
  const n=Number(process.env.FIXTURE_EXPECTED)-(process.env.FIXTURE_SHORT?1:0);console.log('Total tests: '+n+', passed: '+n+', failed: 0.');
 }
 `,{mode:0o700});
- const env={...process.env,...Object.fromEntries(nativeQueryCoverage.requiredEnvironment['remote-runtime'].map(name=>[name,'1'])),
+ const env: NodeJS.ProcessEnv={...process.env,...Object.fromEntries(nativeQueryCoverage.requiredEnvironment['remote-runtime'].map(name=>[name,'1'])),
   FIXTURE_COMMANDS:commands,FIXTURE_EXECUTIONS:executions,FIXTURE_ARTIFACT:join(root,'compiled'),FIXTURE_ORIGINAL:'same original'};
  const selection=selectNativeQueryTests('remote-runtime',readNativeQuerySources(cwd),env),targetDirectory=join(root,'target');
  env.FIXTURE_EXPECTED=String(selection.expected);
- const calls=()=>readFileSync(commands,'utf8').trim().split('\n').map(JSON.parse);
+ const calls=(): Invocation[]=>readFileSync(commands,'utf8').trim().split('\n').map(JSON.parse as (line: string) => Invocation);
  return {moon,env,cwd,targetDirectory,calls,executions,selection};
 }
-async function observations(operation,{broken=false}={}){
- const records=[],original=console.error;
+async function observations<Value>(operation: ()=>Value|Promise<Value>,{broken=false}={}){
+ const records: PhaseObservation[]=[],original=console.error;
  console.error=line=>{if(typeof line==='string'&&line.startsWith('ACTQL_NATIVE_CI_PHASE ')){
   if(broken)throw new Error('reporting unavailable');records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)));
  }else original(line);};
@@ -50,17 +53,17 @@ test('Query build and execution keep identical original inputs and execute the a
  assert(!original.includes('--strip')&&!original.includes('--release'));
 });
 test('Query original build failure stops before any case execution and retains compiler refusal',async t=>{
- const f=fixture(t);f.env.FIXTURE_BUILD_FAIL='1';let failure;
+ const f=fixture(t);f.env.FIXTURE_BUILD_FAIL='1';let failure: unknown;
  const {records}=await observations(async()=>{try{await runNativeQueryTests(f.moon,'remote-runtime',f);}catch(error){failure=error;}});
- assert(failure);assert.match(failure.message,/original compiler refusal/u);
+ assert(failure);assert.match((failure as Error).message,/original compiler refusal/u);
  assert.equal(f.calls().length,1);assert(f.calls()[0].args.includes('--build-only'));
  assert.deepEqual(records.map(x=>[x.phase,x.succeeded]),[['compile',false]]);
  assert.throws(()=>readFileSync(f.executions),{code:'ENOENT'});
 });
 test('Query successful build cannot qualify missing required execution cases',async t=>{
- const f=fixture(t);f.env.FIXTURE_SHORT='1';let failure;
+ const f=fixture(t);f.env.FIXTURE_SHORT='1';let failure: unknown;
  const {records}=await observations(async()=>{try{await runNativeQueryTests(f.moon,'remote-runtime',f);}catch(error){failure=error;}});
- assert(failure);assert.match(failure.message,/coverage mismatch/u);
+ assert(failure);assert.match((failure as Error).message,/coverage mismatch/u);
  assert.deepEqual(records.map(x=>[x.phase,x.succeeded]),[['compile',true],['execute',false]]);
  assert.equal(readFileSync(f.executions,'utf8'),'one original case group\n');
 });
