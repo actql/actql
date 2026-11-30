@@ -5903,3 +5903,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/sort.mjs
 /proofs/relation-pipeline/take.d.mts
 /proofs/relation-pipeline/take.mjs
+/proofs/relation-pipeline/capacity/instrument.test.d.mts
+/proofs/relation-pipeline/capacity/instrument.test.mjs
+/proofs/relation-pipeline/sites.d.mts
+/proofs/relation-pipeline/sites.mjs
