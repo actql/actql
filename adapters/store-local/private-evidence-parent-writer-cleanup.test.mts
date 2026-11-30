@@ -12,7 +12,7 @@ import {createPublicationContractControlFixture} from
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: string) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 test('existing private holding retains the original construction writer until same cleanup succeeds', async t => {
   const directory = await fs.mkdtemp(join(tmpdir(), 'actql-c-parent-writer-'));
   const store = await openLocalPublicationStore({directory,
@@ -22,13 +22,15 @@ test('existing private holding retains the original construction writer until sa
   const originalOpen = fs.open;
   const primary = Object.freeze(Object.assign(new Error('OriginalParentWriteFailed'),
     {code: 'OriginalParentWriteFailed'}));
-  let handle, owner, writes = 0, writers = 0, closes = 0, passed = false;
+  let handle: Awaited<ReturnType<typeof originalOpen>> | undefined;
+  let owner: ReturnType<typeof preparePrivatePublicationHolding> | undefined;
+  let writes = 0, writers = 0, closes = 0, passed = false;
   fs.open = async (...args) => {
     const actual = await Reflect.apply(originalOpen, fs, args);
     if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return actual;
     handle = actual;
     writers++;
-    return new Proxy(actual, {get(target, key) {
+    return new Proxy(actual as Awaited<ReturnType<typeof originalOpen>>, {get(target, key) {
       if (key === 'write') return async () => { writes++; throw primary; };
       if (key === 'close') return async () => {
         if (++closes === 1) throw new Error('OriginalParentCloseFailed');
@@ -53,9 +55,9 @@ test('existing private holding retains the original construction writer until sa
   owner = preparePrivatePublicationHolding(store, {name: 'model_invocation_evidence',
     semanticCid: cid('original parent semantic'), holdingCid: cid('original parent holding'), wire: 'abc'});
   await assert.rejects(owner.commit(), error => {
-    assert.equal(error.cause, primary);
-    assert.equal(error.cleanupHandle, owner);
-    assert.equal(error.cleanupPending, true);
+    assert.equal((error as {cause?: unknown}).cause, primary);
+    assert.equal((error as {cleanupHandle?: unknown}).cleanupHandle, owner);
+    assert.equal((error as {cleanupPending?: unknown}).cleanupPending, true);
     return true;
   });
   assert.equal(owner.status().preparedPending, true);

@@ -1038,7 +1038,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1074,7 +1074,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1148,7 +1148,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1180,7 +1180,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1255,7 +1255,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1291,7 +1291,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1637,7 +1637,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1673,7 +1673,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -7857,7 +7857,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -8333,7 +8333,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               },
               {
@@ -10582,7 +10582,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "actual Store failed close retains original ownership and key for single-flight retry"
               },
               {
@@ -20402,7 +20402,7 @@
                 "anchor": "metadata read pins the FD and requests only the declared bytes plus probe"
               },
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "opening cleanup preserves frozen primary and closes failed original reader before ownership"
               },
               {

@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, open, link, unlink, readFile, rm} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -7,16 +7,17 @@ import {createObjectWriterOwner} from './object-writer-owner.mjs';
 
 const text = '[{"id":1},{"id":2}]';
 const cid = 'sha256:7dcee6a0c50483d0fb68d53b37822d55409a37928ffa228c6b9a482e3373e770';
-async function physicalFixture(t, {partial = 32, hold = false, failSecond = false} = {}) {
+async function physicalFixture(t: TestContext, {partial = 32, hold = false, failSecond = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-physical-batch-'));
   let held = true, releases = 0, writes = 0, attempts = 0, bytes = 0, closePending = false;
-  let entered, resume;
-  const firstWrite = new Promise(resolve => { entered = resolve; });
-  const continued = new Promise(resolve => { resume = resolve; });
+  let entered!: () => void, resume!: () => void;
+  const firstWrite = new Promise<void>(resolve => { entered = resolve; });
+  const continued = new Promise<void>(resolve => { resume = resolve; });
   const original = Object.freeze(Object.assign(new Error('original partial write failure'), {code: 'EIO'}));
   const reservation = {get held() { return held; }, release() {
     assert(held); held = false; releases++; return true;
   }};
+  // @ts-expect-error This fixture exercises the writer without tracked object custody.
   const writer = createObjectWriterOwner(32, false, reservation, {
     stagingDirectory: root, objectsDirectory: root,
     async open(path, flags, mode) {

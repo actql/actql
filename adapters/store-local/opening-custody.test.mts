@@ -2,12 +2,20 @@ import assert from 'node:assert/strict';
 import {chmod, lstat, mkdtemp, open, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {retainStoreOpeningFailure as retain} from './publication-store-io.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-async function fixture(t) {
+type OpeningFailure = Readonly<{
+  code: string;
+  cause: NodeJS.ErrnoException;
+  primaryFailure: unknown;
+  cleanupError: NodeJS.ErrnoException;
+  cleanupHandle: {status(): {pending: boolean}; retry(): Promise<Readonly<{pending: boolean}>>};
+}>;
+
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-store-opening-custody-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const configuration = {directory, storeAuthorityCid: 'sha256:' + 'a'.repeat(64),
@@ -36,25 +44,25 @@ test('actual Store failed opening cleanup retains exact ownership for same-handl
   const probe = await open(f.directory, 'r');
   const prototype = Object.getPrototypeOf(probe), sync = prototype.sync;
   await probe.close();
-  let blocked = false, failure;
+  let blocked = false, failure!: OpeningFailure;
   t.after(async () => {
     prototype.sync = sync;
     await chmod(ownershipDirectory, 0o700).catch(() => {});
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
   });
-  prototype.sync = async function(...args) {
+  prototype.sync = async function(this: Awaited<ReturnType<typeof open>>, ...args: unknown[]) {
     const result = await Reflect.apply(sync, this, args);
-    if (!blocked && new Error().stack.includes('at async acquireStoreOwnership ')) {
+    if (!blocked && new Error().stack!.includes('at async acquireStoreOwnership ')) {
       // Stage durability precedes final visibility; block the published Owner only.
-      try {await lstat(ownershipDirectory);} catch (cause) {if (cause.code === 'ENOENT') return result; throw cause;}
+      try {await lstat(ownershipDirectory);} catch (cause) {if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return result; throw cause;}
       blocked = true;
       await chmod(ownershipDirectory, 0o500);
     }
     return result;
   };
   await assert.rejects(openLocalPublicationStore(f.configuration, f.control), error => {
-    failure = error;
-    return error.code === 'InvalidPublicationStagingObject';
+    failure = error as OpeningFailure;
+    return (error as OpeningFailure).code === 'InvalidPublicationStagingObject';
   });
   prototype.sync = sync;
   assert(blocked);
@@ -62,7 +70,7 @@ test('actual Store failed opening cleanup retains exact ownership for same-handl
   assert.equal(failure.cleanupError.code, 'EACCES');
   assert.equal(failure.cleanupHandle.status().pending, true);
   const owner = await readFile(join(ownershipDirectory, 'owner.json'));
-  assert.equal(JSON.parse(owner).pid, process.pid);
+  assert.equal(JSON.parse(owner.toString('utf8')).pid, process.pid);
   const first = failure.cleanupHandle.retry();
   assert.strictEqual(failure.cleanupHandle.retry(), first);
   await assert.rejects(first, {code: 'EACCES'});
@@ -78,7 +86,7 @@ test('actual Store failed opening cleanup retains exact ownership for same-handl
 });
 
 test('opening cleanup preserves frozen primary and closes failed original reader before ownership', async () => {
-  const events = [];
+  const events: string[] = [];
   let readerPending = true, rejectReader = true;
   const readFailure = new Error('OriginalReaderClosePending');
   const reader = {
@@ -94,7 +102,7 @@ test('opening cleanup preserves frozen primary and closes failed original reader
     {code: 'OriginalOpeningFailed', cleanupHandle: reader}));
   const key = Buffer.alloc(32, 7);
   const owner = {async release() { events.push('owner-release'); return true; }};
-  const failure = await retain(cause, owner, key);
+  const failure = await retain(cause, owner, key) as OpeningFailure;
   assert.strictEqual(failure.cause, cause);
   assert.strictEqual(failure.primaryFailure, cause);
   assert.strictEqual(failure.cleanupError, readFailure);
@@ -115,8 +123,8 @@ test('opening cleanup does not convert absent/unconfirmed ownership into complet
   let releases = 0;
   const key = Buffer.alloc(32, 7);
   const cause = new Error('OriginalOpeningFailed');
-  const failure = await retain(cause, {async release() { releases++; return false; }}, key);
-  assert.equal(failure.cleanupError.code, 'PublicationStoreOwnershipLost');
+  const failure = await retain(cause, {async release() { releases++; return false; }}, key) as OpeningFailure;
+  assert.equal((failure.cleanupError as NodeJS.ErrnoException).code, 'PublicationStoreOwnershipLost');
   assert.equal(failure.cleanupHandle.status().pending, true);
   await assert.rejects(failure.cleanupHandle.retry(), {code: 'PublicationStoreOwnershipLost'});
   assert.equal(releases, 2);

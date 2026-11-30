@@ -3,17 +3,17 @@ import assert from 'node:assert/strict';
 import {chmod, lstat, mkdtemp, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-store-close-retirement-'));
   const key = Buffer.alloc(32, 7), from = Buffer.from;
-  let ownedKey;
+  let ownedKey: Buffer | undefined;
   // Test-only observation of the actual configuration copy, not a product
   // getter or a replacement Store/cleanup implementation.
-  Buffer.from = function(value, ...args) {
+  Buffer.from = function(this: BufferConstructor, value: unknown, ...args: unknown[]) {
     const result = Reflect.apply(from, this, [value, ...args]);
     if (value === key) ownedKey = result;
     return result;
@@ -72,10 +72,10 @@ test('actual Store absent or foreign ownership cannot authorize key retirement',
     await assert.rejects(f.store.close(), {code: 'ENOENT'});
     assert.equal(f.store.status().closed, false);
     assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
-    const foreign = {...JSON.parse(f.original), token: 'foreign'};
+    const foreign = {...JSON.parse(f.original.toString('utf8')), token: 'foreign'};
     await writeFile(f.record, JSON.stringify(foreign), {flag: 'wx'});
     await assert.rejects(f.store.close(), {code: 'PublicationStoreOwnershipLost'});
-    assert.deepEqual(JSON.parse(await readFile(f.record)), foreign);
+    assert.deepEqual(JSON.parse(await readFile(f.record, 'utf8')), foreign);
     assert.deepEqual(f.ownedKey, Buffer.alloc(32, 7));
   } finally {
     await rm(f.record, {force: true});

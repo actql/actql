@@ -6095,3 +6095,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/protected-registration.test.d.mts
 /proofs/ci-evidence/mutation-observation.mjs
 /proofs/ci-evidence/mutation-observation.d.mts
+/adapters/store-local/close-retirement.test.mjs
+/adapters/store-local/close-retirement.test.d.mts
+/adapters/store-local/opening-custody.test.mjs
+/adapters/store-local/opening-custody.test.d.mts
+/adapters/store-local/object-writer-batches.test.mjs
+/adapters/store-local/object-writer-batches.test.d.mts
+/adapters/store-local/private-evidence-parent-writer-cleanup.test.mjs
+/adapters/store-local/private-evidence-parent-writer-cleanup.test.d.mts
