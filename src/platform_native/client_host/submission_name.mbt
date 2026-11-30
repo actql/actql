@@ -20,46 +20,6 @@ fn named_submission_index(
 }
 
 ///|
-// Fresh installer initialization only. Absence on restore is never repaired.
-fn initialize_native_client_submitted_names(
-  database : @sqlite.Database,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
-  canonical_catalog? : Bool = false,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if client_journal_transaction_fenced(
-      database,
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    return Err(Fenced)
-  }
-  for
-    namespace_id in [
-      "client_submission_name_custody", "client_submission_names",
-    ] {
-    match
-      scan_client_journal_value(
-        database,
-        namespace_id,
-        "",
-        bootstrap_journal_reads(bootstrap),
-      ) {
-      Err(@sqlite.NotFound) => ()
-      Ok(_) => return Err(CustodyLost)
-      Err(issue) => return Err(Physical(issue))
-    }
-  }
-  match insert_bootstrap_journal_counters(database, SubmittedName, bootstrap) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  if !canonical_catalog &&
-    !install_bootstrap_submission_name_schema(database, bootstrap) {
-    return Err(CustodyLost)
-  }
-  Ok(())
-}
-
-///|
 fn NativeClientRunJournal::authenticated_name_row(
   self : NativeClientRunJournal,
   authority : NativeClientEpochAuthority,

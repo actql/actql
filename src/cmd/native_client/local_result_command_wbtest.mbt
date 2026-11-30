@@ -335,3 +335,15 @@ test "main output bypasses buffered replies only for actual Local payload routes
     ),
   )
 }
+
+///|
+// Only this original Store's ACK settles its cleanup. Keep the call directly
+// around work so no additional callback holds decoded material through close.
+fn local_result_store_close(
+  store : @local_store.Store,
+  attempt_id : String,
+) -> Unit raise ClientStop {
+  if !(store.close() is Ok(true)) {
+    stop("LocalReadStoreCleanupPending attempt-id=" + attempt_id)
+  }
+}

@@ -62,6 +62,7 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
     opening_database: None,
     opening_physical_failure: None,
     opening_inspection: None,
+    initial_publication: None,
     crypto,
     ttl_ms,
     max_records,
@@ -243,8 +244,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   self : NativeLocalJournalCapture,
   original : NativeLocalJournalOriginalResources,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
-  if (!self.session.existing_only && self.initial_signing is None) ||
-    !valid_local_journal_options(
+  if !valid_local_journal_options(
       self.ttl_ms,
       self.max_records,
       self.max_snapshot_bytes,
@@ -256,7 +256,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     Err(issue) => return Err(OriginalResources(issue))
     Ok(value) => value
   }
-  let (file, marker, canonical) = match
+  let (file, marker, canonical, publication) = match
     original.stage(@arena.HostRead, fn() {
       match self.session.require_current_original_read_roots() {
         Err(issue) => return Err(issue)
@@ -280,9 +280,20 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         Err(issue) => return Err(issue)
         Ok(value) => value
       }
-      self.session
-      .select_canonical_journal(file, marker)
-      .map(canonical => (file, marker, canonical))
+      let canonical = match
+        self.session.select_canonical_journal(file, marker) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      let publication = if canonical is Some(@host.InitializeOriginal(_)) {
+        match self.session.prepare_canonical_publication_file() {
+          Ok(value) => Some(value)
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        None
+      }
+      Ok((file, marker, canonical, publication))
     }) {
     Err(issue) => return Err(issue)
     Ok(value) => value
@@ -303,6 +314,11 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   }
   if !first && self.initial_signing is Some(_) {
     return Err(AmbiguousInitialization)
+  }
+  if publication is Some((path, ownership)) &&
+    self.initialize_canonical_publication(original, library, path, ownership)
+    is Err(issue) {
+    return Err(issue)
   }
   let database_path = self.session.state_path +
     "/" +

@@ -702,6 +702,7 @@ fn command_preparation_cleanup_cause(
         ReadAcquisitionFailure(_) => "ReadAcquisitionFailure"
         ReadPending(_, _) => "ReadPending"
         WritePending(_, _) => "WritePending"
+        PublicationBootstrap(_) => "PublicationBootstrap"
         Physical(_) => "Physical"
         Epoch(_) => "Epoch"
         Journal(_) => "Journal"

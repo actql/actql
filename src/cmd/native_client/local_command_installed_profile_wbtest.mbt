@@ -21,7 +21,7 @@ test "installed platform matches only the actual compiled target" {
 }
 
 ///|
-test "ordinary Local saved stdout selects the joint storage profile" {
+test "ordinary Local adopt sql and saved result select the joint storage profile" {
   let cases = [
     (
       [
@@ -30,6 +30,22 @@ test "ordinary Local saved stdout selects the joint storage profile" {
       true,
     ),
     (["actql", "--mode", "local", "result", "run-1"], true),
+    (["actql", "--mode", "local", "adopt"], true),
+    (["actql", "--mode", "local", "adopt", "--initialize-signing"], true),
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "local", "--config-file", "config.json", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      true,
+    ),
     (
       [
         "actql", "--mode", "local", "--state-dir", "/original", "result", "run-1",
@@ -42,7 +58,7 @@ test "ordinary Local saved stdout selects the joint storage profile" {
         "actql", "--mode", "local", "--state-dir", "/original", "--config-file",
         "config.json", "result", "run-1",
       ],
-      false,
+      true,
     ),
     (
       [
@@ -54,9 +70,7 @@ test "ordinary Local saved stdout selects the joint storage profile" {
   for (arguments, selected) in cases {
     let control = parse_native_initial_arguments(arguments, false)
     assert_eq(
-      local_command_default_result_publication_snapshot(
-        control.matches.unwrap(),
-      ),
+      local_command_default_publication_snapshot(control.matches.unwrap()),
       if selected {
         Some(8L * 1048576L)
       } else {
@@ -184,7 +198,6 @@ test "static profile uses its selected layout or refuses before backing" {
     local_command_test_unselected_profile_refusal()
   }
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -251,7 +264,6 @@ test "business profile requires selected layout for enclosing original control" 
   assert_true(local_command_backing_layout(0L) is None)
   assert_true(local_command_backing_layout(9223372036854775807L) is None)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|

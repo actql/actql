@@ -4,8 +4,10 @@
 /// execution Owner. Final journal adoption is required before protected work.
 struct NativeLocalAdoptionSession {
   parent : @filesystem.Root
+  parent_path : String
   root : @filesystem.Root
   source_root : @filesystem.Root
+  source_path : String
   source_ownership : @filesystem.NativeFileOwnership
   lock : @filesystem.Lock?
   source_name : String
@@ -51,6 +53,7 @@ pub(all) enum NativeLocalAdoptionIssue {
   ReadPending(@filesystem.Reader, @filesystem.NativeFilesystemIssue)
   WritePending(@filesystem.Writer, @filesystem.NativeFilesystemIssue)
   Physical(@sqlite.NativeSqliteIssue)
+  PublicationBootstrap(@publication_store.NativePublicationStoreIssue)
   Epoch(NativeClientEpochIssue)
   Journal(NativeClientRunJournalIssue)
   Fenced
@@ -82,6 +85,8 @@ pub fn NativeLocalAdoptionIssue::requires_transaction_reconciliation(
 ) -> Bool {
   match self {
     TransactionUnknown => true
+    PublicationBootstrap(@publication_store.PublicationInitialization(failure)) =>
+      failure.outcome == @sqlite.CommitUnknown
     JournalStepFailed(step, _) => step.requires_reconciliation()
     Journal(issue) | InstallationReadTransactionFailure(_, issue) =>
       issue.requires_transaction_reconciliation()
@@ -533,7 +538,7 @@ fn NativeLocalAdoptionSession::retain_read_issue(
   issue : NativeLocalAdoptionIssue,
 ) -> NativeLocalAdoptionIssue {
   match issue {
-    ReadAcquisitionFailure(_) | ReadPending(_, _) =>
+    ReadAcquisitionFailure(_) | ReadPending(_, _) | WritePending(_, _) =>
       match self.read_cleanup {
         Some(original) => original
         None => {
@@ -554,6 +559,7 @@ fn NativeLocalAdoptionSession::retry_read_cleanup(
   let cleaned = match original {
     ReadAcquisitionFailure(failure) => failure.retry_cleanup()
     ReadPending(reader, _) => reader.close()
+    WritePending(writer, _) => writer.cancel()
     _ => return Err(original)
   }
   match cleaned {

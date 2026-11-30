@@ -201,6 +201,15 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if self.selection.sink == SDKRows {
+    guard self.table_stdout is Some((_, selection)) &&
+      policy_cids == [actual_policy_cid] else {
+      return Err(SelectionMismatch)
+    }
+    return self.sdk_read_preimages(
+      original, facts, actual_policy_cid, selection,
+    )
+  }
   // The original stdout constructor cannot certify internal material. Its
   // separate receiver/schema/ordering and physical-loan join is mandatory.
   let material = if self.selection.sink == Material {
@@ -323,4 +332,51 @@ fn NativeLocalReadPolicyBinding::read_admission_preimages(
     Err(issue) => return Err(Journal(issue))
   }
   Ok({ authorization, ceiling, egress, })
+}
+
+///|
+fn NativeLocalReadPolicyBinding::sdk_read_preimages(
+  self : NativeLocalReadPolicyBinding,
+  original : @host.ClientRequestIdentity,
+  facts : @result_access.NativeResultReadFacts,
+  actual_policy_cid : String,
+  selection : @publication.LocalSDKResultReadSelection,
+) -> Result[NativeLocalReadAdmissionOriginals, NativeLocalReadBindingIssue] {
+  let resource = match self.account_purpose {
+    NamedResultRead => "result/" + facts.request.result_name
+    InstalledOriginalResultRead(_, _) =>
+      @authorization.local_original_result_read_resource
+    ArchivedOriginalResultRead => return Err(AuthorizationDenied)
+  }
+  @host.encode_client_local_sdk_read_preimages(selection, {
+    account_configuration_cid: self.host.session.configuration.configuration_cid(),
+    adoption_cid: self.host.adoption_cid,
+    attempt_id: facts.request.attempt_id,
+    authority_scope_cid: self.scope,
+    resource,
+    original_request_scope_cid: @host.client_request_scope_cid(original),
+    result_name: facts.request.result_name,
+    run_definition_cid: facts.request.run_definition_cid,
+    effective_data_policy_cid: actual_policy_cid,
+    expires_at: self.expires_at,
+    material_generation_cid: facts.material_generation_cid,
+    public_index_entry_cid: facts.public_index_entry_cid,
+    result_artifact_cid: facts.result_artifact_cid,
+    result_definition_cid: facts.result_definition_cid,
+    result_manifest_cid: facts.result_manifest_cid,
+  })
+  .map(preimages => {
+    authorization: {
+      wire: preimages.authorization.0,
+      cid: preimages.authorization.1,
+    },
+    ceiling: { wire: preimages.ceiling.0, cid: preimages.ceiling.1, },
+    egress: { wire: preimages.egress.0, cid: preimages.egress.1, },
+  })
+  .map_err(issue => {
+    match issue {
+      @host.CapacityExceeded => Journal(CapacityExceeded)
+      @host.Encoding => Journal(Encoding)
+    }
+  })
 }

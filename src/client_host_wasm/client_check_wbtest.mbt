@@ -278,9 +278,9 @@ test "W0 original Check preserves vector and Calendar refusals with an empty mem
 }
 
 ///|
-test "W0 original compat-47 Check refuses the authored expression without opening a Run" {
+fn s7_original_graph_check_environment() -> @checked.CheckEnvironment {
   let assets = @host.client_local_product_assets()
-  let environment = @host.admit_client_check_environment(
+  @host.admit_client_check_environment(
     assets.environment,
     environment_body_cid(assets.environment),
     { text_time: true, veca: true, },
@@ -290,11 +290,14 @@ test "W0 original compat-47 Check refuses the authored expression without openin
       ).numeric_profile_cid,
     graph=true,
   ).unwrap()
+}
+
+///|
+test "W0 original compat-47 Check refuses the authored expression without opening a Run" {
+  let environment = s7_original_graph_check_environment()
   let source_text =
     #|WITH accounts AS (SELECT 'a' AS id,'Alice' AS name UNION ALL SELECT 'b','Bob'), refs AS (SELECT 'r1' AS id, 'a' AS from_id,'b' AS to_id), g AS (GRAPH (NODE TABLES (accounts AS Account KEY (id) LABEL Account PROPERTIES (name)) EDGE TABLES (refs AS Referred KEY (id) SOURCE KEY (from_id) REFERENCES Account DESTINATION KEY (to_id) REFERENCES Account LABEL Referred NO PROPERTIES))) FROM g |> MATCH (a:Account)-[:Referred]->(b:Account) |> SELECT a AS node
-  let report = local_check_test_report(
-    environment, source_text, "aql-text",
-  )
+  let report = local_check_test_report(environment, source_text, "aql-text")
   assert_eq(required_text(report, "verdict"), Some("invalid"))
   assert_eq(s7_check_reason_codes(report), ["query_expression_invalid"])
   let runnable = @decode.open_object(
@@ -303,6 +306,33 @@ test "W0 original compat-47 Check refuses the authored expression without openin
   assert_eq(required_text(runnable, "verdict"), Some("no"))
   let memory = @memory_test.new_memory_submission_journal()
   s7_check_assert_unstarted(memory, @memory_test.funded_memory_port())
+}
+
+///|
+test "W0 original pre-Run Check preserves the public reasons with an empty memory Journal" {
+  let environment = s7_original_graph_check_environment()
+  let memory = @memory_test.new_memory_submission_journal()
+  let port = @memory_test.funded_memory_port()
+  for
+    (case_id, source_text, expected) in @memory_test.original_pre_run_check_cases() {
+    let report = local_check_test_report(environment, source_text, "aql-text")
+    let runnable = @decode.open_object(
+      @decode.required(report, "runnable").unwrap(),
+    ).unwrap()
+    assert_eq(required_text(runnable, "verdict"), Some("no"), msg=case_id)
+    let codes = s7_check_reason_codes(runnable)
+    assert_eq(codes, [expected], msg=case_id)
+    s7_check_assert_unstarted(memory, port)
+    println(
+      "S7_PRE_RUN_CHECK\t" +
+      case_id +
+      "\t" +
+      @sha.hex(@utf8.encode(source_text)) +
+      "\t" +
+      codes.join(","),
+    )
+  }
+  @memory_test.close_memory_journal(memory).unwrap() |> ignore
 }
 
 ///|

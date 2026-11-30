@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "0c978144a8164debf09430b44cb6e4a338857b135a6e4ef33e5a476c99a51482",
+  "syntaxProjectionSha256": "f4f567b6757137237969a57e7aa41621627ddbddcd024fc3530b94a6fbd29460",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -91676,7 +91676,7 @@
     },
     {
       "module": "src/client_host_wasm/journal_observation_construction.mbt",
-      "sha256": "4955c84ab401b0f4ba4bb7374b34e3ac2f637fa5e1554d45f4537e95ea7e137e",
+      "sha256": "8b830914b361f07d023f3b59017bb442e8b42373d70fbf2d2254d0cf1998d993",
       "exports": [],
       "operations": [
         {
@@ -91688,8 +91688,16 @@
           "declaration": "journal_observation_evidence_retention ( original : @ publication . RunEvidenceValue , ) - > Int64 ?"
         },
         {
+          "name": "journal_observation_plan_capacity",
+          "declaration": "journal_observation_plan_capacity ( bytes : Int ) - > ( Int64 , Int64 ) ?"
+        },
+        {
           "name": "journal_observation_retention",
           "declaration": "journal_observation_retention ( original : @ host . ClientRunObservationOriginals , ) - > Int64 ?"
+        },
+        {
+          "name": "journal_retained_observation_plan",
+          "declaration": "journal_retained_observation_plan ( plan : @ host . ClientRunObservationPlan , ) - > Int64 ?"
         }
       ],
       "role": "public-wire-codec",
@@ -91701,7 +91709,9 @@
             "<module>",
             "journal_observation_construction_capacity",
             "journal_observation_evidence_retention",
-            "journal_observation_retention"
+            "journal_observation_retention",
+            "journal_observation_plan_capacity",
+            "journal_retained_observation_plan"
           ],
           "exports": [],
           "attributes": {
@@ -97785,7 +97795,7 @@
     },
     {
       "module": "src/client_host_wasm/submission_append.mbt",
-      "sha256": "b35ae02dc77b8b5e8f67f6d09f45d3690652d6fa478902cf78e3dc42f8ef3ff5",
+      "sha256": "8a8ae2eab88fa8f60dc109b0b79b8e5096a3823d483a94dcefab1c8aafac3369",
       "exports": [],
       "operations": [
         {
@@ -100572,7 +100582,7 @@
     },
     {
       "module": "src/cmd/native_client/local_adoption.mbt",
-      "sha256": "3c40721b49f9b9efa29e111e9e1b68a0f13b55ba7f506d534dbdfd9e2d1df950",
+      "sha256": "3de7d9023c12013f4ea56cccba1d475c66e4b154ba5202f19f4e1c37617a7866",
       "exports": [],
       "operations": [
         {
@@ -100581,7 +100591,7 @@
         },
         {
           "name": "execute_native_local_adoption",
-          "declaration": "execute_native_local_adoption ( matches : @ argparse . Matches , operation : String , child : @ argparse . Matches , packaged_runtime ? : @ local_host . NativeLocalPackagedRuntime ?"
+          "declaration": "execute_native_local_adoption ( matches : @ argparse . Matches , operation : String , child : @ argparse . Matches , preparation ? : LocalCommandPreparationOriginal ?"
         },
         {
           "name": "local_adoption_metadata_reply",
@@ -100598,10 +100608,6 @@
         {
           "name": "local_host_settings",
           "declaration": "local_host_settings ( text : String ) - > LocalHostSettings raise ClientStop"
-        },
-        {
-          "name": "local_journal_migration_issue",
-          "declaration": "local_journal_migration_issue ( issue : @ local_host . NativeClientRunJournalIssue , ) - > String"
         },
         {
           "name": "local_model_http_installation_selections",
@@ -100648,7 +100654,6 @@
             "local_adoption_metadata_reply",
             "local_host_issue",
             "local_host_settings",
-            "local_journal_migration_issue",
             "local_original_run_reference",
             "local_request_lookup",
             "local_settings_text",
@@ -100771,7 +100776,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_check.mbt",
-      "sha256": "36938bf11f78b05e86df1098d684dc41a66a60fc4e3bfc879347e886b7600269",
+      "sha256": "2a1d7b37a797c4f7cdd9c2bf514930ca493b8da63b35f35e085b0108514a343c",
       "exports": [],
       "operations": [
         {
@@ -100871,12 +100876,20 @@
           "declaration": "LocalCommandPreparationOriginal : : execute_product_command ( self : LocalCommandPreparationOriginal , matches : @ argparse . Matches , operation : String , ) - > String raise ClientStop"
         },
         {
+          "name": "LocalCommandPreparationOriginal::execute_sdk_product_adoption",
+          "declaration": "LocalCommandPreparationOriginal : : execute_sdk_product_adoption ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , parent : String , child : @ argparse . Matches , ) - > String raise ClientStop"
+        },
+        {
           "name": "LocalCommandPreparationOriginal::prepare_project_text_payload",
           "declaration": "LocalCommandPreparationOriginal : : prepare_project_text_payload ( self : Self , bytes : Int64 , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::retain_cancellation_recovery",
           "declaration": "LocalCommandPreparationOriginal : : retain_cancellation_recovery ( self : LocalCommandPreparationOriginal , capture : @ local_host . NativeLocalJournalCapture , reference : String , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+        },
+        {
+          "name": "LocalCommandPreparationOriginal::stage_fresh_sdk_product",
+          "declaration": "LocalCommandPreparationOriginal : : stage_fresh_sdk_product ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , source_path : String , ) - > Unit raise ClientStop"
         }
       ],
       "role": "physical-io",
@@ -100911,7 +100924,9 @@
             "local_file_row_failure_message",
             "local_file_sequence_failure_message",
             "local_file_evaluation_kind_failure_message",
-            "local_file_scalar_failure_message"
+            "local_file_scalar_failure_message",
+            "LocalCommandPreparationOriginal::execute_sdk_product_adoption",
+            "LocalCommandPreparationOriginal::stage_fresh_sdk_product"
           ],
           "exports": [],
           "attributes": {
@@ -101065,7 +101080,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "4c7f6f77666d0501fe75135dc5bb98931fc9b0af4bd052ad81f590a615c3b359",
+      "sha256": "06331c2340ccb8c23acb364db9d88aae5677b127c345ed20613e31e6af961bc3",
       "exports": [],
       "operations": [
         {
@@ -101118,7 +101133,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adopted_journal",
-          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , initialize_signing : Bool , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adoption",
@@ -101141,8 +101156,8 @@
           "declaration": "LocalCommandPreparationOriginal : : select_product_parent ( self : LocalCommandPreparationOriginal , path : String , ) - > Result [ @ local_filesystem . Root , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::stage_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_product ( self : LocalCommandPreparationOriginal , parent : String , name : String , originals : Array [ ( String , Bytes ) ] ? , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "name": "LocalCommandPreparationOriginal::stage_installation",
+          "declaration": "LocalCommandPreparationOriginal : : stage_installation ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : Array [ ( String , Bytes ) ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::text_file",
@@ -101178,9 +101193,9 @@
             "LocalCommandPreparationOriginal::retain_primary",
             "LocalCommandPreparationOriginal::select_configuration_root",
             "LocalCommandPreparationOriginal::select_product_parent",
-            "LocalCommandPreparationOriginal::stage_product",
             "LocalCommandPreparationOriginal::text_file",
-            "prepare_local_command_preparation_original"
+            "prepare_local_command_preparation_original",
+            "LocalCommandPreparationOriginal::stage_installation"
           ],
           "exports": [],
           "attributes": {

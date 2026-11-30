@@ -255,18 +255,31 @@ fn local_command_profile_selection(
 }
 
 ///|
-// Reserve the existing joint storage profile before the consuming Host
-// opens. Only the later physical installation check selects the Store.
-fn local_command_default_result_publication_snapshot(
+fn local_sdk_product_command_requested(
+  matches : @argparse.Matches,
+) -> Bool raise ClientStop {
+  guard matches.subcommand is Some((operation, child)) &&
+    optional(matches, "config-file") is None &&
+    optional(matches, "host-config") is None else {
+    return false
+  }
+  match operation {
+    "adopt" => !child.flags.get("initialize-signing").unwrap_or(false)
+    "sql" | "run" | "status" => true
+    "explain" => optional(child, "run") is Some(_)
+    "aql" => local_quick_query_requested(operation, child)
+    _ => false
+  }
+}
+
+///|
+// Reserve the joint storage profile before opening the consuming Host.
+// The later Journal selection and actual result-directory FD bind the Store.
+fn local_command_default_publication_snapshot(
   matches : @argparse.Matches,
 ) -> Int64? raise ClientStop {
-  guard matches.subcommand is Some(("result", _)) &&
-    local_project_saved_run_requested(matches) &&
-    optional(matches, "config-file") is None &&
-    (
-      required(matches, "mode") == "local" ||
-      local_project_default_local_candidate(matches)
-    ) else {
+  guard required(matches, "mode") == "local" ||
+    local_project_default_local_candidate(matches) else {
     return None
   }
   Some(@run_host.client_local_product_sdk_settings().journal_snapshot_bytes)
@@ -323,7 +336,7 @@ fn prepare_native_command_invocation(
     Ok(Some(value)) => value
     Ok(None) if explicit_operational =>
       stop("ExplicitLocalConfigurationRequiresOriginalSupplier")
-    Ok(None) => return // Separate unselected compatibility entrance only.
+    Ok(None) => stop("PackagedLocalRuntimeUnavailable")
     Err(_) => stop("LocalCommandPreparationUnavailable")
   }
   if command_preparation_invocation.val is Some(_) {

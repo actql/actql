@@ -398,7 +398,6 @@ test "finite numeric declarations cannot issue the absent actual platform origin
     is Err(NativeStoragePlatformUnadmitted),
   )
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|

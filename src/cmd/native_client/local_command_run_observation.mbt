@@ -341,17 +341,27 @@ fn LocalCommandPreparationOriginal::bind_run_observation_runtime(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
-  local_host_result(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      environment_name,
-      run_file,
-      "runtime.json",
-    ),
-  )
-  |> ignore
+  if configuration.adopted_sdk() is Some(adopted) {
+    // The same command Read already bound the packaged Runtime to the
+    // admitted SDK compute and policy originals. Recheck that original
+    // instead of requesting an operator-specific runtime.json file.
+    guard adopted.policy.subjects() == (settings.principal, settings.connection) else {
+      stop("LocalRunObservationOriginalUnavailable")
+    }
+    local_host_result(capture.check_current_in_original_read()) |> ignore
+  } else {
+    local_host_result(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        environment_name,
+        run_file,
+        "runtime.json",
+      ),
+    )
+    |> ignore
+  }
   run_file
 }
 

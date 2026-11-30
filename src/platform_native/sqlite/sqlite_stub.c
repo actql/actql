@@ -173,6 +173,7 @@ typedef struct {
   actql_retire_shared_wal_fn journal_retire_shared_wal;
   void *journal_shared_wal;
   bool journal_catalog_initial_write, journal_immediate_transaction;
+  bool publication_catalog_bootstrap;
   bool journal_pin_close_unknown, publication_capacity_role_current;
   int journal_pin_descriptor;
 } actql_native_sqlite_database;
@@ -1512,6 +1513,18 @@ MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_shared_journal(
       (existing != 0 && existing != 1)) return NULL;
   return actql_open_database(library, path, length, max_body_bytes, existing == 1 ? 1 : 2,
     device, inode, false, shared_wal_bytes, NULL);
+}
+
+/* Only the adoption's first SQLite phase can use this empty-file entrance.
+ * There is no retained Store or subsequent Publication read on this handle. */
+MOONBIT_FFI_EXPORT void *actql_native_sqlite_open_owned_publication_bootstrap(
+    actql_native_sqlite_library *library, moonbit_bytes_t path, int32_t length,
+    uint64_t device, uint64_t inode, int64_t max_body_bytes, int64_t shared_wal_bytes) {
+  if (shared_wal_bytes <= 0 || shared_wal_bytes > INT_MAX) return NULL;
+  actql_native_sqlite_database *database = actql_open_database(library, path, length,
+    max_body_bytes, 2, device, inode, false, shared_wal_bytes, NULL);
+  if (database != NULL) database->publication_catalog_bootstrap = true;
+  return database;
 }
 
 /* Same original one-shot binding before the first Database acquisition. A

@@ -166,55 +166,6 @@ fn submitted_intent_body(
 }
 
 ///|
-/// Only trusted fresh-format initialization may create this independent
-/// issuance record. It is not an automatic repair of missing intent custody.
-fn initialize_native_client_submitted_intents(
-  database : @sqlite.Database,
-  bootstrap? : NativeClientJournalBootstrapAccess? = None,
-) -> Result[Unit, NativeClientRunJournalIssue] {
-  if client_journal_transaction_fenced(
-      database,
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    return Err(Fenced)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_submitted_intent_custody",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_submitted_intents",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  match
-    scan_client_journal_value(
-      database,
-      "client_submitted_intent_usage",
-      "",
-      bootstrap_journal_reads(bootstrap),
-    ) {
-    Err(@sqlite.NotFound) => ()
-    _ => return Err(CustodyLost)
-  }
-  insert_bootstrap_journal_counters(database, SubmittedIntent, bootstrap).map_err(issue => {
-      Physical(issue)
-    },
-  )
-}
-
-///|
 fn NativeClientRunJournal::submitted_intent_custody(
   self : NativeClientRunJournal,
   reads? : NativeClientJournalReadAccess? = None,

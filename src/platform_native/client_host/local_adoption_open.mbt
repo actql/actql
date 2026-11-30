@@ -14,7 +14,7 @@ fn begin_native_local_host_adoption_original(
   existing_only? : Bool = false,
   custody? : NativeLocalAdoptionOpenFailure? = None,
   root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
-  product_original? : NativeLocalProductConfigurationSession? = None,
+  staged_product? : NativeLocalStagedProduct? = None,
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
@@ -82,32 +82,12 @@ fn begin_native_local_host_adoption_original(
   // Ordinary/manual adoption still refuses a named but uninstalled profile.
   if !standard_saved_account &&
     configuration.bootstrap_profile() is Some(profile) {
-    guard product_original is Some(product) else {
+    guard canonical_journal &&
+      profile == @authorization.local_mock_profile_identity() &&
+      source_name == "account.json" &&
+      (staged_product is Some(_) || existing_only) else {
       return Err(UninstalledBootstrapProfile)
     }
-    match
-      product.require_mock_bootstrap_original(
-        source_ownership, source_name, source_body, profile,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  let settings = match
-    select_native_local_configuration(
-      source_root,
-      source_name,
-      configuration_files,
-      managed_root_path,
-      crypto,
-      custody~,
-      root_opening~,
-      operator_host~,
-      model_configurations~,
-      construction~,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
   }
   let parent = match
     local_adoption_open_private_root(parent_path, custody, root_opening~) {
@@ -121,7 +101,7 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let lock = if canonical_journal && existing_only {
+  let lock = if canonical_journal {
     None
   } else {
     match local_adoption_acquire_lock(parent, custody) {
@@ -137,6 +117,7 @@ fn begin_native_local_host_adoption_original(
     Err(issue) => return Err(Filesystem(issue))
   }
   let created = match original {
+    Some(_) if staged_product is Some(_) => return Err(AmbiguousInitialization)
     Some(value) => value
     None if existing_only => return Err(CustodyLost)
     None =>
@@ -163,6 +144,52 @@ fn begin_native_local_host_adoption_original(
       Ok(_) => ()
       Err(issue) => return Err(Filesystem(issue))
     }
+  }
+  let managed_path = if canonical_journal {
+    let results = @host.client_local_publication_results_directory()
+    let path = parent_path + "/" + results
+    if managed_root_path != Some(path) {
+      return Err(InvalidInput)
+    }
+    match parent.inspect_directory(results) {
+      Ok(Some(_)) => ()
+      Ok(None) if original is None && !existing_only =>
+        match parent.create_directory(results) {
+          Ok(_) => ()
+          Err(issue) => return Err(Filesystem(issue))
+        }
+      Ok(None) => return Err(CustodyLost)
+      Err(issue) => return Err(Filesystem(issue))
+    }
+    Some(path)
+  } else {
+    managed_root_path
+  }
+  let settings = match
+    select_native_local_configuration(
+      source_root,
+      source_name,
+      configuration_files,
+      managed_path,
+      crypto,
+      custody~,
+      root_opening~,
+      operator_host~,
+      model_configurations~,
+      construction~,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  if staged_product is Some(staged) &&
+    !staged.matches_selection(
+      parent,
+      parent_ownership,
+      source_ownership,
+      (source_name, source_body, source_generation),
+      settings,
+    ) {
+    return Err(SourceChanged)
   }
   let saved_account = if standard_saved_account {
     match
@@ -262,8 +289,10 @@ fn begin_native_local_host_adoption_original(
   }
   Ok({
     parent,
+    parent_path,
     root,
     source_root,
+    source_path,
     source_ownership,
     lock,
     source_name,

@@ -111454,7 +111454,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_diagnostic.mbt",
-      "sha256": "f7d8100c0fed3e56ad3d08c027fd3aeae9ad821fb6f89ec1ea8e0c66972685d3",
+      "sha256": "ddbf5231d73c03b50a40406b9e813283eba0b465280d0a93f0ff9139291c39f4",
       "exports": [],
       "operations": [
         {
@@ -120042,7 +120042,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_children.mbt",
-      "sha256": "12e59f7997026fed50086f3565ec310c2e2a5cfafb8ff7ed6109d206b9a49841",
+      "sha256": "e1c4db727b4feddd7f4dc730dcaa408799f4203b35a652393c2c06d07b59b501",
       "exports": [],
       "operations": [
         {
@@ -120079,7 +120079,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::open_business_store",
-          "declaration": "LocalCommandPreparationOriginal : : open_business_store ( self : LocalCommandPreparationOriginal , library : @ local_sqlite . Library , managed : String , run : LocalRunInstallation , existing ? : Bool"
+          "declaration": "LocalCommandPreparationOriginal : : open_business_store ( self : LocalCommandPreparationOriginal , library : @ local_sqlite . Library , managed : String , run : LocalRunInstallation , expected_managed ? : @ run_host . ClientLocalOriginalManagedRoot ?"
         }
       ],
       "responsibilityFacet": "primary",
@@ -120263,24 +120263,12 @@
     },
     {
       "module": "src/cmd/native_client/local_packaged_product.mbt",
-      "sha256": "9bc25f027c0b5e90414503a259364a8ea266e2b609b713fa4e8ccda9066b720a",
+      "sha256": "cabb72f33893d64191d1414f19cff1762a8ee1b753fa1799454821affc3a25dd",
       "exports": [],
       "operations": [
         {
-          "name": "execute_native_local_packaged_operation",
-          "declaration": "execute_native_local_packaged_operation ( matches : @ argparse . Matches , operation : String , runtime : LocalPackagedRuntime , ) - > String raise ClientStop"
-        },
-        {
-          "name": "execute_native_local_packaged_with_parent",
-          "declaration": "execute_native_local_packaged_with_parent ( matches : @ argparse . Matches , operation : String , runtime : LocalPackagedRuntime , location : LocalProductLocation , parent : @ local_filesystem . Root , ) - > String raise ClientStop"
-        },
-        {
           "name": "execute_native_local_product",
           "declaration": "execute_native_local_product ( matches : @ argparse . Matches , operation : String , ) - > String raise ClientStop"
-        },
-        {
-          "name": "local_packaged_runtime",
-          "declaration": "local_packaged_runtime ( context_wire : String , ) - > LocalPackagedRuntime raise ClientStop"
         },
         {
           "name": "local_packaged_runtime_from_physical",
@@ -120311,16 +120299,8 @@
           "declaration": "local_product_require_same_runtime_wire ( original : String , current : String , ) - > Unit raise ClientStop"
         },
         {
-          "name": "local_product_runtime_current",
-          "declaration": "local_product_runtime_current ( runtime : LocalPackagedRuntime ) - > Bool"
-        },
-        {
           "name": "local_product_selected_location",
           "declaration": "local_product_selected_location ( state_directory : String ? , home : String ? , ) - > LocalProductLocation raise ClientStop"
-        },
-        {
-          "name": "local_product_with_owned_parent",
-          "declaration": "local_product_with_owned_parent ( parent : @ local_filesystem . Root , operation : ( ) - > String raise ClientStop , ) - > String raise ClientStop"
         }
       ],
       "responsibilityFacet": "primary",
@@ -120331,10 +120311,7 @@
         {
           "operations": [
             "<module>",
-            "execute_native_local_packaged_operation",
-            "execute_native_local_packaged_with_parent",
             "execute_native_local_product",
-            "local_packaged_runtime",
             "local_packaged_runtime_from_physical",
             "local_product_context",
             "local_product_location_with_home",
@@ -120342,9 +120319,7 @@
             "local_product_original_location",
             "local_product_path",
             "local_product_require_same_runtime_wire",
-            "local_product_runtime_current",
-            "local_product_selected_location",
-            "local_product_with_owned_parent"
+            "local_product_selected_location"
           ],
           "exports": [],
           "attributes": {
@@ -122945,7 +122920,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "943880d64bdb5b5d8b63eb1ae17a0e3df62f481e0dca1204fad412158d60706c",
+      "sha256": "06331c2340ccb8c23acb364db9d88aae5677b127c345ed20613e31e6af961bc3",
       "exports": [],
       "operations": [
         {
@@ -122998,7 +122973,7 @@
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adopted_journal",
-          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , initialize_signing : Bool , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "declaration": "LocalCommandPreparationOriginal : : prepare_adopted_journal ( self : LocalCommandPreparationOriginal , options : LocalInitialSigningAdoptionOptions , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::prepare_adoption",
@@ -123021,8 +122996,8 @@
           "declaration": "LocalCommandPreparationOriginal : : select_product_parent ( self : LocalCommandPreparationOriginal , path : String , ) - > Result [ @ local_filesystem . Root , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::stage_product",
-          "declaration": "LocalCommandPreparationOriginal : : stage_product ( self : LocalCommandPreparationOriginal , parent : String , name : String , originals : Array [ ( String , Bytes ) ] ? , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
+          "name": "LocalCommandPreparationOriginal::stage_installation",
+          "declaration": "LocalCommandPreparationOriginal : : stage_installation ( self : LocalCommandPreparationOriginal , location : LocalProductLocation , originals : Array [ ( String , Bytes ) ] , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
           "name": "LocalCommandPreparationOriginal::text_file",
@@ -123059,9 +123034,9 @@
             "LocalCommandPreparationOriginal::retain_primary",
             "LocalCommandPreparationOriginal::select_configuration_root",
             "LocalCommandPreparationOriginal::select_product_parent",
-            "LocalCommandPreparationOriginal::stage_product",
             "LocalCommandPreparationOriginal::text_file",
-            "prepare_local_command_preparation_original"
+            "prepare_local_command_preparation_original",
+            "LocalCommandPreparationOriginal::stage_installation"
           ],
           "exports": [],
           "attributes": {

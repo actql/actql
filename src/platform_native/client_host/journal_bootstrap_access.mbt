@@ -61,28 +61,6 @@ fn insert_bootstrap_journal_value(
 }
 
 ///|
-fn insert_bootstrap_journal_counters(
-  database : @sqlite.Database,
-  group : @host.ClientJournalGenesisCounters,
-  access : NativeClientJournalBootstrapAccess?,
-) -> Result[Unit, @sqlite.NativeSqliteIssue] {
-  for write in @host.client_journal_genesis_counter_writes(group) {
-    match
-      insert_bootstrap_journal_value(
-        database,
-        write.target.namespace_name,
-        write.target.key,
-        write.body,
-        access,
-      ) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  Ok(())
-}
-
-///|
 fn bootstrap_journal_capacity_usage(
   database : @sqlite.Database,
   table_name : String,

@@ -18,6 +18,8 @@ import {
 }
 
 // Values
+pub fn initialize_canonical_publication_catalog(@sqlite.Database) -> Result[Unit, NativePublicationStoreIssue]
+
 pub fn open_existing_local_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
 
 pub fn open_existing_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
@@ -26,7 +28,7 @@ pub fn open_existing_store_with_custody(@sqlite.Library, String, String, Int64, 
 
 pub fn open_local_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
 
-pub fn open_original_local_store_with_custody(@sqlite.Library, @sqlite.NativeStoreOperationOriginal, String, String, Int64, Int64, Int64, existing? : Bool, diagnostic_ceiling? : Int?, root_ownership? : @filesystem.NativeFileOwnership?, canonical_storage? : NativePublicationSharedStorage?) -> Result[Store, NativePublicationStoreOpenError]
+pub fn open_original_local_store_with_custody(@sqlite.Library, @sqlite.NativeStoreOperationOriginal, String, String, Int64, Int64, Int64, existing? : Bool, diagnostic_ceiling? : Int?, root_ownership? : @filesystem.NativeFileOwnership?, canonical_storage? : NativePublicationSharedStorage?, canonical_identity? : @filesystem.NativeFileOwnership?) -> Result[Store, NativePublicationStoreOpenError]
 
 pub fn open_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
 

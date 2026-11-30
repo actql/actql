@@ -81,6 +81,7 @@ fn open_canonical_store_database(
   max_record_bytes : Int64,
   limits : NativePublicationSharedStorage,
   existing_only : Bool,
+  expected_ownership : @filesystem.NativeFileOwnership?,
 ) -> Result[
   (@sqlite.Database, @filesystem.NativeFileOwnership),
   NativePublicationStoreOpenFailure,
@@ -91,6 +92,12 @@ fn open_canonical_store_database(
     canonical_store_file(root, lock, name, existing_only) {
     Ok(value) => value
     Err(failed) => return Err(failed)
+  }
+  if expected_ownership is Some(expected) &&
+    (!retained || expected != ownership) {
+    return Err(
+      store_open_failure(StateCollision, root=Some(root), lock=Some(lock)),
+    )
   }
   if retained {
     let inspection = match
@@ -185,6 +192,14 @@ fn qualify_canonical_store_database(
         )
     }
   }
+  initialize_canonical_publication_catalog(database)
+}
+
+///|
+/// Commit the generated first Publication schema and zero usage exactly once.
+pub fn initialize_canonical_publication_catalog(
+  database : @sqlite.Database,
+) -> Result[Unit, NativePublicationStoreIssue] {
   if database.begin_journal_write() is Err(failure) {
     return Err(Database(failure.issue))
   }

@@ -17,11 +17,20 @@ struct NativeLocalRunPolicyBinding {
   selected_result_policy_cid : String?
   read_selection_cid : String
   sdk_read : @publication.LocalSDKResultReadSelection?
+  sdk_store : @local.ClientLocalRunInstallationData?
 }
 
 ///|
 pub fn NativeLocalRunPolicyBinding::subjects(self : Self) -> (String, String) {
   (self.principal, self.connection)
+}
+
+///|
+/// The Store DATA from this binding's exact adopted SDK originals.
+pub fn NativeLocalRunPolicyBinding::sdk_publication_store(
+  self : Self,
+) -> @local.ClientLocalRunInstallationData? {
+  self.sdk_store
 }
 
 ///|
@@ -323,6 +332,20 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
+  let sdk_store = if sdk_roles is Some(_) {
+    match
+      @local.admit_client_local_standard_saved_store(
+        self.session.source_path,
+        principal,
+        originals.store,
+        originals.retention_policy,
+      ) {
+      Ok(store) => Some(store)
+      Err(_) => return Err(CustodyLost)
+    }
+  } else {
+    None
+  }
   // The read original's identity is retained independently of Run submit.
   // Its disclosure selectors and expiry still require the read Policy Owner.
   let binding : NativeLocalRunPolicyBinding = {
@@ -341,6 +364,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     selected_result_policy_cid: Some(result_policy_cid),
     read_selection_cid: files[1].content_cid,
     sdk_read,
+    sdk_store,
   }
   let current = match capture {
     Some(original) => binding.current_in_original_read(original, None, false)

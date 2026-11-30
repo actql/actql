@@ -127,6 +127,7 @@ fn project_original_saved_effect_reference(
         131072,
         8192,
         64,
+        program=Some(@host.client_request_program_cid(run.request)),
       )
       is Err(_) {
       return Err(-32)

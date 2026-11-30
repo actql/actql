@@ -254,11 +254,24 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
   delivery : @result_access.NativeResultDeliveryAuthorization,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if delivery.stage == "table_output" {
-    guard self.selection.sink == Material &&
-      self.selection.purpose == "cli-table" &&
-      self.material_receiver is Some(receiver) &&
+    guard self.material_receiver is Some(receiver) &&
       receiver.table_output_in_flight() else {
       return Err(AuthorizationDenied)
+    }
+    match (self.selection.sink, self.table_stdout) {
+      (Material, None) if self.selection.purpose == "cli-table" => ()
+      (SDKRows, Some((stdout, _))) =>
+        match
+          stdout.authorize_read_request(
+            original,
+            { ..delivery.request, purpose: stdout.selection.purpose, },
+            delivery.observed_at,
+            max_output_bytes=Some(self.selection.max_bytes),
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      _ => return Err(AuthorizationDenied)
     }
   }
   if delivery.stage != "read" &&

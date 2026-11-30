@@ -1,19 +1,4 @@
 ///|
-// Metadata-only CLI operation. Original Submission and full Run reference
-// select the retained row; no preparation, grant, Preview or send is requested.
-fn local_checkpoint_metadata_lookup(
-  host : @local_host.NativeLocalHostConnection,
-  settings : LocalHostSettings,
-  crypto : @local_crypto.Library,
-  input_root : String,
-  child : @argparse.Matches,
-) -> String raise ClientStop {
-  local_checkpoint_metadata_lookup_with_capture(
-    host, settings, crypto, input_root, child,
-  )
-}
-
-///|
 fn local_checkpoint_metadata_lookup_with_capture(
   host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,

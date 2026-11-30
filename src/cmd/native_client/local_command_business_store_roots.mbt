@@ -62,7 +62,6 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
   self : LocalCommandPreparationOriginal,
   managed : String,
   name : String,
-  existing? : Bool = false,
   expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
 ) -> (String, @local_filesystem.NativeFileOwnership?) raise ClientStop {
   let business = self.business.unwrap_or_else(() => {
@@ -88,13 +87,7 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
     .inspect_directory(name)
     .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
     is None {
-    if existing {
-      stop("LocalOriginalStoreUnavailable")
-    }
-    parent
-    .create_directory(name)
-    .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-    |> ignore
+    stop("LocalOriginalStoreUnavailable")
   }
   let root = match parent.open_child_with_custody(name) {
     Ok(root) => {

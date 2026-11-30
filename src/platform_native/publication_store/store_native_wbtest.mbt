@@ -130,6 +130,11 @@ test "native publication payload streams, verifies and reclaims exactly" {
   writer.append(b"abc").unwrap()
   writer.append(b"def").unwrap()
   let info = writer.seal().unwrap()
+  guard recorded_allocation(store, request).unwrap()
+    is Some({ name, identity: Some(identity), }) else {
+    fail("sealed payload has no owned allocation")
+  }
+  assert_eq(store.root.inspect_directory(name).unwrap(), Some(identity))
   guard store.reconcile_payload(request).unwrap() is Some(reconciled) else {
     fail("sealed payload was not reconciled")
   }
@@ -149,6 +154,7 @@ test "native publication payload streams, verifies and reclaims exactly" {
   assert_true(reader.next(4).unwrap().eof)
   reader.finish().unwrap()
   store.reclaim_payload(info.material_generation_cid).unwrap()
+  assert_eq(store.root.inspect_directory(name).unwrap(), None)
   let released = store.capacity_usage().unwrap()
   assert_eq(released.reserved_bytes, 0L)
   assert_eq(released.reserved_objects, 0L)
