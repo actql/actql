@@ -8,6 +8,7 @@ struct ClientLocalNodeValuesFirstWrite {
   run : ClientRunJournalAppend
   locator : (String, Bytes)
   by_id : ClientJournalPhysicalMutation
+  task_materials : Array[(String, Bytes)]
   max_records : Int
 }
 
@@ -44,6 +45,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
+  infer_materials? : ClientLocalNodeInferFirstWriteMaterials? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
@@ -86,7 +88,9 @@ pub fn[E] prepare_client_local_node_values_first_write(
       original.reference,
       original.request,
       original.definition,
-      point => read(point.key.namespace_name, point.key.key, point.max_body_bytes),
+      point => {
+        read(point.key.namespace_name, point.key.key, point.max_body_bytes)
+      },
       _ => Err(custody_lost),
     ) {
     Ok(value) => value
@@ -100,25 +104,41 @@ pub fn[E] prepare_client_local_node_values_first_write(
     return Err(ForeignRun)
   }
   let policy = match
-    bind_client_local_node_values_policy(
-      original, selected_policy, retention,
-    ) {
+    bind_client_local_node_values_policy(original, selected_policy, retention) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
   let policy_wire = @utf8.decode(client_local_run_policy_original_body(policy)) catch {
     _ => return Err(InvalidOriginal)
   }
-  let publication_policy = match
-    encode_client_source_free_policy_originals(
-      selected_policy.result_policy,
-      before_wire=Some((bytes, nodes, depth) => {
-        before_construction(bytes, nodes, depth) is Ok(_)
-      }),
-    ) {
-    Ok(value) => value
-    Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
-    Err(_) => return Err(InvalidOriginal)
+  let (publication_policy, materials_cid, task_materials) = match
+    (original.infer_materials, infer_materials) {
+    (None, None) =>
+      match
+        encode_client_source_free_policy_originals(
+          selected_policy.result_policy,
+          before_wire=Some((bytes, nodes, depth) => {
+            before_construction(bytes, nodes, depth) is Ok(_)
+          }),
+        ) {
+        Ok(value) => (value, None, [])
+        Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
+        Err(_) => return Err(InvalidOriginal)
+      }
+    (Some(material), Some(selected)) if physical_equal(
+        material,
+        selected.original,
+      ) => {
+      for chunk_key in client_task_material_read_keys(key) {
+        match observe_header("client_task_run_materials", chunk_key) {
+          Ok(None) => ()
+          Ok(Some(_)) => return Err(Observation(custody_lost))
+          Err(issue) => return Err(Observation(issue))
+        }
+      }
+      (selected.publication_policy, Some(selected.cid), selected.rows)
+    }
+    _ => return Err(InvalidOriginal)
   }
   let run = match
     encode_client_run_journal_append_with_policy(
@@ -127,7 +147,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
       (count, issued.revision),
       Some(policy_wire),
       Some(original.observation),
-      None,
+      materials_cid,
       Some(publication_policy),
       None,
       None,
@@ -149,7 +169,16 @@ pub fn[E] prepare_client_local_node_values_first_write(
     Ok(value) => value
     Err(issue) => return Err(Encoding(issue))
   }
-  Ok({ original, publication, issued, run, locator, by_id, max_records, })
+  Ok({
+    original,
+    publication,
+    issued,
+    run,
+    locator,
+    by_id,
+    task_materials,
+    max_records,
+  })
 }
 
 ///|
@@ -176,7 +205,15 @@ pub fn visit_client_local_node_values_first_writes(
   write("client_run_custody", "issued", Some(issued_revision), issued_body) &&
   write("client_runs", key, None, run_body) &&
   write("client_run_reference_index", value.locator.0, None, value.locator.1) &&
-  write(value.by_id.target.namespace_name, value.by_id.target.key, None, value.by_id.body)
+  write(
+    value.by_id.target.namespace_name,
+    value.by_id.target.key,
+    None,
+    value.by_id.body,
+  ) &&
+  value.task_materials.all(row => {
+    write("client_task_run_materials", row.0, None, row.1)
+  })
 }
 
 ///|
@@ -273,6 +310,29 @@ fn[E] confirm_node_values_first_run_rows(
     ) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if !value.task_materials.is_empty() {
+    for index, chunk_key in client_task_material_read_keys(key) {
+      if index < value.task_materials.length() {
+        let (expected_key, expected_body) = value.task_materials[index]
+        if expected_key != chunk_key {
+          return Err(custody_lost)
+        }
+        match
+          confirm_node_values_exact_row(
+            read, "client_task_run_materials", chunk_key, 0L, expected_body, custody_lost,
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      } else {
+        match read("client_task_run_materials", chunk_key, 0L) {
+          Ok(None) => ()
+          Ok(Some(_)) => return Err(custody_lost)
+          Err(issue) => return Err(issue)
+        }
+      }
+    }
   }
   let (target, bound) = client_local_node_values_first_write_issued_point(
     value.max_records,

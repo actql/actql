@@ -879,7 +879,7 @@ function publicationControl(moon: RuntimeBindings) {
     captureRequestExplanation, originalExplanationPlanWire, originalExplanationFactsWire, returnExplanationCapture,
     acknowledgeExplanationCapture, observeOriginalDispatchFailure, prepareLogicalObservation, currentControl: () => control!,
   });
-  const inferAdmissionControls = createInferAdmissionControls(moon, {
+  const {originalInferRunJournalCompilation, ...inferAdmissionControls} = createInferAdmissionControls(moon, {
     originalInferRunTokens, compiledRunTokens, restoredInferRuns, issuanceLimits,
     compiledRunResult, token, inspect, inspectEvidence, inspectAdmission, currentControl: () => control!,
   });
@@ -1264,20 +1264,27 @@ function publicationControl(moon: RuntimeBindings) {
     },
     withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>(
       compiled: CompiledRun, definition: unknown, retention: unknown,
-      write: (compiled: object, definition: object, retention: object) => Value,
+      write: (compiled: object, definition: object, retention: object, modelCompilation?: object) => Value,
+      model?: Readonly<{material: object; prepared: unknown; request: unknown}>,
     ): Value {
       const value = compiledRunTokens.get(compiled);
-      if (compiled.kind !== 'values' || typeof value !== 'object' || value === null) {
-        throw new TypeError('Foreign Client Values compiled Run');
+      if (compiled.kind !== (model === undefined ? 'values' : 'infer') ||
+          typeof value !== 'object' || value === null) {
+        throw new TypeError(model === undefined ? 'Foreign Client Values compiled Run' : 'Foreign Client Model compiled Run');
       }
+      const modelCompilation = model === undefined ? undefined :
+        originalInferRunJournalCompilation(model.material, model.prepared, compiled, definition, model.request);
       const originalDefinition = token(definition);
-      const originalRetention = token(retention);
       if (typeof originalDefinition !== 'object' || originalDefinition === null ||
-          typeof originalRetention !== 'object' || originalRetention === null ||
           moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition) !== true) {
         throw new TypeError('Foreign Client Values publication original');
       }
-      return write(value, originalDefinition, originalRetention);
+      const originalRetention = token(model !== undefined && typeof retention === 'function' ? retention() : retention);
+      if (typeof originalRetention !== 'object' || originalRetention === null) {
+        throw new TypeError('Foreign Client Values publication original');
+      }
+      return modelCompilation === undefined ? write(value, originalDefinition, originalRetention) :
+        write(value, originalDefinition, originalRetention, modelCompilation);
     },
     inspectNodeValuesSealedBinding(original: object, limits: WireLimits) {
       const selected = inspect(original, captureContractLimits(limits, 'Node Values sealed Result'));

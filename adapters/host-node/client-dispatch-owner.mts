@@ -40,6 +40,7 @@ import type {openLocalPublicationStore} from '../store-local/publication-store.m
 import type {openClientRequestJournal} from './client-request-journal.mjs';
 import type {bindNodeValuesDispatch} from './client-values-dispatch-reservation.mjs';
 import type {installClientRunSample} from './client-run-plan.mjs';
+import type {SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Ref = WireRunRef;
@@ -147,6 +148,7 @@ type Held = {
   plan?: Plan; preparedSource?: Prepared; preparedSourceAccess?: SourceAccess;
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
   valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
+  selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
   debugEntryExpiresAt?: number;
@@ -173,7 +175,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   promise?: Promise<unknown>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
-  valuesStop?: {retainExecution?: (execution: Execution) => void};
+  valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -206,6 +208,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
 type RunInfer = ((facts: PhysicalDispatch & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
+  selectModelJournal?: SelectNodeModelJournal;
   submission: Readonly<Record<string, unknown>>}>) => Awaitable<InferResult | undefined>) & {
   prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
   sourceOccurrence?(prepared: unknown, index: number): Occurrence | undefined;
@@ -1541,7 +1544,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
-                return observe(receipt, failureObserved);
+                return observe(receipt, failureObserved, valuesStop.checkpoint);
               };
               valuesStop.retainExecution = undefined;
             };
@@ -1830,6 +1833,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       if (inferring) {
         const result = await runInfer!({preparedProgram, plan: held!.plan!, store,
           preparationHolder: entry.preparationHostBorrow,
+          ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
           ...(acquiredInfer?.sources === undefined ? {} : {
             originalPreparation: sourceProfile!.modelPreparation!(preparedProgram, held!.plan!)}),
@@ -1848,8 +1852,20 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               throw new TypeError('ClientDispatchCleanupOwnerInvalid');
             }
             entry.cleanupOwner = execution;
+            entry.valuesStop?.retainExecution?.(execution);
           }});
         if (result?.status === 'waiting_checkpoint') {
+          if (entry.valuesStop !== undefined) {
+            const checkpoint = result.checkpoint;
+            if (entry.cleanupOwner === undefined || checkpoint === undefined) {
+              throw new Error('InstalledInferWaitingNotCommitted');
+            }
+            entry.valuesStop.checkpoint = checkpoint;
+            await settleCleanup(entry);
+            await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await finishRun(entry);
+            return;
+          }
           const checkpoint = checkpoints?.journal.inspect(result.checkpoint?.checkpointCid);
           if (entry.cleanupOwner === undefined || checkpoint?.kind !== 'model_invocation' ||
               checkpoint.prepareAttemptId !== null ||

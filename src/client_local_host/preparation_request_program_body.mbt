@@ -568,7 +568,7 @@ pub fn[I] request_program_compilation_original(
   owner : ClientRequestPreparation[I],
   input : I,
 ) -> @publication_host.ClientRunCompilation? {
-  guard owner.phase == ProgramPlanReserved &&
+  guard (owner.phase == ProgramPlanReserved || owner.phase == ModelPlanReserved) &&
     owner.input is Some(original) &&
     physical_equal(original, input) else {
     return None
