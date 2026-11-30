@@ -135,6 +135,7 @@ pub fn select_client_local_retained_product_settings(
   // re-encodes the complete manifest under its existing binding-specific cap.
   if names.contains("config.json") &&
     names.contains(sdk.environment) &&
+    names.contains("runtime.json") &&
     !names.contains(sdk.sdk_read) {
     return Ok(OperatorProduct("config.json"))
   }

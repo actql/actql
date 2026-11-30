@@ -220,14 +220,14 @@ pub fn NativeLocalRetainedProductOpening::observe(
       .borrow_local_host_sqlite(resources.pair)
       .map_err(issue => OriginalResources(issue)),
     )
-    let shared_wal_bytes = retained_product_value(
-      resources.host
-      .select_local_host_journal_shared_wal(resources.pair)
-      .map_err(issue => OriginalResources(issue)),
-    )
     let filename = @host.client_local_journal_database_filename()
     let database = retained_product_value(
       resources.stage(@arena.HostSqlite, () => {
+        let shared_wal_bytes = match
+          resources.host.select_local_host_journal_shared_wal(resources.pair) {
+          Ok(bytes) => bytes
+          Err(issue) => return Err(OriginalResources(issue))
+        }
         match
           library.open_owned_shared_journal_with_custody(
             physical.state_path + "/" + filename,

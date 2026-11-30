@@ -264,4 +264,5 @@ test "retained product settings are selected by the original manifest and adopti
   ambiguous.push("config.json")
   select(ambiguous, None, 0, 0)
   select(["environment.json", "runtime.json"], None, 0, 0)
+  select(["config.json", "environment.json"], None, 0, 0)
 }
