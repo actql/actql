@@ -59,6 +59,7 @@ const pipelineTypeScriptStems = [
   'distinct.test',
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
+  'capacity/regression-inputs',
   'capacity/metadata-source.test',
   'capacity/backing/maps.test',
   'capacity/backing/pipeline.test',

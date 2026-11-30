@@ -152,6 +152,7 @@
     "proofs/relation-pipeline/capacity/backing/parent-layout.test.mts",
     "proofs/relation-pipeline/capacity/backing/model.test.mts",
     "proofs/relation-pipeline/capacity/census.mts",
+    "proofs/relation-pipeline/capacity/regression-inputs.mts",
     "proofs/relation-pipeline/capacity/regression-workers.mts",
     "proofs/relation-pipeline/capacity/regression-workers.test.mts",
     "proofs/relation-pipeline/capacity/metadata-source.test.mts",
