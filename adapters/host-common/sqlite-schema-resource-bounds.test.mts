@@ -15,7 +15,7 @@ const defaults = Object.freeze({maxSchemaBytes: 1024 * 1024,
   maxSchemaEntries: 256, maxSchemaPages: 256, maxWalFrames: 131072});
 const options = (changes?: Partial<SqliteSchemaReadLimits>) => ({maxSourceBytes: 64 * 1024 * 1024,
   schemaReadLimits: {...defaults, ...changes}});
-async function fixture({wal = false, tables = 2, pageSize = 4096} = {}) {
+async function fixture({wal = false, tables = 2, pageSize = 4096, checkpointFirstTable = true} = {}) {
   const scratch = await createOwnedScratch({
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
     prefix: 'sqlite-schema-original-', label: 'same-copy pre-native schema resource bounds',
@@ -25,7 +25,7 @@ async function fixture({wal = false, tables = 2, pageSize = 4096} = {}) {
   database.exec(`PRAGMA page_size = ${pageSize}`);
   if (wal) database.exec('PRAGMA journal_mode = WAL');
   database.exec('CREATE TABLE t0(value TEXT)');
-  if (wal) database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  if (wal && checkpointFirstTable) database.exec('PRAGMA wal_checkpoint(TRUNCATE)');
   for (let index = 1; index < tables; index++) database.exec(`CREATE TABLE t${index}(value TEXT)`);
   if (!wal) database.close();
   return {scratch, path, database, close() {if (database.isOpen) database.close();}};
@@ -97,6 +97,23 @@ test('own-DDL support reads the committed WAL schema rather than the older main-
       'CREATE TABLE t0(value TEXT)', 'CREATE TABLE t1(value TEXT)',
     ]}), 2);
     assert.deepEqual(readFileSync(f.path + '-wal'), before);
+  } finally {f.close();}
+  f.scratch.passed();
+});
+
+test('own-DDL support reads the first schema committed only in WAL', async () => {
+  const f = await fixture({wal: true, tables: 1, checkpointFirstTable: false});
+  const mainBefore = readFileSync(f.path);
+  const walBefore = readFileSync(f.path + '-wal');
+  try {
+    assert.equal(mainBefore.readUInt32BE(56), 0);
+    assert.equal(beforeNativeOpen(() => {
+      assert.equal(inspectSqliteSnapshot(f.path, countTables, {
+        ...options(), schemaSqlSupport: ['CREATE TABLE t0(value TEXT)'],
+      }), 1);
+    }), 1);
+    assert.deepEqual(readFileSync(f.path), mainBefore);
+    assert.deepEqual(readFileSync(f.path + '-wal'), walBefore);
   } finally {f.close();}
   f.scratch.passed();
 });
