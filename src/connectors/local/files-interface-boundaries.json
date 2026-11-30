@@ -4,7 +4,7 @@
     {
       "module": "adapters/connectors/local/site/root-filesystem.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "9fb4fdcc76e30ab65e4629a27d94e4e0b320a350c1b061e6a5254ed0485a081f",
+      "sha256": "4b51dba0d5e6a3f0f40bfccc40cd53af1e6d05f714cf10fc1a7d6c23ca2c3ec7",
       "exports": [
         "openLocalFileRoot",
         "physicalReadChild"
@@ -101,6 +101,13 @@
           "async": false
         },
         {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/pathComponents/pathComponents",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
           "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:list/init:list",
           "parameters": [
             "contentVersion",
@@ -114,6 +121,25 @@
           "async": true
         },
         {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent",
+          "parameters": [
+            "path",
+            "expected",
+            "consumer"
+          ],
+          "async": false
+        },
+        {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent/init:observeContent",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent/init:observeContent/assertCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read",
           "parameters": [
             "path",
@@ -124,13 +150,6 @@
         },
         {
           "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read/init:read",
-          "parameters": [
-            "name"
-          ],
-          "async": false
-        },
-        {
-          "name": "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read/init:read#2",
           "parameters": [],
           "async": true
         },
@@ -225,7 +244,6 @@
             "openLocalFileRoot/init:openReader/init:openReader/reader/init:list/init:list/init:list",
             "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read",
             "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read/init:read",
-            "openLocalFileRoot/init:openReader/init:openReader/reader/init:read/init:read/init:read#2",
             "openLocalFileRoot/init:openReader/init:openReader/reader/reader",
             "readMetadata/readMetadata",
             "readMetadata/readMetadata#2",
@@ -333,7 +351,11 @@
         },
         {
           "operations": [
-            "<module>"
+            "<module>",
+            "openLocalFileRoot/init:openReader/init:openReader/pathComponents/pathComponents",
+            "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent",
+            "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent/init:observeContent",
+            "openLocalFileRoot/init:openReader/init:openReader/reader/init:observeContent/init:observeContent/init:observeContent/assertCurrent"
           ],
           "exports": [],
           "attributes": {
@@ -347,6 +369,10 @@
               {
                 "path": "adapters/connectors/local/site/root-filesystem.mts",
                 "anchor": "export function openLocalFileRoot"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-filesystem.mts",
+                "anchor": "observeContent("
               }
             ],
             "identity": [
@@ -419,6 +445,10 @@
               {
                 "path": "adapters/connectors/local/host/installed-project-files-content.test.mjs",
                 "anchor": "test('Local Content"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "observes exact payload content without returning bytes and fences the same name until close"
               }
             ]
           }
@@ -5028,6 +5058,405 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": []
+    },
+    {
+      "module": "adapters/connectors/local/site/root-payload-area.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "8f7b65bac7ad9ffef6998a86d3efc32a1c9046d617445b96f554b73c1c25c41e",
+      "exports": [
+        "prepareLocalPayloadArea"
+      ],
+      "operations": [
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea",
+          "parameters": [
+            "native",
+            "path",
+            "managed",
+            "name",
+            "assertCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/closed/closed",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:close/init:close",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:confirmed/init:confirmed",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile",
+          "parameters": [
+            "fileName",
+            "maxBytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/fileCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/init:finalize/init:finalize",
+          "parameters": [
+            "name",
+            "digest"
+          ],
+          "async": true
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/init:finalize/init:finalize/init:finalize",
+          "parameters": [
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/init:stage/init:stage",
+          "parameters": [
+            "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/init:write/init:write",
+          "parameters": [
+            "text"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:openFile/init:openFile/sync",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:start/init:start",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/init:sync/init:sync",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadArea/operations/operations",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "./root-filesystem.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical payload area acquisition, confined writer and original close or publish acknowledgement",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "fail",
+            "prepareLocalPayloadArea",
+            "prepareLocalPayloadArea/closed/closed",
+            "prepareLocalPayloadArea/current",
+            "prepareLocalPayloadArea/init:close/init:close",
+            "prepareLocalPayloadArea/init:confirmed/init:confirmed",
+            "prepareLocalPayloadArea/init:openFile/init:openFile",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/fileCurrent",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/init:finalize/init:finalize",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/init:finalize/init:finalize/init:finalize",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/init:stage/init:stage",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/init:write/init:write",
+            "prepareLocalPayloadArea/init:openFile/init:openFile/sync",
+            "prepareLocalPayloadArea/init:start/init:start",
+            "prepareLocalPayloadArea/init:sync/init:sync",
+            "prepareLocalPayloadArea/operations/operations"
+          ],
+          "exports": [
+            "prepareLocalPayloadArea"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "export function prepareLocalPayloadArea"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "openFile(fileName: string, maxBytes: number)"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "async finalize(name: string, digest: string)"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "physical.device !== managed.device || physical.inode !== managed.inode"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "live.device !== initial.device || live.inode !== initial.inode"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "held.push(slot)"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "closeSlot(slot: Slot)"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "attempted = true"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "synced = true"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "stoppingFile = true"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "LocalPublicationPayloadAreaChanged"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "slot.state === 'unknown'"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "if (stopping || assertCurrent() !== undefined || stopping)"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "complete.size !== BigInt(maxBytes)"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-area.mts",
+                "anchor": "openPayloadAreaFile"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem.mts",
+                "anchor": "export function physicalReadChild"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "opens one confined payload file and preserves its owned bytes across close"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "losing the final-name reply keeps the same physical carrier without linking again"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "module": "adapters/connectors/local/site/root-payload-reader.mjs",
+      "responsibilityFacet": "primary",
+      "sha256": "caa6666540d5422294dd4cd85f236df5a0aa6bbe167147b36a1c22fd4ec6adc6",
+      "exports": [
+        "prepareLocalPayloadReader"
+      ],
+      "operations": [
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadReader",
+          "parameters": [
+            "native",
+            "path",
+            "managed",
+            "assertCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadReader/child/child",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadReader/child/child#2",
+          "parameters": [
+            "options"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareLocalPayloadReader/init:start/init:start",
+          "parameters": [
+            "original",
+            "maxFileBytes",
+            "maxReadBytes",
+            "windowBytes",
+            "currentWindow",
+            "accept",
+            "signal"
+          ],
+          "async": false
+        }
+      ],
+      "imports": [
+        "./root-filesystem.mjs"
+      ],
+      "compilerFields": [],
+      "unresolvedSyntax": [],
+      "role": "physical-io",
+      "owner": "Physical bounded Result payload observation on the retained Root and exact file version",
+      "contracts": [
+        {
+          "operations": [
+            "<module>",
+            "fail",
+            "prepareLocalPayloadReader",
+            "prepareLocalPayloadReader/child/child",
+            "prepareLocalPayloadReader/child/child#2",
+            "prepareLocalPayloadReader/init:start/init:start"
+          ],
+          "exports": [
+            "prepareLocalPayloadReader"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "export function prepareLocalPayloadReader"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "start(original: File"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "return reader.observeContent(original.name,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "opened?.metadata.dev !== managed.device"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "digest: 'sha256:' + original.sha256"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "const child = physicalReadChild"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "close: child.close"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "assertCurrent, signal,"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "LocalPublicationPayloadChanged"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "original.name.includes('/')"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "signal?: AbortSignal"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "windowBytes < 1 || windowBytes > 65536"
+              },
+              {
+                "path": "adapters/connectors/local/site/root-payload-reader.mts",
+                "anchor": "maxEntries: 1, maxDepth: 1"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem.mts",
+                "anchor": "observeContent("
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/connectors/local/site/root-filesystem-native.test.mjs",
+                "anchor": "observes exact payload content without returning bytes and fences the same name until close"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }
