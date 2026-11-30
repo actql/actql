@@ -563,41 +563,23 @@ come before or after the Program path.
 - [Configuration reference](reference/configuration.md): every file the CLI
   reads.
 
-### Local Journal compatibility maintenance
-
-After upgrading an older Local installation, run
-`actql --mode local adopt --migrate-journal --json` once before admitting a new
-Run. The command requires the installation's current Run-read permission and
-uses its existing Account, Journal, key and exclusion. It preserves original
-Runs and Results while installing bounded append quota metadata and the native
-definition uniqueness constraint atomically. It also indexes the admitted
-original Run IDs for saved reads; it does not restrict IDs to CLI defaults. It does not initialize signing, renew grants, issue an
-epoch or execute a Program. Existing project and Local configuration selection
-still apply.
-
-Ordinary open and read do not scan history to perform this migration. Repeating
-the explicit command on an already migrated installation checks its local
-metadata; deleted or inconsistent adopted metadata is refused. An uncertain
-COMMIT remains Unknown on its original handle and must be reconciled before
-continuing. A successful command retains the existing adoption metadata reply;
-it is not a Run receipt.
-
 ### Interrupted first Local adoption
 
-Standard Local `adopt` and `sql` use one installation with a Publication Store
-and a Journal. A project with mock, model, or configured source bindings needs
-an explicitly configured Local profile while its shared installation path is
-unavailable. The standard command reports `LocalExecutionProfileUnsupported`
-before it creates a Local installation.
+Local `adopt` and `sql` use `results/.actql-publication.sqlite3` and
+`state/client.sqlite3` in the installation directory. Explicit profiles use
+the same locations. Their source, Effect, and File output policies must be
+selected in the admitted configuration. A standard project with mock, model,
+or configured source bindings that requires those profiles reports
+`LocalExecutionProfileUnsupported` before it creates an installation.
 
 If a first adoption stops after creating the Publication Store and before
 committing the Journal, preserve the entire original installation directory
 and stop every process using it. If this was a new installation and no Run was
-accepted, choose an unused `--state-dir` for new work:
+accepted, choose an unused absolute path with `--state-dir` for new work.
 
 ```sh
-actql --mode local --state-dir ./local-state-new adopt
-actql --mode local --state-dir ./local-state-new sql 'SELECT 1 AS n' --format jsonl
+actql --mode local --state-dir "$PWD/local-state-new" adopt
+actql --mode local --state-dir "$PWD/local-state-new" sql 'SELECT 1 AS n' --format jsonl
 ```
 
 Use that same directory for subsequent commands on the new Runs. If the

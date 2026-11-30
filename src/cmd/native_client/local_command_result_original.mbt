@@ -11,7 +11,6 @@ priv struct LocalCommandResultOriginal {
   store : @local_store.Store
   scope : String
   result_names : String
-  result_name : String
 }
 
 ///|
@@ -214,13 +213,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
           command_preparation_result(
             operation.activate().map_err(issue => CommandStoreOperation(issue)),
           )
-          self.open_business_store(
-            sqlite,
-            managed,
-            run,
-            existing=true,
-            expected_managed~,
-          )
+          self.open_business_store(sqlite, managed, run, expected_managed~)
         }
         Some(store) => {
           // The retained receipt already opened this same original Store.
@@ -347,7 +340,6 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     store,
     scope,
     result_names: reference_names,
-    result_name,
   }
 }
 
@@ -360,7 +352,6 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
   capture : @local_host.NativeLocalJournalCapture,
   roles : @run_host.ClientLocalProductSDKSettings,
   runtime : LocalPackagedRuntime,
-  source_path : String,
 ) -> LocalCommandAdoptedResultSettings raise ClientStop {
   let policy = local_result_host_value(
     capture.bind_adopted_sdk_run_policy_in_original_read(),
@@ -385,13 +376,9 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
     capture.bind_adopted_sdk_runtime_in_original_read(runtime.physical, policy),
     "adopted Runtime",
   )
-  let (principal, _) = policy.subjects()
-  let run = @local_values.admit_client_local_standard_saved_store(
-    source_path,
-    principal,
-    original(roles.store),
-    original(roles.retention_policy),
-  ).unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
+  let run = policy
+    .sdk_publication_store()
+    .unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
   let managed = local_result_host_value(
     capture.managed_root_original_in_original_read(),
     "managed Store root",
@@ -462,7 +449,7 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
     ),
   )
   command_preparation_result(
-    self.prepare_adopted_journal(false, {
+    self.prepare_adopted_journal({
       initialize_signing: false,
       ttl_ms: roles.journal_ttl_ms,
       max_records: roles.journal_record_limit,
@@ -512,9 +499,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
           self.library(true),
           stage=Some("result-Crypto"),
         )
-        let adopted = self.adopted_result_settings(
-          capture, roles, runtime, source_path,
-        )
+        let adopted = self.adopted_result_settings(capture, roles, runtime)
         let (principal, connection) = adopted.policy.subjects()
         let settings = { ..settings, principal, connection, }
         let original = self.prepare_original_result(
@@ -527,16 +512,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
           child,
           adopted=Some(adopted),
         )
-        Ok(
-          local_public_result(
-            host,
-            settings,
-            crypto,
-            sqlite,
-            child,
-            prepared=Some(original),
-          ),
-        )
+        Ok(original.deliver(settings, crypto, child))
       } catch {
         ClientStop(message) => Err(message)
       }

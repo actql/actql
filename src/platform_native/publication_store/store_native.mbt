@@ -2190,10 +2190,9 @@ fn Store::begin_payload_in_scope(
       self.root,
       @payload.publication_payload_staging_name(request),
     ) {
-    Ok(_) =>
-      // The area is empty now; if it cannot go yet, recovery removes it by
-      // its identity later.
-      ignore(self.root.remove_directory(name, identity))
+    // The staging file moved out. The recorded allocation directory is still
+    // part of the sealed payload's physical custody until reclamation.
+    Ok(_) => ()
     Err(issue) => {
       let stopped = physical.cancel() is Ok(_)
       let current = load_record(self, key).unwrap_or(owned)
@@ -2428,8 +2427,27 @@ fn Store::inspect_payload_in_scope(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  self.verify_sealed_payload(record)
+}
+
+///|
+fn Store::verify_sealed_payload(
+  self : Store,
+  record : @payload.PublicationPayloadRecord,
+) -> Result[NativePublicationPayloadInfo, NativePublicationStoreIssue] {
   if @payload.publication_payload_record_state(record) != @payload.Sealed {
     return Err(RecoveryRequired)
+  }
+  let request = @payload.publication_payload_record_request(record)
+  match recorded_allocation(self, request) {
+    Ok(Some({ name, identity: Some(original), })) =>
+      match self.root.inspect_directory(name) {
+        Ok(Some(actual)) if actual == original => ()
+        Ok(_) => return Err(Filesystem(@filesystem.GenerationMismatch))
+        Err(issue) => return Err(Filesystem(issue))
+      }
+    Ok(_) => return Err(RecoveryRequired)
+    Err(issue) => return Err(issue)
   }
   let info = match payload_info(record) {
     Ok(value) => value
@@ -2480,17 +2498,7 @@ fn Store::reconcile_payload_in_scope(
     @payload.publication_payload_request_identity(request) {
     return Err(StateCollision)
   }
-  if @payload.publication_payload_record_state(record) != @payload.Sealed {
-    return Err(RecoveryRequired)
-  }
-  let info = match payload_info(record) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  if !self.root.verify_generation(info.object_name, info.generation) {
-    return Err(Filesystem(@filesystem.GenerationMismatch))
-  }
-  Ok(Some(info))
+  self.verify_sealed_payload(record).map(info => Some(info))
 }
 
 ///|

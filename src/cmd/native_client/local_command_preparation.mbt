@@ -1490,7 +1490,6 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
 // restoring a path or reissuing a key after failure/Unknown.
 fn LocalCommandPreparationOriginal::prepare_adopted_journal(
   self : LocalCommandPreparationOriginal,
-  initialize_signing : Bool,
   options : LocalInitialSigningAdoptionOptions,
 ) -> Result[Unit, LocalCommandPreparationIssue] {
   if !self.phase_open ||
@@ -1516,7 +1515,7 @@ fn LocalCommandPreparationOriginal::prepare_adopted_journal(
     return Err(CommandUnavailable)
   }
   try {
-    let journal = if initialize_signing {
+    let journal = if options.initialize_signing {
       let session = adoption.original_session().unwrap()
       let crypto = command_preparation_value(self.library(true))
       let material = command_preparation_value(

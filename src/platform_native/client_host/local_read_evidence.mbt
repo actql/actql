@@ -455,6 +455,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
     selection_cid: read_cid,
     material_receiver: None,
     material_original,
+    table_stdout: None,
     file_destination: None,
     file_original,
     file_store: None,

@@ -4,6 +4,7 @@
 /// execution Owner. Final journal adoption is required before protected work.
 struct NativeLocalAdoptionSession {
   parent : @filesystem.Root
+  parent_path : String
   root : @filesystem.Root
   source_root : @filesystem.Root
   source_path : String
@@ -25,7 +26,6 @@ struct NativeLocalAdoptionSession {
   intent_generation : @filesystem.NativeFileGeneration
   intent_cid : String
   canonical_journal : @host.ClientLocalJournalInstallationOriginal?
-  sdk_initialization : Bool
   mut closed : Bool
   mut close_pending : Bool
   mut read_cleanup : NativeLocalAdoptionIssue?

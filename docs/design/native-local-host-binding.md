@@ -3045,27 +3045,11 @@ is not authority. Run insertion, issuance CAS and definition replacement keep
 their existing transaction and rollback/Unknown rules. Ordinary open and
 append do not inventory unrelated Runs or Effects.
 
-Older Journals without this schema and retained-byte usage metadata refuse
-fresh insertion rather than interpreting missing metadata as absence or resend
-permission. The explicit `adopt --migrate-journal` command authenticates a
-bounded original inventory under current RunRead and installs the constraint
-and usage in the same captured Read/SQL transaction. The existing inspection
-byte bound also caps the schema installation's row work conservatively: each
-stored row occupies at least one byte. This work cap is not capacity, fit or
-permission evidence. Already admitted Runs are reused for Submission checks and scope-local saved
-Run-ID/reference locators. The same maintenance route completes legacy
-arbitrary-ID coverage; missing coverage on an ordinary lookup remains
-migration-required, never false absence or resend permission.
-
-The actual UNIQUE-index schema distinguishes the legacy format from usage
-metadata deleted after adoption. An indexed installation with missing or
-inconsistent usage refuses instead of rebuilding it. Repeated maintenance on
-a complete installation reads only its local metadata. The cached format
-changes only after its original COMMIT ACK; uncertainty remains fenced. This
-route does not run on ordinary open/read, repair originals, renew an epoch,
-rekey or authorize execution. Unindexed Common callers retain their existing
-inventory route until their physical usage port commits its additional CAS
-in the original transaction.
+The current installation creates this schema and the retained-byte usage row
+in its first Journal transaction. A retained installation with missing or
+inconsistent metadata fails admission. Confirmed original Runs retain their
+scope-local Run-ID and reference locators. Missing coverage leaves the
+original history unresolved. An uncertain COMMIT remains fenced.
 
 
 Selected read-evidence usage is grouped by the existing request identity

@@ -2297,6 +2297,8 @@ pub fn encode_client_local_read_evidence_body(String, String, String, String) ->
 
 pub fn encode_client_local_read_preimage(Array[(String, ClientLocalReadEvidenceValue)]) -> Result[String, ClientLocalReadPreimageIssue]
 
+pub fn encode_client_local_sdk_read_preimages(@run_publication.LocalSDKResultReadSelection, ClientLocalSDKReadPreimageFacts) -> Result[ClientLocalSDKReadPreimages, ClientLocalReadPreimageIssue]
+
 pub fn encode_client_source_free_policy_originals(@run_publication.CapturedEffectDependencyBody) -> Result[String, ClientRunPolicyOriginalsIssue]
 
 pub fn encode_client_submission_epoch_custody(Bytes, Int64) -> Result[Bytes, ClientSubmissionEpochCustodyIssue]
@@ -5890,6 +5892,30 @@ pub(all) enum ClientLocalSDKLiveReturnIssue[E] {
   Expired
   ChangedRun
 } derive(Eq, @debug.Debug)
+
+pub(all) struct ClientLocalSDKReadPreimageFacts {
+  account_configuration_cid : String
+  adoption_cid : String
+  attempt_id : String
+  authority_scope_cid : String
+  resource : String
+  original_request_scope_cid : String
+  result_name : String
+  run_definition_cid : String
+  effective_data_policy_cid : String
+  expires_at : String
+  material_generation_cid : String
+  public_index_entry_cid : String
+  result_artifact_cid : String
+  result_definition_cid : String
+  result_manifest_cid : String
+}
+
+pub struct ClientLocalSDKReadPreimages {
+  authorization : (String, String)
+  ceiling : (String, String)
+  egress : (String, String)
+}
 
 type ClientLocalSigningBootstrapIssue
 pub fn ClientLocalSigningBootstrapIssue::expires_at(Self) -> Int64

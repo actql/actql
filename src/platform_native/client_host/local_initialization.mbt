@@ -9,14 +9,13 @@ fn initialize_native_local_client_custody(
   initial_signing? : NativeLocalInitialSigningCapture? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   canonical_queries? : NativeLocalJournalReadQueries? = None,
-  sdk_adoption? : @host.ClientJournalPhysicalExactRow? = None,
+  canonical_adoption? : @host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  if sdk_adoption is Some(original) {
+  if canonical_adoption is Some(original) {
     let target = @host.client_local_journal_adoption_point().key
     guard canonical_queries is Some(_) &&
       bootstrap is Some(_) &&
       settings is Some(_) &&
-      initial_signing is None &&
       original.namespace_name == target.namespace_name &&
       original.row.key == target.key &&
       original.row.revision == 0L &&
@@ -47,7 +46,7 @@ fn initialize_native_local_client_custody(
   }
   let result = catalog
     .bind(_ => {
-      if sdk_adoption is None {
+      if canonical_adoption is None {
         check_native_journal_bootstrap_empty(
           database,
           bootstrap,
@@ -59,7 +58,15 @@ fn initialize_native_local_client_custody(
     })
     .bind(_ => insert_native_journal_genesis(database, crypto, bootstrap))
     .bind(_ => {
-      if sdk_adoption is None {
+      // Native operator controls belong only to installations that select
+      // their independent originals. The shared Journal core is identical.
+      let roles = @host.client_local_product_sdk_settings().file_names()
+      let operations_selected = initial_signing is Some(_) ||
+        (
+          settings is Some(selected) &&
+          selected.files.any(file => !roles.contains(file.name))
+        )
+      if canonical_adoption is None || operations_selected {
         initialize_native_journal_operation_custody(
           database, crypto, adoption, initial_signing, bootstrap,
         )

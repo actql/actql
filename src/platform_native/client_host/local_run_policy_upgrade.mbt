@@ -992,6 +992,7 @@ fn policy_binding_from_upgrade(
     selected_result_policy_cid: None,
     read_selection_cid: cid,
     sdk_read: None,
+    sdk_store: None,
   })
 }
 

@@ -43,6 +43,10 @@ struct NativeLocalReadPolicyBinding {
   selection_cid : String
   mut material_receiver : @result_access.NativeResultMaterialReceiver?
   mut material_original : NativeLocalReadMaterialOriginal?
+  table_stdout : (
+    NativeLocalReadPolicyBinding,
+    @publication.LocalSDKResultReadSelection,
+  )?
   mut file_destination : NativeLocalReadFileDestination?
   mut file_original : NativeLocalReadFileOriginal?
   mut file_store : @publication_store.Store?
@@ -113,6 +117,7 @@ pub fn NativeLocalHostConnection::bind_result_read_policy(
     selection_cid: file.content_cid,
     material_receiver: None,
     material_original: None,
+    table_stdout: None,
     file_destination: None,
     file_original: None,
     file_store: None,
@@ -417,6 +422,7 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
     selection_cid: read_selection_cid,
     material_receiver: material,
     material_original,
+    table_stdout: None,
     file_destination: None,
     file_original: None,
     file_store: None,
@@ -573,7 +579,7 @@ fn NativeLocalReadPolicyBinding::require_receiver(
       Err(issue) => return Err(FileOutput(issue))
     }
   }
-  if self.selection.sink == Material {
+  if self.selection.sink is (Material | SDKRows) {
     guard self.material_receiver is Some(receiver) &&
       self.material_original is Some(original) &&
       receiver.matches_facts(facts) &&

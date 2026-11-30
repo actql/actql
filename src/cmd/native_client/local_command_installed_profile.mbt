@@ -264,10 +264,9 @@ fn local_sdk_product_command_requested(
     return false
   }
   match operation {
-    "adopt" =>
-      !child.flags.get("initialize-signing").unwrap_or(false) &&
-      !child.flags.get("migrate-journal").unwrap_or(false)
-    "sql" => true
+    "adopt" => !child.flags.get("initialize-signing").unwrap_or(false)
+    "sql" | "run" | "status" => true
+    "aql" => local_quick_query_requested(operation, child)
     _ => false
   }
 }
@@ -278,18 +277,8 @@ fn local_sdk_product_command_requested(
 fn local_command_default_publication_snapshot(
   matches : @argparse.Matches,
 ) -> Int64? raise ClientStop {
-  guard optional(matches, "config-file") is None &&
-    (
-      required(matches, "mode") == "local" ||
-      local_project_default_local_candidate(matches)
-    ) &&
-    (
-      (
-        matches.subcommand is Some(("result", _)) &&
-        local_project_saved_run_requested(matches)
-      ) ||
-      local_sdk_product_command_requested(matches)
-    ) else {
+  guard required(matches, "mode") == "local" ||
+    local_project_default_local_candidate(matches) else {
     return None
   }
   Some(@run_host.client_local_product_sdk_settings().journal_snapshot_bytes)

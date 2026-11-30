@@ -97,9 +97,6 @@ fn text_file(
       stage=Some("configuration-read"),
     )
   }
-  if initial_crypto_invocation.val is Some(original) && original.scope_open {
-    return local_initial_crypto_text_file(original, root, name, maximum)
-  }
   match @files.read_bounded_text_file(root, name, maximum) {
     Ok(value) => value
     Err(_) => stop("failed to read bounded file " + name)
@@ -1134,10 +1131,6 @@ fn command() -> @argparse.Command {
           @argparse.FlagArg(
             "initialize-signing",
             about="Initialize Local signing state during adoption",
-          ),
-          @argparse.FlagArg(
-            "migrate-journal",
-            about="Migrate the Local journal during adoption",
           ),
         ],
       ),
@@ -2294,12 +2287,6 @@ fn main {
     .map(remote => remote.raw_reply)
     .unwrap_or(false)
   let command_cleanup = local_finish_command_preparation()
-  let command_closed = command_cleanup is Ok(_)
-  let crypto_closed = if command_closed {
-    local_finish_initial_crypto()
-  } else {
-    false
-  }
   native_timing_end(5)
   if command_cleanup is Err(issue) {
     let stage = match command_preparation_invocation.val {
@@ -2322,9 +2309,6 @@ fn main {
         command_preparation_cleanup_cause(issue),
       ),
     )
-  }
-  if !crypto_closed {
-    fail_cleanup_command("InitialCryptoCleanupPending")
   }
   if failed {
     exit_failure_ffi()

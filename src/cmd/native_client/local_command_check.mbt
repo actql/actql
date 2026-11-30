@@ -331,7 +331,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
         location, configuration_root, selected_child,
       )
     }
-    return self.execute_sdk_product_quick_query(
+    return self.execute_sdk_product_operation(
       location, configuration_root, runtime, matches, operation, selected_child,
     )
   }
@@ -515,7 +515,6 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     matches,
     operation,
     child,
-    packaged_runtime=Some(physical),
     preparation=Some(self),
     preparation_runtime=Some(runtime),
     configuration_original=Some((configuration, settings)),
@@ -600,7 +599,6 @@ fn LocalCommandPreparationOriginal::execute_operator_command(
     matches,
     operation,
     child,
-    packaged_runtime=Some(physical),
     preparation=Some(self),
     preparation_runtime=Some(runtime),
   )
@@ -623,6 +621,10 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   preparation_runtime? : LocalPackagedRuntime? = None,
 ) -> String raise ClientStop {
   let settings = configuration.settings
+  guard settings.state_name == @run_host.client_local_journal_state_directory() &&
+    settings.managed_root == settings.state_parent else {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
   let name = configuration.configuration_name
   let environment_name = configuration.environment_name
   // This selected status route returns State only on success. Its failures
@@ -639,7 +641,11 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
         source_name: settings.account_file,
         account_id: settings.account_id,
         configuration_files: selected_files,
-        managed_root_path: Some(settings.managed_root),
+        managed_root_path: Some(
+          settings.state_parent +
+          "/" +
+          @run_host.client_local_publication_results_directory(),
+        ),
       },
       operation == "adopt" ||
       (
@@ -688,7 +694,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
       self.initial_product_selected
     )
   command_preparation_result(
-    self.prepare_adopted_journal(initialize_signing, {
+    self.prepare_adopted_journal({
       initialize_signing,
       ttl_ms: settings.ttl_ms,
       max_records: settings.record_limit,
@@ -989,33 +995,8 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalRunObservationOriginalUnavailable")
           })
-          local_saved_run_status_command(
-            host,
-            settings,
-            crypto,
-            input_root,
-            child,
-            capture=Some(capture),
-            human_display=Some(wire => {
-              self.display_saved_waiting_run(capture, configuration, wire)
-            }),
-            original_reader=Some(id => {
-              self.refresh_run_observation_state(
-                host, capture, configuration, runtime, id,
-              )
-            }),
-            read_model_terminal=Some((selected, namespace_id) => {
-              self.read_model_terminal_observation_state(
-                host, capture, configuration, runtime, selected, namespace_id,
-              )
-            }),
-          )
-        } else if local_quick_query_requested(operation, child) {
-          let runtime = preparation_runtime.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          self.execute_original_quick_query(
-            host, capture, configuration, runtime, input_root, operation, child,
+          self.read_selected_status(
+            host, capture, configuration, runtime, crypto, input_root, child,
           )
         } else if operation == "read" {
           let physical = self.host.unwrap_or_else(() => {
@@ -1041,7 +1022,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             sqlite,
             input_root,
             child,
-            prepared=Some((self, configuration, capture)),
+            prepared=(self, configuration, capture),
           )
         } else if operation == "result" {
           let runtime = preparation_runtime.unwrap_or_else(() => {
@@ -1066,87 +1047,16 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             child,
             configuration=Some(configuration),
           )
-          local_public_result(
-            host,
-            settings,
-            crypto,
-            sqlite,
-            child,
-            prepared=Some(selected),
-          )
+          selected.deliver(settings, crypto, child)
         } else if public_run && operation == local_run_original_operation() {
-          let preflight = local_explicit_submission_preflight(
-            host, capture, settings, crypto, input_root, operation, child,
-          )
-          if preflight is RetainedSubmissionRun(reply) {
-            let runtime = preparation_runtime.unwrap_or_else(() => {
-              stop("LocalReadOriginalCustodyUnavailable")
-            })
-            return Ok(
-              if child.flags.get("json").unwrap_or(false) {
-                self.present_retained_run(
-                  host, capture, configuration, runtime, crypto, child, reply,
-                )
-              } else {
-                let wire = self.present_retained_run(
-                  host, capture, configuration, runtime, crypto, child, reply,
-                )
-                self.display_saved_waiting_run(capture, configuration, wire)
-              },
-            )
-          }
-          let original_input = match preflight {
-            ExplicitSubmissionInput(selection, intent) =>
-              Some((selection, intent))
-            _ => None
-          }
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
           })
-          let selection = self.prepare_business_submission(
-            host,
-            capture,
-            configuration,
-            runtime,
-            input_root,
-            operation,
-            child,
-            original_input~,
-          )
-          let physical = self.host.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let pair = self.pair.unwrap_or_else(() => {
-            stop("LocalBusinessOriginalUnavailable")
-          })
-          let sqlite = physical
-            .borrow_local_host_sqlite(pair)
-            .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
-          self.execute_original_run_presentation(
-            host, capture, settings, crypto, sqlite, name, runtime, input_root, operation,
-            child, selection,
-          )
-        } else if operation == "adopt" &&
-          child.flags.get("migrate-journal").unwrap_or(false) {
-          let migrated = local_host_result(
-            capture.migrate_journal_append_metadata_in_original_read(
-              settings.principal,
-              settings.connection,
+          return Ok(
+            self.execute_selected_run(
+              host, capture, configuration, runtime, crypto, input_root, operation,
+              child,
             ),
-          )
-          match migrated {
-            Ok(_) => ()
-            Err(issue) => stop(local_journal_migration_issue(issue))
-          }
-          let account = local_host_result(
-            capture.configuration_in_original_read(),
-          )
-          local_adoption_metadata_reply(
-            true,
-            settings.account_id,
-            account.configuration_cid(),
-            host.adoption_cid(),
-            child,
           )
         } else {
           let runtime = self.runtime.unwrap()

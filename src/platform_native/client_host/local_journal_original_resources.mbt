@@ -244,12 +244,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   self : NativeLocalJournalCapture,
   original : NativeLocalJournalOriginalResources,
 ) -> Result[NativeLocalHostConnection, NativeLocalAdoptionIssue] {
-  if (
-      !self.session.existing_only &&
-      !self.session.sdk_initialization &&
-      self.initial_signing is None
-    ) ||
-    !valid_local_journal_options(
+  if !valid_local_journal_options(
       self.ttl_ms,
       self.max_records,
       self.max_snapshot_bytes,
@@ -290,12 +285,8 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      let publication = if self.session.sdk_initialization {
-        guard self.initial_signing is None &&
-          canonical is Some(@host.InitializeOriginal(_)) else {
-          return Err(CustodyLost)
-        }
-        match self.session.prepare_sdk_publication_file() {
+      let publication = if canonical is Some(@host.InitializeOriginal(_)) {
+        match self.session.prepare_canonical_publication_file() {
           Ok(value) => Some(value)
           Err(issue) => return Err(issue)
         }
@@ -325,7 +316,7 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
     return Err(AmbiguousInitialization)
   }
   if publication is Some((path, ownership)) &&
-    self.initialize_sdk_publication(original, library, path, ownership)
+    self.initialize_canonical_publication(original, library, path, ownership)
     is Err(issue) {
     return Err(issue)
   }

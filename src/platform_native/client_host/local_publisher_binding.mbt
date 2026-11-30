@@ -70,31 +70,17 @@ fn local_publisher_original_target(
 // Read. The Compute original contains execution assets only.
 fn NativeLocalRunPolicyBinding::sdk_publisher_target(
   self : NativeLocalRunPolicyBinding,
-  capture : NativeLocalJournalCapture,
   request : @host.ClientRequestIdentity,
   installation_file : String,
 ) -> Result[
   (NativeLocalSelectedFile, String, String),
   NativeLocalPublisherBindingIssue,
 ] {
-  guard self.sdk_read is Some(_) &&
+  guard self.sdk_store is Some(store) &&
+    self.origin is Selected &&
     self.run_file.name == installation_file &&
-    self.current_in_original_read(capture, Some(request), false) else {
+    self.scope == @host.client_request_authority_scope_cid(request) else {
     return Err(SelectionMismatch)
-  }
-  let roles = @host.client_local_product_sdk_settings()
-  guard self.files
-    .iter()
-    .find_first(file => file.name == roles.retention_policy)
-    is Some(retention) &&
-    @local.admit_client_local_standard_saved_store(
-      self.host.session.source_path,
-      self.principal,
-      self.store_file.body,
-      retention.body,
-    )
-    is Ok(store) else {
-    return Err(InvalidOriginal)
   }
   Ok((self.store_file, store.namespace_id, store.store_authority_cid))
 }
@@ -157,10 +143,10 @@ fn NativeLocalHostConnection::bind_run_publisher_with_operations(
     Err(issue) => return Err(Journal(issue))
   }
   let (file, namespace_id, target_cid) = match (sdk_policy, capture) {
-    (Some(policy), Some(original)) if physical_equal(policy.host, self) &&
+    (Some(policy), Some(_)) if physical_equal(policy.host, self) &&
       policy.principal == principal &&
       policy.connection == connection =>
-      match policy.sdk_publisher_target(original, request, installation_file) {
+      match policy.sdk_publisher_target(request, installation_file) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

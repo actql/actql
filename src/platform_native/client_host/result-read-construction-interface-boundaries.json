@@ -7,7 +7,7 @@
       "role": "common-semantics",
       "owner": "Existing Native command profile and original Local finite policy owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "37c497d785fa9aeea4a6d3347a4b34acf7fde1ce4d3130279e2228fad42f20a5",
+      "sha256": "bf595553ac9c9f862c1be544f45b0a38ecfc90ee276b143e508bb95d6d88a7cd",
       "exports": [],
       "operations": [
         {
@@ -15,20 +15,28 @@
           "declaration": "local_command_backing_layout ( domains : Int64 ) - > ( Int64 , Int64 ) ?"
         },
         {
+          "name": "local_command_default_publication_snapshot",
+          "declaration": "local_command_default_publication_snapshot ( matches : @ argparse . Matches , ) - > Int64 ? raise ClientStop"
+        },
+        {
           "name": "local_command_installed_profile",
-          "declaration": "local_command_installed_profile ( source : String , manifest : String , ) - > LocalCommandPreparationProfile raise ClientStop"
+          "declaration": "local_command_installed_profile ( source : String , manifest : String , shared_journal_wal ? : Bool"
         },
         {
           "name": "local_command_preparation_selected",
-          "declaration": "local_command_preparation_selected ( matches : @ argparse . Matches , ) - > Bool raise ClientStop"
+          "declaration": "local_command_preparation_selected ( matches : @ argparse . Matches , retained_stream_selected ? : Bool"
         },
         {
           "name": "local_command_profile_selection",
           "declaration": "local_command_profile_selection ( static_profile : LocalCommandPreparationProfile , matches : @ argparse . Matches , ) - > ( LocalCommandPreparationProfile , LocalCommandBusinessProfile ? ) raise ClientStop"
         },
         {
+          "name": "local_sdk_product_command_requested",
+          "declaration": "local_sdk_product_command_requested ( matches : @ argparse . Matches , ) - > Bool raise ClientStop"
+        },
+        {
           "name": "prepare_native_command_invocation",
-          "declaration": "prepare_native_command_invocation ( matches : @ argparse . Matches , ) - > Unit raise ClientStop"
+          "declaration": "prepare_native_command_invocation ( matches : @ argparse . Matches , publication_snapshot_bytes ? : Int64 ?"
         }
       ],
       "contracts": [
@@ -39,7 +47,9 @@
             "local_command_installed_profile",
             "local_command_preparation_selected",
             "local_command_profile_selection",
-            "prepare_native_command_invocation"
+            "prepare_native_command_invocation",
+            "local_command_default_publication_snapshot",
+            "local_sdk_product_command_requested"
           ],
           "exports": [],
           "attributes": {
@@ -113,16 +123,12 @@
       "role": "physical-io",
       "owner": "Existing Native Result command and same captured Read/Store/Account owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "91df2664e2fab9fdf00dcbc8097921c4f3661676bb3dc447b194a9a8d9ae1389",
+      "sha256": "19eca1be260539f1efccc6dd215dd359f2f49e12192e8bd3a1ac1059405433b2",
       "exports": [],
       "operations": [
         {
           "name": "local_admitted_result_stream",
           "declaration": "local_admitted_result_stream ( host ~ : @ local_host . NativeLocalHostConnection , settings ~ : LocalHostSettings , selected ~ : LocalOriginalRunSelection , binding ~ : @ local_host . NativeLocalReadPolicyBinding , request ~ : @ local_result . NativeResultAccessRequest , scope ~ : String , purpose ~ : String , result_name ~ : String , format ~ : String , attempt_id ~ : String , max_output ~ : Int , current ~ : ( ) - > Bool , store ~ : @ local_store . Store , retained ? : LocalCommandBusinessOriginal ?"
-        },
-        {
-          "name": "local_read_binding_for_original",
-          "declaration": "local_read_binding_for_original ( host ~ : @ local_host . NativeLocalHostConnection , settings ~ : LocalHostSettings , crypto ~ : @ local_crypto . Library , file ~ : String , selected ~ : LocalOriginalRunSelection , ) - > @ local_host . NativeLocalReadPolicyBinding raise ClientStop"
         },
         {
           "name": "local_read_issue",
@@ -133,12 +139,8 @@
           "declaration": "local_result_row_frame_limit ( max_output : Int ) - > Int"
         },
         {
-          "name": "local_result_store_close",
-          "declaration": "local_result_store_close ( store : @ local_store . Store , attempt_id : String , ) - > Unit raise ClientStop"
-        },
-        {
           "name": "local_result_stream",
-          "declaration": "local_result_stream ( host : @ local_host . NativeLocalHostConnection , settings : LocalHostSettings , crypto : @ local_crypto . Library , sqlite : @ local_sqlite . Library , input_root : String , child : @ argparse . Matches , ) - > String raise ClientStop"
+          "declaration": "local_result_stream ( host : @ local_host . NativeLocalHostConnection , settings : LocalHostSettings , crypto : @ local_crypto . Library , sqlite : @ local_sqlite . Library , input_root : String , child : @ argparse . Matches , prepared ~ : ( LocalCommandPreparationOriginal , LocalCommandConfiguration , @ local_host . NativeLocalJournalCapture , ) , ) - > String raise ClientStop"
         },
         {
           "name": "local_same_read_request",
@@ -146,7 +148,7 @@
         },
         {
           "name": "local_selected_result_stream",
-          "declaration": "local_selected_result_stream ( host ~ : @ local_host . NativeLocalHostConnection , settings ~ : LocalHostSettings , crypto ~ : @ local_crypto . Library , sqlite ~ : @ local_sqlite . Library , file ~ : String , scope ~ : String , selected ~ : LocalOriginalRunSelection , purpose ~ : String , result_name ~ : String , format ~ : String , attempt_id ~ : String , max_output ~ : Int , current ~ : ( ) - > Bool , ) - > String raise ClientStop"
+          "declaration": "local_selected_result_stream ( host ~ : @ local_host . NativeLocalHostConnection , settings ~ : LocalHostSettings , crypto ~ : @ local_crypto . Library , sqlite ~ : @ local_sqlite . Library , file ~ : String , scope ~ : String , selected ~ : LocalOriginalRunSelection , purpose ~ : String , result_name ~ : String , format ~ : String , attempt_id ~ : String , max_output ~ : Int , current ~ : ( ) - > Bool , retained ~ : ( LocalCommandPreparationOriginal , LocalCommandConfiguration , @ local_host . NativeLocalJournalCapture , @ local_host . NativeClientOriginalRunSelection , ) , ) - > String raise ClientStop"
         }
       ],
       "contracts": [
@@ -154,10 +156,8 @@
           "operations": [
             "<module>",
             "local_admitted_result_stream",
-            "local_read_binding_for_original",
             "local_read_issue",
             "local_result_row_frame_limit",
-            "local_result_store_close",
             "local_result_stream",
             "local_same_read_request",
             "local_selected_result_stream"
@@ -474,7 +474,7 @@
       "role": "physical-io",
       "owner": "Existing Native publication Store, original operation and durable delivery owner",
       "referenceQualification": "Finite changed Result-read caller/construction source responsibilities and interface snapshot only. Preexisting module operations are indexed, not requalified as normal execution; matching installed Native/FD/Saved and whole backend acceptance remain separate.",
-      "sha256": "8146e76f8bd569181a0361dd5b7c58b439e737ea854d26df7ab1270f649e1cd1",
+      "sha256": "8644d6d94bc81423fd0038d8f95d6472da4ecaa9e81014f3794e43541b510995",
       "exports": [],
       "operations": [
         {
@@ -915,7 +915,7 @@
         },
         {
           "name": "ResultDelivery::confirm_sink_finished_in_scope",
-          "declaration": "ResultDelivery : : confirm_sink_finished_in_scope ( self : ResultDelivery , observed_at : String , ) - > Result [ NativeResultDeliverySuccess , NativePublicationStoreIssue ]"
+          "declaration": "ResultDelivery : : confirm_sink_finished_in_scope ( self : ResultDelivery , observed_at : String , ) - > Result [ ( NativeResultDeliverySuccess , Int64 ) , NativePublicationStoreIssue ]"
         },
         {
           "name": "ResultDelivery::next",
@@ -931,7 +931,7 @@
         },
         {
           "name": "ResultDelivery::terminate_in_scope",
-          "declaration": "ResultDelivery : : terminate_in_scope ( self : ResultDelivery , confirmed_prefix_bytes : Int ? , cancellation_observed : Bool , exposure : String , possible_unconfirmed_max_bytes : Int ? , failure_cid : String ? , observed_at : String , ) - > Result [ NativeResultDeliveryFailure , NativePublicationStoreIssue ]"
+          "declaration": "ResultDelivery : : terminate_in_scope ( self : ResultDelivery , confirmed_prefix_bytes : Int ? , cancellation_observed : Bool , exposure : String , possible_unconfirmed_max_bytes : Int ? , failure_cid : String ? , observed_at : String , ) - > Result [ ( NativeResultDeliveryFailure , Int64 ) , NativePublicationStoreIssue ]"
         },
         {
           "name": "retain_pending_writer",
@@ -971,11 +971,11 @@
         },
         {
           "name": "Store::begin_result_delivery",
-          "declaration": "Store : : begin_result_delivery ( self : Store , index : @ publication . PublicationContract , manifest : @ publication . PublicationContract , grant : @ publication . PublicationContract , retention : @ publication . PublicationContract , binding : @ publication . PublicationContract , material_generation_cid : String , result_name : String , format : String , attempt_id : String , requested_at : String , schema_wire : String , fields : Array [ String ] , input_chunk_bytes : Int , max_row_bytes : Int , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , max_delivery_bytes : Int64 , ) - > Result [ ResultDelivery , NativePublicationStoreIssue ]"
+          "declaration": "Store : : begin_result_delivery ( self : Store , index : @ publication . PublicationContract , manifest : @ publication . PublicationContract , grant : @ publication . PublicationContract , retention : @ publication . PublicationContract , binding : @ publication . PublicationContract , material_generation_cid : String , result_name : String , format : String , attempt_id : String , requested_at : String , schema_wire : String , fields : Array [ String ] , input_chunk_bytes : Int , max_row_bytes : Int , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , max_delivery_bytes : Int64 , evidence ? : NativePublicationFirstDeliveryEvidence ?"
         },
         {
           "name": "Store::begin_result_delivery_in_scope",
-          "declaration": "Store : : begin_result_delivery_in_scope ( self : Store , index : @ publication . PublicationContract , manifest : @ publication . PublicationContract , grant : @ publication . PublicationContract , retention : @ publication . PublicationContract , binding : @ publication . PublicationContract , material_generation_cid : String , result_name : String , format : String , attempt_id : String , requested_at : String , schema_wire : String , fields : Array [ String ] , input_chunk_bytes : Int , max_row_bytes : Int , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , max_delivery_bytes : Int64 , ) - > Result [ ResultDelivery , NativePublicationStoreIssue ]"
+          "declaration": "Store : : begin_result_delivery_in_scope ( self : Store , index : @ publication . PublicationContract , manifest : @ publication . PublicationContract , grant : @ publication . PublicationContract , retention : @ publication . PublicationContract , binding : @ publication . PublicationContract , material_generation_cid : String , result_name : String , format : String , attempt_id : String , requested_at : String , schema_wire : String , fields : Array [ String ] , input_chunk_bytes : Int , max_row_bytes : Int , max_wire_bytes : Int , max_nodes : Int , max_depth : Int , max_delivery_bytes : Int64 , evidence ? : NativePublicationFirstDeliveryEvidence ?"
         },
         {
           "name": "Store::capacity_usage",
@@ -1090,6 +1090,10 @@
           "declaration": "Store : : read_publication_contract_in_scope ( self : Store , name : String , identity : String , ) - > Result [ @ publication . PublicationContract , NativePublicationStoreIssue ]"
         },
         {
+          "name": "Store::read_publication_index_pointer_row",
+          "declaration": "Store : : read_publication_index_pointer_row ( self : Store , key : String , ) - > Result [ @ sqlite . NativeJournalValue , @ sqlite . NativeSqliteIssue ]"
+        },
+        {
           "name": "Store::read_result_schema",
           "declaration": "Store : : read_result_schema ( self : Store , result_schema_cid : String , ) - > Result [ String , NativePublicationStoreIssue ]"
         },
@@ -1144,6 +1148,10 @@
         {
           "name": "Store::retry_pending_result_delivery_cleanup",
           "declaration": "Store : : retry_pending_result_delivery_cleanup ( self : Store , ) - > Result [ Bool , NativePublicationStoreIssue ]"
+        },
+        {
+          "name": "Store::verify_sealed_payload",
+          "declaration": "Store : : verify_sealed_payload ( self : Store , record : @ payload . PublicationPayloadRecord , ) - > Result [ NativePublicationPayloadInfo , NativePublicationStoreIssue ]"
         },
         {
           "name": "Store::with_payload_writer",
@@ -1321,7 +1329,9 @@
             "Store::retain_exact_publication_body",
             "Store::retained_data_current",
             "Store::retry_pending_result_delivery_cleanup",
-            "Store::with_payload_writer"
+            "Store::with_payload_writer",
+            "Store::read_publication_index_pointer_row",
+            "Store::verify_sealed_payload"
           ],
           "exports": [],
           "attributes": {

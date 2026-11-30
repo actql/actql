@@ -25,15 +25,6 @@ pub(all) enum LocalSDKReadOriginalsIssue {
 }
 
 ///|
-fn sdk_read_preimage(
-  fields : Array[(String, @host.ClientLocalReadEvidenceValue)],
-) -> Result[(String, String), LocalSDKReadOriginalsIssue] {
-  @host.encode_client_local_read_preimage(fields)
-  .map(wire => (wire, "sha256:" + @sha.hex(@utf8.encode(wire))))
-  .map_err(issue => Codec(issue))
-}
-
-///|
 /// The same original current/selection/Run/adoption binding checks for both
 /// read preparation and metadata lookup. Availability is a separate byte gate.
 fn validate_sdk_read_original_binding(
@@ -133,17 +124,14 @@ pub fn prepare_local_sdk_read_originals_for_source(
   observed_at : String,
   max_results : Int,
 ) -> Result[LocalSDKReadOriginals, LocalSDKReadOriginalsIssue] {
-  let (adoption, read_cid, resource) = match
+  let (adoption, resource) = match
     validate_sdk_read_original_binding(
       source, account, original, selection, host_adoption_cid, result_name, format,
       attempt_id,
     ) {
     Err(issue) => return Err(issue)
-    Ok(pair) => pair
+    Ok((adoption, _, resource)) => (adoption, resource)
   }
-  let (principal, connection, purpose, _, _, max_bytes, max_uses) = @publication.local_sdk_result_read_selection_parameters(
-    selection,
-  )
   match source.validate_view(owner, view) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -202,76 +190,32 @@ pub fn prepare_local_sdk_read_originals_for_source(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let authorization = match
-    sdk_read_preimage([
-      ("account_configuration_cid", Text(account.configuration_cid())),
-      ("adoption_cid", Text(adoption)),
-      ("attempt_id", Text(attempt_id)),
-      ("authority_scope_cid", Text(index.authority_scope_cid)),
-      ("connection", Text(connection)),
-      ("decisions", AllowedReadResource(resource)),
-      ("domain", Text("python_local_read.authorization_context")),
-      ("format", Text(format)),
-      (
-        "original_request_scope_cid",
-        Text(@host.client_request_scope_cid(source.request())),
+  let evidence = match
+    @host.encode_client_local_sdk_read_preimages(selection, {
+      account_configuration_cid: account.configuration_cid(),
+      adoption_cid: adoption,
+      attempt_id,
+      authority_scope_cid: index.authority_scope_cid,
+      resource,
+      original_request_scope_cid: @host.client_request_scope_cid(
+        source.request(),
       ),
-      ("principal_id", Text(principal)),
-      ("purpose", Text(purpose)),
-      ("read_original_cid", Text(read_cid)),
-      ("result_name", Text(result_name)),
-      ("run_definition_cid", Text(index.run_definition_cid)),
-    ]) {
+      result_name,
+      run_definition_cid: index.run_definition_cid,
+      effective_data_policy_cid: materials.read.effective_data_policy_cid,
+      expires_at,
+      material_generation_cid: materials.read.material_generation_cid,
+      public_index_entry_cid: @publication.publication_contract_identity(
+        materials.index,
+      ),
+      result_artifact_cid: materials.read.result_artifact_cid,
+      result_definition_cid: materials.read.result_definition_cid,
+      result_manifest_cid: @publication.publication_contract_identity(
+        materials.manifest,
+      ),
+    }) {
     Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let ceiling = match
-    sdk_read_preimage([
-      ("data_policy_cids", Texts([materials.read.effective_data_policy_cid])),
-      ("domain", Text("python_local_read.data_ceiling")),
-      ("expires_at", Text(expires_at)),
-      ("max_bytes", Quantity(max_bytes)),
-      ("max_uses", Quantity(max_uses)),
-      ("read_original_cid", Text(read_cid)),
-    ]) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  let egress = match
-    sdk_read_preimage([
-      ("attempt_id", Text(attempt_id)),
-      ("authority_scope_cid", Text(index.authority_scope_cid)),
-      ("authorization_context_cid", Text(authorization.1)),
-      ("data_ceiling_cid", Text(ceiling.1)),
-      ("domain", Text("python_local_read.egress_admission")),
-      (
-        "effective_data_policy_cid",
-        Text(materials.read.effective_data_policy_cid),
-      ),
-      ("expires_at", Text(expires_at)),
-      ("format", Text(format)),
-      ("material_generation_cid", Text(materials.read.material_generation_cid)),
-      ("max_bytes", Quantity(max_bytes)),
-      ("max_uses", Quantity(max_uses)),
-      ("principal_id", Text(principal)),
-      (
-        "public_index_entry_cid",
-        Text(@publication.publication_contract_identity(materials.index)),
-      ),
-      ("purpose", Text(purpose)),
-      ("read_original_cid", Text(read_cid)),
-      ("result_artifact_cid", Text(materials.read.result_artifact_cid)),
-      ("result_definition_cid", Text(materials.read.result_definition_cid)),
-      (
-        "result_manifest_cid",
-        Text(@publication.publication_contract_identity(materials.manifest)),
-      ),
-      ("result_name", Text(result_name)),
-      ("run_definition_cid", Text(index.run_definition_cid)),
-      ("sink", Text("sdk-rows")),
-    ]) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(Codec(issue))
   }
   // Recheck the independent current decisions after all fallible projection.
   match source.validate_current(account, result_name) {
@@ -282,9 +226,9 @@ pub fn prepare_local_sdk_read_originals_for_source(
         attempt_id,
         attempt_key: @publication.delivery_attempt_storage_key(attempt_id),
         materials,
-        authorization,
-        ceiling,
-        egress,
+        authorization: evidence.authorization,
+        ceiling: evidence.ceiling,
+        egress: evidence.egress,
       })
     Ok(_) => Err(InvalidSelection)
   }

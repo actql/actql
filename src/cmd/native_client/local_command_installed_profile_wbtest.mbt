@@ -31,8 +31,7 @@ test "ordinary Local adopt sql and saved result select the joint storage profile
     ),
     (["actql", "--mode", "local", "result", "run-1"], true),
     (["actql", "--mode", "local", "adopt"], true),
-    (["actql", "--mode", "local", "adopt", "--initialize-signing"], false),
-    (["actql", "--mode", "local", "adopt", "--migrate-journal"], false),
+    (["actql", "--mode", "local", "adopt", "--initialize-signing"], true),
     (
       [
         "actql", "--mode", "local", "--state-dir", "/original", "sql", "SELECT 1 AS n",
@@ -45,7 +44,7 @@ test "ordinary Local adopt sql and saved result select the joint storage profile
         "actql", "--mode", "local", "--config-file", "config.json", "sql", "SELECT 1 AS n",
         "--format", "jsonl",
       ],
-      false,
+      true,
     ),
     (
       [
@@ -59,7 +58,7 @@ test "ordinary Local adopt sql and saved result select the joint storage profile
         "actql", "--mode", "local", "--state-dir", "/original", "--config-file",
         "config.json", "result", "run-1",
       ],
-      false,
+      true,
     ),
     (
       [
@@ -199,7 +198,6 @@ test "static profile uses its selected layout or refuses before backing" {
     local_command_test_unselected_profile_refusal()
   }
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|
@@ -266,7 +264,6 @@ test "business profile requires selected layout for enclosing original control" 
   assert_true(local_command_backing_layout(0L) is None)
   assert_true(local_command_backing_layout(9223372036854775807L) is None)
   assert_true(command_preparation_invocation.val is None)
-  assert_true(initial_crypto_invocation.val is None)
 }
 
 ///|

@@ -58,10 +58,10 @@ fn NativeLocalAdoptionSession::observe_journal_marker(
 ///|
 // The same state directory lease already covers this child. Accept only
 // its first, empty publication filename; an orphan sidecar is ambiguous.
-fn NativeLocalAdoptionSession::prepare_sdk_publication_file(
+fn NativeLocalAdoptionSession::prepare_canonical_publication_file(
   self : NativeLocalAdoptionSession,
 ) -> Result[(String, @filesystem.NativeFileOwnership), NativeLocalAdoptionIssue] {
-  guard self.sdk_initialization &&
+  guard self.canonical_journal is Some(_) &&
     self.settings.managed is Some(managed) &&
     managed.root.private_ownership() is Ok(current) &&
     current == managed.ownership &&
@@ -97,7 +97,7 @@ fn NativeLocalAdoptionSession::prepare_sdk_publication_file(
 ///|
 // Retain a failed physical DB in the same open capture. An unknown COMMIT,
 // unacknowledged close, or failed HostSqlite return cannot start the Journal.
-fn NativeLocalJournalCapture::initialize_sdk_publication(
+fn NativeLocalJournalCapture::initialize_canonical_publication(
   self : NativeLocalJournalCapture,
   original : NativeLocalJournalOriginalResources,
   library : @sqlite.Library,
@@ -178,16 +178,6 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
       return Err(CustodyLost)
     }
   }
-  let sdk_adoption = if self.sdk_initialization {
-    guard first &&
-      initial is None &&
-      canonical is Some((_, @host.InitializeOriginal(row))) else {
-      return Err(CustodyLost)
-    }
-    Some(row)
-  } else {
-    None
-  }
   if first {
     // A scoped initializer must use the exact same private SQL routing view
     // for its first writes and the following retained-original audit.
@@ -208,7 +198,10 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
         initial_signing=initial,
         bootstrap~,
         canonical_queries=canonical.map(value => value.0),
-        sdk_adoption~,
+        canonical_adoption=match canonical {
+          Some((_, @host.InitializeOriginal(row))) => Some(row)
+          _ => None
+        },
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
