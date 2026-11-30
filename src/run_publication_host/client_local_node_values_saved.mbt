@@ -26,6 +26,7 @@ pub fn[E] read_client_local_node_values_saved(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  missing_locator? : E? = None,
 ) -> Result[ClientLocalNodeValuesSaved, E] {
   fn read_original(
     namespace_name : String,
@@ -41,6 +42,11 @@ pub fn[E] read_client_local_node_values_saved(
     }
     match read(namespace_name, key, limit.to_int64()) {
       Ok(Some(row)) if row.body.length() > limit => Err(custody_lost)
+      Ok(None) if namespace_name == "client_run_reference_index" =>
+        match missing_locator {
+          Some(issue) => Err(issue)
+          None => Ok(None)
+        }
       observed => observed
     }
   }

@@ -1,5 +1,5 @@
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
-import {bindDeliveryStorageRead} from '../host-common/runtime-result-delivery-control.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
+import {bindDeliveryStorageRead, journalNonnegativeI64} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
@@ -15,13 +15,28 @@ type Funding = Readonly<{
   submission: FundDecode;
   run: FundDecode;
 }>;
-type Runtime = Readonly<{
-  clientReadNodeValuesSavedOriginal(namespace: string, scope: string, definition: string, policy: object,
+type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
     read: (namespace: string, key: string, low: number, high: number,
       found: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
       missing: SynchronousRuntimeData) => SynchronousRuntimeData,
-    fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
+    fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean) => unknown;
+type Runtime = Readonly<{
+  clientReadNodeValuesSavedOriginal: ReadOriginal;
+  clientReadNodeValuesAttachOriginal: ReadOriginal;
 }>;
+
+function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
+  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy) {
+  const read = bindDeliveryStorageRead(rows, fund.body);
+  return select(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original,
+    (namespace, key, low, high, found, missing) => {
+      const value = read(namespace, key, [low, high]);
+      return value === undefined ? missing : found(value.key, ...value.revision, value.body);
+    }, fund.submission, fund.run, () => {
+      rows.matchExact([]);
+      return current() === true;
+    });
+}
 
 export function bindNodeValuesSavedRead(moon: unknown) {
   const runtime = moon as Runtime;
@@ -31,16 +46,7 @@ export function bindNodeValuesSavedRead(moon: unknown) {
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
     installedPolicy: NodeValuesInstalledPolicy) => {
     if (current() !== true) throw new Error('ClientNodeValuesCurrentRefused');
-    const read = bindDeliveryStorageRead(rows, fund.body);
-    const result = checked(runtime.clientReadNodeValuesSavedOriginal(
-      ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original,
-      (namespace, key, low, high, found, missing) => {
-        const value = read(namespace, key, [low, high]);
-        return value === undefined ? missing : found(value.key, ...value.revision, value.body);
-      }, fund.submission, fund.run, () => {
-        rows.matchExact([]);
-        return current() === true;
-      }));
+    const result = checked(readOriginal(runtime.clientReadNodeValuesSavedOriginal, ref, rows, current, fund, installedPolicy));
     const snapshot = runtimeField(result, 0);
     const policy = runtimeField(result, 1);
     const observation = runtimeField(result, 2);
@@ -53,6 +59,46 @@ export function bindNodeValuesSavedRead(moon: unknown) {
       throw new TypeError('InvalidClientNodeValuesSavedOriginal');
     }
     return Object.freeze({snapshot, policy, observation, original});
+  };
+}
+
+const attachLookupFailure = (code: string, cause?: unknown) => Object.assign(
+  new Error(code, {cause}), {code});
+
+export function installNodeValuesAttachOriginal(moon: unknown,
+  journal: Pick<NodeValuesJournal, 'store' | 'withPublisherInstallation'>) {
+  const runtime = moon as Runtime;
+  if (typeof runtime?.clientReadNodeValuesAttachOriginal !== 'function') {
+    throw new TypeError('ClientNodeValuesAttachOriginalUnavailable');
+  }
+  return (ref: Reference, current: () => boolean, fund: Funding) => {
+    try {
+      return journal.withPublisherInstallation(moon, (_, policy) => {
+        if (policy === undefined) throw new TypeError('ClientNodeValuesAttachOriginalUnavailable');
+        return journal.store.readStamped(rows => {
+          const raw = readOriginal(runtime.clientReadNodeValuesAttachOriginal, ref, rows, current, fund, policy);
+          if (runtimeIsError(raw)) {
+            const reason = runtimeField(raw, 0);
+            if (reason === 1 || reason === 3) return undefined;
+            if (reason === 2) throw attachLookupFailure('ClientRequestJournalCorrupt');
+          }
+          const result = checked(raw);
+          const runDefinition = runtimeField(result, 0);
+          const low = runtimeField(result, 1), high = runtimeField(result, 2);
+          if (runDefinition === null || typeof runDefinition !== 'object' ||
+              typeof low !== 'number' || typeof high !== 'number') {
+            throw attachLookupFailure('ClientRequestJournalCorrupt');
+          }
+          const revision = Number(journalNonnegativeI64([low, high]));
+          if (!Number.isSafeInteger(revision)) throw attachLookupFailure('ClientRequestJournalCorrupt');
+          return Object.freeze({ref, durability: 'durable' as const, revision, runDefinition});
+        });
+      });
+    } catch (error) {
+      const code = (error as {code?: unknown} | undefined)?.code;
+      if (code === 'ClientRequestJournalCorrupt') throw error;
+      throw attachLookupFailure('ClientRequestLookupUnknown', error);
+    }
   };
 }
 
