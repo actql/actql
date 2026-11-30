@@ -36,6 +36,7 @@ priv struct StoredPublicationCommitExport {
   mut sdk_read_request : (@buffers.BufferSlot, SDKReadRequest)?
   mut sdk_read_request_capacity : @resources.CapacityReservation?
   mut sdk_first_delivery_workspace : @resources.SharedCapacity?
+  mut sdk_saved_driver : @local_run.LocalSavedReadPlan?
   mut sdk_delivery_first : @local_run.LocalSDKReadDeliveryPreparation?
   mut sdk_delivery_write : (Int64, (Int, Int64)?)
   mut sdk_payload_outcome : Result[@local_run.LocalSDKPayloadEncoding, Int]?
@@ -136,6 +137,7 @@ pub fn reserve_bounded_publication_commit_export(
     sdk_read_request: None,
     sdk_read_request_capacity: None,
     sdk_first_delivery_workspace: None,
+    sdk_saved_driver: None,
     sdk_delivery_first: None,
     sdk_delivery_write: (0L, None),
     sdk_payload_outcome: None,
@@ -846,7 +848,7 @@ pub fn retire_publication_sdk_delivery_output(
   if record.pending ||
     record.closing ||
     !record.produced ||
-    record.sdk_delivery_first is None ||
+    sdk_first_delivery(record) is None ||
     !(record.projection is Some(SDKReadDeliveryStorage(_, _))) {
     return -33
   }
@@ -931,6 +933,10 @@ pub fn close_publication_commit_export(nonce : Int64, handle : Int) -> Int {
     encoding.cancel_frames()
   }
   record.sdk_payload_outcome = None
+  if record.sdk_saved_driver is Some(driver) {
+    driver.release_delivery()
+    record.sdk_saved_driver = None
+  }
   if record.sdk_live_return is Some((_, _, capacity)) {
     match @resources.settle_capacity(value.root, capacity) {
       Err(_) => return -4

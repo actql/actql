@@ -1,7 +1,4 @@
 ///|
-const JOURNAL_BODY_RESPONSE_TOO_SMALL : Int = -1048576
-
-///|
 priv enum JournalBodyRead {
   ExactRead
   PublicationLookup
@@ -43,6 +40,22 @@ fn read_journal_physical_body_batch(
   oversized_code : (Int) -> Int,
   mode? : JournalBodyRead = ExactRead,
 ) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
+  @host.read_client_journal_physical_body_window(batch, (batch, transfer) => {
+    transfer_journal_physical_body_batch(
+      physical, batch, request_bytes, oversized_code, mode, transfer,
+    )
+  })
+}
+
+///|
+fn transfer_journal_physical_body_batch(
+  physical : Int,
+  batch : @host.ClientJournalPhysicalBodyBatch,
+  request_bytes : Int,
+  oversized_code : (Int) -> Int,
+  mode : JournalBodyRead,
+  transfer : @host.ClientJournalPhysicalBodyTransfer,
+) -> Result[@host.ClientJournalPhysicalBodyBatchResult[Int], Int] {
   guard batch.targets.length() > 0 &&
     batch.targets.length() <= 10 &&
     batch.max_response_bytes >= 16L &&
@@ -83,7 +96,7 @@ fn read_journal_physical_body_batch(
   guard batch.exact.is_empty() else { return Err(-41) }
   let received = physical_journal_read_body_batch(
     physical,
-    mode.wire(),
+    mode.wire() | (if transfer is PrepaidBodyWindow { 4 } else { 0 }),
     request,
     request_bytes,
     output,
@@ -103,6 +116,13 @@ fn read_journal_physical_body_batch(
   let kind = bundle_get_u32(response, 0)
   let count = bundle_get_u32(response, 4)
   let required = reader_evidence_word(response, 8).reinterpret_as_int64()
+  if kind == 3 &&
+    transfer is PrepaidBodyWindow &&
+    count == 0 &&
+    received == control &&
+    required == control64 {
+    return Ok(@host.BodyWindowUnfunded)
+  }
   if kind == 1 &&
     count == 0 &&
     received == control &&
@@ -182,69 +202,42 @@ fn read_sdk_delivery_body_bundle(
       mode~,
     ) {
     Ok(BodyRows(rows)) => Ok(rows)
-    Ok(ExactRowsChanged) => Err(-41)
-    Ok(ResponseTooSmall(required)) if mode is PublicationLookup &&
-      required <= 10L * 524288L + 24576L =>
-      Err(JOURNAL_BODY_RESPONSE_TOO_SMALL - required.to_int())
+    Ok(ExactRowsChanged | BodyWindowUnfunded) => Err(-41)
     Ok(ResponseTooSmall(_)) => Err(-4)
     Err(code) => Err(code)
   }
 }
 
 ///|
-/// Transfer one bounded prefix of a dependency phase on the same physical
-/// reader. An insufficient window supplies geometry only, so no body is
-/// repeated when selecting a smaller page or providing the required capacity.
 fn read_saved_publication_group(
   physical : Int,
   keys : Array[String],
 ) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]], Int] {
-  guard !keys.is_empty() && keys.length() <= 8 else { return Err(-4) }
-  let mut count = keys.length()
-  let mut capacity = 65536
-  while count > 0 {
-    let requests : Array[@host.ClientJournalPhysicalBodyTarget] = []
+  @local_run.read_local_sdk_saved_publication_window(keys, batch => {
     let mut request_bytes = 0
-    for index in 0..<count {
-      let key = @utf8.encode(keys[index])
-      if key.length() != 71 {
-        return Err(-32)
-      }
-      let table = b"publication_contract"
-      request_bytes += 12 + table.length() + key.length()
-      requests.push({
-        key: { namespace_name: "publication_contract", key: keys[index], },
-        max_body_bytes: 262144L,
-      })
+    for target in batch.targets {
+      request_bytes += 12 +
+        @utf8.encode(target.key.namespace_name).length() +
+        @utf8.encode(target.key.key).length()
     }
-    match
-      read_sdk_delivery_body_bundle(
-        physical,
-        {
-          targets: requests,
-          exact: [],
-          max_response_bytes: capacity.to_int64(),
-        },
-        request_bytes,
-        _ => -31,
-        mode=PublicationLookup,
-      ) {
-      Err(code) if code < -1048576 => {
-        let required = -1048576 - code
-        if required <= capacity {
-          return Err(-41)
-        }
-        if required <= 524288 {
-          capacity = required
-        } else {
-          count = count / 2
-          capacity = 65536
-        }
-      }
-      outcome => return outcome
-    }
+    read_journal_physical_body_batch(
+      physical,
+      batch,
+      request_bytes,
+      _ => -31,
+      mode=PublicationLookup,
+    )
+  }).map_err(saved_read_window_code)
+}
+
+///|
+fn saved_read_window_code(issue : @local_run.LocalSavedReadWindowIssue[Int]) -> Int {
+  match issue {
+    @local_run.InvalidSavedReadTarget => -32
+    @local_run.ExhaustedSavedReadWindow => -4
+    @local_run.ChangedSavedReadWindow => -41
+    @local_run.SavedReadPhysicalIssue(code) => code
   }
-  Err(-4)
 }
 
 ///|

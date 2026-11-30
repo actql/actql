@@ -205,7 +205,7 @@ class _InvocationObservation:
             return name != _FIRST_STORAGE_VALIDATION_EXPORT and prewrite is not None and prewrite()
         if name in ('actql_publication_commit_export_validate_sealed_reader_facts',
                     'actql_publication_commit_export_acquire_reader_evidence',
-                    'actql_payload_record_read_saved_descriptor', 'actql_payload_record_validate',
+                    'actql_submission_advance_saved_read', 'actql_payload_record_validate',
                     'actql_payload_names_produce', 'actql_payload_names_validate'):
             # These exports also serve writer preparation. Only the original
             # write-free Store reader can cover the entire Saved read phase.

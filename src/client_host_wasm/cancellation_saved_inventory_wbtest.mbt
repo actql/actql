@@ -148,10 +148,9 @@ test "Saved rebind observes the fresh cancellation witness on every invocation" 
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
-    result_name: "answer",
+    request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
     metadata_transfer_capacity: None,
     result_ordinal: -1,
@@ -159,11 +158,9 @@ test "Saved rebind observes the fresh cancellation witness on every invocation" 
     expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
+    planning: None,
+    descriptor: None,
     reader_payload: None,
-    view: None,
-    commit_observation: true,
-    metadata: Planning(1),
   }
   let scan = (table, cursor) => targeted_row_scan(rows, table, cursor)
   let witness_reads = Ref(0)
@@ -193,10 +190,9 @@ test "Saved input reuses checked fence rows only within the same proven reader" 
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
-    result_name: "answer",
+    request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [("publication_attempt", "original", 7L, b"first")],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
     metadata_transfer_capacity: None,
     result_ordinal: -1,
@@ -204,11 +200,9 @@ test "Saved input reuses checked fence rows only within the same proven reader" 
     expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
+    planning: None,
+    descriptor: None,
     reader_payload: None,
-    view: None,
-    commit_observation: true,
-    metadata: Available,
   }
   let scans = Ref(0)
   let selected_reads = Ref(0)

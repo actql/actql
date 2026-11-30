@@ -130,7 +130,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
-    result_name: "answer",
+    request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [
       (
         "publication_contract",
@@ -139,8 +139,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
         publication.body,
       ),
     ],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
     metadata_transfer_capacity: None,
     result_ordinal: -1,
@@ -148,12 +147,9 @@ test "saved continuation refuses an unsupported catalog before reading originals
     expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
+    planning: None,
+    descriptor: None,
     reader_payload: None,
-    view: None,
-    // Indexed admission, then the actual observed phase of the same read.
-    commit_observation: true,
-    metadata: Planning(1),
   }
   let queries : Array[(String, String)] = []
   let read = (table, key) => {
@@ -180,7 +176,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
     is Err(-71),
   )
   assert_true(physical_equal(retained.snapshot, snapshot))
-  assert_true(retained.metadata is Planning(1))
+  assert_true(retained.planning is None)
 }
 
 ///|
@@ -216,10 +212,9 @@ test "saved rebind keeps census and fences after ordered task reads" {
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
-    result_name: "answer",
+    request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [("publication_attempt", "original", 0L, b"fence")],
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
     metadata_transfer_capacity: None,
     result_ordinal: -1,
@@ -227,11 +222,9 @@ test "saved rebind keeps census and fences after ordered task reads" {
     expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
+    planning: None,
+    descriptor: None,
     reader_payload: None,
-    view: None,
-    commit_observation: true,
-    metadata: Planning(1),
   }
   rows.push(
     ("publication_attempt", { key: "original", revision: 0L, body: b"fence", }),

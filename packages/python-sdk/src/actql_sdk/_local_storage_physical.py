@@ -72,6 +72,11 @@ _SCAN_NAME_SQL = {
 
 _PHYSICAL_BODY_CONTROL = 16
 _PHYSICAL_BODY_SLOT = 32
+_PHYSICAL_BODY_UNFUNDED_REPLY = pack('<IIq', 3, 0, _PHYSICAL_BODY_CONTROL)
+
+
+class _PhysicalBodyWindowUnfunded(Exception):
+    """The selected transfer would exceed the original physical Read budget."""
 
 def _encode_physical_body_batch(
         rows: list[tuple[object, ...]] | None, keys: tuple[bytes, ...], capacity: int,
@@ -124,7 +129,7 @@ def _encode_physical_body_batch(
 # The Common physical response has a fixed control (16 bytes) and a
 # positional slot (32 bytes). Only present prefix members carry key and body.
 @cache
-def _physical_body_batch_sql(count: int, guards: int, *, funded: bool = False) -> str:
+def _physical_body_batch_sql(count: int, guards: int, *, prepaid: bool) -> str:
     requested = ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
     if guards:
         expected = ', '.join('(?, ?, ?, ?)' for _ in range(guards))
@@ -150,7 +155,7 @@ def _physical_body_batch_sql(count: int, guards: int, *, funded: bool = False) -
              ELSE 1 END AS status"""
     lookup = """LEFT JOIN main.actql_records AS stored
         ON stored.namespace = requested.namespace AND stored.record_key = requested.record_key"""
-    if funded:
+    if prepaid:
         # Enter the next point only after this one admits its geometry. The
         # paid worst case lets this same cursor provide the body immediately.
         observed = f"""walk(ordinal, namespace, record_key, key_bytes, revision, extent, status, body) AS (
@@ -173,7 +178,7 @@ def _physical_body_batch_sql(count: int, guards: int, *, funded: bool = False) -
         )"""
         body = """(SELECT body FROM main.actql_records AS original
                    WHERE original.namespace = prefix.namespace AND original.record_key = prefix.record_key)"""
-    cte = 'WITH RECURSIVE' if funded else 'WITH'
+    cte = 'WITH RECURSIVE' if prepaid else 'WITH'
     return f"""{cte} {source}, requested(ordinal, namespace, record_key, body_limit, key_bytes) AS (VALUES {requested}),
         {observed}, geometry AS (
             SELECT 16 + COALESCE(SUM(32 + CASE WHEN status = 1 THEN key_bytes + extent ELSE 0 END), 0)
@@ -780,6 +785,7 @@ class _SQLiteByteDatabase:
     def read_body_batch(
             self, guards: tuple[tuple[str, int, bytes | bytearray], ...],
             targets: tuple[tuple[str, int, int], ...], capacity: int, *, body_capacity: int | None = None,
+            prepaid: bool = False,
     ) -> list[tuple[object, ...]] | None:
         """Observe exact guards and the ordered bounded response in one read."""
         if (not self._connection.in_transaction
@@ -787,15 +793,17 @@ class _SQLiteByteDatabase:
                 or len(guards) > _TARGET_READ_KEYS):
             raise ValueError('Invalid original Local physical body batch')
         body_capacity = capacity if body_capacity is None else body_capacity
-        funded = False
-        if len(targets) == 2 and not guards:
+        if prepaid:
+            if len(targets) != 2 or guards:
+                raise ValueError('Invalid original Local prepaid body targets')
             payload_bound = sum(limit for _, limit, _ in targets)
-            response_bound = _PHYSICAL_BODY_CONTROL + len(targets) * _PHYSICAL_BODY_SLOT + payload_bound
+            response_bound = _PHYSICAL_BODY_CONTROL + 2 * _PHYSICAL_BODY_SLOT + payload_bound
             response_bound += sum(key_bytes for _, _, key_bytes in targets)
-            funded = payload_bound <= body_capacity and response_bound <= capacity
+            if payload_bound > body_capacity or response_bound > capacity:
+                raise _PhysicalBodyWindowUnfunded
         binds = (*_record_parameters(guards), *_record_parameters(targets), capacity, body_capacity)
         rows = self._connection.execute(
-            _physical_body_batch_sql(len(targets), len(guards), funded=funded), binds).fetchall()
+            _physical_body_batch_sql(len(targets), len(guards), prepaid=prepaid), binds).fetchall()
         if rows == [(0, None, None, None, None, None, None)]:
             return None
         if (not rows or len(rows) > len(targets)

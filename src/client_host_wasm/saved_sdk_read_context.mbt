@@ -12,18 +12,16 @@ fn saved_result_export_parent(
     parent.saved_result is Some(saved) &&
     saved.selection is Some(_) &&
     saved.finite is Some(_) &&
-    saved.owner is Some(_) &&
-    saved.view is Some(_) else {
+    saved.planning is Some(plan) &&
+    plan.context() is Some(_) else {
     return None
   }
-  guard (
-      parent.produced && saved.metadata is Available && saved.source is Some(_)
-    ) ||
+  guard (parent.produced && plan.is_ready()) ||
     (
       awaiting_descriptor &&
       !parent.produced &&
       parent.invoked &&
-      saved.metadata is AwaitingCurrent
+      plan.awaits_current()
     ) else {
     return None
   }
@@ -67,11 +65,11 @@ fn saved_sdk_read_context(
     parent.configuration == current_configuration &&
     value.run_configurations.get(current_configuration) is Some(current) &&
     current.sdk is Some(sdk) &&
-    saved.source is Some(source) &&
     saved.finite is Some(finite) &&
     saved.selection is Some(selection) &&
-    saved.owner is Some(owner) &&
-    saved.view is Some(view) else {
+    saved.planning is Some(plan) &&
+    plan.source() is Some(source) &&
+    plan.context() is Some((owner, view)) else {
     return Err(-2)
   }
   let (principal, connection, _, _, format, _, _) = @publication.local_sdk_result_read_selection_parameters(
@@ -79,7 +77,7 @@ fn saved_sdk_read_context(
   )
   if !@publication.local_sdk_result_read_selection_accepts_name(
       selection,
-      saved.result_name,
+      saved.request.result_name,
     ) ||
     principal != current.tuple.principal ||
     connection != current.tuple.connection {
@@ -118,7 +116,7 @@ fn saved_sdk_read_context(
     current,
     owner,
     view,
-    result_name: saved.result_name,
+    result_name: saved.request.result_name,
     format,
     retained_saved_delivery: retained,
     closed_saved_read,
@@ -174,7 +172,7 @@ fn check_saved_sdk_read_context(
       Some((journal, publication)) else {
       return Err(-41)
     }
-    match saved_result_read_current(value, parent, current, saved.result_name) {
+    match saved_result_read_current(value, parent, current, saved.request.result_name) {
       Err(code) => return Err(code)
       Ok(_) => ()
     }
@@ -223,7 +221,7 @@ fn check_saved_sdk_read_context(
     @local_run.validate_local_sdk_read_source_current(
       source,
       current.account,
-      saved.result_name,
+      saved.request.result_name,
     ) {
     Err(Preflight(_)) => return Err(-35)
     Err(_) => return Err(-32)

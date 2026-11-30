@@ -3375,6 +3375,8 @@ pub fn read_client_infer_saved_call_scope(ClientCompiledRun, @run_publication.Pu
 
 pub fn[Store, E, Bound] read_client_journal_funded_row(ClientJournalPhysicalPort[Store, E], Store, ClientJournalPhysicalReadTarget, Bound, (Store, ClientJournalPhysicalReadTarget, ClientJournalPhysicalHeader, Bound) -> Result[Unit, E]) -> Result[ClientJournalPhysicalRow?, E]
 
+pub fn[E] read_client_journal_physical_body_window(ClientJournalPhysicalBodyBatch, (ClientJournalPhysicalBodyBatch, ClientJournalPhysicalBodyTransfer) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[ClientJournalPhysicalBodyBatchResult[E], E]
+
 pub fn[E] read_client_legacy_cancellation_heads(Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (Int64, Int64, Int64) -> Result[Unit, E], E, E) -> Result[ClientLegacyCancellationHeads, E]
 
 pub fn read_client_local_initial_signing_payload(Bytes) -> Result[ClientLocalInitialSigningPayloadFields, ClientLocalOriginalCodecIssue]
@@ -5275,11 +5277,17 @@ pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
   BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
   ExactRowsChanged
+  BodyWindowUnfunded
 }
 
 pub(all) struct ClientJournalPhysicalBodyTarget {
   key : ClientJournalPhysicalKey
   max_body_bytes : Int64
+}
+
+pub(all) enum ClientJournalPhysicalBodyTransfer {
+  ObserveBodyGeometry
+  PrepaidBodyWindow
 }
 
 pub(all) struct ClientJournalPhysicalCapacity {
