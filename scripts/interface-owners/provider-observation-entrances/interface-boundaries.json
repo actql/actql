@@ -1338,7 +1338,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -1859,7 +1859,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2052,7 +2052,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2230,7 +2230,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2404,7 +2404,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2595,7 +2595,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2775,7 +2775,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2905,7 +2905,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3120,7 +3120,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3308,7 +3308,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3431,7 +3431,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -4275,7 +4275,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -4601,7 +4601,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {

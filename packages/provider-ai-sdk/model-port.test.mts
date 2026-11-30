@@ -6,6 +6,20 @@ import {readReportedUsage, readReportedResponse, sdkProvider, verifyRequest} fro
 import {prepareRegisteredSdkLanguageModel} from './_internal/intercepted-request.mjs';
 import {createSdkStructuredModelPreflight} from './_internal/model-port.mjs';
 
+type Input = Parameters<typeof createSdkStructuredModelPreflight>[0];
+type Persist = NonNullable<Input['persistRaw']>;
+type Raw = Parameters<Persist>[1];
+type Saved = Awaited<ReturnType<Persist>>;
+type Decode = NonNullable<Parameters<Input['moon']['clientProgramModelStructuredRequestPlan']>[9]>;
+type SdkOptions = Parameters<typeof prepareRegisteredSdkLanguageModel>[0]['options'];
+type FixtureReader = {read(): Promise<IteratorResult<Uint8Array>>; cancel(): Promise<void>; releaseLock(): void};
+type FixtureResponse = {status: number; headers: Headers; body: {getReader(): FixtureReader}};
+type Observation = {kind: string; value?: {originalRaw: Raw}};
+type Call = {poll(): Observation; cleanup(): boolean; cancel(): void};
+type Plan = {start(entry: unknown): Call | undefined};
+type Options = {persistRaw?: Persist; response?: () => Response | FixtureResponse | Promise<Response | FixtureResponse>;
+  rejectPlan?: boolean; rejectCall?: boolean; transportThrow?: boolean; cleanupRaw?: Input['cleanupRaw']};
+
 const originalWire = '{"id":"actual-1","model":"reported-model",' +
   '"choices":[{"index":0,"message":{"role":"assistant",' +
   '"content":"{\\"answer\\":\\"é\\r\\n\\"}"},"finish_reason":"stop"}],' +
@@ -15,11 +29,11 @@ const limits = {maxBytes: 4096, maxChunkBytes: 4096, maxChunks: 8,
   maxHeaderBytes: 128, observedHeaders: ['content-type']};
 
 function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
-  transportThrow = false, cleanupRaw = () => true} = {}) {
+  transportThrow = false, cleanupRaw = () => true}: Options = {}) {
   const request = Object.freeze({original: Symbol('request owner double')});
   const entry = Object.freeze({original: Symbol('consumed Entry double')});
   const admission = Object.freeze({original: Symbol('registered admission double')});
-  const state = {calls: 0, saves: 0, plans: 0, wakes: 0, rawCleanups: 0, projected: 0};
+  const state = {calls: 0, saves: 0, plans: 0, wakes: 0, rawCleanups: 0, projected: 0, raw: undefined as Raw | undefined};
   const selector = 'selected-chat', modelId = 'gpt-4.1-nano', apiMode = 'chat_completions';
   const baseURL = 'https://fixture.invalid/v1', endpoint = baseURL + '/chat/completions';
   const options = {
@@ -30,7 +44,7 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
       type: 'object', properties: {answer: {type: 'string'}},
       required: ['answer'], additionalProperties: false,
     }},
-  };
+  } satisfies SdkOptions & Parameters<typeof verifyRequest>[1];
   const handle = prepareRegisteredSdkLanguageModel({
     moon: {clientProgramAdmittedStructuredSdkRouteMatches(...actual) {
       assert.deepEqual(actual, [admission, selector, modelId, apiMode, endpoint]);
@@ -42,10 +56,10 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
     maxRequestBytes: 4096, maxHeaderBytes: 4096, maxHeaders: 16,
     notify() { state.wakes++; },
   });
-  let decode;
+  let decode: Decode | undefined;
   // Real pinned SDK/request/fixed transport and raw backing, Core owners and
   // persistence/receipt doubles. Not public admission or same-Ledger funding.
-  const moon = {
+  const moon: Partial<Input['moon']> = {
     clientProgramModelRequestPreflight: (advance, cleanup) => ({advance, cleanup}),
     clientProgramModelStructuredRequestPlan(selected, actual, bytes, tokens, cost,
       duration, profile, installation, start, decodeSaved) {
@@ -71,7 +85,8 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
     clientProgramModelPhysicalSavedStructured(call, receipt, bytes) {
       state.projected++;
       assert.deepEqual(bytes, new Uint8Array(originalBytes));
-      const observation = decode(call, receipt, bytes);
+      assert.ok(decode && bytes instanceof Uint8Array);
+      const observation = decode(call, receipt, bytes) as Record<string, unknown>;
       assert.equal(observation._0, JSON.parse(originalWire).choices[0].message.content);
       assert.equal(observation._1, 'stop');
       assert.equal(observation._2, 0n);
@@ -81,21 +96,23 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
       return {kind: 'structured', value: receipt};
     },
   };
-  const port = createSdkStructuredModelPreflight({moon, request, preparation: handle,
+  const fixtureFetch = (url: RequestInfo | URL, init?: RequestInit) => {
+    state.calls++;
+    assert.equal(url, endpoint);
+    assert.equal(init?.method, 'POST');
+    assert.equal(init?.redirect, 'error');
+    assert.ok(typeof init?.body === 'string');
+    assert.equal(JSON.parse(init.body).messages[0].content, 'Original é\r\n');
+    if (transportThrow) throw new Error('lost-response-secret');
+    return response?.() ?? new Response(originalBytes, {headers: {'content-type': 'application/json'}});
+  };
+  // This fixture supplies selected Common ports and controlled reader doubles.
+  const owner = createSdkStructuredModelPreflight({moon: moon as Input['moon'], request, preparation: handle,
     profile: {}, installation: {}, quantities: {tokens: 16n, costUnits: 0n,
       durationMs: 500n}, responseLimits: limits, checked: value => value,
     observeAt: () => '2026-10-12T00:00:00.000Z',
     cleanupRaw(call) { state.rawCleanups++; return cleanupRaw(call); },
-    notify() { state.wakes++; }, fetch(url, init) {
-      state.calls++;
-      assert.equal(url, 'https://fixture.invalid/v1/chat/completions');
-      assert.equal(init.method, 'POST');
-      assert.equal(init.redirect, 'error');
-      assert.equal(JSON.parse(init.body).messages[0].content, 'Original é\r\n');
-      if (transportThrow) throw new Error('lost-response-secret');
-      return response?.() ?? new Response(originalBytes,
-        {headers: {'content-type': 'application/json'}});
-    }, async persistRaw(call, raw, structured) {
+    notify() { state.wakes++; }, fetch: fixtureFetch as unknown as Input['fetch'], async persistRaw(call, raw, structured) {
       state.saves++;
       assert.ok(call);
       assert.equal(structured, true);
@@ -104,10 +121,11 @@ function fixture({persistRaw, response, rejectPlan = false, rejectCall = false,
         receipt: {originalRaw: raw, nominal: Symbol('receipt double')}, bytes: raw.body,
       };
     }}, admission, readReportedUsage, readReportedResponse);
+  const port = owner as typeof owner & {preflight: {advance(): {_0: boolean; _1?: Plan}; cleanup(): boolean}};
   return {port, entry, state};
 }
 
-async function until(read, predicate) {
+async function until<T>(read: () => T, predicate: (value: T) => boolean) {
   for (let i = 0; i < 50; i++) {
     const value = read();
     if (predicate(value)) return value;
@@ -115,13 +133,14 @@ async function until(read, predicate) {
   }
   assert.fail('Finite private physical caller did not reach its observation');
 }
-const planOf = f => until(() => f.port.preflight.advance(), value => value._0);
-const release = f => until(() => f.port.preflight.cleanup(), value => value);
+const planOf = (f: ReturnType<typeof fixture>) => until(() => f.port.preflight.advance(), value => value._0);
+const release = (f: ReturnType<typeof fixture>) => until(() => f.port.preflight.cleanup(), value => value);
 
 test('abort-ignoring unresolved transport keeps original custody while local polling and cleanup return', async () => {
-  const physical = new Promise(() => {});
+  const physical = new Promise<Response>(() => {});
   const f = fixture({response: () => physical});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
   assert.ok(call);
   assert.equal(f.state.calls, 1);
@@ -145,26 +164,29 @@ test('abort-ignoring unresolved transport keeps original custody while local pol
 });
 
 test('unresolved original raw save keeps its backing and one call without blocking local cleanup polling', async () => {
-  let heldRaw;
-  let heldCall;
+  let heldRaw: Raw | undefined;
+  let heldCall: unknown;
   const f = fixture({persistRaw(call, raw) {
     heldCall = call;
     heldRaw = raw;
     return new Promise(() => {});
   }});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   // The existing Common caller polls the physical port to start raw saving;
   // observing the fixture variable alone must not replace that transition.
-  await until(() => { call.poll(); return heldRaw; }, value => value !== undefined);
+  const original = await until(() => { call.poll(); return heldRaw; }, value => value !== undefined);
+  assert.ok(original);
   assert.strictEqual(heldCall, call);
-  assert.deepEqual(heldRaw.body, new Uint8Array(originalBytes));
-  const backing = heldRaw.body.buffer;
+  assert.deepEqual(original.body, new Uint8Array(originalBytes));
+  const backing = original.body.buffer;
   call.cancel();
   for (let i = 0; i < 16; i++) {
     assert.deepEqual(call.poll(), {kind: 'pending'});
     assert.equal(f.port.preflight.cleanup(), false);
-    assert.strictEqual(heldRaw.body.buffer, backing);
+    assert.strictEqual(original.body.buffer, backing);
     assert.equal(plan.start(f.entry), undefined);
     await turn();
   }
@@ -188,17 +210,20 @@ test('unresolved read and cancel preserve incomplete raw view and original reade
         reads++;
         return reads === 1
           ? Promise.resolve({done: false, value: new Uint8Array([123])})
-          : new Promise(() => {});
+          : new Promise<IteratorResult<Uint8Array>>(() => {});
       },
-      cancel() { cancellations++; return new Promise(() => {}); },
+      cancel() { cancellations++; return new Promise<void>(() => {}); },
       releaseLock() { releases++; },
     })}})});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => reads, value => value === 2);
   call.cancel();
   await until(() => call.poll(), value => value.kind === 'unknown');
   const raw = f.state.raw;
+  assert.ok(raw);
   assert.equal(f.state.projected, 0);
   const backing = raw.body.buffer;
   assert.equal(raw.issue, 'InferResponseReadCancelled');
@@ -228,10 +253,13 @@ test('real SDK preflight retains one plan and starts only its original consumed 
   assert.equal(f.port.preflight.advance()._1, plan);
   assert.equal(f.state.plans, 1);
   assert.equal(f.state.calls, 0);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   assert.equal(f.state.calls, 1);
   assert.equal(plan.start(f.entry), undefined);
   const observed = await until(() => call.poll(), value => value.kind === 'structured');
+  assert.ok(observed.value);
   assert.deepEqual(observed.value.originalRaw.body, new Uint8Array(originalBytes));
   assert.equal(observed.value.originalRaw.transportComplete, true);
   assert.equal(observed.value.originalRaw.observedAt, '2026-10-12T00:00:00.000Z');
@@ -254,14 +282,17 @@ test('rejected plan or foreign call cannot enter physical fetch', async () => {
 });
 
 test('save await keeps cleanup pending and a saved original response is transferred once', async () => {
-  let finish;
-  const saved = new Promise(resolve => { finish = resolve; });
+  let finish!: (value: Saved) => void;
+  const saved = new Promise<Saved>(resolve => { finish = resolve; });
   const f = fixture({persistRaw: () => saved});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), () => f.state.saves === 1);
   assert.equal(f.port.preflight.cleanup(), false);
   const response = {nominal: Symbol('saved original response double')};
+  assert.ok(f.state.raw);
   finish({receipt: response, bytes: f.state.raw.body});
   assert.equal((await until(() => call.poll(), value => value.kind === 'structured')).value,
     response);
@@ -273,7 +304,9 @@ test('raw persistence failure preserves the original cleanup responsibility with
   const failure = Object.assign(new Error('Store ACK unknown'), {rawCustodyRetained: true});
   const f = fixture({persistRaw: () => { throw failure; }, cleanupRaw: () => false});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   assert.equal(f.port.rawFailure(), failure);
   assert.equal(f.port.preflight.cleanup(), false);
@@ -288,14 +321,16 @@ test('same original raw cleanup completion retires the SDK without adopting an u
   const failure = Object.assign(new Error('original raw save failed'),
     {cleanupHandle: Object.freeze({original: Symbol('holding double')})});
   let rawReleased = false;
-  let seenCall;
+  let seenCall: unknown;
   const f = fixture({persistRaw: call => { seenCall = call; throw failure; },
     cleanupRaw(call) {
       assert.equal(call, seenCall);
       return rawReleased;
     }});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   assert.equal(f.port.preflight.cleanup(), false);
   assert.equal(f.port.rawFailure(), failure);
@@ -309,7 +344,7 @@ test('same original raw cleanup completion retires the SDK without adopting an u
 });
 
 test('saved raw cleanup remains pending until the original successful save port retires', async () => {
-  let savedCall;
+  let savedCall: unknown;
   let released = false;
   let cleanupCalls = 0;
   const f = fixture({persistRaw: (call, raw) => {
@@ -322,7 +357,9 @@ test('saved raw cleanup remains pending until the original successful save port 
     return released;
   }});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'structured');
   assert.equal(f.port.preflight.cleanup(), false);
   assert.equal(f.port.preflight.cleanup(), false);
@@ -340,7 +377,9 @@ test('saved raw cleanup remains pending until the original successful save port 
 test('lost response has no invented raw body, no saved response and no second request', async () => {
   const f = fixture({transportThrow: true});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   assert.equal(f.state.saves, 0);
   await assert.rejects(f.port.reconcileRaw(call),
@@ -353,9 +392,9 @@ test('lost response has no invented raw body, no saved response and no second re
 
 test('explicit raw reconciliation reuses the original call without rewriting Unknown or retrying transport', async () => {
   const failure = new Error('Original ACK response lost');
-  let originalCall;
-  let originalRaw;
-  let finish;
+  let originalCall: unknown;
+  let originalRaw: Raw | undefined;
+  let finish!: (value: Saved) => void;
   const receipt = {nominal: Symbol('reconfirmed original raw double')};
   const f = fixture({persistRaw(call, raw) {
     if (originalCall === undefined) {
@@ -368,7 +407,9 @@ test('explicit raw reconciliation reuses the original call without rewriting Unk
     return new Promise(resolve => { finish = resolve; });
   }});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   await assert.rejects(f.port.reconcileRaw({}),
     {message: 'OriginalRawReconciliationUnavailable'});
@@ -377,6 +418,7 @@ test('explicit raw reconciliation reuses the original call without rewriting Unk
   await until(() => finish, value => typeof value === 'function');
   assert.equal(f.port.preflight.cleanup(), false);
   assert.equal(call.poll().kind, 'unknown');
+  assert.ok(originalRaw);
   const saved = {receipt, bytes: originalRaw.body};
   finish(saved);
   assert.equal(await first, saved);
@@ -400,7 +442,9 @@ test('failed explicit raw reconciliation retains Unknown and cleanup responsibil
   const f = fixture({persistRaw() { throw f.state.saves === 1 ? first : next; },
     cleanupRaw: () => false});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   const reconfirmation = f.port.reconcileRaw(call);
   await assert.rejects(reconfirmation, error => error === next);
@@ -415,7 +459,7 @@ test('failed explicit raw reconciliation retains Unknown and cleanup responsibil
 
 test('cancel during original reconfirmation preserves its single view and pending cleanup', async () => {
   const failure = new Error('Original save unknown');
-  let finish;
+  let finish!: (value: Saved) => void;
   let released = false;
   const receipt = {nominal: Symbol('original stopped raw observation')};
   const f = fixture({persistRaw() {
@@ -423,12 +467,15 @@ test('cancel during original reconfirmation preserves its single view and pendin
     return new Promise(resolve => { finish = resolve; });
   }, cleanupRaw: () => released});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
   const original = f.port.reconcileRaw(call);
   await until(() => finish, value => typeof value === 'function');
   call.cancel();
   assert.equal(f.port.preflight.cleanup(), false);
+  assert.ok(f.state.raw);
   const saved = {receipt, bytes: f.state.raw.body};
   finish(saved);
   assert.equal(await original, saved);
@@ -454,8 +501,11 @@ test('incomplete transport preserves exact observed prefix for raw persistence, 
     }, async cancel() {}, releaseLock() {}}; },
   }})});
   const {_1: plan} = await planOf(f);
+  assert.ok(plan);
   const call = plan.start(f.entry);
+  assert.ok(call);
   await until(() => call.poll(), value => value.kind === 'unknown');
+  assert.ok(f.state.raw);
   assert.deepEqual(f.state.raw.body, prefix);
   assert.equal(f.state.raw.status, 503);
   assert.equal(f.state.raw.transportComplete, false);

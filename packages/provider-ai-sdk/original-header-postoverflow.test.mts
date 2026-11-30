@@ -3,9 +3,32 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {Duplex} from 'node:stream';
 import test from 'node:test';
+import type {Client as UndiciClient, buildConnector} from 'undici';
+
+type ConnectOptions = Parameters<ReturnType<typeof buildConnector>>[0];
+type FixtureClientOptions = Omit<UndiciClient.Options, 'connect'> & {
+  connect: (options: ConnectOptions, callback: (error: null, socket: Duplex) => void) => void;
+};
+type ObservedParser = {
+  socket: Duplex;
+  headersSize: number;
+  headers: Buffer[];
+  onHeaderField: (this: ObservedParser, value: Buffer) => unknown;
+  onHeaderValue: (this: ObservedParser, value: Buffer) => unknown;
+};
+type HeaderObservation = {
+  name: 'onHeaderField' | 'onHeaderValue';
+  bytes: number;
+  destroyedBefore: boolean;
+  destroyedAfter: boolean;
+  headersSize: number;
+  slots: number;
+  sameBacking: boolean;
+};
 const require = createRequire(import.meta.url);
-const {Client} = require('undici');
-const {kParser} = require('undici/lib/core/symbols');
+// The pinned Client accepts a Duplex for this diagnostic's in-memory connector.
+const Client: new (url: string, options: FixtureClientOptions) => UndiciClient = require('undici').Client;
+const kParser: unique symbol = require('undici/lib/core/symbols').kParser;
 
 test('original parser retains later header views from the same chunk after overflow destroys its socket', async t => {
   assert.equal(process.versions.node, '22.22.0');
@@ -14,20 +37,23 @@ test('original parser retains later header views from the same chunk after overf
   const wire = 'HTTP/1.1 200 OK\r\n' + 'x: y\r\n'.repeat(pairs) + '\r\n';
   const frame = Buffer.allocUnsafeSlow(Buffer.byteLength(wire));
   frame.write(wire);
-  const observations = [];
-  let parser, requests = 0, connections = 0, closes = 0, responseQueued = false;
+  const observations: HeaderObservation[] = [];
+  let parser: ObservedParser | undefined;
+  let requests = 0, connections = 0, closes = 0, responseQueued = false;
   class OriginalSocket extends Duplex {
-    _read() {}
-    _write(_chunk, _encoding, callback) {
+    declare [kParser]?: ObservedParser;
+
+    override _read() {}
+    override _write(_chunk: Buffer, _encoding: BufferEncoding, callback: (error?: Error | null) => void) {
       if (!responseQueued) {
         responseQueued = true;
         requests++;
         queueMicrotask(() => {
           parser = this[kParser];
           assert.ok(parser, 'the actual Client installed its real llhttp parser');
-          for (const name of ['onHeaderField', 'onHeaderValue']) {
+          for (const name of ['onHeaderField', 'onHeaderValue'] as const) {
             const original = parser[name];
-            parser[name] = function(buf) {
+            parser[name] = function(this: ObservedParser, buf: Buffer) {
               const destroyedBefore = this.socket.destroyed;
               const result = Reflect.apply(original, this, [buf]);
               observations.push({name, bytes: buf.length, destroyedBefore,
@@ -42,7 +68,7 @@ test('original parser retains later header views from the same chunk after overf
       }
       callback();
     }
-    _destroy(error, callback) { callback(error); }
+    override _destroy(error: Error | null, callback: (error?: Error | null) => void) { callback(error); }
     setNoDelay() { return this; }
     setKeepAlive() { return this; }
     setTimeout() { return this; }
@@ -72,6 +98,7 @@ test('original parser retains later header views from the same chunk after overf
   assert.equal(later.length, 128);
   assert.ok(later.every(item => item.destroyedBefore && item.destroyedAfter));
   assert.ok(observations.every(item => item.sameBacking));
+  assert.ok(parser, 'the request used the original parser');
   assert.equal(parser.headers.length, pairs * 2);
   assert.equal(parser.headersSize, pairs * 2);
   assert.ok(parser.headersSize > headerLimit);

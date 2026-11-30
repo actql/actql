@@ -1,12 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setImmediate as turn} from 'node:timers/promises';
+import type {LanguageModelV4GenerateResult} from '@ai-sdk/provider';
 import {prepareSelectedChat} from './selected-chat.fixture.mjs';
-import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport,
+import {interceptSdkRequest, pollSdkPreparation, prepareSdkTransport as prepareTransport,
   startSdkTransport, pollSdkTransport, pollSdkDecode,
   confirmSavedSdkTransportResponse, takeSavedSdkDecodedResult,
   cancelSdkPreparation, cleanupSdkPreparation, sdkTransportRawObservation}
   from './_internal/intercepted-request.mjs';
+
+type TransportOptions = Parameters<typeof prepareTransport>[1];
+type Raw = NonNullable<ReturnType<typeof sdkTransportRawObservation>>;
+type ReaderReply = {done: true; value?: undefined} | {done: false; value: Uint8Array};
+type ChatProjection = Pick<LanguageModelV4GenerateResult, 'content' | 'usage'> & {
+  response: {modelId?: string; body: {usage: Record<string, unknown>; extra?: unknown;
+    choices: {message: {extra?: unknown}}[]}};
+  request: {body: {model: string; max_tokens: number; store: boolean; messages: unknown;
+    response_format: {json_schema: {schema: unknown; description?: unknown}}; logit_bias?: unknown}};
+};
+
+function prepareSdkTransport(handle: unknown, options: Omit<TransportOptions, 'fetch'> & {
+  fetch(input: RequestInfo | URL, init: RequestInit): unknown;
+}) {
+  // Tests supply controlled partial Response/Reader and refused fetch doubles.
+  return prepareTransport(handle, options as TransportOptions);
+}
+
+function originalRaw(handle: unknown) {
+  const raw = sdkTransportRawObservation(handle);
+  assert.ok(raw);
+  return raw;
+}
 
 const responseWire = '{"id":"physical-chat-1","object":"chat.completion",' +
   '"created":0,"model":"actual-reported-model","choices":[{"index":0,' +
@@ -17,7 +41,7 @@ const bytes = new TextEncoder().encode(responseWire);
 const bounds = {maxBytes: bytes.byteLength, maxChunkBytes: bytes.byteLength,
   maxChunks: 4, maxHeaderBytes: 128,
   observedHeaders: ['content-type', 'x-request-id']};
-const schema = {type: 'object', properties: {assessment: {type: 'string'}},
+const schema = {type: 'object' as const, properties: {assessment: {type: 'string' as const}},
   required: ['assessment'], additionalProperties: false};
 const expectedBody = {model: 'gpt-4.1-nano', max_tokens: 16, temperature: 0, top_p: 1,
   response_format: {type: 'json_schema', json_schema: {schema, strict: true,
@@ -33,22 +57,22 @@ function realPreparation(notify = () => {}) {
       responseFormat: {type: 'json', schema, name: 'assessment'},
       providerOptions: {openai: {store: false, strictJsonSchema: true}}}});
 }
-async function until(read, kind) {
+async function until<T extends {kind: string}, K extends T['kind']>(read: () => T, kind: K) {
   for (let i = 0; i < 40; i++) {
     const current = read();
-    if (current.kind === kind) return current;
+    if (current.kind === kind) return current as Extract<T, {kind: K}>;
     await turn();
   }
   assert.fail(`Missing finite physical ${kind} observation`);
 }
-async function release(handle) {
+async function release(handle: unknown) {
   for (let i = 0; i < 40; i++) {
     if (cleanupSdkPreparation(handle)) return;
     await turn();
   }
   assert.fail('Same original SDK/reader cleanup did not finish');
 }
-function confirmRaw(handle, original) {
+function confirmRaw(handle: unknown, original: Raw) {
   assert.deepEqual(pollSdkDecode(handle), {kind: 'pending'});
   const saved = {receipt: Object.freeze({}), bytes: Uint8Array.from(original.body)};
   confirmSavedSdkTransportResponse(handle, original, saved);
@@ -61,8 +85,8 @@ function rawResponse(wire = bytes, status = 200) {
 
 test('actual SDK transport exposes cancelled raw prefix while original read and cancel retain cleanup custody', async t => {
   const handle = realPreparation();
-  let finishRead;
-  let finishCancel;
+  let finishRead: ((value: ReaderReply) => void) | undefined;
+  let finishCancel: (() => void) | undefined;
   let reads = 0;
   let cancellations = 0;
   let releases = 0;
@@ -81,9 +105,9 @@ test('actual SDK transport exposes cancelled raw prefix while original read and 
           reads++;
           if (reads === 1) return Promise.resolve({done: false,
             value: new Uint8Array([123])});
-          return new Promise(resolve => { finishRead = resolve; });
+          return new Promise<ReaderReply>(resolve => { finishRead = resolve; });
         },
-        cancel() { cancellations++; return new Promise(resolve => { finishCancel = resolve; }); },
+        cancel() { cancellations++; return new Promise<void>(resolve => { finishCancel = resolve; }); },
         releaseLock() { releases++; },
       }; }}};
   }});
@@ -93,16 +117,18 @@ test('actual SDK transport exposes cancelled raw prefix while original read and 
   cancelSdkPreparation(handle);
   assert.equal((await until(() => pollSdkTransport(handle), 'response')).issue,
     'InferResponseReadCancelled');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   assert.deepEqual(raw.body, new Uint8Array([123]));
   assert.equal(raw.observedBytes, 1);
   assert.equal(raw.transportComplete, false);
   assert.equal((await until(() => pollSdkDecode(handle), 'rejected')).kind, 'rejected');
   assert.equal(cleanupSdkPreparation(handle), false);
+  assert.ok(finishCancel);
   finishCancel();
   for (let i = 0; i < 4; i++) await turn();
   assert.equal(cleanupSdkPreparation(handle), false);
   assert.equal(releases, 0);
+  assert.ok(finishRead);
   finishRead({done: false, value: new Uint8Array([125])});
   await release(handle);
   assert.equal(releases, 1);
@@ -128,10 +154,10 @@ test('real SDK defaults do not replace the separately retained original partial 
     maxChunkBytes:originalBytes.length},fetch(){calls++;return rawResponse(originalBytes);}});
   startSdkTransport(handle);
   await until(()=>pollSdkTransport(handle),'response');
-  const original=sdkTransportRawObservation(handle);
+  const original=originalRaw(handle);
   const saved = confirmRaw(handle, original);
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes);
+  const decoded=takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes) as ChatProjection;
   // These SDK zeros are generated defaults, not provider observations. The
   // Common raw codec must independently retain absent prompt/total as unknown.
   assert.equal(decoded.usage.inputTokens.total,0);
@@ -157,10 +183,10 @@ test('real SDK returned raw and validated trees overlap the original request and
     maxChunkBytes:originalBytes.length},fetch(){calls++;return rawResponse(originalBytes);}});
   startSdkTransport(handle);
   await until(()=>pollSdkTransport(handle),'response');
-  const original=sdkTransportRawObservation(handle);
+  const original=originalRaw(handle);
   const saved = confirmRaw(handle, original);
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes);
+  const decoded=takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes) as ChatProjection;
   // The raw parse and schema-validated projection are distinct objects. SDK
   // normalization/stripping is not the Common metadata or capture contract.
   assert.notEqual(decoded.usage.raw,decoded.response.body.usage);
@@ -216,6 +242,7 @@ test('fixed real SDK transport starts once and delivers bounded original bytes t
     assert.equal(init.method, 'POST');
     assert.equal(init.redirect, 'error');
     assert.ok(init.signal instanceof AbortSignal);
+    assert.ok(typeof init.body === 'string');
     assert.deepEqual(JSON.parse(init.body), expectedBody);
     assert.equal(new Headers(init.headers).get('authorization'), 'Bearer private-key-sentinel');
     assert.ok(Object.isFrozen(init) && Object.isFrozen(init.headers));
@@ -229,7 +256,7 @@ test('fixed real SDK transport starts once and delivers bounded original bytes t
   assert.equal(calls, 1);
   assert.throws(() => startSdkTransport(handle), {code: 'SdkTransportStartRefused'});
   await until(() => pollSdkTransport(handle), 'response');
-  const original = sdkTransportRawObservation(handle);
+  const original = originalRaw(handle);
   assert.deepEqual(original.body, bytes);
   assert.equal(original.body.buffer.byteLength, bounds.maxBytes);
   assert.deepEqual(original.headers, [['content-type', 'application/json'],
@@ -237,7 +264,7 @@ test('fixed real SDK transport starts once and delivers bounded original bytes t
   assert.equal(original.transportComplete, true);
   const saved = confirmRaw(handle, original);
   await until(() => pollSdkDecode(handle), 'ready');
-  const decoded = takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes);
+  const decoded = takeSavedSdkDecodedResult(handle, saved.receipt, saved.bytes) as ChatProjection;
   assert.deepEqual(decoded.content, [{type: 'text', text: '{"assessment":"é\\r\\n"}'}]);
   assert.equal(decoded.response.modelId, 'actual-reported-model');
   assert.equal(calls, 1);
@@ -252,8 +279,8 @@ test('Host response time is observed before delayed body read and retained witho
   await until(() => pollSdkPreparation(handle), 'ready');
   let now = '2026-10-12T00:00:00.000Z';
   let observations = 0;
-  let deliver;
-  const received = new Promise(resolve => { deliver = resolve; });
+  let deliver!: (response: Response) => void;
+  const received = new Promise<Response>(resolve => { deliver = resolve; });
   prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds,
     observeAt() { observations++; return now; },
     fetch: () => received});
@@ -267,7 +294,7 @@ test('Host response time is observed before delayed body read and retained witho
   }});
   deliver(new Response(body, {headers: {'content-type': 'application/json'}}));
   await until(() => pollSdkTransport(handle), 'response');
-  const raw = sdkTransportRawObservation(handle);
+  const raw = originalRaw(handle);
   assert.equal(observations, 1);
   assert.equal(raw.observedAt, '2026-10-12T00:00:00.000Z');
   assert.equal(sdkTransportRawObservation(handle), raw);
@@ -341,7 +368,7 @@ test('raw byte overflow refuses before SDK parsing and retains original prefix u
   startSdkTransport(handle);
   const observed = await until(() => pollSdkTransport(handle), 'response');
   assert.equal(observed.issue, 'InferResponseByteLimit');
-  const original = sdkTransportRawObservation(handle);
+  const original = originalRaw(handle);
   assert.equal(new TextDecoder().decode(original.body), 'abcd');
   assert.equal(original.transportComplete, false);
   assert.equal(await original.readerRetirement, false);
@@ -358,13 +385,14 @@ test('raw byte overflow refuses before SDK parsing and retains original prefix u
 
 test('pending response cancellation preserves unknown responsibility and waits for actual transport settlement', async () => {
   let calls = 0;
-  let rejectPhysical;
+  let rejectPhysical!: (reason: Error) => void;
   const handle = realPreparation();
   await until(() => pollSdkPreparation(handle), 'ready');
   prepareSdkTransport(handle, {responseMode: 'saved-sdk', responseLimits: bounds, fetch(_, init) {
     calls++;
     return new Promise((_, reject) => {
       rejectPhysical = reject;
+      assert.ok(init.signal);
       init.signal.addEventListener('abort', () => {}, {once: true});
     });
   }});
@@ -392,8 +420,8 @@ test('actual HTTP refusal is retained without inferring a retry or SDK success',
   }});
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), 'response');
-  assert.equal(sdkTransportRawObservation(handle).status, 503);
-  const original = sdkTransportRawObservation(handle);
+  const original = originalRaw(handle);
+  assert.equal(original.status, 503);
   assert.deepEqual(original.body, errorBytes);
   const saved = confirmRaw(handle, original);
   await until(() => pollSdkDecode(handle), 'rejected');
@@ -430,7 +458,7 @@ test('Saved SDK transport refuses early, foreign, altered and duplicate Raw conf
   assert.equal(calls, 0);
   startSdkTransport(handle);
   await until(() => pollSdkTransport(handle), 'response');
-  const original = sdkTransportRawObservation(handle);
+  const original = originalRaw(handle);
   assert.throws(() => confirmSavedSdkTransportResponse(handle, {...original}, saved), refused);
   const altered = Uint8Array.from(saved.bytes);
   altered[0] ^= 1;

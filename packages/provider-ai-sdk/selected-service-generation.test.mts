@@ -9,11 +9,13 @@ import {pollSdkPreparation, sdkPreparedRequest, cleanupSdkPreparation}
 // Selected first-service request preparation only. The Common generation
 // accessor is a double; this neither admits a Profile nor authorizes a Run.
 // A fake credential stays in the interceptor. No transport is installed.
-const schema = {type: 'object', properties: {
+type CallOptions = Parameters<typeof originalSdkCallOptions>;
+type ResponseSchema = Extract<NonNullable<CallOptions[2]>, {type: 'json'}>['schema'];
+const schema: ResponseSchema = {type: 'object', properties: {
   reason: {anyOf: [{type: 'string'}, {type: 'null'}]},
   risk: {type: 'string'},
 }, required: ['reason', 'risk'], additionalProperties: false};
-const expected = model => ({model, temperature: 0, top_p: 1,
+const expected = (model: string) => ({model, temperature: 0, top_p: 1,
   max_tokens: 32, seed: -7,
   messages: [{role: 'system', content: 'Original e\u0301\r\n'},
     {role: 'user', content: '{"text":"hello"}'}],
@@ -21,11 +23,11 @@ const expected = model => ({model, temperature: 0, top_p: 1,
     schema, strict: true, name: 'actql_output',
   }}});
 
-function prepare(modelId) {
+function prepare(modelId: string) {
   const generation={_0:'selected-chat',_1:0,_2:1,_3:32n,_4:-7n};
-  const prompt=[{role:'system',content:'Original e\u0301\r\n'},
+  const prompt: CallOptions[1] = [{role:'system',content:'Original e\u0301\r\n'},
     {role:'user',content:[{type:'text',text:'{"text":"hello"}'}]}];
-  const responseFormat={type:'json',name:'actql_output',schema};
+  const responseFormat: CallOptions[2] = {type:'json',name:'actql_output',schema};
   return prepareSelectedChat({selector:'selected-chat', modelId,
     baseURL:'https://api.openai.com/v1',apiKey:'fixture-only-never-sent',
     maxRequestBytes:1000,maxHeaderBytes:4096,maxHeaders:16,
@@ -36,7 +38,7 @@ function prepare(modelId) {
   });
 }
 
-async function until(read, accept) {
+async function until<T>(read: () => T, accept: (value: T) => boolean) {
   for (let index = 0; index < 100; index++) {
     const value = read();
     if (accept(value)) return value;
@@ -52,6 +54,7 @@ test('selected service snapshot preserves the original structured generation bef
       await until(() => pollSdkPreparation(handle), value => value.kind !== 'pending');
       assert.deepEqual(pollSdkPreparation(handle), {kind: 'ready'});
       const wire = sdkPreparedRequest(handle);
+      assert.ok(wire);
       assert.equal(wire.url, 'https://api.openai.com/v1/chat/completions');
       assert.equal(wire.method, 'POST');
       assert.deepEqual(JSON.parse(wire.body), expected('gpt-4.1-mini-2025-04-14'));

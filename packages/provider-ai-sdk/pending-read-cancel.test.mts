@@ -3,14 +3,17 @@ import test from 'node:test';
 import {setImmediate as turn} from 'node:timers/promises';
 import {readBoundedInferResponse} from './_internal/bounded-response.mjs';
 
+type ReadResult = {done: boolean; value?: Uint8Array<ArrayBuffer>};
+type Observation = Awaited<ReturnType<typeof readBoundedInferResponse>>;
+
 // Original physical reader double only. Pending read and cancellation remain
 // owned until the fixture explicitly settles them; no remote-stop, funding,
 // saved-response or public execution observation is issued by this test.
 test('cancel exposes the same incomplete raw prefix without awaiting the pending read', async () => {
   const controller = new AbortController();
   const prefix = new Uint8Array([65]);
-  let finishRead;
-  let finishCancel;
+  let finishRead: ((read: ReadResult) => void) | undefined;
+  let finishCancel: (() => void) | undefined;
   let reads = 0;
   let cancellations = 0;
   let releases = 0;
@@ -18,17 +21,17 @@ test('cancel exposes the same incomplete raw prefix without awaiting the pending
     read() {
       reads++;
       if (reads === 1) return Promise.resolve({done: false, value: prefix});
-      return new Promise(resolve => { finishRead = resolve; });
+      return new Promise<ReadResult>(resolve => { finishRead = resolve; });
     },
     cancel() {
       cancellations++;
-      return new Promise(resolve => { finishCancel = resolve; });
+      return new Promise<void>(resolve => { finishCancel = resolve; });
     },
     releaseLock() { releases++; },
   };
   const response = {status: 200, headers: new Headers(),
     body: {getReader: () => reader}};
-  let observed;
+  let observed: Observation | undefined;
   const operation = readBoundedInferResponse(response, {
     maxBytes: 8, maxChunkBytes: 4, maxChunks: 2, maxHeaderBytes: 16,
   }, controller.signal).then(value => { observed = value; return value; });
@@ -37,7 +40,7 @@ test('cancel exposes the same incomplete raw prefix without awaiting the pending
     assert.equal(reads, 2);
     controller.abort();
     for (let i = 0; i < 8 && observed === undefined; i++) await turn();
-    assert.notEqual(observed, undefined,
+    assert(observed !== undefined,
       'Original incomplete observation is still pinned to an unsettled read');
     assert.equal(observed.status, 200);
     assert.deepEqual(observed.body, prefix);
@@ -61,8 +64,8 @@ test('cancel exposes the same incomplete raw prefix without awaiting the pending
 
 test('cancel acknowledgement alone does not retire an abort-ignoring read or adopt its late chunk', async () => {
   const controller = new AbortController();
-  let finishRead;
-  let finishCancel;
+  let finishRead: ((read: ReadResult) => void) | undefined;
+  let finishCancel: (() => void) | undefined;
   let reads = 0;
   let cancellations = 0;
   let releases = 0;
@@ -71,13 +74,13 @@ test('cancel acknowledgement alone does not retire an abort-ignoring read or ado
       read() {
         reads++;
         if (reads === 1) return Promise.resolve({done: false, value: new Uint8Array([65])});
-        return new Promise(resolve => { finishRead = resolve; });
+        return new Promise<ReadResult>(resolve => { finishRead = resolve; });
       },
-      cancel() { cancellations++; return new Promise(resolve => { finishCancel = resolve; }); },
+      cancel() { cancellations++; return new Promise<void>(resolve => { finishCancel = resolve; }); },
       releaseLock() { releases++; },
     };
   }}};
-  let observed;
+  let observed: Observation | undefined;
   const operation = readBoundedInferResponse(response, {
     maxBytes: 8, maxChunkBytes: 4, maxChunks: 2, maxHeaderBytes: 16,
   }, controller.signal).then(value => { observed = value; return value; });
@@ -85,9 +88,10 @@ test('cancel acknowledgement alone does not retire an abort-ignoring read or ado
     for (let i = 0; i < 8 && finishRead === undefined; i++) await turn();
     controller.abort();
     for (let i = 0; i < 8 && observed === undefined; i++) await turn();
-    assert.notEqual(observed, undefined);
+    assert(observed !== undefined);
     let retired = false;
     observed.readerRetirement.then(() => { retired = true; });
+    assert.ok(finishCancel);
     finishCancel();
     for (let i = 0; i < 4; i++) await turn();
     assert.equal(retired, false);
@@ -98,6 +102,7 @@ test('cancel acknowledgement alone does not retire an abort-ignoring read or ado
     assert.equal(observed.observedBytes, 1);
     assert.equal(observed.transportComplete, false);
     assert.equal(observed.issue, 'InferResponseReadCancelled');
+    assert.ok(finishRead);
     finishRead({done: false, value: new Uint8Array([66, 67])});
     assert.equal(await observed.readerRetirement, true);
     assert.equal(releases, 1);
@@ -117,13 +122,13 @@ test('cancel acknowledgement alone does not retire an abort-ignoring read or ado
 
 test('failed cancel retains the same outstanding read and retries cleanup without a fresh read', async () => {
   const controller = new AbortController();
-  let rejectRead;
+  let rejectRead: ((reason: Error) => void) | undefined;
   let reads = 0;
   let cancellations = 0;
   let releases = 0;
   const response = {status: 200, headers: new Headers(), body: {getReader() {
     return {
-      read() { reads++; return new Promise((_, reject) => { rejectRead = reject; }); },
+      read() { reads++; return new Promise<ReadResult>((_, reject) => { rejectRead = reject; }); },
       cancel() {
         cancellations++;
         return cancellations === 1 ? Promise.reject(new Error('private-cancel-error'))
@@ -132,14 +137,14 @@ test('failed cancel retains the same outstanding read and retries cleanup withou
       releaseLock() { releases++; },
     };
   }}};
-  let observed;
+  let observed: Observation | undefined;
   const operation = readBoundedInferResponse(response, {
     maxBytes: 8, maxChunkBytes: 4, maxChunks: 2, maxHeaderBytes: 16,
   }, controller.signal).then(value => { observed = value; return value; });
   try {
     controller.abort();
     for (let i = 0; i < 8 && observed === undefined; i++) await turn();
-    assert.notEqual(observed, undefined);
+    assert(observed !== undefined);
     assert.equal(await observed.readerRetirement, false);
     assert.equal(releases, 0);
     assert.equal(reads, 1);
@@ -150,6 +155,7 @@ test('failed cancel retains the same outstanding read and retries cleanup withou
     for (let i = 0; i < 4; i++) await turn();
     assert.equal(retired, false);
     assert.equal(releases, 0);
+    assert.ok(rejectRead);
     rejectRead(new Error('private-late-read-error'));
     assert.equal(await cleanup, true);
     assert.equal(releases, 1);

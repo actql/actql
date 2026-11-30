@@ -5,7 +5,7 @@ import test from 'node:test';
 import {Duplex} from 'node:stream';
 import {setImmediate as turn} from 'node:timers/promises';
 import {createRequire} from 'node:module';
-import {Client} from 'undici';
+import {Client, type buildConnector} from 'undici';
 
 const require = createRequire(import.meta.url);
 
@@ -39,11 +39,12 @@ test('chunk framing can retain larger original backing than accepted response by
   socket.once('close', () => { closes++; });
   const client = new Client('http://fixture.invalid', {allowH2: false,
     pipelining: 0, maxHeaderSize: 16384, maxResponseSize: 8192,
-    connect(_options, callback) {
+    connect(_options: buildConnector.Options, callback: buildConnector.Callback) {
       connections++;
       // A real connect completes asynchronously. A synchronous callback can
       // re-enter Undici's active resume loop without scheduling dispatch.
-      queueMicrotask(() => callback(null, socket));
+      // Deliberately inject the controlled Duplex at the net.Socket boundary.
+      queueMicrotask(() => Reflect.apply(callback, undefined, [null, socket]));
       return socket;
     },
   });
@@ -58,7 +59,12 @@ test('chunk framing can retain larger original backing than accepted response by
   assert.equal(connections, 1);
   assert.equal(response.statusCode, 200);
   assert.equal(response.body.readableLength, 3);
-  const queued = response.body._readableState.buffer.filter(value => value !== null);
+  const state: unknown = Reflect.get(response.body, '_readableState');
+  assert.ok(typeof state === 'object' && state !== null && 'buffer' in state);
+  assert.ok(Array.isArray(state.buffer));
+  const chunks: readonly unknown[] = state.buffer;
+  const queued = chunks.filter(value => value !== null);
+  assert.ok(queued.every(Buffer.isBuffer));
   assert.equal(queued.length, 3);
   assert.deepEqual(queued.map(value => value.toString()), ['A', 'B', 'C']);
   const backings = new Set(queued.map(value => value.buffer));

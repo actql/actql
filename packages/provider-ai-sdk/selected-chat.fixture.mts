@@ -5,7 +5,17 @@ import {prepareRegisteredSdkLanguageModel} from './_internal/intercepted-request
 
 // The real SDK and selected request verifier use a fixture admission at this
 // boundary. Actual Common capability tests install a separate nominal original.
-export function prepareSelectedChat({baseURL, apiKey, modelId, selector, options, verify, ...limits}) {
+type Preparation = Parameters<typeof prepareRegisteredSdkLanguageModel>[0];
+type VerifiedChatOptions = Parameters<typeof verifyRequest>[1];
+type ChatFixture = Pick<Preparation, 'maxRequestBytes' | 'maxHeaderBytes' | 'maxHeaders' | 'signal' | 'notify' | 'options'> & {
+  baseURL: string;
+  apiKey: string;
+  modelId: string;
+  selector: string;
+  verify?: Preparation['verifyRequest'];
+};
+
+export function prepareSelectedChat({baseURL, apiKey, modelId, selector, options, verify, ...limits}: ChatFixture) {
   const admission = Object.freeze({});
   const route = {selector, modelId, apiMode: 'chat_completions', endpoint: baseURL + '/chat/completions'};
   const providerOptions = options.providerOptions ?? {openai: {}};
@@ -17,12 +27,13 @@ export function prepareSelectedChat({baseURL, apiKey, modelId, selector, options
     }},
     createLanguageModel: fetch => createOpenAI({baseURL, apiKey, fetch}).chat(modelId),
     verifyRequest: body => verify === undefined
-      ? verifyRequest(body, options, route, providerOptions)
+      ? verifyRequest(body, options as Preparation['options'] & VerifiedChatOptions, route,
+        providerOptions as Parameters<typeof verifyRequest>[3])
       : verify(body),
   });
 }
 
-export function fixtureStructuredChatOptions(text, maxOutputTokens) {
+export function fixtureStructuredChatOptions(text: string, maxOutputTokens: number): Preparation['options'] {
   return {
     prompt: [{role: 'system', content: 'Return the fixture object.'},
       {role: 'user', content: [{type: 'text', text}]}],
