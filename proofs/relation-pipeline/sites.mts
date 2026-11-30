@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
+import type {Case, Registry} from './engine.mjs';
 export type MutationSite = {
   name: string;
   path: string;
   before: string;
   after: string;
 } & ({instrument: string; trace: string} | {instrument?: never; trace?: never});
+
+export type MutationVariant<Anchor, Observation> = MutationSite & {
+  eligible(testCase: Case): boolean;
+  anchor(testCase: Case, observed: Observation, registry: Registry): Anchor | null;
+  preserves(testCase: Case, observed: Observation, anchor: Anchor, registry: Registry): boolean | null | undefined;
+};
 
 export const sites: MutationSite[] = [
   { name: 'handoff-wrong-port', path: 'src/connectors/local/relation_chain_input_preparation.mbt',

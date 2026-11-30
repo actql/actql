@@ -5991,3 +5991,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-resident-function-loader.mjs
 /proofs/bounded-session/mutation-command.test.d.mts
 /proofs/bounded-session/mutation-command.test.mjs
+/proofs/relation-pipeline/mismatch.d.mts
+/proofs/relation-pipeline/mismatch.mjs
+/proofs/relation-pipeline/distinct-mutations.d.mts
+/proofs/relation-pipeline/distinct-mutations.mjs

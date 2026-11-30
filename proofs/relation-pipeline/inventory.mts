@@ -63,6 +63,8 @@ const pipelineTypeScriptStems = [
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
   'capacity/regression-inputs',
+  'mismatch',
+  'distinct-mutations',
   'capacity/parent-control/native-code-disassembly',
   'capacity/parent-control/native-code-disassembly.test',
   'capacity/parent-control/native-code-inspection',
