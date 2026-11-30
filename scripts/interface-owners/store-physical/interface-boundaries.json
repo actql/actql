@@ -8965,7 +8965,7 @@
               },
               {
                 "path": "adapters/store-local/prepared-publication-store-ownership.mts",
-                "anchor": "export async function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,"
+                "anchor": "return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');"
               },
               {
                 "path": "docs/design/prepared-publication-custody.md",
@@ -18840,7 +18840,7 @@
               },
               {
                 "path": "adapters/store-local/prepared-publication-store-ownership.mts",
-                "anchor": "export async function prepareLocalPublicationStoreOwnership(directory: unknown, bounds?: unknown,"
+                "anchor": "return prepareOwnership(directory, bounds, dependency, directoryInspection, 'legacy-format');"
               },
               {
                 "path": "docs/design/prepared-publication-custody.md",

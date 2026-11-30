@@ -102037,7 +102037,7 @@
             "responsibility": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "fn journal_submitted_decode_working("
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102047,7 +102047,7 @@
             "inputsOutputs": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "stage : @host.ClientSubmittedJournalConstruction,"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102057,7 +102057,7 @@
             "identity": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "self.original.read,"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102067,7 +102067,7 @@
             "ownership": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "self.original.host.prepare_domain_original_read_construction("
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102081,7 +102081,7 @@
             "synchronization": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "working.0,\n      self.original.metadata_retained,"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102095,7 +102095,7 @@
             "failure": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "self.failure = Some(OriginalResources(@arena.Read(issue)))"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102109,7 +102109,7 @@
             "cancellation": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "if self.failure is Some(_) ||\n    self.original.interrupted ||"
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102123,7 +102123,7 @@
             "resources": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "let raw = Int64::max("
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -102137,7 +102137,7 @@
             "extension": [
               {
                 "path": "src/platform_native/client_host/journal_observed_body_native.mbt",
-                "anchor": "fn journal_submitted_retained("
+                "anchor": "@host.SubmittedJournalCanonical(bytes, _, _, _) => bytes"
               },
               {
                 "path": "docs/design/python-local-abi.md",

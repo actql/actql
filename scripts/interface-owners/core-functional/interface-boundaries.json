@@ -120835,7 +120835,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
-                "anchor": "if (message === undefined || !entry.stopObserved) return;"
+                "anchor": "if (journal === undefined || message === undefined || !entry.stopObserved) return;"
               }
             ],
             "resources": [

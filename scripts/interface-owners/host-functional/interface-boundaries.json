@@ -16630,7 +16630,7 @@
               },
               {
                 "path": "adapters/host-node/entry.mts",
-                "anchor": "control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl}"
+                "anchor": "control: {signal, observer, taskObservation, beforePublication, relationSample, taskControl, completePublication}"
               }
             ],
             "synchronization": [
@@ -25104,7 +25104,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25300,7 +25300,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25606,7 +25606,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25798,7 +25798,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -25990,7 +25990,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -26182,7 +26182,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -26374,7 +26374,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/client-http.mts",
-                "anchor": "describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';"
+                "anchor": "const originalRequest = Object.freeze({principalId: principal, connection,"
               },
               {
                 "path": "docs/spec/protocols/run.md",
@@ -121942,7 +121942,7 @@
               },
               {
                 "path": "adapters/host-node/ordinary-host-journal.mts",
-                "anchor": "const state = view.openValuesState(account);"
+                "anchor": "const state = openValuesState(account);"
               }
             ],
             "failure": [
@@ -157145,7 +157145,7 @@
             "identity": [
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
-                "anchor": "state.account !== account || state.kind !== kind || state.publisher.root !== root"
+                "anchor": "if (state.kind !== kind || state.publisher.root !== root) return fail();"
               },
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
@@ -157169,7 +157169,7 @@
               },
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
-                "anchor": "if (project !== undefined && state.retainedAdoption() === undefined) return fail();"
+                "anchor": "if (retained?.isFile() !== true || state.retainedAdoption() === undefined) return fail();"
               }
             ],
             "failure": [
@@ -157179,7 +157179,7 @@
               },
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
-                "anchor": "if (retained?.isFile() !== true) return fail();"
+                "anchor": "if (file?.isFile() !== true) return fail();"
               }
             ],
             "cancellation": [
@@ -157190,8 +157190,8 @@
             ],
             "resources": [
               {
-                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
-                "anchor": "size > accountBytes"
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "const file = files.read(name, limit(name));"
               },
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
@@ -157407,7 +157407,7 @@
               },
               {
                 "path": "adapters/host-node/ordinary-values-project-source.mts",
-                "anchor": "files.read('account.json', 65536)"
+                "anchor": "const watchedAccount = watch('account.json');"
               }
             ],
             "extension": [
@@ -157593,11 +157593,11 @@
             "identity": [
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
-                "anchor": "return original.observePhysical().database"
+                "anchor": "() => original.observePhysical().database);"
               },
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
-                "anchor": "assertMarkerCurrent()"
+                "anchor": "if (closing || physical !== original || prepared.phase !== 'adopted') fail('PublicationStoreOwnershipLost');"
               }
             ],
             "ownership": [
@@ -157627,7 +157627,7 @@
             "failure": [
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
-                "anchor": "PublicationStoreAuthorityMismatch"
+                "anchor": "configuration.storeAuthorityCid !== authorityCid ||"
               },
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
@@ -157637,7 +157637,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
-                "anchor": "if ((await child.close()).pending !== false) return false;"
+                "anchor": "if (observed.pending) return false;"
               }
             ],
             "resources": [

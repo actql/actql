@@ -11633,7 +11633,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "publisher !== valuesPublisher.view"
+                "anchor": "const original = await Reflect.apply(open, owner, args);"
               }
             ],
             "failure": [
@@ -11775,7 +11775,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('selected Journal uses the captured original factory and receiver exactly once',async()=>{"
+                "anchor": "test('a failed original request Journal open has no second constructor attempt'"
               },
               {
                 "path": "adapters/host-node/host-journal-root-custody.test.mts",
@@ -11783,7 +11783,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('actual root-format choice awaits the selected original and preserves the unprepared path'"
+                "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
               },
               {
                 "path": "adapters/host-node/request-model-caller-lifetime.test.mjs",
