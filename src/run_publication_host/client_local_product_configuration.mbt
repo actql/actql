@@ -552,6 +552,7 @@ fn product_assemble_originals(
   assets : ClientLocalProductAssets,
   finite_run_profile? : Bool = false,
   shared_journal? : Bool = false,
+  shared_native_runtime? : ClientNativeLocalRuntime? = None,
   mock? : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation? : (
     Array[(String, String)],
@@ -564,10 +565,19 @@ fn product_assemble_originals(
     sqlite_library == signature_library {
     return Err(InvalidLocation)
   }
+  let source_root = if shared_native_runtime is Some(_) {
+    let source_root = configuration_root + "/source"
+    if !product_absolute_location(source_root) {
+      return Err(InvalidLocation)
+    }
+    source_root
+  } else {
+    configuration_root
+  }
   let original_result_read = finite_run_profile && mock is None
   let common = product_require(
     product_assemble_common(
-      configuration_root,
+      source_root,
       observed_at,
       assets,
       mock~,
@@ -752,6 +762,11 @@ fn product_assemble_originals(
   if profile is Some(profile) {
     // First explicit finite adoption only. The old factory and restored
     // absolute originals never enter this branch and remain byte-identical.
+    let profile_name = if shared_native_runtime is Some(_) {
+      "run-policy-profile.json"
+    } else {
+      "profile.json"
+    }
     for index, (name, bytes) in originals {
       if name == "config.json" || name == "read.json" {
         let text = @utf8.decode(bytes) catch {
@@ -768,11 +783,18 @@ fn product_assemble_originals(
           guard native.get("local") is Some(Object(settings)) else {
             return Err(ConfigurationLimit)
           }
-          settings["run_policy_profile_file"] = Json::string("profile.json")
-          settings["installation_files"] = product_texts([
-            "read.json", "run.json", "retention.json", "store.json", "profile.json",
-            "material-read.json", "file-read.json",
-          ])
+          settings["run_policy_profile_file"] = Json::string(profile_name)
+          settings["installation_files"] = if shared_native_runtime is Some(_) {
+            product_texts([
+              "read.json", "run.json", "retention.json", "store.json", profile_name,
+              "runtime.json",
+            ])
+          } else {
+            product_texts([
+              "read.json", "run.json", "retention.json", "store.json", profile_name,
+              "material-read.json", "file-read.json",
+            ])
+          }
         } else {
           guard native.get("result_read") is Some(Object(read)) else {
             return Err(ConfigurationLimit)
@@ -793,10 +815,19 @@ fn product_assemble_originals(
     }
     originals.push(
       (
-        "profile.json",
+        profile_name,
         @utf8.encode(client_local_run_policy_profile_wire(profile)),
       ),
     )
+    if shared_native_runtime is Some(runtime) {
+      originals.push(
+        (
+          "runtime.json",
+          @utf8.encode(client_native_local_runtime_original(runtime)),
+        ),
+      )
+      return Ok(originals)
+    }
     // Independent initial Material selection. Preserve the stdout original's
     // bytes/CID and its existing saved Run-policy identity unchanged.
     guard originals.iter().find_first(entry => entry.0 == "read.json")
@@ -901,6 +932,32 @@ pub fn client_local_product_finite_originals(
     shared_journal~,
     mock~,
     mock_preparation~,
+  ) catch {
+    ProductConfigurationFailure(issue) => Err(issue)
+  }
+}
+
+///|
+/// Prepare the original Account and eight declared source files for the
+/// ordinary shared Native first adoption. The caller owns the exclusive
+/// installation parent, real packaged Runtime and all physical writes.
+pub fn client_local_product_shared_native_originals(
+  installation_parent : String,
+  sqlite_library : String,
+  signature_library : String,
+  observed_at : String,
+  assets : ClientLocalProductAssets,
+  runtime : ClientNativeLocalRuntime,
+) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue] {
+  product_assemble_originals(
+    installation_parent,
+    sqlite_library,
+    signature_library,
+    observed_at,
+    assets,
+    finite_run_profile=true,
+    shared_journal=true,
+    shared_native_runtime=Some(runtime),
   ) catch {
     ProductConfigurationFailure(issue) => Err(issue)
   }

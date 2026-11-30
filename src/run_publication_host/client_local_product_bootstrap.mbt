@@ -96,13 +96,15 @@ fn product_standard_bootstrap_account_matches_control(
   control_connection : String,
 ) -> Bool {
   product_standard_local_account_id(account.account_id()) &&
-  account.bootstrap_profile() == Some(@authorization.local_standard_profile_identity()) &&
+  account.bootstrap_profile() ==
+  Some(@authorization.local_standard_profile_identity()) &&
   @authorization.evaluate_account(account, {
     principal,
     connection: control_connection,
     resource: "run",
     operation: "submit",
-  }) is @authorization.Allow(_)
+  })
+  is @authorization.Allow(_)
 }
 
 ///|
@@ -116,12 +118,17 @@ pub fn client_local_product_standard_installation_control(
   read : @publication.LocalSDKResultReadSelection,
   observed_principal : String,
 ) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
-  let (principal, connection, _, _, _, _, _) =
-    @publication.local_sdk_result_read_selection_parameters(read)
+  let (principal, connection, _, _, _, _, _) = @publication.local_sdk_result_read_selection_parameters(
+    read,
+  )
   guard principal == observed_principal &&
     account.configuration_cid() == installation.account_configuration_cid &&
-    @publication.local_sdk_result_read_selection_uses_requested_named_authority(read) &&
-    product_standard_bootstrap_account_matches_control(account, principal, connection) else {
+    @publication.local_sdk_result_read_selection_uses_requested_named_authority(
+      read,
+    ) &&
+    product_standard_bootstrap_account_matches_control(
+      account, principal, connection,
+    ) else {
     return Err(UnsupportedAsset)
   }
   Ok((principal, connection))
@@ -343,22 +350,39 @@ fn product_bootstrap_originals(
     Err(issue) => return Err(issue)
   }
   let compute = match
-    product_wire(
-      product_object([
-        ("registry", Json::string(assets.registry)),
-        ("values", Json::string(assets.values)),
-        ("fragment", Json::string(assets.fragment)),
-        (
-          "ordered",
-          match assets.ordered {
-            Some(value) => Json::string(value)
-            None => Json::null()
-          },
-        ),
-      ]),
+    client_local_product_compute_original(
+      assets.registry,
+      assets.values,
+      assets.fragment,
+      assets.ordered,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
   Ok({ common, environment: assets.environment, compute, })
+}
+
+///|
+/// Encode the existing SDK Compute original. The Host still owns original
+/// contract admission, installation custody and current authority.
+pub fn client_local_product_compute_original(
+  registry : String,
+  values : String,
+  fragment : String,
+  ordered : String?,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
+  product_wire(
+    product_object([
+      ("registry", Json::string(registry)),
+      ("values", Json::string(values)),
+      ("fragment", Json::string(fragment)),
+      (
+        "ordered",
+        match ordered {
+          Some(value) => Json::string(value)
+          None => Json::null()
+        },
+      ),
+    ]),
+  )
 }

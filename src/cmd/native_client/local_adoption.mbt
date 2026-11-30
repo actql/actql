@@ -37,13 +37,10 @@ fn local_settings_text(
   object : @decode.ObjectView,
   key : String,
 ) -> String raise ClientStop {
-  guard @decode.lookup(object, key) is Some(value) &&
-    @decode.text(value) is Ok(text) &&
-    !text.is_empty() &&
-    text.length() <= 4096 else {
-    stop("InvalidLocalHostConfiguration")
-  }
-  text
+  @local_values.client_local_operator_settings_text(object, key).unwrap_or_else(() => {
+      stop("InvalidLocalHostConfiguration")
+    },
+  )
 }
 
 ///|
@@ -192,10 +189,7 @@ fn local_model_http_installation_selections(
 // The actual Journal policy uses the existing Int count representation. This
 // conversion grants no storage and does not reserve future record capacity.
 fn local_host_journal_record_limit(records : Int64) -> Int? {
-  if records < 1L || records > 2147483647L {
-    return None
-  }
-  Some(records.to_int())
+  @local_values.client_local_operator_journal_record_limit(records)
 }
 
 ///|
@@ -227,13 +221,7 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
   }
   let fields = local_host_settings_object(
     fields,
-    [
-      "account_id", "principal", "connection", "state_parent", "state_name", "managed_root",
-      "sqlite_library", "signature_library", "submission_ttl_ms", "journal_record_limit",
-      "journal_snapshot_bytes", "installation_files", "source_file", "run_file",
-      "read_file", "reviewer_file", "run_policy_profile_file", "initial_host_signing",
-      "model_http_installations",
-    ],
+    @local_values.client_local_operator_settings_keys(),
     2,
     "InvalidLocalHostConfiguration",
   )
@@ -262,22 +250,9 @@ fn local_host_settings(text : String) -> LocalHostSettings raise ClientStop {
       })
   }
   local_host_settings_array_prepare(count)
-  let installation_files : Array[String] = []
-  let installation_names = @shape.key_admission()
-  if selected_files is Some(files) {
-    guard @decode.elements(files) is Ok(files) else {
-      stop("InvalidLocalInstallationSelection")
-    }
-    for file in files {
-      guard @decode.text(file) is Ok(name) &&
-        !name.is_empty() &&
-        name.length() <= 128 &&
-        @shape.admit_key(installation_names, name) else {
-        stop("InvalidLocalInstallationSelection")
-      }
-      installation_files.push(name)
-    }
-  }
+  let installation_files = @local_values.client_local_operator_installation_files(
+    selected_files,
+  ).unwrap_or_else(() => stop("InvalidLocalInstallationSelection"))
   let initial_host_signing = match
     @decode.lookup(fields, "initial_host_signing") {
     None => None

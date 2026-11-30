@@ -1375,6 +1375,8 @@ pub fn client_local_product_bootstrap_originals(String, String) -> Result[Client
 
 pub fn client_local_product_common_originals(String, String, ClientLocalProductAssets) -> Result[ClientLocalProductCommonOriginals, ClientLocalProductConfigurationIssue]
 
+pub fn client_local_product_compute_original(String, String, String, String?) -> Result[String, ClientLocalProductConfigurationIssue]
+
 pub fn client_local_product_finite_originals(String, String, String, String, ClientLocalProductAssets, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_originals(String, String, String, String, ClientLocalProductAssets) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
@@ -1390,6 +1392,8 @@ pub fn client_local_product_sdk_bootstrap_with_standard_account(String, String, 
 pub fn client_local_product_sdk_file_bootstrap_originals(String, String, Array[ClientProjectLocalFileCatalog], (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_sdk_mock_bootstrap_originals(String, String, @execution_authorization.LocalMockAccountSubjects, Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool) -> Result[ClientLocalProductSDKBootstrapOriginals, ClientLocalProductConfigurationIssue]
+
+pub fn client_local_product_shared_native_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_local_product_standard_installation_control(ClientLocalJournalInstallationOriginal, @execution_authorization.AdmittedAccountConfiguration, @run_publication.LocalSDKResultReadSelection, String) -> Result[(String, String), ClientLocalProductConfigurationIssue]
 
@@ -1446,6 +1450,22 @@ pub fn client_local_runtime_successor_metadata_body(ClientLocalRuntimeSuccessorM
 pub fn client_local_runtime_successor_metadata_cid(ClientLocalRuntimeSuccessorMetadata) -> String
 
 pub fn client_local_runtime_successor_metadata_field(ClientLocalRuntimeSuccessorMetadata, String) -> String?
+
+pub fn client_local_shared_first_settings_originals(ClientLocalSharedFirstSettingsOriginal) -> (ClientLocalSharedSettingsOriginal, Bytes)
+
+pub fn client_local_shared_first_settings_writes(ClientLocalSharedFirstSettingsOriginal) -> Array[ClientJournalPhysicalMutation]
+
+pub fn client_local_shared_settings_candidate_files(ClientLocalSharedSettingsCandidates) -> Array[ClientLocalOriginalConfigurationFile]
+
+pub fn client_local_shared_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
+
+pub fn client_local_shared_settings_operator_file_names(ClientLocalSharedSettingsOriginal) -> Array[String]
+
+pub fn client_local_shared_settings_original_body(ClientLocalSharedSettingsOriginal, String) -> Bytes?
+
+pub fn client_local_shared_settings_original_context(ClientLocalSharedSettingsOriginal) -> ClientLocalSharedSettingsContext
+
+pub fn client_local_shared_settings_original_manifest(ClientLocalSharedSettingsOriginal) -> Bytes
 
 pub fn[Store, E] client_local_worker_run_journal_coordinates(ClientLocalWorkerRunJournalKey[Store, E], Store, ClientRetainedRunJournalRow) -> Result[(String, String), ClientLocalWorkerRunKeyIssue[E]]
 
@@ -3403,6 +3423,8 @@ pub fn reuse_client_keyed_lookup_response(ClientKeyedLookupInput, ClientKeyedReq
 
 pub fn seal_client_local_effect_review_checkpoint(ClientEffectAllowedRun, @run_publication.PublicationContract, String, String, String, String) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientEffectCheckpointBindingIssue]
 
+pub fn seal_client_local_shared_settings_original(@execution_authorization.AdmittedAccountConfiguration, Bytes, ClientLocalInitializationPhysical, ClientLocalOriginalManagedRoot, Array[ClientLocalSharedSettingsFile]) -> Result[ClientLocalSharedFirstSettingsOriginal, ClientLocalJournalAdoptionIssue]
+
 pub fn seal_client_requested_effect_stop(ClientRequestedEffectStop, @checkpoint_runtime.CheckpointRequest, String, @checkpoint_runtime.WireLimits) -> Result[@checkpoint_runtime.SealedCheckpoint, ClientRequestedEffectStopIssue]
 
 pub fn seal_client_requested_effect_stop_body(ClientRequestedEffectStop, String, String, @checkpoint_runtime.WireLimits) -> Result[String, ClientRequestedEffectStopIssue]
@@ -3430,6 +3452,8 @@ pub fn select_client_local_journal_adoption(ClientLocalJournalInstallationOrigin
 pub fn select_client_local_journal_installation(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical, Bytes) -> Result[ClientLocalJournalInstallationOriginal, ClientLocalJournalAdoptionIssue]
 
 pub fn select_client_local_publication_store(ClientLocalJournalInstallationOriginal, String, String, String, ClientLocalPublicationStorePhysical) -> Result[ClientLocalPublicationStoreOriginal, ClientLocalPublicationStoreIssue]
+
+pub fn select_client_local_shared_settings_candidates(@execution_authorization.AdmittedAccountConfiguration, Bytes, ClientLocalInitializationPhysical, ClientLocalSharedSettingsCustody, ClientJournalPhysicalRow?, ClientJournalPhysicalRow?) -> Result[ClientLocalSharedSettingsCandidates, ClientLocalJournalAdoptionIssue]
 
 pub fn select_client_project_model_task(ClientProjectModelRegistry, @check_environment.PublicModelTaskDeclaration, Int) -> Result[ClientProjectModelTaskSelection, ClientProjectModelTaskSelectionIssue]
 
@@ -3550,6 +3574,8 @@ pub fn verify_client_whole_model_egress_original(ClientInferEgressAdmission, Cli
 pub fn visit_client_effect_captured_plan_wires(ClientEffectRunMaterials, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectPreviewInputs, Array[@physical_strategy_host.CapturedEffectPlanProof], @run_publication.PublicationContract, Int, Int, Int, Int, Int, (String, String) -> Unit, before_wire? : ((Int, Int, Int) -> Bool)?) -> Result[Unit, ClientEffectCapturedRunIssue]
 
 pub fn with_client_infer_result_policy(ClientCompiledRun, String, String, Int, Int, Int) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
+
+pub fn[Store, E, T] with_client_local_shared_settings_original(ClientLocalSharedSettingsCandidates, Store, ClientLocalOriginalManagedRoot, ClientLocalSharedSettingsReadPort[Store, E], (ClientLocalSharedSettingsOriginal) -> Result[T, ClientLocalSharedSettingsIssue[E]]) -> Result[T, ClientLocalSharedSettingsIssue[E]]
 
 pub fn with_client_source_free_result_policy(ClientCompiledRun, String, String, Int, Int, Int) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
@@ -5694,6 +5720,48 @@ pub(all) enum ClientLocalSDKLiveReturnIssue[E] {
   Expired
   ChangedRun
 } derive(Eq, @debug.Debug)
+
+type ClientLocalSharedFirstSettingsOriginal
+
+type ClientLocalSharedSettingsCandidates
+
+pub(all) struct ClientLocalSharedSettingsContext {
+  account : @execution_authorization.AdmittedAccountConfiguration
+  account_original : Bytes
+  physical : ClientLocalInitializationPhysical
+  installation : ClientLocalJournalInstallationOriginal
+  managed : ClientLocalOriginalManagedRoot
+}
+
+pub(all) struct ClientLocalSharedSettingsCustody {
+  initialization : Bytes
+  configuration : Bytes
+  journal : Bytes
+  configuration_generation : (UInt64, UInt64, Int64)
+  journal_generation : (UInt64, UInt64, Int64)
+}
+
+pub(all) struct ClientLocalSharedSettingsFile {
+  source_root : (UInt64, UInt64)
+  original : ClientLocalOriginalConfigurationFile
+  body : Bytes
+}
+
+pub(all) enum ClientLocalSharedSettingsIssue[E] {
+  ChangedSharedSettings
+  SharedSettingsObservation(E)
+}
+
+type ClientLocalSharedSettingsOriginal
+
+pub(all) struct ClientLocalSharedSettingsReadPort[Store, E] {
+  current : (Store) -> Result[Unit, E]
+  count_rows : (Store, String, Int) -> Result[Int, E]
+  match_exact : (Store, Array[ClientJournalPhysicalExactRow]) -> Result[Bool, E]
+  read_file : (Store, ClientLocalOriginalConfigurationFile) -> Result[ClientLocalSharedSettingsFile, E]
+  fund_rows : (Store, Int) -> Result[Unit, E]
+  fund_contents : (Store, Int64) -> Result[Unit, E]
+}
 
 type ClientLocalSigningBootstrapIssue
 pub fn ClientLocalSigningBootstrapIssue::expires_at(Self) -> Int64
