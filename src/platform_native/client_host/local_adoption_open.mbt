@@ -19,6 +19,7 @@ fn begin_native_local_host_adoption_original(
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
   retained_sdk_read? : Bool = false,
+  retained_product? : NativeLocalRetainedProductOpening? = None,
   initialization? : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   if !local_adoption_name(state_name) ||
@@ -34,32 +35,67 @@ fn begin_native_local_host_adoption_original(
     ) {
     return Err(InvalidInput)
   }
-  let source_root = match
-    local_adoption_open_private_root(source_path, custody, root_opening~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let borrowed = match retained_product {
+    None => None
+    Some(original) => {
+      guard canonical_journal &&
+        existing_only &&
+        staged_product is None &&
+        original.parent_path == parent_path &&
+        original.settings is Some(_) &&
+        original.db is Some(_) &&
+        original.physical is Some(physical) &&
+        physical.initialization_physical.state_name == state_name &&
+        physical.initialization_physical.source_path == source_path &&
+        physical.initialization_physical.source_file == source_name else {
+        return Err(CustodyLost)
+      }
+      Some((original, physical))
+    }
   }
-  if custody is Some(original) {
+  let source_root = match borrowed {
+    Some((original, _)) =>
+      match original.acquisition.source_root {
+        Some(root) => root
+        None => return Err(CustodyLost)
+      }
+    None =>
+      match
+        local_adoption_open_private_root(source_path, custody, root_opening~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+  }
+  if borrowed is None && custody is Some(original) {
     original.source_root = Some(source_root)
   }
   let source_ownership = match source_root.private_ownership() {
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let (source_body, source_generation) = match
-    local_account_read(
-      source_root,
-      source_name,
-      None,
-      construction,
-      retain=true,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let (source_body, source_generation) = match borrowed {
+    Some((_, physical)) =>
+      (physical.account_original, physical.source_generation)
+    None =>
+      match
+        local_account_read(
+          source_root,
+          source_name,
+          None,
+          construction,
+          retain=true,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
-  let configuration = match local_account_decode(source_body, construction) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let configuration = match borrowed {
+    Some((_, physical)) => physical.account
+    None =>
+      match local_account_decode(source_body, construction) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
   // Construction can span several synchronous reservations. The admitted
   // bytes still belong to this exact selected Root/generation after it ends.
@@ -90,12 +126,20 @@ fn begin_native_local_host_adoption_original(
       return Err(UninstalledBootstrapProfile)
     }
   }
-  let parent = match
-    local_adoption_open_private_root(parent_path, custody, root_opening~) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let parent = match borrowed {
+    Some((original, _)) =>
+      match original.acquisition.parent {
+        Some(root) => root
+        None => return Err(CustodyLost)
+      }
+    None =>
+      match
+        local_adoption_open_private_root(parent_path, custody, root_opening~) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
-  if custody is Some(original) {
+  if borrowed is None && custody is Some(original) {
     original.parent = Some(parent)
   }
   let parent_ownership = match parent.private_ownership() {
@@ -127,11 +171,15 @@ fn begin_native_local_host_adoption_original(
         Err(issue) => return Err(Filesystem(issue))
       }
   }
-  let root = match local_adoption_open_child(parent, state_name, custody) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let root = match borrowed {
+    Some((_, physical)) => physical.state
+    None =>
+      match local_adoption_open_child(parent, state_name, custody) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
   }
-  if custody is Some(original) {
+  if borrowed is None && custody is Some(original) {
     original.root = Some(root)
   }
   guard root.private_ownership() is Ok(current) &&
@@ -140,7 +188,7 @@ fn begin_native_local_host_adoption_original(
     current_parent == parent_ownership else {
     return Err(CustodyLost)
   }
-  if canonical_journal {
+  if canonical_journal && borrowed is None {
     match root.lock_original_directory(created) {
       Ok(_) => ()
       Err(issue) => return Err(Filesystem(issue))
@@ -166,6 +214,11 @@ fn begin_native_local_host_adoption_original(
   } else {
     managed_root_path
   }
+  let configuration_files = match borrowed {
+    Some((original, _)) if original.settings
+      is Some((_, @host.SdkEffectProduct(names))) => names
+    _ => configuration_files
+  }
   let settings = match
     select_native_local_configuration(
       source_root,
@@ -181,6 +234,10 @@ fn begin_native_local_host_adoption_original(
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  if borrowed is Some((original, _)) &&
+    !(original.settings is Some((body, _)) && body == settings.manifest) {
+    return Err(SourceChanged)
   }
   if staged_product is Some(staged) &&
     !staged.matches_selection(
@@ -288,6 +345,13 @@ fn begin_native_local_host_adoption_original(
   } else {
     None
   }
+  if borrowed is Some((original, _)) {
+    // The successful Session now owns these exact descriptors. The caller's
+    // opening still holds SQLite until the Journal takes responsibility.
+    original.acquisition.root = None
+    original.acquisition.parent = None
+    original.acquisition.source_root = None
+  }
   Ok({
     parent,
     parent_path,
@@ -311,6 +375,7 @@ fn begin_native_local_host_adoption_original(
     intent_generation,
     intent_cid,
     canonical_journal,
+    retained_product,
     initialization,
     closed: false,
     close_pending: false,

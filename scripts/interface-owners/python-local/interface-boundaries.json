@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "91960e9fd8f09b68cafe4ce08a88a916c2f24fe1f506cb2b3a8d3f09e6915838",
+  "syntaxProjectionSha256": "7c9fdca13313881bbdd47e3e2989a7ce6e08cd9cb404003010a9d379563fac7e",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -100776,7 +100776,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_check.mbt",
-      "sha256": "d904b9e27cf00a4e35748ad10d2809e42f5c2f21e6871770747a5d8403d78181",
+      "sha256": "8ff61fb345b1d46e61ece6e008d5d74f41571149f59cdf0f8b767ac494bdf66f",
       "exports": [],
       "operations": [
         {
@@ -100888,8 +100888,8 @@
           "declaration": "LocalCommandPreparationOriginal : : retain_cancellation_recovery ( self : LocalCommandPreparationOriginal , capture : @ local_host . NativeLocalJournalCapture , reference : String , ) - > Result [ Unit , LocalCommandPreparationIssue ]"
         },
         {
-          "name": "LocalCommandPreparationOriginal::retained_product_operator",
-          "declaration": "LocalCommandPreparationOriginal : : retained_product_operator ( self : LocalCommandPreparationOriginal , source_path : String , ) - > ( String , LocalHostSettings ) ? raise ClientStop"
+          "name": "LocalCommandPreparationOriginal::retained_product_settings",
+          "declaration": "LocalCommandPreparationOriginal : : retained_product_settings ( self : LocalCommandPreparationOriginal , parent : String , ) - > @ run_host . ClientLocalRetainedProductSettings raise ClientStop"
         },
         {
           "name": "LocalCommandPreparationOriginal::stage_fresh_sdk_product",
@@ -100931,7 +100931,7 @@
             "local_file_scalar_failure_message",
             "LocalCommandPreparationOriginal::execute_sdk_product_adoption",
             "LocalCommandPreparationOriginal::stage_fresh_sdk_product",
-            "LocalCommandPreparationOriginal::retained_product_operator"
+            "LocalCommandPreparationOriginal::retained_product_settings"
           ],
           "exports": [],
           "attributes": {
@@ -101085,7 +101085,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_preparation.mbt",
-      "sha256": "5df36ddc9bd27e9169ce2957d39c5909bf363e64b85f5804dceeb88c699e2553",
+      "sha256": "aed2cfaf939c17a3ee1683e2a8527f3dd536f11d6dfe3036c348df3b135ade38",
       "exports": [],
       "operations": [
         {

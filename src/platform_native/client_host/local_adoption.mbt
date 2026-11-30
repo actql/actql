@@ -26,6 +26,7 @@ struct NativeLocalAdoptionSession {
   intent_generation : @filesystem.NativeFileGeneration
   intent_cid : String
   canonical_journal : @host.ClientLocalJournalInstallationOriginal?
+  retained_product : NativeLocalRetainedProductOpening?
   initialization : NativeLocalJournalInitialization
   mut closed : Bool
   mut close_pending : Bool

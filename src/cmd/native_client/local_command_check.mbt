@@ -275,31 +275,45 @@ fn local_command_preparation_operation_selected(
 }
 
 ///|
-// Decode a retained operator declaration once. The adopted Session still
-// joins its exact bytes and complete settings CID before any command.
-fn LocalCommandPreparationOriginal::retained_product_operator(
+// Select from the original Journal before opening an operator declaration.
+fn LocalCommandPreparationOriginal::retained_product_settings(
   self : LocalCommandPreparationOriginal,
-  source_path : String,
-) -> (String, LocalHostSettings)? raise ClientStop {
-  let name = "config.json"
-  match command_project_original_text(source_path, name) {
-    Ok(body) => Some((body, local_host_settings(body)))
-    Err(failure) => {
-      if failure.issue() is @files.Missing &&
-        self.primary is None &&
-        self.read_failure is Some(retained) &&
-        physical_equal(failure, retained) &&
-        failure.retry_cleanup() is Ok(_) {
-        self.read_failure = None
-        return None
-      }
-      let issue = self.primary.unwrap_or_else(() => {
-        CommandFilesystem(failure.issue())
-      })
-      self.retain_primary(issue)
-      command_preparation_result(Err(issue), stage=Some("configuration-read"))
-    }
+  parent : String,
+) -> @run_host.ClientLocalRetainedProductSettings raise ClientStop {
+  guard self.host is Some(host) &&
+    self.pair is Some(pair) &&
+    self.read is Some(read) &&
+    self.retained_product is None else {
+    stop("LocalProductCustodyUnavailable")
   }
+  let crypto = command_preparation_result(
+    self.library(true),
+    stage=Some("installation-signature"),
+  )
+  let original = @local_host.prepare_native_local_retained_product_opening(
+    parent,
+    self.profile.diagnostic_ceiling,
+    host,
+    pair,
+    read,
+    crypto,
+    self.metadata_retained,
+  )
+  self.retained_product = Some(original)
+  command_preparation_result(
+    self.leave(),
+    stage=Some("installation-read-return"),
+  )
+  let selected = command_preparation_result(
+    original.observe().map_err(issue => CommandAdoption(issue)),
+    stage=Some("retained-installation"),
+  )
+  self.metadata_retained = original.metadata_retained()
+  command_preparation_result(
+    self.enter(),
+    stage=Some("installation-read-reenter"),
+  )
+  selected
 }
 
 ///|
@@ -349,10 +363,13 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     .inspect_directory(location.directory_name)
     .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
     is None
-  let retained_operator = if first {
+  let configuration_name = if first {
     None
   } else {
-    self.retained_product_operator(source_path)
+    match self.retained_product_settings(configuration_root) {
+      @run_host.SdkProduct | @run_host.SdkEffectProduct(_) => None
+      @run_host.OperatorProduct(name) => Some(name)
+    }
   }
   let declared_mock = self.project is Some(project) &&
     project.profile == Some("mock")
@@ -374,7 +391,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     ) {
     stop("ExplicitLocalAdoptionRequired")
   }
-  if retained_operator is None && !initial_operator {
+  if configuration_name is None && !initial_operator {
     if operation == "result" {
       return self.execute_adopted_saved_result(
         configuration_root, runtime, selected_child,
@@ -521,12 +538,13 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     original_runtime,
     @run_host.client_native_local_runtime_original(runtime.manifest),
   )
-  let (configuration, settings) = match retained_operator {
-    Some(value) => value
-    None => {
-      let body = local_host_configuration_text_file(source_path, "config.json")
-      (body, local_host_settings(body))
-    }
+  let configuration_name = configuration_name.unwrap_or("config.json")
+  let configuration = local_host_configuration_text_file(
+    source_path, configuration_name,
+  )
+  let settings = local_host_settings(configuration)
+  if settings.state_parent != configuration_root {
+    stop("LocalPublicationOriginalLocationChanged")
   }
   if settings.sqlite_library != runtime.sqlite ||
     settings.signature_library != runtime.crypto ||
@@ -543,7 +561,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     ]
   }
   matches.values["config-root"] = [source_path]
-  matches.values["config-file"] = ["config.json"]
+  matches.values["config-file"] = [configuration_name]
   let (_, child) = matches.subcommand.unwrap()
   execute_native_local_adoption(
     matches,

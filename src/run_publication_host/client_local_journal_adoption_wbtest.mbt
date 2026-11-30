@@ -132,3 +132,136 @@ test "canonical Journal adoption distinguishes the same exclusive first file fro
     is Err(ChangedOriginal),
   )
 }
+
+///|
+test "retained product settings are selected by the original manifest and adoption row" {
+  let required = client_local_product_sdk_settings().file_names()
+  let account_bytes = initialization_fixture_account()
+  let account = local_scope_test_account()
+  let physical = initialization_fixture_physical()
+  let config_generation = (9UL, 10UL, account_bytes.length().to_int64())
+  let db_generation = (11UL, 12UL, 8192L)
+
+  let select = (
+    names : Array[String],
+    expected : ClientLocalRetainedProductSettings?,
+    model_files : Int,
+    model_bindings : Int,
+  ) => {
+    let names = names.copy()
+    names.sort_by((left, right) => left.lexical_compare(right))
+    let rows : Array[ClientLocalOriginalConfigurationFile] = names.mapi((
+      index,
+      name,
+    ) => {
+      name,
+      content_cid: "sha256:" + "a".repeat(64),
+      device: 3UL,
+      inode: (20 + index).to_uint64(),
+      size: 14L,
+    })
+    let body = client_local_configuration_selection_body(
+      rows,
+      None,
+      model_files~,
+      model_bindings~,
+    ).unwrap()
+    let init = client_local_initialization_body(
+      account, account_bytes, body, physical,
+    ).unwrap()
+    let original = select_client_local_journal_installation(
+      account, account_bytes, body, physical, init,
+    ).unwrap()
+    let configuration = client_local_configuration_custody_body(
+      init, config_generation,
+    ).unwrap()
+    let journal = client_local_journal_custody_body(
+      init,
+      configuration,
+      (11UL, 12UL),
+    ).unwrap()
+    let markers : ClientLocalRetainedJournalMarkers = {
+      state_identity: physical.root,
+      configuration_generation: config_generation,
+      database_generation: db_generation,
+      configuration,
+      journal,
+    }
+    let adoption : ClientJournalPhysicalRow = {
+      key: client_local_journal_adoption_point().key.key,
+      revision: 0L,
+      body: journal,
+    }
+    let manifest : ClientJournalPhysicalRow = {
+      key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
+      revision: 0L,
+      body,
+    }
+    assert_eq(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        manifest,
+      ).to_option(),
+      expected,
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        None,
+        manifest,
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        { ..manifest, revision: 1L, },
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        { ..markers, state_identity: (1UL, 1UL), },
+        Some(adoption),
+        manifest,
+      )
+      is Err(InvalidOriginal),
+    )
+    assert_true(
+      select_client_local_retained_product_settings(
+        original,
+        markers,
+        Some(adoption),
+        { ..manifest, body: body + b"\n", },
+      )
+      is Err(InvalidOriginal),
+    )
+  }
+  select(required, Some(SdkProduct), 0, 0)
+  let approved = required.copy()
+  approved.push("host.json")
+  approved.push("effect-host-attestation.json")
+  approved.push("effect-reviewer.json")
+  approved.sort_by((left, right) => left.lexical_compare(right))
+  select(approved, Some(SdkEffectProduct(approved)), 0, 0)
+  let operator = [
+    "config.json", "environment.json", "runtime.json", "host.json",
+  ]
+  select(operator, Some(OperatorProduct("config.json")), 0, 0)
+  let bindings = client_local_model_configuration_limit()
+  let file_limit = client_local_model_configuration_file_limit(bindings)
+  for i in 0..<file_limit {
+    operator.push("model-original-" + i.to_string())
+  }
+  select(operator, Some(OperatorProduct("config.json")), file_limit, bindings)
+  let ambiguous = required.copy()
+  ambiguous.push("config.json")
+  select(ambiguous, None, 0, 0)
+  select(["environment.json", "runtime.json"], None, 0, 0)
+}

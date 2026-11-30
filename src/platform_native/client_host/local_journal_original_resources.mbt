@@ -17,6 +17,26 @@ priv struct NativeLocalJournalOriginalResources {
 }
 
 ///|
+fn native_local_journal_original_resources(
+  host : @arena.InstalledArenaHost,
+  pair : @arena.InstalledArenaLocalHostResources,
+  read : @arena.InstalledArenaOriginalRead,
+  metadata_retained : Int64,
+) -> NativeLocalJournalOriginalResources {
+  {
+    host,
+    pair,
+    read,
+    // The existing caller's held Account/settings prefix uses this Read.
+    metadata_retained,
+    account_construction_issue: None,
+    active_phase: None,
+    interrupted: false,
+    store_operation: None,
+  }
+}
+
+///|
 /// Prepare the existing Journal capture using an already claimed same-Host
 /// pair. Retain the capture before open. This constructor performs no I/O,
 /// claim, Library selection, current admission or numerical capacity issue.
@@ -36,18 +56,11 @@ pub fn prepare_native_local_journal_capture_with_original_resources(
   {
     session,
     library: None,
-    original_resources: Some({
-      host,
-      pair,
-      read,
-      // Same caller's already held Account/settings prefix, not a grant.
-      // Failed retained children stay in this amount until original cleanup.
-      metadata_retained,
-      account_construction_issue: None,
-      active_phase: None,
-      interrupted: false,
-      store_operation: None,
-    }),
+    original_resources: Some(
+      native_local_journal_original_resources(
+        host, pair, read, metadata_retained,
+      ),
+    ),
     command_preparation_journal: false,
     initial_signing: None,
     read_operation: @host.client_journal_read_operation_idle(),
@@ -323,63 +336,80 @@ fn NativeLocalJournalCapture::open_original_journal_stages(
   let database_path = self.session.state_path +
     "/" +
     self.session.journal_filename()
-  let database = match
-    original.stage(@arena.HostSqlite, fn() {
-      let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical
-        is Some(_) {
-        let shared_wal_bytes = match
-          original.host.select_local_host_journal_shared_wal(original.pair) {
-          Ok(value) => value
-          Err(issue) => return Err(OriginalResources(issue))
+  let database = if self.session.retained_product is Some(retained) {
+    guard !first &&
+      canonical is Some(@host.ObserveRetainedOriginal(_)) &&
+      physical_equal(retained.resources.host, original.host) &&
+      physical_equal(retained.resources.pair, original.pair) &&
+      physical_equal(retained.resources.read, original.read) &&
+      retained.physical is Some(physical) &&
+      ownership.device == physical.database.device &&
+      ownership.inode == physical.database.inode &&
+      retained.db is Some(database) else {
+      return Err(CustodyLost)
+    }
+    self.opening_database = Some(database)
+    retained.db = None
+    database
+  } else {
+    match
+      original.stage(@arena.HostSqlite, fn() {
+        let opening : Result[@sqlite.Database, NativeLocalAdoptionIssue] = if canonical
+          is Some(_) {
+          let shared_wal_bytes = match
+            original.host.select_local_host_journal_shared_wal(original.pair) {
+            Ok(value) => value
+            Err(issue) => return Err(OriginalResources(issue))
+          }
+          match
+            library.open_owned_shared_journal_with_custody(
+              database_path,
+              ownership,
+              131072L,
+              shared_wal_bytes,
+              existing=!first,
+            ) {
+            Ok(database) => Ok(database)
+            Err(failure) => {
+              self.opening_physical_failure = Some(failure)
+              Err(Physical(failure.issue()))
+            }
+          }
+        } else if self.command_preparation_journal {
+          let selected = if first {
+            library.initialize_owned_journal_database_with_custody(
+              database_path, ownership, 131072L,
+            )
+          } else {
+            library.open_existing_journal_database_with_custody(
+              database_path, 131072L,
+            )
+          }
+          match selected {
+            Ok(database) => Ok(database)
+            Err(failure) => {
+              self.opening_physical_failure = Some(failure)
+              Err(Physical(failure.issue()))
+            }
+          }
+        } else {
+          (if first {
+            library.initialize_owned_database(database_path, ownership, 131072L)
+          } else {
+            library.open_existing_database(database_path, 131072L)
+          }).map_err(issue => Physical(issue))
         }
-        match
-          library.open_owned_shared_journal_with_custody(
-            database_path,
-            ownership,
-            131072L,
-            shared_wal_bytes,
-            existing=!first,
-          ) {
-          Ok(database) => Ok(database)
-          Err(failure) => {
-            self.opening_physical_failure = Some(failure)
-            Err(Physical(failure.issue()))
+        match opening {
+          Err(issue) => Err(issue)
+          Ok(database) => {
+            self.opening_database = Some(database)
+            Ok(database)
           }
         }
-      } else if self.command_preparation_journal {
-        let selected = if first {
-          library.initialize_owned_journal_database_with_custody(
-            database_path, ownership, 131072L,
-          )
-        } else {
-          library.open_existing_journal_database_with_custody(
-            database_path, 131072L,
-          )
-        }
-        match selected {
-          Ok(database) => Ok(database)
-          Err(failure) => {
-            self.opening_physical_failure = Some(failure)
-            Err(Physical(failure.issue()))
-          }
-        }
-      } else {
-        (if first {
-          library.initialize_owned_database(database_path, ownership, 131072L)
-        } else {
-          library.open_existing_database(database_path, 131072L)
-        }).map_err(issue => Physical(issue))
-      }
-      match opening {
-        Err(issue) => Err(issue)
-        Ok(database) => {
-          self.opening_database = Some(database)
-          Ok(database)
-        }
-      }
-    }) {
-    Err(issue) => return Err(issue)
-    Ok(value) => value
+      }) {
+      Err(issue) => return Err(issue)
+      Ok(value) => value
+    }
   }
   let (epoch, journal) = match
     original.bootstrap_read_stage(database, self.crypto, fn(
