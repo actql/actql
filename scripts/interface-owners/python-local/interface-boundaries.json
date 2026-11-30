@@ -107561,7 +107561,7 @@
     },
     {
       "module": "src/client_host_wasm/sdk_run_state.mbt",
-      "sha256": "29457c7ffc28da03bfcd6bb1cd363db8aa68cde180bd371b240b2b0b5eab8b41",
+      "sha256": "08200a37af058889b3c75b9d6cf9871ae4192288abf12a18ced2e7ed969f39a5",
       "operations": [
         {
           "name": "[T]with_sdk_file_state_snapshot",
@@ -107620,6 +107620,10 @@
           "declaration": "sdk_run_state_read_current ( value : Instance , parent : StoredPublication , run : Int , current : StoredRunConfiguration , saved_state_update ? : @ host . ClientSavedRunStateUpdate ?"
         },
         {
+          "name": "sdk_run_state_source_read",
+          "declaration": "sdk_run_state_source_read ( value : Instance , output : StoredPublicationCommitExport , run : Int , current_configuration : Int , ) - > ( StoredSubmissionProjection , StoredRunConfiguration , StoredHostCurrent , InstalledJournalRead , ) ?"
+        },
+        {
           "name": "sdk_run_state_transport_extent",
           "declaration": "sdk_run_state_transport_extent ( key : String , body : Bytes , state : String , ) - > Int ?"
         },
@@ -107629,11 +107633,11 @@
         },
         {
           "name": "sdk_run_state_validate",
-          "declaration": "sdk_run_state_validate ( nonce : Int64 , handle : Int , current_configuration : Int , committed : Bool , ) - > Int"
+          "declaration": "sdk_run_state_validate ( nonce : Int64 , handle : Int , current_configuration : Int , phase : SDKRunStateValidationPhase , ) - > Int"
         },
         {
           "name": "sdk_run_state_validate_body",
-          "declaration": "sdk_run_state_validate_body ( value : Instance , output : StoredPublicationCommitExport , run : Int , slot : @ buffers . BufferSlot , current_configuration : Int , update : @ host . ClientSavedRunStateUpdate , committed : Bool , ) - > Int"
+          "declaration": "sdk_run_state_validate_body ( value : Instance , output : StoredPublicationCommitExport , run : Int , slot : @ buffers . BufferSlot , current_configuration : Int , update : @ host . ClientSavedRunStateUpdate , phase : SDKRunStateValidationPhase , ) - > Int"
         },
         {
           "name": "validate_publication_sdk_run_state",
@@ -107671,7 +107675,8 @@
             "validate_publication_sdk_run_state",
             "sdk_run_state_transport_extent",
             "sdk_run_state_transport_packet",
-            "with_sdk_run_state_transport_capacity"
+            "with_sdk_run_state_transport_capacity",
+            "sdk_run_state_source_read"
           ],
           "exports": [],
           "attributes": {
