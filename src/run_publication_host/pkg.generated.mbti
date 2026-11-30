@@ -147,7 +147,7 @@ pub fn admit_client_run_materials(String, String, @pipeline_check_context.Expres
 
 pub fn[E] admit_client_run_observation_plan_input(String, (@canonical_json.CanonicalValue, (Int, Int, Int)), E) -> Result[@run_publication.PublicationContract, E]
 
-pub fn admit_client_saved_run_original_policy(ClientSavedRunOriginal, ClientLocalRunPolicyProfile, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
+pub fn admit_client_saved_run_original_policy(ClientSavedRunPolicyEvidence, ClientLocalRunPolicyProfile, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn admit_client_serialization_captured_input(PreparedClientProgram, ClientSerializationPlanGraph, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
 
@@ -1911,8 +1911,6 @@ pub fn client_saved_run_reference_locator(ClientSubmissionReferenceRecord, Clien
 
 pub fn client_saved_run_reference_locator_key(String, String, String) -> String
 
-pub fn client_saved_run_reference_matches_row(ClientSubmissionReferenceRecord, ClientRequestIdentity, String, Int64, Int) -> Bool
-
 pub fn client_saved_run_state_update_candidate_wire(ClientSavedRunStateUpdate) -> String
 
 pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)?
@@ -2416,6 +2414,8 @@ pub fn[Plan, E] inspect_client_run_journal_inventory_with_task_original(Int, (St
 pub fn inspect_client_run_materials_execution_family(String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientProgramPreparationLimits) -> Result[ClientRunExecutionFamily, ClientValuesRunMaterialsIssue]
 
 pub fn[E] inspect_client_saved_run_original(ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, E, before_construction? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, retained_identity? : (ClientRequestIdentity, @run_publication.PublicationContract)?, source_free? : Bool, invalid_observation? : E?) -> Result[ClientSavedRunOriginal, E]
+
+pub fn[E] inspect_client_saved_run_policy_evidence(ClientSubmissionReferenceRecord, ClientJournalPhysicalRow, ClientRequestIdentity, @run_publication.PublicationContract, String, () -> Result[ClientRunObservationOriginals, E], E) -> Result[ClientSavedRunPolicyEvidence, E]
 
 pub fn[E] inspect_client_saved_submission(ClientSubmissionReferenceRecord, Int, (String, String) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], () -> Result[Unit, E], E, task_material_count? : ((Int) -> Result[Bool?, E])?) -> Result[ClientSavedSubmissionSnapshot?, E]
 
@@ -7146,9 +7146,16 @@ pub struct ClientSavedRunIdLocatorPlan {
 }
 
 pub struct ClientSavedRunOriginal {
-  reference : ClientSubmissionReferenceRecord
   run : ClientRunJournalEncoding
   revision : Int64
+  evidence : ClientSavedRunPolicyEvidence
+}
+pub fn ClientSavedRunOriginal::policy_evidence(Self) -> ClientSavedRunPolicyEvidence
+
+pub struct ClientSavedRunPolicyEvidence {
+  reference : ClientSubmissionReferenceRecord
+  request : ClientRequestIdentity
+  definition : @run_publication.PublicationContract
   policy : Bytes
   observation : ClientRunObservationOriginals
 }

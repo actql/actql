@@ -270,7 +270,7 @@ fn begin_saved_result_read(
   // admission. Its exact CID chooses the mode, never the outcome of a read.
   let finite = match
     @host.admit_client_saved_run_original_policy(
-      run_original,
+      run_original.policy_evidence(),
       sdk.profile,
       sdk.adoption_cid,
       @publication.local_sdk_result_read_selection_cid(sdk.read),

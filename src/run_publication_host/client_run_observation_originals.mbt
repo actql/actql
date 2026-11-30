@@ -5,6 +5,8 @@ struct ClientRunObservationOriginals {
   prepared : @publication.RunEvidenceValue
   authorization : @publication.RunEvidenceValue
   plan : ClientRunObservationPlan?
+  definition_cid : String
+  plan_program : String?
 }
 
 ///|
@@ -62,7 +64,14 @@ fn checked_client_run_observation_originals(
     @publication.validate_original_interactive_run_evidence(
       definition, prepared, authorization,
     ) {
-    Ok(_) => Ok({ prepared, authorization, plan: None, })
+    Ok(_) =>
+      Ok({
+        prepared,
+        authorization,
+        plan: None,
+        definition_cid: @publication.publication_contract_identity(definition),
+        plan_program: None,
+      })
     Err(issue) => Err(Binding(issue))
   }
 }
@@ -133,14 +142,17 @@ pub fn bind_client_run_observation_plan(
   definition : @publication.PublicationContract,
   program : String,
 ) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue] {
-  if !@publication.saved_compiled_plan_matches_definition(
+  if original.definition_cid != @publication.publication_contract_identity(
+      definition,
+    ) ||
+    !@publication.saved_compiled_plan_matches_definition(
       plan.plan,
       definition,
       Some(program),
     ) {
     return Err(Encoding)
   }
-  Ok({ ..original, plan: Some(plan), })
+  Ok({ ..original, plan: Some(plan), plan_program: Some(program), })
 }
 
 ///|
@@ -446,7 +458,12 @@ pub fn[E] read_client_run_observation_originals(
     restore_client_run_observation_originals(
       definition, prepared, authorization, max_bytes, max_nodes, max_depth,
     ) {
-    Ok(value) => { ..value, plan, }
+    Ok(value) =>
+      {
+        ..value,
+        plan,
+        plan_program: if plan is Some(_) { program } else { None },
+      }
     Err(issue) => return Err(evidence_issue(issue))
   }
   let encoded = write_run_observation_strings(

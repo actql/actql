@@ -4,8 +4,9 @@ fn verify_node_values_saved_originals(
   installed : ClientLocalNodeValuesInstalledPolicy,
   first_rows : Array[(String, ClientJournalPhysicalRow)],
 ) -> Unit raise {
-  let (preparing, reference, request, definition, intent, source) =
-    client_local_node_values_admission_originals(first)
+  let (preparing, reference, request, definition, intent, source) = client_local_node_values_admission_originals(
+    first,
+  )
   let definition_cid = @publication.publication_contract_identity(definition)
   let scope = client_request_authority_scope_cid(request)
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
@@ -38,7 +39,7 @@ fn verify_node_values_saved_originals(
   let settled = first_rows.copy()
   settled[3] = (
     "client_submitted_intents",
-    { ..preparing, revision: preparing.revision + 1L, body: ready },
+    { ..preparing, revision: preparing.revision + 1L, body: ready, },
   )
   let observed = observe(settled).unwrap()
   assert_eq(points, [
@@ -46,8 +47,13 @@ fn verify_node_values_saved_originals(
     ("client_submitted_intents", 262144L),
     ("client_runs", 131072L),
   ])
-  let (snapshot, policy, observation) = client_local_node_values_saved_originals(observed)
-  assert_eq(client_saved_submission_run_row(snapshot).unwrap().body, first_rows[1].1.body)
+  let (snapshot, policy, observation) = client_local_node_values_saved_originals(
+    observed,
+  )
+  assert_eq(
+    client_saved_submission_run_row(snapshot).unwrap().body,
+    first_rows[1].1.body,
+  )
   assert_eq(source.wire().unwrap(), observation.wire().unwrap())
   let held_row = client_saved_submission_run_row(snapshot).unwrap()
   let original = inspect_client_saved_run_original(
@@ -85,31 +91,77 @@ fn verify_node_values_saved_originals(
     )
     is Err("foreign"),
   )
-  let (decoded, policy_wire, _) =
-    decode_client_run_journal_row_with_observation_originals(held_row.body).unwrap()
+  let (decoded, policy_wire, _) = decode_client_run_journal_row_with_observation_originals(
+    held_row.body,
+  ).unwrap()
+  let read_cid = @publication.local_sdk_result_read_selection_cid(
+    installed.read,
+  )
+  let borrowed = inspect_client_saved_run_policy_evidence(
+    reference,
+    held_row,
+    decoded.request,
+    decoded.definition,
+    policy_wire.unwrap(),
+    () => Ok(original_observation),
+    "foreign",
+  ).unwrap()
+  let borrowed_policy = admit_client_saved_run_original_policy(
+    borrowed,
+    installed.profile,
+    installed.adoption_cid,
+    read_cid,
+  ).unwrap()
+  assert_eq(
+    client_local_run_policy_original_body(borrowed_policy),
+    client_local_run_policy_original_body(policy),
+  )
+  assert_true(
+    inspect_client_saved_run_policy_evidence(
+      reference,
+      held_row,
+      decoded.request,
+      decoded.definition,
+      policy_wire.unwrap(),
+      () => Ok({ ..original_observation, definition_cid: scope, }),
+      "foreign",
+    )
+    is Err("foreign"),
+  )
   let incomplete = client_run_journal_row_body(
-    decoded, local_run_policy_originals=policy_wire,
+    decoded,
+    local_run_policy_originals=policy_wire,
   ).unwrap()
   let invalid_observation = client_run_journal_row_body(
-    decoded, local_run_policy_originals=policy_wire,
+    decoded,
+    local_run_policy_originals=policy_wire,
     run_observation_originals=Some("invalid"),
   ).unwrap()
   assert_true(
     inspect_client_saved_run_original(
-      reference, { ..held_row, body: incomplete }, "row",
+      reference,
+      { ..held_row, body: incomplete, },
+      "row",
       invalid_observation=Some("observation"),
-    ) is Err("row"),
+    )
+    is Err("row"),
   )
   assert_true(
     inspect_client_saved_run_original(
-      reference, { ..held_row, body: invalid_observation }, "row",
+      reference,
+      { ..held_row, body: invalid_observation, },
+      "row",
       invalid_observation=Some("observation"),
-    ) is Err("observation"),
+    )
+    is Err("observation"),
   )
   assert_true(
     inspect_client_saved_run_original(
-      reference, { ..held_row, body: invalid_observation }, "row",
-    ) is Err("row"),
+      reference,
+      { ..held_row, body: invalid_observation, },
+      "row",
+    )
+    is Err("row"),
   )
   let original_retention = client_local_run_policy_original_retention(policy)
   assert_eq(
@@ -117,26 +169,28 @@ fn verify_node_values_saved_originals(
     Ok("2026-10-13T00:00:00.000Z"),
   )
   let locator = settled[2]
-  settled[2] = (locator.0, { ..locator.1, revision: 1L })
+  settled[2] = (locator.0, { ..locator.1, revision: 1L, })
   assert_true(observe(settled) is Err("foreign"))
-  settled[2] = (
-    locator.0,
-    { ..locator.1, body: Bytes::makei(4097, _ => 65) },
-  )
+  settled[2] = (locator.0, { ..locator.1, body: Bytes::makei(4097, _ => 65), })
   assert_true(observe(settled) is Err("foreign"))
   assert_eq(points, [("client_run_reference_index", 4096L)])
   settled[2] = locator
   let run = settled[1]
-  let (record, _, wire) =
-    decode_client_run_journal_row_with_observation_originals(run.1.body).unwrap()
-  let malformed = client_run_journal_row_body(
-    record, local_run_policy_originals=Some("invalid"), run_observation_originals=wire,
+  let (record, _, wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
   ).unwrap()
-  settled[1] = (run.0, { ..run.1, body: malformed })
+  let malformed = client_run_journal_row_body(
+    record,
+    local_run_policy_originals=Some("invalid"),
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, body: malformed, })
   assert_true(observe(settled) is Err("foreign"))
 
   let cancel_id = "values-cancel"
-  let cancellation_key = client_cancellation_journal_index(namespace_id, scope, cancel_id).unwrap()
+  let cancellation_key = client_cancellation_journal_index(
+    namespace_id, scope, cancel_id,
+  ).unwrap()
   let cancellation = client_cancellation_journal_row_body({
     namespace_id,
     cancel_id,
@@ -149,19 +203,30 @@ fn verify_node_values_saved_originals(
     action: AcceptCancellation,
     observed_revision: 1L,
   }).unwrap()
-  let (record, policy, wire) =
-    decode_client_run_journal_row_with_observation_originals(run.1.body).unwrap()
+  let (record, policy, wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
+  ).unwrap()
   let cancelled = client_run_journal_row_body(
-    { ..record, cancellation_head: Some({ record_key: cancellation_key, observed_revision: 1L }) },
+    {
+      ..record,
+      cancellation_head: Some({
+        record_key: cancellation_key,
+        observed_revision: 1L,
+      }),
+    },
     local_run_policy_originals=policy,
     run_observation_originals=wire,
   ).unwrap()
-  settled[1] = (run.0, { ..run.1, revision: 1L, body: cancelled })
-  settled.push(("client_cancellations", inventory_row(cancellation_key, cancellation)))
-  settled.push((
-    "client_cancel_originals",
-    inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
-  ))
+  settled[1] = (run.0, { ..run.1, revision: 1L, body: cancelled, })
+  settled.push(
+    ("client_cancellations", inventory_row(cancellation_key, cancellation)),
+  )
+  settled.push(
+    (
+      "client_cancel_originals",
+      inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
+    ),
+  )
   assert_true(observe(settled) is Ok(_))
   assert_eq(points, [
     ("client_run_reference_index", 4096L),

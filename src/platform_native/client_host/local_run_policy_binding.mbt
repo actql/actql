@@ -560,29 +560,15 @@ fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
   stdout_restore : NativeLocalJournalCapture?,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
-  guard record.local_run_policy_originals is Some(wire) else {
+  let journal = self.host.journal
+  let key = @host.client_request_scope_cid(record.request)
+  guard (journal.operation_active || journal.transaction_active) &&
+    @host.select_client_journal_run_row(journal.admitted_record, key)
+    is Some(row) &&
+    physical_equal(row.record, record) &&
+    record.local_run_policy_originals is Some(wire) &&
+    record.observation_original is Some(observed) else {
     return Err(CustodyLost)
-  }
-  if self.sdk_read is Some(_) {
-    let journal = self.host.journal
-    let key = @host.client_request_scope_cid(record.request)
-    // The entered Read has already paid to decode this exact row, including
-    // its Common Observation. Borrow its physical coordinate and reuse the
-    // Saved Reference check without another row read or decode.
-    guard journal.operation_active &&
-      @host.select_client_journal_run_row(journal.admitted_record, key)
-      is Some(row) &&
-      physical_equal(row.record, record) &&
-      record.observation_original is Some(_) &&
-      @host.client_saved_run_reference_matches_row(
-        reference.original,
-        record.request,
-        row.key,
-        row.revision,
-        row.body.length(),
-      ) else {
-      return Err(CustodyLost)
-    }
   }
   let mut construction_issue : NativeClientRunJournalIssue? = None
   let alternate : ((String) -> Bool)? = stdout_restore.map(capture => {
@@ -596,12 +582,22 @@ fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
       }
     }
   })
-  let original = @host.admit_client_local_run_policy_original(
-    @utf8.encode(wire),
+  let evidence = match
+    @host.inspect_client_saved_run_policy_evidence(
+      reference.original,
+      { key: row.key, body: row.body, revision: row.revision, },
+      record.request,
+      record.definition,
+      wire,
+      () => Ok(observed.observation),
+      NativeClientRunJournalIssue::CustodyLost,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  let original = @host.admit_client_saved_run_original_policy(
+    evidence,
     self.profile,
-    reference.original,
-    record.request,
-    record.definition,
     self.host.adoption_cid(),
     self.read_selection_cid,
     admit_alternate_read_selection=alternate,
