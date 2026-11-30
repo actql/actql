@@ -559,6 +559,7 @@ test('the ordinary Python RC freezes accepted controls before collection and sea
   const ordinary = jobs['python-ordinary'];
   const boundary = calls(ordinary, 'python-release-cold-archive.mjs boundary');
   const transport = calls(ordinary, 'python-release-cold-archive.mjs transport');
+  const history = calls(ordinary, 'python-release-cold-archive.mjs saved-run-history');
   const freeze = calls(ordinary, 'operation-performance.mjs --freeze-python-sqlite-profile');
   const measure = calls(ordinary, 'python-release-cold-archive.mjs collect');
   const seal = calls(ordinary, 'python-release-cold-archive.mjs seal');
@@ -566,7 +567,8 @@ test('the ordinary Python RC freezes accepted controls before collection and sea
   const formalUpload = ordinary.steps.find(step => isAction(step, 'upload-artifact') && step.with.name.startsWith('python-release-rc-'));
   assert(ordinary.steps.indexOf(calls(ordinary, 'python-release-cold-archive.mjs start-controls')) < ordinary.steps.indexOf(boundary));
   assert(ordinary.steps.indexOf(boundary) < ordinary.steps.indexOf(transport));
-  assert(ordinary.steps.indexOf(transport) < ordinary.steps.indexOf(freeze));
+  assert(ordinary.steps.indexOf(transport) < ordinary.steps.indexOf(history));
+  assert(ordinary.steps.indexOf(history) < ordinary.steps.indexOf(freeze));
   assert.match(boundary.run,/for operation in cold-existing warm-select warm-result; do[^]*"\$SELECTED_SOURCE" "\$PRODUCERS_SHA256" "\$SELECTED_PLATFORM" "\$operation"/u);
   assert.match(transport.run,/for diagnostic in journal-row-transport public-saved-stream; do[^]*"\$SELECTED_SOURCE" "\$PRODUCERS_SHA256" "\$SELECTED_PLATFORM" "\$diagnostic"/u);
   assert(ordinary.steps.indexOf(freeze) < ordinary.steps.indexOf(measure));
@@ -606,6 +608,7 @@ test('the ordinary Python RC freezes accepted controls before collection and sea
     const output = args[args.indexOf('--output') + 1];
     if (entry === 'boundary' && args.at(-1) === process.env.BOUNDARY_FAILURE) process.exit(1);
     if (entry === 'transport' && args.at(-1) === process.env.TRANSPORT_FAILURE) process.exit(1);
+    if (entry === 'saved-run-history') process.exit(Number(process.env.HISTORY_FAILURE ?? 0));
     if (entry === '--freeze-python-sqlite-profile') {
       writeFileSync(output,'original profile');
       process.exit(Number(process.env.PROFILE_FAILURE));
@@ -640,6 +643,17 @@ test('the ordinary Python RC freezes accepted controls before collection and sea
     assert(installUpload.with.path.includes(original + '.stdout'));
     assert(formalUpload.with.path.includes(original + '.stdout'));
   }
+  for (const file of ['history-attempt.json','history-observation.json','saved-run-history.command.json',
+    'saved-run-history.stdout','saved-run-history.stderr']) {
+    assert(installUpload.with.path.includes('diagnostic-saved-run-history/' + file));
+    assert(formalUpload.with.path.includes('diagnostic-saved-run-history/' + file));
+  }
+  writeFileSync(launches,'');
+  const failingHistory = run(history,{}, {...environment,HISTORY_FAILURE:'1'},root);
+  assert.equal(failingHistory.status,1,failingHistory.stderr);
+  assert.deepEqual(inspect(),[['saved-run-history',rc,source,producer,platform]]);
+  assert.equal(run(history,{},environment,root).status,0);
+  assert.deepEqual(inspect(),Array(2).fill(['saved-run-history',rc,source,producer,platform]));
   writeFileSync(launches,'');
   const refused = run(freeze,{}, {...environment,PROFILE_FAILURE:'1'},root);
   assert.equal(refused.status,1,refused.stderr);
