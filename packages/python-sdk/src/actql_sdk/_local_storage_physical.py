@@ -176,23 +176,26 @@ def _physical_body_batch_sql(count: int, guards: int) -> str:
         FROM source LEFT JOIN response ON matches = 1 ORDER BY ordinal"""
 
 
+_ORIGINAL_FENCE_DIFFERENCE = """CASE
+    WHEN stored.record_key IS NULL THEN 'changed'
+    WHEN typeof(stored.revision) != 'integer' OR stored.revision < 0
+        OR typeof(stored.body) != 'blob' OR length(stored.body) > {maximum} THEN 'malformed'
+    WHEN stored.revision != expected.revision OR stored.body != expected.body THEN 'changed'
+END"""
+
+
 _ORIGINAL_FENCE_SQL = tuple(
     """WITH expected(ordinal, namespace, record_key, revision, body) AS (VALUES """
     + ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
-    + """)
-        SELECT CASE
-            WHEN stored.record_key IS NULL THEN 'changed'
-            WHEN typeof(stored.revision) != 'integer' OR stored.revision < 0
-                OR typeof(stored.body) != 'blob' OR length(stored.body) > ? THEN 'malformed'
-            WHEN stored.revision != expected.revision
-                OR stored.body != expected.body THEN 'changed'
-        END AS difference
+    + f""")
+        SELECT {_ORIGINAL_FENCE_DIFFERENCE.format(maximum="?")} AS difference
         FROM expected
         LEFT JOIN main.actql_records AS stored
           ON stored.namespace = expected.namespace AND stored.record_key = expected.record_key
         WHERE difference IS NOT NULL ORDER BY expected.ordinal LIMIT 1"""
     for count in range(1, _PUBLICATION_FENCE_BATCH + 1)
 )
+
 
 # The held sealed row and its reservation are one physical comparison.
 # Keep reservation refusal ahead of payload decoding at the same ordinal.
@@ -222,20 +225,60 @@ _RESERVED_PAYLOAD_FENCE_SQL = tuple(
 )
 
 
-# Known-row equality and namespace completeness belong to one SQLite snapshot.
-# A bounded count detects an extra member without copying any member BLOB.
+# The bounded namespace scans compare the admitted originals during their
+# first access. Only ordinals outside the scans need an independent point
+# comparison, including a selected row beyond an unexpected prefix.
+_INSTALLATION_FENCE_DIFFERENCE = _ORIGINAL_FENCE_DIFFERENCE.format(
+    maximum='(SELECT max_body FROM limits)')
 _INSTALLATION_FENCE_SQL = tuple(
-    f"""WITH observed AS MATERIALIZED (SELECT ({metadata}) AS difference)
-        SELECT difference,
-          CASE WHEN difference IS NULL THEN
-            (SELECT count(*) FROM (SELECT record_key FROM main.actql_records
-                WHERE namespace = ? AND record_key >= ? LIMIT 2)) = 1
-            AND (SELECT count(*) FROM (SELECT record_key FROM main.actql_records
-                WHERE namespace = ? AND record_key >= ? LIMIT ?)) = ?
-          ELSE 0 END
-        FROM observed"""
-    for metadata in _ORIGINAL_FENCE_SQL[:_METADATA_FENCE_KEYS]
+    """WITH expected(ordinal, namespace, record_key, revision, body) AS (VALUES """
+    + ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
+    + f"""),
+        limits(max_body, adoption_namespace, adoption_start,
+               settings_namespace, settings_start, settings_limit, settings_count) AS (VALUES (?, ?, ?, ?, ?, ?, ?)),
+        adoption AS MATERIALIZED (
+            SELECT expected.ordinal,
+                CASE WHEN expected.ordinal IS NOT NULL THEN {_INSTALLATION_FENCE_DIFFERENCE} END AS difference
+            FROM main.actql_records AS stored
+            LEFT JOIN expected ON expected.namespace = stored.namespace AND expected.record_key = stored.record_key
+            WHERE stored.namespace = (SELECT adoption_namespace FROM limits)
+                AND stored.record_key >= (SELECT adoption_start FROM limits)
+            ORDER BY stored.record_key COLLATE BINARY LIMIT 2
+        ),
+        settings AS MATERIALIZED (
+            SELECT expected.ordinal,
+                CASE WHEN expected.ordinal IS NOT NULL THEN {_INSTALLATION_FENCE_DIFFERENCE} END AS difference
+            FROM main.actql_records AS stored
+            LEFT JOIN expected ON expected.namespace = stored.namespace AND expected.record_key = stored.record_key
+            WHERE stored.namespace = (SELECT settings_namespace FROM limits)
+                AND stored.record_key >= (SELECT settings_start FROM limits)
+            ORDER BY stored.record_key COLLATE BINARY LIMIT (SELECT settings_limit FROM limits)
+        ),
+        remaining AS MATERIALIZED (
+            SELECT * FROM expected
+            WHERE ordinal NOT IN (SELECT ordinal FROM adoption WHERE ordinal IS NOT NULL)
+                AND ordinal NOT IN (SELECT ordinal FROM settings WHERE ordinal IS NOT NULL)
+        ),
+        differences AS (
+            SELECT ordinal, difference FROM adoption
+            UNION ALL SELECT ordinal, difference FROM settings
+            UNION ALL
+            SELECT expected.ordinal, {_INSTALLATION_FENCE_DIFFERENCE} AS difference
+            FROM remaining AS expected
+            LEFT JOIN main.actql_records AS stored
+                ON stored.namespace = expected.namespace AND stored.record_key = expected.record_key
+        ),
+        observed AS MATERIALIZED (
+            SELECT (SELECT difference FROM differences WHERE difference IS NOT NULL
+                    ORDER BY ordinal LIMIT 1) AS difference
+        )
+        SELECT difference, CASE WHEN difference IS NULL THEN
+            (SELECT count(*) FROM adoption) = 1
+            AND (SELECT count(*) FROM settings) = (SELECT settings_count FROM limits)
+        ELSE 0 END FROM observed"""
+    for count in range(1, _METADATA_FENCE_KEYS + 1)
 )
+
 
 # Compare the ordered bounded key prefix without returning any member BLOB.
 # The extra ordinal distinguishes an unexpected trailing row from a mismatch.
