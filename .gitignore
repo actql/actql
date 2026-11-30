@@ -5809,3 +5809,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/native-resident-estimate-profile.test.mjs
 /benchmarks/retained-results/read-local-native-profile.d.mts
 /benchmarks/retained-results/read-local-native-profile.mjs
+/benchmarks/retained-results/native-direct-product.d.mts
+/benchmarks/retained-results/native-direct-product.mjs
+/benchmarks/retained-results/operational-estimates.d.mts
+/benchmarks/retained-results/operational-estimates.mjs
+/benchmarks/retained-results/operational-estimates.test.d.mts
+/benchmarks/retained-results/operational-estimates.test.mjs
+/benchmarks/retained-results/whole-run-profile.d.mts
+/benchmarks/retained-results/whole-run-profile.mjs
+/benchmarks/retained-results/whole-run-profile.test.d.mts
+/benchmarks/retained-results/whole-run-profile.test.mjs

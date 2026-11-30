@@ -1,18 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {wholeRunTemplate,wholeRunValue,projectedRealization,wholeRunScope} from './whole-run-profile.mjs';
+import {wholeRunTemplate,wholeRunValue,projectedRealization,wholeRunScope,admitWholeRunTrajectory,loadWholeRunCreationCost} from './whole-run-profile.mjs';
 import {profileDigest} from './local-performance-profile.mjs';
 
-const offer=(task,resident)=>[task,'duckdb',1,1,'0','1','2','0',[],resident?['configured-profile']:null];
-const assignment=(position,resident)=>[position,1,'0','1','2',[null,offer(1,resident),offer(2,resident)]];
-const body=['actql-policy-candidates/0.1','program',0,1,true,[assignment(12,false),assignment(4,true)]];
+type Snapshot = Parameters<typeof admitWholeRunTrajectory>[1]['ownerCorrespondence']['observations']['candidates'][number]['body'];
+type Assignment = Snapshot[5][number];
+type Offer = NonNullable<Assignment[5][number]>;
+
+const offer=(task: number,resident: boolean): Offer=>[task,'duckdb',1,1,'0','1','2','0',[],resident?['configured-profile']:null];
+const assignment=(position: number,resident: boolean): Assignment=>[position,1,'0','1','2',[null,offer(1,resident),offer(2,resident)]];
+const body: Snapshot=['actql-policy-candidates/0.1','program',0,1,true,[assignment(12,false),assignment(4,true)]];
 const candidates={canonical_json:JSON.stringify(body),cid:profileDigest(JSON.stringify(body))};
 const conditions={runtimeRevision:'current',measurementScope:wholeRunScope,nativeConditions:{captureMode:'metadata-only'}};
 const observations=body[5].flatMap(a=>[0,1,2].map(i=>({conditions,step:{position:a[0]},outcome:'succeeded',
   ownerAccepted:true,observedAt:1000,callerElapsedMs:(a[0]===4?10:20)+i,
   owner:{observations:{candidates:[{body:structuredClone(body)}]}},trajectory:{initialAssignment:structuredClone(a)}})));
 const profile={profileRevision:'pinned',report:{stage:'comparison',observations}};
-const template=(changes={})=>wholeRunTemplate({profile:structuredClone(profile),conditions,candidates,now:1100,...changes});
+const template=(changes: Partial<Parameters<typeof wholeRunTemplate>[0]>={})=>wholeRunTemplate({profile:structuredClone(profile),conditions,candidates,now:1100,...changes});
 
 test('whole-Run references use complete enclosing intervals and every currently offered assignment',()=>{
   const value=template();
@@ -22,8 +26,9 @@ test('whole-Run references use complete enclosing intervals and every currently 
   assert.equal(value.overhead,'unknown-no-off-comparison');
 });
 test('a failed slot or changed realized suffix stays unknown without dropping the candidate',()=>{
-  for(const change of [o=>{o.outcome='failed';o.ownerAccepted=false;},
-    o=>{o.trajectory.initialAssignment=assignment(4,false);},o=>{o.owner.observations.candidates[0].body[3]++;}]) {
+  const changes: ((observation: typeof observations[number]) => void)[] = [o=>{o.outcome='failed';o.ownerAccepted=false;},
+    o=>{o.trajectory.initialAssignment=assignment(4,false);},o=>{o.owner.observations.candidates[0].body[3]=Number(o.owner.observations.candidates[0].body[3])+1;}];
+  for(const change of changes) {
     const changed=structuredClone(profile);change(changed.report.observations[5]);
     const entries=template({profile:changed}).entries;
     assert.equal(entries.length,2);assert.equal(entries[0].status,'reference');
@@ -53,10 +58,9 @@ test('conditional recovery counts creation and first-use extra once, never inven
   assert.equal(wholeRunValue({creationMs:100,firstUseMs:30,offlineMs:20,reusedMs:25}).conditionalRecoveryUses,null);
 });
 
-test('normal Host trajectory consumes actual current decisions and rejects unknown or changed positions', async()=>{
-  const {admitWholeRunTrajectory}=await import('./whole-run-profile.mjs');
+test('normal Host trajectory consumes actual current decisions and rejects unknown or changed positions', ()=>{
   const snapshots=[{body}];
-  const product={ownerCorrespondence:{observations:{candidates:snapshots,choices:[{
+  const product: Parameters<typeof admitWholeRunTrajectory>[1]={ownerCorrespondence:{observations:{candidates:snapshots,choices:[{
     task:1,position:4,revision:1,source:'ExternalPolicy',
   }]}}};
   const decision={mode:'select-reference',selected_position:4,load_applicability:'unknown-uncontrolled',net_benefit:'unknown',
@@ -71,7 +75,6 @@ test('creation cost remains bound to its immutable original and excludes duplica
   const {mkdtemp,writeFile,rm,symlink}=await import('node:fs/promises');
   const {tmpdir}=await import('node:os');
   const {join}=await import('node:path');
-  const {loadWholeRunCreationCost}=await import('./whole-run-profile.mjs');
   const directory=await mkdtemp(join(tmpdir(),'actql-creation-cost-'));
   const profile={profileRevision:'original',report:{stage:'comparison',creationMs:20}};
   const receipt={originalDigest:'original',originalAdmissionMs:2,profileCreationMs:22,scope:'campaign plus final admission once'};

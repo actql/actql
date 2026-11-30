@@ -8,13 +8,29 @@ import {promisify} from 'node:util';
 import {managedCaseConfiguration, nativeRegisteredResidentOffer} from
   './managed-configuration.mjs';
 import {nativeOwnerObservations, admitNativeOwnerObservations} from './native-owner-observations.mjs';
+import type {NativeUsage} from './native-owner-observations.mjs';
 import {admitNativePhysicalPhases, nativePreparationObservations} from './native-physical-phases.mjs';
 import {nativeResidentEstimateArguments} from './native-resident-estimates.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
 import {workloads} from './fixtures.mjs';
+import type {retainedCase} from './fixtures.mjs';
 import {admitNativeDiagnosticLedgerUsage} from './native-ledger-usage.mjs';
 import {productAcquisitionMetadata} from
   '../../adapters/connectors/duckdb/node/bench/equivalent-acquisition-metadata.mjs';
+import type {AcquisitionEvidence} from '../../adapters/connectors/duckdb/node/bench/equivalent-acquisition-metadata.mjs';
+
+type Fixture = ReturnType<typeof retainedCase>;
+type ProductInput = {root: string; fixture: Fixture; database: string; directory: string;
+  nativeMs?: string; localRates?: readonly string[]; nativeRates?: readonly string[];
+  residentPolicy?: boolean; stopAfterTask?: number; phaseObserver?: boolean; sourceReadOnly?: boolean;
+  residentEstimates?: unknown; attemptCap?: number};
+type Invocation = Awaited<ReturnType<typeof prepareNativeDirectProduct>> & {environment?: NodeJS.ProcessEnv};
+type PhaseEvent = NonNullable<Parameters<typeof admitNativePhysicalPhases>[0]['events']>[number];
+type NativeAcquisition = Record<'guard_work' | 'guard_bytes' | 'guard_nodes' | 'comparison_work' |
+  'comparison_bytes' | 'comparison_nodes' | 'comparison_rows', number>;
+type NativeTerminal = {rows_cid: string; task_count: number; execution_us: number; cleanup_us: number;
+  acquisition: NativeAcquisition; acquisition_evidence: AcquisitionEvidence; usage: NativeUsage & Record<string, number>};
+type Execution = ReturnType<typeof readNativeDirectProductExecution>;
 
 // The caller prepares a registered source before the process-cold interval.
 // The binary performs application admission, planning, execution, retention,
@@ -28,7 +44,7 @@ export async function prepareNativeDirectProduct({root, fixture, database,
   residentPolicy = nativeRegisteredResidentOffer, stopAfterTask, phaseObserver = false,
   sourceReadOnly = true,
   residentEstimates,
-  attemptCap = 12}) {
+  attemptCap = 12}: ProductInput) {
   assert(existsSync(database), 'NativeProductSourceUnavailable');
   assert(typeof residentPolicy === 'boolean', 'InvalidNativeResidentPolicy');
   assert(typeof phaseObserver === 'boolean', 'InvalidNativePhaseObserver');
@@ -39,7 +55,7 @@ export async function prepareNativeDirectProduct({root, fixture, database,
     fixture.workload === workloads[1] ? 4 : 3);
   assert(Number.isSafeInteger(attemptCap) && attemptCap > 0 && attemptCap <= 12,
     'InvalidNativeDiagnosticAttemptCap');
-  const text = path => readFile(join(root, path), 'utf8');
+  const text = (path: string) => readFile(join(root, path), 'utf8');
   const contracts = {
     adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
@@ -49,7 +65,7 @@ export async function prepareNativeDirectProduct({root, fixture, database,
   const {input, limits, finalTask} = managedCaseConfiguration(
     fixture, contracts, database, directory,
   );
-  const adopted = JSON.parse(input.adoptedText);
+  const adopted: {registry: unknown; values: unknown; fragment: unknown} = JSON.parse(input.adoptedText);
   const files = {
     'program.json': input.programText,
     'environment.json': input.environmentText,
@@ -116,7 +132,7 @@ export async function prepareNativeDirectProduct({root, fixture, database,
     ])});
 }
 
-export async function executeNativeDirectProduct(invocation, {root, timeoutMs}) {
+export async function executeNativeDirectProduct(invocation: Invocation, {root, timeoutMs}: {root: string; timeoutMs: number}) {
   const started = performance.now();
   const {stdout, stderr} = await promisify(execFile)(invocation.binary,
     invocation.arguments, {cwd: root, timeout: timeoutMs, maxBuffer: 1024 * 1024, env: {...process.env, ACTQL_NATIVE_HOST_PROFILE_SETTINGS: undefined, ...invocation.environment}});
@@ -126,8 +142,9 @@ export async function executeNativeDirectProduct(invocation, {root, timeoutMs}) 
 
 // Independent consumers reconstruct the same admitted observations from the
 // immutable raw stream. This entry point never executes a binary or a Source.
-export function readNativeDirectProductExecution(invocation, {stdout, stderr, processCycleMs}) {
-  const record = JSON.parse(stdout.trim().split('\n').at(-1));
+export function readNativeDirectProductExecution(invocation: Invocation,
+  {stdout, stderr, processCycleMs}: {stdout: string; stderr: string; processCycleMs: number}) {
+  const record: NativeTerminal = JSON.parse(stdout.trim().split('\n').at(-1)!);
   assert.equal(record.rows_cid, invocation.expected.rowsCid,
     'NativeProductResultMismatch');
   assert.equal(record.task_count, invocation.finalTask,
@@ -143,7 +160,7 @@ export function readNativeDirectProductExecution(invocation, {stdout, stderr, pr
   assert.deepEqual(taskIntervals.map(value => value.task),
     Array.from({length: invocation.finalTask}, (_, index) => index + 1));
   const schemaLine=stdout.split('\n').find(line=>line.startsWith('result-schema-fields:'));
-  const resultSchemaFields=schemaLine?JSON.parse(schemaLine.slice('result-schema-fields:'.length)):null;
+  const resultSchemaFields: string[] | null=schemaLine?JSON.parse(schemaLine.slice('result-schema-fields:'.length)):null;
   return Object.freeze({record, taskIntervals, stdout, resultSchemaFields,
     preparation: nativePreparationObservations(stdout, invocation.sourceReadOnly),
     ownerObservations: nativeOwnerObservations(stdout),
@@ -154,24 +171,25 @@ export function readNativeDirectProductExecution(invocation, {stdout, stderr, pr
     taskHoldings: stdout.split('\n').filter(line => line.startsWith('task-holding:')),
     taskResidents: stdout.split('\n').filter(line => line.startsWith('task-resident:')),
     physicalPhaseEvents: stdout.split('\n').filter(line => line.startsWith('physical-phase-event:'))
-      .map(line => JSON.parse(line.slice('physical-phase-event:'.length))),
+      .map<PhaseEvent>(line => JSON.parse(line.slice('physical-phase-event:'.length))),
     processCycleMs, stderr});
 }
 
-export function admitNativeDirectProduct(fixture, invocation, execution, {cleanupRetry = false} = {}) {
+export function admitNativeDirectProduct(fixture: Fixture, invocation: Invocation, execution: Execution,
+  {cleanupRetry = false} = {}) {
   const {record, taskIntervals, selections} = execution;
   const expectedTasks = fixture.workload === workloads[1] ? 4 : 3;
   assert.equal(invocation.finalTask, expectedTasks);
   assert.equal(record.rows_cid, fixture.identity().rowsCid);
   assert.equal(record.task_count, expectedTasks);
-  for (const key of ['execution_us', 'cleanup_us']) {
+  for (const key of ['execution_us', 'cleanup_us'] as const) {
     assert(Number.isSafeInteger(record[key]) && record[key] >= 0,
       `InvalidNativeProductInterval:${key}`);
   }
   admitNativeDiagnosticLedgerUsage(record.usage);
   for (const key of ['guard_work', 'guard_bytes', 'guard_nodes',
     'comparison_work', 'comparison_bytes', 'comparison_nodes',
-    'comparison_rows']) {
+    'comparison_rows'] as const) {
     assert(Number.isSafeInteger(record.acquisition?.[key]) &&
       record.acquisition[key] >= 0, `InvalidNativeProductAcquisition:${key}`);
   }
@@ -216,13 +234,14 @@ export function admitNativeDirectProduct(fixture, invocation, execution, {cleanu
   assert.deepEqual(taskIntervals.map(value => value.task), ids);
   assert.deepEqual(taskUsages.map(value => value.task), ids);
   assert.deepEqual(taskHoldings.map(value => value.task), ids);
+  const cardinalities: {a: number; b: number; join?: number; count?: number; c?: number} = fixture.cardinalities;
   assert.deepEqual(taskHoldings.map(value => value.rows),
     fixture.workload === workloads[1]
-      ? [fixture.cardinalities.a, fixture.cardinalities.b,
-        fixture.cardinalities.join, fixture.cardinalities.count]
-      : [fixture.cardinalities.a, fixture.cardinalities.b,
-        fixture.cardinalities.c]);
-  assert.equal(taskHoldings.at(-1).rowsCid, fixture.identity().rowsCid);
+      ? [cardinalities.a, cardinalities.b,
+        cardinalities.join, cardinalities.count]
+      : [cardinalities.a, cardinalities.b,
+        cardinalities.c]);
+  assert.equal(taskHoldings.at(-1)!.rowsCid, fixture.identity().rowsCid);
   const acquisitionEvidenceMetadata = productAcquisitionMetadata(
     fixture, record.acquisition_evidence);
   const selected = new Map(selections.map(line => {

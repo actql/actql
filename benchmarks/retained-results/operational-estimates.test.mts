@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {localOperationalTemplate, bindOperationalTemplate} from './operational-estimates.mjs';
 import {nativeOperationalSchedule, nativeEmpiricalSchedule, profileDigest, describeObservationOverhead} from './local-performance-profile.mjs';
+type TemplateInput = Parameters<typeof localOperationalTemplate>[0];
+type Observation = TemplateInput['profile']['report']['observations'][number];
+type Projection = Observation['mapping']['candidateProjections'][number]['body'];
 const conditions = {host:'native',realization:'resident',captureMode:'metadata-only',runtimeRevision:'r',binaryDigest:'b',inputDigest:'i',programDigest:'p',inputRows:1000,schemaLayout:'text-1024',limitsDigest:'l',instrumentationRevision:'o',measurementScopeRevision:'m',environmentDigest:'e',controlDigest:'c',concurrency:1,processState:'new-process-and-environment',osCache:'uncontrolled',authorizedScope:'local-synthetic-fixture-only; no export/sharing'};
-const projection = ['actql-policy-candidates/0.1','program',0,0,true,[[0,1,0,1,1,[null,['offer']]]]];
+const projection: Projection = ['actql-policy-candidates/0.1','program',0,0,true,[[0,1,0,1,1,[null,['offer']]]]];
 const candidates = {canonical_json:JSON.stringify(projection),cid:profileDigest(JSON.stringify(projection))};
-const sample = index => ({observedAt:1000,conditions:{...conditions},outcome:'succeeded',ownerAccepted:true,unknown:[],capture:{status:'complete'},metrics:{captureMs:2},mapping:{candidateProjections:[{task:1,body:projection}],choices:[{task:1,position:0}]},operatorMeasurements:{status:'observed',tasks:[{task:1,executionMicroseconds:1000*(index+1),releaseMicroseconds:500}],physicalPhases:{intervals:[{task:1,phase:'environment',elapsedMicroseconds:100},{task:1,phase:'import',elapsedMicroseconds:200}]}}});
+const sample = (index: number): Observation => ({observedAt:1000,conditions:{...conditions},outcome:'succeeded',ownerAccepted:true,unknown:[],capture:{status:'complete'},metrics:{captureMs:2},mapping:{candidateProjections:[{task:1,body:projection}],choices:[{task:1,position:0}]},operatorMeasurements:{status:'observed',tasks:[{task:1,executionMicroseconds:1000*(index+1),releaseMicroseconds:500}],physicalPhases:{intervals:[{task:1,phase:'environment',elapsedMicroseconds:100},{task:1,phase:'import',elapsedMicroseconds:200}]}}});
 const profile = {profileRevision:'sha256:profile',report:{observations:[0,1,2].map(sample)}};
-const reference = changes => localOperationalTemplate({profile:structuredClone(profile),conditions:{...conditions},candidates,task:1,now:1100,...changes});
+const reference = (changes?: Partial<TemplateInput>) => localOperationalTemplate({profile:structuredClone(profile),conditions:{...conditions},candidates,task:1,now:1100,...changes});
 
 test('fixed metadata schedule has six runs, concurrency is caller-controlled and no off comparison exists', () => {
   assert.deepEqual(nativeOperationalSchedule().map(x => [x.round,x.realization,x.mode]),[0,1,2].flatMap(round => [[round,'fresh','metadata-only'],[round,'resident','metadata-only']]));
@@ -76,6 +79,6 @@ test('same exposed snapshot attributes three independent samples to each positio
   assert.deepEqual(template.entries.filter(e=>e.quantity==='task-processing').map(e=>[e.position,e.median_ms,e.sample_count]),[[0,20,3],[7,10,3]]);
   observations[5].mapping.candidateProjections[0].body=projection;
   const partial=reference({profile:{profileRevision:'two',report:{observations}},candidates});
-  assert.equal(partial.entries.find(e=>e.position===0&&e.quantity==='task-processing').status,'reference');
-  assert.equal(partial.entries.find(e=>e.position===7&&e.quantity==='task-processing').reason,'candidate-attribution-insufficient');
+  assert.equal(partial.entries.find(e=>e.position===0&&e.quantity==='task-processing')?.status,'reference');
+  assert.equal(partial.entries.find(e=>e.position===7&&e.quantity==='task-processing')?.reason,'candidate-attribution-insufficient');
 });
