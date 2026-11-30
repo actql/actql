@@ -83,10 +83,8 @@ fn NativeClientRunJournal::saved_run_state_locked(
     @host.SameRequest {
     return Err(ChangedIntent)
   }
-  if @publication.publication_contract_identity(run.definition) !=
-    admission.run_definition_cid {
-    return Err(ForeignRun)
-  }
+  // The shared Submission reader has already joined this exact Definition to
+  // the admitted Reference, logical Request and original Run revision.
   Ok((original, run))
 }
 

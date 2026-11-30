@@ -69,7 +69,7 @@ pub fn[E] read_client_local_node_values_saved(
         )
         original.bind(value => {
           guard admit_client_saved_run_original_policy(
-              value,
+              value.policy_evidence(),
               selected_policy.profile,
               selected_policy.adoption_cid,
               @publication.local_sdk_result_read_selection_cid(

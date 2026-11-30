@@ -429,6 +429,13 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   )
   assert_true(
     restore_native_saved_run_state(
+      { ..submitted_after, restored_state_original: None, },
+      run_before,
+    )
+    is Err(CustodyLost),
+  )
+  assert_true(
+    restore_native_saved_run_state(
       {
         ..submitted_after,
         run_state_observation: Some((0L, Some("foreign observation"))),

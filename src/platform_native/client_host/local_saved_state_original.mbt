@@ -31,26 +31,9 @@ fn restore_native_saved_run_state(
     }
     return Ok(None)
   }
-  let retained = match submitted.restored_state_original {
-    Some(original) => {
-      if !original.matches(run.definition, wire, revision, key) {
-        return Err(CustodyLost)
-      }
-      original
-    }
-    // Separate legacy/maintenance constructors have no retained snapshot.
-    // Their original bounded reader remains mandatory, without recapture.
-    None =>
-      match
-        @host.admit_client_retained_run_state_original(
-          run.definition,
-          wire,
-          revision,
-          key,
-        ) {
-        Ok(value) => value
-        Err(_) => return Err(CustodyLost)
-      }
+  guard submitted.restored_state_original is Some(retained) &&
+    retained.matches(run.definition, wire, revision, key) else {
+    return Err(CustodyLost)
   }
   let state = match
     retained.resolve(resolve_model_failure~, resolve_dependent_model_unknown~) {
