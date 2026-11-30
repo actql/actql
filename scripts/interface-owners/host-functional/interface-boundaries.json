@@ -1792,6 +1792,7 @@
       "owner": "Existing Run Publication/Artifact Owners and physical Store sequencing",
       "exports": [
         "CompletedRunPublicationError",
+        "captureCompletedEffectFreePublicationEvidence",
         "confirmCompletedEffectfulApplySources",
         "isCompletedEffectfulPublicationCleanupFailure",
         "issueCompletedEffectfulComputationEvidence",
@@ -1809,6 +1810,69 @@
         "transferCompletedEffectfulCaptureCustody"
       ],
       "operations": [
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence",
+          "parameters": [
+            "definitions",
+            "control",
+            "admission",
+            "runDefinition",
+            "invocation",
+            "observation",
+            "normalizationJournal",
+            "authoringContext",
+            "results",
+            "receiptEvidence",
+            "captureEvidence",
+            "contractLimits",
+            "signal",
+            "exported",
+            "publicationResource"
+          ],
+          "async": true
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/artifacts/artifacts",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#2",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#3",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#4",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
+        {
+          "name": "captureCompletedEffectFreePublicationEvidence/capturedRun/capturedRun",
+          "parameters": [
+            "value"
+          ],
+          "async": false
+        },
         {
           "name": "CompletedRunPublicationError/constructor:constructor/constructor:constructor",
           "parameters": [
@@ -2163,20 +2227,6 @@
           "async": true
         },
         {
-          "name": "publishCompletedEffectFreeRun/artifacts/artifacts",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "publishCompletedEffectFreeRun/definitions/definitions",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
           "name": "publishCompletedEffectFreeRun/evidence/evidence",
           "parameters": [
             "value"
@@ -2184,35 +2234,7 @@
           "async": false
         },
         {
-          "name": "publishCompletedEffectFreeRun/evidence/evidence#2",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "publishCompletedEffectFreeRun/evidence/evidence#3",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "publishCompletedEffectFreeRun/evidence/evidence#4",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
           "name": "publishCompletedEffectFreeRun/publication/publication",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "publishCompletedEffectFreeRun/publishCompletedEffectFreeRun",
           "parameters": [
             "value"
           ],
@@ -2649,13 +2671,7 @@
             "prepareCompletedEffectSourceMembers",
             "prepareCompletedEffectSourceMembers/prepareCompletedEffectSourceMembers",
             "publishCompletedEffectFreeRun",
-            "publishCompletedEffectFreeRun/artifacts/artifacts",
-            "publishCompletedEffectFreeRun/definitions/definitions",
             "publishCompletedEffectFreeRun/evidence/evidence",
-            "publishCompletedEffectFreeRun/evidence/evidence#2",
-            "publishCompletedEffectFreeRun/evidence/evidence#3",
-            "publishCompletedEffectFreeRun/evidence/evidence#4",
-            "publishCompletedEffectFreeRun/publishCompletedEffectFreeRun",
             "publishCompletedEffectfulRun",
             "recoverCompletedEffectfulComputation",
             "recoverCompletedEffectfulComputation/recoverCompletedEffectfulComputation",
@@ -2705,7 +2721,14 @@
             "transferCompletedEffectfulCaptureCustody",
             "uniqueContracts/uniqueContracts",
             "validateControl/validateControl",
-            "withCaptureRecoveryResources/withCaptureRecoveryResources"
+            "withCaptureRecoveryResources/withCaptureRecoveryResources",
+            "captureCompletedEffectFreePublicationEvidence",
+            "captureCompletedEffectFreePublicationEvidence/artifacts/artifacts",
+            "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence",
+            "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#2",
+            "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#3",
+            "captureCompletedEffectFreePublicationEvidence/captureCompletedEffectFreePublicationEvidence#4",
+            "captureCompletedEffectFreePublicationEvidence/capturedRun/capturedRun"
           ],
           "exports": [
             "CompletedRunPublicationError",
@@ -2723,7 +2746,8 @@
             "retireCompletedEffectfulCapture",
             "storeCompletedRunResultSet",
             "suspendCompletedEffectfulComputation",
-            "transferCompletedEffectfulCaptureCustody"
+            "transferCompletedEffectfulCaptureCustody",
+            "captureCompletedEffectFreePublicationEvidence"
           ],
           "attributes": {
             "responsibility": [
@@ -2754,6 +2778,10 @@
               {
                 "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
+              },
+              {
+                "path": "adapters/host-common/completed-run-publication.mts",
+                "anchor": "export async function captureCompletedEffectFreePublicationEvidence("
               }
             ],
             "inputsOutputs": [
@@ -3967,6 +3995,7 @@
       "owner": "Existing Run Publication/Artifact Owners and physical Store sequencing",
       "exports": [
         "DurableResultPayloadError",
+        "retainCompletedResultPublicationPayload",
         "storeCompletedOutputPayload",
         "storeCompletedResultPayload",
         "storeCompletedResultPublicationPayload"
@@ -4024,6 +4053,31 @@
           "parameters": [
             "owner"
           ],
+          "async": false
+        },
+        {
+          "name": "retainCompletedResultPublicationPayload",
+          "parameters": [
+            "control",
+            "host",
+            "result",
+            "limits",
+            "publication",
+            "retain",
+            "signal",
+            "beginResult",
+            "publicationResource"
+          ],
+          "async": true
+        },
+        {
+          "name": "retainCompletedResultPublicationPayload/owner/init:retry/init:retry",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "retainCompletedResultPublicationPayload/owner/owner",
+          "parameters": [],
           "async": false
         },
         {
@@ -4196,13 +4250,17 @@
             "validControl/validControl",
             "validIdentity/validIdentity",
             "validIdentity/validIdentity#2",
-            "validIdentity/validIdentity#3"
+            "validIdentity/validIdentity#3",
+            "retainCompletedResultPublicationPayload",
+            "retainCompletedResultPublicationPayload/owner/init:retry/init:retry",
+            "retainCompletedResultPublicationPayload/owner/owner"
           ],
           "exports": [
             "DurableResultPayloadError",
             "storeCompletedOutputPayload",
             "storeCompletedResultPayload",
-            "storeCompletedResultPublicationPayload"
+            "storeCompletedResultPublicationPayload",
+            "retainCompletedResultPublicationPayload"
           ],
           "attributes": {
             "responsibility": [
@@ -4221,6 +4279,10 @@
               {
                 "path": "docs/design/prepared-publication-custody.md",
                 "anchor": "## Publication retry diagnostic prefixes"
+              },
+              {
+                "path": "adapters/host-common/durable-result-payload.mts",
+                "anchor": "export async function retainCompletedResultPublicationPayload<"
               }
             ],
             "inputsOutputs": [
@@ -9287,7 +9349,8 @@
         "describeAuthorizedResult",
         "inspectAuthorizedDeliveryAttempt",
         "installResultAccessAuthority",
-        "installResultAccessService"
+        "installResultAccessService",
+        "installResultDescription"
       ],
       "operations": [
         {
@@ -9377,12 +9440,43 @@
         {
           "name": "describeAuthorizedResult/describeAuthorizedResult",
           "parameters": [
+            "clockContractCid"
+          ],
+          "async": false
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:consume/init:consume",
+          "parameters": [
+            "_original",
+            "grant",
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:current/init:current",
+          "parameters": [
+            "original",
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:read/init:read",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "describeResultWithOriginal/describeResultWithOriginal",
+          "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "describeAuthorizedResult/describeAuthorizedResult#2",
+          "name": "describeResultWithOriginal/describeResultWithOriginal#2",
           "parameters": [
             "name"
           ],
@@ -9414,6 +9508,22 @@
           "name": "installResultAccessService/installResultAccessService",
           "parameters": [
             "args"
+          ],
+          "async": false
+        },
+        {
+          "name": "installResultDescription",
+          "parameters": [
+            "authority",
+            "installation"
+          ],
+          "async": false
+        },
+        {
+          "name": "installResultDescription/installResultDescription",
+          "parameters": [
+            "request",
+            "signal"
           ],
           "async": false
         },
@@ -9468,14 +9578,20 @@
             "deliverPreparedAuthorizedResult/authorize/authorize",
             "describeAuthorizedResult",
             "describeAuthorizedResult/describeAuthorizedResult",
-            "describeAuthorizedResult/describeAuthorizedResult#2",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
             "installResultAccessService",
             "observedAt",
             "positive/positive",
             "sampleTrustedClock",
-            "sampleTrustedClock/at/at"
+            "sampleTrustedClock/at/at",
+            "describeAuthorizedResult/description/init:consume/init:consume",
+            "describeAuthorizedResult/description/init:current/init:current",
+            "describeAuthorizedResult/description/init:read/init:read",
+            "describeResultWithOriginal/describeResultWithOriginal",
+            "describeResultWithOriginal/describeResultWithOriginal#2",
+            "installResultDescription",
+            "installResultDescription/installResultDescription"
           ],
           "exports": [
             "ResultAccessError",
@@ -9483,7 +9599,8 @@
             "describeAuthorizedResult",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
-            "installResultAccessService"
+            "installResultAccessService",
+            "installResultDescription"
           ],
           "attributes": {
             "responsibility": [
@@ -9502,6 +9619,18 @@
               {
                 "path": "docs/design/oss-host-authorization.md",
                 "anchor": "Result description and payload resolution consume the existing Store's selected"
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "export async function describeAuthorizedResult("
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "async function describeResultWithOriginal("
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "export function installResultDescription("
               }
             ],
             "inputsOutputs": [
@@ -16082,6 +16211,25 @@
           "async": true
         },
         {
+          "name": "runInstalledStrategy/init:retainPublicationResult/init:retainPublicationResult",
+          "parameters": [
+            "result",
+            "publication",
+            "retain",
+            "signal",
+            "publicationResource"
+          ],
+          "async": false
+        },
+        {
+          "name": "runInstalledStrategy/init:retainPublicationResult/init:retainPublicationResult/init:retainPublicationResult",
+          "parameters": [
+            "original",
+            "identity"
+          ],
+          "async": false
+        },
+        {
           "name": "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult",
           "parameters": [
             "result",
@@ -16091,36 +16239,6 @@
             "publicationResource"
           ],
           "async": true
-        },
-        {
-          "name": "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult",
-          "parameters": [
-            "host",
-            "result",
-            "limits"
-          ],
-          "async": true
-        },
-        {
-          "name": "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult/exported/exported",
-          "parameters": [
-            "row"
-          ],
-          "async": false
-        },
-        {
-          "name": "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult/exported/exported#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginResult/beginResult",
-          "parameters": [
-            "host",
-            "result",
-            "limits"
-          ],
-          "async": false
         },
         {
           "name": "runInstalledStrategy/managedCandidate/managedCandidate",
@@ -16147,6 +16265,36 @@
           "name": "runInstalledStrategy/publicationInventory/publicationInventory#2",
           "parameters": [
             "result"
+          ],
+          "async": false
+        },
+        {
+          "name": "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult",
+          "parameters": [
+            "host",
+            "result",
+            "limits"
+          ],
+          "async": true
+        },
+        {
+          "name": "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult/exported/exported",
+          "parameters": [
+            "row"
+          ],
+          "async": false
+        },
+        {
+          "name": "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult/exported/exported#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "runInstalledStrategy/publicationResultExport/beginResult/beginResult",
+          "parameters": [
+            "host",
+            "result",
+            "limits"
           ],
           "async": false
         },
@@ -16279,10 +16427,6 @@
             "runInstalledStrategy/init:publishEffectFreeRun/init:publishEffectFreeRun/init:publishEffectFreeRun",
             "runInstalledStrategy/init:refreshCompletedScratch/init:refreshCompletedScratch",
             "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult",
-            "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult",
-            "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult/exported/exported",
-            "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginManagedResult/beginManagedResult/exported/exported#2",
-            "runInstalledStrategy/init:storePublicationResult/init:storePublicationResult/beginResult/beginResult",
             "runInstalledStrategy/managedCandidate/managedCandidate",
             "runInstalledStrategy/managedPhysicalSource/managedPhysicalSource",
             "runInstalledStrategy/publicationInventory/publicationInventory",
@@ -16298,7 +16442,13 @@
             "runInstalledStrategy/settleSiteAfterFailure/settleSiteAfterFailure/combined/init:retry/init:retry",
             "runInstalledStrategy/settleSiteAfterFailure/settleSiteAfterFailure/combined/init:status/init:status",
             "runInstalledStrategy/siteCompletionPermit/init:assertAvailable/init:assertAvailable",
-            "runInstalledStrategy/siteCompletionReady/siteCompletionReady"
+            "runInstalledStrategy/siteCompletionReady/siteCompletionReady",
+            "runInstalledStrategy/init:retainPublicationResult/init:retainPublicationResult",
+            "runInstalledStrategy/init:retainPublicationResult/init:retainPublicationResult/init:retainPublicationResult",
+            "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult",
+            "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult/exported/exported",
+            "runInstalledStrategy/publicationResultExport/beginManagedResult/beginManagedResult/exported/exported#2",
+            "runInstalledStrategy/publicationResultExport/beginResult/beginResult"
           ],
           "exports": [
             "StrategyHostError",
@@ -16317,6 +16467,10 @@
               {
                 "path": "src/physical_host_dispatch/pkg.generated.mbti",
                 "anchor": "pub fn[E] adaptive_offline_policy_position(AdaptiveDispatch[E]) -> Result[Int?, AdaptiveEstimateIssue[E]]"
+              },
+              {
+                "path": "adapters/host-common/strategy.mts",
+                "anchor": "export async function runInstalledStrategy("
               }
             ],
             "inputsOutputs": [
@@ -24725,7 +24879,7 @@
             "workspaceForPrincipal",
             "stateService",
             "runStateObservation",
-            "resultService",
+            "describeResult",
             "deliverResult",
             "negotiate",
             "submit",
@@ -42912,16 +43066,15 @@
           "name": "installAuthorizedClientRequestLookup",
           "parameters": [
             "lookup",
-            "authorizedScope"
+            "authorizedScope",
+            "bindOwnedRequest"
           ],
           "async": false
         },
         {
           "name": "installAuthorizedClientRequestLookup/installAuthorizedClientRequestLookup",
           "parameters": [
-            "principalId",
-            "connection",
-            "requestId"
+            "original"
           ],
           "async": true
         },
@@ -46157,6 +46310,16 @@
           "async": false
         },
         {
+          "name": "installValuesSubmission/runAttempt/runAttempt/flight/flight",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "installValuesSubmission/runAttempt/runAttempt/flight/flight/accepted/accepted",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "installValuesSubmission/submitAttempt/submitAttempt",
           "parameters": [
             "request"
@@ -46164,12 +46327,14 @@
           "async": true
         },
         {
-          "name": "installValuesSubmission/submitAttempt/submitAttempt/flight/flight",
-          "parameters": [],
+          "name": "installValuesSubmission/submitNamedAttempt/submitNamedAttempt",
+          "parameters": [
+            "request"
+          ],
           "async": true
         },
         {
-          "name": "installValuesSubmission/submitAttempt/submitAttempt/flight/flight/accepted/accepted",
+          "name": "installValuesSubmission/submitNamedAttempt/submitNamedAttempt/accepted/accepted",
           "parameters": [],
           "async": false
         },
@@ -46212,6 +46377,14 @@
             "retained"
           ],
           "async": true
+        },
+        {
+          "name": "installValuesSubmissionObservation/operation/operation",
+          "parameters": [
+            "value",
+            "scope"
+          ],
+          "async": false
         },
         {
           "name": "installValuesSubmissionObservation/ready/ready",
@@ -46297,8 +46470,6 @@
             "installOwnedSubmissionRequests/prepareOwned/prepareOwned",
             "installValuesSubmission/init:issueEpoch/init:issueEpoch",
             "installValuesSubmission/submitAttempt/submitAttempt",
-            "installValuesSubmission/submitAttempt/submitAttempt/flight/flight",
-            "installValuesSubmission/submitAttempt/submitAttempt/flight/flight/accepted/accepted",
             "installValuesSubmissionObservation/assertScope/assertScope",
             "installValuesSubmissionObservation/lookupRequest/init:lookup/init:lookup",
             "installValuesSubmissionObservation/lookupSubmission",
@@ -46308,7 +46479,10 @@
             "installValuesSubmissionObservation/reauthorize/reauthorize",
             "installValuesSubmissionObservation/retainRequestTime/retainRequestTime",
             "installValuesSubmissionObservation/retainRequestTime/retainRequestTime/retainRequestTime",
-            "snapshot/snapshot"
+            "snapshot/snapshot",
+            "installValuesSubmission/runAttempt/runAttempt/flight/flight",
+            "installValuesSubmission/runAttempt/runAttempt/flight/flight/accepted/accepted",
+            "installValuesSubmissionObservation/operation/operation"
           ],
           "exports": [
             "installNodeClientSubmission",
@@ -46356,6 +46530,14 @@
               {
                 "path": "docs/design/client-submission-identity.md",
                 "anchor": "## Shared binding observation of original intents"
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "function installValuesSubmission("
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "function installValuesSubmissionObservation("
               }
             ],
             "inputsOutputs": [
@@ -46748,7 +46930,9 @@
         },
         {
           "operations": [
-            "installJournalSubmission/submitNamedAttempt/submitNamedAttempt"
+            "installJournalSubmission/submitNamedAttempt/submitNamedAttempt",
+            "installValuesSubmission/submitNamedAttempt/submitNamedAttempt",
+            "installValuesSubmission/submitNamedAttempt/submitNamedAttempt/accepted/accepted"
           ],
           "exports": [],
           "attributes": {
@@ -46764,6 +46948,10 @@
               {
                 "path": "adapters/host-node/client-request-journal-submission-originals.mts",
                 "anchor": "const admitIntentOriginal = (wire: unknown, control: IntentControl, epoch: unknown, code: string, canonical = true) => {"
+              },
+              {
+                "path": "adapters/host-node/client-submission.mts",
+                "anchor": "function installValuesSubmission("
               }
             ],
             "inputsOutputs": [
@@ -54894,7 +55082,8 @@
             "preparationHolder",
             "beforePublication",
             "relationSample",
-            "taskControl"
+            "taskControl",
+            "completePublication"
           ],
           "async": false
         },
@@ -58025,6 +58214,7 @@
       "exports": [
         "commonjs:declareHostResultServiceRecipe",
         "commonjs:facilityFields",
+        "commonjs:hostResultReadPolicy",
         "commonjs:hostResultStorePolicy",
         "commonjs:validOriginalResultPublicationExtent"
       ],
@@ -58091,7 +58281,8 @@
           "exports": [
             "commonjs:declareHostResultServiceRecipe",
             "commonjs:facilityFields",
-            "commonjs:hostResultStorePolicy"
+            "commonjs:hostResultStorePolicy",
+            "commonjs:hostResultReadPolicy"
           ],
           "attributes": {
             "responsibility": [
@@ -59063,7 +59254,7 @@
             "lookupRequest",
             "stateService",
             "runStateObservation",
-            "resultService",
+            "describeResult",
             "deliverResult",
             "observeRun",
             "observeOwners",
@@ -60887,20 +61078,10 @@
         {
           "name": "authorizedLocalResultFrames",
           "parameters": [
-            "service",
+            "deliver",
             "request",
             "signal",
-            "maxRowBytes",
-            "deliver"
-          ],
-          "async": false
-        },
-        {
-          "name": "authorizedLocalResultFrames/authorizedLocalResultFrames",
-          "parameters": [
-            "input",
-            "sink",
-            "cancellation"
+            "maxRowBytes"
           ],
           "async": false
         },
@@ -60982,7 +61163,6 @@
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/channel/init:start/init:start/init:start",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#2",
-            "authorizedLocalResultFrames/authorizedLocalResultFrames",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:finish/init:finish",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome/init:write/init:write",
             "authorizedLocalResultFrames/init:<computed>/init:<computed>/outcome/outcome#3"
@@ -102336,15 +102516,99 @@
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
+        "bindNodeJournalReadFunding",
+        "bindNodeResultAccess",
+        "bindNodeResultDelivery",
         "deliverAuthorizedResult",
         "describeAuthorizedResult",
         "inspectAuthorizedDeliveryAttempt",
         "installNodeResultAccessService",
         "installNodeValuesDeliveryAttempt",
         "installNodeValuesResultDelivery",
+        "installNodeValuesResultDescription",
         "installResultAccessAuthority"
       ],
       "operations": [
+        {
+          "name": "bindNodeJournalReadFunding",
+          "parameters": [
+            "workspace",
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalReadFunding/init:body/init:body",
+          "parameters": [
+            "extent"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalReadFunding/init:run/init:run",
+          "parameters": [
+            "phase",
+            "bytes",
+            "low",
+            "high",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalReadFunding/init:submission/init:submission",
+          "parameters": [
+            "phase",
+            "bytes",
+            "low",
+            "high",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeResultAccess",
+          "parameters": [
+            "service"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeResultAccess/deliveryAttempt/deliveryAttempt",
+          "parameters": [
+            "ref",
+            "principalId",
+            "resultName",
+            "attemptId"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeResultAccess/describeResult/describeResult",
+          "parameters": [
+            "request",
+            "signal"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeResultDelivery",
+          "parameters": [
+            "service"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeResultDelivery/bindNodeResultDelivery",
+          "parameters": [
+            "request",
+            "sink",
+            "signal"
+          ],
+          "async": false
+        },
         {
           "name": "installNodeResultAccessService",
           "parameters": [
@@ -102374,7 +102638,7 @@
           "parameters": [
             "read",
             "authorization",
-            "fund",
+            "workspace",
             "maxResults"
           ],
           "async": false
@@ -102400,7 +102664,11 @@
             "account",
             "now",
             "prepareReader",
-            "prepare"
+            "workspace",
+            "limits",
+            "frameLimits",
+            "payloadLimits",
+            "maxResults"
           ],
           "async": false
         },
@@ -102431,10 +102699,126 @@
           "async": false
         },
         {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:finishReadFunding/init:finishReadFunding",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundFrame/init:fundFrame",
+          "parameters": [
+            "units"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundOffer/init:fundOffer",
+          "parameters": [
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundRow/init:fundRow",
+          "parameters": [
+            "wire"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:holdTerminalReadMetadata/init:holdTerminalReadMetadata",
+          "parameters": [
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:prepareCodecs/init:prepareCodecs",
+          "parameters": [
+            "payloadBytes",
+            "rowCount",
+            "resultSchemaWire",
+            "resultFields"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:serializer/init:serializer",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:write/init:write",
           "parameters": [
             "bytes",
             "cancellation"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription",
+          "parameters": [
+            "read",
+            "control",
+            "authority",
+            "authorization",
+            "now",
+            "limits",
+            "maxResults",
+            "workspace"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription",
+          "parameters": [
+            "input",
+            "signal"
+          ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/current/current",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:consume/init:consume",
+          "parameters": [
+            "original",
+            "grant",
+            "request",
+            "maximumUses"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:current/init:current",
+          "parameters": [
+            "original",
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read/observation/observation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:sampleClock/init:sampleClock",
+          "parameters": [
+            "clockContractCid"
           ],
           "async": false
         }
@@ -102454,7 +102838,31 @@
             "installNodeValuesResultDelivery/installNodeValuesResultDelivery/authorize/authorize",
             "installNodeValuesResultDelivery/installNodeValuesResultDelivery/current/current",
             "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:finish/init:finish",
-            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:write/init:write"
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:write/init:write",
+            "bindNodeJournalReadFunding",
+            "bindNodeJournalReadFunding/init:body/init:body",
+            "bindNodeJournalReadFunding/init:run/init:run",
+            "bindNodeJournalReadFunding/init:submission/init:submission",
+            "bindNodeResultAccess",
+            "bindNodeResultAccess/deliveryAttempt/deliveryAttempt",
+            "bindNodeResultAccess/describeResult/describeResult",
+            "bindNodeResultDelivery",
+            "bindNodeResultDelivery/bindNodeResultDelivery",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:finishReadFunding/init:finishReadFunding",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundFrame/init:fundFrame",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundOffer/init:fundOffer",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:fundRow/init:fundRow",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:holdTerminalReadMetadata/init:holdTerminalReadMetadata",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:prepareCodecs/init:prepareCodecs",
+            "installNodeValuesResultDelivery/installNodeValuesResultDelivery/init:serializer/init:serializer",
+            "installNodeValuesResultDescription",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/current/current",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:consume/init:consume",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:current/init:current",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:read/init:read/observation/observation",
+            "installNodeValuesResultDescription/installNodeValuesResultDescription/describe/init:sampleClock/init:sampleClock"
           ],
           "exports": [
             "deliverAuthorizedResult",
@@ -102463,7 +102871,11 @@
             "installNodeResultAccessService",
             "installResultAccessAuthority",
             "installNodeValuesDeliveryAttempt",
-            "installNodeValuesResultDelivery"
+            "installNodeValuesResultDelivery",
+            "bindNodeJournalReadFunding",
+            "bindNodeResultAccess",
+            "bindNodeResultDelivery",
+            "installNodeValuesResultDescription"
           ],
           "attributes": {
             "responsibility": [
@@ -102478,6 +102890,26 @@
               {
                 "path": "src/run_publication/pkg.generated.mbti",
                 "anchor": "pub fn admit_captured_effect_dependency_body(String, String?, String, Int, Int, Int) -> Result[CapturedEffectDependencyBody, CapturedEffectDependencyIssue]"
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function bindNodeJournalReadFunding("
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function bindNodeResultAccess("
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function bindNodeResultDelivery("
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function installNodeValuesResultDelivery("
+              },
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "export function installNodeValuesResultDescription("
               }
             ],
             "inputsOutputs": [
@@ -121689,10 +122121,22 @@
       "module": "adapters/host-node/ordinary-host-journal.mjs",
       "sha256": "3ee6b25ca22b76b513213d7690f3b557a34802b9bb6acee088b79ee890104de2",
       "exports": [
+        "openOrdinaryValuesInstallation",
         "ordinaryHostJournalInstallation",
         "prepareOrdinaryHostJournal"
       ],
       "operations": [
+        {
+          "name": "openOrdinaryValuesInstallation",
+          "parameters": [
+            "owner",
+            "account",
+            "options",
+            "source",
+            "epochOptions"
+          ],
+          "async": true
+        },
         {
           "name": "ordinaryHostJournalInstallation",
           "parameters": [
@@ -121743,7 +122187,44 @@
           "async": false
         },
         {
+          "name": "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight/journal/journal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight/journal/journal/journal",
+          "parameters": [
+            "policy"
+          ],
+          "async": false
+        },
+        {
           "name": "prepareOrdinaryHostJournal/openOne/work/work",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openSelectedValuesJournal/openSelectedValuesJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openValuesPublisher",
+          "parameters": [
+            "account",
+            "options",
+            "source",
+            "beforeRetainedOpen"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/openValuesPublisher/openValuesPublisher",
           "parameters": [],
           "async": true
         },
@@ -121790,6 +122271,29 @@
           "async": false
         },
         {
+          "name": "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [
+            "options",
+            "source",
+            "epochOptions",
+            "construction"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [
+            "state",
+            "prepared"
+          ],
+          "async": true
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/journal/journal",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "prepareOrdinaryHostJournal/view/init:openRequestJournal/init:openRequestJournal",
           "parameters": [
             "directory",
@@ -121803,13 +122307,59 @@
           "async": false
         },
         {
+          "name": "prepareOrdinaryHostJournal/view/init:openRetainedValuesInstallation/init:openRetainedValuesInstallation",
+          "parameters": [
+            "options",
+            "moon",
+            "observedPrincipal",
+            "epochOptions"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation",
+          "parameters": [
+            "account",
+            "options",
+            "source",
+            "epochOptions"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [
+            "account",
+            "options",
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [
+            "state",
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal",
           "parameters": [
             "moon",
             "publisher",
             "account",
-            "submissionEpochNow",
-            "submissionEpochTtlMs"
+            "epochOptions"
           ],
           "async": false
         },
@@ -121819,24 +122369,16 @@
           "async": false
         },
         {
+          "name": "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal#2",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher",
           "parameters": [
             "account",
             "options",
-            "authorityCid",
             "source"
-          ],
-          "async": false
-        },
-        {
-          "name": "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-          "parameters": [],
-          "async": true
-        },
-        {
-          "name": "prepareOrdinaryHostJournal/view/init:openValuesState/init:openValuesState",
-          "parameters": [
-            "account"
           ],
           "async": false
         },
@@ -121854,6 +122396,14 @@
           "name": "prepareOrdinaryHostJournal/view/init:retainPrivateEvidenceInitialization/init:retainPrivateEvidenceInitialization",
           "parameters": [
             "duty"
+          ],
+          "async": false
+        },
+        {
+          "name": "valuesPolicy/valuesPolicy",
+          "parameters": [
+            "_",
+            "policy"
           ],
           "async": false
         }
@@ -121899,18 +122449,47 @@
             "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal",
             "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
             "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher",
-            "prepareOrdinaryHostJournal/view/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-            "prepareOrdinaryHostJournal/view/init:openValuesState/init:openValuesState"
+            "openOrdinaryValuesInstallation",
+            "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight",
+            "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight/journal/journal",
+            "prepareOrdinaryHostJournal/openCanonicalInstallation/flight/flight/journal/journal/journal",
+            "prepareOrdinaryHostJournal/openSelectedValuesJournal/openSelectedValuesJournal",
+            "prepareOrdinaryHostJournal/openValuesPublisher",
+            "prepareOrdinaryHostJournal/openValuesPublisher/openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "prepareOrdinaryHostJournal/view/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/journal/journal",
+            "prepareOrdinaryHostJournal/view/init:openRetainedValuesInstallation/init:openRetainedValuesInstallation",
+            "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation",
+            "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight",
+            "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openValuesInstallation/init:openValuesInstallation/flight/flight/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+            "prepareOrdinaryHostJournal/view/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal#2",
+            "valuesPolicy/valuesPolicy"
           ],
           "exports": [
             "ordinaryHostJournalInstallation",
-            "prepareOrdinaryHostJournal"
+            "prepareOrdinaryHostJournal",
+            "openOrdinaryValuesInstallation"
           ],
           "attributes": {
             "responsibility": [
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "The existing Host and Resource Owners acquire actual buffers, files, database"
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "export async function openOrdinaryValuesInstallation("
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "export function prepareOrdinaryHostJournal("
+              },
+              {
+                "path": "adapters/host-node/ordinary-host-journal.mts",
+                "anchor": "function valuesPolicy("
               }
             ],
             "inputsOutputs": [
@@ -135386,6 +135965,7 @@
       "exports": [
         "observeOrdinaryJournalAccount",
         "observeOrdinaryJournalStartup",
+        "prepareCanonicalStandardAccount",
         "prepareOrdinaryLocalAccount"
       ],
       "operations": [
@@ -135402,6 +135982,23 @@
           "parameters": [
             "preparation",
             "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareCanonicalStandardAccount",
+          "parameters": [
+            "moon",
+            "principal",
+            "subjects",
+            "construction"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareCanonicalStandardAccount/parse/parse",
+          "parameters": [
+            "wire"
           ],
           "async": false
         },
@@ -135528,18 +136125,25 @@
             "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt",
             "prepareOrdinaryLocalAccountOriginal/view/init:adopt/init:adopt/result/result",
             "prepareOrdinaryLocalAccountOriginal/view/init:installationOriginals/init:installationOriginals",
-            "prepareOrdinaryLocalAccountOriginal/view/init:journalInstallationOriginals/init:journalInstallationOriginals"
+            "prepareOrdinaryLocalAccountOriginal/view/init:journalInstallationOriginals/init:journalInstallationOriginals",
+            "prepareCanonicalStandardAccount",
+            "prepareCanonicalStandardAccount/parse/parse"
           ],
           "exports": [
             "prepareOrdinaryLocalAccount",
             "observeOrdinaryJournalAccount",
-            "observeOrdinaryJournalStartup"
+            "observeOrdinaryJournalStartup",
+            "prepareCanonicalStandardAccount"
           ],
           "attributes": {
             "responsibility": [
               {
                 "path": "docs/design/oss-host-authorization.md",
                 "anchor": "## Standard Local Account initialization"
+              },
+              {
+                "path": "adapters/host-node/ordinary-local-account.mts",
+                "anchor": "export function prepareCanonicalStandardAccount("
               }
             ],
             "inputsOutputs": [
@@ -151226,7 +151830,8 @@
           "name": "createLocalResultReadWorkspace/init:close/init:close",
           "parameters": [
             "request",
-            "failure"
+            "failure",
+            "joinPhysical"
           ],
           "async": false
         },
@@ -151258,6 +151863,29 @@
           "async": false
         },
         {
+          "name": "createLocalResultReadWorkspace/init:journalConstruction/init:journalConstruction",
+          "parameters": [
+            "request",
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "createLocalResultReadWorkspace/init:journalDecode/init:journalDecode",
+          "parameters": [
+            "request",
+            "submission",
+            "phase",
+            "bytes",
+            "textUnits",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
           "name": "createLocalResultReadWorkspace/init:metadata/init:metadata",
           "parameters": [
             "request",
@@ -151278,7 +151906,8 @@
         {
           "name": "createLocalResultReadWorkspace/init:metadataFinish/init:metadataFinish",
           "parameters": [
-            "request"
+            "request",
+            "retain"
           ],
           "async": false
         },
@@ -151306,7 +151935,8 @@
             "request",
             "metadata",
             "limits",
-            "frames"
+            "frames",
+            "canonicalWindow"
           ],
           "async": false
         },
@@ -151398,7 +152028,9 @@
             "createLocalResultReadWorkspace/pending/pending/pending",
             "createLocalResultReadWorkspace/retry",
             "<module>",
-            "createLocalResultReadWorkspace/init:construction/init:construction"
+            "createLocalResultReadWorkspace/init:construction/init:construction",
+            "createLocalResultReadWorkspace/init:journalConstruction/init:journalConstruction",
+            "createLocalResultReadWorkspace/init:journalDecode/init:journalDecode"
           ],
           "exports": [
             "createLocalResultReadWorkspace"
@@ -151412,6 +152044,10 @@
               {
                 "path": "adapters/host-node/local-result-read-workspace.mts",
                 "anchor": "export function createLocalResultReadWorkspace({runtime, requestMemory, assertCurrent}: Configuration) {"
+              },
+              {
+                "path": "adapters/host-node/local-result-read-workspace.mts",
+                "anchor": "export function createLocalResultReadWorkspace("
               }
             ],
             "inputsOutputs": [
@@ -156072,11 +156708,6 @@
           "name": "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase",
           "parameters": [],
           "async": false
-        },
-        {
-          "name": "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase#2",
-          "parameters": [],
-          "async": false
         }
       ],
       "imports": [
@@ -156104,8 +156735,7 @@
             "prepareNodeValuesPublicationDatabase/open/directoryMatches/directoryMatches",
             "prepareNodeValuesPublicationDatabase/open/init:observePhysical/init:observePhysical",
             "prepareNodeValuesPublicationDatabase/open/store/init:seed/init:seed",
-            "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase",
-            "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase#2"
+            "prepareNodeValuesPublicationDatabase/prepareNodeValuesPublicationDatabase"
           ],
           "exports": [
             "prepareNodeValuesPublicationDatabase"
@@ -156227,7 +156857,8 @@
             "rows",
             "current",
             "fund",
-            "installedPolicy"
+            "installedPolicy",
+            "retainPoint"
           ],
           "async": false
         },
@@ -156462,6 +157093,16 @@
           "parameters": [
             "input"
           ],
+          "async": true
+        },
+        {
+          "name": "installNodeValuesPreparing/installNodeValuesPreparing#2",
+          "parameters": [
+            "input",
+            "attemptRef",
+            "intentCid",
+            "name"
+          ],
           "async": false
         },
         {
@@ -156472,16 +157113,16 @@
           "async": false
         },
         {
-          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply",
+          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/confirmed",
           "parameters": [
-            "use"
+            "authority"
           ],
           "async": false
         },
         {
-          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply/reply",
+          "name": "installNodeValuesPreparing/record/record/confirmed/confirmed/confirmed/reply/reply",
           "parameters": [
-            "authority"
+            "use"
           ],
           "async": false
         },
@@ -156500,11 +157141,29 @@
           "async": false
         },
         {
+          "name": "installNodeValuesPreparing/record/record/record/record/preparing/preparing",
+          "parameters": [
+            "guard",
+            "mutate"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeValuesPreparing/record/record/record/record/record",
           "parameters": [
             "guard",
             "mutate"
           ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record/record/record/record",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesPreparing/record/record/record/record/record/record#2",
+          "parameters": [],
           "async": false
         },
         {
@@ -156522,12 +157181,12 @@
           "async": true
         },
         {
-          "name": "installNodeValuesPreparing/recordAttempt/recordAttempt/original/original",
+          "name": "installNodeValuesPreparing/recordAttemptWithName/recordAttemptWithName/original/original",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeValuesPreparing/recordAttempt/recordAttempt/preparation/preparation",
+          "name": "installNodeValuesPreparing/recordAttemptWithName/recordAttemptWithName/preparation/preparation",
           "parameters": [
             "error",
             "decision"
@@ -156695,6 +157354,27 @@
           "async": false
         },
         {
+          "name": "installNodeValuesSubmission/observeName",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/observeName/observeName",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesSubmission/observeName/observeName/observeName",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeValuesSubmission/read/read",
           "parameters": [
             "rows",
@@ -156724,11 +157404,29 @@
           "async": false
         },
         {
+          "name": "readName/raw/raw",
+          "parameters": [
+            "namespace",
+            "key",
+            "after",
+            "present",
+            "absent"
+          ],
+          "async": false
+        },
+        {
           "name": "revision",
           "parameters": [
             "value",
             "lowAt",
             "highAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "sealName/sealName",
+          "parameters": [
+            "input"
           ],
           "async": false
         },
@@ -156764,15 +157462,11 @@
             "installNodeValuesPreparing",
             "installNodeValuesPreparing/installNodeValuesPreparing",
             "installNodeValuesPreparing/record/record/confirmed/confirmed",
-            "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply",
-            "installNodeValuesPreparing/record/record/confirmed/confirmed/reply/reply/reply",
             "installNodeValuesPreparing/record/record/record",
             "installNodeValuesPreparing/record/record/record/record",
             "installNodeValuesPreparing/record/record/record/record/record",
             "installNodeValuesPreparing/record/record/record#2",
             "installNodeValuesPreparing/recordAttempt/recordAttempt",
-            "installNodeValuesPreparing/recordAttempt/recordAttempt/original/original",
-            "installNodeValuesPreparing/recordAttempt/recordAttempt/preparation/preparation",
             "installNodeValuesSubmission",
             "installNodeValuesSubmission/admissionWire/admissionWire",
             "installNodeValuesSubmission/current/current",
@@ -156801,7 +157495,20 @@
             "installNodeValuesSubmission/readArguments/readArguments/readArguments/readArguments",
             "original",
             "revision",
-            "submissionPhysicalRead/submissionPhysicalRead"
+            "submissionPhysicalRead/submissionPhysicalRead",
+            "installNodeValuesPreparing/installNodeValuesPreparing#2",
+            "installNodeValuesPreparing/record/record/confirmed/confirmed/confirmed",
+            "installNodeValuesPreparing/record/record/confirmed/confirmed/confirmed/reply/reply",
+            "installNodeValuesPreparing/record/record/record/record/preparing/preparing",
+            "installNodeValuesPreparing/record/record/record/record/record/record",
+            "installNodeValuesPreparing/record/record/record/record/record/record#2",
+            "installNodeValuesPreparing/recordAttemptWithName/recordAttemptWithName/original/original",
+            "installNodeValuesPreparing/recordAttemptWithName/recordAttemptWithName/preparation/preparation",
+            "installNodeValuesSubmission/observeName",
+            "installNodeValuesSubmission/observeName/observeName",
+            "installNodeValuesSubmission/observeName/observeName/observeName",
+            "readName/raw/raw",
+            "sealName/sealName"
           ],
           "exports": [
             "installNodeValuesPreparing",
@@ -156816,6 +157523,22 @@
               {
                 "path": "adapters/host-node/client-values-submission.mts",
                 "anchor": "export function installNodeValuesSubmission"
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "export function installNodeValuesPreparing("
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "export function installNodeValuesSubmission("
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "function readName("
+              },
+              {
+                "path": "adapters/host-node/client-values-submission.mts",
+                "anchor": "function sealName("
               }
             ],
             "inputsOutputs": [
@@ -156909,11 +157632,25 @@
       "responsibilityFacet": "primary",
       "sha256": "0be0c5e3f596582fa2bd675d13c7d8548c6bc15f65f8b3c795ee809bb3cf3859",
       "exports": [
+        "observeAdoptedOrdinaryValuesAccount",
         "openAdoptedOrdinaryValuesJournal",
+        "openFreshOrdinaryValuesJournal",
+        "openFreshOrdinaryValuesState",
         "openOrdinaryValuesState",
+        "openRetainedOrdinaryValuesJournal",
         "selectOrdinaryValuesJournalAdoption"
       ],
       "operations": [
+        {
+          "name": "observeAdoptedOrdinaryValuesAccount",
+          "parameters": [
+            "state",
+            "publisher",
+            "publicationOwner",
+            "account"
+          ],
+          "async": false
+        },
         {
           "name": "openAdoptedOrdinaryValuesJournal",
           "parameters": [
@@ -156928,7 +157665,28 @@
           "async": false
         },
         {
-          "name": "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal",
+          "name": "openFreshOrdinaryValuesJournal",
+          "parameters": [
+            "moon",
+            "root",
+            "state",
+            "publisher",
+            "publicationOwner",
+            "recipe"
+          ],
+          "async": false
+        },
+        {
+          "name": "openFreshOrdinaryValuesState",
+          "parameters": [
+            "root",
+            "native",
+            "publicationOwner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesJournal/openOrdinaryValuesJournal",
           "parameters": [
             "file",
             "scope"
@@ -156936,7 +157694,7 @@
           "async": false
         },
         {
-          "name": "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal#2",
+          "name": "openOrdinaryValuesJournal/openOrdinaryValuesJournal#2",
           "parameters": [
             "file",
             "scope"
@@ -156954,60 +157712,61 @@
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/init:close/init:close",
+          "name": "openRetainedOrdinaryValuesJournal",
+          "parameters": [
+            "moon",
+            "root",
+            "state",
+            "publicationOwner",
+            "recipe",
+            "requireInstalledPolicy"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/init:close/init:close",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
+          "name": "openSelectedOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/openOrdinaryValuesState",
+          "name": "openSelectedOrdinaryValuesState/openSelectedOrdinaryValuesState",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publication/publication",
+          "name": "openSelectedOrdinaryValuesState/openSelectedOrdinaryValuesState#2",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publication/publication#2",
+          "name": "openSelectedOrdinaryValuesState/publication/publication",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
+          "name": "openSelectedOrdinaryValuesState/publication/publication#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:assertOriginalStore/init:assertOriginalStore",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
           "parameters": [
             "support"
           ],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
-          "parameters": [
-            "name",
-            "managed",
-            "assertCurrent"
-          ],
-          "async": false
-        },
-        {
-          "name": "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
-          "parameters": [
-            "assertCurrent"
-          ],
-          "async": false
-        },
-        {
-          "name": "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
+          "name": "openSelectedOrdinaryValuesState/publisher/init:prepareFreshProjectSource/init:prepareFreshProjectSource",
           "parameters": [
             "moon",
             "original",
@@ -157018,26 +157777,88 @@
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
+          "name": "openSelectedOrdinaryValuesState/publisher/init:prepareFreshProjectSource/init:prepareFreshProjectSource/source/source",
           "parameters": [
             "files"
           ],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource#2",
+          "name": "openSelectedOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
           "parameters": [
-            "files"
+            "name",
+            "managed",
+            "assertCurrent"
           ],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
+          "name": "openSelectedOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
+          "parameters": [
+            "assertCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
+          "name": "openSelectedOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
+          "parameters": [
+            "moon",
+            "original",
+            "principal",
+            "connection",
+            "observedAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:readRetainedProjectSource/init:readRetainedProjectSource",
+          "parameters": [
+            "moon",
+            "observedPrincipal"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:readRetainedProjectSource/init:readRetainedProjectSource/source/source",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/publisher/init:selectStoreAuthority/init:selectStoreAuthority",
+          "parameters": [
+            "moon",
+            "principal"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
+          "parameters": [
+            "files"
+          ],
+          "async": false
+        },
+        {
+          "name": "openSelectedOrdinaryValuesState/selectProject/selectProject",
           "parameters": [
             "files"
           ],
@@ -157095,31 +157916,46 @@
           "operations": [
             "<module>",
             "openAdoptedOrdinaryValuesJournal",
-            "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal",
-            "openAdoptedOrdinaryValuesJournal/openAdoptedOrdinaryValuesJournal#2",
             "openOrdinaryValuesState",
-            "openOrdinaryValuesState/init:close/init:close",
-            "openOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
-            "openOrdinaryValuesState/openOrdinaryValuesState",
-            "openOrdinaryValuesState/publication/publication",
-            "openOrdinaryValuesState/publication/publication#2",
-            "openOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
-            "openOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
-            "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
-            "openOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
-            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
-            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
-            "openOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource#2",
-            "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
-            "openOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
             "selectOrdinaryValuesJournalAdoption",
             "selectOrdinaryValuesJournalAdoption/installation/installation",
-            "selectOrdinaryValuesJournalAdoption/selectOrdinaryValuesJournalAdoption"
+            "selectOrdinaryValuesJournalAdoption/selectOrdinaryValuesJournalAdoption",
+            "observeAdoptedOrdinaryValuesAccount",
+            "openFreshOrdinaryValuesJournal",
+            "openFreshOrdinaryValuesState",
+            "openOrdinaryValuesJournal/openOrdinaryValuesJournal",
+            "openOrdinaryValuesJournal/openOrdinaryValuesJournal#2",
+            "openRetainedOrdinaryValuesJournal",
+            "openSelectedOrdinaryValuesState/init:close/init:close",
+            "openSelectedOrdinaryValuesState/init:retainedAdoption/init:retainedAdoption",
+            "openSelectedOrdinaryValuesState/openSelectedOrdinaryValuesState",
+            "openSelectedOrdinaryValuesState/openSelectedOrdinaryValuesState#2",
+            "openSelectedOrdinaryValuesState/publication/publication",
+            "openSelectedOrdinaryValuesState/publication/publication#2",
+            "openSelectedOrdinaryValuesState/publisher/init:assertOriginalStore/init:assertOriginalStore",
+            "openSelectedOrdinaryValuesState/publisher/init:openDatabase/init:openDatabase",
+            "openSelectedOrdinaryValuesState/publisher/init:prepareFreshProjectSource/init:prepareFreshProjectSource",
+            "openSelectedOrdinaryValuesState/publisher/init:prepareFreshProjectSource/init:prepareFreshProjectSource/source/source",
+            "openSelectedOrdinaryValuesState/publisher/init:preparePayloadArea/init:preparePayloadArea",
+            "openSelectedOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader",
+            "openSelectedOrdinaryValuesState/publisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
+            "openSelectedOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource",
+            "openSelectedOrdinaryValuesState/publisher/init:prepareProjectSource/init:prepareProjectSource/init:prepareProjectSource",
+            "openSelectedOrdinaryValuesState/publisher/init:readRetainedProjectSource/init:readRetainedProjectSource",
+            "openSelectedOrdinaryValuesState/publisher/init:readRetainedProjectSource/init:readRetainedProjectSource/source/source",
+            "openSelectedOrdinaryValuesState/publisher/init:selectStoreAuthority/init:selectStoreAuthority",
+            "openSelectedOrdinaryValuesState/readInstallationRoot/readInstallationRoot",
+            "openSelectedOrdinaryValuesState/readInstallationRoot/readInstallationRoot/readInstallationRoot",
+            "openSelectedOrdinaryValuesState/selectProject/selectProject"
           ],
           "exports": [
             "openAdoptedOrdinaryValuesJournal",
             "openOrdinaryValuesState",
-            "selectOrdinaryValuesJournalAdoption"
+            "selectOrdinaryValuesJournalAdoption",
+            "observeAdoptedOrdinaryValuesAccount",
+            "openFreshOrdinaryValuesJournal",
+            "openFreshOrdinaryValuesState",
+            "openRetainedOrdinaryValuesJournal"
           ],
           "attributes": {
             "responsibility": [
@@ -157130,6 +157966,30 @@
               {
                 "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
                 "anchor": "export function openAdoptedOrdinaryValuesJournal"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function observeAdoptedOrdinaryValuesAccount("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function openFreshOrdinaryValuesJournal("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function openFreshOrdinaryValuesState("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "function openOrdinaryValuesJournal("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "export function openRetainedOrdinaryValuesJournal("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-journal-adoption.mts",
+                "anchor": "function openSelectedOrdinaryValuesState("
               }
             ],
             "inputsOutputs": [
@@ -157224,7 +158084,8 @@
       "sha256": "e5f338ecf9d2690d8369960e5ecf344bcba060a56c37e2a708a25fa19003f55e",
       "exports": [
         "prepareOrdinaryValuesProjectSource",
-        "readOrdinaryValuesProjectSource"
+        "readOrdinaryValuesProjectSource",
+        "selectOrdinaryValuesStoreAuthority"
       ],
       "operations": [
         {
@@ -157275,10 +158136,15 @@
             "moon",
             "installationRoot",
             "files",
-            "accountOriginal",
             "principal",
-            "connection"
+            "connection",
+            "accountOriginal"
           ],
+          "async": false
+        },
+        {
+          "name": "readOrdinaryValuesProjectSource/assertStoreCurrent/assertStoreCurrent",
+          "parameters": [],
           "async": false
         },
         {
@@ -157296,16 +158162,23 @@
           "async": false
         },
         {
-          "name": "readOrdinaryValuesProjectSource/store/store",
-          "parameters": [
-            "file"
-          ],
+          "name": "readOrdinaryValuesProjectSource/watch/watch/assertCurrent/assertCurrent",
+          "parameters": [],
           "async": false
         },
         {
           "name": "selected/selected",
           "parameters": [
             "name"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectOrdinaryValuesStoreAuthority",
+          "parameters": [
+            "moon",
+            "project",
+            "principal"
           ],
           "async": false
         }
@@ -157333,12 +158206,15 @@
             "readOrdinaryValuesProjectSource",
             "readOrdinaryValuesProjectSource/requireSetting/requireSetting/requireSetting",
             "readOrdinaryValuesProjectSource/settings/settings",
-            "readOrdinaryValuesProjectSource/store/store",
-            "selected/selected"
+            "selected/selected",
+            "readOrdinaryValuesProjectSource/assertStoreCurrent/assertStoreCurrent",
+            "readOrdinaryValuesProjectSource/watch/watch/assertCurrent/assertCurrent",
+            "selectOrdinaryValuesStoreAuthority"
           ],
           "exports": [
             "prepareOrdinaryValuesProjectSource",
-            "readOrdinaryValuesProjectSource"
+            "readOrdinaryValuesProjectSource",
+            "selectOrdinaryValuesStoreAuthority"
           ],
           "attributes": {
             "responsibility": [
@@ -157349,6 +158225,14 @@
               {
                 "path": "adapters/host-node/ordinary-values-project-source.mts",
                 "anchor": "export function readOrdinaryValuesProjectSource"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "export function readOrdinaryValuesProjectSource("
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-project-source.mts",
+                "anchor": "export function selectOrdinaryValuesStoreAuthority("
               }
             ],
             "inputsOutputs": [
@@ -157442,7 +158326,8 @@
             "supplied",
             "authorityCid",
             "support",
-            "assertHostCurrent"
+            "assertHostCurrent",
+            "moon"
           ],
           "async": true
         },
@@ -157497,18 +158382,28 @@
         {
           "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close",
           "parameters": [],
-          "async": true
+          "async": false
         },
         {
-          "name": "openOrdinaryValuesPublisher/openOrdinaryValuesPublisher",
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close/close",
+          "parameters": [
+            "observed"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close/close#2",
           "parameters": [],
           "async": false
         },
         {
-          "name": "openOrdinaryValuesPublisher/readMarker/readMarker",
-          "parameters": [
-            "path"
-          ],
+          "name": "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/openOrdinaryValuesPublisher",
+          "parameters": [],
           "async": false
         },
         {
@@ -157524,6 +158419,20 @@
         {
           "name": "openOrdinaryValuesPublisher/view/init:close/init:close/init:close#2",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/init:publicationCapacitySupports/init:publicationCapacitySupports",
+          "parameters": [
+            "requirement"
+          ],
+          "async": false
+        },
+        {
+          "name": "openOrdinaryValuesPublisher/view/init:publicationCapacitySupports/init:publicationCapacitySupports/init:publicationCapacitySupports",
+          "parameters": [
+            "rows"
+          ],
           "async": false
         },
         {
@@ -157564,11 +158473,15 @@
             "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/child/child",
             "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close",
             "openOrdinaryValuesPublisher/openOrdinaryValuesPublisher",
-            "openOrdinaryValuesPublisher/readMarker/readMarker",
             "openOrdinaryValuesPublisher/view/init:close/init:close",
             "openOrdinaryValuesPublisher/view/init:close/init:close/init:close",
             "openOrdinaryValuesPublisher/view/init:close/init:close/init:close#2",
-            "openOrdinaryValuesPublisher/view/view"
+            "openOrdinaryValuesPublisher/view/view",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close/close",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/close/close/close#2",
+            "openOrdinaryValuesPublisher/init:preparePayloadReader/init:preparePayloadReader/init:preparePayloadReader",
+            "openOrdinaryValuesPublisher/view/init:publicationCapacitySupports/init:publicationCapacitySupports",
+            "openOrdinaryValuesPublisher/view/init:publicationCapacitySupports/init:publicationCapacitySupports/init:publicationCapacitySupports"
           ],
           "exports": [
             "openOrdinaryValuesPublisher"
@@ -157578,6 +158491,10 @@
               {
                 "path": "adapters/host-node/ordinary-values-publication-owner.mts",
                 "anchor": "export async function openOrdinaryValuesPublisher"
+              },
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "export async function openOrdinaryValuesPublisher("
               }
             ],
             "inputsOutputs": [
