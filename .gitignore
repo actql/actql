@@ -5979,3 +5979,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/native-code-inspection.mjs
 /proofs/relation-pipeline/capacity/parent-control/native-code-inspection.test.d.mts
 /proofs/relation-pipeline/capacity/parent-control/native-code-inspection.test.mjs
+/scripts/fixtures/observation-ack-loss-proxy.d.mts
+/scripts/fixtures/observation-ack-loss-proxy.mjs
+/scripts/observation-ack-loss-proxy.test.d.mts
+/scripts/observation-ack-loss-proxy.test.mjs

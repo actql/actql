@@ -124,6 +124,8 @@
     "proofs/ci-evidence/mutation-inventory.mts",
     "proofs/events-bridge/check.mts",
     "proofs/events-bridge/observations.mts",
+    "scripts/fixtures/observation-ack-loss-proxy.mts",
+    "scripts/observation-ack-loss-proxy.test.mts",
     "proofs/relation-pipeline/execution-names.mts",
     "proofs/relation-pipeline/execution-names.test.mts",
     "proofs/relation-pipeline/workspaces.mts",
