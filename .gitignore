@@ -6055,3 +6055,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/packed-composition-child.d.mts
 /scripts/packed-composition-child.test.mjs
 /scripts/packed-composition-child.test.d.mts
+/adapters/workers/phase-audit.mjs
+/adapters/workers/phase-audit.d.mts
+/adapters/workers/phase-audit.test.mjs
+/adapters/workers/phase-audit.test.d.mts

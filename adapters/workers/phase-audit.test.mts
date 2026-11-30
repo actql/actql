@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {phaseAudit} from './phase-audit.mjs';
 
 test('all external-work ports are denied during pure phases even with a claimed grant', () => {
-  for (const phase of ['checking','lowering','planning']) {
-    for (const kind of ['acquire','store','transfer','provision','execute']) {
+  for (const phase of ['checking','lowering','planning'] as const) {
+    for (const kind of ['acquire','store','transfer','provision','execute'] as const) {
       const audit = phaseAudit();
       let actual = 0;
       assert.throws(() => audit.during(phase,() => audit.perform(kind,true,() => actual++)),
