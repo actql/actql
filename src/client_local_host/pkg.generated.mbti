@@ -244,7 +244,7 @@ pub fn[I] begin_request_program_managed_run(ClientRequestPreparation[I], @run_pu
 
 pub fn[I] begin_request_program_managed_run_with_explanation(ClientRequestPreparation[I], @run_publication_host.ClientRequestIdentity, ClientRequestOriginalExplanation[I]) -> Result[ClientInstalledManagedRun, ClientInstalledManagedRunIssue]
 
-pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] begin_request_result_read_wire(ClientRequestPreparation[I], I, Int64, Int, preserve_window? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] begin_request_result_read_wire_row(ClientRequestPreparation[I], I, String) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -646,7 +646,7 @@ pub fn[I] finish_request_computation_preparation(ClientRequestPreparation[I], I,
 
 pub fn[I] finish_request_native_intake_wire(ClientRequestPreparation[I], I, @run_publication_host.ClientSubmittedIntent) -> Result[Unit, ClientRequestPreparationIssue]
 
-pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
+pub fn[I] finish_request_result_metadata(ClientRequestPreparation[I], I, retain? : Bool) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] finish_request_submitted_intent(ClientRequestPreparation[I], I) -> Result[Unit, ClientRequestPreparationIssue]
 
@@ -1749,6 +1749,8 @@ pub fn[I] reserve_request_explanation_context_read(ClientRequestPreparation[I], 
 pub fn[I] reserve_request_explanation_read(ClientRequestPreparation[I], I, Int, Int, Int, Int) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_http_input(ClientRequestPreparation[I], I, Int, Int, Int, Int) -> Result[Unit, ClientRequestPreparationIssue]
+
+pub fn[I] reserve_request_journal_row_construction(ClientRequestPreparation[I], I, Int, Int, Int) -> Result[Unit, ClientRequestPreparationIssue]
 
 pub fn[I] reserve_request_model_file_source_inputs(ClientRequestPreparation[I], I, @run_publication_host.ClientRequestIdentity) -> Result[(@run_publication_host.ClientDirectAcquisitionOccurrences, Array[@sourceview_resolution.SourceAcquisition]), ClientRequestProgramPlanIssue]
 

@@ -9,6 +9,7 @@ import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {openLocalPublicationStore} from '../store-local/publication-store.mjs';
+import type {AcceptedNodeValuesFirstWrite} from './client-values-first-write.mjs';
 
 type Journal = ReturnType<typeof openNodeValuesJournal>;
 type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
@@ -43,6 +44,11 @@ type Installation = Readonly<{
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
   startModel?: Start;
+  completePublication?(submission: Submission, accepted: AcceptedNodeValuesFirstWrite,
+    funding: Pick<NodeValuesSubmissionOriginal, 'current' | 'fundBody'>): Readonly<{
+      complete: NonNullable<Parameters<Start>[3]['completePublication']>;
+      observe(ref: Reference): boolean | Promise<boolean>;
+    }>;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
 }> & PublisherSelection;
 
@@ -97,10 +103,12 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
     }
+    const publication = original.completePublication?.(submission, accepted, {current, fundBody});
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
       authorizeRunStart: selected => authorizeStart(submission, selected),
+      ...(publication === undefined ? {} : {observePublication: publication.observe}),
       ...(original.settle === undefined ? {} : {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
@@ -111,7 +119,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       return port;
     };
     void startOriginal(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal})});
+      {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal}),
+        ...(publication === undefined ? {} : {completePublication: publication.complete})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   };
 }

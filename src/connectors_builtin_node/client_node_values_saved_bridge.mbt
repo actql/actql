@@ -22,14 +22,49 @@ pub fn client_read_node_values_saved_original(
   Int,
 ] {
   read_node_values_saved_original(
-    namespace_id, authority_scope_cid, definition_cid, selected_policy,
-    physical_read, fund_submission, fund_run, current, None,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    selected_policy,
+    physical_read,
+    fund_submission,
+    fund_run,
+    current,
+    None,
   ).map(value => {
     let (snapshot, policy, observation) = @publication_host.client_local_node_values_saved_originals(
       value,
     )
     (snapshot, policy, observation, value)
   })
+}
+
+///|
+/// Project only the compiler and state evidence retained by the same Saved
+/// Run. The physical Read and the current authorization still belong to the caller.
+#export_name("clientNodeValuesSavedRunMetadata")
+pub fn client_node_values_saved_run_metadata(
+  value : @publication_host.ClientLocalNodeValuesSaved,
+) -> Result[(String, String, String, String, (String, String)?), Int] {
+  let (snapshot, _, observation) = @publication_host.client_local_node_values_saved_originals(
+    value,
+  )
+  guard @publication_host.client_saved_submission_run_identity(snapshot)
+    is Some((request, definition)) else {
+    return Err(2)
+  }
+  let plan = observation
+    .plan()
+    .map(plan => (@publication.publication_contract_json(plan.plan), plan.view))
+  Ok(
+    (
+      @publication.publication_contract_json(definition),
+      @publication_host.client_request_program_cid(request),
+      @publication.run_evidence_value_json(observation.prepared()),
+      @publication.run_evidence_value_json(observation.authorization()),
+      plan,
+    ),
+  )
 }
 
 ///|
@@ -47,8 +82,15 @@ pub fn client_read_node_values_attach_original(
   current : () -> Bool,
 ) -> Result[(@publication.PublicationContract, Double, Double), Int] {
   read_node_values_saved_original(
-    namespace_id, authority_scope_cid, definition_cid, selected_policy,
-    physical_read, fund_submission, fund_run, current, Some(3),
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    selected_policy,
+    physical_read,
+    fund_submission,
+    fund_run,
+    current,
+    Some(3),
   ).bind(value => {
     let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
       value,
