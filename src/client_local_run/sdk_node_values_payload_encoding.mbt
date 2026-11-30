@@ -15,88 +15,28 @@ pub fn LocalNodeValuesSDKPayload::physical_original(
 }
 
 ///|
-priv struct LocalNodeValuesPayloadObservation {
-  sealed_row : @host.ClientJournalPhysicalRow
-  allocation : @host.ClientJournalPhysicalRow
-  name : String
-  generation : @payload.PublicationPayloadGeneration
-  directory_name : String
-  directory : @payload.PublicationPayloadOwnership
-  binding : @publication.PublicationContract
-}
-
-///|
 fn[E] read_node_values_sdk_payload_original(
   owner : @publication.PublicationCommitPreparation,
   view : @publication.PublicationCommitReadView,
   material : @publication.CommittedResultRead,
   read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[
-  LocalNodeValuesPayloadObservation,
-  LocalSDKReadPayloadCodecIssue[E],
-] {
-  let key = material.material_generation_cid
-  let extent = @payload.publication_payload_record_transport_bytes
-  let sealed_row = match
-    read(@payload.PUBLICATION_PAYLOAD_NAMESPACE, key, extent) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == key &&
-      row.revision >= 0L &&
-      row.body.length() <= extent => row
-    _ => return Err(ChangedOriginal)
-  }
-  let record = match decode_local_sdk_saved_payload_record(sealed_row.body) {
-    Ok(record) => record
-    Err(issue) => return Err(Store(Preparation(issue)))
-  }
-  guard sealed_row.revision ==
-    @payload.publication_payload_record_revision(record).to_int64() &&
-    @payload.publication_payload_record_generation(record) is Some(generation) else {
-    return Err(ChangedOriginal)
-  }
-  let binding = match
-    validate_local_sdk_payload_record_material(owner, view, material, record) {
-    Err(issue) => return Err(Store(Preparation(issue)))
-    Ok(value) => value
-  }
-  let request = @payload.publication_payload_record_request(record)
-  let namespace_name = @payload.publication_payload_allocation_namespace()
-  let allocation = match read(namespace_name, key, extent) {
-    Err(issue) => return Err(Observation(issue))
-    Ok(Some(row)) if row.key == key &&
-      row.revision >= 0L &&
-      row.body.length() <= extent => row
-    _ => return Err(ChangedOriginal)
-  }
-  guard @payload.admit_publication_payload_allocation(request, allocation.body)
-    is Ok(original) &&
-    @payload.publication_payload_allocation_ownership(original)
-    is Some(directory) else {
-    return Err(ChangedOriginal)
-  }
-  Ok({
-    sealed_row,
-    allocation,
-    name: @payload.publication_payload_object_name(request),
-    generation,
-    directory_name: @payload.publication_payload_allocation_name(original),
-    directory,
-    binding,
-  })
+) -> Result[LocalSDKObservedPayload, LocalSDKReadPayloadCodecIssue[E]] {
+  observe_local_sdk_payload_original(
+    material.material_generation_cid,
+    @payload.publication_payload_record_transport_bytes,
+    read,
+    record => validate_local_sdk_payload_record_material(owner, view, material, record),
+  ).map_err(node_values_payload_original_issue)
 }
 
 ///|
-fn[E] require_node_values_sdk_payload_row(
-  original : @host.ClientJournalPhysicalRow,
-  namespace_name : String,
-  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
-) -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]] {
-  match read(namespace_name, original.key, original.body.length()) {
-    Err(issue) => Err(Observation(issue))
-    Ok(Some(row)) if row.key == original.key &&
-      row.revision == original.revision &&
-      row.body == original.body => Ok(())
-    _ => Err(ChangedOriginal)
+fn[E] node_values_payload_original_issue(
+  issue : LocalSDKPayloadOriginalIssue[E],
+) -> LocalSDKReadPayloadCodecIssue[E] {
+  match issue {
+    PayloadObservation(issue) => Observation(issue)
+    ChangedPayloadRow | InvalidPayloadAllocation => ChangedOriginal
+    InvalidSealedRecord(issue) => Store(Preparation(issue))
   }
 }
 
@@ -292,8 +232,10 @@ pub fn[E] prepare_local_node_values_sdk_payload_encoding(
     let payload = {
       encoding,
       sealed_row: observed.sealed_row,
-      allocation: observed.allocation,
-      name: observed.name,
+      allocation: observed.allocation_row,
+      name: @payload.publication_payload_object_name(
+        @payload.publication_payload_record_request(observed.record),
+      ),
       generation: observed.generation,
     }
     Ok((payload, first.materials.read))
@@ -330,21 +272,21 @@ pub fn[E] validate_local_node_values_sdk_payload_current(
     Ok(_) => ()
   }
   match
-    require_node_values_sdk_payload_row(
+    match_local_sdk_payload_row(
       payload.sealed_row,
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,
       read,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(node_values_payload_original_issue(issue))
     Ok(_) => ()
   }
   match
-    require_node_values_sdk_payload_row(
+    match_local_sdk_payload_row(
       payload.allocation,
       @payload.publication_payload_allocation_namespace(),
       read,
     ) {
-    Err(issue) => return Err(issue)
+    Err(issue) => return Err(node_values_payload_original_issue(issue))
     Ok(_) => ()
   }
   current().map_err(issue => Observation(issue))
