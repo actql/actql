@@ -7,16 +7,16 @@ import {selectAggregateExpressionProgram, selectAggregateExpressionSuccesses,
 
 test('selected aggregate expectations retain multiplicity, NULL and input scope', () => {
   const cases = new Map(selectAggregateExpressionSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(JSON.parse(cases.get('select-aggregate-expression-independent-json').text), selectAggregateExpressionProgram);
+  assert.deepEqual(JSON.parse(cases.get('select-aggregate-expression-independent-json')!.text), selectAggregateExpressionProgram);
   assert.deepEqual(selectAggregateExpressionProgram.stages[0].steps[0].filter, {gt: [{field: 'id'}, {literal: 0}]});
-  assert.deepEqual(cases.get('select-aggregate-expression-repeated-distinct-limit').expected,
+  assert.deepEqual(cases.get('select-aggregate-expression-repeated-distinct-limit')!.expected,
     [{id: 3, n: 2, next: 3, doubled: 2}, {id: 2, n: 1, next: 2, doubled: 2}, {id: 1, n: 2, next: 3, doubled: 0}]);
-  assert.deepEqual(cases.get('select-aggregate-expression-alias-input-collision').expected,
+  assert.deepEqual(cases.get('select-aggregate-expression-alias-input-collision')!.expected,
     [{id: -4, total: 8}, {id: -3, total: 12}]);
-  assert.deepEqual(cases.get('select-aggregate-expression-empty-global').expected, [{next: 1, total: null}]);
-  assert.deepEqual(cases.get('select-aggregate-expression-empty-global').columns,
+  assert.deepEqual(cases.get('select-aggregate-expression-empty-global')!.expected, [{next: 1, total: null}]);
+  assert.deepEqual(cases.get('select-aggregate-expression-empty-global')!.columns,
     [{name: 'next', contract: {type: 'number', nullable: false}}, {name: 'total', contract: {type: 'number', nullable: true}}]);
-  assert.equal(cases.get('select-aggregate-expression-source-free').sourceReadSessionCount, 0);
+  assert.equal(cases.get('select-aggregate-expression-source-free')!.sourceReadSessionCount, 0);
 });
 
 test('selected aggregate inputs join the normal packed corpus and narrow selection', async () => {

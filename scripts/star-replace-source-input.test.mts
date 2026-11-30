@@ -6,14 +6,14 @@ import {starReplaceProgram, starReplaceSuccesses, starReplaceRefusals, starAggre
 
 test('star replacements preserve simultaneous inputs types order NULLs and duplicates', () => {
   const cases = new Map(starReplaceSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(JSON.parse(cases.get('star-replace-independent-json').text), starReplaceProgram);
+  assert.deepEqual(JSON.parse(cases.get('star-replace-independent-json')!.text), starReplaceProgram);
   assert.deepEqual(starReplaceProgram.stages[1].steps[0].select, [{amount: 'id'}, {id: 'amount'}]);
-  assert.deepEqual(cases.get('star-replace-sql-swap-and-null').expected,
+  assert.deepEqual(cases.get('star-replace-sql-swap-and-null')!.expected,
     [{amount: 2, id: 20}, {amount: 3, id: 30}, {amount: 3, id: 30}, {amount: 1, id: null}]);
-  assert.deepEqual(cases.get('star-replace-order-alias-collision').expected.map(row => row.id), [-1, -2, -3, -3]);
-  assert.deepEqual(cases.get('star-replace-order-qualified-control').expected.map(row => row.id), [-3, -3, -2, -1]);
-  assert.deepEqual(cases.get('star-replace-typed-empty').columns, cases.get('star-replace-sql-swap-and-null').columns);
-  assert.deepEqual(cases.get('star-replace-range-snapshot').expected.map(row => row.amount), [null, 20, 30, 30]);
+  assert.deepEqual(cases.get('star-replace-order-alias-collision')!.expected.map(row => row.id), [-1, -2, -3, -3]);
+  assert.deepEqual(cases.get('star-replace-order-qualified-control')!.expected.map(row => row.id), [-3, -3, -2, -1]);
+  assert.deepEqual(cases.get('star-replace-typed-empty')!.columns, cases.get('star-replace-sql-swap-and-null')!.columns);
+  assert.deepEqual(cases.get('star-replace-range-snapshot')!.expected.map(row => row.amount), [null, 20, 30, 30]);
   const all = [...starReplaceSuccesses, ...starReplaceRefusals];
   assert.equal(new Set(all.map(item => item.name)).size, all.length);
 });

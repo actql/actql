@@ -6,16 +6,16 @@ import {characterLengthSuccesses, characterLengthRefusals}
 
 test('character length expectations distinguish bytes code units and retained scalars', () => {
   const cases = new Map(characterLengthSuccesses.map(value => [value.name, value]));
-  assert.deepEqual(cases.get('character-length-retained-unicode').expected,
+  assert.deepEqual(cases.get('character-length-retained-unicode')!.expected,
     [{composed: 1, decomposed: 2, supplementary: 1, existing: 3}]);
-  assert.deepEqual(cases.get('character-length-empty-and-null').expected, [{empty: 0, unknown: null}]);
-  assert.deepEqual(cases.get('character-length-pipe-parameter').parameters, {text: 'e\u0301😀'});
-  assert.deepEqual(cases.get('character-length-empty-result').expected, []);
-  assert.deepEqual(cases.get('character-length-empty-result').columns,
+  assert.deepEqual(cases.get('character-length-empty-and-null')!.expected, [{empty: 0, unknown: null}]);
+  assert.deepEqual(cases.get('character-length-pipe-parameter')!.parameters, {text: 'e\u0301😀'});
+  assert.deepEqual(cases.get('character-length-empty-result')!.expected, []);
+  assert.deepEqual(cases.get('character-length-empty-result')!.columns,
     [{name: 'n', contract: {type: 'number', nullable: false}}]);
-  assert.deepEqual(cases.get('character-length-nullable-row').expected,
+  assert.deepEqual(cases.get('character-length-nullable-row')!.expected,
     [{id: 1, n: null}, {id: 2, n: 2}, {id: 3, n: 2}, {id: 3, n: 2}]);
-  assert.deepEqual(JSON.parse(cases.get('character-length-json-control').text)
+  assert.deepEqual(JSON.parse(cases.get('character-length-json-control')!.text)
     .stages[0].steps[1].derive.n, {len: {literal: 'e\u0301😀'}});
   const all = [...characterLengthSuccesses, ...characterLengthRefusals];
   assert.equal(new Set(all.map(value => value.name)).size, all.length);

@@ -27,7 +27,7 @@ test('default statistical frames include all peers and exclude NULL observations
   assert.equal(statisticalAggregateSuccesses.length, 21);
   assert.equal(statisticalAggregateExecutionFailures.length, 1);
   assert.deepEqual(statisticalAggregateSuccesses.find(x =>
-    x.name === 'statistical-aggregate-analytic-prefix').expected,
+    x.name === 'statistical-aggregate-analytic-prefix')!.expected,
   [{id: 1, v: null}, {id: 2, v: 0}, {id: 3, v: 1}]);
 });
 
@@ -37,19 +37,19 @@ test('unselected DISTINCT statistical ordering retains the original invalid-inpu
     assert.ok(fixture);
     const issue = {original:fixture.text}, result = {$tag:0, _0:issue};
     let projections = 0;
-    const moon = {clientProgramRequestPreparationIssueCode(original) {
+    const moon = {clientProgramRequestPreparationIssueCode(original: unknown) {
       assert.equal(this, moon); assert.equal(original, result); projections++;
       return 'source_invalid_input';
     }};
     assert.throws(() => checkedRequestProgramPreparation(moon, result), error =>
-      error.code === fixture.expectedCode && error.cause === issue);
+      (error as NodeJS.ErrnoException).code === fixture.expectedCode && (error as Error).cause === issue);
     assert.equal(projections, 1);
   }
 });
 
 test('statistical aliases retain one group result through DISTINCT and ordered publication', () => {
   const cases = new Map(statisticalAggregateSuccesses.map(x => [x.name, x]));
-  const json = cases.get('statistical-aggregate-alias-independent-json');
+  const json = cases.get('statistical-aggregate-alias-independent-json')!;
   assert.deepEqual(JSON.parse(json.text), statisticalAliasProgram);
   assert.deepEqual(json.expected, [{v: 2}, {v: 8}, {v: null}]);
   assert.deepEqual(statisticalAliasProgram.stages[1].steps, [
@@ -58,7 +58,7 @@ test('statistical aliases retain one group result through DISTINCT and ordered p
     {sort: [{field: 'v', dir: 'asc', nulls: 'last'}], as: 'statistics'},
   ]);
   for (const name of ['variance-order-sample', 'sample-order-variance', 'quoted-variance-order-sample']) {
-    const item = cases.get('statistical-aggregate-' + name);
+    const item = cases.get('statistical-aggregate-' + name)!;
     assert.deepEqual(item.expected, json.expected);
     assert.deepEqual(item.columns, [{name: 'v', contract: {type: 'number', nullable: true}}]);
     assert.equal(item.sourceReadSessionCount, 1);
@@ -70,11 +70,11 @@ test('statistical aliases retain one group result through DISTINCT and ordered p
 
 test('independent statistics retain NULL, duplicate occurrences and sample cardinality', () => {
   const byName = new Map(statisticalAggregateSuccesses.map(x => [x.name, x]));
-  assert.deepEqual(byName.get('statistical-aggregate-sql-null-exclusion').expected, [{population: 1, sample: 2, population_sd: 1, sample_sd: Math.SQRT2}]);
-  assert.deepEqual(byName.get('statistical-aggregate-singleton').expected, [{population: 0, sample: null, population_sd: 0, sample_sd: null}]);
-  assert.equal(byName.get('statistical-aggregate-empty-typed').columns.length, 4);
-  assert.ok(byName.get('statistical-aggregate-empty-typed').columns.every(x => x.contract.type === 'number' && x.contract.nullable));
-  assert.deepEqual(JSON.parse(byName.get('statistical-aggregate-independent-json').text), statisticalAggregateProgram);
+  assert.deepEqual(byName.get('statistical-aggregate-sql-null-exclusion')!.expected, [{population: 1, sample: 2, population_sd: 1, sample_sd: Math.SQRT2}]);
+  assert.deepEqual(byName.get('statistical-aggregate-singleton')!.expected, [{population: 0, sample: null, population_sd: 0, sample_sd: null}]);
+  assert.equal(byName.get('statistical-aggregate-empty-typed')!.columns!.length, 4);
+  assert.ok(byName.get('statistical-aggregate-empty-typed')!.columns!.every(x => x.contract.type === 'number' && x.contract.nullable));
+  assert.deepEqual(JSON.parse(byName.get('statistical-aggregate-independent-json')!.text), statisticalAggregateProgram);
   assert.deepEqual(statisticalAggregateProgram.stages[0].steps[0].filter, {gt: [{field: 'id'}, {literal: 0}]});
   assert.deepEqual(Object.values(statisticalAggregateProgram.stages[1].steps[0].group.aggregates).map(x => x.fn), ['var_pop', 'var_samp', 'stddev_pop', 'stddev_samp']);
   const cases = [...statisticalAggregateSuccesses, ...statisticalAggregateRefusals, ...statisticalAggregateExecutionFailures];

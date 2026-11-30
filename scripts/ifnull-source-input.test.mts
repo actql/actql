@@ -6,19 +6,19 @@ import {ifnullSuccesses, ifnullRefusals, ifnullExecutionFailures}
 
 test('IFNULL fixtures distinguish NULL, false, empty text and demanded fallback failure', () => {
   const byName = new Map(ifnullSuccesses.map(value => [value.name, value]));
-  assert.deepEqual(byName.get('ifnull-null-fallback').expected, [{value: 7}]);
-  assert.deepEqual(byName.get('ifnull-false-and-empty').expected, [{flag: false, value: ''}]);
-  assert.deepEqual(byName.get('ifnull-false-and-empty').columns, [
+  assert.deepEqual(byName.get('ifnull-null-fallback')!.expected, [{value: 7}]);
+  assert.deepEqual(byName.get('ifnull-false-and-empty')!.expected, [{flag: false, value: ''}]);
+  assert.deepEqual(byName.get('ifnull-false-and-empty')!.columns, [
     {name: 'flag', contract: {type: 'boolean', nullable: false}},
     {name: 'value', contract: {type: 'string', nullable: false, max_utf8_bytes: 8}},
   ]);
-  assert.deepEqual(byName.get('ifnull-typed-null').expected, [{value: null}]);
-  assert.deepEqual(byName.get('ifnull-typed-null').columns,
+  assert.deepEqual(byName.get('ifnull-typed-null')!.expected, [{value: null}]);
+  assert.deepEqual(byName.get('ifnull-typed-null')!.columns,
     [{name: 'value', contract: {type: 'number', nullable: true}}]);
-  assert.deepEqual(byName.get('ifnull-empty').expected, []);
-  assert.deepEqual(byName.get('ifnull-empty').columns,
+  assert.deepEqual(byName.get('ifnull-empty')!.expected, []);
+  assert.deepEqual(byName.get('ifnull-empty')!.columns,
     [{name: 'value', contract: {type: 'number', nullable: false}}]);
-  const control = JSON.parse(byName.get('ifnull-json-control').text);
+  const control = JSON.parse(byName.get('ifnull-json-control')!.text);
   assert.deepEqual(control.stages[0].steps[1].derive.value,
     {coalesce: [{literal: null}, {literal: 7}]});
   const all = [...ifnullSuccesses, ...ifnullRefusals, ...ifnullExecutionFailures];

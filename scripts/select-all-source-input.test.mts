@@ -7,14 +7,14 @@ test('SELECT ALL expectations distinguish multiplicity, NULL, filtering and LIMI
   const byName = new Map(selectAllSuccesses.map(value => [value.name, value]));
   const limited = [{amount: 1}, {amount: 1}, {amount: 2}];
   for (const name of ['json-control', 'sql-limited', 'pipe-limited']) {
-    assert.deepEqual(byName.get('select-all-' + name).expected, limited);
+    assert.deepEqual(byName.get('select-all-' + name)!.expected, limited);
   }
-  assert.notDeepEqual(byName.get('select-all-sql-full').expected,
-    byName.get('select-all-sql-distinct-control').expected);
-  assert.deepEqual(byName.get('select-all-sql-empty').expected, []);
-  assert.deepEqual(byName.get('select-all-sql-empty').columns,
+  assert.notDeepEqual(byName.get('select-all-sql-full')!.expected,
+    byName.get('select-all-sql-distinct-control')!.expected);
+  assert.deepEqual(byName.get('select-all-sql-empty')!.expected, []);
+  assert.deepEqual(byName.get('select-all-sql-empty')!.columns,
     [{name: 'amount', contract: {type: 'number', nullable: true}}]);
-  const control = JSON.parse(byName.get('select-all-json-control').text);
+  const control = JSON.parse(byName.get('select-all-json-control')!.text);
   assert.deepEqual(control.stages[0].steps, [
     {from: 'remote', filter: {literal: true}},
     {select: ['amount', 'id'], as: 'captured'},

@@ -9,11 +9,11 @@ test('graft independent fixture preserves parallel self-loops and both Result co
     {from: 'g', graft_graph: {with: 'g'}, as: 'combined'});
   assert.deepEqual(Object.keys(graphGraftProgram.results).sort(), ['edges', 'nodes']);
   const expected = graphGraftSourceSuccesses[0].results;
-  assert.deepEqual(expected.edges.rows.map(row => [row.edge_key, row.w]), [[10, 2], [11, 5]]);
-  assert.deepEqual(expected.nodes.rows, [{p: 7, part: 7, node_key: 1, labels: ['Person']}]);
+  assert.deepEqual(expected.edges!.rows.map(row => [row.edge_key, row.w]), [[10, 2], [11, 5]]);
+  assert.deepEqual(expected.nodes!.rows, [{p: 7, part: 7, node_key: 1, labels: ['Person']}]);
   assert.deepEqual(JSON.parse(graphGraftSourceSuccesses[0].text), graphGraftProgram);
-  assert.deepEqual(graphGraftSourceSuccesses[1].results.edges.rows, []);
-  assert.deepEqual(graphGraftSourceSuccesses[1].results.nodes.rows, []);
+  assert.deepEqual(graphGraftSourceSuccesses[1].results.edges!.rows, []);
+  assert.deepEqual(graphGraftSourceSuccesses[1].results.nodes!.rows, []);
   const cases = [...graphGraftSourceSuccesses, ...graphGraftSourceRefusals,
     ...graphGraftSourceExecutionFailures];
   assert.equal(new Set(cases.map(item => item.name)).size, cases.length);

@@ -7,19 +7,19 @@ import {orderAggregateExpressionProgram, orderAggregateExpressionSuccesses,
 
 test('ordered aggregate expectations distinguish alias input, NULL and multiplicity', () => {
   const cases = new Map(orderAggregateExpressionSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(JSON.parse(cases.get('order-aggregate-expression-independent-json').text), orderAggregateExpressionProgram);
+  assert.deepEqual(JSON.parse(cases.get('order-aggregate-expression-independent-json')!.text), orderAggregateExpressionProgram);
   assert.deepEqual(orderAggregateExpressionProgram.stages[0].steps[0].filter, {gt: [{field: 'id'}, {literal: 0}]});
-  assert.deepEqual(cases.get('order-aggregate-expression-hidden-count-limit').expected,
+  assert.deepEqual(cases.get('order-aggregate-expression-hidden-count-limit')!.expected,
     [{id: 1}, {id: 4}, {id: 2}]);
-  assert.deepEqual(cases.get('order-aggregate-expression-alias-argument-collision').expected,
+  assert.deepEqual(cases.get('order-aggregate-expression-alias-argument-collision')!.expected,
     [{id: -3, total: 6}, {id: -4, total: 4}, {id: -2, total: 2}, {id: -1, total: 2}]);
-  assert.deepEqual(cases.get('order-aggregate-expression-qualified-argument-control').expected,
+  assert.deepEqual(cases.get('order-aggregate-expression-qualified-argument-control')!.expected,
     [{id: -1, total: 2}, {id: -2, total: 2}, {id: -4, total: 4}, {id: -3, total: 6}]);
-  assert.deepEqual(cases.get('order-aggregate-expression-distinct-selected-expression').expected,
+  assert.deepEqual(cases.get('order-aggregate-expression-distinct-selected-expression')!.expected,
     [{n: 3}, {n: 2}]);
-  assert.deepEqual(cases.get('order-aggregate-expression-nullable-sort').expected,
+  assert.deepEqual(cases.get('order-aggregate-expression-nullable-sort')!.expected,
     [{id: 4}, {id: 2}, {id: 3}, {id: 1}]);
-  assert.deepEqual(cases.get('order-aggregate-expression-empty-global').expected, [{marker: 1}]);
+  assert.deepEqual(cases.get('order-aggregate-expression-empty-global')!.expected, [{marker: 1}]);
 });
 
 test('ordered aggregate cases join normal packed acceptance and its narrow selection', async () => {

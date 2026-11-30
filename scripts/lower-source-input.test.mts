@@ -5,32 +5,32 @@ import {lowerSuccesses, lowerRefusals, lowerExecutionFailures} from './fixtures/
 
 const cases = new Map(lowerSuccesses.map(item => [item.name, item]));
 test('lowercase expectations distinguish default mappings, sigma context and retained marks', () => {
-  assert.deepEqual(cases.get('lower-full-mapping-not-folding').expected, [{value: 'i\u0307 ß ß ﬃ ꭰ ǳ'}]);
-  assert.deepEqual(cases.get('lower-sigma-context').expected,
+  assert.deepEqual(cases.get('lower-full-mapping-not-folding')!.expected, [{value: 'i\u0307 ß ß ﬃ ꭰ ǳ'}]);
+  assert.deepEqual(cases.get('lower-sigma-context')!.expected,
     [{isolated: 'σ', final: 'ος', medial: 'οσα', repeated: 'σσς'}]);
-  assert.deepEqual(cases.get('lower-sigma-overlap-before').expected, [{alone: '\u0345σ', preceded: 'a\u0345ς'}]);
-  assert.deepEqual(cases.get('lower-sigma-overlap-after').expected,
+  assert.deepEqual(cases.get('lower-sigma-overlap-before')!.expected, [{alone: '\u0345σ', preceded: 'a\u0345ς'}]);
+  assert.deepEqual(cases.get('lower-sigma-overlap-after')!.expected,
     [{final: 'aς\u0345', medial: 'aσ\u0345b', modifier: 'aσʰb'}]);
-  assert.deepEqual(cases.get('lower-sigma-supplementary-nonletter').expected, [{before: '🄰ς', after: 'aσ🄰'}]);
-  assert.deepEqual(cases.get('lower-no-normalization').expected,
+  assert.deepEqual(cases.get('lower-sigma-supplementary-nonletter')!.expected, [{before: '🄰ς', after: 'aσ🄰'}]);
+  assert.deepEqual(cases.get('lower-no-normalization')!.expected,
     [{decomposed: 'e\u0301', composed: 'é', mark_order: 'i\u0307\u0323'}]);
-  assert.deepEqual(cases.get('lower-unicode-16-and-supplementary').expected,
+  assert.deepEqual(cases.get('lower-unicode-16-and-supplementary')!.expected,
     [{deseret: '𐐨', garay: '𐵰', cyrillic: 'ᲊ'}]);
-  assert.deepEqual(JSON.parse(cases.get('lower-json-control').text).stages[0].steps[1].derive.value,
+  assert.deepEqual(JSON.parse(cases.get('lower-json-control')!.text).stages[0].steps[1].derive.value,
     {lower: {literal: 'ΟΣ'}});
 });
 
 test('lowercase public fixtures retain checked NULL, parameters, duplicate rows and demand', () => {
-  assert.deepEqual(cases.get('lower-parameter-context').parameters, {text: "AΣ'B"});
-  assert.deepEqual(cases.get('lower-parameter-context').expected, [{value: "aσ'b"}]);
-  assert.deepEqual(cases.get('lower-sql-input').expected,
+  assert.deepEqual(cases.get('lower-parameter-context')!.parameters, {text: "AΣ'B"});
+  assert.deepEqual(cases.get('lower-parameter-context')!.expected, [{value: "aσ'b"}]);
+  assert.deepEqual(cases.get('lower-sql-input')!.expected,
     [{id: 1, value: null}, {id: 2, value: 'ος-20'}, {id: 3, value: 'ος-30'}, {id: 3, value: 'ος-30'}]);
-  assert.deepEqual(cases.get('lower-pipe-input').expected, cases.get('lower-sql-input').expected);
-  assert.deepEqual(cases.get('lower-typed-empty').expected, []);
-  assert.deepEqual(cases.get('lower-typed-empty').columns, cases.get('lower-sql-input').columns);
+  assert.deepEqual(cases.get('lower-pipe-input')!.expected, cases.get('lower-sql-input')!.expected);
+  assert.deepEqual(cases.get('lower-typed-empty')!.expected, []);
+  assert.deepEqual(cases.get('lower-typed-empty')!.columns, cases.get('lower-sql-input')!.columns);
   assert.equal(lowerSuccesses.length, 19);
   assert.equal(lowerRefusals.length, 7);
-  const undeclared = lowerRefusals.find(item => item.name === 'lower-undeclared-parameter');
+  const undeclared = lowerRefusals.find(item => item.name === 'lower-undeclared-parameter')!;
   assert.equal(undeclared.expectedCode, 'ClientProgramParameterUndeclared');
   assert.equal(undeclared.parameterDeclarations, undefined);
   assert.ok(lowerRefusals.filter(item => item !== undeclared)

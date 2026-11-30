@@ -6,21 +6,21 @@ import {qualifiedStarProgram, qualifiedStarSuccesses, qualifiedStarRefusals}
 
 test('qualified star expectations distinguish current columns from retained ranges', () => {
   const cases = new Map(qualifiedStarSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(JSON.parse(cases.get('qualified-star-independent-json').text), qualifiedStarProgram);
+  assert.deepEqual(JSON.parse(cases.get('qualified-star-independent-json')!.text), qualifiedStarProgram);
   assert.deepEqual(qualifiedStarProgram.stages[0].steps[0].filter,
     {gt: [{field: 'id'}, {literal: 0}]});
   assert.deepEqual(qualifiedStarProgram.stages[1].steps[0].sort,
     [{field: 'id', dir: 'asc', nulls: 'first'}]);
-  assert.deepEqual(cases.get('qualified-star-pipe-original-values').expected,
+  assert.deepEqual(cases.get('qualified-star-pipe-original-values')!.expected,
     [{amount: null}, {amount: 20}, {amount: 30}, {amount: 30}]);
-  assert.deepEqual(cases.get('qualified-star-left-join-nullability').columns,
+  assert.deepEqual(cases.get('qualified-star-left-join-nullability')!.columns,
     [{name: 'k', contract: {type: 'number', nullable: true}},
       {name: 'id', contract: {type: 'number', nullable: false}}]);
-  assert.deepEqual(cases.get('qualified-star-grouped-ordinal').expected,
+  assert.deepEqual(cases.get('qualified-star-grouped-ordinal')!.expected,
     [{amount: 20, n: 1}, {amount: 30, n: 2}, {amount: null, n: 1}]);
-  assert.deepEqual(cases.get('qualified-star-typed-empty').columns,
-    cases.get('qualified-star-sql-hidden-order').columns);
-  assert.deepEqual(cases.get('qualified-star-typed-empty').expected, []);
+  assert.deepEqual(cases.get('qualified-star-typed-empty')!.columns,
+    cases.get('qualified-star-sql-hidden-order')!.columns);
+  assert.deepEqual(cases.get('qualified-star-typed-empty')!.expected, []);
   const all = [...qualifiedStarSuccesses, ...qualifiedStarRefusals];
   assert.equal(new Set(all.map(item => item.name)).size, all.length);
 });

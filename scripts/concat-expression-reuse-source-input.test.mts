@@ -24,10 +24,10 @@ test('independent concatenation Programs preserve predicate operands grouping an
 
 test('receiver collision reverses ordered IDs while empty and rejected inputs stay explicit', () => {
   const cases = new Map(concatReuseSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(cases.get('concat-reuse-output-alias-receiver').expected.map(row => row.id), [2, 3, 1, 4]);
-  assert.deepEqual(cases.get('concat-reuse-qualified-input-receiver').expected.map(row => row.id), [1, 2, 3, 4]);
-  assert.deepEqual(cases.get('concat-reuse-group-empty').expected, []);
-  assert.deepEqual(cases.get('concat-reuse-distinct-empty').expected, []);
+  assert.deepEqual(cases.get('concat-reuse-output-alias-receiver')!.expected.map(row => row.id), [2, 3, 1, 4]);
+  assert.deepEqual(cases.get('concat-reuse-qualified-input-receiver')!.expected.map(row => row.id), [1, 2, 3, 4]);
+  assert.deepEqual(cases.get('concat-reuse-group-empty')!.expected, []);
+  assert.deepEqual(cases.get('concat-reuse-distinct-empty')!.expected, []);
   assert.equal(concatReuseRefusals.length, 4);
   assert.ok(concatReuseRefusals.every(item => item.expectedCode === 'ClientProgramInvalidInput'));
   assert.ok(concatReuseSuccesses.every(item => item.sourceReadSessionCount === 1));

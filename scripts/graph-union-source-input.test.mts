@@ -7,11 +7,11 @@ import {graphUnionProgram, graphUnionSourceSuccesses, graphUnionSourceRefusals,
 test('union fixtures distinguish occurrences and nonassociative fold order', () => {
   const byName = new Map(graphUnionSourceSuccesses.map(x => [x.name, x]));
   assert.deepEqual(graphUnionProgram.stages[0].steps[3].union_graphs.with, ['g', 'g']);
-  assert.deepEqual(byName.get('graph-union-repeated-peer-list-edges').results.edges.rows,
+  assert.deepEqual(byName.get('graph-union-repeated-peer-list-edges')!.results.edges!.rows,
     [{w: 6, part: 7, edge_key: 10, labels: ['R']}, {w: 15, part: 7, edge_key: 11, labels: ['R']}]);
-  assert.equal(byName.get('graph-union-forward-fold-order-nodes').results.nodes.rows[0].p, 8.75);
-  assert.equal(byName.get('graph-union-reverse-fold-order-nodes').results.nodes.rows[0].p, 10.5);
-  assert.deepEqual(JSON.parse(byName.get('graph-union-independent-json').text), graphUnionProgram);
+  assert.equal(byName.get('graph-union-forward-fold-order-nodes')!.results.nodes!.rows[0].p, 8.75);
+  assert.equal(byName.get('graph-union-reverse-fold-order-nodes')!.results.nodes!.rows[0].p, 10.5);
+  assert.deepEqual(JSON.parse(byName.get('graph-union-independent-json')!.text), graphUnionProgram);
   assert.ok(graphUnionSourceSuccesses.every(x => x.sourceReadCount === 0));
   const cases = [...graphUnionSourceSuccesses, ...graphUnionSourceRefusals, ...graphUnionSourceExecutionFailures];
   assert.equal(new Set(cases.map(x => x.name)).size, cases.length);
@@ -37,7 +37,7 @@ test('union shape refusals retain the typed invalid-input boundary', () => {
   for (const [index, call] of [
     [1, 'union_graphs(with: [])'],
     [5, 'union_graphs(with: g, extra: true)'],
-  ]) {
+  ] as const) {
     const name = 'graph-union-refuse-' + index;
     const matches = graphUnionSourceRefusals.filter(value => value.name === name);
     assert.equal(matches.length, 1, name);
@@ -47,8 +47,8 @@ test('union shape refusals retain the typed invalid-input boundary', () => {
   // Name/syntax and common compatibility controls keep their existing owner.
   for (const index of [0, 2, 3, 4, 8]) {
     assert.equal(graphUnionSourceRefusals.find(value =>
-      value.name === 'graph-union-refuse-' + index).expectedCode, undefined);
+      value.name === 'graph-union-refuse-' + index)!.expectedCode, undefined);
   }
   assert.equal(graphUnionSourceRefusals.find(value =>
-    value.name === 'graph-union-refuse-7').expectedCode, 'ClientProgramInvalidInput');
+    value.name === 'graph-union-refuse-7')!.expectedCode, 'ClientProgramInvalidInput');
 });

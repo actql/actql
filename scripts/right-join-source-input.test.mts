@@ -6,20 +6,20 @@ import {rightJoinProgram, rightJoinSuccesses, rightJoinRefusals}
 
 test('RIGHT JOIN oracles retain preserved-side rows types and multiplicity', () => {
   const cases = new Map(rightJoinSuccesses.map(item => [item.name, item]));
-  assert.deepEqual(JSON.parse(cases.get('right-join-independent-json').text), rightJoinProgram);
+  assert.deepEqual(JSON.parse(cases.get('right-join-independent-json')!.text), rightJoinProgram);
   const join = rightJoinProgram.stages[1].steps[1];
   assert.equal(join.from, 'preserved');
   assert.equal(join.join.with, 'records');
   assert.equal(join.join.kind, 'left');
   assert.equal(join.join.max_output_rows, 10);
-  assert.deepEqual(cases.get('right-join-using-star-order').columns.map(column => column.name), ['id', 'amount']);
-  assert.deepEqual(cases.get('right-join-using-qualified-sides').expected,
+  assert.deepEqual(cases.get('right-join-using-star-order')!.columns.map(column => column.name), ['id', 'amount']);
+  assert.deepEqual(cases.get('right-join-using-qualified-sides')!.expected,
     [{id: 4, original: null, preserved: 4, amount: null}]);
-  assert.deepEqual(cases.get('right-join-alias-order-collision').expected.map(row => row.id), [-3, -3, -3, -3, -2, -1]);
-  assert.deepEqual(cases.get('right-join-qualified-order-control').expected.map(row => row.id), [-1, -2, -3, -3, -3, -3]);
-  assert.equal(cases.get('right-join-empty-left').expected[0].preserved, 4);
-  assert.equal(cases.get('right-join-duplicate-matches').expected.length, 2);
-  assert.deepEqual(cases.get('right-join-empty-right').expected, []);
+  assert.deepEqual(cases.get('right-join-alias-order-collision')!.expected.map(row => row.id), [-3, -3, -3, -3, -2, -1]);
+  assert.deepEqual(cases.get('right-join-qualified-order-control')!.expected.map(row => row.id), [-1, -2, -3, -3, -3, -3]);
+  assert.equal(cases.get('right-join-empty-left')!.expected[0].preserved, 4);
+  assert.equal(cases.get('right-join-duplicate-matches')!.expected.length, 2);
+  assert.deepEqual(cases.get('right-join-empty-right')!.expected, []);
   const all = [...rightJoinSuccesses, ...rightJoinRefusals];
   assert.equal(new Set(all.map(item => item.name)).size, all.length);
 });

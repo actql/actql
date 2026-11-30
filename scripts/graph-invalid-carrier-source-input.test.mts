@@ -12,7 +12,7 @@ test('known Relation inputs to Graph operations require exact invalid-input refu
       'FROM g |> node_rows() |> union_graphs(with: g)'],
     [graphMatchSourceRefusals, 'graph-match-invalid-relation-is-not-graph',
       'FROM n |> match_nodes('],
-  ]) {
+  ] as const) {
     const item = items.find(item => item.name === name);
     assert.ok(item, name);
     assert.equal(item.expectedCode, 'ClientProgramInvalidInput', name);

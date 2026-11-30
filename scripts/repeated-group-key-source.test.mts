@@ -22,13 +22,13 @@ test('repeated grouping control contains one independently authored computed key
 
 test('repeated-key corpus keeps distinct receivers and Pipe aliases observable', () => {
   const cases = new Map(repeatedGroupKeySuccesses.map(value => [value.name, value]));
-  assert.deepEqual(cases.get('group-ordinal-repeated-key-distinct-property-receivers').expected,
+  assert.deepEqual(cases.get('group-ordinal-repeated-key-distinct-property-receivers')!.expected,
     [{score: 1, other: 10, n: 1}, {score: 1, other: 20, n: 3}]);
-  assert.deepEqual(cases.get('group-ordinal-repeated-key-alias-input-collision').expected,
+  assert.deepEqual(cases.get('group-ordinal-repeated-key-alias-input-collision')!.expected,
     [{amount: -30, n: 2}, {amount: -20, n: 1}, {amount: null, n: 1}]);
-  assert.deepEqual(cases.get('group-ordinal-pipe-repeated-value-separate-names').columns.map(column => column.name),
+  assert.deepEqual(cases.get('group-ordinal-pipe-repeated-value-separate-names')!.columns!.map(column => column.name),
     ['first', 'second', 'n']);
-  assert.deepEqual(cases.get('group-ordinal-repeated-key-empty').expected, []);
+  assert.deepEqual(cases.get('group-ordinal-repeated-key-empty')!.expected, []);
   assert.equal(repeatedGroupKeySuccesses.length, 8);
   assert.equal(groupOrdinalSuccesses.length, 33);
   const all = [...groupOrdinalSuccesses, ...groupOrdinalRefusals];
