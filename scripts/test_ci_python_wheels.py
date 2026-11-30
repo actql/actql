@@ -1577,7 +1577,7 @@ class PublicLifecycleTests(unittest.TestCase):
             'succeeded-result-saved': 'public_succeeded_execute_typed_result_same_saved_and_close',
             'publication-unknown': 'public_commit_reply_loss_original_lookup_same_result_without_reexecution',
             'task-drive-mixed': 'public_core_derived_task_drive_mixed_quanta_joined_result_same_saved',
-            'cancellation-drive-start': 'public_cancel_between_derived_drives_before_first_input_feed',
+            'cancellation-before-activation': 'public_cancel_reserved_task_before_activation',
         }
         return {'success': True, 'actualCases': 1, 'case': cases[name],
                 'module_sha256': hashlib.sha256(module.read_bytes()).hexdigest(), 'image_sha256': self.image_digest,
@@ -1594,19 +1594,20 @@ class PublicLifecycleTests(unittest.TestCase):
             def run(name, args, **options):
                 self.assertEqual(args[0], Path('/selected/python'))
                 self.assertEqual(args[2], module)
-                self.assertEqual(options, {'timeout': 120 if name == 'cancellation-drive-start' else 300})
+                self.assertEqual(options, {'timeout': 120 if name == 'cancellation-before-activation' else 300})
                 calls.append((name, args))
                 return json.dumps(self.observation(name, module)).encode()
             result = ci.accept_public_lifecycle(run, Path('/selected/python'), module, receipt, path, platform_artifact=path / 'artifact')
             self.assertEqual([name for name, _ in calls],
                 ['cancellation-saved', 'cancellation-precommit', 'state-unknown', 'state-partial-close',
-                 'succeeded-result-saved', 'publication-unknown', 'task-drive-mixed', 'cancellation-drive-start'])
+                 'succeeded-result-saved', 'publication-unknown', 'task-drive-mixed',
+                 'cancellation-before-activation'])
             self.assertEqual([args[4] for _, args in calls[:4]],
                 ['process-state', 'precommit-state', 'fault-state', 'partial-state'])
             by_name = dict(calls)
             self.assertEqual(by_name['publication-unknown'][4], 'commit-unknown')
             self.assertEqual(by_name['task-drive-mixed'][4], 'task-drive-mixed')
-            self.assertEqual(by_name['cancellation-drive-start'][4], 'drive-start-state')
+            self.assertEqual(by_name['cancellation-before-activation'][4], 'reserved-task-state')
             for name in by_name:
                 self.assertEqual(by_name[name][-2:], ['--platform-artifact', path / 'artifact'])
             self.assertEqual(result['image_sha256'], self.image_digest)
@@ -1685,7 +1686,7 @@ class PublicLifecycleTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'Incomplete original task-drive'):
                     ci.accept_public_lifecycle(run, Path('/python'), module, receipt, path, platform_artifact=path / 'artifact')
                 self.assertEqual(calls[-1], 'task-drive-mixed')
-                self.assertNotIn('cancellation-drive-start', calls)
+                self.assertNotIn('cancellation-before-activation', calls)
                 self.assertFalse((path / 'public-lifecycle.json').exists())
 
     def test_original_module_and_failure_cannot_be_substituted(self):

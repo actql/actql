@@ -1,8 +1,9 @@
 """Actual public SDK cancellation through the retained Local worker.
 
-An explicit physical lock scheduling barrier holds the worker after one actual
-incomplete provider quantum and after its reader/lock return. No Core decision,
-task, request, cancellation, stop observation or provider outcome is mocked.
+An explicit physical lock scheduling barrier holds the worker at a returned
+Read, after task reservation or an incomplete provider quantum. No Core
+decision, task, request, cancellation, stop observation or provider outcome is
+mocked.
 The platform image and SQLite are the selected source acceptance components.
 """
 import argparse
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
 from actql_sdk import AsyncClient, ClientError
 from actql_sdk._local_core import (
-    LocalCoreError, LocalTaskProgress, _TaskDrive,
+    LocalCoreError, LocalTaskProgress,
 )
 from actql_sdk._local_product import (
     _OriginalExecution, _LOCAL_SELECTION,
@@ -68,14 +69,14 @@ def assert_original_cancellation_worker(work, host, *, precommit):
 class OriginalQuantumBarrier:
     """Retain the same physical RLock; pause only after its full release."""
 
-    def __init__(self, lock, binding, *, after_start=False):
+    def __init__(self, lock, binding, *, before_activation=False):
         self.original = lock
         self.binding = binding
         self.depth = local()
         self.entered, self.resume = Event(), Event()
         self.armed = self.paused = False
         self.latest = None
-        self.after_start = after_start
+        self.before_activation = before_activation
 
     def acquire(self, *args, **kwargs):
         acquired = self.original.acquire(*args, **kwargs)
@@ -91,7 +92,7 @@ class OriginalQuantumBarrier:
             self.paused = True
             if self.binding._observed_reader is not None:
                 raise AssertionError('A physical reader escaped its bounded quantum')
-            if not self.after_start and (self.latest is None or self.latest.complete):
+            if not self.before_activation and (self.latest is None or self.latest.complete):
                 raise AssertionError('The worker did not return its lock between provider quanta')
             self.entered.set()
             if not self.resume.wait(30):
@@ -111,14 +112,14 @@ async def main():
     parser.add_argument('scratch', type=Path)
     parser.add_argument('mode', nargs='?', choices=(
         'default-state', 'fault-state', 'partial-state', 'process-state',
-        'precommit-state', 'drive-start-state',
+        'precommit-state', 'reserved-task-state',
     ))
     parser.add_argument('--platform-artifact', type=Path, required=True)
     args = parser.parse_args()
     default_state = args.mode is not None
     selection = args.mode or 'explicit'
     precommit = selection == 'precommit-state'
-    after_start = selection == 'drive-start-state'
+    before_activation = selection == 'reserved-task-state'
     image = selected_image(args.module, args.platform_artifact)
     digest = image.recipe.module_sha256
     scratch = args.scratch
@@ -130,23 +131,29 @@ async def main():
     try:
         host = open_original(core, state)
         client = await AsyncClient._connect_local(host)
-        barrier = OriginalQuantumBarrier(core._lock, host._installation.binding, after_start=after_start)
+        barrier = OriginalQuantumBarrier(
+            core._lock, host._installation.binding, before_activation=before_activation)
         core._lock = barrier
         original_drive = core.drive_task_step
+        original_reserve = core.reserve_next_sdk_task
+
+        def observe_reservation(compute, current_configuration):
+            task = original_reserve(compute, current_configuration)
+            if task is not None:
+                # The next Common drive can both start the task and spend a
+                # quantum. Stop at the actual preceding returned Read.
+                assert not barrier.armed
+                assert core._call('task', 'started', task.handle) == -33
+                assert core._call('task', 'progress', task.handle, 0) == -33
+                barrier.armed = True
+            return task
 
         def observe_quantum(task, quantum):
+            assert not before_activation, 'Cancelled reserved task reached its first drive'
             step = original_drive(task, quantum)
-            # Read the SAME original bounded provider observation. Startup and
-            # input-feed steps have no provider progress and cannot arm this
-            # barrier. Task completion remains the separate drive result.
+            # Read the same original bounded provider observation. Task
+            # completion remains the separate drive result.
             fields = [core._call('task', 'progress', task.handle, index) for index in range(4)]
-            if after_start and not barrier.armed:
-                # Actual activation returned; the same task has no provider
-                # advance observation yet. Absence is not fabricated progress.
-                assert step is not _TaskDrive.COMPLETE and fields[0] == -33
-                assert core._call('task', 'started', task.handle) == 0
-                barrier.armed = True
-                return step
             if fields[0] in (0, 1) and fields[1] in (0, 1) and min(fields[2:]) >= 0:
                 progress = LocalTaskProgress(fields[0] == 1, fields[1] == 1, fields[2], fields[3])
                 barrier.latest = progress
@@ -164,6 +171,8 @@ async def main():
             return original_commit(*args, **kwargs)
 
         with patch.object(core, 'drive_task_step', side_effect=observe_quantum), \
+                (patch.object(core, 'reserve_next_sdk_task', side_effect=observe_reservation)
+                 if before_activation else nullcontext()), \
                 (patch.object(host, '_store_original_commit', side_effect=pause_original_commit)
                  if precommit else nullcontext()):
             query = ('SELECT 1 AS n' if precommit else
@@ -180,8 +189,8 @@ async def main():
             assert len(host._physical_work) == 1
             work = host._physical_work[0]
             assert not work.stopped
-            if after_start:
-                assert barrier.latest is None
+            if before_activation:
+                assert barrier.latest is None and len(host._tasks) == 1
             else:
                 assert barrier.latest is not None and barrier.latest.complete is precommit
             assert work._owner is host._public_run_references[0].run
@@ -349,7 +358,7 @@ async def main():
         'case': (('public_state_commit_reply_loss_original_readback_without_rewrite' if selection == 'fault-state' else
                   'public_state_partial_input_close_same_original_retirement' if selection == 'partial-state' else
                   'public_default_cancel_separate_process_saved_without_reprepare' if selection == 'process-state' else
-                  'public_cancel_between_derived_drives_before_first_input_feed' if after_start else
+                  'public_cancel_reserved_task_before_activation' if before_activation else
                   'public_cancel_before_original_publication_commit_refuses_write_and_retires_same_work' if precommit else
                   'public_default_cancel_status_terminal_same_saved_original_without_reprepare')
                  if default_state else 'public_submit_active_provider_cancel_same_lookup_original_stop_cleanup_and_close'),
