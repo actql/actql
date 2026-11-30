@@ -25,7 +25,8 @@ from ._local_storage_physical import (
     _MODEL_CALL_JOURNAL, _SQLITE_STATEMENT_CACHE, _TARGET_READ_KEYS, _TARGET_READ_KEY_BYTES,
     _InventoryIssue, _OrderedInventory, _METADATA_FENCE_KEYS, _PUBLICATION_FENCE_BATCH,
     _STAGED_DELIVERY_BODY_BUNDLE_KEYS, _EXACT_INVENTORY_MEMBERS,
-    _PHYSICAL_BODY_CONTROL, _PHYSICAL_BODY_SLOT, _encode_physical_body_batch)
+    _PHYSICAL_BODY_CONTROL, _PHYSICAL_BODY_SLOT, _PHYSICAL_BODY_UNFUNDED_REPLY,
+    _PhysicalBodyWindowUnfunded, _encode_physical_body_batch)
 
 
 
@@ -91,6 +92,7 @@ _BODY_READ_EXACT = 0
 _BODY_READ_LOOKUP = 1
 _BODY_READ_PREWRITE = 2
 _BODY_READ_STAGED = 3
+_BODY_READ_PREPAID = 4
 _DELIVERY_RUN_CONTROL_EXPORTS = (
     _FIRST_STORAGE_PREPARE_EXPORT,
     _FIRST_STORAGE_VALIDATION_EXPORT, _TERMINAL_STORAGE_EXPORT, _SAVED_READER_FACTS_EXPORT,
@@ -2474,9 +2476,10 @@ class LocalByteStore:
             entered = False
             try:
                 check_frame(view)
-                if (view.read_body_batch is not read_body_batch
-                        or mode not in (_BODY_READ_EXACT, _BODY_READ_LOOKUP, _BODY_READ_PREWRITE, _BODY_READ_STAGED)):
+                if view.read_body_batch is not read_body_batch or type(mode) is not int or not 0 <= mode < 8:
                     raise ValueError('Invalid original Local body-batch frame')
+                prepaid = bool(mode & _BODY_READ_PREPAID)
+                mode &= _BODY_READ_PREPAID - 1
                 initial_publication = mode == _BODY_READ_LOOKUP
                 delivery = mode in (_BODY_READ_PREWRITE, _BODY_READ_STAGED)
                 after_delivery_write = mode == _BODY_READ_STAGED
@@ -2555,7 +2558,12 @@ class LocalByteStore:
                 cap = capacity
                 reading = entered = True
                 target_fence(required_current, baseline)
-                rows = database.read_body_batch((), tuple(wanted), cap, body_capacity=copy_room)
+                try:
+                    rows = database.read_body_batch(
+                        (), tuple(wanted), cap, body_capacity=copy_room, prepaid=prepaid)
+                except _PhysicalBodyWindowUnfunded:
+                    target_fence(required_current, baseline)
+                    return _PHYSICAL_BODY_UNFUNDED_REPLY
                 target_fence(required_current, baseline)
                 if rows is None:
                     return _encode_physical_body_batch(None, (), cap)

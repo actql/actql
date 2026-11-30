@@ -3,7 +3,7 @@
 #define ACTQL_COMPILER_CORE_ABI_H
 #include <stddef.h>
 typedef struct { const char *name; const char *parameters; const char *result; } actql_compiler_signature;
-#define ACTQL_COMPILER_CORE_ABI 170
+#define ACTQL_COMPILER_CORE_ABI 172
 static const actql_compiler_signature actql_compiler_imports[] = {
     {"execution_child_admit", "i64", "i32"},
     {"execution_child_capacity", "i64 i32", "i64"},
@@ -132,7 +132,6 @@ static const actql_compiler_signature actql_compiler_exports[] = {
     {"actql_payload_record_confirm", "i64 i32 i32 i32", "i32"},
     {"actql_payload_record_length", "i64 i32", "i32"},
     {"actql_payload_record_produce", "i64 i32 i32", "i32"},
-    {"actql_payload_record_read_saved_descriptor", "i64 i32 i32", "i64"},
     {"actql_payload_record_reserve", "i64 i32 i32 i64", "i32"},
     {"actql_payload_record_validate", "i64 i32 i32", "i32"},
     {"actql_payload_request_close", "i64 i32", "i32"},
@@ -184,14 +183,14 @@ static const actql_compiler_signature actql_compiler_exports[] = {
     {"actql_publication_commit_export_observe_sdk_terminal", "i64 i32 i32", "i32"},
     {"actql_publication_commit_export_prepare_sdk_payload_input", "i64 i32 i64 i32", "i32"},
     {"actql_publication_commit_export_prepare_sdk_payload_selection", "i64 i32 i64 i32", "i32"},
-    {"actql_publication_commit_export_prepare_sdk_read_delivery_storage", "i64 i32 i32 i32 i32 i64", "i32"},
+    {"actql_publication_commit_export_prepare_sdk_read_delivery_storage", "i64 i32 i32 i32 i32 i64 i64", "i32"},
     {"actql_publication_commit_export_prepare_sdk_saved_payload", "i64 i32 i32 i64 i32 i32 i32", "i32"},
     {"actql_publication_commit_export_produce", "i64 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_index_key", "i64 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_lookup_dependencies", "i64 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_observed_index", "i64 i32 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_run_state", "i64 i32 i32 i32", "i32"},
-    {"actql_publication_commit_export_produce_sdk_delivery_lookup", "i64 i32 i32 i32 i32", "i32"},
+    {"actql_publication_commit_export_produce_sdk_delivery_lookup", "i64 i32 i32 i32 i32 i64", "i32"},
     {"actql_publication_commit_export_produce_sdk_payload_chunk", "i64 i32 i32 i32 i64 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_sdk_terminal_storage", "i64 i32 i32 i64 i32 i32", "i32"},
     {"actql_publication_commit_export_produce_storage_window", "i64 i32 i32 i32 i32", "i32"},
@@ -287,6 +286,7 @@ static const actql_compiler_signature actql_compiler_exports[] = {
     {"actql_source_reserve_configuration", "i64 i32 i32", "i32"},
     {"actql_source_start", "i64 i32", "i32"},
     {"actql_source_started", "i64 i32", "i32"},
+    {"actql_submission_advance_saved_read", "i64 i32 i32 i32 i64", "i64"},
     {"actql_submission_begin_cleanup", "i64 i32", "i32"},
     {"actql_submission_cancellation_stop_interest", "i64 i32 i32 i32", "i32"},
     {"actql_submission_close", "i64 i32", "i32"},

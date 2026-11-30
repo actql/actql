@@ -229,9 +229,9 @@ fn validate_original_publication_payload_binding(
       is Some((actual, original)) &&
       physical_equal(parent, actual) &&
       physical_equal(saved, original) &&
-      saved.source is Some(source) &&
-      saved.owner is Some(owner) &&
-      saved.view is Some(view) &&
+      saved.planning is Some(plan) &&
+      plan.source() is Some(source) &&
+      plan.context() is Some((owner, view)) &&
       value.run_configurations.get(current_configuration) is Some(current) else {
       return -2
     }
@@ -250,7 +250,7 @@ fn validate_original_publication_payload_binding(
       let expected = payload.saved_descriptor_reader
       payload.saved_descriptor_reader = 0L
       match
-        saved_result_read_current(value, parent, current, saved.result_name) {
+        saved_result_read_current(value, parent, current, saved.request.result_name) {
         Err(code) => return code
         Ok(_) => ()
       }
@@ -279,7 +279,7 @@ fn validate_original_publication_payload_binding(
         current.account,
         owner,
         view,
-        saved.result_name,
+        saved.request.result_name,
       ) {
       Ok(ordinals) if ordinals == (result, binding_index) => return 0
       _ => return -32

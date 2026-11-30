@@ -1,12 +1,4 @@
 ///|
-priv enum SavedResultMetadata {
-  Planning(Int)
-  AwaitingCurrent
-  Available
-  Refused
-}
-
-///|
 /// One read operation's original metadata and input loans, never an executable
 /// Run, grant or process cache. Partial validation remains attached to the same
 /// output until explicit close; the physical Host owns its snapshot/FD duties.
@@ -16,10 +8,9 @@ priv struct StoredSavedResultRead {
   mut source_run_point : @host.ClientJournalReadPoint?
   mut source_index_point : @host.ClientJournalReadPoint?
   publication_binding : String
-  result_name : String
+  request : @local_run.LocalSavedReadRequest
   fences : Array[(String, String, Int64, Bytes)]
-  mut source : @local_run.LocalSDKReadSource?
-  mut policy_capacity : @resources.CapacityReservation?
+  policy_capacity : Ref[@resources.CapacityReservation?]
   mut selection_capacity : @resources.CapacityReservation?
   mut metadata_transfer_capacity : @resources.CapacityReservation?
   mut result_ordinal : Int
@@ -27,15 +18,10 @@ priv struct StoredSavedResultRead {
   mut expires_at : Int64
   mut selection : @publication.LocalSDKResultReadSelection?
   mut finite : @host.ClientLocalRunPolicyOriginal?
-  mut owner : @publication.PublicationCommitPreparation?
+  mut planning : @local_run.LocalSavedReadPlan?
+  mut descriptor : Int?
   mut reader_payload : Int?
-  mut view : @publication.PublicationCommitReadView?
-  mut commit_observation : Bool
-  mut metadata : SavedResultMetadata
 }
-
-///|
-const SAVED_RESULT_ADVANCES_PER_PHASE : Int = 250000
 
 ///|
 fn saved_result_read_current(
@@ -71,11 +57,39 @@ fn saved_result_read_current(
 }
 
 ///|
+fn saved_read_request_object(cursor : @decode.Cursor) -> Result[@decode.ObjectView, Int] {
+  @decode.closed_object(cursor, [
+    "namespaceId", "authorityScopeCid", "runDefinitionCid", "resultName", "format",
+    "attemptId", "operation",
+  ]).map_err(_ => -31)
+}
+
+///|
+fn saved_read_operation_input(object : @decode.ObjectView) -> Result[
+  @local_run.LocalSavedReadRequest,
+  Int,
+] {
+  guard required_text(object, "resultName") is Some(result_name) &&
+    !result_name.is_empty() &&
+    required_text(object, "format") is Some(format) &&
+    required_text(object, "attemptId") is Some(attempt_id) else {
+    return Err(-31)
+  }
+  let operation : @local_run.LocalSavedReadOperation = match required_text(object, "operation") {
+    Some("read") => ReadResult
+    Some("delivery-attempt") => ObserveDeliveryAttempt
+    _ => return Err(-31)
+  }
+  Ok({ operation, result_name, format, attempt_id, })
+}
+
+///|
 fn begin_saved_result_read(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
-) -> Result[Unit, Int] {
+  operation : @local_run.LocalSavedReadOperation,
+) -> Result[SavedJournalReadPhase, Int] {
   guard saved_result_projection_kind(record.kind) &&
     record.saved_result is None &&
     configuration.sdk is Some(sdk) &&
@@ -83,14 +97,12 @@ fn begin_saved_result_read(
     value.host_currents.get(current_handle) is Some(current) &&
     record.borrow is Ok(borrow) &&
     input_cursor(value, borrow.slot) is Some(cursor) &&
-    @decode.closed_object(cursor, [
-      "namespaceId", "authorityScopeCid", "runDefinitionCid", "resultName",
-    ])
-    is Ok(object) &&
-    required_text(object, "resultName") is Some(result_name) &&
-    !result_name.is_empty() else {
+    saved_read_request_object(cursor) is Ok(object) &&
+    saved_read_operation_input(object) is Ok(request) &&
+    request.operation == operation else {
     return Err(-31)
   }
+  let result_name = request.result_name
   let permission = () => {
     saved_result_read_current(value, record, configuration, result_name)
   }
@@ -180,10 +192,9 @@ fn begin_saved_result_read(
     source_run_point: None,
     source_index_point: None,
     publication_binding,
-    result_name,
+    request,
     fences: effect_fences,
-    source: None,
-    policy_capacity: None,
+    policy_capacity: Ref(None),
     selection_capacity: None,
     metadata_transfer_capacity: None,
     result_ordinal: -1,
@@ -191,11 +202,9 @@ fn begin_saved_result_read(
     expires_at: -1L,
     selection: None,
     finite: None,
-    owner: None,
+    planning: None,
+    descriptor: None,
     reader_payload: None,
-    view: None,
-    commit_observation: false,
-    metadata: Refused,
   }
   // The lookup and contract reads share the same physical observation. This
   // local handoff binds the one newly constructed holder to that Read.
@@ -415,9 +424,8 @@ fn begin_saved_result_read(
       { key, revision, body, },
     )
   }
-  retained.owner = Some(owner)
-  retained.metadata = Planning(SAVED_RESULT_ADVANCES_PER_PHASE)
-  Ok(())
+  retained.planning = Some(@local_run.local_saved_read_plan(owner, request))
+  Ok(phase)
 }
 
 ///|
@@ -449,35 +457,13 @@ fn observe_changed_saved_run(
 ///|
 // A planning turn consumes only the contracts already admitted in the
 // original Read. It has no current supplier and cannot produce coordinates.
-fn advance_saved_result_read(
-  retained : StoredSavedResultRead,
-  owner : @publication.PublicationCommitPreparation,
-  remaining : Int,
-) -> Result[Int, Int] {
-  retained.metadata = Refused
-  match
-    owner.advance_stored_read(
-      retained.view,
-      remaining,
-      SAVED_RESULT_ADVANCES_PER_PHASE,
-    ) {
-    @publication.StoredReadPending(view, left) => {
-      retained.view = view
-      retained.commit_observation = view is Some(_)
-      retained.metadata = Planning(left)
-      Ok(1)
-    }
-    @publication.StoredReadAwaitingCurrent(view) => {
-      retained.view = Some(view)
-      retained.commit_observation = true
-      retained.metadata = AwaitingCurrent
-      Ok(2)
-    }
-    @publication.StoredReadRefused(view, observed, exhausted) => {
-      retained.view = view
-      retained.commit_observation = observed
-      Err(if exhausted { -34 } else { -31 })
-    }
+fn advance_saved_result_read(plan : @local_run.LocalSavedReadPlan) -> Int {
+  match plan.advance() {
+    Ok(true) => 2
+    Ok(false) => 1
+    Err(@local_run.InactiveSavedRead) => -33
+    Err(@local_run.ExhaustedSavedRead) => -34
+    Err(@local_run.InvalidSavedRead) => -31
   }
 }
 
@@ -487,18 +473,16 @@ fn finish_saved_result_read(
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
   current_check : () -> Result[Unit, Int],
-) -> Result[Unit, Int] {
+) -> Result[@local_run.LocalSDKReadSource, Int] {
   guard record.saved_result is Some(retained) &&
-    retained.owner is Some(owner) &&
-    retained.view is Some(view) &&
+    retained.planning is Some(plan) &&
+    plan.context() is Some((owner, view)) &&
     retained.finite is Some(finite) &&
     retained.selection is Some(selection) &&
     configuration.sdk is Some(sdk) else {
     return Err(-33)
   }
-  guard owner.view_contract(view, 5) is Ok(request) &&
-    owner.view_contract(view, 7) is Ok(index) &&
-    @publication.project_public_index_read(index) is Ok(index_read) else {
+  guard plan.publication_request() is Some((request, request_cid)) else {
     return Err(-31)
   }
   guard configuration.host_current is Some(current_handle) &&
@@ -519,7 +503,7 @@ fn finish_saved_result_read(
       sdk.publication_store,
       installation.original,
       request,
-      index_read.publication_request_cid,
+      request_cid,
       retained.publication_binding,
       authority,
       physical,
@@ -527,141 +511,55 @@ fn finish_saved_result_read(
     return Err(-32)
   }
   let snapshot = retained.snapshot
-  let result_name = retained.result_name
+  let result_name = retained.request.result_name
   guard configuration.source_free_result_policy is Some(source_policy) else {
     return Err(-32)
   }
-  // Reserve quote controls before constructing the accepted-Run policy
-  // callback. Its same Saved projection retains the ticket on any refusal.
-  let accepted_policy = @publication.local_sdk_result_read_selection_uses_accepted_run_policy(
-    selection,
-  )
-  let mut held = 0L
-  let mut high = 0L
-  if accepted_policy {
-    guard retained.policy_capacity is None else { return Err(-33) }
-    guard @host.client_task_policy_construction_capacity(@host.Collection)
-      is Some((control_retained, control_scratch)) &&
-      @execution.checked_preparation_add_product(
-        control_retained, control_scratch, 1L,
-      )
-      is Some(control_total) else {
-      return Err(-4)
-    }
-    match
-      @resources.reserve_capacity(value.root, control_retained, control_total) {
-      Ok(capacity) => {
-        held = control_retained
-        high = control_total
-        retained.policy_capacity = Some(capacity)
-      }
-      Err(_) => return Err(-4)
-    }
-  }
-  let policy_issue : Ref[Int?]? = if accepted_policy {
-    Some(Ref(None))
-  } else {
-    None
-  }
-  let fund : ((@host.ClientTaskPolicyConstructionStage) -> Bool)? = if policy_issue
-    is Some(first_issue) {
-    Some(stage => {
-      guard first_issue.val is None &&
-        retained.policy_capacity is Some(capacity) &&
-        @host.client_task_policy_construction_capacity(stage)
-        is Some((next_held, scratch)) &&
-        @execution.checked_preparation_add_product(held, next_held, 1L)
-        is Some(total) &&
-        @execution.checked_preparation_add_product(total, scratch, 1L)
-        is Some(peak) else {
-        if first_issue.val is None {
-          first_issue.val = Some(-4)
-        }
-        return false
-      }
-      let peak = Int64::max(high, peak)
-      if @resources.grow_capacity_reservation(value.root, capacity, total, peak)
-        is Err(_) {
-        first_issue.val = Some(-4)
-        return false
-      }
-      held = total
-      high = peak
-      match current_check() {
-        Err(code) => {
-          first_issue.val = Some(code)
-          false
-        }
-        Ok(_) => true
-      }
-    })
-  } else {
-    None
-  }
-  let source = match
-    @local_run.prepare_local_saved_sdk_read_source(
-      snapshot,
-      finite,
-      source_policy,
-      configuration.account,
-      configuration.tuple.principal,
-      configuration.tuple.connection,
-      sdk.adoption_cid,
-      owner,
-      view,
-      selection~,
-      fund_accepted_policy=fund,
+  let (source, held) = match
+    @local_run.prepare_local_saved_read_source_with_budget(
+      value.root,
+      retained.policy_capacity,
+      selection,
+      current_check,
+      fund => {
+        @local_run.prepare_local_saved_sdk_read_source(
+          snapshot,
+          finite,
+          source_policy,
+          configuration.account,
+          configuration.tuple.principal,
+          configuration.tuple.connection,
+          sdk.adoption_cid,
+          owner,
+          view,
+          selection~,
+          fund_accepted_policy=fund,
+        )
+      },
+      capacity_issue=-4,
+      inactive_issue=-33,
+      invalid_issue=-32,
     ) {
-    Ok(value) => value
-    Err(_) => return Err(policy_issue.bind(issue => issue.val).unwrap_or(-32))
+    Ok(prepared) => prepared
+    Err(code) => return Err(code)
   }
-  retained.source = Some(source)
-  if retained.policy_capacity is Some(capacity) &&
+  if retained.policy_capacity.val is Some(capacity) &&
     @resources.shrink_capacity_reservation(value.root, capacity, held, 0L)
     is Err(_) {
     return Err(-4)
   }
-  let materials = match
-    owner.observed_result_read_materials(view, result_name, 16) {
-    Ok(value) => value
-    Err(_) => return Err(-31)
-  }
-  if materials.read.store_authority_cid != sdk.store_authority_cid {
-    return Err(-32)
-  }
-  let mut binding = None
-  for ordinal in 0..<16 {
-    match owner.view_binding(view, ordinal) {
-      Ok(value) if @publication.publication_contract_identity(value) ==
-        materials.read.durable_result_binding_cid => {
-        binding = Some(value)
-        break
-      }
-      Ok(_) => ()
-      Err(_) => break
-    }
-  }
-  guard binding is Some(_) else { return Err(-31) }
-  let (result_ordinal, binding_ordinal) = match
-    @local_run.local_sdk_saved_result_coordinates(
+  let (result_ordinal, binding_ordinal, expires_at) = match
+    plan.original_payload_route(
       source,
       configuration.account,
-      owner,
-      view,
+      finite,
       result_name,
+      sdk.store_authority_cid,
     ) {
-    Ok(value) => value
-    Err(_) => return Err(-32)
-  }
-  guard result_ordinal >= 0 &&
-    result_ordinal <= 7 &&
-    binding_ordinal >= 0 &&
-    binding_ordinal <= 7 &&
-    @values.timestamp_epoch_milliseconds(
-      @host.client_local_run_policy_original_read_expires_at(finite),
-    )
-    is Some(expires_at) else {
-    return Err(-34)
+    Ok(route) => route
+    Err(@local_run.InvalidReadRouteChain) => return Err(-31)
+    Err(@local_run.ChangedReadRoute) => return Err(-32)
+    Err(@local_run.ExhaustedReadRoute) => return Err(-34)
   }
   match current_check() {
     Err(code) => return Err(code)
@@ -670,16 +568,13 @@ fn finish_saved_result_read(
   retained.result_ordinal = result_ordinal
   retained.binding_ordinal = binding_ordinal
   retained.expires_at = expires_at
-  retained.metadata = Available
   record.produced = true
-  Ok(())
+  Ok(source)
 }
 
 ///|
-// The private selector loads the original metadata and advances its bounded
-// planner. Payload reads complete metadata at descriptor acquisition.
-// An explicit delivery lookup finishes its original source without opening a file.
-fn produce_incremental_saved_result(
+// A delivery lookup finishes its source without opening a file.
+fn finish_saved_delivery_observation(
   value : Instance,
   record : StoredSubmissionProjection,
   configuration : StoredRunConfiguration,
@@ -687,58 +582,129 @@ fn produce_incremental_saved_result(
   if value.closing || value.runtime_closing || record.output_closed {
     return -5
   }
-  if !record.invoked {
-    record.invoked = true
-    return match begin_saved_result_read(value, record, configuration) {
-      Err(code) => code
-      Ok(_) =>
-        if configuration_host_current(value, configuration)
-          is Some({ installed_read: Some(_), .. }) &&
-          record.saved_result is Some(retained) &&
-          retained.owner is Some(owner) &&
-          retained.metadata is Planning(remaining) {
-          match advance_saved_result_read(retained, owner, remaining) {
-            Err(code) => code
-            Ok(progress) => progress
-          }
-        } else {
-          1
-        }
-    }
-  }
-  guard record.saved_result is Some(retained) && retained.owner is Some(owner) else {
+  guard record.saved_result is Some(retained) && retained.planning is Some(plan) else {
     return -33
   }
-  match retained.metadata {
-    Planning(remaining) =>
-      match advance_saved_result_read(retained, owner, remaining) {
-        Err(code) => code
-        Ok(progress) => progress
-      }
-    AwaitingCurrent => {
-      retained.metadata = Refused
-      match
+  if !plan.awaits_current() {
+    return advance_saved_result_read(plan)
+  }
+  match
+    plan.confirm_current(
+      () => {
         observe_saved_result_source_points(
           value, record, configuration, retained, false,
-        ) {
-        Err(code) => return code
-        Ok(_) => ()
-      }
-      match
-        finish_saved_result_read(value, record, configuration, () => {
-          saved_result_read_current(
-            value,
-            record,
-            configuration,
-            retained.result_name,
-          )
-        }) {
-        Err(code) => code
-        Ok(_) => 0
-      }
-    }
-    Available | Refused => -33
+        ).bind(_ => {
+          finish_saved_result_read(value, record, configuration, () => {
+            saved_result_read_current(
+              value,
+              record,
+              configuration,
+              retained.request.result_name,
+            )
+          })
+        })
+      },
+      -33,
+    ) {
+    Err(code) => code
+    Ok(_) => 0
   }
+}
+
+///|
+/// Advance the same public Saved Read. A zero current handle permits only
+/// planning from original data already captured. Physical entry completes
+/// the next source step and keeps the descriptor as a child of this Read.
+pub fn advance_saved_read_operation(
+  nonce : Int64,
+  handle : Int,
+  current : Int,
+  descriptor_ticket : Int,
+  descriptor_copy_bytes : Int64,
+) -> Int64 {
+  guard selected(nonce) is Some(value) &&
+    value.submissions.get(handle) is Some(parent) &&
+    parent.kind == INCREMENTAL_SAVED_RESULT_KIND &&
+    value.run_configurations.get(parent.configuration) is Some(configuration) else {
+    return -2L
+  }
+  if value.closing || value.runtime_closing || parent.output_closed {
+    return -5L
+  }
+  if current == 0 {
+    guard descriptor_ticket == 0 &&
+      descriptor_copy_bytes == 0L &&
+      parent.invoked &&
+      parent.saved_result is Some(saved) &&
+      !parent.produced &&
+      saved.planning is Some(plan) else {
+      return -33L
+    }
+    if configuration_host_current(value, configuration)
+      is Some({ installed_read: Some(_), .. }) ||
+      configuration_host_current(value, configuration)
+      is Some({ publication_read: Some(_), .. }) {
+      return -33L
+    }
+    if plan.awaits_current() {
+      return 2L
+    }
+    return advance_saved_result_read(plan).to_int64()
+  }
+  guard configuration.host_current == Some(current) &&
+    value.host_currents.get(current) is Some(reader) &&
+    descriptor_ticket >= 0 &&
+    (descriptor_ticket != 0 || descriptor_copy_bytes == 0L) else {
+    return -2L
+  }
+  let operation : @local_run.LocalSavedReadOperation =
+    if descriptor_ticket == 0 { ObserveDeliveryAttempt } else { ReadResult }
+  let initial_phase = if !parent.invoked {
+    parent.invoked = true
+    let phase = match begin_saved_result_read(value, parent, configuration, operation) {
+      Err(code) => return code.to_int64()
+      Ok(phase) => phase
+    }
+    guard parent.saved_result is Some(saved) && saved.planning is Some(plan) else {
+      return -33L
+    }
+    let progress = if reader.installed_read is Some(_) { advance_saved_result_read(plan) } else { 1 }
+    if progress != 2 {
+      return progress.to_int64()
+    }
+    Some(phase)
+  } else {
+    None
+  }
+  guard parent.saved_result is Some(saved) &&
+    saved.request.operation == operation &&
+    !parent.produced else {
+    return -33L
+  }
+  if descriptor_ticket == 0 {
+    return finish_saved_delivery_observation(value, parent, configuration).to_int64()
+  }
+  guard saved_result_export_parent(value, handle, awaiting_descriptor=true)
+    is Some((original, saved)) &&
+    physical_equal(original, parent) &&
+    saved.planning is Some(plan) &&
+    plan.awaits_current() &&
+    saved.descriptor is None else {
+    return -33L
+  }
+  let child = reserve_original_payload_record(
+    value,
+    handle,
+    SavedResult(parent, saved),
+    descriptor_ticket,
+    descriptor_copy_bytes,
+  )
+  if child <= 0 {
+    return child.to_int64()
+  }
+  saved.descriptor = Some(child)
+  guard value.payload_records.get(child) is Some(record) else { return -33L }
+  read_saved_payload_descriptor(value, record, child, parent, saved, reader, initial_phase)
 }
 
 ///|
@@ -762,7 +728,7 @@ fn reobserve_saved_result_read(
           value,
           record,
           configuration,
-          retained.result_name,
+          retained.request.result_name,
         )
       },
       record.kind == INCREMENTAL_SAVED_RESULT_KIND,
@@ -1018,7 +984,9 @@ fn validate_saved_delivery_source(
   retained : StoredSavedResultRead,
   closed_read_phase? : Bool = false,
 ) -> Result[Bool, Int] {
-  guard retained.metadata is Available else { return Err(-32) }
+  guard retained.planning is Some(plan) && plan.is_ready() else {
+    return Err(-32)
+  }
   observe_saved_result_source_points(
     value, parent, current, retained, closed_read_phase,
   )
@@ -1045,6 +1013,7 @@ fn observe_saved_result_source_points(
   retained : StoredSavedResultRead,
   closed_read_phase : Bool,
   publication_predecessor? : Ref[InstalledJournalRead?]? = None,
+  initial_phase? : SavedJournalReadPhase? = None,
 ) -> Result[Bool, Int] {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(original) &&
@@ -1052,18 +1021,20 @@ fn observe_saved_result_source_points(
     is Some((run, table, key, revision, body)) else {
     return Err(-32)
   }
-  let phase = match
-    open_saved_journal_read_phase(
-      value,
-      parent,
-      current,
-      () => {
-        saved_result_read_current(value, parent, current, retained.result_name)
-      },
-      closed_read_phase,
+  let permission = () => {
+    saved_result_read_current(value, parent, current, retained.request.result_name)
+  }
+  // A phase is only passed by the synchronous call that admitted the source.
+  let entered = match initial_phase {
+    Some(phase) if phase.closed_points && closed_read_phase &&
+      publication_predecessor is None => permission().bind(_ => (phase.check)().map(_ => phase))
+    _ => open_saved_journal_read_phase(
+      value, parent, current, permission, closed_read_phase,
       grouped_points=closed_read_phase,
       lend_publication_predecessor=publication_predecessor is Some(_),
-    ) {
+    )
+  }
+  let phase = match entered {
     Ok(value) => value
     Err(code) => return Err(code)
   }
@@ -1203,20 +1174,20 @@ fn validate_saved_result_read(
   configuration : StoredRunConfiguration,
 ) -> Result[Unit, Int] {
   guard record.saved_result is Some(retained) &&
-    retained.metadata is Available &&
-    retained.owner is Some(owner) &&
-    retained.view is Some(view) else {
+    retained.planning is Some(plan) &&
+    plan.is_ready() &&
+    plan.context() is Some((owner, view)) else {
     return Err(-32)
   }
   match reobserve_saved_result_read(value, record, configuration, retained) {
     Err(code) => return Err(code)
     Ok(_) => ()
   }
-  if owner.observed_result_read_materials(view, retained.result_name, 16)
+  if owner.observed_result_read_materials(view, retained.request.result_name, 16)
     is Err(_) {
     return Err(-32)
   }
-  saved_result_read_current(value, record, configuration, retained.result_name)
+  saved_result_read_current(value, record, configuration, retained.request.result_name)
 }
 
 ///|
@@ -1225,28 +1196,17 @@ fn close_saved_result_read(
   record : StoredSubmissionProjection,
 ) -> Int {
   guard record.saved_result is Some(retained) else { return 0 }
-  if retained.owner is Some(owner) {
-    owner.cancel()
-    if retained.view is Some(view) {
-      if retained.commit_observation {
-        if owner.release_observed_commit(view) is Err(_) {
-          return -9
-        }
-        retained.commit_observation = false
-      }
-      if owner.release_view(view) is Err(_) {
-        return -9
-      }
-      retained.view = None
+  if retained.planning is Some(plan) {
+    if !plan.close() {
+      return -9
     }
-    retained.owner = None
+    retained.planning = None
   }
-  retained.source = None
-  if retained.policy_capacity is Some(capacity) {
+  if retained.policy_capacity.val is Some(capacity) {
     if @resources.settle_capacity(value.root, capacity) is Err(_) {
       return -4
     }
-    retained.policy_capacity = None
+    retained.policy_capacity.val = None
   }
   retained.selection = None
   if retained.metadata_transfer_capacity is Some(capacity) {

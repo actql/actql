@@ -30,7 +30,7 @@ fn sdk_payload_access_current(
   observed_at_ms : Int64,
   current_configuration : Int,
 ) -> Result[Unit, Int] {
-  guard first.sdk_delivery_first is Some(original) else { return Err(-30) }
+  guard sdk_first_delivery(first) is Some(original) else { return Err(-30) }
   fn validate(
     context : OriginalSDKReadContext,
     read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
@@ -69,7 +69,7 @@ fn sdk_payload_access_current(
   }
   if value.publications.get(first.publication) is None &&
     first.sdk_payload_record is Some((payload_handle, _, _)) {
-    if first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    if sdk_delivery_encoding(first) is Some(encoding) &&
       value.run_configurations.get(current_configuration) is Some(current) &&
       configuration_host_current(value, current)
       is Some({ installed_read: Some((reader, stamp, returned)), .. }) &&
@@ -89,7 +89,7 @@ fn sdk_payload_access_current(
               value,
               parent,
               configuration,
-              saved.result_name,
+              saved.request.result_name,
             ).map(_ => true)
           }),
         ) {
@@ -197,7 +197,7 @@ pub fn prepare_publication_sdk_payload_input(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    sdk_delivery_encoding(first) is Some(encoding) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
@@ -235,7 +235,7 @@ pub fn produce_publication_sdk_payload_chunk(
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    sdk_delivery_encoding(first) is Some(encoding) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) &&
     value.copies.get(handle) is Some((slot, physical)) &&
     physical_equal(output.slot, slot) else {
@@ -328,7 +328,7 @@ pub fn confirm_publication_sdk_payload_chunk(
     output.projection is Some(SDKPayloadChunk(first_handle, _, _)) &&
     output.sdk_payload_parent == Some(first_handle) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) else {
+    sdk_delivery_encoding(first) is Some(encoding) else {
     return -2L
   }
   if output.sdk_payload_confirmed is Some(original) {

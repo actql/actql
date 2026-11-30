@@ -465,7 +465,7 @@ class OriginalSDKDeliveryStore:
                 return False
             return self._close_payload_output(request.ticket)
 
-    def persist(self, request: _Input, original_run: int) -> tuple[int, ...]:
+    def persist(self, request: _Input, original_run: int, *, observed_at_ms: int = 0) -> tuple[int, ...]:
         with self._core._lock:
             self._nominal()
             self._core._owned_input(request)
@@ -567,7 +567,8 @@ class OriginalSDKDeliveryStore:
                                 precommit_frame = require_frame
                                 try:
                                     observation._projection.project_sdk_read_delivery_storage(
-                                        request, original_run, transfer, require_frame=require_frame)
+                                        request, original_run, transfer, require_frame=require_frame,
+                                        observed_at_ms=observed_at_ms)
                                 finally:
                                     precommit_frame = None
                             lend(reader, prepare)

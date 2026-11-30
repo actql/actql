@@ -23,7 +23,7 @@ fn sdk_terminal_observe(
   first : StoredPublicationCommitExport,
   context : OriginalSDKReadContext,
 ) -> Int {
-  guard first.sdk_payload_terminal is Some(terminal) &&
+  guard sdk_delivery_terminal(first) is Some(terminal) &&
     retained_sdk_read_request(value, first) is Some(request) else {
     return -33
   }
@@ -183,7 +183,7 @@ pub fn produce_publication_sdk_terminal_storage(
   guard selected(nonce) is Some(value) &&
     value.commit_exports.get(handle) is Some(output) &&
     value.commit_exports.get(first_handle) is Some(first) &&
-    first.sdk_payload_outcome is Some(Ok(encoding)) &&
+    sdk_delivery_encoding(first) is Some(encoding) &&
     first.projection is Some(SDKReadDeliveryStorage(_, run)) else {
     return -2
   }
@@ -229,7 +229,7 @@ fn sdk_terminal_validate_applied(
 ) -> Int {
   let (serial, journal) = output.sdk_delivery_write
   guard serial > 0L &&
-    first.sdk_payload_terminal is Some(terminal) &&
+    sdk_delivery_terminal(first) is Some(terminal) &&
     retained_sdk_read_request(value, first) is Some(request) else {
     return -41
   }
@@ -308,7 +308,7 @@ pub fn confirm_publication_sdk_terminal_commit(
     output.publication == first.publication &&
     output.sdk_payload_parent == Some(first_handle) &&
     first.projection is Some(SDKReadDeliveryStorage(_, _)) &&
-    first.sdk_payload_terminal is Some(_) &&
+    sdk_delivery_terminal(first) is Some(_) &&
     output.projection is Some(SDKTerminalStorage(parent, cancelled, Validated)) &&
     parent == first_handle else {
     return -33
@@ -340,7 +340,7 @@ fn sdk_terminal_prepare_output(
   first_handle : Int,
   output_handle : Int,
 ) -> Int {
-  let targets = match first.sdk_delivery_first {
+  let targets = match sdk_first_delivery(first) {
     Some(prepared) => @local_run.sdk_read_delivery_phase_rows(prepared)
     None => []
   }
@@ -356,7 +356,7 @@ fn sdk_terminal_prepare_output(
     output.sdk_payload_parent = Some(first_handle)
     guard retained_sdk_read_request(value, first) is Some(request) &&
       sdk_payload_observed_at(observed_at_ms) is Some(at) &&
-      first.sdk_delivery_first is Some(_) else {
+      sdk_first_delivery(first) is Some(_) else {
       return Err(-30)
     }
     let attempt_id = request.attempt_id
@@ -409,7 +409,11 @@ fn sdk_terminal_prepare_output(
     Ok(prepared) => prepared
     Err(code) => return code
   }
-  first.sdk_payload_terminal = Some(terminal)
+  if first.sdk_saved_driver is Some(driver) {
+    guard driver.retain_prepared_terminal(terminal) else { return -33 }
+  } else {
+    first.sdk_payload_terminal = Some(terminal)
+  }
   let targets = terminal.storage_targets()
   let reuse_head = context.closed_saved_read
   if reuse_head {

@@ -24,6 +24,7 @@ import {
   "actql/actql/run_publication",
   "actql/actql/run_publication_host",
   "moonbitlang/core/debug",
+  "moonbitlang/core/ref",
 }
 
 // Values
@@ -197,6 +198,8 @@ pub fn local_run_task_materials_original_cid(@run_publication_host.ClientTaskMat
 
 pub fn local_run_task_materials_original_policy(@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]) -> String
 
+pub fn local_saved_read_plan(@run_publication.PublicationCommitPreparation, LocalSavedReadRequest) -> LocalSavedReadPlan
+
 pub fn local_saved_submission_admission_wire(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[String, @run_publication_host.ClientSavedSubmissionViewIssue]
 
 pub fn local_saved_submission_revisions(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[(Int64, Int64, Int64), LocalSubmittedRunRowsIssue]
@@ -295,6 +298,8 @@ pub fn[Store, E] prepare_local_run_publication_binding(LocalRunPlan, LocalSubmit
 
 pub fn prepare_local_run_start(LocalRunPlan, @run_publication_host.ClientRequestIdentity, String, Bool, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String) -> Result[@run_publication_host.ClientRunStartAction, LocalRunIssue]
 
+pub fn[E] prepare_local_saved_read_source_with_budget(@physical_resources.Ledger, @ref.Ref[@physical_resources.CapacityReservation?], @run_publication.LocalSDKResultReadSelection, () -> Result[Unit, E], (((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue], capacity_issue~ : E, inactive_issue~ : E, invalid_issue~ : E) -> Result[(LocalSDKReadSource, Int64), E]
+
 pub fn[Store, E] prepare_local_saved_run_publication_binding(LocalRunPlan, @run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, UInt64, UInt64, @run_publication_host.ClientJournalPhysicalRow, @run_publication_host.ClientJournalPhysicalRow) -> Result[LocalRunPublicationBindingPlan[Store, E], LocalRunPublicationBindingIssue[E]]
 
 pub fn prepare_local_saved_sdk_read_source(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyOriginal, (String, String), @execution_authorization.AdmittedAccountConfiguration, String, String, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, selection~ : @run_publication.LocalSDKResultReadSelection, fund_accepted_policy? : ((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue]
@@ -344,6 +349,10 @@ pub fn[E] read_local_current_saved_submission(LocalSubmittedRunRows, LocalRunPla
 pub fn[E] read_local_first_saved_submission(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientJournalPhysicalRow) -> Result[@run_publication_host.ClientRunJournalInspection, E], E) -> Result[LocalSavedSubmissionObservation, LocalSavedSubmissionObservationIssue[E]]
 
 pub fn[E] read_local_node_values_sdk_delivery_attempt(@run_publication_host.ClientLocalNodeValuesSaved, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
+
+pub fn[E] read_local_sdk_saved_points(Array[@run_publication_host.ClientJournalPhysicalBodyTarget], Int64, Int64, (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
+
+pub fn[E] read_local_sdk_saved_publication_window(Array[String], (@run_publication_host.ClientJournalPhysicalBodyBatch) -> Result[@run_publication_host.ClientJournalPhysicalBodyBatchResult[E], E]) -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], LocalSavedReadWindowIssue[E]]
 
 pub fn reserve_local_sdk_first_delivery_workspace(@physical_resources.Ledger) -> Result[@physical_resources.SharedCapacity, @physical_resources.LedgerIssue]
 
@@ -871,6 +880,59 @@ pub(all) enum LocalSDKReadStoreIssue[E] {
   MissingEvidence
   ChangedEvidence
   Grant(@run_publication.DeliveryIssuanceIssue)
+}
+
+pub(all) enum LocalSavedReadOperation {
+  ReadResult
+  ObserveDeliveryAttempt
+} derive(Eq)
+
+type LocalSavedReadPlan
+pub fn LocalSavedReadPlan::advance(Self) -> Result[Bool, LocalSavedReadPlanIssue]
+pub fn LocalSavedReadPlan::awaits_current(Self) -> Bool
+pub fn LocalSavedReadPlan::begin_delivery(Self) -> Bool
+pub fn LocalSavedReadPlan::begin_encoding(Self) -> Bool
+pub fn LocalSavedReadPlan::close(Self) -> Bool
+pub fn[E] LocalSavedReadPlan::confirm_current(Self, () -> Result[LocalSDKReadSource, E], E) -> Result[Unit, E]
+pub fn LocalSavedReadPlan::context(Self) -> (@run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView)?
+pub fn LocalSavedReadPlan::encoding(Self) -> LocalSDKPayloadEncoding?
+pub fn LocalSavedReadPlan::first_delivery(Self) -> LocalSDKReadDeliveryPreparation?
+pub fn LocalSavedReadPlan::is_ready(Self) -> Bool
+pub fn LocalSavedReadPlan::original_payload_route(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, String, String) -> Result[(Int, Int, Int64), LocalSavedReadRouteIssue]
+pub fn LocalSavedReadPlan::publication_request(Self) -> (@run_publication.PublicationContract, String)?
+pub fn LocalSavedReadPlan::refuse_awaiting(Self) -> Unit
+pub fn LocalSavedReadPlan::release_delivery(Self) -> Unit
+pub fn LocalSavedReadPlan::request(Self) -> LocalSavedReadRequest
+pub fn LocalSavedReadPlan::retain_encoding(Self, LocalSDKPayloadEncoding) -> Bool
+pub fn LocalSavedReadPlan::retain_first_delivery(Self, LocalSDKReadDeliveryPreparation) -> Bool
+pub fn LocalSavedReadPlan::retain_prepared_terminal(Self, LocalSDKDeliveryTerminal) -> Bool
+pub fn LocalSavedReadPlan::source(Self) -> LocalSDKReadSource?
+pub fn LocalSavedReadPlan::terminal(Self) -> LocalSDKDeliveryTerminal?
+
+pub(all) enum LocalSavedReadPlanIssue {
+  InactiveSavedRead
+  ExhaustedSavedRead
+  InvalidSavedRead
+}
+
+pub(all) struct LocalSavedReadRequest {
+  operation : LocalSavedReadOperation
+  result_name : String
+  format : String
+  attempt_id : String
+}
+
+pub(all) enum LocalSavedReadRouteIssue {
+  InvalidReadRouteChain
+  ChangedReadRoute
+  ExhaustedReadRoute
+}
+
+pub(all) enum LocalSavedReadWindowIssue[E] {
+  InvalidSavedReadTarget
+  ExhaustedSavedReadWindow
+  ChangedSavedReadWindow
+  SavedReadPhysicalIssue(E)
 }
 
 pub struct LocalSavedSubmissionObservation {
