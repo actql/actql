@@ -121,6 +121,7 @@
     "proofs/relation-capacity/model.mts",
     "proofs/relation-capacity/model.test.mts",
     "proofs/relation-pipeline/proof-parts.mts",
+    "proofs/ci-evidence/mutation-inventory.mts",
     "proofs/relation-pipeline/execution-names.mts",
     "proofs/relation-pipeline/execution-names.test.mts",
     "proofs/relation-pipeline/workspaces.mts",

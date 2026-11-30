@@ -62,6 +62,8 @@ const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(va
 const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.test(value) &&
   !value.startsWith('/') && !value.split('/').some(part => ['', '.', '..'].includes(part));
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
+export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
+export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -77,7 +79,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/ci-evidence/plan.mjs',
   'proofs/ci-evidence/isolation.mjs', 'proofs/ci-evidence/isolated-mutations.mjs',
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
-  'proofs/ci-evidence/mutation-inventory.mjs',
+  mutationInventoryRuntime,
   'proofs/ci-evidence/mutation-observation.mjs',
   'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', 'proofs/ci-evidence/transport.mjs', 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
@@ -94,6 +96,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 // original path and key. Never bind a checkout's untracked emitted bytes.
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
+  [mutationInventoryRuntime, mutationInventoryOriginal],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],
   ['scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.mts'],

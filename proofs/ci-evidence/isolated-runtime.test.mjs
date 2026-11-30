@@ -34,6 +34,9 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     assert.equal(typeof runtime.checkMutationCheckout,'function');
     const mutation = await import(pathToFileURL(join(root,'proofs/bounded-session/mutation-command.mjs')).href);
     assert.equal(typeof mutation.runRestoredMutation,'function');
+    const inventory = await import(pathToFileURL(join(root,'proofs/ci-evidence/mutation-inventory.mjs')).href);
+    assert.equal(inventory.mutationIds.length,13);
+    assert.deepEqual(Object.keys(inventory.mutationContracts),inventory.mutationIds);
     const load = createRequire(join(root,'_build/js/debug/test/query_integration/query_integration.whitebox_test.js'));
     const ordinary = load('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
     assert(Object.isFrozen(ordinary));
@@ -70,6 +73,17 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
   }
   assert(!staged.files.some(entry => entry.path.startsWith('source/proofs/relation-pipeline/execute.') ||
     entry.path.startsWith('source/proofs/relation-pipeline/proof-runner-extension.test.')));
+  const mutationInventory = 'proofs/ci-evidence/mutation-inventory.mts';
+  if (tree.entries.has(mutationInventory)) {
+    const path = 'proofs/ci-evidence/mutation-inventory.mjs';
+    const emitted = runtimeEmit(tree, mutationInventory, path);
+    assert(inputs.inputs.files.some(entry => entry.path === mutationInventory && entry.digest === hash(tree.read(mutationInventory))));
+    assert(!inputs.inputs.files.some(entry => entry.path === path));
+    assert(!tree.entries.has(path));
+    assert.deepEqual(readFileSync(join(sourceRoot, path)), emitted.bytes);
+    assert.deepEqual(staged.files.find(entry => entry.path === 'source/' + path),
+      {path: 'source/' + path, mode: emitted.mode, bytes: emitted.bytes.length, digest: hash(emitted.bytes)});
+  }
   const derived = runtimeEmit(tree, resourceOriginal, resourceRuntime);
   const runtimeDigest = hash(derived.bytes);
   const stagedRuntime = staged.files.find(entry => entry.path === 'source/'+resourceRuntime);
