@@ -103,6 +103,8 @@ type ModelJournalPort = NonNullable<Parameters<InstalledModelCheckpoint['modelAu
 type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
   modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
 }>;
+type SelectedModelContinuationJournalPort = ModelContinuationJournalPort &
+  Pick<CheckpointInstallation, 'retainModelInput'>;
 export type SelectNodeModelJournal = (original: Readonly<{
   installation: CheckpointInstallation;
   plan: Plan;
@@ -110,7 +112,7 @@ export type SelectNodeModelJournal = (original: Readonly<{
   boundScope: object;
   scope: ReturnType<Control['admitRunEvidence']>;
   review: ReturnType<Control['admitRunEvidence']>;
-}>) => ModelContinuationJournalPort;
+}>) => SelectedModelContinuationJournalPort;
 type OpenOptions = Readonly<{
   operation: Operation; preparedCallSet: object; plan: Plan; selected: Selected; principalId: string;
   declaredResults: readonly string[]; submission: unknown; signal?: AbortSignal;
@@ -247,6 +249,54 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     let token: Token;
     let originals: Originals | Snapshot['originals'];
     let scope: ReturnType<Control['admitRunEvidence']>;
+    let bound: ReturnType<Operation['bindModelScope']>;
+    let selectedOriginal: SelectedModelContinuationJournalPort | undefined;
+    let selectedReviewWire: string | undefined;
+
+    const bindScope = () => {
+      const historical = control.admitRunEvidence('model_provider_binding', originals.providerBindingWire, limits);
+      return operation.bindModelScope(control, plan, preparedCallSet,
+        {scope, provider: historical, expectedBoundary: originals.expectedBoundary});
+    };
+    const admitReview = (slotCids: readonly string[]) => {
+      if (originals.reviewWire !== undefined) {
+        return control.admitRunEvidence('run_review_projection', originals.reviewWire, limits);
+      }
+      const preparedBody = JSON.parse(plan.compiled.preparedEvidence.wire);
+      const authoring = control.sealRunEvidence('authoring_context', canonicalJson({
+        version: 'actql-authoring-context/0.1',
+        program_definition_cid: JSON.parse(facts.inputArtifactWire).program_definition_cid,
+        annotations: [],
+      }), limits);
+      return control.sealRunEvidence('run_review_projection', canonicalJson({
+        version: 'actql-run-review-projection/0.1', prepared_invocation_cid: plan.compiled.preparedEvidence.identity,
+        execution_context_cid: preparedBody.execution_context_cid, host_policy_cid: preparedBody.host_policy_cid,
+        approval_claims: ['invocation_scope_approved'], authoring_context_cid: authoring.identity,
+        redaction_policy_cid: contentCid({version: 'actql-installed-model-review-redaction/0.1', disclose: 'scope-identities'}),
+        sensitivity: 'restricted', retention_class: 'approval-evidence', encryption_required: true,
+        expires_at: run.valid_until, displayed_scope: {model_invocation_scope_cid: scope.identity,
+          model_call_slot_cids: slotCids}, displayed_authoring_context: [],
+      }), limits);
+    };
+    const selectOriginalJournal = (slotCids: readonly string[]) => {
+      if (typeof bound !== 'object' || bound === null || checkpoints() !== cp) {
+        fail('InstalledModelJournalRequired');
+      }
+      const review = admitReview(slotCids);
+      const selected = selectModelJournal!(Object.freeze({installation: cp, plan, preparedCallSet,
+        boundScope: bound, scope, review}));
+      if (typeof selected?.retainModelInput !== 'function' ||
+          typeof selected.persistCheckpoint !== 'function' ||
+          typeof selected.submitResolution !== 'function' ||
+          typeof selected.admitResume !== 'function' ||
+          selected.modelWaitingCheckpoint === undefined ||
+          checkpoints() !== cp ||
+          !bindNodeModelWaitingCheckpointScope(selected.modelWaitingCheckpoint, bound)) {
+        fail('InstalledModelJournalRequired');
+      }
+      selectedReviewWire = review.wire;
+      return selected;
+    };
     const binding = selected.providerBinding;
     if (binding === undefined) fail('InstalledModelProviderBindingRequired');
     if (existing !== undefined) {
@@ -277,11 +327,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         configuration_contract_cid: provider.configuration_contract_cid,
         provider_configuration_cid: provider.configuration_cid};
       const input = control.admitRunEvidence('model_input_artifact', facts.inputArtifactWire, limits);
+      const slotCids = facts.slotWires.map(wire => control.admitRunEvidence('model_call_slot', wire, limits).identity);
       scope = control.sealRunEvidence('model_invocation_scope', canonicalJson({
         version: 'actql-model-invocation-scope/0.1', run_definition_cid: plan.runDefinition.identity,
         task_index: runtimeField(coordinates, 0), strategy_revision: runtimeField(coordinates, 2),
         inference_barrier_cid: runtimeField(coordinates, 3), input_artifact_cid: input.identity,
-        model_call_slot_cids: facts.slotWires.map(wire => control.admitRunEvidence('model_call_slot', wire, limits).identity),
+        model_call_slot_cids: slotCids,
         provider_binding_cid: binding.identity,
         authorization_context: {account_id: context.accountId, configuration_cid: context.configurationCid,
           entry_id: evaluated.entry_id, principal: principalId, connection: facts.providerId,
@@ -310,6 +361,11 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         ...(sourceContinuation === undefined ? {} : {sourceContinuation}),
         ...(contentGeneration === undefined ? {} : {contentGeneration}),
         ...(capturedContent === undefined ? {} : {capturedContent, capturedContentBinding})};
+      if (selectModelJournal !== undefined) {
+        bound = bindScope();
+        selectedOriginal = selectOriginalJournal(slotCids);
+      }
+      const inputCustody = selectedOriginal ?? cp;
       let bodyWire = canonicalJson(snapshot);
       // Fresh Effect projection consumes its still-live completed requests.
       // It needs no optional providerInputs copy in the retained snapshot; the
@@ -328,7 +384,10 @@ export async function installNodeModelContinuation({moon, control, store, storeA
               bodyWire = candidateWire;
             }
           }
-          return cp.retainModelInput({runId: run.run_id,
+          if (selectedOriginal !== undefined && (checkpoints() !== cp || !exported.current())) {
+            fail('ModelInputOwnerChangedDuringCommit');
+          }
+          return inputCustody.retainModelInput({runId: run.run_id,
             runDefinitionCid: plan.runDefinition.identity, bodyWire});
         }});
       checkpoints();
@@ -337,10 +396,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       originals = {...originals, fixedInputReceiptWire: receiptWire};
       token = ownership.token = retain(receiptWire, receipt, snapshot, Buffer.byteLength(bodyWire));
     }
-    const historicalProvider = control.admitRunEvidence('model_provider_binding', originals.providerBindingWire, limits);
-    const bound = operation.bindModelScope(control, plan, preparedCallSet,
-      {scope, provider: historicalProvider, expectedBoundary: originals.expectedBoundary});
+    if (bound === undefined) bound = bindScope();
     const inventory = admittedInventory(originals as Originals, existing?.checkpointCid == null, token);
+    const originalSlots = inventory.slots.map(slot => slot.slotCid);
+    if (selectModelJournal !== undefined && selectedOriginal === undefined) {
+      selectedOriginal = selectOriginalJournal(originalSlots);
+    }
+    const selectedJournal = selectedOriginal ?? journalPort;
+
     const owner: Owner = {operation, preparedCallSet, available: true, pending: undefined, decision: undefined,
       currentProvider: () => selected.currentProvider?.() !== false && binding.identity === inventory.providerBindingCid,
       entries: new Map()};
@@ -477,37 +540,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
         }
       }
     }
-    const preparedBody = JSON.parse(plan.compiled.preparedEvidence.wire);
-    const authoring = control.sealRunEvidence('authoring_context', canonicalJson({
-      version: 'actql-authoring-context/0.1', program_definition_cid: JSON.parse(facts.inputArtifactWire).program_definition_cid,
-      annotations: []}), limits);
-    const review = control.sealRunEvidence('run_review_projection', canonicalJson({
-      version: 'actql-run-review-projection/0.1', prepared_invocation_cid: plan.compiled.preparedEvidence.identity,
-      execution_context_cid: preparedBody.execution_context_cid, host_policy_cid: preparedBody.host_policy_cid,
-      approval_claims: ['invocation_scope_approved'], authoring_context_cid: authoring.identity,
-      redaction_policy_cid: contentCid({version: 'actql-installed-model-review-redaction/0.1', disclose: 'scope-identities'}),
-      sensitivity: 'restricted', retention_class: 'approval-evidence', encryption_required: true,
-      expires_at: run.valid_until, displayed_scope: {model_invocation_scope_cid: scope.identity,
-        model_call_slot_cids: inventory.slots.map(slot => slot.slotCid)}, displayed_authoring_context: [],
-    }), limits);
-    const reviewWire = originals.reviewWire ?? review.wire;
-    let selectedJournal = journalPort;
-    if (selectModelJournal !== undefined) {
-      if (typeof bound !== 'object' || bound === null || checkpoints() !== cp) {
-        fail('InstalledModelJournalRequired');
-      }
-      selectedJournal = selectModelJournal(Object.freeze({installation: cp, plan, preparedCallSet,
-        boundScope: bound, scope,
-        review: reviewWire === review.wire ? review : control.admitRunEvidence('run_review_projection', reviewWire, limits)}));
-      if (typeof selectedJournal?.persistCheckpoint !== 'function' ||
-          typeof selectedJournal.submitResolution !== 'function' ||
-          typeof selectedJournal.admitResume !== 'function' ||
-          selectedJournal.modelWaitingCheckpoint === undefined ||
-          checkpoints() !== cp ||
-          !bindNodeModelWaitingCheckpointScope(selectedJournal.modelWaitingCheckpoint, bound)) {
-        fail('InstalledModelJournalRequired');
-      }
-    }
+    const reviewWire = selectedReviewWire ?? originals.reviewWire ?? admitReview(originalSlots).wire;
     let gate: ModelGate | undefined, gateOpening: Promise<void> | undefined;
     let gateCloseAttempted = false, gateReleased = false;
     function rawOriginalsCurrent() {
