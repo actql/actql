@@ -27,6 +27,7 @@ import {
   "actql/actql/connectors/local/driver" @local_driver,
   "actql/actql/physical_host_dispatch" @host_driver,
   "actql/actql/connectors_builtin_node" @node_fixture,
+  "actql/actql/checkpoint_runtime" @checkpoint,
   "actql/actql/value_admission" @admitted,
   "actql/actql/execution_authorization" @authorization,
   "actql/actql/sha256" @sha,

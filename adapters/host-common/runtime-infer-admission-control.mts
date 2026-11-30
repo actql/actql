@@ -43,8 +43,8 @@ type CommonInferAdmissionBindings = Readonly<{
   clientProgramInferRunMaterialsPrepared(materials: unknown): unknown;
   clientProgramIssueInferRunMaterials(compiled: unknown, definition: unknown, environment: unknown,
     parameters: string | undefined): unknown;
-  clientProgramIssueRequestInferRunMaterials(parent: unknown, input: unknown, compiled: unknown,
-    definition: unknown): unknown;
+  clientProgramIssueRequestInferRunMaterials(parent: unknown, input: unknown, request: unknown,
+    compiled: unknown, definition: unknown): unknown;
   clientProgramMatchesRequestIdentity(prepared: unknown, request: unknown): boolean;
 }>;
 
@@ -81,19 +81,30 @@ export function createInferAdmissionControls(moon: CommonInferAdmissionBindings,
       if (resultPolicyOriginal === undefined) throw new TypeError('Missing Client original Infer Result policy');
       // Installed capture has a required same-Request constructor. A missing
       // funded port must never fall back to the standalone wire projection.
-      let materialsWire;
+      let materialsWire: string;
+      let selected: object;
       if (funded === undefined) {
         materialsWire = compiledRunResult(moon.clientProgramIssueInferRunMaterials(
           value, token(definition), environment!, parameters!), 'RunHostInferMaterialsRejected') as string;
+        selected = Object.freeze({});
       } else {
         if (funded?.parent === undefined || funded.input === undefined ||
             typeof moon.clientProgramIssueRequestInferRunMaterials !== 'function') {
           throw new TypeError('Missing Client original Infer material reservation');
         }
-        materialsWire = compiledRunResult(moon.clientProgramIssueRequestInferRunMaterials(
-          funded.parent, funded.input, value, token(definition)), 'RunHostInferMaterialsRejected') as string;
+        const captured = compiledRunResult(moon.clientProgramIssueRequestInferRunMaterials(
+          funded.parent, funded.input, request, value, token(definition)), 'RunHostInferMaterialsRejected');
+        if (typeof captured !== 'object' || captured === null) {
+          throw new TypeError('Missing Client original Infer material owner');
+        }
+        const original = runtimeField(captured, 0);
+        const wire = runtimeField(captured, 1);
+        if (typeof original !== 'object' || original === null || typeof wire !== 'string') {
+          throw new TypeError('Missing Client original Infer material owner');
+        }
+        selected = original;
+        materialsWire = wire;
       }
-      const selected = Object.freeze({});
       originalInferRunTokens.set(selected, Object.freeze({
         original: Object.freeze({materialsWire, resultPolicyOriginal}),
         runDefinitionCid: definition.identity,

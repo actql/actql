@@ -52,6 +52,7 @@ pub fn client_prepare_node_values_first_write(
   physical_header : ClientNodeValuesPhysicalHeaderRead,
   fund_construction : (Int, Int, Int) -> Bool,
   current : () -> Bool,
+  fund_infer : ((Double, Double, Double, Double) -> Bool)?,
 ) -> Result[
   @publication_host.ClientLocalNodeValuesFirstWrite,
   @publication_host.ClientRunJournalAppendIssue[Int],
@@ -104,6 +105,25 @@ pub fn client_prepare_node_values_first_write(
       }
     },
     2,
+    fund_infer=fund_infer.map(fund => {
+      (retained, scratch) => {
+        let retained = @publication_host.client_journal_physical_split_word64(
+          retained.reinterpret_as_uint64(),
+        )
+        let scratch = @publication_host.client_journal_physical_split_word64(
+          scratch.reinterpret_as_uint64(),
+        )
+        current() &&
+        fund(
+          retained.low.to_double(),
+          retained.high.to_double(),
+          scratch.low.to_double(),
+          scratch.high.to_double(),
+        ) &&
+        current()
+      }
+    }),
+    current~,
   )
   if !current() {
     return Err(@publication_host.Observation(1))
@@ -223,6 +243,7 @@ pub fn client_admit_node_values_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_decode : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
+  infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
@@ -286,6 +307,7 @@ pub fn client_admit_node_values_original(
       run_started_at,
       observed_at.to_double(),
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
+      infer_materials~,
     )
     if !current() {
       return Err("ClientNodeValuesCurrentRefused")

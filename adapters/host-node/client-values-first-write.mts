@@ -1,7 +1,7 @@
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import {observeOriginalLocalPublisherDatabase} from '../store-local/publication-store.mjs';
 import {
-  bindDeliveryStorageRead, encodeJournalWord64, stageSdkDeliveryStoragePlan,
+  bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, stageSdkDeliveryStoragePlan,
 } from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -42,10 +42,11 @@ type Runtime = Readonly<{
     definition: object, request: object, intent: object, referenceWire: string, scope: string,
     runStartedAt: string, nowLow: number, nowHigh: number,
     withAuthority: (use: (custody: object, authenticate: Authenticate) => Result) => Result,
-    read: ReadBody, fundDecode: FundDecode, current: () => boolean): unknown;
+    read: ReadBody, fundDecode: FundDecode, current: () => boolean, inferMaterials?: object): unknown;
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
-    read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean): unknown;
+    read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
+    fundInfer?: (retainedLow: number, retainedHigh: number, scratchLow: number, scratchHigh: number) => boolean): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
@@ -72,6 +73,7 @@ type Admission = Originals & Readonly<{
   fundBody: FundBody;
   fundDecode: FundDecode;
   fundConstruction: FundConstruction;
+  infer?: Readonly<{original: object; fund(retained: bigint, scratch: bigint): boolean}>;
 }>;
 
 function rawOriginal(outcome: unknown): object & {then?: never} {
@@ -121,7 +123,7 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
   }
   return (input: Admission): AcceptedNodeValuesFirstWrite => {
     const {referenceWire, scope, runStartedAt, submissionObservedAt, maxRecords, fundBody,
-      fundDecode, fundConstruction, current} = input;
+      fundDecode, fundConstruction, current, infer} = input;
     if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 0x7fff_ffff) {
       throw new RangeError('ClientNodeValuesJournalCapacityInvalid');
     }
@@ -140,9 +142,11 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           ...encodeJournalWord64(submissionObservedAt, 'i64'),
           use => epoch.withOriginal(rows, fundBody, original =>
             use(original.custody, original.authenticate)),
-          read, fundDecode, authorized));
+          read, fundDecode, authorized, infer?.original));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
-          input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized));
+          input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
+          infer === undefined ? undefined : (retainedLow, retainedHigh, scratchLow, scratchHigh) =>
+            infer.fund(journalNonnegativeI64([retainedLow, retainedHigh]), journalNonnegativeI64([scratchLow, scratchHigh]))));
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');

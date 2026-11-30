@@ -781,12 +781,16 @@ test "warm INFER material serializer uses its original Request capacity and reta
     capacity,
     f.input,
   ).unwrap()
-  let wire = issue_request_model_run_materials(
+  let material = issue_request_model_run_materials(
     f.parent,
     f.input,
+    f.request,
     f.compiled,
     f.definition,
   ).unwrap()
+  let wire = @publication_host.client_captured_infer_run_materials_wire(
+    material,
+  )
   assert_true(wire.contains("normalization_journal_json"))
   assert_true(f.parent.phase == ModelPlanReserved)
   assert_true(physical_equal(capacity, f.parent.program_capacity.unwrap()))
@@ -801,7 +805,13 @@ test "warm INFER material serializer uses its original Request capacity and reta
   assert_true(after.1 >= before.1)
   let unchanged = request_preparation_accounting(f.parent)
   assert_true(
-    issue_request_model_run_materials(f.parent, [], f.compiled, f.definition)
+    issue_request_model_run_materials(
+      f.parent,
+      [],
+      f.request,
+      f.compiled,
+      f.definition,
+    )
     is Err(Preparation(ForeignOriginal)),
   )
   assert_eq(request_preparation_accounting(f.parent), unchanged)
@@ -832,6 +842,7 @@ test "warm INFER material refusal preserves its original Request before codec en
     issue_request_model_run_materials(
       f.parent,
       f.input,
+      f.request,
       f.compiled,
       f.definition,
     )

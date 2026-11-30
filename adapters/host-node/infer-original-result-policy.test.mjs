@@ -264,15 +264,20 @@ test('recovery material reservation binds the same native Definition used by lat
 
 test('installed Infer capture requires the same Request material constructor without standalone fallback', () => {
   const f = fixture(), parent = {}, input = {};
+  const original = {};
   let calls = 0;
-  f.moon.clientProgramIssueRequestInferRunMaterials = (p, i, compiled, definition) => {
+  f.moon.clientProgramIssueRequestInferRunMaterials = (p, i, request, compiled, definition) => {
     assert.strictEqual(p, parent); assert.strictEqual(i, input);
+    assert.strictEqual(request, f.request);
     assert.strictEqual(compiled, f.raw); assert.strictEqual(definition, f.definitionToken);
-    calls++; return {$tag: 1, _0: 'original-materials'};
+    calls++; return {$tag: 1, _0: {_0: original, _1: 'original-materials'}};
   };
   const capture = () => f.control.captureOriginalClientInferRun(f.compiled, f.prepared,
     f.definition, f.request, undefined, undefined, {parent, input});
-  capture();
+  assert.strictEqual(capture(), original);
+  assert.equal(f.control.originalInferRunAdmissionEvidence(original, f.definition, f.request, f.evidence).materialsWire,
+    'original-materials');
+  assert.throws(() => f.control.originalInferRunAdmissionEvidence({}, f.definition, f.request, f.evidence), /Foreign/u);
   assert.equal(calls, 1);
   assert.equal(f.counts().issues, 0);
   delete f.moon.clientProgramIssueRequestInferRunMaterials;

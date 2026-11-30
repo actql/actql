@@ -110,4 +110,5 @@ fn verify_node_values_original_finite_policy(
     configured.original.common.retention_dependencies,
   ).unwrap()[0]
   verify_node_values_first_write(first, selected, unrelated_dependency, retention)
+  verify_node_infer_first_write(selected, issued)
 }
