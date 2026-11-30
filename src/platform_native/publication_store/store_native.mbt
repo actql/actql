@@ -4591,7 +4591,8 @@ fn ResultDelivery::confirm_sink_finished_in_scope(
     Some(value) => return Ok((value, self.record_revision))
     None => ()
   }
-  if self.terminal_original is Some(original) && original.receipt is None {
+  if self.terminal_original is Some(original) &&
+    original.proposal.receipt is None {
     return Err(original.refusal())
   }
   if self.closed {
@@ -4738,7 +4739,8 @@ fn ResultDelivery::terminate_in_scope(
   failure_cid : String?,
   observed_at : String,
 ) -> Result[(NativeResultDeliveryFailure, Int64), NativePublicationStoreIssue] {
-  if self.terminal_original is Some(original) && original.receipt is Some(_) {
+  if self.terminal_original is Some(original) &&
+    original.proposal.receipt is Some(_) {
     return Err(original.refusal())
   }
   if self.succeeded is Some(_) || self.closed {

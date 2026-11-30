@@ -6,9 +6,7 @@ priv enum NativeDeliveryTerminalWrite {
 
 ///|
 priv struct NativeDeliveryTerminalOriginal {
-  terminal : @publication.PublicationContract
-  receipt : @publication.PublicationContract?
-  predecessor_revision : Int64
+  proposal : @publication.PublicationStoreTerminalProposal
   mut commit_failure : @sqlite.NativeSqliteJournalCommitFailure?
 }
 
@@ -20,32 +18,6 @@ fn NativeDeliveryTerminalOriginal::refusal(
     Some(failure) => DeliveryTerminalCommit(failure)
     None => DeliveryAttemptUnresolved
   }
-}
-
-///|
-fn native_delivery_terminal_same_contract(
-  left : @publication.PublicationContract,
-  right : @publication.PublicationContract,
-) -> Bool {
-  @publication.publication_contract_identity(left) ==
-  @publication.publication_contract_identity(right) &&
-  @publication.publication_contract_json(left) ==
-  @publication.publication_contract_json(right)
-}
-
-///|
-fn NativeDeliveryTerminalOriginal::matches(
-  self : NativeDeliveryTerminalOriginal,
-  terminal : @publication.PublicationContract,
-  receipt : @publication.PublicationContract?,
-) -> Bool {
-  native_delivery_terminal_same_contract(self.terminal, terminal) &&
-  (match (self.receipt, receipt) {
-    (None, None) => true
-    (Some(left), Some(right)) =>
-      native_delivery_terminal_same_contract(left, right)
-    _ => false
-  })
 }
 
 ///|
@@ -76,15 +48,12 @@ fn ResultDelivery::observe_canonical_terminal_delivery(
   self : ResultDelivery,
   original : NativeDeliveryTerminalOriginal,
 ) -> Result[Int64, NativePublicationStoreIssue] {
-  let rows = @publication.publication_store_terminal_delivery_rows(
-    self.attempt,
-    original.terminal,
-    original.receipt,
-  )
-  let (namespace_name, key, _, body) = rows[rows.length() - 1]
+  let rows = original.proposal.mutations()
+  let (namespace_name, key, previous, body) = rows[rows.length() - 1]
+  guard previous is Some(prior) else { return Err(StateCollision) }
+  let successor = prior + 1L
   let database = self.store.database
   self.store.with_canonical_publication_snapshot(() => {
-    let successor = original.predecessor_revision + 1L
     match
       database.read_with_body_limit(
         namespace_name,
@@ -106,18 +75,10 @@ fn ResultDelivery::apply_canonical_terminal_delivery(
   self : ResultDelivery,
   original : NativeDeliveryTerminalOriginal,
 ) -> Result[NativeDeliveryTerminalWrite, NativePublicationStoreIssue] {
-  let rows = @publication.publication_store_terminal_delivery_rows(
-    self.attempt,
-    original.terminal,
-    original.receipt,
-  )
-  let (head_namespace, head_key, previous, next_body) = rows[rows.length() - 1]
-  guard previous is Some(revision) && revision == original.predecessor_revision else {
-    return Err(StateCollision)
-  }
-  let streaming_body = @utf8.encode(
-    @publication.publication_contract_json(self.streaming),
-  )
+  let (head_key, revision, streaming_body) = original.proposal.streaming_head()
+  guard revision == self.record_revision else { return Err(StateCollision) }
+  let rows = original.proposal.mutations()
+  let (head_namespace, _, _, next_body) = rows[rows.length() - 1]
   let database = self.store.database
   let head = match
     database.read_with_body_limit(
@@ -171,7 +132,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     // allowed, including when the retained head still contains Streaming.
     if original.commit_failure is Some(failure) {
       if failure.outcome is @sqlite.CommitNotApplied ||
-        !original.matches(terminal, receipt) {
+        !original.proposal.matches(terminal, receipt) {
         return Err(DeliveryTerminalCommit(failure))
       }
       return match self.observe_canonical_terminal_delivery(original) {
@@ -181,7 +142,7 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
         Err(_) => Err(DeliveryTerminalCommit(failure))
       }
     }
-    if !original.matches(terminal, receipt) {
+    if !original.proposal.matches(terminal, receipt) {
       return Err(StateCollision)
     }
     return self.observe_canonical_terminal_delivery(original)
@@ -191,9 +152,9 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     Err(issue) => return Err(issue)
   }
   let original : NativeDeliveryTerminalOriginal = {
-    terminal,
-    receipt,
-    predecessor_revision: self.record_revision,
+    proposal: @publication.publication_store_terminal_proposal(
+      self.attempt, self.streaming, terminal, receipt,
+    ),
     commit_failure: None,
   }
   let database = store.database

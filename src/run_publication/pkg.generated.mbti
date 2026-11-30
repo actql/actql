@@ -1209,7 +1209,7 @@ pub fn publication_store_first_delivery_rows((String, Int64, Bytes), Publication
 
 pub fn publication_store_index_row(PublicationContract, Int, Int, Int) -> Result[(String, Bytes), PublicationCommitIssuanceIssue]
 
-pub fn publication_store_terminal_delivery_rows(PublicationContract, PublicationContract, PublicationContract?) -> Array[(String, String, Int64?, Bytes)]
+pub fn publication_store_terminal_proposal(PublicationContract, PublicationContract, PublicationContract, PublicationContract?) -> PublicationStoreTerminalProposal
 
 pub fn publication_store_window_row(PublicationStoreWindowKind, String, String) -> PublicationStoreWindowRow?
 
@@ -2599,6 +2599,18 @@ pub(all) enum PublicationSnapshotState {
   Failed
   Cancelled
 } derive(Eq, @debug.Debug)
+
+pub struct PublicationStoreTerminalProposal {
+  head_key : String
+  record : PublicationContract
+  receipt : PublicationContract?
+  // private fields
+}
+pub fn PublicationStoreTerminalProposal::contract_keys(Self) -> Array[String]
+pub fn PublicationStoreTerminalProposal::matches(Self, PublicationContract, PublicationContract?) -> Bool
+pub fn PublicationStoreTerminalProposal::mutations(Self) -> Array[(String, String, Int64?, Bytes)]
+pub fn PublicationStoreTerminalProposal::streaming_head(Self) -> (String, Int64, Bytes)
+pub fn PublicationStoreTerminalProposal::streaming_head_bytes(Self) -> Int
 
 pub(all) enum PublicationStoreWindowKind {
   ContractWire

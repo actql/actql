@@ -120,7 +120,7 @@ pub fn[E] observe_local_node_values_sdk_terminal(
 pub fn local_node_values_sdk_success_receipt(
   terminal : LocalSDKDeliveryTerminal,
 ) -> @publication.PublicationContract? {
-  terminal.receipt
+  terminal.proposal.receipt
 }
 
 ///|
