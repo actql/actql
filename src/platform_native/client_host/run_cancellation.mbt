@@ -248,18 +248,9 @@ fn installed_publication_binding(
   device : UInt64,
   inode : UInt64,
 ) -> Result[String, NativeClientRunJournalIssue] {
-  try {
-    let writer = @encode.writer(4096, 8, 2)
-    @encode.begin_array(writer)
-    for
-      value in [namespace_id, authority, device.to_string(), inode.to_string()] {
-      @encode.string_value(writer, value)
-    }
-    @encode.end_array(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    _ => Err(Encoding)
-  }
+  @host.client_publication_store_binding_body(
+    namespace_id, authority, device, inode,
+  ).map_err(_ => Encoding)
 }
 
 ///|

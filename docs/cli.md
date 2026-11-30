@@ -208,14 +208,16 @@ the selected input directory (the working directory by default). Ordinary file
 names preserve spaces and Unicode; the same byte, JSON and value-contract
 limits apply.
 
-With an explicit `json`, `jsonl` or `csv` format, `--output` delivers that saved
-Result to an exclusively created file instead of stdout:
+With an independently adopted File read policy and an explicit `json`, `jsonl`
+or `csv` format, `--output` delivers that saved Result to an exclusively
+created file:
 
 ```sh
 actql sql 'SELECT 1 AS id' --format jsonl --output rows.jsonl
 ```
 
-Existing destinations are not overwritten. A delivery failure after submission
+The File policy must already authorize the selected Result and destination.
+Existing destinations are preserved. A delivery failure after submission
 reports the original Run ID; inspect that Run instead of repeating the query.
 Outside a project, `result <run-id>` and `status <run-id>` restore the existing
 default Local Host; they do not initialize an absent Host. Explicit Remote or
@@ -579,3 +581,27 @@ metadata; deleted or inconsistent adopted metadata is refused. An uncertain
 COMMIT remains Unknown on its original handle and must be reconciled before
 continuing. A successful command retains the existing adoption metadata reply;
 it is not a Run receipt.
+
+### Interrupted first Local adoption
+
+Standard Local `adopt` and `sql` use one installation with a Publication Store
+and a Journal. A project with mock, model, or configured source bindings needs
+an explicitly configured Local profile while its shared installation path is
+unavailable. The standard command reports `LocalExecutionProfileUnsupported`
+before it creates a Local installation.
+
+If a first adoption stops after creating the Publication Store and before
+committing the Journal, preserve the entire original installation directory
+and stop every process using it. If this was a new installation and no Run was
+accepted, choose an unused `--state-dir` for new work:
+
+```sh
+actql --mode local --state-dir ./local-state-new adopt
+actql --mode local --state-dir ./local-state-new sql 'SELECT 1 AS n' --format jsonl
+```
+
+Use that same directory for subsequent commands on the new Runs. If the
+installation may contain accepted Runs, keep both databases, the adopted
+Account, and the original files at their existing locations. Have the operator
+verify the original Run and file identities before retrying work. Keep the
+original directory available for reconciliation.

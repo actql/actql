@@ -71,6 +71,43 @@ fn local_run_data_quantity(
 }
 
 ///|
+fn local_run_data_publication_target(
+  run : @decode.ObjectView,
+) -> (String, String) raise LocalRunInstallationDataStop {
+  let namespace_id = local_run_data_text(run, "namespace_id", maximum=128)
+  let authority = local_run_data_text(run, "store_authority_cid", maximum=71)
+  if !authority.has_prefix("sha256:") || authority.length() != 71 {
+    raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
+  }
+  for index in 7..<authority.length() {
+    let unit = authority[index].to_int()
+    if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
+      raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
+    }
+  }
+  (namespace_id, authority)
+}
+
+///|
+/// Project the selected Store from the already admitted Run original.
+/// The caller still checks complete settings, the Run and current authority.
+pub fn client_local_run_installation_publication_target(
+  cursor : @decode.Cursor,
+) -> Result[(String, String), ClientLocalRunInstallationDataIssue] {
+  try {
+    guard @decode.open_object(cursor) is Ok(root) &&
+      local_run_data_text(root, "version") == "actql-config/0.1" &&
+      @decode.open_object(local_run_data_setting(root, "native")) is Ok(native) &&
+      @decode.open_object(local_run_data_setting(native, "run")) is Ok(run) else {
+      return Err(InvalidLocalRunInstallation)
+    }
+    Ok(local_run_data_publication_target(run))
+  } catch {
+    LocalRunInstallationDataStop(issue) => Err(issue)
+  }
+}
+
+///|
 fn local_run_installation_data(
   cursor : @decode.Cursor,
   compute : (Bytes, ClientInstalledSequenceContracts?)?,
@@ -102,16 +139,7 @@ fn local_run_installation_data(
     component.contains("\u{0000}") {
     raise LocalRunInstallationDataStop(InvalidLocalRunLocation)
   }
-  let authority = local_run_data_text(run, "store_authority_cid", maximum=71)
-  if !authority.has_prefix("sha256:") || authority.length() != 71 {
-    raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
-  }
-  for index in 7..<authority.length() {
-    let unit = authority[index].to_int()
-    if !((unit >= 48 && unit <= 57) || (unit >= 97 && unit <= 102)) {
-      raise LocalRunInstallationDataStop(InvalidLocalRunInstallation)
-    }
-  }
+  let (namespace_id, authority) = local_run_data_publication_target(run)
   let payload = local_run_data_quantity(run, "store_capacity_bytes", 536870912L)
   let record = local_run_data_quantity(
     run,
@@ -136,7 +164,7 @@ fn local_run_installation_data(
     raise LocalRunInstallationDataStop(InvalidLocalResultRetentionPolicy)
   })
   {
-    namespace_id: local_run_data_text(run, "namespace_id", maximum=128),
+    namespace_id,
     store_name: component,
     store_authority_cid: authority,
     store_capacity_bytes: payload,

@@ -448,6 +448,8 @@ pub fn client_local_preparation_initial_limits(ClientLocalResourcePolicy, retain
 
 pub fn client_local_resource_policy() -> ClientLocalResourcePolicy
 
+pub fn client_local_run_installation_publication_target(@decode_core.Cursor) -> Result[(String, String), ClientLocalRunInstallationDataIssue]
+
 pub fn client_original_composed_keyed_prefix_execution(ClientOriginalComposedKeyedPrefix) -> ClientSerializationPrefix
 
 pub fn client_original_keyed_content_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int, Int, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> @execution_relation.ExecutionCapacity?

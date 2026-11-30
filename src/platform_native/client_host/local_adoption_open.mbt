@@ -276,6 +276,7 @@ fn begin_native_local_host_adoption_original(
     parent,
     root,
     source_root,
+    source_path,
     source_ownership,
     lock,
     source_name,

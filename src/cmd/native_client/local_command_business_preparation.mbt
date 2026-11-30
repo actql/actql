@@ -278,6 +278,33 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
 }
 
 ///|
+fn LocalCommandBusinessPreparation::bind_original_publisher(
+  self : LocalCommandBusinessPreparation,
+  operation : @local_host.NativeLocalStoreOperation,
+  settings : LocalHostSettings,
+  request : @run_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  store : @local_store.Store,
+) -> Result[
+  @local_host.NativeLocalPublisherBinding,
+  @local_host.NativeLocalPublisherBindingIssue,
+] raise ClientStop {
+  let installation = settings.run_file.unwrap_or_else(() => {
+    stop("LocalRunInstallationRequired")
+  })
+  self.host.bind_original_run_publisher(
+    operation,
+    settings.principal,
+    settings.connection,
+    request,
+    definition,
+    installation,
+    store,
+    sdk_policy=self.configuration.adopted_sdk().map(value => value.policy),
+  )
+}
+
+///|
 // Called only while the same captured original Read is entered. A successful
 // comparison is neither a new resource issue nor an authorization cache.
 fn LocalCommandBusinessPreparation::current(

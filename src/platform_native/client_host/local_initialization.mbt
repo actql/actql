@@ -45,28 +45,44 @@ fn initialize_native_local_client_custody(
       .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
     None => Ok(())
   }
-  let result = catalog.bind(_ => {
-    match sdk_adoption {
-      Some(original) =>
-        initialize_native_sdk_journal_rows(
+  let result = catalog
+    .bind(_ => {
+      if sdk_adoption is None {
+        check_native_journal_bootstrap_empty(
           database,
-          crypto,
-          settings.unwrap(),
-          original,
-          bootstrap,
-        )
-      None =>
-        initialize_native_local_client_rows(
-          database,
-          crypto,
-          adoption,
-          settings,
-          initial_signing,
           bootstrap,
           canonical_catalog=canonical_queries is Some(_),
         )
-    }
-  })
+      } else {
+        Ok(())
+      }
+    })
+    .bind(_ => insert_native_journal_genesis(database, crypto, bootstrap))
+    .bind(_ => {
+      if sdk_adoption is None {
+        initialize_native_journal_operation_custody(
+          database, crypto, adoption, initial_signing, bootstrap,
+        )
+      } else {
+        Ok(())
+      }
+    })
+    .bind(_ => {
+      match settings {
+        Some(selected) => selected.persist(database, bootstrap~)
+        None => Ok(())
+      }
+    })
+    .bind(_ => {
+      let target = @host.client_local_journal_adoption_point().key
+      insert_bootstrap_journal_value(
+        database,
+        target.namespace_name,
+        target.key,
+        adoption,
+        bootstrap,
+      ).map_err(issue => Physical(issue))
+    })
   let result = match result {
     Ok(_) =>
       match initial_signing {
@@ -98,14 +114,10 @@ fn initialize_native_local_client_custody(
 }
 
 ///|
-// The canonical catalog already verified an empty database in this Write.
-// Seed the same records used by Python, then persist the selected settings and
-// adoption before the original transaction chooses its single COMMIT.
-fn initialize_native_sdk_journal_rows(
+// Common supplies the epoch and all counter rows for the first Write.
+fn insert_native_journal_genesis(
   database : @sqlite.Database,
   crypto : @crypto.Library,
-  settings : NativeLocalConfigurationSelection,
-  adoption : @host.ClientJournalPhysicalExactRow,
   bootstrap : NativeClientJournalBootstrapAccess?,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let key = match crypto.random_bytes(32) {
@@ -128,26 +140,12 @@ fn initialize_native_sdk_journal_rows(
       Ok(_) => ()
     }
   }
-  settings
-  .persist(database, bootstrap~)
-  .bind(_ => {
-    insert_bootstrap_journal_value(
-      database,
-      adoption.namespace_name,
-      adoption.row.key,
-      adoption.row.body,
-      bootstrap,
-    ).map_err(issue => Physical(issue))
-  })
+  Ok(())
 }
 
 ///|
-fn initialize_native_local_client_rows(
+fn check_native_journal_bootstrap_empty(
   database : @sqlite.Database,
-  crypto : @crypto.Library,
-  adoption : Bytes,
-  settings : NativeLocalConfigurationSelection?,
-  initial_signing : NativeLocalInitialSigningCapture?,
   bootstrap : NativeClientJournalBootstrapAccess?,
   canonical_catalog~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
@@ -155,17 +153,18 @@ fn initialize_native_local_client_rows(
   for
     record_namespace in [
       "client_local_adoption", "client_local_settings", "client_submission_epoch",
-      "client_run_custody", "client_runs", "client_submitted_intent_usage", "client_run_id_index",
-      "client_run_id_index_coverage", "client_run_reference_index", "client_effect_custody",
-      effect_ledger_entry_table, "client_effect_response_meta", "client_effect_response_bytes",
-      "client_effect_row_receipt", "client_cancellations", "client_cancel_custody",
-      "client_cancel_originals", "client_submitted_intent_custody", "client_submitted_intents",
-      "client_submission_names", "client_submission_name_custody", "client_local_read_custody",
-      "client_local_read_evidence", "client_local_grant_custody", "client_local_grant_originals",
-      "client_local_preparation_target_originals", "client_local_signing_result_originals",
-      "client_local_signing_candidate_originals", "client_local_installation_custody",
-      "client_local_installation_originals", "client_worker_provisioning_custody",
-      "client_worker_provisioning", "client_model_call_originals", "client_model_call_settlements",
+      "client_run_custody", "client_runs", "client_submitted_intent_usage", "client_checkpoint_id_index",
+      "client_run_id_index", "client_task_run_materials", "client_run_id_index_coverage",
+      "client_run_reference_index", "client_effect_custody", effect_ledger_entry_table,
+      "client_effect_response_meta", "client_effect_response_bytes", "client_effect_row_receipt",
+      "client_cancellations", "client_cancel_custody", "client_cancel_originals",
+      "client_submitted_intent_custody", "client_submitted_intents", "client_submission_names",
+      "client_submission_name_custody", "client_local_read_custody", "client_local_read_evidence",
+      "client_local_grant_custody", "client_local_grant_originals", "client_local_preparation_target_originals",
+      "client_local_signing_result_originals", "client_local_signing_candidate_originals",
+      "client_local_installation_custody", "client_local_installation_originals",
+      "client_worker_provisioning_custody", "client_worker_provisioning", "client_model_call_originals",
+      "client_model_call_settlements",
     ] {
     match
       scan_client_journal_value(
@@ -188,7 +187,21 @@ fn initialize_native_local_client_rows(
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
     }
+    if !install_bootstrap_submission_name_schema(database, bootstrap) {
+      return Err(Journal(CustodyLost))
+    }
   }
+  Ok(())
+}
+
+///|
+fn initialize_native_journal_operation_custody(
+  database : @sqlite.Database,
+  crypto : @crypto.Library,
+  adoption : Bytes,
+  initial_signing : NativeLocalInitialSigningCapture?,
+  bootstrap : NativeClientJournalBootstrapAccess?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
   match initialize_local_read_evidence(database, adoption, bootstrap~) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
@@ -206,11 +219,6 @@ fn initialize_native_local_client_rows(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  match
-    initialize_native_client_epoch_in_transaction(database, crypto, bootstrap~) {
-    Ok(_) => ()
-    Err(issue) => return Err(Epoch(issue))
-  }
   if initial_signing is Some(original) {
     let body = match
       original.control_body(
@@ -227,37 +235,5 @@ fn initialize_native_local_client_rows(
       Ok(_) => ()
     }
   }
-  match
-    initialize_local_worker_provisioning(database, adoption, crypto, bootstrap~) {
-    Err(issue) => return Err(issue)
-    Ok(_) => ()
-  }
-  match initialize_native_client_run_journal_rows(database, bootstrap~) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
-  }
-  match initialize_native_client_submitted_intents(database, bootstrap~) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
-  }
-  match
-    initialize_native_client_submitted_names(
-      database,
-      bootstrap~,
-      canonical_catalog~,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Journal(issue))
-  }
-  if settings is Some(settings) {
-    match settings.persist(database, bootstrap~) {
-      Ok(_) => ()
-      Err(issue) => return Err(issue)
-    }
-  }
-  insert_bootstrap_journal_value(
-    database, "client_local_adoption", "adoption", adoption, bootstrap,
-  )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
+  initialize_local_worker_provisioning(database, adoption, crypto, bootstrap~)
 }

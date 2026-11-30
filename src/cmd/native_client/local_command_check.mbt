@@ -317,16 +317,15 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       configuration_root, runtime, selected_child,
     )
   }
-  if local_sdk_product_command_requested(matches) &&
-    (
-      self.project is None ||
+  if local_sdk_product_command_requested(matches) {
+    if self.project is Some(project) &&
       (
-        self.project is Some(project) &&
-        project.mock_declarations is None &&
-        project.portable_model is None &&
-        project.source_free_bindings is None
-      )
-    ) {
+        project.mock_declarations is Some(_) ||
+        project.portable_model is Some(_) ||
+        project.source_free_bindings is Some(_)
+      ) {
+      stop("LocalExecutionProfileUnsupported")
+    }
     if operation == "adopt" {
       return self.execute_sdk_product_adoption(
         location, configuration_root, selected_child,

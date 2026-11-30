@@ -6,6 +6,7 @@ struct NativeLocalAdoptionSession {
   parent : @filesystem.Root
   root : @filesystem.Root
   source_root : @filesystem.Root
+  source_path : String
   source_ownership : @filesystem.NativeFileOwnership
   lock : @filesystem.Lock?
   source_name : String
