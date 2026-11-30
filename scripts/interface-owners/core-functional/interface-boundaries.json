@@ -7187,7 +7187,6 @@
         {
           "operations": [
             "publicationControl",
-            "publicationControl/inferAdmissionControls/inferAdmissionControls",
             "publicationControl/runPlanControls/runPlanControls",
             "publicationControl/inspectSourceAdvance/inspectSourceAdvance",
             "publicationControl/effectRecoveryControls/effectRecoveryControls",
@@ -7305,7 +7304,8 @@
             "runtimeCore/runtimeCore#2",
             "publicationControl/captureContractLimits/captureContractLimits",
             "publicationControl/inspect/inspect",
-            "publicationControl/issuanceLimits/issuanceLimits"
+            "publicationControl/issuanceLimits/issuanceLimits",
+            "publicationControl/publicationControl#2"
           ],
           "exports": [
             "contentCaptureControl",
@@ -10284,6 +10284,316 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:captureCheckedClientRunObservation/init:captureCheckedClientRunObservation"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "captureCheckedClientRunObservation(compiled: unknown, definition: unknown)"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "moon.clientProgramCaptureRunObservation(value, token(definition))"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "if (value === undefined) throw new TypeError('Foreign Client compiled Run')"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const value = compiledRunTokens.get(compiled);"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/infer-run-original-journal.test.mjs",
+                "anchor": "assert.throws(() => control.captureCheckedClientRunObservation(compiled, foreign.definition),"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Invalid Client Run observation originals"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "The observation projects two strings from the retained compilation; the Common issuer owns their extent."
+            },
+            "extension": {
+              "notApplicable": "The projection performs no external work or dispatch to retry."
+            },
+            "verification": [
+              {
+                "path": "adapters/host-node/infer-run-original-journal.test.mjs",
+                "anchor": "original Infer codec restores one nominal preparation graph and same complete Run without current defaults"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:withNodeValuesFirstWriteOriginals/init:withNodeValuesFirstWriteOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeValuesFirstWriteOriginals<Value extends SynchronousRuntimeData>"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition)"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Client Values publication original"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-first-write.mts",
+                "anchor": "export function installNodeValuesFirstWrite"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition)"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return modelCompilation === undefined ? write"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Client Values publication original"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": {
+              "notApplicable": "This adapter invokes the original synchronous callback once; its owner handles recovery."
+            },
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_first_write_wbtest.mbt",
+                "anchor": "verify_node_values_first_write("
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:withNodeValuesPublisherOriginals/init:withNodeValuesPublisherOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeValuesPublisherOriginals<Value extends SynchronousRuntimeData>"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const requestOriginal = token(request);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Node Values publication originals"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-first-write.mts",
+                "anchor": "export function installNodeValuesPublicationBinding"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const requestOriginal = token(request);"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return check(requestOriginal, attemptOriginal, indexOriginal);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Node Values publication originals"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": {
+              "notApplicable": "This adapter invokes the original synchronous callback once; its owner handles recovery."
+            },
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "verify_node_values_publisher("
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:withNodeValuesRunStateOriginals/init:withNodeValuesRunStateOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeValuesRunStateOriginals<Value extends SynchronousRuntimeData>"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const originalManifest = token(manifest);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Client Values Run state originals"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-run-state.mts",
+                "anchor": "export function bindNodeValuesRunState"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const originalManifest = token(manifest);"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return consume(originalDefinition, originalManifest);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Foreign Client Values Run state originals"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": {
+              "notApplicable": "This adapter invokes the original synchronous callback once; its owner handles recovery."
+            },
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_run_state_original_wbtest.mbt",
+                "anchor": "test \"restored Manifest comes from the same authenticated envelope and refuses changed identity\""
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:inspectNodeValuesSealedBinding/init:inspectNodeValuesSealedBinding"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "inspectNodeValuesSealedBinding(original: object, limits: WireLimits)"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "inspect(original, captureContractLimits(limits, 'Node Values sealed Result'))"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "selected.name !== 'durable_result_binding'"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-first-write.mts",
+                "anchor": "export function installNodeValuesPublicationBinding"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "selected.name !== 'durable_result_binding'"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "Invalid Node Values sealed Result"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "captureContractLimits(limits, 'Node Values sealed Result')"
+              }
+            ],
+            "extension": {
+              "notApplicable": "Inspection returns the existing binding and starts no new publication."
+            },
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
@@ -10642,6 +10952,14 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:captureCheckedClientRunObservation/init:captureCheckedClientRunObservation",
+          "parameters": [
+            "compiled",
+            "definition"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:checkClientCompiledEffectRunOwner/init:checkClientCompiledEffectRunOwner",
           "parameters": [
             "compiled",
@@ -10827,6 +11145,14 @@
             "originalMoon",
             "execution",
             "slot"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:inspectNodeValuesSealedBinding/init:inspectNodeValuesSealedBinding",
+          "parameters": [
+            "original",
+            "limits"
           ],
           "async": false
         },
@@ -11562,6 +11888,36 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:withNodeValuesFirstWriteOriginals/init:withNodeValuesFirstWriteOriginals",
+          "parameters": [
+            "compiled",
+            "definition",
+            "retention",
+            "write",
+            "model"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:withNodeValuesPublisherOriginals/init:withNodeValuesPublisherOriginals",
+          "parameters": [
+            "request",
+            "attempt",
+            "index",
+            "check"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:withNodeValuesRunStateOriginals/init:withNodeValuesRunStateOriginals",
+          "parameters": [
+            "definition",
+            "manifest",
+            "consume"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/captureContractLimits/captureContractLimits",
           "parameters": [
             "limits",
@@ -11622,11 +11978,6 @@
           "parameters": [
             "value"
           ],
-          "async": false
-        },
-        {
-          "name": "publicationControl/inferAdmissionControls/inferAdmissionControls",
-          "parameters": [],
           "async": false
         },
         {
@@ -11746,6 +12097,11 @@
         },
         {
           "name": "publicationControl/publicationControl",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "publicationControl/publicationControl#2",
           "parameters": [],
           "async": false
         },
@@ -11884,7 +12240,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "2febfa920d25e09a9cf14192e1b2f49ac24db5380678c07be49d4e2470445ced"
+      "sha256": "27f34293a7663181bb6064d4dec7d252470b26ab908d8992c6cab0aeb34938e5"
     },
     {
       "module": "adapters/host-common/runtime-infer-admission-control.mjs",
@@ -11973,7 +12329,8 @@
             "createInferAdmissionControls/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal",
             "createInferAdmissionControls/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal/init:admitStoredClientInferRunOriginal#2",
             "createInferAdmissionControls/init:captureOriginalClientInferRun/init:captureOriginalClientInferRun",
-            "createInferAdmissionControls/init:originalInferRunAdmissionEvidence/init:originalInferRunAdmissionEvidence"
+            "createInferAdmissionControls/init:originalInferRunAdmissionEvidence/init:originalInferRunAdmissionEvidence",
+            "createInferAdmissionControls/init:originalInferRunJournalCompilation/init:originalInferRunJournalCompilation"
           ],
           "exports": [],
           "attributes": {
@@ -12013,6 +12370,10 @@
               {
                 "path": "docs/design/model-original-state-storage.md",
                 "anchor": "### Same-Request material normalization and authoring originals"
+              },
+              {
+                "path": "adapters/host-common/runtime-infer-admission-control.mts",
+                "anchor": "compilation.definition !== token(definition) || retained?.request !== request"
               }
             ],
             "ownership": [
@@ -12055,6 +12416,10 @@
               {
                 "path": "docs/design/model-original-state-storage.md",
                 "anchor": "### Same-Request material normalization and authoring originals"
+              },
+              {
+                "path": "adapters/host-common/runtime-infer-admission-control.mts",
+                "anchor": "Foreign Client original Infer journal compilation"
               }
             ],
             "cancellation": [
@@ -12111,6 +12476,10 @@
               {
                 "path": "docs/design/model-original-state-storage.md",
                 "anchor": "### Same-Request material normalization and authoring originals"
+              },
+              {
+                "path": "adapters/host-node/infer-original-result-policy.test.mjs",
+                "anchor": "Model first Write receives its held compilation and funds its materials before staging"
               }
             ]
           }
@@ -12334,6 +12703,17 @@
             "evidence"
           ],
           "async": false
+        },
+        {
+          "name": "createInferAdmissionControls/init:originalInferRunJournalCompilation/init:originalInferRunJournalCompilation",
+          "parameters": [
+            "selected",
+            "prepared",
+            "compiled",
+            "definition",
+            "request"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -12341,7 +12721,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "68b07b6573b41b33e9d29fafb810c81eb6e27c4e378fcb8a43e466c6ad911582"
+      "sha256": "fbf0b2c3bab300f40a350d9114a7464a51b0858a2f237e835dd61bc6fe16b479"
     },
     {
       "module": "adapters/host-common/runtime-run-plan-control.mjs",
@@ -17138,7 +17518,9 @@
         {
           "operations": [
             "createEffectPreparationControls/init:issueInstalledEffectInitialRetention/init:issueInstalledEffectInitialRetention",
-            "createEffectPreparationControls/init:issueProgramInitialRetention/init:issueProgramInitialRetention"
+            "createEffectPreparationControls/init:issueProgramInitialRetention/init:issueProgramInitialRetention",
+            "createEffectPreparationControls/init:issueNodeValuesInstalledRetention/init:issueNodeValuesInstalledRetention",
+            "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock"
           ],
           "exports": [],
           "attributes": {
@@ -17152,6 +17534,14 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "moon.clientSelectLocalNodePublicationClock(observedAt, retainUntil)"
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "moon.clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, original,"
               }
             ],
             "identity": [
@@ -17188,6 +17578,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-common/runtime-effect-preparation-control.mts",
+                "anchor": "captureContractLimits(limits, 'Initial Program retention')"
               }
             ],
             "extension": [
@@ -17200,6 +17594,14 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-node/local-values-retention-original.test.mts",
+                "anchor": "the same retained availability floor can come from different original clocks"
+              },
+              {
+                "path": "adapters/host-node/infer-original-result-policy.test.mjs",
+                "anchor": "Model first Write receives its held compilation and funds its materials before staging"
               }
             ]
           }
@@ -17595,6 +17997,18 @@
           "async": false
         },
         {
+          "name": "createEffectPreparationControls/init:issueNodeValuesInstalledRetention/init:issueNodeValuesInstalledRetention",
+          "parameters": [
+            "owner",
+            "prepared",
+            "request",
+            "original",
+            "createdAt",
+            "limits"
+          ],
+          "async": false
+        },
+        {
           "name": "createEffectPreparationControls/init:issueProgramInitialRetention/init:issueProgramInitialRetention",
           "parameters": [
             "owner",
@@ -17748,6 +18162,14 @@
             "limits"
           ],
           "async": false
+        },
+        {
+          "name": "createEffectPreparationControls/init:selectLocalNodePublicationClock/init:selectLocalNodePublicationClock",
+          "parameters": [
+            "observedAt",
+            "retainUntil"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -17756,7 +18178,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "428d484e7d0fe4fa0fabb0d1283531bbbc557fe6a95f35fba5ea05328478b0a8"
+      "sha256": "1e10370e70e5a76fac908a272004ea8baeb42b1b756f7c933c8aad3c517a74da"
     },
     {
       "module": "adapters/host-common/runtime-model-preparation-control.mjs",
@@ -20680,7 +21102,8 @@
           "operations": [
             "createPublicationValidationControls/finishProgramValidation/finishProgramValidation/finishProgramValidation",
             "createPublicationValidationControls/finishStoreValidation/finishStoreValidation/finishStoreValidation",
-            "createPublicationValidationControls/init:effectFreeStoredCommitValid/init:effectFreeStoredCommitValid"
+            "createPublicationValidationControls/init:effectFreeStoredCommitValid/init:effectFreeStoredCommitValid",
+            "createPublicationValidationControls/withProgramValidation/withProgramValidation/withProgramValidation"
           ],
           "exports": [],
           "attributes": {
@@ -20749,6 +21172,80 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "createPublicationValidationControls/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation",
+            "createPublicationValidationControls/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "async withNodeValuesCommitValidation<Value extends SynchronousRuntimeData>"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "moon.clientProgramPrepareCommitValidation("
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "capturedComputationPreparations.get(evidence.capturedRun as object)"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "moon.clientProgramCancelValidation(validation);"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "requireCurrent?.();"
+              },
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "return withProgramValidation(validation, () => consume(validation), undefined, requireCurrent);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "Original Node Program publication required"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "moon.clientProgramCancelValidation(validation);"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-publication-validation-control.mts",
+                "anchor": "moon.clientProgramAdvanceValidation(validation, 256)"
+              }
+            ],
+            "extension": {
+              "notApplicable": "The validation continuation is cancelled on exit and the adapter does not retry the commit consumer."
+            },
+            "verification": [
+              {
+                "path": "adapters/host-node/client-publication-preparation-phase.test.mjs",
+                "anchor": "typed validation always cancels its tracked continuation after finish or failed start"
+              },
+              {
+                "path": "adapters/host-node/client-publication-preparation-phase.test.mjs",
+                "anchor": "Store validator checks selected currentness after every yield and cancels before rejection"
+              }
+            ]
+          }
         }
       ],
       "exports": [
@@ -20770,9 +21267,7 @@
         },
         {
           "name": "createPublicationValidationControls/finishProgramValidation/finishProgramValidation/finishProgramValidation",
-          "parameters": [
-            "resolve"
-          ],
+          "parameters": [],
           "async": false
         },
         {
@@ -20872,6 +21367,30 @@
             "wire"
           ],
           "async": false
+        },
+        {
+          "name": "createPublicationValidationControls/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation",
+          "parameters": [
+            "evidence",
+            "request",
+            "attempt",
+            "index",
+            "requireCurrent",
+            "consume"
+          ],
+          "async": true
+        },
+        {
+          "name": "createPublicationValidationControls/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation/init:withNodeValuesCommitValidation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createPublicationValidationControls/withProgramValidation/withProgramValidation/withProgramValidation",
+          "parameters": [
+            "resolve"
+          ],
+          "async": false
         }
       ],
       "imports": [
@@ -20880,7 +21399,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "21c589517c19bc7bc1b8e931f97cd7a95f1be60f7cbe7a33249ccdefe86f186a"
+      "sha256": "414e61649613391563f3e90f00b713f7ad9318a6c900c8f1eaecf13bdd2ebe3e"
     },
     {
       "module": "adapters/host-common/runtime-effect-capture-control.mjs",
@@ -23928,12 +24447,603 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "selectLocalNodeReadClock"
+          ],
+          "exports": [
+            "selectLocalNodeReadClock"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function selectLocalNodeReadClock"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "authorizedAt: string"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "selectLocalNodeReadClock(moon, operation.observedAt).original"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "selectLocalNodeReadClock(moon, operation.observedAt).original"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/result-access.mts",
+                "anchor": "selectLocalNodeReadClock(moon, operation.observedAt).original"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "InvalidLocalNodeReadClock"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "Only the admitted operation timestamp crosses this adapter; the Common clock owns deadline selection."
+            },
+            "extension": {
+              "notApplicable": "The operation timestamp is supplied; this adapter does not sample or request another clock."
+            },
+            "verification": [
+              {
+                "path": "adapters/host-common/result-access-clock.test.mjs",
+                "anchor": "one public Result operation has one durable clock observation"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "bindDeliveryStoragePoints",
+            "bindDeliveryStoragePoints/init:observe_header/init:observe_header",
+            "bindDeliveryStoragePoints/init:read_exact_body/init:read_exact_body",
+            "bindDeliveryStorageRead",
+            "bindDeliveryStorageRead/bindDeliveryStorageRead",
+            "decodeJournalWord64",
+            "encodeJournalWord64",
+            "journalNonnegativeI64"
+          ],
+          "exports": [
+            "bindDeliveryStoragePoints",
+            "bindDeliveryStorageRead",
+            "decodeJournalWord64",
+            "encodeJournalWord64",
+            "journalNonnegativeI64"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function bindDeliveryStoragePoints("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub fn client_journal_physical_split_word64("
+              },
+              {
+                "path": "src/run_publication_host/client_journal_physical_port.mbt",
+                "anchor": "pub fn client_journal_physical_join_word64("
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "original.namespace !== namespace_name || original.key !== key"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "body: rows.copyExact(target, header),"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "rows.matchExact([]);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "ForeignDeliveryStorageHeader"
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "DeliveryStorageReadCapacityExceeded"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "fundBody(encodeJournalWord64(header.bodyBytes, 'i64')) !== true"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const original = observations.get(observed);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_physical_port_wbtest.mbt",
+                "anchor": "test \"Local physical journal 64-bit words preserve both signed and unsigned limits\""
+              },
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Journal facts cannot return bytes after extent admission retires their mark\""
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "bindNodeJournalFactStore",
+            "bindPreparedNodeJournalFactStore/init:<computed>/init:<computed>",
+            "bindPreparedNodeJournalFactStore/init:read/init:read",
+            "bindPreparedNodeJournalFactStore/init:read/init:read/init:read",
+            "bindPreparedNodeJournalFactStore/init:recoverConfirmedWrite/init:recoverConfirmedWrite",
+            "bindPreparedNodeJournalFactStore/init:recoverConfirmedWrite/init:recoverConfirmedWrite/confirmed/confirmed",
+            "bindPreparedNodeJournalFactStore/init:write/init:write",
+            "bindPreparedNodeJournalFactStore/init:write/init:write/result/result",
+            "bindPreparedNodeJournalFactStore/init:write/init:write/result/result#2",
+            "createNodeJournalStampProjection/observe/observe",
+            "prepareNodeJournalFactStore",
+            "prepareNodeJournalFactStore/prepareNodeJournalFactStore"
+          ],
+          "exports": [
+            "bindNodeJournalFactStore",
+            "prepareNodeJournalFactStore"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function prepareNodeJournalFactStore("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/store-local/local-sqlite-store.mts",
+                "anchor": "export const localSqliteReadStampSql = 'PRAGMA main.data_version';"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "sample.connection !== connection"
+              },
+              {
+                "path": "src/run_publication_host/client_journal_physical_read_stamp.mbt",
+                "anchor": "pub fn ClientJournalPhysicalReadStamp::same_physical_mark("
+              }
+            ],
+            "ownership": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts.mbt",
+                "anchor": "pub fn bind_client_journal_fact_generation("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientInvalidateJournalFacts(generation);"
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientAcknowledgeJournalFactWrite(generation, write)"
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientAcknowledgeJournalFactRollback(generation, write)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "InvalidNodeJournalReadStampSample"
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "NodeJournalReadStampChanged"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "The adapter projects two 64-bit identity components and one checked signed 32-bit SQLite mark. Row body costs stay with their original operation."
+            },
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "if (pending === undefined || !Object.is(pending.primary, primary)) return false;"
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const confirmed = store.readStamped((rows, sample) => {"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Journal facts distinguish rollback from lost reply or scope return\""
+              },
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Journal facts reject a foreign connection even with identical file and mark\""
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "bindNodeSavedRunOriginal",
+            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
+            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
+            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
+            "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read"
+          ],
+          "exports": [
+            "bindNodeSavedRunOriginal"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function bindNodeSavedRunOriginal("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "return Object.freeze({stamp, original: original as NodeSavedRunSnapshot});"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-saved-original.mts",
+                "anchor": "export function installNodeValuesSavedOriginal("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "if (!authorized()) throw new Error('NodeSavedRunCurrentRefused');"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "InvalidNodeSavedRunOriginal"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const point = bindDeliveryStoragePoints(rows, fundBody);"
+              }
+            ],
+            "extension": {
+              "notApplicable": "The Saved projection neither dispatches work nor issues replacement originals."
+            },
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_saved_wbtest.mbt",
+                "anchor": "verify_node_values_saved_originals("
+              },
+              {
+                "path": "src/run_publication_host/client_journal_point_facts_wbtest.mbt",
+                "anchor": "test \"Read points follow the returned scope and invalidate per database\""
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "createSdkDeliveryStorageWrite",
+            "createSdkDeliveryStorageWrite/assertCurrent/assertCurrent/assertCurrent",
+            "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted",
+            "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted/init:observeCommitted",
+            "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted/init:observeCommitted#2",
+            "createSdkDeliveryStorageWrite/init:write/init:write",
+            "createSdkDeliveryStorageWrite/init:write/init:write/init:write",
+            "createSdkDeliveryStorageWrite/init:write/init:write/init:write#2",
+            "stageDeliveryStorageIntent",
+            "stageDeliveryStorageIntent/guards/guards",
+            "stageDeliveryStorageIntent/stageDeliveryStorageIntent",
+            "stageSdkDeliveryStoragePlan",
+            "stageSdkDeliveryStoragePlan/stageSdkDeliveryStoragePlan",
+            "stageSdkDeliveryStoragePlan/stageSdkDeliveryStoragePlan#2"
+          ],
+          "exports": [
+            "createSdkDeliveryStorageWrite",
+            "stageDeliveryStorageIntent",
+            "stageSdkDeliveryStoragePlan"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function createSdkDeliveryStorageWrite("
+              },
+              {
+                "path": "src/client_local_run/sdk_delivery_storage_plan.mbt",
+                "anchor": "pub fn LocalSDKDeliveryStoragePlan::guard_at("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "stageSdkDeliveryStoragePlan(rows, original.visit);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "original.validateStaged(read, current) !== true"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const {result: original} = store.write(rows => {"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const current = assertCurrent(rows);"
+              },
+              {
+                "path": "src/client_local_run/sdk_delivery_storage_plan.mbt",
+                "anchor": "pub fn LocalSDKDeliveryStoragePlan::mutation_at("
+              },
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "outcome = {kind: 'committed', original};"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "SdkDeliveryStorageSuccessorRefused"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const read = bindDeliveryStoragePoints(rows, fundBody);"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "if (store[readOriginalAfterUncertainWrite](rows => observe(original.original, rows))) return true;"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/client_local_run/sdk_delivery_terminal_wbtest.mbt",
+                "anchor": "test \"SDK terminal observes actual saved receipt after lost ACK without proposing replay\""
+              },
+              {
+                "path": "src/client_local_run/sdk_delivery_terminal_wbtest.mbt",
+                "anchor": "test \"SDK terminal validates the staged revisions of its exact proposal\""
+              }
+            ]
+          }
         }
       ],
       "exports": [
-        "createResultDeliveryControls"
+        "bindDeliveryStoragePoints",
+        "bindDeliveryStorageRead",
+        "bindNodeJournalFactStore",
+        "bindNodeSavedRunOriginal",
+        "createResultDeliveryControls",
+        "createSdkDeliveryStorageWrite",
+        "decodeJournalWord64",
+        "encodeJournalWord64",
+        "journalNonnegativeI64",
+        "prepareNodeJournalFactStore",
+        "selectLocalNodeReadClock",
+        "stageDeliveryStorageIntent",
+        "stageSdkDeliveryStoragePlan"
       ],
       "operations": [
+        {
+          "name": "bindDeliveryStoragePoints",
+          "parameters": [
+            "rows",
+            "fundBody"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindDeliveryStoragePoints/init:observe_header/init:observe_header",
+          "parameters": [
+            "namespace_name",
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindDeliveryStoragePoints/init:read_exact_body/init:read_exact_body",
+          "parameters": [
+            "namespace_name",
+            "key",
+            "observed"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindDeliveryStorageRead",
+          "parameters": [
+            "rows",
+            "fundBody",
+            "kind"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindDeliveryStorageRead/bindDeliveryStorageRead",
+          "parameters": [
+            "namespaceName",
+            "key",
+            "maxBodyBytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalFactStore",
+          "parameters": [
+            "moon",
+            "store"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSavedRunOriginal",
+          "parameters": [
+            "moon",
+            "journal",
+            "inspect",
+            "fundBody"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
+          "parameters": [
+            "reference",
+            "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/authorized/authorized",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal",
+          "parameters": [
+            "rows",
+            "stamp"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/bindNodeSavedRunOriginal/read/read",
+          "parameters": [
+            "namespace_name",
+            "key",
+            "material",
+            "missing"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:<computed>/init:<computed>",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:read/init:read",
+          "parameters": [
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:read/init:read/init:read",
+          "parameters": [
+            "rows",
+            "sample"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:recoverConfirmedWrite/init:recoverConfirmedWrite",
+          "parameters": [
+            "primary",
+            "confirm"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:recoverConfirmedWrite/init:recoverConfirmedWrite/confirmed/confirmed",
+          "parameters": [
+            "rows",
+            "sample"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:write/init:write",
+          "parameters": [
+            "body",
+            "onRollbackAcknowledged"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:write/init:write/result/result",
+          "parameters": [
+            "rows",
+            "sample"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindPreparedNodeJournalFactStore/init:write/init:write/result/result#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createNodeJournalStampProjection/observe/observe",
+          "parameters": [
+            "sample"
+          ],
+          "async": false
+        },
         {
           "name": "createResultDeliveryControls",
           "parameters": [
@@ -24287,14 +25397,168 @@
             "observedAt"
           ],
           "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite",
+          "parameters": [
+            "store",
+            "fundBody",
+            "prepare"
+          ],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/assertCurrent/assertCurrent/assertCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted/init:observeCommitted",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:observeCommitted/init:observeCommitted/init:observeCommitted#2",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:write/init:write",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:write/init:write/init:write",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "createSdkDeliveryStorageWrite/init:write/init:write/init:write#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "decodeJournalWord64",
+          "parameters": [
+            "low",
+            "high",
+            "domain"
+          ],
+          "async": false
+        },
+        {
+          "name": "encodeJournalWord64",
+          "parameters": [
+            "value",
+            "domain"
+          ],
+          "async": false
+        },
+        {
+          "name": "journalNonnegativeI64",
+          "parameters": [
+            "words"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeJournalFactStore",
+          "parameters": [
+            "moon"
+          ],
+          "async": false
+        },
+        {
+          "name": "prepareNodeJournalFactStore/prepareNodeJournalFactStore",
+          "parameters": [
+            "store"
+          ],
+          "async": false
+        },
+        {
+          "name": "selectLocalNodeReadClock",
+          "parameters": [
+            "moon",
+            "authorizedAt"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageDeliveryStorageIntent",
+          "parameters": [
+            "rows",
+            "intent"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageDeliveryStorageIntent/guards/guards",
+          "parameters": [
+            "target",
+            "revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageDeliveryStorageIntent/stageDeliveryStorageIntent",
+          "parameters": [
+            "target",
+            "expected_revision",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageSdkDeliveryStoragePlan",
+          "parameters": [
+            "rows",
+            "visit"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageSdkDeliveryStoragePlan/stageSdkDeliveryStoragePlan",
+          "parameters": [
+            "namespace",
+            "key",
+            "low",
+            "high",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "stageSdkDeliveryStoragePlan/stageSdkDeliveryStoragePlan#2",
+          "parameters": [
+            "namespace",
+            "key",
+            "compare",
+            "low",
+            "high",
+            "body"
+          ],
+          "async": false
         }
       ],
       "imports": [
+        "./compiler-binding.generated.mjs",
         "./runtime-result.mjs"
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "d9be1f14fc1b48e9f40a0b18352a169755215d2c45bd9ffba268f59473604543"
+      "sha256": "8b49814b3fb6c6a76b81168aff03cba6ba2cda54ab06df86bc4f9a90ee22dc02"
     },
     {
       "module": "adapters/host-common/ledger-usage.mjs",
