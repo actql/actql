@@ -5441,3 +5441,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/first-m1-selected-account.test.mjs
 /scripts/fixtures/first-m1-selected-account.d.mts
 /scripts/fixtures/first-m1-selected-account.mjs
+/packages/sdk/checkpoint-reference-view.test.d.mts
+/packages/sdk/checkpoint-reference-view.test.mjs
+/packages/sdk/effect-review-checkpoints.test.d.mts
+/packages/sdk/effect-review-checkpoints.test.mjs
+/packages/sdk/query-read-capture.test.d.mts
+/packages/sdk/query-read-capture.test.mjs
+/packages/sdk/run-stop-before.test.d.mts
+/packages/sdk/run-stop-before.test.mjs
+/packages/sdk/trace-context.test.d.mts
+/packages/sdk/trace-context.test.mjs

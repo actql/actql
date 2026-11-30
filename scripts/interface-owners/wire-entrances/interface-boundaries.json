@@ -18094,7 +18094,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18269,7 +18269,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18493,7 +18493,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18650,7 +18650,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {

@@ -20688,7 +20688,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -20830,7 +20830,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -21370,7 +21370,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -53182,7 +53182,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -53337,7 +53337,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -54021,7 +54021,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -76834,7 +76834,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -91447,7 +91447,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -91580,7 +91580,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -91973,7 +91973,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {

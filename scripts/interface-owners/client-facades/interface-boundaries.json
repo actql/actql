@@ -5621,7 +5621,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -5637,7 +5637,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -6060,7 +6060,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -6168,7 +6168,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -7556,7 +7556,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -7681,7 +7681,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -9724,7 +9724,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10014,7 +10014,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10129,7 +10129,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -10916,7 +10916,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -11154,7 +11154,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -11262,7 +11262,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -14515,7 +14515,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -14996,7 +14996,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -15544,7 +15544,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -16105,7 +16105,7 @@
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -20531,7 +20531,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/query-read-capture.test.mjs",
+                "path": "packages/sdk/query-read-capture.test.mts",
                 "anchor": "the admitted capture is consumed without a second capture pass"
               },
               {
@@ -21462,7 +21462,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -22217,7 +22217,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
