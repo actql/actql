@@ -167,6 +167,8 @@ pub fn model_call_entry_journal_capacity_target(ModelCallEntryJournalWrite) -> @
 
 pub fn model_call_entry_journal_matches_saved(ModelCallEntryJournalProjection, ModelCallEntry, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
 
+pub fn model_call_entry_journal_matches_settlement(ModelCallEntryJournalWrite, ModelCallSettlement, String, String) -> Bool
+
 pub fn model_call_entry_journal_write_matches_saved(ModelCallEntryJournalWrite, ModelPreparedCallSet, @run_publication_host.ClientJournalPhysicalRow) -> Bool
 
 pub fn model_call_entry_journal_write_rows(ModelCallEntryJournalWrite) -> (@run_publication_host.ClientJournalPhysicalExactRow, @run_publication_host.ClientJournalPhysicalMutation)
@@ -182,6 +184,8 @@ pub fn model_call_settlement(ModelExecution) -> ModelCallSettlement?
 pub fn model_call_settlement_export_limits(Int, Int) -> ModelCaptureExportLimits
 
 pub fn model_call_settlement_failure_raw(ModelCallSettlement) -> @run_publication.BoundModelRawResponse?
+
+pub fn model_call_settlement_journal_capacity_successor(ModelCallEntryJournalWrite, Int64, (Int64, Int64)?, (Int64, Int64, Int64), Int64, Int64, Int64) -> Result[ModelCallEntryJournalCapacity, ModelCallEntryJournalIssue]
 
 pub fn model_call_settlement_retains_strict_failure(ModelCallSettlement) -> Bool
 

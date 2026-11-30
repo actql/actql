@@ -346,3 +346,23 @@ pub fn model_call_entry_journal_write_matches_saved(
     row,
   )
 }
+
+///|
+/// The settled Call must still own the exact Entry saved by this Write.
+/// This checks lineage only and acknowledges neither record.
+pub fn model_call_entry_journal_matches_settlement(
+  selected : ModelCallEntryJournalWrite,
+  settlement : ModelCallSettlement,
+  scope_cid : String,
+  attempt_cid : String,
+) -> Bool {
+  let entry = selected.projection.entry
+  model_call_settlement_slot(settlement) == Some(selected.slot) &&
+  physical_equal(settlement.owner, entry.prepared.owner) &&
+  settlement.owner.state.attempts.get(entry.slot) is Some(trace) &&
+  physical_equal(trace, entry.trace) &&
+  entry.gate_issued &&
+  entry.send_started &&
+  selected.meter_scope == scope_cid &&
+  selected.target.key == attempt_cid
+}
