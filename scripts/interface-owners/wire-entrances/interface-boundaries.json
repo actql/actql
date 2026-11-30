@@ -798,7 +798,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -828,7 +828,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -838,7 +838,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -5967,7 +5967,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -5997,7 +5997,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -6007,7 +6007,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -6789,7 +6789,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -6895,7 +6895,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -6997,7 +6997,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7103,7 +7103,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7205,7 +7205,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7307,7 +7307,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7457,7 +7457,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -7567,7 +7567,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7669,7 +7669,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7773,7 +7773,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7880,7 +7880,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -7985,7 +7985,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8099,7 +8099,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8213,7 +8213,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8325,7 +8325,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8427,7 +8427,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8529,7 +8529,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8635,7 +8635,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8741,7 +8741,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8847,7 +8847,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -8953,7 +8953,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9059,7 +9059,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9166,7 +9166,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9272,7 +9272,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9421,7 +9421,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -9539,7 +9539,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9646,7 +9646,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9752,7 +9752,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9861,7 +9861,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -9963,7 +9963,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10069,7 +10069,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10175,7 +10175,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10282,7 +10282,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10388,7 +10388,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10495,7 +10495,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10604,7 +10604,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10712,7 +10712,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10818,7 +10818,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -10924,7 +10924,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11030,7 +11030,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11136,7 +11136,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11242,7 +11242,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11348,7 +11348,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11454,7 +11454,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11560,7 +11560,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11666,7 +11666,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11772,7 +11772,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11878,7 +11878,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -11985,7 +11985,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               }
             ]
@@ -12147,7 +12147,7 @@
                 "anchor": "jsWireVector"
               },
               {
-                "path": "packages/client-wire/index.test.mjs",
+                "path": "packages/client-wire/index.test.mts",
                 "anchor": "import"
               },
               {
@@ -12370,7 +12370,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -12400,7 +12400,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -12410,7 +12410,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -18074,7 +18074,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18094,7 +18094,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18249,7 +18249,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18269,7 +18269,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18473,7 +18473,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18493,7 +18493,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18630,7 +18630,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -18650,7 +18650,7 @@
                 "anchor": "test \"pure review integrity preserves existing Model and opaque Effect preimages\""
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Common review preimages keep root-only self exclusion and exact Unicode DATA'"
               },
               {
@@ -18972,7 +18972,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -19189,7 +19189,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {
@@ -19582,7 +19582,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/checkpoint-answer-construction.test.mjs",
+                "path": "scripts/checkpoint-answer-construction.test.mts",
                 "anchor": "test('candidate inventories derive from protocol and unknown construction expressions refuse generation'"
               },
               {

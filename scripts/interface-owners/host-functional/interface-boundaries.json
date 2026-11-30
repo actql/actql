@@ -2752,7 +2752,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2782,7 +2782,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2816,7 +2816,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2854,7 +2854,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               },
               {
@@ -2892,7 +2892,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2926,7 +2926,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2960,7 +2960,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2994,7 +2994,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -3024,7 +3024,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -3078,7 +3078,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               },
               {
@@ -3607,7 +3607,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "recovered schema and4097 payload projections use exact prepared DATA without reparsing wire"
               }
             ]
@@ -20688,7 +20688,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -20830,7 +20830,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -21370,7 +21370,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -30084,7 +30084,7 @@
                 "anchor": "compatible work code retains actual Journal"
               },
               {
-                "path": "packages/sdk/submission-check-observations.test.mjs",
+                "path": "packages/sdk/submission-check-observations.test.mts",
                 "anchor": "compatible work code public display"
               },
               {
@@ -31807,7 +31807,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -31837,7 +31837,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -31847,7 +31847,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -34479,7 +34479,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -34509,7 +34509,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -34519,7 +34519,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -36624,7 +36624,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -36654,7 +36654,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -36664,7 +36664,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -38758,7 +38758,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -38788,7 +38788,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -38798,7 +38798,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -46250,7 +46250,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -46292,7 +46292,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -46306,7 +46306,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -53178,11 +53178,11 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -53218,7 +53218,7 @@
                 "anchor": "actual Store-opening failure drains its already acquired Journal independently of the dependent child"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -53333,11 +53333,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -54017,11 +54017,11 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
-                "path": "packages/sdk/checkpoint-reference-view.test.mjs",
+                "path": "packages/sdk/checkpoint-reference-view.test.mts",
                 "anchor": "test('invalid wire fields and malformed references"
               },
               {
@@ -76834,7 +76834,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -91447,7 +91447,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -91580,7 +91580,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               }
             ]
@@ -91973,7 +91973,7 @@
                 "anchor": "test('public Effect review keeps sealed original row evidence"
               },
               {
-                "path": "packages/sdk/effect-review-checkpoints.test.mjs",
+                "path": "packages/sdk/effect-review-checkpoints.test.mts",
                 "anchor": "test('Effect semantic review verification rejects"
               },
               {
@@ -139117,7 +139117,7 @@
                 "anchor": "## Installed JSON Source service originals"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               },
               {
@@ -139304,7 +139304,7 @@
                 "anchor": "REST factory forwards the same managed CA bytes to its original Site service"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               },
               {
@@ -139430,7 +139430,7 @@
                 "anchor": "## Installed JSON Source service originals"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               }
             ]
@@ -145031,11 +145031,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "shared default profile uses own ASCII suffix"
               }
             ]
@@ -145103,11 +145103,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "shared default profile uses own ASCII suffix"
               }
             ]
@@ -151691,7 +151691,7 @@
                 "anchor": "installing capture task keeps its original backing until join and alias retirement"
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]

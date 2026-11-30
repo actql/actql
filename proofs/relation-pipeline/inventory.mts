@@ -42,10 +42,22 @@ const pipelineTypeScriptStems = [
   'capacity/backing/maps', 'capacity/backing/model', 'capacity/backing/native-array',
   'capacity/backing/native-extent', 'capacity/backing/parent-layout', 'capacity/backing/pipeline',
   'capacity/backing/source', 'capacity/census', 'capacity/check', 'capacity/model', 'engine',
+  'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
+  'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
+  'derive', 'distinct', 'filter', 'registry', 'rename', 'select', 'sort', 'take',
+];
+const pipelineStem = (name: string) => `proofs/relation-pipeline/${name}`;
+const snapshotTypeScriptStems = [
+  ...pipelineTypeScriptStems.map(pipelineStem),
+  'proofs/bounded-session/proof-check.test',
+  'proofs/relation-capacity/model',
+  'proofs/relation-capacity/model.test',
+  'proofs/relation-capacity/proof-check.test',
+  'proofs/relation-chain/proof-check.test',
+  'proofs/relation-chain/retirement-proof-check.test',
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
-  const stems = (scope === 'inventory' ? inventoryTypeScriptStems : pipelineTypeScriptStems)
-    .map(name => `proofs/relation-pipeline/${name}`);
+  const stems = scope === 'inventory' ? inventoryTypeScriptStems.map(pipelineStem) : snapshotTypeScriptStems;
   return stems.filter(stem => has(stem + '.mts')).map(stem => {
     const source = stem + '.mts', runtime = stem + '.mjs', declaration = stem + '.d.mts';
     assert(!has(runtime) && !has(declaration), `Ambiguous authored pipeline TypeScript input: ${source}`);
@@ -60,7 +72,7 @@ export function snapshotFilePaths(has: AuthoredInputs['entries']['has']): string
   const scratch = has(scratchOriginal), resource = has(resourceOriginal);
   return [...sharedSnapshotFiles, scratch ? scratchOriginal : scratchRuntime,
     resource ? resourceOriginal : resourceRuntime,
-    ...(scratch || resource || pipelineTypeScriptStems.some(stem => has(`proofs/relation-pipeline/${stem}.mts`)) ? scratchCompilerConfigs : [])];
+    ...(scratch || resource || snapshotTypeScriptStems.some(stem => has(stem + '.mts')) ? scratchCompilerConfigs : [])];
 }
 function proofCompiler(tree: AuthoredInputs) {
   const ts: typeof import('typescript') = createRequire(import.meta.url)('typescript');

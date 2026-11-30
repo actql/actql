@@ -1117,7 +1117,7 @@
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -1841,7 +1841,7 @@
             ],
             "failure": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named unresolved and refused replies remain distinct from committed original admission'"
               },
               {
@@ -1871,7 +1871,7 @@
             ],
             "extension": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named packet identities pin new projections without changing old submission bodies'"
               },
               {
@@ -1881,7 +1881,7 @@
             ],
             "verification": [
               {
-                "path": "packages/client-wire/named-submission.test.mjs",
+                "path": "packages/client-wire/named-submission.test.mts",
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
@@ -3697,7 +3697,7 @@
                 "anchor": "wireFieldNamePattern"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "pythonStructuralValidatorSource"
               }
             ],
@@ -4099,11 +4099,11 @@
                 "anchor": "| responsibility |"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "pythonClientContract"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "'_wire_codec.py'"
               }
             ],
@@ -4261,7 +4261,7 @@
                 "anchor": "| extension |"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "def valid_run_wait"
               }
             ],

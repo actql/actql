@@ -1338,7 +1338,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -1849,7 +1849,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -1859,7 +1859,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -1893,7 +1893,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -2052,7 +2052,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2230,7 +2230,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2394,7 +2394,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -2404,7 +2404,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2438,7 +2438,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -2595,7 +2595,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2765,7 +2765,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -2775,7 +2775,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2809,7 +2809,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -2895,7 +2895,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -2905,7 +2905,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -2939,7 +2939,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -3120,7 +3120,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3298,7 +3298,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -3308,7 +3308,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3342,7 +3342,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -3421,7 +3421,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -3431,7 +3431,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -3465,7 +3465,7 @@
                 "anchor": "real pinned SDK captures one exact original request"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
@@ -4265,7 +4265,7 @@
             ],
             "failure": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
@@ -4275,7 +4275,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -4313,23 +4313,23 @@
             ],
             "verification": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "response loss after original request is Unknown and not retried"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "actual pinned OpenAI SDK"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "Continuous original data precedes total expiry"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "physical timeout snapshots preserve canonical three and four key order for every permutation"
               },
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "deadline cleanup aborts the original controller before stopping a pending physical body"
               }
             ]
@@ -4601,7 +4601,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mjs",
+                "path": "packages/provider-ai-sdk/pending-read-cancel.test.mts",
                 "anchor": "cancel acknowledgement alone does not retire an abort-ignoring read"
               },
               {
@@ -4986,7 +4986,7 @@
             ],
             "verification": [
               {
-                "path": "packages/provider-ai-sdk/original-undici-transport.test.mjs",
+                "path": "packages/provider-ai-sdk/original-undici-transport.test.mts",
                 "anchor": "original IO retirement keeps raw backing and SDK holding until independent cleanup"
               }
             ]

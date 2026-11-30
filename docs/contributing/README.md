@@ -54,7 +54,7 @@ ActQL's Core is written in MoonBit. Install the exact toolchain the
 repository pins; do not use a global installation:
 
 ```sh
-node scripts/setup-moonbit.mjs
+node --experimental-strip-types scripts/setup-moonbit.mts
 export MOON_HOME="$PWD/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
 export PATH="$MOON_HOME/bin:$PATH"
 moon version --all
