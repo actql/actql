@@ -180,7 +180,10 @@ fn verify_node_values_submission_completion(
     confirm_client_local_node_values_ready_write(ready, accepted) is None,
   )
   let successor = client_local_node_values_ready_write_successor(ready)
-  assert_eq(client_saved_submission_record(successor).run_state_observation, Some((0L, None)))
+  assert_eq(
+    client_saved_submission_record(successor).run_state_observation,
+    Some((0L, None)),
+  )
   let ready_wire = client_saved_submission_admission_wire(successor).unwrap()
   assert_true(ready_wire.has_suffix("\"revision\":0}"))
   advanced[3] = (table, { key, revision: generation + 1L, body, })
@@ -198,6 +201,134 @@ fn verify_node_values_submission_completion(
   let stored = read_original(advanced, namespace_id, false).unwrap().unwrap()
   let confirmed = confirm_client_local_node_values_ready_write(ready, stored).unwrap()
   assert_eq(client_saved_submission_admission_wire(confirmed), Ok(ready_wire))
+  let observed_at = "2026-11-30T07:05:30.559Z"
+  let lookup_ready = prepare_client_local_node_values_ready_write(
+      accepted,
+      preparing,
+      intent_cid,
+      definition_cid,
+      0L,
+      (_, _, _) => Ok(()),
+      request_observed_at=Some(observed_at),
+    )
+    .unwrap()
+    .unwrap()
+  let lookup_writes = []
+  assert_true(
+    visit_client_local_node_values_ready_writes(lookup_ready, (
+      table,
+      key,
+      revision,
+      body,
+    ) => {
+      lookup_writes.push((table, key, revision, body))
+      true
+    }),
+  )
+  assert_eq(lookup_writes.length(), 3)
+  assert_eq(lookup_writes[0], writes[0])
+  assert_eq(lookup_writes[2], writes[1])
+  let (deadline_table, deadline_key, deadline_revision, deadline_body) = lookup_writes[1]
+  assert_eq(deadline_table, CLIENT_REQUEST_LOOKUP_DEADLINE_NAMESPACE)
+  assert_eq(deadline_key, rows[1].1.key)
+  assert_eq(deadline_revision, None)
+  assert_eq(deadline_body.length(), CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES)
+  let original_deadline = {
+    key: deadline_key,
+    revision: 0L,
+    body: deadline_body,
+  }
+  assert_true(
+    confirm_client_local_node_values_ready_write(lookup_ready, stored) is None,
+  )
+  assert_true(
+    confirm_client_local_node_values_ready_write(
+      lookup_ready,
+      stored,
+      read_deadline=Some((table, key, max) => {
+        if (table, key, max) == (deadline_table, deadline_key, 168L) {
+          Some(original_deadline)
+        } else {
+          None
+        }
+      }),
+    )
+    is Some(_),
+  )
+  let scope_cid = client_submission_epoch_token_authority_scope_cid(epoch)
+  let caller_id = client_submission_reference_record_request_id(reference)
+  fn lookup(data) {
+    read_client_request_lookup_deadline(
+      namespace_id,
+      scope_cid,
+      caller_id,
+      (table, key, _) => inventory_read(data, table, key),
+      _ => Ok(()),
+      _ => Ok(()),
+      "custody",
+    )
+  }
+  assert_eq(lookup([]), Ok(None))
+  assert_eq(
+    read_client_request_lookup_deadline(
+      namespace_id,
+      scope_cid,
+      "界".repeat(100),
+      (_, _, _) => abort("impossible admitted caller ID"),
+      _ => Ok(()),
+      _ => Ok(()),
+      "custody",
+    ),
+    Ok(None),
+  )
+  assert_eq(lookup(advanced), Err("custody"))
+  let found = advanced.copy()
+  found.push((deadline_table, original_deadline))
+  assert_eq(
+    lookup(found),
+    Ok(Some((definition_cid, "2026-12-07T07:05:30.559Z"))),
+  )
+  found[found.length() - 1] = (
+    deadline_table,
+    { ..original_deadline, revision: 1L, },
+  )
+  assert_eq(lookup(found), Err("custody"))
+  let wrong_reference = client_request_lookup_deadline_body(
+    other_nonce, definition_cid, "2026-12-07T07:05:30.559Z",
+  )
+  found[found.length() - 1] = (
+    deadline_table,
+    { ..original_deadline, body: wrong_reference, },
+  )
+  assert_eq(lookup(found), Err("custody"))
+  assert_true(
+    confirm_client_local_node_values_ready_write(
+      lookup_ready,
+      stored,
+      read_deadline=Some((_, _, _) => {
+        Some({ ..original_deadline, body: wrong_reference, })
+      }),
+    )
+    is None,
+  )
+  assert_true(
+    prepare_client_local_node_values_ready_write(
+      accepted,
+      preparing,
+      intent_cid,
+      definition_cid,
+      0L,
+      (bytes, _, _) => {
+        if bytes == CLIENT_REQUEST_LOOKUP_DEADLINE_BODY_BYTES {
+          Err(CapacityExceeded)
+        } else {
+          Ok(())
+        }
+      },
+      request_observed_at=Some(observed_at),
+    )
+    is Err(Encoding(CapacityExceeded)),
+  )
   assert_true(
     prepare_client_local_node_values_ready_write(
       stored,
@@ -223,16 +354,34 @@ fn verify_node_values_submission_completion(
     ready_record.intent,
     run_admission=ready_record.run_admission,
   ).unwrap()
-  advanced[3] = (table, { key, revision: generation + 1L, body: historical_body, })
-  let historical = read_original(advanced, namespace_id, false).unwrap().unwrap()
-  let (historical_snapshot, _) = client_local_node_values_submission_originals(historical)
-  assert_eq(client_saved_submission_record(historical_snapshot).run_state_observation, None)
-  assert_eq(client_saved_submission_row(historical_snapshot).body, historical_body)
+  advanced[3] = (
+    table,
+    { key, revision: generation + 1L, body: historical_body, },
+  )
+  let historical = read_original(advanced, namespace_id, false)
+    .unwrap()
+    .unwrap()
+  let (historical_snapshot, _) = client_local_node_values_submission_originals(
+    historical,
+  )
+  assert_eq(
+    client_saved_submission_record(historical_snapshot).run_state_observation,
+    None,
+  )
+  assert_eq(
+    client_saved_submission_row(historical_snapshot).body,
+    historical_body,
+  )
   assert_true(
     prepare_client_local_node_values_ready_write(
-      historical, preparing, intent_cid, definition_cid, 2L,
+      historical,
+      preparing,
+      intent_cid,
+      definition_cid,
+      2L,
       (_, _, _) => abort("no historical observation seed"),
-    ) is Ok(None),
+    )
+    is Ok(None),
   )
   let already_floored = read_original(rows, namespace_id, false)
     .unwrap()

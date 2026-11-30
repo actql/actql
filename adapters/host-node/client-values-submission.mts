@@ -36,11 +36,13 @@ type Runtime = Readonly<{
   clientNodeValuesSubmissionOriginals(observed: RuntimeObject): unknown;
   clientPrepareNodeValuesReadyWrite(observed: RuntimeObject, expected: RuntimeObject,
     intentCid: string, definitionCid: string, admittedLow: number, admittedHigh: number,
-    fund: FundEncode): unknown;
+    fund: FundEncode, requestObservedAt: string): unknown;
   clientVisitNodeValuesReadyWriteStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientNodeValuesReadySuccessor(plan: RuntimeObject): unknown;
   clientNodeValuesReadyMatchesReference(plan: RuntimeObject, reference: string): boolean;
-  clientConfirmNodeValuesReadyWrite(plan: RuntimeObject, observed: RuntimeObject): unknown;
+  clientConfirmNodeValuesReadyWrite(plan: RuntimeObject, observed: RuntimeObject, read: ReadBody): unknown;
+  clientReadRequestLookupDeadline(namespace: string, scope: string, requestId: string, read: ReadBody,
+    fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean): unknown;
   clientNodeValuesReadyAdmissionWire(snapshot: RuntimeObject): unknown;
 }>;
 type Observation = Readonly<{
@@ -58,6 +60,7 @@ type Ready = Observation & Readonly<{
   intentCid: string;
   definitionCid: string;
   admissionRevision: bigint;
+  requestObservedAt?: string;
   fundEncode: FundEncode;
 }>;
 type PreparingRuntime = Readonly<{
@@ -276,7 +279,8 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
       typeof runtime.clientNodeValuesReadySuccessor !== 'function' ||
       typeof runtime.clientNodeValuesReadyMatchesReference !== 'function' ||
       typeof runtime.clientConfirmNodeValuesReadyWrite !== 'function' ||
-      typeof runtime.clientNodeValuesReadyAdmissionWire !== 'function') {
+      typeof runtime.clientNodeValuesReadyAdmissionWire !== 'function' ||
+      typeof runtime.clientReadRequestLookupDeadline !== 'function') {
     throw issue('ClientNodeValuesSubmissionUnavailable');
   }
   const current = (rows: Rows, input: Observation) => currentLoan(rows, () => input.current());
@@ -315,6 +319,20 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         : Object.freeze({definitionCid: definitionCid as string, revision: revision(run, 1, 2)})});
   };
   return Object.freeze({
+    lookupRequest(input: Omit<Observation, 'referenceWire' | 'observedAt'> & {requestId: string}) {
+      return journal.facts.read(rows => {
+        const found = optional(committedData(runtime.clientReadRequestLookupDeadline(
+          input.namespaceId, input.authorityScopeCid, input.requestId, submissionPhysicalRead(rows, input.fundBody),
+          input.fundSubmission, input.fundRun, currentLoan(rows, input.current))));
+        if (found === undefined) return undefined;
+        const runDefinitionCid = runtimeField(found, 0), lookupExpiresAt = runtimeField(found, 1);
+        if (typeof runDefinitionCid !== 'string' || typeof lookupExpiresAt !== 'string') {
+          throw issue('InvalidClientRequestLookup');
+        }
+        return Object.freeze({ref: Object.freeze({namespaceId: input.namespaceId,
+          authorityScopeCid: input.authorityScopeCid, runDefinitionCid}), durability: 'durable' as const, lookupExpiresAt});
+      });
+    },
     checkAttempt(input: SubmissionPreflight, attemptRef: WireOperationAttemptRef, intentCid: string) {
       const original = originalSubmissionAttempt(input.reference, attemptRef, intentCid,
         () => runtime.clientSubmittedIntentCid(input.intent));
@@ -399,7 +417,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
           if (observed === undefined) throw issue('ClientSubmittedIntentCustodyLost');
           const plan = optional(committedData(runtime.clientPrepareNodeValuesReadyWrite(observed,
             input.expectedPreparing, input.intentCid, input.definitionCid,
-            ...encodeJournalWord64(input.admissionRevision, 'i64'), input.fundEncode)));
+            ...encodeJournalWord64(input.admissionRevision, 'i64'), input.fundEncode, input.requestObservedAt ?? '')));
           if (plan === undefined) return original(runtimeField(runtime.clientNodeValuesSubmissionOriginals(observed), 0));
           stageSdkDeliveryStoragePlan(rows, (guard, mutate) =>
             runtime.clientVisitNodeValuesReadyWriteStorage(plan, guard, mutate));
@@ -420,7 +438,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
           const confirmed = journal.facts.recoverConfirmedWrite(primary, rows => {
             const observed = read(rows, input);
             if (observed === undefined) return false;
-            const snapshot = optional(runtime.clientConfirmNodeValuesReadyWrite(plan, observed));
+            const snapshot = optional(runtime.clientConfirmNodeValuesReadyWrite(plan, observed, submissionPhysicalRead(rows, input.fundBody)));
             if (snapshot === undefined) return false;
             wire = admissionWire(snapshot);
             return current(rows, input)();

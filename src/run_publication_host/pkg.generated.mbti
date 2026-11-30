@@ -2227,7 +2227,7 @@ pub fn confirm_client_local_journal_adoption(ClientLocalJournalAdoptionSelection
 
 pub fn[E] confirm_client_local_node_values_first_write(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[Unit, E]
 
-pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWrite, ClientLocalNodeValuesSubmission) -> ClientSavedSubmissionSnapshot?
+pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWrite, ClientLocalNodeValuesSubmission, read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)?) -> ClientSavedSubmissionSnapshot?
 
 pub fn[E] confirm_client_node_submission_preparing(ClientNodeSubmissionPreparing, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientJournalPhysicalRow?, E]
 
@@ -2997,7 +2997,7 @@ pub fn prepare_client_local_node_values_execution_owner_receipt(ClientLocalNodeV
 
 pub fn[E] prepare_client_local_node_values_first_write(ClientLocalNodeValuesAdmission, ClientLocalNodeValuesInstalledPolicy, @run_publication.PublicationContract, ClientLocalNodeValuesPublicationBinding, Int, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (String, String) -> Result[ClientJournalPhysicalHeader?, E], (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue], E) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]]
 
-pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmission, ClientJournalPhysicalRow, String, String, Int64, (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue]
+pub fn prepare_client_local_node_values_ready_write(ClientLocalNodeValuesSubmission, ClientJournalPhysicalRow, String, String, Int64, (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue], request_observed_at? : String?) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue]
 
 pub fn[E] prepare_client_local_node_values_start_step(ClientLocalNodeValuesPendingStart, ClientRequestIdentity, Bool, ClientLocalNodeValuesPublicationBinding, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue], E, dispatch? : ClientLocalNodeValuesObservedStartStep?) -> Result[ClientLocalNodeValuesStartStep, ClientLocalNodeValuesStartIssue[E]]
 
@@ -3338,6 +3338,8 @@ pub fn read_client_logical_task_boundary(ClientStructuralExplanationOriginal, Cl
 pub fn read_client_model_provider_defaults(String, String, String, String, @check_environment.Limits, Int) -> Result[ClientModelProviderDefaults, ClientModelProviderDefaultsIssue]
 
 pub fn read_client_native_product_identity(String) -> Result[ClientNativeProductIdentity, ClientNativeLocalRuntimeIssue]
+
+pub fn[E] read_client_request_lookup_deadline(String, String, String, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[(String, String)?, E]
 
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
 

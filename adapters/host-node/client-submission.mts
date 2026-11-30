@@ -6,6 +6,7 @@ import {validSubmissionRef, validSubmissionOutcome, validSubmissionLookup,
   isClientSubmitRejection, validCheckOutcome, validOperationAttemptRef,
   validSubmissionName, validNamedSubmissionAttempt, validSubmissionAttempt} from '../../packages/client-wire/index.mjs';
 import {installNodeValuesPreparing, installNodeValuesSubmission} from './client-values-submission.mjs';
+import {installAuthorizedClientRequestLookup} from './client-request-lookup.mjs';
 
 import type {WireCheckOutcome, WireClientBodyByOperation, WireConnection, WireNamedSubmissionAttempt, WireOperationAttemptRef,
   WireRequestLookup, WireRunRef, WireSubmissionAttempt, WireSubmissionLookup, WireSubmissionOutcome, WireSubmissionRef,
@@ -109,6 +110,7 @@ type ValuesInstallation = ValuesLookupInstallation &
   submit(request: Submission, original: NodeValuesSubmissionOriginal): MaybePromise<WireSubmitReply>;
 }>;
 type ValuesSubmissionService = Pick<SubmissionService, 'lookupSubmission' | 'issueEpoch'> & Readonly<{
+  lookupRequest: Installation['lookupRequest'];
   submitAttempt(request: AttemptRequest): Promise<WireSubmissionAttempt>;
 }>;
 
@@ -185,6 +187,14 @@ export function installNodeClientSubmission(options: Installation | ValuesInstal
 function installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun,
   preparationCustody}: ValuesLookupInstallation) {
   const submission = installNodeValuesSubmission(moon, values.journal);
+  const pendingRequestTimes = new Map<string, string>();
+  const referenceKey = (reference: WireSubmissionRef) => canonicalJson(reference, {dataKeys: true});
+  const retainRequestTime = (reference: WireSubmissionRef) => {
+    const key = referenceKey(reference);
+    const observedAt = new Date().toISOString();
+    pendingRequestTimes.set(key, observedAt);
+    return {observedAt, release: () => {pendingRequestTimes.delete(key);}};
+  };
   const inScope = (left: Scope, right: Scope) =>
     left.namespaceId === right.namespaceId && left.authorityScopeCid === right.authorityScopeCid;
   const reauthorize = async (value: Actor, scope: Scope) => {
@@ -236,11 +246,12 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       return sameRun(outcome.admission.ref, ref) ? outcome : unavailable();
     }
     if (current.phase !== 'preparing' || retained.phase !== 'preparing') return unavailable();
-    // The authenticated Reference already selects the Run and its immutable
-    // locator. A public request lookup's independent expiry is not part of
-    // the original Pending submission or its Ready transition.
+    // A live attempt retains its acceptance clock through an overlapping
+    // lookup or response loss. Cold recovery has no sample to transfer.
+    const requestObservedAt = pendingRequestTimes.get(referenceKey(value.submissionRef));
     const completed = submission.ready({...observation(value, scope), expectedPreparing: retained.snapshot,
-      intentCid: retained.intentCid, definitionCid: ref.runDefinitionCid, admissionRevision: original.revision});
+      intentCid: retained.intentCid, definitionCid: ref.runDefinitionCid, admissionRevision: original.revision,
+      requestObservedAt});
     return ready(value, retained.intentCid, completed.admissionWire);
   }
   async function lookupSubmission(request: LookupRequest): Promise<WireSubmissionLookup> {
@@ -255,7 +266,16 @@ function installValuesSubmissionObservation({values, moon, authorizedScope, auth
       return await observeOutcome(value, scope, retained);
     } finally {preparationCustody?.finishHandler(value);}
   }
-  return {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission};
+  const lookupRequest = installAuthorizedClientRequestLookup<WireConnection>({authorizedScope, lookup(key, actor) {
+    const scope = scopeFields(key);
+    const physical = values.operation(actor, scope);
+    if (physical.namespaceId !== scope.namespaceId || physical.authorityScopeCid !== scope.authorityScopeCid) {
+      fail('ClientRequestLookupDenied');
+    }
+    return submission.lookupRequest({...physical, requestId: key.requestId});
+  }});
+  return {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
+    retainRequestTime};
 }
 
 // A retained Host can answer the same original Reference without installing
@@ -270,7 +290,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
   const {copyRequest, preparedValue, preparedSubmission, own, captureSnapshot, prepareOwned} =
     installOwnedSubmissionRequests({bindOwnedRequest, preparationCustody, prepareSubmit});
   const record = installNodeValuesPreparing(moon, values.journal);
-  const {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission} =
+  const {submission, observation, reauthorize, assertScope, ready, observeOutcome, lookupSubmission, lookupRequest,
+    retainRequestTime} =
     installValuesSubmissionObservation({values, moon, authorizedScope, authorizeRetainedRun, preparationCustody});
   const flights = new Map<string, Promise<WireSubmissionAttempt>>();
   const projectAttempt = (value: AttemptRequest, kind: 'recorded' | 'already_satisfied', outcome: WireSubmissionLookup) => {
@@ -310,6 +331,7 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         const original = await observeOutcome(value, scope, current.retained);
         return projectAttempt(value, original.kind === 'preparing' ? 'recorded' : 'already_satisfied', original);
       }
+      let releaseRequestTime: (() => void) | undefined;
       const flight = Promise.resolve().then(async () => {
         if (retained !== undefined) {
           const observed = await observeOutcome(value, scope, retained);
@@ -338,6 +360,8 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         }
         const submitted = own(value, preparedSubmission(copyRequest(value, {requestId,
           submission: {...value.submissionRef, intentCid: value.intentCid, currentAuthorization: true}}), prepared));
+        const clock = retainRequestTime(value.submissionRef);
+        releaseRequestTime = clock.release;
         let reply;
         try {
           reply = await submit(submitted, Object.freeze({...original, journal: values.journal,
@@ -360,17 +384,21 @@ function installValuesSubmission({values, moon, authorizedScope, prepareSubmit, 
         }
         const completed = submission.ready({...observation(value, scope), expectedPreparing: expected.snapshot,
           intentCid: expected.intentCid, definitionCid: reply.ref.runDefinitionCid,
-          admissionRevision: BigInt(reply.revision)});
+          admissionRevision: BigInt(reply.revision), requestObservedAt: clock.observedAt});
         return projectAttempt(value, 'recorded', ready(value, expected.intentCid, completed.admissionWire));
       });
       flights.set(requestId, flight);
       try {return await flight;}
-      finally {if (flights.get(requestId) === flight) flights.delete(requestId);}
+      finally {
+        releaseRequestTime?.();
+        if (flights.get(requestId) === flight) flights.delete(requestId);
+      }
     } finally {preparationCustody?.finishHandler(value);}
   };
   return Object.freeze({
     submitAttempt,
     lookupSubmission,
+    lookupRequest,
     issueEpoch(request: Actor) {return issueNodeClientSubmissionEpoch({journal: values.journal, moon, authorizedScope}, request);},
   });
 }

@@ -365,6 +365,7 @@ pub fn client_prepare_node_values_ready_write(
   admitted_low : Double,
   admitted_high : Double,
   fund : (Int, Int, Int) -> Bool,
+  request_observed_at : String,
 ) -> Result[@publication_host.ClientLocalNodeValuesReadyWrite?, String] {
   guard client_node_submission_nonnegative_word64(admitted_low, admitted_high)
     is Some(admitted) else {
@@ -382,6 +383,11 @@ pub fn client_prepare_node_values_ready_write(
       } else {
         Err(@publication_host.CapacityExceeded)
       }
+    },
+    request_observed_at=if request_observed_at == "" {
+      None
+    } else {
+      Some(request_observed_at)
     },
   ).map_err(issue => {
     match issue {
@@ -441,9 +447,18 @@ pub fn client_node_values_ready_matches_reference(
 pub fn client_confirm_node_values_ready_write(
   value : @publication_host.ClientLocalNodeValuesReadyWrite,
   observed : @publication_host.ClientLocalNodeValuesSubmission,
+  read : ClientNodeSubmissionPhysicalRead,
 ) -> @publication_host.ClientSavedSubmissionSnapshot? {
   @publication_host.confirm_client_local_node_values_ready_write(
-    value, observed,
+    value,
+    observed,
+    read_deadline=Some((namespace_name, key, extent) => {
+      match
+        client_node_submission_read_point(read, namespace_name, key, extent) {
+        Ok(row) => row
+        Err(_) => None
+      }
+    }),
   )
 }
 
@@ -455,4 +470,40 @@ pub fn client_node_values_ready_admission_wire(
   @publication_host.client_saved_submission_admission_wire(snapshot).map_err(_ => {
     "ClientSubmittedIntentCustodyLost"
   })
+}
+
+///|
+#export_name("clientReadRequestLookupDeadline")
+pub fn client_read_request_lookup_deadline(
+  namespace_id : String,
+  authority_scope_cid : String,
+  caller_request_id : String,
+  read : ClientNodeSubmissionPhysicalRead,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  current : () -> Bool,
+) -> Result[(String, String)?, String] {
+  let custody_lost = "ClientRequestLookupUnknown"
+  if !current() {
+    return Err(custody_lost)
+  }
+  let original = @publication_host.read_client_request_lookup_deadline(
+    namespace_id,
+    authority_scope_cid,
+    caller_request_id,
+    (namespace_name, key, extent) => {
+      let row = client_node_submission_read_point(
+        read, namespace_name, key, extent,
+      )
+      row.map_err(_ => custody_lost)
+    },
+    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    stage => client_fund_node_run_journal_decode(stage, fund_run),
+    custody_lost,
+  )
+  if current() {
+    original
+  } else {
+    Err(custody_lost)
+  }
 }

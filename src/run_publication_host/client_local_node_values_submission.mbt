@@ -13,6 +13,7 @@ struct ClientLocalNodeValuesReadyWrite {
   original : ClientLocalNodeValuesSubmission
   successor : ClientSavedSubmissionSnapshot
   next_authority : Bytes?
+  lookup_deadline : ClientJournalPhysicalMutation?
 }
 
 ///|
@@ -178,6 +179,7 @@ pub fn prepare_client_local_node_values_ready_write(
     Unit,
     ClientJournalEncodingIssue,
   ],
+  request_observed_at? : String? = None,
 ) -> Result[ClientLocalNodeValuesReadyWrite?, ClientLocalNodeValuesReadyIssue] {
   let current = observed.snapshot
   let record = current.record
@@ -229,6 +231,21 @@ pub fn prepare_client_local_node_values_ready_write(
     Ok(_) => return Err(Encoding(CapacityExceeded))
     Err(issue) => return Err(Encoding(issue))
   }
+  let lookup_deadline = match request_observed_at {
+    None => None
+    Some(observed_at) =>
+      match
+        prepare_client_request_lookup_deadline(
+          record.reference,
+          inspection.request,
+          definition_cid,
+          observed_at,
+          before_construction,
+        ) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(Encoding(issue))
+      }
+  }
   let successor = {
     ..current,
     record: { ..record, run_admission: admission, run_state_observation, },
@@ -238,7 +255,7 @@ pub fn prepare_client_local_node_values_ready_write(
       body,
     },
   }
-  Ok(Some({ original: observed, successor, next_authority, }))
+  Ok(Some({ original: observed, successor, next_authority, lookup_deadline, }))
 }
 
 ///|
@@ -262,8 +279,8 @@ pub fn client_local_node_values_ready_write_guards(
 }
 
 ///|
-/// Visit the optional epoch floor CAS before the Ready CAS. The physical
-/// owner matches every guard before the first write and returns one ACK.
+/// Visit the optional epoch floor and lookup deadline ahead of the Ready
+/// CAS. Every mutation belongs to the same guarded physical transaction.
 pub fn visit_client_local_node_values_ready_writes(
   value : ClientLocalNodeValuesReadyWrite,
   write : (String, String, Int64?, Bytes) -> Bool,
@@ -276,6 +293,15 @@ pub fn visit_client_local_node_values_ready_writes(
       authority.key,
       Some(value.original.authority.revision),
       body,
+    ) {
+    return false
+  }
+  if value.lookup_deadline is Some(original) &&
+    !write(
+      original.target.namespace_name,
+      original.target.key,
+      original.expected_revision,
+      original.body,
     ) {
     return false
   }
@@ -316,6 +342,7 @@ pub fn client_local_node_values_ready_write_matches_reference(
 pub fn confirm_client_local_node_values_ready_write(
   value : ClientLocalNodeValuesReadyWrite,
   observed : ClientLocalNodeValuesSubmission,
+  read_deadline? : ((String, String, Int64) -> ClientJournalPhysicalRow?)? = None,
 ) -> ClientSavedSubmissionSnapshot? {
   let actual = observed.snapshot
   let expected = value.successor.submission
@@ -327,6 +354,20 @@ pub fn confirm_client_local_node_values_ready_write(
       value.next_authority,
       observed.authority,
     ) {
+    if value.lookup_deadline is Some(expected) {
+      guard read_deadline is Some(read) &&
+        read(
+          expected.target.namespace_name,
+          expected.target.key,
+          expected.body.length().to_int64(),
+        )
+        is Some(row) &&
+        row.key == expected.target.key &&
+        row.revision == 0L &&
+        row.body == expected.body else {
+        return None
+      }
+    }
     Some(actual)
   } else {
     None
