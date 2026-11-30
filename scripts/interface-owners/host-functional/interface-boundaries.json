@@ -145016,11 +145016,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "shared default profile uses own ASCII suffix"
               }
             ]
@@ -145088,11 +145088,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "actual Local listing and Content defaults"
               },
               {
-                "path": "adapters/host-common/file-media-type-consumers.test.mjs",
+                "path": "adapters/host-common/file-media-type-consumers.test.mts",
                 "anchor": "shared default profile uses own ASCII suffix"
               }
             ]

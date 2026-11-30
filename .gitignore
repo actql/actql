@@ -5825,3 +5825,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/explorer-ui/run-inspector.test.mjs
 /packages/explorer/checkpoint-gateway.test.d.mts
 /packages/explorer/checkpoint-gateway.test.mjs
+/adapters/host-common/file-media-type-consumers.test.d.mts
+/adapters/host-common/file-media-type-consumers.test.mjs
