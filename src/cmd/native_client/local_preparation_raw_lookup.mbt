@@ -107,14 +107,15 @@ fn local_preparation_raw_lookup(
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
-  prepared? : (
+  prepared~ : (
     LocalCommandPreparationOriginal,
     LocalCommandConfiguration,
     @local_host.NativeLocalJournalCapture,
     Ref[LocalCommandPreparationRawReturn?],
-  )? = None,
+  ),
 ) -> String raise ClientStop {
-  let capture = prepared.map(value => value.2)
+  let (owner, configuration, original, pending) = prepared
+  let capture = Some(original)
   let scope = local_host_result(
     host.authority_scope_cid(
       settings.principal,
@@ -124,16 +125,12 @@ fn local_preparation_raw_lookup(
     ),
   )
   let current = () => {
-    match capture {
-      Some(original) =>
-        original.authorize_preparation_grant_observation_in_original_read(
-          settings.principal,
-          settings.connection,
-          scope,
-        )
-        is Ok(true)
-      None => local_run_operation_allowed(host, settings, crypto, scope, "read")
-    }
+    original.authorize_preparation_grant_observation_in_original_read(
+      settings.principal,
+      settings.connection,
+      scope,
+    )
+    is Ok(true)
   }
   if !current() {
     stop("LocalPreparationRawReadAuthorizationDenied")
@@ -164,60 +161,30 @@ fn local_preparation_raw_lookup(
   if !current() {
     stop("LocalPreparationRawReadAuthorizationDenied")
   }
-  let original_authorization = match capture {
-    Some(original) =>
-      original.authorize_preparation_raw_reference_in_original_read(
-        settings.principal,
-        settings.connection,
-        reference,
-      )
-    None =>
-      host.authorize_preparation_raw_reference(
-        crypto,
-        settings.principal,
-        settings.connection,
-        reference,
-      )
-  }
+  let original_authorization = original.authorize_preparation_raw_reference_in_original_read(
+    settings.principal,
+    settings.connection,
+    reference,
+  )
   match original_authorization {
     Ok(_) => ()
     Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
   }
-  let store = match prepared {
-    Some((owner, configuration, original, _)) =>
-      owner.open_captured_reference_store(
-        host,
-        original,
-        configuration,
-        sqlite,
-        selected.namespace_id,
-      )
-    None =>
-      local_original_result_store(host, settings, sqlite, selected.namespace_id)
-  }
+  let store = owner.open_captured_reference_store(
+    host,
+    original,
+    configuration,
+    sqlite,
+    selected.namespace_id,
+  )
   let (reply, reader) = {
-    errdefer (if capture is None && !(store.close() is Ok(true)) {
-      stop("LocalPreparationRawStoreCleanupPending")
-    })
-    let restored = match capture {
-      Some(original) =>
-        original.restore_preparation_raw_reader_in_original_read(
-          settings.principal,
-          settings.connection,
-          reference,
-          store,
-          selected.namespace_id,
-        )
-      None =>
-        host.restore_preparation_raw_reader(
-          crypto,
-          settings.principal,
-          settings.connection,
-          reference,
-          store,
-          selected.namespace_id,
-        )
-    }
+    let restored = original.restore_preparation_raw_reader_in_original_read(
+      settings.principal,
+      settings.connection,
+      reference,
+      store,
+      selected.namespace_id,
+    )
     let reader = match restored {
       Ok(value) => value
       Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
@@ -236,17 +203,7 @@ fn local_preparation_raw_lookup(
     }
     (result, reader)
   }
-  if prepared is Some((_, _, _, pending)) {
-    pending.val = Some({ reader, use_id, })
-    return reply
-  }
-  if !(store.close() is Ok(true)) {
-    stop("LocalPreparationRawStoreCleanupPending")
-  }
-  match reader.authorize_return(use_id) {
-    Ok(_) => ()
-    Err(issue) => stop(local_preparation_raw_lookup_issue(issue))
-  }
+  pending.val = Some({ reader, use_id, })
   reply
 }
 

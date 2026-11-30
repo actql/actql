@@ -825,7 +825,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             sqlite,
             input_root,
             child,
-            prepared=Some((self, configuration, capture, pending)),
+            prepared=(self, configuration, capture, pending),
           )
         } else if operation == "delivery-attempt" {
           let physical = self.host.unwrap_or_else(() => {
@@ -844,7 +844,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             sqlite,
             input_root,
             child,
-            prepared=Some((self, configuration, capture)),
+            prepared=(self, configuration, capture),
           )
         } else if operation == "lookup-policy-upgrade" ||
           operation == "upgrade-policy" {
@@ -898,9 +898,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             sqlite,
             input_root,
             child,
-            self.cancellation_recovery,
-            capture=Some(capture),
-            prepared=Some((self, configuration)),
+            prepared=(self, configuration, capture),
           )
         } else if operation == "explain" {
           if optional(child, "run") is Some(_) {

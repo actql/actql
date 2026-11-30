@@ -42,7 +42,6 @@ fn local_result_file_attempt(
 // selected File binding and actual exclusive Writer. Completed attempts are
 // verified, never reopened; incomplete/Unknown attempts are never resent.
 fn local_result_file_deliveries(
-  host : @local_host.NativeLocalHostConnection,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
   child : @argparse.Matches,
@@ -137,12 +136,10 @@ fn local_result_file_deliveries(
       } else {
         () => {
           local_delivery_lookup_allowed(
-            host,
+            actual.capture,
             settings,
-            crypto,
             actual.scope,
             result_name,
-            capture=Some(actual.capture),
           )
         }
       }
