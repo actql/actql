@@ -23,6 +23,9 @@ from actql_sdk._values import decode_json
 from local_abi_declaration_fixture import assert_current_local_abi, original_byte_fixture_port
 
 
+_BODY_BATCH_REQUEST = 'requested(ordinal, namespace, record_key, body_limit, key_bytes)'
+
+
 def scalar_reader_check(view, required, current):
     """Required checker for neutral scalar readers, never a production factory.
 
@@ -102,7 +105,7 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
             ])
 
         self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        observed = [sql for sql in statements if 'requested(ordinal, key, body_limit' in sql]
+        observed = [sql for sql in statements if _BODY_BATCH_REQUEST in sql]
         self.assertEqual(len(observed), 1)
         self.assertFalse(self.store._connection.in_transaction)
 
@@ -210,13 +213,12 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
     def test_body_bundle_refreshes_exact_same_revision_bytes_in_the_next_read(self):
         revision = 9007199254740993
-        empty = self.store.namespaced_key(self.namespace, 'empty')
-        neighbor = self.store.namespaced_key(self.namespace, 'neighbor')
         with closing(sqlite3.connect(self.path)) as physical, physical:
-            physical.execute('UPDATE core_bytes SET generation=? WHERE key=?',
-                             (revision, self.record_key))
-            physical.executemany('INSERT INTO core_bytes VALUES(?, 0, ?)',
-                                 ((empty, b''), (neighbor, bytes(1024))))
+            physical.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (revision, self.namespace, self.key))
+            physical.executemany(
+                'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                ((self.namespace, 'empty', b''), (self.namespace, 'neighbor', bytes(1024))))
         wanted = ((self.namespace, 'missing', 64), (self.namespace, self.key, 64),
                   (self.namespace, 'empty', 64), ('é:/~', self.key, 64))
         statements = []
@@ -232,10 +234,10 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         expected = [(0, 0, '', 0, b''), (1, 1, self.key, revision, self.raw),
                     (2, 1, 'empty', 0, b''), (3, 0, '', 0, b'')]
         self.assertEqual(observed, [expected])
-        queries = [statement for statement in statements if 'requested(ordinal, key, body_limit' in statement]
+        queries = [statement for statement in statements if _BODY_BATCH_REQUEST in statement]
         self.assertEqual(len(queries), 1)
-        self.assertNotIn(neighbor.encode().hex(), queries[0])
-        self.assertNotIn(neighbor, queries[0])
+        self.assertNotIn("'neighbor'", queries[0])
+        self.assertNotIn(b'neighbor'.hex(), queries[0])
         self.assertFalse(self.store._connection.in_transaction)
         with self.assertRaisesRegex(ValueError, 'inventory reader is not active'):
             readers[0].read_body_batch(readers[0], wanted, 1024, current)
@@ -244,7 +246,8 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         # generation. The next fresh observation must expose the changed bytes.
         changed = self.raw.replace(b'1.25', b'2.25')
         with closing(sqlite3.connect(self.path)) as physical, physical:
-            physical.execute('UPDATE core_bytes SET payload=? WHERE key=?', (changed, self.record_key))
+            physical.execute('UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                             (changed, self.namespace, self.key))
         self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
         self.assertEqual(observed, [
             expected, [expected[0], (1, 1, self.key, revision, changed), *expected[2:]],
@@ -261,8 +264,8 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         self.assertEqual(self.store.compare_exchange(empty, None, b''), 0)
         self.assertEqual(self.store.compare_exchange(other, None, b'x' * 400), 0)
         with closing(sqlite3.connect(self.path)) as external, external:
-            external.execute('UPDATE core_bytes SET generation=? WHERE key=?',
-                             (2**53 + 1, empty))
+            external.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (2**53 + 1, self.namespace, 'empty'))
         names = (self.key, 'missing', 'empty')
         requests = tuple((self.namespace, key, len(self.raw)) for key in names)
         capacity = 16 + 3 * 32 + len(self.key.encode()) + len(b'empty') + len(self.raw)
@@ -306,8 +309,9 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
         def change(database, guards, targets, limit, **bounds):
             rows = original(database, guards, targets, limit, **bounds)
-            database._connection.execute('UPDATE main.core_bytes SET payload=? WHERE key=?',
-                                         (self.raw.replace(b'1.25', b'2.25'), self.record_key))
+            database._connection.execute(
+                'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                (self.raw.replace(b'1.25', b'2.25'), self.namespace, self.key))
             return rows
 
         with patch.object(_SQLiteByteDatabase, 'read_body_batch', change):
@@ -324,8 +328,8 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
             self.assertEqual(self.store.compare_exchange(key, None, b'withheld'), 0)
         with closing(sqlite3.connect(self.path)) as external, external:
             external.execute('PRAGMA ignore_check_constraints = ON')
-            external.execute('UPDATE main.core_bytes SET generation = -1 WHERE key = ?',
-                             (self.store.namespaced_key(self.namespace, 'invalid'),))
+            external.execute('UPDATE main.actql_records SET revision=-1 WHERE namespace=? AND record_key=?',
+                             (self.namespace, 'invalid'))
         requests = tuple((self.namespace, key, limit) for key, limit in
                          zip(names, (len(self.raw), 1, 32, 32), strict=True))
         current = lambda: None
@@ -414,8 +418,9 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
                 self.assertTrue(verify(reader, b'adoption', settings, current, False))
                 # This intentionally changes the real connection's statement
                 # epoch while the same Reader is live.
-                store._connection.execute('UPDATE main.core_bytes SET payload = ? WHERE key = ?',
-                                          (b'changed', adoption))
+                store._connection.execute(
+                    'UPDATE main.actql_records SET body=? WHERE namespace=? AND record_key=?',
+                    (b'changed', 'client_local_adoption', 'adoption'))
                 with self.assertRaisesRegex(LocalStorageError, 'membership changed'):
                     verify(reader, b'adoption', settings, current, True)
 
@@ -519,7 +524,7 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
         with self.assertRaisesRegex(LocalStorageError, 'inspection capacity'):
             self.store.inspect_namespaces(self.fences, inspect=inspect, current=current)
-        self.assertEqual(sum('requested(ordinal, key, body_limit' in sql for sql in statements), 1)
+        self.assertEqual(sum(_BODY_BATCH_REQUEST in sql for sql in statements), 1)
 
         self.store.close()
         self.store = LocalByteStore(self.path, max_records=12, max_record_bytes=512,
@@ -568,8 +573,8 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
             calls.append(targets)
             connection = self.store._connection
             connection.set_authorizer(lambda action, table, column, *_:
-                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == 'core_bytes'
-                and column == 'generation' else sqlite3.SQLITE_OK)
+                sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == 'actql_records'
+                and column == 'revision' else sqlite3.SQLITE_OK)
             try:
                 return actual(db, guards, targets, limit, **bounds)
             finally:
@@ -615,9 +620,9 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         self.assertFalse(self.store._connection.in_transaction)
 
     def test_same_store_scan_and_exact_read_preserve_raw_key_body_and_int64(self):
-        with sqlite3.connect(self.path) as physical:
-            physical.execute('UPDATE core_bytes SET generation=? WHERE key=?',
-                             (9007199254740993, self.record_key))
+        with closing(sqlite3.connect(self.path)) as physical, physical:
+            physical.execute('UPDATE main.actql_records SET revision=? WHERE namespace=? AND record_key=?',
+                             (9007199254740993, self.namespace, self.key))
         def consume():
             self.assertEqual(query(self.callbacks, 0, self.namespace, ''), 0)
             self.assertEqual(self.raw_row(), (self.key.encode(), self.raw, 9007199254740993))
@@ -641,11 +646,13 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         self.assertEqual(self.inside(consume), (0,))
 
     def test_query_failure_retains_original_exception_never_a_notfound_observation(self):
+        original = sqlite3.OperationalError('original query failure')
+
         class QueryFailure(sqlite3.Connection):
             fail = False
             def execute(self, sql, *args, **kwargs):
-                if self.fail and 'ORDER BY key COLLATE BINARY LIMIT 1' in sql:
-                    raise sqlite3.OperationalError('original query failure')
+                if self.fail and 'ORDER BY record_key COLLATE BINARY LIMIT 1' in sql:
+                    raise original
                 return super().execute(sql, *args, **kwargs)
         self.store.close()
         connect = sqlite3.connect
@@ -657,10 +664,11 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
         self.callbacks.store = self.store
         def consume():
             self.assertEqual(query(self.callbacks, 1, self.namespace, self.key), -41)
-            self.assertIsInstance(self.callbacks.failure, sqlite3.OperationalError)
+            self.assertIs(self.callbacks.failure, original)
             self.assertEqual(self.callbacks.release(), -41)
-        with self.assertRaisesRegex(sqlite3.OperationalError, 'original query failure'):
+        with self.assertRaises(sqlite3.OperationalError) as raised:
             self.inside(consume)
+        self.assertIs(raised.exception, original)
         self.assertIsNone(self.store.read('outcome'))
 
     def test_old_reader_and_permission_boolean_are_unavailable_not_current(self):
