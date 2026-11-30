@@ -4907,6 +4907,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/local/site/root-payload-reader.mjs
 /adapters/host-node/client-submission-epoch-store.d.mts
 /adapters/host-node/client-submission-epoch-store.mjs
+/adapters/host-node/client-values-cancellation.d.mts
+/adapters/host-node/client-values-cancellation.mjs
 /adapters/host-node/client-values-delivery-write.d.mts
 /adapters/host-node/client-values-delivery-write.mjs
 /adapters/host-node/client-values-dispatch-reservation.d.mts
@@ -4917,6 +4919,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/client-values-journal-adoption.mjs
 /adapters/host-node/client-values-journal-bootstrap.d.mts
 /adapters/host-node/client-values-journal-bootstrap.mjs
+/adapters/host-node/client-values-manifest-read.d.mts
+/adapters/host-node/client-values-manifest-read.mjs
 /adapters/host-node/client-values-payload-storage.d.mts
 /adapters/host-node/client-values-payload-storage.mjs
 /adapters/host-node/client-values-publication-bootstrap.d.mts

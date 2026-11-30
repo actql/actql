@@ -10594,6 +10594,75 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+            "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "inspectNodeValuesResultDescriptionOriginals(original: unknown)"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "function publicationControl("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const schemaWire = runtimeField(original, 5);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "manifest: contract(runtimeField(original, 1), 'result_manifest'),"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const originalDefinition = token(definition);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "throw new TypeError('Invalid Node Result description originals');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return checkNodePublicationCapacity(moon, ...input);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
@@ -11149,6 +11218,20 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "binding"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:inspectNodeValuesSealedBinding/init:inspectNodeValuesSealedBinding",
           "parameters": [
             "original",
@@ -11633,6 +11716,13 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:readCheckedClientComposedInferSavedInputScope/init:readCheckedClientComposedInferSavedInputScope",
           "parameters": [
             "compiled",
@@ -11884,6 +11974,16 @@
           "name": "publicationControl/assembled/init:takeSourceEvidenceOriginal/init:takeSourceEvidenceOriginal",
           "parameters": [
             "capture"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals",
+          "parameters": [
+            "definition",
+            "invocation",
+            "retention",
+            "consume"
           ],
           "async": false
         },
@@ -24868,6 +24968,74 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "checkNodePublicationCapacity",
+            "checkNodePublicationCapacity/checkNodePublicationCapacity"
+          ],
+          "exports": [
+            "checkNodePublicationCapacity"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function checkNodePublicationCapacity("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const values = [used.bytes, used.objects, reserved.bytes, reserved.objects,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "clientPublicationCapacityFits(values: readonly bigint[])"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "publicationCapacitySupports(requirement: unknown)"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "return original.store.read(rows => {"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "throw new TypeError('PublicationCapacityCommonUnavailable');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "values.every(value => BigInt.asIntN(64, value) === value)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientPublicationCapacityFits(values) === true;"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "exports": [
@@ -24875,6 +25043,7 @@
         "bindDeliveryStorageRead",
         "bindNodeJournalFactStore",
         "bindNodeSavedRunOriginal",
+        "checkNodePublicationCapacity",
         "createResultDeliveryControls",
         "createSdkDeliveryStorageWrite",
         "decodeJournalWord64",
@@ -25035,6 +25204,24 @@
         {
           "name": "bindPreparedNodeJournalFactStore/init:write/init:write/result/result#2",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity",
+          "parameters": [
+            "moon",
+            "used",
+            "reserved",
+            "needed",
+            "limit"
+          ],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity/checkNodePublicationCapacity",
+          "parameters": [
+            "value"
+          ],
           "async": false
         },
         {
@@ -120835,7 +121022,7 @@
             "cancellation": [
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
-                "anchor": "if (message === undefined || !entry.stopObserved) return;"
+                "anchor": "if (journal === undefined || message === undefined || !entry.stopObserved) return;"
               }
             ],
             "resources": [

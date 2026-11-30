@@ -243,6 +243,64 @@ pub fn[R] client_cancellation_append_rows(
 }
 
 ///|
+/// Build the existing cancellation group from the exact Run selected by the
+/// append. A terminal or already requested action leaves that Run untouched.
+pub fn client_cancellation_append_physical_mutations(
+  plan : ClientCancellationJournalAppend[ClientJournalPhysicalRow],
+  fund_run : (ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ],
+  fund_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
+) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue] {
+  let writes : Array[ClientJournalPhysicalMutation] = []
+  if client_cancellation_append_accepted_head(plan) is Some(head) {
+    guard decode_client_run_journal_row_with_observation_originals(
+        plan.run.body,
+        before_construction=Some(fund_run),
+      )
+      is Ok((record, policy, observation)) else {
+      return Err(Encoding)
+    }
+    let body = match
+      client_run_journal_row_body(
+        { ..record, cancellation_head: Some(head), },
+        local_run_policy_originals=policy,
+        run_observation_originals=observation,
+        before_construction=Some(fund_encode),
+      ) {
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
+    writes.push({
+      target: { namespace_name: "client_runs", key: plan.run.key, },
+      expected_revision: Some(plan.run.revision),
+      body,
+    })
+  }
+  guard client_cancellation_append_rows(plan)
+    is Some((key, body, witness, issued_revision, issued_body)) else {
+    return Err(Encoding)
+  }
+  writes.push({
+    target: { namespace_name: "client_cancellations", key, },
+    expected_revision: None,
+    body,
+  })
+  writes.push({
+    target: { namespace_name: "client_cancel_originals", key, },
+    expected_revision: None,
+    body: witness,
+  })
+  writes.push({
+    target: { namespace_name: "client_cancel_custody", key: "issued", },
+    expected_revision: Some(issued_revision),
+    body: issued_body,
+  })
+  Ok(writes)
+}
+
+///|
 /// Read the immutable original only. Missing history is unresolved; it cannot
 /// request a new cancellation, observe physical stop or manufacture success.
 pub fn[R, E] lookup_client_cancellation_journal_original(

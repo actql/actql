@@ -243,6 +243,7 @@ pub fn client_admit_node_values_original(
   fund_decode : ClientNodeJournalDecodeFunding,
   current : () -> Bool,
   infer_materials : @publication_host.ClientCapturedInferRunMaterials?,
+  compiled_plan_view : String?,
 ) -> ClientNodeValuesAdmissionReply {
   if !current() {
     return Err("ClientNodeValuesCurrentRefused")
@@ -307,6 +308,7 @@ pub fn client_admit_node_values_original(
       observed_at.to_double(),
       stage => client_fund_node_submitted_journal_decode(stage, fund_decode),
       infer_materials~,
+      compiled_plan_view~,
     )
     if !current() {
       return Err("ClientNodeValuesCurrentRefused")
