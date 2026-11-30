@@ -1117,7 +1117,7 @@
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]

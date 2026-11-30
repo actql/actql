@@ -405,18 +405,18 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "scripts/bound-transfer-laws.test.mjs",
+      "path": "scripts/bound-transfer-laws.test.mts",
       "token": "actql-bound-transfer-laws/9.9",
-      "contextSha256": "af971b3a588d28aa58b18d9c568c93527131fac04b715288e99b114c74a8f220",
-      "line": 17,
+      "contextSha256": "06f44e39fcb46881345e6d006a24d4381e1657b8441a4e62828abe194e32a065",
+      "line": 29,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "scripts/capacity-law-registry.test.mjs",
+      "path": "scripts/capacity-law-registry.test.mts",
       "token": "actql-bound-law-registry/1.0",
       "contextSha256": "6d4b2a30c5c8d69c320fbc80677de4a4f355ed40fde42afc8c17810744a9f7ff",
-      "line": 380,
+      "line": 441,
       "count": 1,
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
@@ -741,26 +741,26 @@
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/decision-contract.mjs",
+      "path": "scripts/decision-contract.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "d3bd806ef1242381e86ede7f67fa3947f78507d08aee86a5a11c507372b00edf",
-      "line": 27,
+      "line": 31,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/decision-vectors.mjs",
+      "path": "scripts/decision-vectors.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "2cf6e6c2c396c3aa84b21bde6f1e2d76450235f0b1e33cc1c86152eea3fe3ce6",
-      "line": 180,
+      "line": 248,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
     {
-      "path": "scripts/fixtures/decision-contract.mjs",
+      "path": "scripts/fixtures/decision-contract.mts",
       "token": "actql.model_task/0.2",
       "contextSha256": "35bb9a24ab75ba26b0bc42187c97b61e251776a9e6590066dd13d9602f1d7a94",
-      "line": 25,
+      "line": 37,
       "count": 1,
       "reason": "Explicit reviewed M0a Decision/generation discriminator upgrade; preserve exact 0.1 readers. See docs/design/infer-decision-contracts.md."
     },
@@ -1013,7 +1013,7 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/fixtures/model-observation.mjs",
+      "path": "scripts/fixtures/model-observation.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "35283d8fda93aa4a529fcec6a4fc1f192c2347ce4f296d939b69b7257a0631d4",
       "line": 19,
@@ -1021,18 +1021,18 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.mjs",
+      "path": "scripts/model-observation-contract.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "6092967b8be96ccb7f37dfdb9684870ca3bcf7170ead4e1f7b3a3ab5c014cdfa",
-      "line": 19,
+      "line": 24,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-contract.mjs",
+      "path": "scripts/model-observation-contract.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "46375b92d209043005296782a26210cbe21d7fec67d21b4d25848f3122cb7bf4",
-      "line": 45,
+      "line": 50,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
@@ -1045,10 +1045,10 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "c58d2aa4c9b7d5e6b7bc55b644902220e90fe066b1993332865e192cdbd807da",
-      "line": 40,
+      "line": 47,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
@@ -1069,10 +1069,18 @@
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
+      "token": "actql-model-capture-bundle/0.2",
+      "contextSha256": "3f136f4957d0b4c29e1adb56138e6f3ee773f8ac62b70d87c38767a918d1e809",
+      "line": 123,
+      "count": 1,
+      "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
+    },
+    {
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "d93b2fbd508d76b7485033a5b06f425ce4d23987c6685959704a90280ca71f31",
-      "line": 95,
+      "line": 136,
       "count": 1,
       "reason": "Explicit reviewed October 11 M0b invocation/capture 0.2 compatibility decision; frozen exact schema/reader/vector context, not a global upgrade."
     },
@@ -1421,34 +1429,34 @@
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "1202c03ac18bb723a8c5bd8e3a0c8d51e700ce1f2d04ad6794f6e73af9c9f0a6",
-      "line": 79,
+      "line": 86,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "8fb58e53563de0d35ef61adea14c88c4abeed5ac64a727f438e139fda805744b",
-      "line": 83,
+      "line": 90,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-invocation-evidence/0.2",
       "contextSha256": "c0aa0170a98beec21df8e80e89f89512ad281ab53b216d766ba65c2872f78ef8",
-      "line": 103,
+      "line": 110,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },
     {
-      "path": "scripts/model-observation-vectors.mjs",
+      "path": "scripts/model-observation-vectors.mts",
       "token": "actql-model-capture-bundle/0.2",
       "contextSha256": "66be722b8c407b28fd082259cbf0c49f80c7bf3390192f6f2e7e42de0bf49375",
-      "line": 109,
+      "line": 116,
       "count": 1,
       "reason": "Explicit reviewed October 11 C10 mixed original evidence in capture 0.2; exact schema/discriminator/vector context, no global version upgrade."
     },

@@ -3479,15 +3479,15 @@
                 "anchor": "Verification separates private helper/source checks from fixed ordinary package"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary public open ignores an ambient private startup table"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary open captures documented options and explicit Mock consent before lazy import"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "absent profile stays absent and an inherited profile cannot consent to Mock setup"
               },
               {
@@ -3806,15 +3806,15 @@
                 "anchor": "Verification separates private helper/source checks from fixed ordinary package"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary public open ignores an ambient private startup table"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "ordinary open captures documented options and explicit Mock consent before lazy import"
               },
               {
-                "path": "scripts/node-initial-control-open-routing.test.mjs",
+                "path": "scripts/node-initial-control-open-routing.test.mts",
                 "anchor": "absent profile stays absent and an inherited profile cannot consent to Mock setup"
               },
               {
@@ -4460,7 +4460,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -4748,7 +4748,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/domain-carrier-presentation.test.mjs",
+                "path": "packages/sdk/domain-carrier-presentation.test.mts",
                 "anchor": "test('closed operand and carrier facts give immutable specific English and Japanese advice'"
               }
             ]
@@ -4935,7 +4935,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-reason-catalog.test.mjs",
+                "path": "packages/sdk/check-reason-catalog.test.mts",
                 "anchor": "test("
               },
               {
@@ -5178,7 +5178,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/check-reason-catalog.test.mjs",
+                "path": "packages/sdk/check-reason-catalog.test.mts",
                 "anchor": "test("
               },
               {
