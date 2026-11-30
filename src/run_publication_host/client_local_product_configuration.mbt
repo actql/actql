@@ -544,6 +544,98 @@ fn product_default_store_objects(finite_run_profile : Bool) -> Int {
 }
 
 ///|
+fn product_stdout_read_wire(
+  principal : String,
+  connection : String,
+  policy_cid : String,
+  expires_at : String,
+  profile : ClientLocalRunPolicyProfile?,
+  run_file : String,
+  accepted_run_policy : Bool,
+  original_result_read : Bool,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
+  let fields = [
+    ("enabled", Json::boolean(true)),
+    ("principal", Json::string(principal)),
+    ("connection", Json::string(connection)),
+    ("formats", product_texts(["csv", "json", "jsonl"])),
+    ("purpose", Json::string("cli-read")),
+    ("sink", Json::string("stdout")),
+    if accepted_run_policy {
+      ("accepted_run_policy", Json::boolean(true))
+    } else {
+      ("data_policy_cids", product_texts([policy_cid]))
+    },
+    ("max_bytes", Json::number(65536)),
+    ("max_uses", Json::number(1)),
+  ]
+  match profile {
+    Some(profile) => {
+      fields.push(
+        (
+          "result_selection",
+          product_object([
+            (
+              "authority",
+              Json::string(
+                if original_result_read {
+                  "original_result_read"
+                } else {
+                  "named_result_read"
+                },
+              ),
+            ),
+            ("kind", Json::string("requested_original_result")),
+          ]),
+        ),
+      )
+      fields.push(
+        (
+          "run_policy_profile_cid",
+          Json::string(client_local_run_policy_profile_cid(profile)),
+        ),
+      )
+      fields.push(("run_file", Json::string(run_file)))
+      fields.push(("retention_file", Json::string("retention.json")))
+      fields.push(("store_file", Json::string("store.json")))
+    }
+    None => {
+      fields.push(("result_names", product_texts(["answer"])))
+      fields.push(("expires_at", Json::string(expires_at)))
+    }
+  }
+  product_wire(
+    product_object([
+      ("version", Json::string("actql-config/0.1")),
+      ("native", product_object([("result_read", product_object(fields))])),
+    ]),
+  )
+}
+
+///|
+/// The standard Local stdout purpose for an already admitted finite profile.
+/// Its lifetime comes from the saved Run. The current Account, committed
+/// Result, policy ceiling and actual receiver must still be admitted.
+pub fn client_local_default_stdout_read_original(
+  profile : ClientLocalRunPolicyProfile,
+  run_file : String,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
+  if run_file != "run.json" && run_file != "compute.json" {
+    return Err(UnsupportedAsset)
+  }
+  product_stdout_read_wire(
+    "local-cli",
+    "local",
+    profile.result_policy_cid,
+    "",
+    Some(profile),
+    run_file,
+    false,
+    true,
+  )
+}
+
+///|
 fn product_assemble_originals(
   configuration_root : String,
   sqlite_library : String,
@@ -644,61 +736,68 @@ fn product_assemble_originals(
       ]),
     ),
   )
-  let read = product_require(
-    product_wire(
-      product_object([
-        ("version", Json::string("actql-config/0.1")),
-        (
-          "native",
-          product_object([
-            (
-              "result_read",
-              product_object([
-                ("enabled", Json::boolean(true)),
-                ("principal", Json::string(principal)),
-                ("connection", Json::string(connection)),
-                if finite_run_profile {
-                  (
-                    "result_selection",
-                    product_object([
-                      (
-                        "authority",
-                        Json::string(
-                          if original_result_read {
-                            "original_result_read"
-                          } else {
-                            "named_result_read"
-                          },
-                        ),
-                      ),
-                      ("kind", Json::string("requested_original_result")),
-                    ]),
-                  )
-                } else {
-                  ("result_names", product_texts(["answer"]))
-                },
-                ("formats", product_texts(["csv", "json", "jsonl"])),
-                ("purpose", Json::string("cli-read")),
-                ("sink", Json::string("stdout")),
-                if finite_run_profile && mock is Some(_) {
-                  ("accepted_run_policy", Json::boolean(true))
-                } else {
-                  ("data_policy_cids", product_texts([policy]))
-                },
-                ("max_bytes", Json::number(65536)),
-                ("max_uses", Json::number(1)),
-                ("expires_at", Json::string(common.expires)),
-              ]),
-            ),
-          ]),
-        ),
-      ]),
-    ),
+  let read_wire = product_require(
+    match profile {
+      Some(selected) if original_result_read =>
+        client_local_default_stdout_read_original(selected, "run.json")
+      _ =>
+        product_stdout_read_wire(
+          principal,
+          connection,
+          policy,
+          common.expires,
+          profile,
+          "run.json",
+          finite_run_profile && mock is Some(_),
+          original_result_read,
+        )
+    },
   )
   let state_name = if shared_journal {
     client_local_journal_state_directory()
   } else {
     "host"
+  }
+  let profile_name = if shared_native_runtime is Some(_) {
+    "run-policy-profile.json"
+  } else {
+    "profile.json"
+  }
+  let installation_files = [
+    "read.json", "run.json", "retention.json", "store.json",
+  ]
+  if profile is Some(_) {
+    installation_files.push(profile_name)
+    if shared_native_runtime is Some(_) {
+      installation_files.push("runtime.json")
+    } else {
+      installation_files.push("material-read.json")
+      installation_files.push("file-read.json")
+    }
+  }
+  let local_settings = [
+    ("account_id", Json::string(principal)),
+    ("principal", Json::string(principal)),
+    ("connection", Json::string(connection)),
+    ("state_parent", Json::string(configuration_root)),
+    ("state_name", Json::string(state_name)),
+    ("managed_root", Json::string(configuration_root)),
+    ("sqlite_library", Json::string(sqlite_library)),
+    ("signature_library", Json::string(signature_library)),
+    ("submission_ttl_ms", Json::number(86400000)),
+    (
+      "journal_record_limit",
+      Json::number(
+        product_default_store_objects(finite_run_profile).to_double(),
+      ),
+    ),
+    ("journal_snapshot_bytes", Json::number(8388608)),
+    ("installation_files", product_texts(installation_files)),
+    ("run_file", Json::string("run.json")),
+    ("read_file", Json::string("read.json")),
+  ]
+  if profile is Some(_) {
+    local_settings.push(("run_policy_profile_file", Json::string(profile_name)))
   }
   let configuration = product_require(
     product_wire(
@@ -716,35 +815,7 @@ fn product_assemble_originals(
                 ("evidence_bundle_cid", Json::string(common.evidence)),
               ]),
             ),
-            (
-              "local",
-              product_object([
-                ("account_id", Json::string(principal)),
-                ("principal", Json::string(principal)),
-                ("connection", Json::string(connection)),
-                ("state_parent", Json::string(configuration_root)),
-                ("state_name", Json::string(state_name)),
-                ("managed_root", Json::string(configuration_root)),
-                ("sqlite_library", Json::string(sqlite_library)),
-                ("signature_library", Json::string(signature_library)),
-                ("submission_ttl_ms", Json::number(86400000)),
-                (
-                  "journal_record_limit",
-                  Json::number(
-                    product_default_store_objects(finite_run_profile).to_double(),
-                  ),
-                ),
-                ("journal_snapshot_bytes", Json::number(8388608)),
-                (
-                  "installation_files",
-                  product_texts([
-                    "read.json", "run.json", "retention.json", "store.json",
-                  ]),
-                ),
-                ("run_file", Json::string("run.json")),
-                ("read_file", Json::string("read.json")),
-              ]),
-            ),
+            ("local", product_object(local_settings)),
           ]),
         ),
       ]),
@@ -755,64 +826,11 @@ fn product_assemble_originals(
     ("config.json", @utf8.encode(configuration)),
     ("environment.json", @utf8.encode(assets.environment)),
     ("run.json", @utf8.encode(run)),
-    ("read.json", @utf8.encode(read)),
+    ("read.json", @utf8.encode(read_wire)),
     ("retention.json", @utf8.encode(common.retention_dependencies)),
     ("store.json", @utf8.encode(common.store)),
   ]
   if profile is Some(profile) {
-    // First explicit finite adoption only. The old factory and restored
-    // absolute originals never enter this branch and remain byte-identical.
-    let profile_name = if shared_native_runtime is Some(_) {
-      "run-policy-profile.json"
-    } else {
-      "profile.json"
-    }
-    for index, (name, bytes) in originals {
-      if name == "config.json" || name == "read.json" {
-        let text = @utf8.decode(bytes) catch {
-          _ => return Err(ConfigurationLimit)
-        }
-        let value = @json.parse(text) catch {
-          _ => return Err(ConfigurationLimit)
-        }
-        guard value is Object(root) &&
-          root.get("native") is Some(Object(native)) else {
-          return Err(ConfigurationLimit)
-        }
-        if name == "config.json" {
-          guard native.get("local") is Some(Object(settings)) else {
-            return Err(ConfigurationLimit)
-          }
-          settings["run_policy_profile_file"] = Json::string(profile_name)
-          settings["installation_files"] = if shared_native_runtime is Some(_) {
-            product_texts([
-              "read.json", "run.json", "retention.json", "store.json", profile_name,
-              "runtime.json",
-            ])
-          } else {
-            product_texts([
-              "read.json", "run.json", "retention.json", "store.json", profile_name,
-              "material-read.json", "file-read.json",
-            ])
-          }
-        } else {
-          guard native.get("result_read") is Some(Object(read)) else {
-            return Err(ConfigurationLimit)
-          }
-          read.remove("expires_at") |> ignore
-          read["run_policy_profile_cid"] = Json::string(
-            client_local_run_policy_profile_cid(profile),
-          )
-          read["run_file"] = Json::string("run.json")
-          read["retention_file"] = Json::string("retention.json")
-          read["store_file"] = Json::string("store.json")
-        }
-        originals[index] = (
-          name,
-          @utf8.encode(product_require(product_wire(value))),
-        )
-      }
-    }
     originals.push(
       (
         profile_name,
@@ -830,14 +848,7 @@ fn product_assemble_originals(
     }
     // Independent initial Material selection. Preserve the stdout original's
     // bytes/CID and its existing saved Run-policy identity unchanged.
-    guard originals.iter().find_first(entry => entry.0 == "read.json")
-      is Some((_, read_bytes)) else {
-      return Err(ConfigurationLimit)
-    }
-    let material_text = @utf8.decode(read_bytes) catch {
-      _ => return Err(ConfigurationLimit)
-    }
-    let material = @json.parse(material_text) catch {
+    let material = @json.parse(read_wire) catch {
       _ => return Err(ConfigurationLimit)
     }
     guard material is Object(root) &&
@@ -857,7 +868,7 @@ fn product_assemble_originals(
     // Independent first-initialization File selection. Neither a later CLI
     // destination nor a restored stdout original manufactures this policy.
     // The original stdout and Material bodies remain byte-identical.
-    let file = @json.parse(material_text) catch {
+    let file = @json.parse(read_wire) catch {
       _ => return Err(ConfigurationLimit)
     }
     guard file is Object(root) &&

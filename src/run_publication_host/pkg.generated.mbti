@@ -1325,6 +1325,8 @@ pub fn client_local_configuration_selection_limits(Int, Int) -> (Int, Int, Int)?
 
 pub fn client_local_default_signing_bootstrap_policy() -> ClientLocalSigningBootstrapPolicy
 
+pub fn client_local_default_stdout_read_original(ClientLocalRunPolicyProfile, String) -> Result[String, ClientLocalProductConfigurationIssue]
+
 pub fn client_local_effect_review_checkpoint_wire_bound(ClientEffectAllowedRun, @run_publication.PublicationContract, String) -> Int?
 
 pub fn client_local_effect_review_program_id(ClientEffectAllowedRun) -> String
