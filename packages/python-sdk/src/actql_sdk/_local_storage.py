@@ -129,6 +129,7 @@ class _SQLiteWriteReceipt:
 @dataclass(slots=True)
 class _SQLiteWriteObservation:
     database: _SQLiteByteDatabase
+    predecessor: int
     stamp: _SQLiteReadStamp | None = None
     begin_sequence: int | None = None
     step: _SQLiteWriteStep | None = None
@@ -180,6 +181,9 @@ class _NamespaceReader:
     read_stamp: Callable[['_NamespaceReader'], _SQLiteReadStamp] | None = None
     entered_serial: int = 0
     stamped_write_serial: int = -1
+    # Optional DATA from the selected, still unwritten Publication writer.
+    publication_predecessor: Callable[
+        ['_NamespaceReader'], tuple[_SQLiteReadStamp, int] | None] | None = None
 
     # Store-owned validation for one original closed Wasm invocation. Unlike
     # public reader access this can run inside the exact current callback.
@@ -861,7 +865,8 @@ class LocalByteStore:
                     or database._connection is not self._connection):
                 raise LocalStorageError('Original Local write observation is unavailable')
             connection = self._connection
-            observation = _SQLiteWriteObservation(database)
+            predecessor = -1 if self._stamped_write_unresolved else self._stamped_write_serial
+            observation = _SQLiteWriteObservation(database, predecessor)
             self._write_observation = observation
             returned = False
             try:
@@ -2108,6 +2113,21 @@ class LocalByteStore:
                     failure = error
                 raise failure
 
+        writer = self._write_observation if _first_delivery_prewrite else None
+
+        def publication_predecessor(view: _NamespaceReader) -> tuple[_SQLiteReadStamp, int] | None:
+            if (writer is None or writer.stamp is None or writer.predecessor < 0
+                    or self._stamped_write_unresolved or self._write_observation is not writer
+                    or self._stamped_write_serial != writer.predecessor + 1
+                    or writer.database is not database or writer.step is not None
+                    or writer.begin_sequence != database._transaction_sequence
+                    or _projected_prewrite is None or not _projected_prewrite()):
+                return None
+            check_unchanged(view)
+            if self._observe_generation() != writer.stamp[:2]:
+                raise LocalStorageError('Original Publication predecessor file changed')
+            return writer.stamp, writer.predecessor
+
         def check_fences(view: _NamespaceReader, required: tuple[ByteFence, ...]) -> None:
             nonlocal failure
             try:
@@ -2853,6 +2873,7 @@ class LocalByteStore:
                 read_stamp=read_stamp if _stamp is not None else None,
                 entered_serial=_entered,
                 stamped_write_serial=_stamp[2] if _stamp is not None else -1,
+                publication_predecessor=publication_predecessor if closed_reader and writer is not None else None,
                 _invocation_check=invocation_check if closed_reader else None,
                 _invocation_candidate=invocation_candidate if closed_reader else None,
                 _projected_prewrite=_projected_prewrite if closed_reader or _journal_prewrite else None,

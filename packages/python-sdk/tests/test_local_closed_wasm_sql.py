@@ -83,7 +83,6 @@ class ClosedWasmSqlTests(unittest.TestCase):
         module = wasmtime.Module(engine, f'''(module
             (import "test" "journal_current" (func $physical_current (param i32) (result i32)))
             (import "test" "saved" (func $saved (param i32 i32 i32) (result i64)))
-            (import "test" "admit_saved_read" (func $admit_saved_read (param i32) (result i32)))
             (import "test" "read_body_batch" (func $body (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
             (import "test" "header" (func $header (param i32 i32 i32 i32 i32 i32 i32) (result i32)))
             (import "test" "copy_row" (func $copy_row (param i32 i32 i32 i32 i32) (result i32)))
@@ -236,7 +235,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 i32.const {ticket} i32.const 2 local.get $offset call $saved i32.wrap_i64)
             (func $saved_phase (param i64) (param $effect i32) (result i32)
                 (local $admitted i32)
-                i32.const {ticket} call $admit_saved_read local.set $admitted
+                i32.const {ticket} i32.const 3 i32.const 8192 call $saved i32.wrap_i64 local.set $admitted
                 local.get $effect if call $effect drop end
                 local.get $admitted)
             {phase_export}
@@ -267,7 +266,6 @@ class ClosedWasmSqlTests(unittest.TestCase):
             ('journal_current', core._journal_current, ['i32'], 'i32', False),
             ('journal_read_scope', unavailable_saved_reader if legacy_census_supplier
              else core._journal_read_scope, ['i32', 'i32', 'i32'], 'i64', True),
-            ('journal_begin_saved_read', core._journal_begin_saved_read, ['i32'], 'i32', False),
             ('journal_read_body_batch', core._journal_read_body_batch, ['i32'] * 7, 'i32', True),
             ('journal_query_header', core._journal_query_header, ['i32'] * 7, 'i32', True),
             ('journal_copy_row', core._journal_copy_row, ['i32'] * 5, 'i32', True),
@@ -704,7 +702,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
         def inspect(current):
             results.append(LocalCore._call(core, 'publication_commit_export',
                                             'produce_sdk_payload_chunk', 0))
-            self.assertEqual(core._journal_begin_saved_read(current.ticket), 0)
+            self.assertEqual(core._journal_read_scope(None, current.ticket, 3, 0), 0)
             results.append(LocalCore._call(core, 'probe', 'saved_phase', 1))
 
         binding.inspect(inspect)

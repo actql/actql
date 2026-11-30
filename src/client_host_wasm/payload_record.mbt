@@ -12,6 +12,10 @@ priv struct StoredPayloadRecord {
   source : StoredPayloadRecordSource
   mut saved_row : (Int64, Bytes)?
   mut saved_allocation : (Int64, Bytes, @payload.PublicationPayloadAllocation)?
+  mut saved_points : (
+    @host.ClientJournalReadPoint,
+    @host.ClientJournalReadPoint,
+  )?
   mut saved_transport_capacity : @resources.CapacityReservation?
   mut restore_invoked : Bool
   mut pending : Bool
@@ -78,6 +82,7 @@ pub fn reserve_payload_record(
     source,
     saved_row: None,
     saved_allocation: None,
+    saved_points: None,
     saved_transport_capacity: None,
     restore_invoked: false,
     pending: false,

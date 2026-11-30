@@ -3,7 +3,7 @@
 #define ACTQL_COMPILER_CORE_ABI_H
 #include <stddef.h>
 typedef struct { const char *name; const char *parameters; const char *result; } actql_compiler_signature;
-#define ACTQL_COMPILER_CORE_ABI 167
+#define ACTQL_COMPILER_CORE_ABI 169
 static const actql_compiler_signature actql_compiler_imports[] = {
     {"execution_child_admit", "i64", "i32"},
     {"execution_child_capacity", "i64 i32", "i64"},
@@ -14,7 +14,6 @@ static const actql_compiler_signature actql_compiler_imports[] = {
     {"input_byte", "i32 i32", "i32"},
     {"input_cleanup", "i32", "i32"},
     {"input_copy", "i32 i32 i32 i32", "i32"},
-    {"journal_begin_saved_read", "i32", "i32"},
     {"journal_copy_row", "i32 i32 i32 i32 i32", "i32"},
     {"journal_current", "i32", "i32"},
     {"journal_live_return_clock", "i32", "i64"},
@@ -34,7 +33,7 @@ static const actql_compiler_signature actql_compiler_imports[] = {
     {"publisher_current", "i32", "i32"},
     {"reader_stop", "i32 i32", "i32"},
 };
-#define ACTQL_COMPILER_IMPORTS_COUNT 28
+#define ACTQL_COMPILER_IMPORTS_COUNT 27
 static const actql_compiler_signature actql_compiler_exports[] = {
     {"actql_bootstrap_close", "i64 i32", "i32"},
     {"actql_bootstrap_length", "i64 i32", "i32"},

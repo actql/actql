@@ -380,6 +380,54 @@ priv enum SavedDeliveryBatchUse {
 }
 
 ///|
+/// Only the first delivery accepts these two paid descriptor rows under the
+/// predecessor mark. A changed or unlinked proof acquires the original group.
+fn saved_first_payload_rows_in_write(
+  payload : StoredPayloadRecord,
+  predecessor : InstalledJournalRead?,
+  expected : Array[(String, String, Int)],
+) -> Result[Array[Result[@host.ClientJournalPhysicalRow?, Int]]?, Int] {
+  guard predecessor is Some((reader, stamp, returned)) &&
+    payload.saved_points is Some((payload_point, allocation_point)) &&
+    expected
+    is [
+      (payload_table, payload_key, payload_extent),
+      (allocation_table, allocation_key, allocation_extent),
+    ] else {
+    return Ok(None)
+  }
+  fn observe(
+    point : @host.ClientJournalReadPoint,
+    table : String,
+    key : String,
+    extent : Int,
+  ) -> Result[@host.ClientJournalPointFactLookup, Int] {
+    point.lookup(stamp, reader, returned, { namespace_name: table, key, }, actual => {
+      if actual <= extent.to_int64() {
+        Ok(())
+      } else {
+        Err(-41)
+      }
+    })
+  }
+  let sealed_row = match
+    observe(payload_point, payload_table, payload_key, payload_extent) {
+    Ok(@host.PointObserved(Some(row))) => row
+    Ok(_) => return Ok(None)
+    Err(code) => return Err(code)
+  }
+  match
+    observe(
+      allocation_point, allocation_table, allocation_key, allocation_extent,
+    ) {
+    Ok(@host.PointObserved(Some(row))) =>
+      Ok(Some([Ok(Some(sealed_row)), Ok(Some(row))]))
+    Ok(_) => Ok(None)
+    Err(code) => Err(code)
+  }
+}
+
+///|
 /// The proposal already selected its keys. Authenticate the exact Run and
 /// public index in the same physical read as the sealed payload and staged
 /// delivery rows. Common consumes the latter only after the binding accepts
@@ -458,9 +506,19 @@ fn[T] with_saved_sdk_delivery_body(
             value.host_currents.get(ticket) is Some(reader) else {
             return Err(-32)
           }
+          let predecessor : Ref[InstalledJournalRead?] = Ref(None)
           match
             observe_saved_result_source_points(
-              value, parent, current, saved, true,
+              value,
+              parent,
+              current,
+              saved,
+              true,
+              publication_predecessor=if batch_use is FirstDeliveryPayload {
+                Some(predecessor)
+              } else {
+                None
+              },
             ) {
             Err(code) => return Err(code)
             Ok(false) => return Err(-41)
@@ -469,6 +527,20 @@ fn[T] with_saved_sdk_delivery_body(
           let phase_current = saved_journal_phase_current(
             value, parent, current, ticket, reader,
           )
+          match
+            saved_first_payload_rows_in_write(
+              payload,
+              predecessor.val,
+              expected,
+            ) {
+            Ok(Some(rows)) =>
+              return phase_current().map(_ => {
+                retained_rows = Some(rows)
+                true
+              })
+            Ok(None) => ()
+            Err(code) => return Err(code)
+          }
           match
             read_sdk_delivery_body_bundle(
               reader.publication_ticket,

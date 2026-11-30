@@ -1,5 +1,5 @@
 {
-  "abi_version": 167,
+  "abi_version": 169,
   "import_module": "actql_host",
   "imports": [
     {
@@ -230,21 +230,6 @@
       "source": {
         "path": "src/client_host_wasm/buffers.mbt",
         "symbol": "physical_input_copy"
-      }
-    },
-    {
-      "name": "journal_begin_saved_read",
-      "parameters": [
-        {
-          "name": "ticket",
-          "type": "i32",
-          "unit": "original physical callback ticket; no authority or wire identity"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/journal_observation.mbt",
-        "symbol": "physical_journal_begin_saved_read"
       }
     },
     {
@@ -548,12 +533,12 @@
         {
           "name": "mode",
           "type": "i32",
-          "unit": "0 Saved scope, 1 live scope, 2 live scope with stamp"
+          "unit": "0 Saved status, 1 live scope, 2 stamped live scope, 3 closed Saved phase"
         },
         {
           "name": "stamp",
           "type": "i32",
-          "unit": "borrowed wasm32 byte-buffer payload offset; mode 2 writes 40 bytes on positive return"
+          "unit": "borrowed wasm32 byte-buffer offset; mode 2 writes a 40-byte stamp, mode 3 may lend its 48-byte Publication predecessor"
         }
       ],
       "result": "i64",

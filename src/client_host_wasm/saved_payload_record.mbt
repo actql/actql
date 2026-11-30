@@ -343,6 +343,22 @@ fn load_saved_payload_record(
       (allocation_row.revision, allocation_row.body, allocation),
     )
     record.confirmed = true
+    if current.host_current is Some(handle) &&
+      value.host_currents.get(handle) is Some(scope) &&
+      retain_saved_source_point(
+        scope.publication_read,
+        @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+        row,
+      )
+      is Some(payload_point) &&
+      retain_saved_source_point(
+        scope.publication_read,
+        "publication_payload_allocation",
+        allocation_row,
+      )
+      is Some(allocation_point) {
+      record.saved_points = Some((payload_point, allocation_point))
+    }
     Ok(())
   }
   with_saved_payload_descriptor_rows(

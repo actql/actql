@@ -104,9 +104,9 @@ def unit(symbol: str, name: str) -> str:
     if symbol == 'actql_host.journal_read_scope' and name == 'ticket':
         return 'positive original current ticket; same uninterrupted physical reader observation only'
     if symbol == 'actql_host.journal_read_scope' and name == 'mode':
-        return '0 Saved scope, 1 live scope, 2 live scope with stamp'
+        return '0 Saved status, 1 live scope, 2 stamped live scope, 3 closed Saved phase'
     if symbol == 'actql_host.journal_read_scope' and name == 'stamp':
-        return 'borrowed wasm32 byte-buffer payload offset; mode 2 writes 40 bytes on positive return'
+        return 'borrowed wasm32 byte-buffer offset; mode 2 writes a 40-byte stamp, mode 3 may lend its 48-byte Publication predecessor'
     if symbol == 'actql_payload_record_read_saved_descriptor' and name == 'handle':
         return 'same-instance payload record bound to the planned original Saved Result'
     if symbol == 'actql_publication_commit_export_acquire_reader_evidence':

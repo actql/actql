@@ -43,6 +43,7 @@ priv struct SavedJournalReadPhase {
   check : () -> Result[Unit, Int]
   finish : (() -> Result[Unit, Int])?
   closed_points : Bool
+  publication_predecessor : InstalledJournalRead?
 }
 
 ///|
@@ -53,6 +54,7 @@ fn open_saved_journal_read_phase(
   permission : () -> Result[Unit, Int],
   eligible : Bool,
   grouped_points? : Bool = false,
+  lend_publication_predecessor? : Bool = false,
   retained_result? : Ref[StoredSavedResultRead?]? = None,
 ) -> Result[SavedJournalReadPhase, Int] {
   match permission() {
@@ -60,21 +62,31 @@ fn open_saved_journal_read_phase(
     Ok(_) => ()
   }
   if !eligible {
-    return Ok({ check: permission, finish: None, closed_points: false, })
+    return Ok({
+      check: permission,
+      finish: None,
+      closed_points: false,
+      publication_predecessor: None,
+    })
   }
   guard configuration.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(current) else {
     return Err(-32)
   }
-  let serial = if grouped_points {
-    physical_journal_begin_saved_read(current.physical).to_int64()
+  let (serial, publication_predecessor) = if grouped_points {
+    physical_saved_journal_scope(current, lend_publication_predecessor)
   } else if current.installed_read is Some((reader, _, _)) {
-    reader
+    (reader, None)
   } else {
-    physical_journal_saved_reader(current.physical)
+    (physical_journal_saved_reader(current.physical), None)
   }
   if serial == 0L {
-    return Ok({ check: permission, finish: None, closed_points: false, })
+    return Ok({
+      check: permission,
+      finish: None,
+      closed_points: false,
+      publication_predecessor: None,
+    })
   }
   if serial < 0L {
     return Err(-41)
@@ -92,7 +104,12 @@ fn open_saved_journal_read_phase(
   if grouped_points || current.installed_read is Some(_) {
     // The actual Host guard forbids effects for the remainder of this export
     // and checks the original Reader again before returning its result.
-    return Ok({ check, finish: Some(check), closed_points: true, })
+    return Ok({
+      check,
+      finish: Some(check),
+      closed_points: true,
+      publication_predecessor,
+    })
   }
   let finish = () => {
     check().bind(_ => {
@@ -103,7 +120,12 @@ fn open_saved_journal_read_phase(
       }
     })
   }
-  Ok({ check, finish: Some(finish), closed_points: false, })
+  Ok({
+    check,
+    finish: Some(finish),
+    closed_points: false,
+    publication_predecessor: None,
+  })
 }
 
 ///|

@@ -1,5 +1,6 @@
 """Original Core delivery CAS to physical SQLite; not a Read/Run Owner."""
 from collections.abc import Callable
+from contextlib import nullcontext as _nullcontext
 from typing import TypeVar
 
 from ._local_core import _Input, _Output, _Workspace, LocalCoreError
@@ -571,10 +572,14 @@ class OriginalSDKDeliveryStore:
                                     precommit_frame = None
                             lend(reader, prepare)
 
-                        return observation._store.compare_exchange_projected_inspected(
-                            7, project, observation._originals, (), inspect=inspect,
-                            current=binding._current_observer, before_commit=before_commit,
-                            _sdk_delivery_prewrite=True, _sdk_first_evidence=True)
+                        store = observation._store
+                        predecessor = (saved_fact is not None and store._ordinary
+                                       and binding._returned_publication_reader > 0)
+                        with store._observe_sqlite_write() if predecessor else _nullcontext():
+                            return store.compare_exchange_projected_inspected(
+                                7, project, observation._originals, (), inspect=inspect,
+                                current=binding._current_observer, before_commit=before_commit,
+                                _sdk_delivery_prewrite=True, _sdk_first_evidence=True)
 
                     try:
                         generations = binding.with_publication_write(apply, _lend_journal_facts=saved_fact is not None)

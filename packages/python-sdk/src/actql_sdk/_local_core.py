@@ -51,6 +51,7 @@ _PAYLOAD_RECORD_WIRE_LIMIT = 2048
 _SAVED_PAYLOAD_NAMES_WIRE_LIMIT = 1024
 _READER_EVIDENCE_BYTES = 237
 _JOURNAL_READ_STAMP_BYTES = 40
+_PUBLICATION_PREDECESSOR_BYTES = 48
 _HOST_CURRENT_HEADER = _Struct('<6I8Q')
 _SAVED_PAYLOAD_DESCRIPTOR_HEADER = 72
 _SAVED_PAYLOAD_DESCRIPTOR_WIRE_LIMIT = _SAVED_PAYLOAD_DESCRIPTOR_HEADER + _PAYLOAD_RECORD_WIRE_LIMIT + _SAVED_PAYLOAD_NAMES_WIRE_LIMIT
@@ -664,7 +665,6 @@ class LocalCore:
                                        ('publisher_current', self._publisher_current),
                                        ('journal_current', self._journal_current),
                                        ('journal_live_return_clock', self._journal_live_return_clock),
-                                       ('journal_begin_saved_read', self._journal_begin_saved_read),
                                        ('journal_schema', self._journal_schema)]:
                     params = [wasmtime.ValType.i32()
                               for _ in _IMPORT_SIGNATURES[name][0].split()]
@@ -995,7 +995,7 @@ class LocalCore:
                 journal = None
                 publisher = None
                 if name in ('journal_current', 'journal_read_scope', 'journal_schema',
-                            'journal_begin_saved_read', 'journal_live_return_header',
+                            'journal_live_return_header',
                             'journal_query_header', 'journal_copy_row',
                             'journal_match_exact_rows', 'journal_read_body_batch', 'journal_offer_mutations',
                             'journal_staged_mutations', 'journal_observe_evidence_usage'):
@@ -2027,8 +2027,10 @@ class LocalCore:
 
     def _journal_read_scope(self, caller: Any, ticket: int, mode: int, stamp_offset: int) -> int:
         """Observe the original reader for the guest's bounded journal phase."""
-        if type(mode) is not int or not 0 <= mode <= 2:
+        if type(mode) is not int or not 0 <= mode <= 3:
             return -41
+        if mode == 3:
+            return self._begin_saved_read_scope(caller, ticket, stamp_offset)
         return self._observe_journal_read_scope(
             ticket, live_claim=mode != 0, stamp_output=(caller, stamp_offset) if mode == 2 else None)
 
@@ -2131,16 +2133,52 @@ class LocalCore:
             'actql_publication_commit_export_produce_sdk_payload_chunk',
             'actql_publication_commit_export_produce_sdk_terminal_storage')
 
-    def _journal_begin_saved_read(self, ticket: int) -> int:
-        """Admit an uninterrupted Saved read until this exact Wasm export returns."""
+    def _begin_saved_read_scope(self, caller: Any, ticket: int, offset: int) -> int:
+        """Enter the exact Saved read phase, optionally lending its Publication predecessor."""
         span = getattr(self, '_invocation_observation', None)
         if span is None or not self._journal_can_begin_saved_read(span):
             return 0
         status = self._observe_journal_read_scope(ticket, evidence_serial=False)
-        if status > 0:
-            span.saved_read_phase = True
-            return 1
-        return status
+        if status <= 0:
+            return status
+        span.saved_read_phase = True
+        if span.wasm_export == 'actql_publication_commit_export_prepare_sdk_read_delivery_storage':
+            self._copy_saved_publication_predecessor(caller, offset, span)
+        return 1
+
+    def _copy_saved_publication_predecessor(self, caller: Any, offset: int,
+                                            span: _InvocationObservation) -> None:
+        binding = span.binding
+        ticket, callbacks = self._mutation_receiver(binding, publication=True)
+        returned = binding._returned_publication_reader
+        if (callbacks is None or callbacks.reader is None or returned <= 0
+                or callbacks.store._connection is not binding._read_connections[1]):
+            return
+        reader = callbacks.reader
+        observe = reader.publication_predecessor
+        serial = callbacks.physical_reader_serial
+        if observe is None or not 0 < returned < serial:
+            return
+        try:
+            sample = observe(reader)
+            if sample is None:
+                return
+            physical, store, current = self._inputs[ticket], callbacks.store, callbacks.current
+            memory = self._bulk_memory(caller, offset, _PUBLICATION_PREDECESSOR_BYTES)
+            self._journal_input_current(ticket, physical, callbacks, reader, memory, store, current)
+            device, inode, version = sample[0]
+            wire = bytearray(_PUBLICATION_PREDECESSOR_BYTES)
+            pack_into('<qQQqQq', wire, 0, serial, device, inode, version, returned, sample[1])
+            if (self._bulk_memory(caller, offset, _PUBLICATION_PREDECESSOR_BYTES) is not memory
+                    or memory.write(caller, wire, offset) != _PUBLICATION_PREDECESSOR_BYTES):
+                raise ValueError('Incomplete original Publication predecessor copy')
+            self._journal_input_current(ticket, physical, callbacks, reader, memory, store, current)
+            if (callbacks.physical_reader_serial != serial or binding._returned_publication_reader != returned
+                    or observe(reader) != sample):
+                raise ValueError('Original Publication predecessor changed during copy')
+            span._guard_originals()
+        except BaseException as failure:
+            raise span._fail(failure)
 
     def reserve_host_current(self, source: _Input, *, store: LocalByteStore,
                              publication: LocalByteStore, current: Callable[[], object],
@@ -2269,7 +2307,8 @@ class LocalCore:
                     or reader.owner is not callbacks.store or callbacks.reader is not None
                     or callbacks.failure is not None):
                 raise ValueError('Invalid original Local Publication transaction loan')
-            serial = self._next_physical_reader_serial() if returned is not None else 0
+            serial = (self._next_physical_reader_serial()
+                      if returned is not None or reader.publication_predecessor is not None else 0)
             callbacks.reader = reader
             callbacks.physical_reader_serial = serial
             try:

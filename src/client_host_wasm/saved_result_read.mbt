@@ -1044,6 +1044,7 @@ fn observe_saved_result_source_points(
   current : StoredRunConfiguration,
   retained : StoredSavedResultRead,
   closed_read_phase : Bool,
+  publication_predecessor? : Ref[InstalledJournalRead?]? = None,
 ) -> Result[Bool, Int] {
   guard current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(original) &&
@@ -1061,6 +1062,7 @@ fn observe_saved_result_source_points(
       },
       closed_read_phase,
       grouped_points=closed_read_phase,
+      lend_publication_predecessor=publication_predecessor is Some(_),
     ) {
     Ok(value) => value
     Err(code) => return Err(code)
@@ -1088,7 +1090,10 @@ fn observe_saved_result_source_points(
   let index : @host.ClientJournalPhysicalRow = { key, revision, body, }
   let observed_index = match
     observe_saved_source_point(
-      original.publication_read,
+      match original.publication_read {
+        Some(read) => Some(read)
+        None => phase.publication_predecessor
+      },
       retained.source_index_point,
       table,
       index,
@@ -1110,6 +1115,7 @@ fn observe_saved_result_source_points(
           Err(code) => Err(code)
         }
       },
+      retain=phase.publication_predecessor is None,
     ) {
     Ok(point) => point
     Err(code) => return Err(code)
@@ -1117,6 +1123,9 @@ fn observe_saved_result_source_points(
   phase.finish.unwrap_or(phase.check)().map(_ => {
     retained.source_run_point = observed_run
     retained.source_index_point = observed_index
+    if publication_predecessor is Some(out) {
+      out.val = phase.publication_predecessor
+    }
     phase.closed_points
   })
 }
@@ -1132,6 +1141,7 @@ fn observe_saved_source_point(
   limit : Int64,
   check : () -> Result[Unit, Int],
   observe : () -> Result[Unit, Int],
+  retain? : Bool = true,
 ) -> Result[@host.ClientJournalReadPoint?, Int] {
   let key : @host.ClientJournalPhysicalKey = {
     namespace_name: table,
@@ -1150,12 +1160,22 @@ fn observe_saved_source_point(
       Ok(@host.PointObserved(Some(row))) if row.revision == original.revision &&
         physical_equal(row.body, original.body) =>
         return check().map(_ => {
-          retain_saved_source_point(entered, table, original)
+          if retain {
+            retain_saved_source_point(entered, table, original)
+          } else {
+            retained
+          }
         })
       Ok(_) => ()
     }
   }
-  observe().map(_ => retain_saved_source_point(entered, table, original))
+  observe().map(_ => {
+    if retain {
+      retain_saved_source_point(entered, table, original)
+    } else {
+      None
+    }
+  })
 }
 
 ///|
