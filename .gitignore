@@ -5413,3 +5413,17 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-sqlite-link-driver.test.mjs
 /scripts/two-source-optional-effect.test.d.mts
 /scripts/two-source-optional-effect.test.mjs
+/scripts/generate-python-client-wire.d.mts
+/scripts/generate-python-client-wire.mjs
+/scripts/native-command-platform-entry.test.d.mts
+/scripts/native-command-platform-entry.test.mjs
+/scripts/python-client-types.test.d.mts
+/scripts/python-client-types.test.mjs
+/scripts/python-client-wire-codec.d.mts
+/scripts/python-client-wire-codec.mjs
+/scripts/python-client-wire-codec.test.d.mts
+/scripts/python-client-wire-codec.test.mjs
+/scripts/revision-profile-overlay.d.mts
+/scripts/revision-profile-overlay.mjs
+/scripts/revision-profile-overlay.test.d.mts
+/scripts/revision-profile-overlay.test.mjs

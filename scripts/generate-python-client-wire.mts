@@ -11,8 +11,21 @@ import {checkpointAnswerContract} from './checkpoint-answer-wire.mjs';
 import {checkpointAnswerPythonSource} from './checkpoint-answer-wire-python.mjs';
 import {clientSourceFormats, checkpointLimits, resultDescriptionLimits} from '../packages/client-wire/index.mjs';
 
+type Schema = ReturnType<typeof project>;
+type Schemas = Readonly<Record<string, Schema>>;
+type Registry = Parameters<typeof projectClientHostOptionalFields>[0] &
+  Parameters<typeof checkpointAnswerContract>[0] & Parameters<typeof responseRules>[0] &
+  Parameters<typeof requestResponseRules>[0] & Parameters<typeof checkReportRules>[0] &
+  Readonly<{version: unknown}>;
+type Protocol = Parameters<typeof checkpointAnswerContract>[1] & Readonly<{
+  artifact_schemas: Readonly<Record<string, unknown>>;
+  schemas: Readonly<{canonical_value_contract: Readonly<{$defs: Readonly<{value_contract: unknown}>}>}>;
+  artifact_schema_cids: Readonly<{check_reason: string; check_outcome: string}>;
+}>;
+type Publication = Readonly<{schemas: Readonly<Record<string, unknown>>}>;
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-export function pythonClientContract(registry, protocol, publication, reasons) {
+export function pythonClientContract(registry: Registry, protocol: Protocol, publication: Publication, reasons: unknown) {
   if (registry.version !== 'actql-client-host/0.1') throw Error('InvalidPythonClientContract');
   const schemas = Object.fromEntries(Object.entries(registry.schemas).map(([name, schema]) => [name, project(schema)]));
   for (const name of ['run_state', 'check_outcome']) schemas[name] = project(protocol.artifact_schemas[name]);
@@ -30,14 +43,14 @@ export function pythonClientContract(registry, protocol, publication, reasons) {
     reasons};
 }
 
-export function pythonTypes(schemas) {
-  const declarations = [];
-  const identifier = value => value.split(/[^a-zA-Z0-9]+/u).filter(Boolean)
+export function pythonTypes(schemas: Schemas) {
+  const declarations: string[] = [];
+  const identifier = (value: string) => value.split(/[^a-zA-Z0-9]+/u).filter(Boolean)
     .map(part => part[0].toUpperCase() + part.slice(1)).join('');
   const roots = new Set(Object.keys(schemas).map(identifier));
   if (roots.size !== Object.keys(schemas).length) throw Error('ConflictingPythonRootTypes');
   const nested = new Set();
-  const nestedName = path => {
+  const nestedName = (path: string) => {
     let name = path;
     let suffix = 1;
     while (roots.has(name) || nested.has(name)) {
@@ -47,9 +60,9 @@ export function pythonTypes(schemas) {
     nested.add(name);
     return name;
   };
-  const literal = value => value === true ? 'True' : value === false ? 'False' :
+  const literal = (value: unknown) => value === true ? 'True' : value === false ? 'False' :
     value === null ? 'None' : JSON.stringify(value);
-  function type(schema, path, root = false) {
+  function type(schema: Schema, path: string, root = false): string {
     if (schema.$ref) return identifier(schema.$ref);
     if (schema.oneOf) return schema.oneOf.map((rule, index) => type(rule, path + index)).join(' | ');
     if (Object.hasOwn(schema, 'const')) return schema.const === null ? 'None' : `Literal[${literal(schema.const)}]`;
@@ -58,7 +71,7 @@ export function pythonTypes(schemas) {
     if (schema.type === 'number') return 'int | float';
     if (schema.type === 'integer') return 'int';
     if (schema.type === 'boolean') return 'bool';
-    if (schema.type === 'array') return `list[${type(schema.items, path + 'Item')}]`;
+    if (schema.type === 'array') return `list[${type(schema.items!, path + 'Item')}]`;
     if (schema.type === 'object') {
       if (!schema.properties) return `dict[str, ${typeof schema.additionalProperties === 'object'
         ? type(schema.additionalProperties, path + 'Value') : 'Any'}]`;
@@ -85,11 +98,11 @@ export function pythonTypes(schemas) {
 async function main() {
   const args = process.argv.slice(2);
   if (args.length !== 1 || !['--write', '--check'].includes(args[0])) throw Error('Usage: generate-python-client-wire.mjs --write|--check');
-  const read = async path => JSON.parse(await readFile(join(root, path), 'utf8'));
-  const registry = await read('spec/contracts/actql-client-host.json');
-  const protocol = await read('spec/contracts/actql-protocol-schemas.json');
+  const read = async <T,>(path: string): Promise<T> => JSON.parse(await readFile(join(root, path), 'utf8'));
+  const registry = await read<Registry>('spec/contracts/actql-client-host.json');
+  const protocol = await read<Protocol>('spec/contracts/actql-protocol-schemas.json');
   const contract = pythonClientContract(registry,
-    protocol, await read('spec/contracts/actql-run-publication.json'),
+    protocol, await read<Publication>('spec/contracts/actql-run-publication.json'),
     await read('spec/contracts/actql-check-reason-catalog.json'));
   const outputs = {'_contract.json': JSON.stringify(contract, null, 2) + '\n', '_types.py': pythonTypes(contract.schemas),
     '_wire_codec.py': pythonStructuralValidatorSource() + pythonResponseValidatorSource(contract.check_report_rules),

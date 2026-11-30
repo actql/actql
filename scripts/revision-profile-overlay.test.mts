@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { checkedProfileOverlay, legacyCompletionViewPath, legacyCompletionView } from './revision-profile-overlay.mjs';
 
 const fixture = 'src/execution_relation/layout_numeric_cases_wbtest.mbt';
-const base = () => ({
+const base = (): Parameters<typeof checkedProfileOverlay>[0] => ({
   label: 'baseline', changed: [fixture], untracked: [legacyCompletionViewPath], fixtures: [fixture],
   read: path => path === legacyCompletionViewPath ? legacyCompletionView : 'store : TableStore[Table]',
 });

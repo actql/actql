@@ -11,7 +11,13 @@ fn test_row_output(output : CompletedOutput) -> Table {
 }
 `;
 
-export function checkedProfileOverlay({ label, changed, untracked, fixtures, read }) {
+export function checkedProfileOverlay({ label, changed, untracked, fixtures, read }: {
+  label: string;
+  changed: readonly string[];
+  untracked: readonly string[];
+  fixtures: readonly string[];
+  read: (path: string) => string;
+}) {
   const allowed = new Set(fixtures);
   if (changed.some(path => !allowed.has(path))) throw new Error(`${label}: unauthorized source overlay`);
   if (untracked.some(path => path !== legacyCompletionViewPath)) {

@@ -3697,7 +3697,7 @@
                 "anchor": "wireFieldNamePattern"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "pythonStructuralValidatorSource"
               }
             ],
@@ -4099,11 +4099,11 @@
                 "anchor": "| responsibility |"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "pythonClientContract"
               },
               {
-                "path": "scripts/generate-python-client-wire.mjs",
+                "path": "scripts/generate-python-client-wire.mts",
                 "anchor": "'_wire_codec.py'"
               }
             ],
@@ -4261,7 +4261,7 @@
                 "anchor": "| extension |"
               },
               {
-                "path": "scripts/python-client-wire-codec.mjs",
+                "path": "scripts/python-client-wire-codec.mts",
                 "anchor": "def valid_run_wait"
               }
             ],

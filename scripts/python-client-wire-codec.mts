@@ -1,5 +1,5 @@
 import {finiteWireNumberSource, pythonWirePatternSource} from './client-wire-scalar-rules.mjs';
-import {pythonCheckReportRules} from './client-check-report-rules.mjs';
+import {pythonCheckReportRules, type CheckReportRules} from './client-check-report-rules.mjs';
 
 // Python projection of the same limited publication/Client–Host schema vocabulary.
 // Registered schemas and report/correlation rules remain the authority.
@@ -90,7 +90,7 @@ def valid(value, schema):
 }
 
 // Generated response checks share the registered rule selection with JS/Native.
-export function pythonResponseValidatorSource(reportRules) {
+export function pythonResponseValidatorSource(reportRules: CheckReportRules) {
   return String.raw`
 
 def negotiated(value, schema, selected):

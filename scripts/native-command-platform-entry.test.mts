@@ -13,7 +13,7 @@ const executable = join(scratch, 'entry');
 const unavailable = join(scratch, 'unavailable');
 before(() => {
   assert((process.platform === 'darwin' && process.arch === 'arm64') ||
-    (process.platform === 'linux' && process.arch === 'x64' && process.report.getReport().header.glibcVersionRuntime));
+    (process.platform === 'linux' && process.arch === 'x64' && (process.report.getReport() as {header: {glibcVersionRuntime?: string}}).header.glibcVersionRuntime));
   assert.ok(process.env.MOON_HOME, 'use the pinned Native toolchain');
   const build = spawnSync('cc', ['-std=c11', '-O0', ...(process.platform === 'linux' ? ['-D_GNU_SOURCE'] : []),
     '-DMOONBIT_ALLOCATOR=MOONBIT_ALLOCATOR_MIMALLOC',
