@@ -88,6 +88,44 @@ pub(all) struct ClientLocalRetainedJournalMarkers {
 }
 
 ///|
+/// An owned, empty Journal with canonical initialization and both exact
+/// markers has an interrupted installation. This classification needs no
+/// SQLite open and cannot authorize repair or select retained settings.
+pub fn client_local_retained_journal_initialization_interrupted(
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  physical : ClientLocalInitializationPhysical,
+  initialization : Bytes,
+  markers : ClientLocalRetainedJournalMarkers,
+  initializing_marker : Bytes,
+) -> Bool {
+  markers.database_generation.2 == 0L &&
+  markers.state_identity == physical.root &&
+  markers.configuration_generation.2 == account_original.length().to_int64() &&
+  physical.source_generation.2 == markers.configuration_generation.2 &&
+  account.retains_original_bytes(account_original) &&
+  initializing_marker == markers.journal &&
+  client_local_initialization_record_settings_cid(initialization)
+  is Ok(settings_cid) &&
+  valid_client_request_cid(settings_cid) &&
+  client_local_initialization_record_body(
+    account,
+    physical,
+    content_cid="sha256:" + @sha.hex(account_original),
+    settings_cid~,
+  )
+  is Ok(expected) &&
+  expected == initialization &&
+  client_local_journal_markers_match(
+    initialization,
+    markers.configuration_generation,
+    (markers.database_generation.0, markers.database_generation.1),
+    markers.configuration,
+    markers.journal,
+  )
+}
+
+///|
 /// Accept only the current retained adoption singleton and its generation-zero
 /// manifest. Candidate files and the caller's Project do not enter selection.
 pub fn select_client_local_retained_product_settings(
