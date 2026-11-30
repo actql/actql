@@ -131,21 +131,9 @@ test "Native requested stop binds the original intent with independent canonical
 ///|
 test "Native requested stop remote packet and intent CID retain the same original restriction" {
   let (context, root) = check_cli_fixture("requested-stop-packet")
-  let settings = local_host_settings(
-    @utf8.decode(context.configuration_body) catch {
-      _ => fail("stop.configuration")
-    },
-  )
-  let scope = public_run_scope(context.host, settings, context.crypto)
-  let selection = local_select_run_submission(
-    context.host,
-    settings,
-    context.crypto,
-    scope,
-    root,
-    requested_stop_arguments("run", Some("commit")).subcommand.unwrap().1,
-    true,
-  )
+  // This is an encoding fixture. The packet's reference is shape-admitted;
+  // it does not acquire or authorize any real Submission.
+  let reference = cli_nonce_reference("original-request")
   let files = effect_finite_cli_ok(
     @local_filesystem.open_private_root(root),
     "stop.inputs",
@@ -155,7 +143,7 @@ test "Native requested stop remote packet and intent CID retain the same origina
   result_fresh_host_write(
     files,
     "original-submission.json",
-    @local_host.native_client_submission_reference_wire(selection.reference),
+    @local_host.native_client_submission_reference_wire(reference),
   )
   effect_finite_cli_ok(files.close(), "stop.inputs.close")
   // Connection DATA is not a permission; this tests the actual request encoder.

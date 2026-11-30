@@ -190,7 +190,6 @@ fn local_submission_start(
   crypto : @local_crypto.Library,
   sqlite : @local_sqlite.Library,
   environment : @checked.CheckEnvironment,
-  input_root : String,
   child : @argparse.Matches,
   business : LocalCommandBusinessPreparation,
 ) -> String raise ClientStop {
@@ -202,16 +201,7 @@ fn local_submission_start(
   if !current() {
     stop("LocalSubmissionAuthorizationDenied")
   }
-  let selection = local_select_run_submission(
-    host,
-    settings,
-    crypto,
-    scope,
-    input_root,
-    child,
-    true,
-    business=Some(business),
-  )
+  let selection = business.select_run_submission(settings, child)
   let reference = selection.reference
   let attempt = selection.attempt
   let capture = business.capture

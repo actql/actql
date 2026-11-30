@@ -311,7 +311,6 @@ fn LocalCommandPreparationOriginal::execute_original_quick_query(
     crypto,
     sqlite,
     publication.environment,
-    input_root,
     child,
     publication,
   )

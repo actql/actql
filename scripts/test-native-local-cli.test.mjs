@@ -13,6 +13,7 @@ import {createOwnedScratch} from './owned-scratch.mjs';
 import {nativeMockAcceptanceObservations} from '../packages/native-cli/lib/project-scaffold.mjs';
 import {verifyNativeLocalCheckEnvironmentOriginal} from './test-native-local-source-result.mjs';
 import {nativeLauncherEnvelope} from './native-cli-mock-scenario.mjs';
+import {assertNativeLocalJournalUnchanged, inspectNativeLocalJournal} from './native-local-journal-observation.mjs';
 
 const executable=process.env.ACTQL_TEST_NATIVE_CLIENT_BINARY;
 assert(executable && process.env.ACTQL_TEST_NATIVE_CLIENT_LAUNCHER,
@@ -211,9 +212,14 @@ function observedResultCommand(args) {
     submissions: phases.get(22).begins, compilation: compiled.count};
 }
 
-for (const explicit of [false, true]) {
-  test(`Native Local observes one original ${explicit ? 'explicit' : 'fresh'} Values Run across process exits`, async () => {
-    const suffix = explicit ? 'explicit' : 'fresh';
+const originalRunIds = new Set();
+for (const [suffix, description] of [
+  ['fresh', 'first fresh'],
+  ['another-fresh', 'second fresh'],
+  ['explicit', 'explicit'],
+]) {
+  test(`Native Local observes one original ${description} Values Run across process exits`, async () => {
+    const explicit = suffix === 'explicit';
     const file = `saved-values-${suffix}.json`;
     await cp(join(project, 'values.json'), join(project, file));
     const args = ['run', file, '--format', 'json', '--json'];
@@ -224,14 +230,46 @@ for (const explicit of [false, true]) {
       assert.equal(issued.status, 0, issued.stderr);
       reference = JSON.parse(issued.stdout);
       await writeFile(join(project, referenceFile), issued.stdout, {mode: 0o600, flag: 'wx'});
-      args.push('--submission-ref-file', referenceFile, '--operation-attempt-id', 'first-values-run',
-        '--request-id', reference.nonce);
+      args.push('--submission-ref-file', referenceFile, '--operation-attempt-id', 'first-values-run');
+      const refused = runNative([...args, '--request-id', 'different-saved-nonce']);
+      assert.equal(refused.status, 1, refused.stderr);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /LocalSubmissionIdentityMismatch/u);
+      const untouched = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(untouched.status, 0, untouched.stderr);
+      const unaccepted = JSON.parse(untouched.stdout);
+      assert.equal(unaccepted.history, 'unresolved');
+      assert.deepEqual(unaccepted.submissionRef, reference);
+      assert.equal(Object.hasOwn(unaccepted, 'runDefinitionCid'), false);
+      args.push('--request-id', reference.nonce);
+      const foreignRoot = join(scratch.path, 'foreign-reference');
+      const foreignArgs = ['--mode', 'local', '--state-dir', foreignRoot, '--input-root', project];
+      const adopted = runNative([...foreignArgs, 'adopt', '--json'], scratch.path);
+      assert.equal(adopted.status, 0, adopted.stderr);
+      const {stateDirectory, journalDatabaseFile} = localSqliteFormat.storeLocation;
+      const foreignJournal = join(foreignRoot, stateDirectory, journalDatabaseFile);
+      const beforeForeign = inspectNativeLocalJournal(foreignJournal);
+      const {resultsDirectory, databaseFile} = localSqliteFormat.publicationStore;
+      const foreignPublication = join(foreignRoot, resultsDirectory, databaseFile);
+      const beforePublication = await readFile(foreignPublication);
+      const foreign = runNative([...foreignArgs, ...args], scratch.path);
+      assert.equal(foreign.status, 1, foreign.stderr);
+      assert.equal(foreign.stdout, '');
+      assert.match(foreign.stderr, /LocalHostAdoptionRefused/u);
+      assertNativeLocalJournalUnchanged(beforeForeign, inspectNativeLocalJournal(foreignJournal),
+        'A foreign original cannot add or change Submission and Run records');
+      assert.deepEqual(await readFile(foreignPublication), beforePublication);
+      const stillUnaccepted = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(stillUnaccepted.status, 0, stillUnaccepted.stderr);
+      assert.deepEqual(JSON.parse(stillUnaccepted.stdout), unaccepted);
     }
     const run = observedResultCommand(args);
     assert.equal(run.compilation, 1);
     const state = JSON.parse(run.stdout);
     assert.equal(state.version, 'actql-run-state/0.1');
     assert.equal(state.status, 'succeeded');
+    assert(!originalRunIds.has(state.run_id), 'Each accepted invocation owns its own Run');
+    originalRunIds.add(state.run_id);
     assert.deepEqual(Object.keys(state.result_availability), ['answer']);
     await unlink(join(project, file));
 
