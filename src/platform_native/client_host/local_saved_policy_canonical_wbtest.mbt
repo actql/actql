@@ -39,6 +39,42 @@ fn canonical_saved_policy_retained_phase() -> Bool raise {
 }
 
 ///|
+fn canonical_finite_policy_files(name : String) -> Array[(String, Bytes)] {
+  let fixture = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+  let root = @env.get_env_var("ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_ROOT").unwrap()
+  let source = @env.get_env_var(
+    "ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_SOURCE",
+  ).unwrap()
+  let platform = @env.get_env_var(
+    "ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_PLATFORM",
+  ).unwrap()
+  let digest = @env.get_env_var(
+    "ACTQL_TEST_NATIVE_FINITE_PRODUCT_RUNTIME_SHA256",
+  ).unwrap()
+  let runtime = open_native_local_packaged_runtime(
+    root, source, platform, digest,
+  ).unwrap()
+  let (sqlite, crypto) = runtime.library_paths().unwrap()
+  guard @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT") == Some(sqlite) &&
+    @env.get_env_var("ACTQL_TEST_CRYPTO_COMPONENT") == Some(crypto) else {
+    runtime.close().unwrap()
+    abort("Finite Policy must use the packaged Runtime's actual components")
+  }
+  let originals = @host.client_native_local_finite_product_originals(
+    fixture + "/" + name,
+    sqlite,
+    crypto,
+    "2026-10-10T00:00:00.000Z",
+    runtime.assets().unwrap(),
+    runtime.manifest().unwrap(),
+    shared_journal=true,
+    query_contracts=runtime.query_contract_assets().unwrap(),
+  )
+  runtime.close().unwrap()
+  originals.unwrap()
+}
+
+///|
 // The test witness stays outside the adopted installation. Its bytes are
 // comparison data only. Both processes select the Run and Policy themselves.
 fn compare_canonical_saved_policy_witness(
@@ -362,16 +398,8 @@ test "Native canonical Saved restores the exact accepted SDK policy across close
 test "Native canonical Saved preserves authorised Effect compiler evidence and finite policy" {
   with_canonical_saved_policy_resources(fixture => {
     let name = "saved-effect-policy"
-    let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
     let issued_at = "2026-10-10T00:00:00.000Z"
-    let files = @host.client_local_product_finite_originals(
-      top + "/" + name,
-      @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap(),
-      @env.get_env_var("ACTQL_TEST_CRYPTO_COMPONENT").unwrap(),
-      issued_at,
-      @host.client_local_product_assets(),
-      shared_journal=true,
-    ).unwrap()
+    let files = canonical_finite_policy_files(name)
     let (principal, connection) = @host.client_local_product_default_control()
     if canonical_saved_policy_retained_phase() {
       canonical_saved_policy_read(

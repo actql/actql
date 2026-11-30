@@ -143,6 +143,9 @@ const nativeCanonicalSavedPolicyTestFile =
 const nativeFiniteEffectPolicyTestFile =
   'src/platform_native/client_host/local_effect_run_policy_wbtest.mbt';
 
+const nativeRunPolicyOperationTestFile =
+  'src/platform_native/client_host/local_run_policy_operation_wbtest.mbt';
+
 const nativeJournalMetadataOriginalReadTestFile =
   'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
 
@@ -197,6 +200,11 @@ export function nativeCoreScopedSavedPolicyPhases({source, index}: Pick<ScopedCa
   return both ? ['admit', 'retained'] as const : [undefined] as const;
 }
 
+export function nativeCoreScopedNeedsFiniteProductRuntime({source, index}: Pick<ScopedCase, 'source' | 'index'>) {
+  return source === nativeFiniteEffectPolicyTestFile || source === nativeRunPolicyOperationTestFile ||
+    (source === nativeCanonicalSavedPolicyTestFile && index === 1);
+}
+
 // Observe counters only in these existing case-owned processes. Ordinary Core
 // still exercises disabled observation and keeps its original allocation profile.
 export function nativeCoreScopedTestEnvironment({source, name}: Pick<ScopedCase, 'source' | 'name'>) {
@@ -215,7 +223,7 @@ export const nativeScopedTestFiles = Object.freeze([
   nativeAccountConstructionOriginalReadTestFile,
   nativeCanonicalSavedPolicyTestFile,
   nativeFiniteEffectPolicyTestFile,
-  'src/platform_native/client_host/local_run_policy_operation_wbtest.mbt',
+  nativeRunPolicyOperationTestFile,
   nativeMockPhysicalTestFile,
   'src/cmd/native_client/local_project_mock_request_physical_scoped_wbtest.mbt',
   // Its first-member control uses that same real Request/Arena facility.

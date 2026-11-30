@@ -9,15 +9,7 @@ fn[T] with_effect_finite_policy_fixture(
   existing? : Bool = false,
   publish? : Bool = true,
 ) -> T raise {
-  let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
-  let files = @host.client_local_product_finite_originals(
-    top + "/" + name,
-    @env.get_env_var("ACTQL_TEST_SQLITE_COMPONENT").unwrap(),
-    @env.get_env_var("ACTQL_TEST_CRYPTO_COMPONENT").unwrap(),
-    "2026-10-10T00:00:00.000Z",
-    @host.client_local_product_assets(),
-    shared_journal=true,
-  ).unwrap()
+  let files = canonical_finite_policy_files(name)
   let originals = if publish {
     files
   } else {
