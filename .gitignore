@@ -5331,3 +5331,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/http-redirect.test.mjs
 /packages/sdk/private-source-preparation.test.d.mts
 /packages/sdk/private-source-preparation.test.mjs
+/packages/sdk/operation-diagnostic-locales.test.d.mts
+/packages/sdk/operation-diagnostic-locales.test.mjs
+/packages/sdk/operation-formats.test.d.mts
+/packages/sdk/operation-formats.test.mjs
+/packages/sdk/profile-observation.test.d.mts
+/packages/sdk/profile-observation.test.mjs

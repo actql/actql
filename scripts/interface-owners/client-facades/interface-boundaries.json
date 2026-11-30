@@ -10908,7 +10908,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/profile-observation.test.mjs",
+                "path": "packages/sdk/profile-observation.test.mts",
                 "anchor": "test("
               },
               {
@@ -11146,7 +11146,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/profile-observation.test.mjs",
+                "path": "packages/sdk/profile-observation.test.mts",
                 "anchor": "test("
               },
               {
@@ -19375,7 +19375,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-formats.test.mjs",
+                "path": "packages/sdk/operation-formats.test.mts",
                 "anchor": "test("
               }
             ]
@@ -19710,7 +19710,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-diagnostic-locales.test.mjs",
+                "path": "packages/sdk/operation-diagnostic-locales.test.mts",
                 "anchor": "test("
               }
             ]
@@ -20054,7 +20054,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/operation-diagnostic-locales.test.mjs",
+                "path": "packages/sdk/operation-diagnostic-locales.test.mts",
                 "anchor": "test("
               }
             ]

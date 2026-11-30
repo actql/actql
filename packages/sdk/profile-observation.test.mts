@@ -7,9 +7,10 @@ const profile = () => ({version: 'actql-client-host/0.1', mode: 'local', owner: 
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 2, maxBatchRetainedValueBytes: 2048}});
-const connect = reply => sdk.connectInProcess({mode: 'local', owner: 'local'}, {
-  perform(operation) {assert.equal(operation, 'connect'); return reply;},
-});
+const connect = (reply: unknown): ReturnType<typeof sdk.connectInProcess> =>
+  Reflect.apply(sdk.connectInProcess, undefined, [{mode: 'local', owner: 'local'}, {
+    perform(operation: string) {assert.equal(operation, 'connect'); return reply;},
+  }]);
 
 test('connection: profile fields are captured once before admission', async t => {
   const reply = profile(), reads = {scopeRef: 0, maxRows: 0};
@@ -29,7 +30,7 @@ test('connection: a throwing profile getter is a safe profile refusal', async ()
   Object.defineProperty(reply, 'scopeRef', {enumerable: true,
     get() {reads++; throw new Error('private-profile-secret');}});
   await assert.rejects(connect(reply), error => {
-    assert.equal(error.code, 'InvalidHostProfile');
+    assert.equal((error as {code?: unknown}).code, 'InvalidHostProfile');
     assert.doesNotMatch(JSON.stringify(error), /private-profile-secret/);
     assert.equal(sdk.explainCheckFailure(error), undefined);
     return true;
@@ -53,12 +54,13 @@ for (const fault of ['replacement', 'mutation']) {
     const clone = globalThis.structuredClone;
     t.after(() => {globalThis.structuredClone = clone;});
     let conversions = 0;
-    globalThis.structuredClone = value => {
+    globalThis.structuredClone = <Value,>(value: Value): Value => {
       const copy = clone(value);
-      if (value.version === 'actql-client-host/0.1') {
+      const original = value as ReturnType<typeof profile>;
+      if (original.version === 'actql-client-host/0.1') {
         conversions++;
-        if (fault === 'replacement') copy.scopeRef = 'foreign-principal';
-        else value.scopeRef = 'foreign-principal';
+        if (fault === 'replacement') (copy as typeof original).scopeRef = 'foreign-principal';
+        else original.scopeRef = 'foreign-principal';
       }
       return copy;
     };

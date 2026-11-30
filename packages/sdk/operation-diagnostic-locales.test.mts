@@ -1,10 +1,13 @@
 import {submissionEpoch, originalSubmission, heldSubmission} from './submission-fixture.mjs';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
+import type {ClientHostOperation, WireClientBodyByOperation} from '@actql/client-wire';
+import type {InProcessHostRequest} from './host-port.mjs';
 import assert from 'node:assert/strict';
 import * as sdk from './index.mjs';
 
-const ref = {namespaceId: 'namespace-a', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
-  runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
+const ref = {namespaceId: 'namespace-a', authorityScopeCid: ('sha256:' + 'a'.repeat(64)) as `sha256:${string}`,
+  runDefinitionCid: ('sha256:' + 'b'.repeat(64)) as `sha256:${string}`};
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'durable', scopeRef: 'scope-a', capabilities: ['result-jsonl'], submissionEpoch,
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
@@ -14,21 +17,22 @@ const unknown = {version: 'actql-run-state/0.1', run_id: 'run-a', revision: 1, s
   result_available: false, result_availability: {answer: {state: 'unavailable',
     observed_at: '2026-10-06T00:00:00.000Z', reason: 'not_published'}},
   control: {revision: 7, cancellation_requested: true, physical_stop: 'unknown'}};
-async function fixture(t, state = unknown) {
-  const calls = [];
+async function fixture(t: TestContext, state: unknown = unknown) {
+  const calls: ClientHostOperation[] = [];
   let cancellation = 'accepted';
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {
-    perform(operation, body) {
+  const client = await (Reflect.apply(sdk.connectInProcess, undefined, [{mode: 'local', owner: 'local'}, {
+    perform(operation: ClientHostOperation, body: InProcessHostRequest) {
       calls.push(operation);
       if (operation === 'connect') return profile;
       if (operation === 'submit-intent') throw new Error('private-provider-cause');
-      if (operation === 'attach') return {ref: body.ref, durability: 'durable', revision: 1};
+      if (operation === 'attach') return {ref: (body as WireClientBodyByOperation['attach']).ref, durability: 'durable', revision: 1};
       if (operation === 'status') return state;
       if (operation === 'cancel') {
         if (cancellation === 'outcome_unknown') throw new Error('private-cancel-cause');
+        const request = body as WireClientBodyByOperation['cancel'];
         return {kind: cancellation === 'accepted' ? 'accepted' : 'already_satisfied',
-          attemptRef: body.attemptRef, cancellation: {kind: cancellation, ref: body.ref, cancelRef: {...body.ref,
-            cancelId: body.cancelId, expectedRevision: body.expectedRevision}, revision: 7}};
+          attemptRef: request.attemptRef, cancellation: {kind: cancellation, ref: request.ref, cancelRef: {...request.ref,
+            cancelId: request.cancelId, expectedRevision: request.expectedRevision}, revision: 7}};
       }
       if (operation === 'read') return {kind: 'rows', frames: (async function* () {
         yield {value: {value: 1}, byteLength: 12};
@@ -36,17 +40,18 @@ async function fixture(t, state = unknown) {
       })()};
       throw new Error('unexpected fixture operation: ' + operation);
     },
-  });
+  }]) as ReturnType<typeof sdk.connectInProcess>);
   t.after(() => client.close());
-  return {client, calls, cancel: kind => {cancellation = kind;}};
+  return {client, calls, cancel: (kind: string) => {cancellation = kind;}};
 }
 
 test('submission locale preserves the original unknown acceptance and lookup', async t => {
   const f = await fixture(t);
-  let failure;
+  let failure: unknown;
   try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved-request')});}
   catch (error) {failure = error;}
-  assert.equal(failure.code, 'SubmissionUnknown');
+  const observed = failure as {code: string; requestId: string};
+  assert.equal(observed.code, 'SubmissionUnknown');
   const expected = {observation: 'acceptance_unknown',
     summary: '送信の受理を確認できません。処理は既に始まっている可能性があります。',
     next: {operation: 'lookupSubmission', submissionRef: originalSubmission('saved-request'),
@@ -55,11 +60,11 @@ test('submission locale preserves the original unknown acceptance and lookup', a
   assert.deepEqual(sdk.explainSubmission(failure, {locale: 'ja-JP'}), expected,
     '[check-mutation:operation-submit-locale]');
   assert.equal(sdk.explainSubmission(failure, {locale: 'unknown'}), english);
-  assert.equal(sdk.explainSubmission(failure, {get locale() {throw new Error('private-locale');}}), english);
+  assert.equal(sdk.explainSubmission(failure, {get locale(): never {throw new Error('private-locale');}}), english);
   assert.deepEqual(sdk.explainSubmission(failure, {get locale() {
-    failure.code = 'Succeeded'; failure.requestId = 'foreign'; return 'ja';
+    observed.code = 'Succeeded'; observed.requestId = 'foreign'; return 'ja';
   }}), expected, '[check-mutation:operation-submit-custody]');
-  assert.equal(sdk.explainSubmission({...failure}, {locale: 'ja'}), undefined);
+  assert.equal(sdk.explainSubmission({...failure as object}, {locale: 'ja'}), undefined);
   assert.deepEqual(f.calls, ['connect', 'submit-intent'], '[check-mutation:operation-locale-passive]');
 });
 
@@ -82,8 +87,9 @@ test('cancellation locale retains the recorded request and unconfirmed stop', as
     const localized = sdk.explainCancellation(result, {locale: 'ja'});
     assert.deepEqual(localized, expected, '[check-mutation:operation-cancel-locale]');
     assert.equal(Object.isFrozen(localized), true);
-    assert.equal(Object.isFrozen(localized.next.ref ?? localized.next.cancelRef), true);
-    assert.equal(sdk.explainCancellation({...result}, {locale: 'ja'}), undefined);
+    const route = localized!.next as {ref?: unknown; cancelRef?: unknown};
+    assert.equal(Object.isFrozen(route.ref ?? route.cancelRef), true);
+    assert.equal(sdk.explainCancellation({...result as object}, {locale: 'ja'}), undefined);
     assert.deepEqual(f.calls, before, '[check-mutation:operation-locale-passive]');
   }
 });
@@ -91,7 +97,7 @@ test('cancellation locale retains the recorded request and unconfirmed stop', as
 test('read locale preserves caller-yielded rows and the original attempt', async t => {
   const f = await fixture(t), execution = await f.client.attach(ref);
   const reader = execution.result('answer').rows();
-  let failure;
+  let failure: unknown;
   try {await Array.fromAsync(reader);} catch (error) {failure = error;}
   const before = [...f.calls];
   assert.deepEqual(sdk.explainReadFailure(failure, {locale: 'ja'}), {
@@ -101,12 +107,12 @@ test('read locale preserves caller-yielded rows and the original attempt', async
     next: {operation: 'deliveryAttempt', ref, resultName: 'answer', attemptId: reader.attemptId,
       lookupContext: {endpoint: 'actql:embedded', scopeRef: 'scope-a'}},
   }, '[check-mutation:operation-read-locale]');
-  assert.equal(sdk.explainReadFailure({...failure}, {locale: 'ja'}), undefined);
+  assert.equal(sdk.explainReadFailure({...failure as object}, {locale: 'ja'}), undefined);
   assert.deepEqual(f.calls, before, '[check-mutation:operation-locale-passive]');
 });
 
 test('Effect locale retains separate uncertainty, control revision and physical stop', async t => {
-  const f = await fixture(t), execution = await f.client.attach(ref), state = await execution.status();
+  const f = await fixture(t), execution = await f.client.attach(ref), state = await execution.status() as typeof unknown;
   const before = [...f.calls];
   const expected = {observation: 'effect_outcome_unknown',
     summary: '外部Effectの結果は未確定です。計算の停止はEffectの結果や資源解放を示しません。',
@@ -121,11 +127,11 @@ test('Effect locale retains separate uncertainty, control revision and physical 
 });
 
 test('Run revision remains independent of control revision in an uncertain Effect observation', async t => {
-  const f = await fixture(t), execution = await f.client.attach(ref), state = await execution.status();
+  const f = await fixture(t), execution = await f.client.attach(ref), state = await execution.status() as typeof unknown;
   assert.equal(state.revision, 1);
   assert.equal(state.control.revision, 7);
   assert.equal(state.control.physical_stop, 'unknown');
-  assert.equal(sdk.explainEffectUncertainty(state).controlRevision, 7);
+  assert.equal(sdk.explainEffectUncertainty(state)!.controlRevision, 7);
   assert.deepEqual(f.calls, ['connect', 'attach', 'status']);
 });
 
@@ -140,7 +146,7 @@ test('Run revision omission is refused even with an original control revision', 
 
 test('operation locale identity is separate from check schemas and malformed options fall back', () => {
   for (const [options, locale] of [[undefined, 'en'], [{locale: 'ja'}, 'ja'], [{locale: 'ja-JP'}, 'ja'],
-    [{locale: 'unknown'}, 'en'], [{get locale() {throw new Error('private-locale');}}, 'en']]) {
+    [{locale: 'unknown'}, 'en'], [{get locale(): never {throw new Error('private-locale');}}, 'en']] as const) {
     const info = sdk.getOperationPresentationInfo(options);
     assert.deepEqual(info, {locale, translationRevision: `2026-10-09.operations.${locale}.13`},
       '[check-mutation:operation-locale-identity]');
