@@ -266,19 +266,20 @@ pub fn admit_client_local_values_installation_data(
   }
 }
 
-
 ///|
 /// Admit Store and retention settings from the standard Local installation.
 /// The two original files come from the same live adoption. The returned
 /// settings cannot open a Store or authorize a Result delivery.
 pub fn admit_client_local_standard_saved_store(
   source_path : String,
+  principal : String,
   store_original : Bytes,
   retention_original : Bytes,
 ) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue] {
   guard @publication_host.client_local_product_store_authority_for_original(
-      source_path, "local-cli", store_original,
-    ) is Ok(store_authority_cid) else {
+      source_path, principal, store_original,
+    )
+    is Ok(store_authority_cid) else {
     return Err(InvalidLocalRunLocation)
   }
   let retention_policy_wire = @utf8.decode(retention_original) catch {
@@ -286,7 +287,8 @@ pub fn admit_client_local_standard_saved_store(
   }
   guard @publication.admit_publication_contract(
       "result_retention_policy", retention_policy_wire, 8192, 512, 8,
-    ) is Ok(retention) &&
+    )
+    is Ok(retention) &&
     @publication.result_retention_intervals_valid(retention) else {
     return Err(InvalidLocalResultRetentionPolicy)
   }

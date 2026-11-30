@@ -16,7 +16,7 @@ struct NativeLocalRunPolicyBinding {
   profile : @host.ClientLocalRunPolicyProfile
   selected_result_policy_cid : String?
   read_selection_cid : String
-  standard_stdout : Bool
+  sdk_read : @publication.LocalSDKResultReadSelection?
 }
 
 ///|
@@ -170,14 +170,19 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   store_file : String,
   capture? : NativeLocalJournalCapture? = None,
   reads? : NativeClientJournalReadAccess? = None,
-  standard_saved? : Bool = false,
+  sdk_roles? : @host.ClientLocalProductSDKSettings? = None,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
-  if standard_saved &&
-    (capture is None || reads is None || self.session.canonical_journal is None ||
-      principal != "local-cli" || connection != "local" ||
-      read_file != "sdk-read.json" || run_file != "compute.json" ||
-      profile_file != "run-policy-profile.json" ||
-      retention_file != "retention.json" || store_file != "store.json") {
+  if sdk_roles is Some(roles) &&
+    (
+      capture is None ||
+      reads is None ||
+      self.session.canonical_journal is None ||
+      profile_file != roles.profile ||
+      read_file != roles.sdk_read ||
+      run_file != roles.compute ||
+      retention_file != roles.retention ||
+      store_file != roles.store
+    ) {
     return Err(CustodyLost)
   }
   let selected_scope = match capture {
@@ -195,9 +200,9 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Err(_) => return Err(CustodyLost)
   }
   let names = [profile_file, read_file, run_file, retention_file, store_file]
-  if standard_saved {
-    names.push("retention-policy.json")
-    names.push("result-policy.json")
+  if sdk_roles is Some(roles) {
+    names.push(roles.retention_policy)
+    names.push(roles.result_policy)
   }
   let files : Array[NativeLocalSelectedFile] = []
   for name in names {
@@ -226,7 +231,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
       Err(issue) => return Err(issue)
     }
   }
-  let (originals, result_policy_cid) = if standard_saved {
+  let (originals, result_policy_cid) = if sdk_roles is Some(_) {
     // The portable install already keeps the two policy bodies separately.
     // They participate in the same current check as the original SDK read.
     let originals : @host.ClientLocalProductCommonOriginals = {
@@ -238,9 +243,13 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     }
     (originals, files[6].content_cid)
   } else {
-    match local_run_policy_common_originals(
-      self.session.source_body, files[2].body, files[3].body, files[4].body,
-    ) {
+    match
+      local_run_policy_common_originals(
+        self.session.source_body,
+        files[2].body,
+        files[3].body,
+        files[4].body,
+      ) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }
@@ -251,7 +260,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  if standard_saved {
+  let sdk_read = if sdk_roles is Some(_) {
     let sdk_read = files[1]
     guard run_metadata_construction(self.database, reads) is Some(prepare) &&
       @scalar.admit_utf8_length(text, SAVED_SDK_READ_BYTES) is Ok(profile_bytes) &&
@@ -263,16 +272,25 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
-    if !matches_saved_sdk_read(
-        sdk_read.body,
-        sdk_read.content_cid,
+    let wire = @utf8.decode(sdk_read.body) catch { _ => return Err(Encoding) }
+    guard @publication.admit_local_sdk_result_read_selection(
+        wire,
         @host.client_local_run_policy_profile_cid(profile),
         result_policy_cid,
-        principal,
-        connection,
-      ) {
+        principal~,
+        connection~,
+      )
+      is Ok(read) &&
+      @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+        read,
+      ) &&
+      @publication.local_sdk_result_read_selection_cid(read) ==
+      sdk_read.content_cid else {
       return Err(CustodyLost)
     }
+    Some(read)
+  } else {
+    None
   }
   // The read original's identity is retained independently of Run submit.
   // Its disclosure selectors and expiry still require the read Policy Owner.
@@ -291,7 +309,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     profile,
     selected_result_policy_cid: Some(result_policy_cid),
     read_selection_cid: files[1].content_cid,
-    standard_stdout: standard_saved,
+    sdk_read,
   }
   let current = match capture {
     Some(original) => binding.current_in_original_read(original, None, false)

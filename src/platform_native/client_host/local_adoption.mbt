@@ -7,7 +7,7 @@ struct NativeLocalAdoptionSession {
   root : @filesystem.Root
   source_root : @filesystem.Root
   source_ownership : @filesystem.NativeFileOwnership
-  lock : @filesystem.Lock
+  lock : @filesystem.Lock?
   source_name : String
   source_generation : @filesystem.NativeFileGeneration
   source_body : Bytes
@@ -518,7 +518,7 @@ pub fn NativeLocalAdoptionSession::close(
   // Fence reuse before releasing the exclusive physical claim, including a
   // failed/unknown close. A closed descriptor must never authorize another copy.
   self.lock_close_attempted = true
-  self.close_pending = !self.lock.close()
+  self.close_pending = self.lock is Some(lock) && !lock.close()
   !self.close_pending
 }
 

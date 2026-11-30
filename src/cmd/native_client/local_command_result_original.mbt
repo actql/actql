@@ -15,6 +15,13 @@ priv struct LocalCommandResultOriginal {
 }
 
 ///|
+priv struct LocalCommandAdoptedResultSettings {
+  policy : @local_host.NativeLocalRunPolicyBinding
+  run : LocalRunInstallation
+  managed : @run_host.ClientLocalOriginalManagedRoot
+}
+
+///|
 // Static caller context keeps a failed original fence identifiable without
 // exposing configuration paths or replacing its actual error/cleanup duty.
 fn[T] local_result_host_value(
@@ -40,7 +47,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   publication? : LocalCommandBusinessPreparation? = None,
   configuration? : LocalCommandConfiguration? = None,
   retained? : @local_host.NativeClientSavedRunStateSelection? = None,
-  standard_stdout? : Bool = false,
+  adopted? : LocalCommandAdoptedResultSettings? = None,
 ) -> LocalCommandResultOriginal raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
@@ -68,76 +75,37 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     local_result_stdout_only(child)
   }
   ignore(local_result_format(child))
-  let environment_name = match configuration {
-    None if standard_stdout => "environment.json"
-    Some(original) => {
-      guard original.configuration_name == configuration_name &&
-        physical_equal(original.settings, settings) else {
-        stop("LocalConfigurationChanged")
-      }
-      original.environment_name
-    }
-    None if publication is Some(original) => {
-      guard original.configuration_name == configuration_name &&
-        physical_equal(original.original, self) &&
-        physical_equal(original.host, host) &&
-        physical_equal(original.capture, capture) else {
-        stop("LocalConfigurationChanged")
-      }
-      original.environment_name
-    }
-    None => {
-      let text = local_check_original_text(
-        local_result_host_value(
-          capture.selected_configuration_in_original_read(configuration_name),
-          "configuration",
-        ),
-      )
-      local_configuration(text).0
-    }
-  }
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
-  if standard_stdout {
-    guard configuration is None &&
-      publication is None &&
-      settings.read_file == Some("sdk-read.json") &&
-      run_file == "compute.json" &&
-      delivery.files.is_empty() &&
-      settings.principal == "local-cli" &&
-      settings.connection == "local" &&
-      runtime.physical.check_current() is Ok(_) else {
-      stop("PackagedLocalRuntimeChanged")
+  if adopted is None {
+    let environment_name = match configuration {
+      Some(original) => {
+        guard original.configuration_name == configuration_name &&
+          physical_equal(original.settings, settings) else {
+          stop("LocalConfigurationChanged")
+        }
+        original.environment_name
+      }
+      None if publication is Some(original) => {
+        guard original.configuration_name == configuration_name &&
+          physical_equal(original.original, self) &&
+          physical_equal(original.host, host) &&
+          physical_equal(original.capture, capture) else {
+          stop("LocalConfigurationChanged")
+        }
+        original.environment_name
+      }
+      None => {
+        let text = local_check_original_text(
+          local_result_host_value(
+            capture.selected_configuration_in_original_read(configuration_name),
+            "configuration",
+          ),
+        )
+        local_configuration(text).0
+      }
     }
-    let original_compute = local_result_host_value(
-      capture.selected_configuration_in_original_read(run_file),
-      "Runtime Compute",
-    )
-    guard local_project_text_payload_extent(
-        original_compute.length().to_int64(),
-      )
-      is Some((retained, execution)) else {
-      stop("LocalReadOriginalCustodyUnavailable")
-    }
-    command_preparation_result(self.prepare_host_metadata(retained, execution))
-    let assets = runtime.assets
-    guard capture.selected_configuration_in_original_read(environment_name)
-      is Ok(environment) &&
-      environment == @utf8.encode(assets.environment) &&
-      @local_values.admit_client_local_shared_compute_original(
-        original_compute,
-        assets.registry,
-        assets.values,
-        assets.fragment,
-        assets.ordered,
-        Some(runtime.installed_contracts),
-      )
-      is Ok(_) &&
-      runtime.physical.check_current() is Ok(_) else {
-      stop("PackagedLocalRuntimeChanged")
-    }
-  } else {
     local_result_host_value(
       capture.bind_packaged_runtime_in_original_read(
         runtime.physical,
@@ -180,75 +148,58 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   // No callback or mutation intervenes; consume it without another indexed
   // identity transaction or comparing reconstructed copies of the same fields.
   let original = saved.original()
-  let profile_file = settings.run_policy_profile_file.unwrap_or_else(() => {
-    stop("LocalRunPolicyOriginalUnavailable")
-  })
-  let read_file = settings.read_file.unwrap_or_else(() => {
-    stop("LocalReadPolicyOriginalNotSelected")
-  })
-  let policy = local_result_host_value(
-    capture.bind_run_policy_profile_in_original_read(
-      settings.principal,
-      settings.connection,
-      profile_file,
-      read_file,
-      run_file,
-      standard_saved=standard_stdout,
-    ),
-    "Run policy",
-  )
+  let policy = match adopted {
+    Some(original) => original.policy
+    None => {
+      let profile_file = settings.run_policy_profile_file.unwrap_or_else(() => {
+        stop("LocalRunPolicyOriginalUnavailable")
+      })
+      let read_file = settings.read_file.unwrap_or_else(() => {
+        stop("LocalReadPolicyOriginalNotSelected")
+      })
+      local_result_host_value(
+        capture.bind_run_policy_profile_in_original_read(
+          settings.principal,
+          settings.connection,
+          profile_file,
+          read_file,
+          run_file,
+        ),
+        "Run policy",
+      )
+    }
+  }
   let reference = local_original_run_reference(original.definition(), scope)
   guard reference is Object(fields) &&
     json_text(fields, "namespaceId") is Some(namespace_id) else {
     stop("LocalOriginalRunUnavailable")
   }
-  let run = if standard_stdout {
-    let store_original = local_result_host_value(
-      capture.selected_configuration_in_original_read("store.json"),
-      "Store installation",
-    )
-    let retention_original = local_result_host_value(
-      capture.selected_configuration_in_original_read("retention-policy.json"),
-      "retention installation",
-    )
-    @local_values.admit_client_local_standard_saved_store(
-      settings.state_parent + "/source",
-      store_original,
-      retention_original,
-    ).unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
-  } else {
-    let run_body = local_result_host_value(
-      capture.selected_configuration_in_original_read(run_file),
-      "Run installation",
-    )
-    match configuration {
-      Some(original) => original.run_installation(run_file, run_body)
-      None if publication is Some(original) =>
-        original.configuration.run_installation(run_file, run_body)
-      None => local_run_installation(local_check_original_text(run_body))
+  let (run, managed, expected_managed) = match adopted {
+    Some(selected) =>
+      (selected.run, settings.state_parent, Some(selected.managed))
+    None => {
+      let run_body = local_result_host_value(
+        capture.selected_configuration_in_original_read(run_file),
+        "Run installation",
+      )
+      let run = match configuration {
+        Some(original) => original.run_installation(run_file, run_body)
+        None if publication is Some(original) =>
+          original.configuration.run_installation(run_file, run_body)
+        None => local_run_installation(local_check_original_text(run_body))
+      }
+      if run.source_free is None {
+        stop("LocalOriginalRunReferenceMismatch")
+      }
+      let managed = local_result_host_value(
+        capture.managed_root_path_in_original_read(),
+        "managed Store root",
+      ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+      (run, managed, None)
     }
   }
-  if run.namespace_id != namespace_id ||
-    (!standard_stdout && run.source_free is None) {
+  if run.namespace_id != namespace_id {
     stop("LocalOriginalRunReferenceMismatch")
-  }
-  let expected_managed = if standard_stdout {
-    Some(
-      local_result_host_value(
-        capture.managed_root_original_in_original_read(),
-        "managed Store root",
-      ).unwrap_or_else(() => stop("LocalManagedRootRequired")),
-    )
-  } else {
-    None
-  }
-  let managed = if standard_stdout {
-    settings.state_parent
-  } else {
-    local_result_host_value(
-      capture.managed_root_path_in_original_read(),
-      "managed Store root",
-    ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
   }
   local_result_host_value(
     capture.check_current_in_original_read(),
@@ -268,7 +219,6 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
             managed,
             run,
             existing=true,
-            shared_publication=standard_stdout,
             expected_managed~,
           )
         }
@@ -402,10 +352,68 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
 }
 
 ///|
+// These installed roles are usable only after the original Journal Read has
+// matched the adoption. The physical package and results directory each
+// have their own currentness check.
+fn LocalCommandPreparationOriginal::adopted_result_settings(
+  self : LocalCommandPreparationOriginal,
+  capture : @local_host.NativeLocalJournalCapture,
+  roles : @run_host.ClientLocalProductSDKSettings,
+  runtime : LocalPackagedRuntime,
+  source_path : String,
+  principal : String,
+) -> LocalCommandAdoptedResultSettings raise ClientStop {
+  let policy = local_result_host_value(
+    capture.bind_adopted_sdk_run_policy_in_original_read(),
+    "adopted Run policy",
+  )
+  let original = name => {
+    local_result_host_value(
+      capture.selected_configuration_in_original_read(name),
+      name,
+    )
+  }
+  let compute = original(roles.compute)
+  guard local_project_text_payload_extent(compute.length().to_int64())
+    is Some((retained, execution)) else {
+    stop("LocalReadOriginalCustodyUnavailable")
+  }
+  command_preparation_result(
+    self.prepare_host_metadata(retained, execution),
+    stage=Some("adopted-result-runtime"),
+  )
+  let assets = runtime.assets
+  guard original(roles.environment) == @utf8.encode(assets.environment) &&
+    @local_values.admit_client_local_shared_compute_original(
+      compute,
+      assets.registry,
+      assets.values,
+      assets.fragment,
+      assets.ordered,
+      Some(runtime.installed_contracts),
+    )
+    is Ok(_) &&
+    runtime.physical.check_current() is Ok(_) else {
+    stop("PackagedLocalRuntimeChanged")
+  }
+  let run = @local_values.admit_client_local_standard_saved_store(
+    source_path,
+    principal,
+    original(roles.store),
+    original(roles.retention_policy),
+  ).unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
+  let managed = local_result_host_value(
+    capture.managed_root_original_in_original_read(),
+    "managed Store root",
+  ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+  { policy, run, managed, }
+}
+
+///|
 // Open an ordinary saved Result through the same adopted Journal and
 // Publication owners. The standard installation's settings are selected
 // by their Common roles; the adopted SDK read describes the original Run.
-fn LocalCommandPreparationOriginal::execute_standard_saved_result(
+fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
   self : LocalCommandPreparationOriginal,
   parent : String,
   runtime : LocalPackagedRuntime,
@@ -420,25 +428,31 @@ fn LocalCommandPreparationOriginal::execute_standard_saved_result(
   let quote = local_host_metadata_price(
     local_host_metadata_units(9L, 42L, 5L, 2L * parent.length().to_int64()),
   )
-  command_preparation_result(self.prepare_host_metadata(quote, quote))
+  command_preparation_result(
+    self.prepare_host_metadata(quote, quote),
+    stage=Some("adopted-result-metadata"),
+  )
+  let roles = @run_host.client_local_product_sdk_settings()
+  let (principal, connection) = @run_host.client_local_product_default_control()
+  let source_path = parent + "/source"
   let settings : LocalHostSettings = {
-    account_file: "account.json",
-    account_id: "local-cli",
-    principal: "local-cli",
-    connection: "local",
+    account_file: roles.account,
+    account_id: principal,
+    principal,
+    connection,
     state_parent: parent,
     state_name: @run_host.client_local_journal_state_directory(),
     managed_root: parent,
     sqlite_library: runtime.sqlite,
     signature_library: runtime.crypto,
-    ttl_ms: 86400000.0,
-    record_limit: 1024,
-    snapshot_bytes: 8388608L,
-    installation_files: @run_host.client_local_standard_settings_file_names(),
+    ttl_ms: roles.journal_ttl_ms,
+    record_limit: roles.journal_record_limit,
+    snapshot_bytes: roles.journal_snapshot_bytes,
+    installation_files: roles.file_names(),
     source_file: None,
-    run_file: Some("compute.json"),
-    read_file: Some("sdk-read.json"),
-    run_policy_profile_file: Some("run-policy-profile.json"),
+    run_file: Some(roles.compute),
+    read_file: Some(roles.sdk_read),
+    run_policy_profile_file: Some(roles.profile),
     reviewer_file: None,
     initial_host_signing: None,
     model_http_installations: None,
@@ -449,7 +463,7 @@ fn LocalCommandPreparationOriginal::execute_standard_saved_result(
         {
           parent_path: parent,
           state_name: settings.state_name,
-          source_path: parent + "/source",
+          source_path,
           source_name: settings.account_file,
           account_id: settings.account_id,
           configuration_files: settings.installation_files,
@@ -482,16 +496,22 @@ fn LocalCommandPreparationOriginal::execute_standard_saved_result(
           physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
           stop("LocalBusinessOriginalUnavailable")
         }
-        let crypto = command_preparation_result(self.library(true))
+        let crypto = command_preparation_result(
+          self.library(true),
+          stage=Some("result-Crypto"),
+        )
+        let adopted = self.adopted_result_settings(
+          capture, roles, runtime, source_path, principal,
+        )
         let original = self.prepare_original_result(
           host,
           capture,
           settings,
-          "compute.json",
+          roles.compute,
           runtime,
           sqlite,
           child,
-          standard_stdout=true,
+          adopted=Some(adopted),
         )
         Ok(
           local_public_result(

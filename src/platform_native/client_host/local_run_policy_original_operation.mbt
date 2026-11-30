@@ -72,31 +72,7 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
   profile_file : String,
   read_file : String,
   run_file : String,
-  standard_saved? : Bool = false,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
-  if standard_saved {
-    return self.with_current_adoption_material_in_original_read((
-      host,
-      _material,
-      operations,
-    ) => {
-      host
-      .bind_run_policy_profile_with_capture(
-        self.crypto,
-        principal,
-        connection,
-        profile_file,
-        read_file,
-        run_file,
-        "retention.json",
-        "store.json",
-        capture=Some(self),
-        reads=Some(operations.reads),
-        standard_saved=true,
-      )
-      .map_err(issue => Journal(issue))
-    })
-  }
   match self.check_current_in_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -143,6 +119,58 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
     capture=Some(self),
   )
   .map_err(issue => Journal(issue))
+}
+
+///|
+/// Bind the installed SDK metadata only after the retained adoption has been
+/// verified by the same Journal Read. The current CLI caller and Grant are
+/// checked independently before a Result is delivered.
+pub fn NativeLocalJournalCapture::bind_adopted_sdk_run_policy_in_original_read(
+  self : NativeLocalJournalCapture,
+) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  self.with_current_adoption_material_in_original_read((
+    host,
+    _material,
+    operations,
+  ) => {
+    host
+    .bind_adopted_sdk_run_policy(self, operations.reads)
+    .map_err(issue => Journal(issue))
+  })
+}
+
+///|
+fn NativeLocalHostConnection::bind_adopted_sdk_run_policy(
+  self : NativeLocalHostConnection,
+  capture : NativeLocalJournalCapture,
+  reads : NativeClientJournalReadAccess,
+) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
+  let roles = @host.client_local_product_sdk_settings()
+  let (principal, connection) = @host.client_local_product_default_control()
+  let expected_files = roles.file_names()
+  let account = self.session.configuration
+  guard self.session.canonical_journal is Some(_) &&
+    account.account_id() == principal &&
+    account.bootstrap_profile() is None &&
+    self.session.settings.files.length() == expected_files.length() &&
+    expected_files.all(name => {
+      self.session.settings.files.any(file => file.name == name)
+    }) else {
+    return Err(CustodyLost)
+  }
+  self.bind_run_policy_profile_with_capture(
+    capture.crypto,
+    principal,
+    connection,
+    roles.profile,
+    roles.sdk_read,
+    roles.compute,
+    roles.retention,
+    roles.store,
+    capture=Some(capture),
+    reads=Some(reads),
+    sdk_roles=Some(roles),
+  )
 }
 
 ///|

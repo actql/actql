@@ -158,19 +158,6 @@ pub fn client_local_configuration_selection_body(
     is Some((bytes, nodes, depth)) else {
     return Err(ConfigurationLimit)
   }
-  encode_client_local_configuration_selection(
-    files, managed, bytes, nodes, depth,
-  )
-}
-
-///|
-fn encode_client_local_configuration_selection(
-  files : Array[ClientLocalOriginalConfigurationFile],
-  managed : ClientLocalOriginalManagedRoot?,
-  bytes : Int,
-  nodes : Int,
-  depth : Int,
-) -> Result[Bytes, ClientLocalOriginalCodecIssue] {
   let writer = @encode.writer(bytes, nodes, depth) catch {
     _ => return Err(Encoding)
   }

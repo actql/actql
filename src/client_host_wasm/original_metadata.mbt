@@ -280,11 +280,12 @@ fn original_configuration_selection_projection(
     .find_first(file => file.name == name)
     .map(file => file.content_cid)
   }
+  let roles = @host.client_local_product_sdk_settings()
   let sdk = match
     (
-      file_cid("sdk-read.json"),
-      file_cid("run-policy-profile.json"),
-      file_cid("result-policy.json"),
+      file_cid(roles.sdk_read),
+      file_cid(roles.profile),
+      file_cid(roles.result_policy),
     ) {
     (Some(read), Some(profile), Some(policy)) =>
       Some({ read, profile, policy, })
@@ -296,7 +297,7 @@ fn original_configuration_selection_projection(
         (
           body,
           managed.map(root => (root.device, root.inode)),
-          file_cid("store.json"),
+          file_cid(roles.store),
           sdk,
         ),
       )

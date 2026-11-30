@@ -1,4 +1,69 @@
 ///|
+const PRODUCT_DEFAULT_LOCAL_PRINCIPAL : String = "local-cli"
+
+///|
+const PRODUCT_DEFAULT_LOCAL_CONNECTION : String = "local"
+
+///|
+/// File roles of the installed Local SDK contract. The Account is a separate
+/// original. The manifest and its committed adoption authenticate these roles.
+pub(all) struct ClientLocalProductSDKSettings {
+  account : String
+  compute : String
+  environment : String
+  result_policy : String
+  retention_policy : String
+  retention : String
+  profile : String
+  sdk_read : String
+  store : String
+  journal_ttl_ms : Double
+  journal_record_limit : Int
+  journal_snapshot_bytes : Int64
+}
+
+///|
+pub fn client_local_product_sdk_settings() -> ClientLocalProductSDKSettings {
+  {
+    account: "account.json",
+    compute: "compute.json",
+    environment: "environment.json",
+    result_policy: "result-policy.json",
+    retention_policy: "retention-policy.json",
+    retention: "retention.json",
+    profile: "run-policy-profile.json",
+    sdk_read: "sdk-read.json",
+    store: "store.json",
+    journal_ttl_ms: 86400000.0,
+    journal_record_limit: 1024,
+    journal_snapshot_bytes: 8388608L,
+  }
+}
+
+///|
+pub fn ClientLocalProductSDKSettings::file_names(
+  self : ClientLocalProductSDKSettings,
+) -> Array[String] {
+  [
+    self.compute,
+    self.environment,
+    self.result_policy,
+    self.retention_policy,
+    self.retention,
+    self.profile,
+    self.sdk_read,
+    self.store,
+  ]
+}
+
+///|
+/// The installed product principal, used for the protected default Account.
+/// Accounts installed with a standard profile have their own control tuple.
+pub fn client_local_product_default_control() -> (String, String) {
+  (PRODUCT_DEFAULT_LOCAL_PRINCIPAL, PRODUCT_DEFAULT_LOCAL_CONNECTION)
+}
+
+///|
 /// Installed source-free bootstrap metadata, never an adopted Host or grant.
 /// Existing physical adoption must persist these exact originals once. Restore
 /// uses retained originals and must not call this factory to replace them.
@@ -51,7 +116,8 @@ pub fn client_local_product_sdk_bootstrap_with_account(
   match
     @authorization.admit_account_configuration_json_prepared(body, prepare) {
     None => return Err(ConfigurationLimit)
-    Some(Ok(original)) if original.account_id() == "local-cli" &&
+    Some(Ok(original)) if original.account_id() ==
+      PRODUCT_DEFAULT_LOCAL_PRINCIPAL &&
       original.bootstrap_profile() is None &&
       original.retains_original_bytes(account) => ()
     Some(_) => return Err(UnsupportedAsset)

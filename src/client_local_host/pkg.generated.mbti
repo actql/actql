@@ -76,7 +76,7 @@ pub fn admit_client_local_shared_compute_original(Bytes, String, String, String,
 
 pub fn admit_client_local_shared_run_installation_data(@decode_core.Cursor, Bytes, ClientInstalledSequenceContracts?) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
 
-pub fn admit_client_local_standard_saved_store(String, Bytes, Bytes) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+pub fn admit_client_local_standard_saved_store(String, String, Bytes, Bytes) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
 
 pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Result[ClientLocalValuesInstallationData, ClientLocalRunInstallationDataIssue]
 
@@ -448,12 +448,6 @@ pub fn client_local_preparation_initial_limits(ClientLocalResourcePolicy, retain
 
 pub fn client_local_resource_policy() -> ClientLocalResourcePolicy
 
-pub fn client_local_shared_adoption_fresh_files(ClientLocalSharedAdoptionPrepared) -> Array[(String, Bytes)]
-
-pub fn client_local_shared_adoption_initial_rows(ClientLocalSharedAdoptionFirstFile) -> Array[@run_publication_host.ClientJournalPhysicalMutation]?
-
-pub fn client_local_shared_adoption_originals(ClientLocalSharedAdoptionSealed) -> (ClientLocalSharedSettingsData, Bytes)
-
 pub fn client_original_composed_keyed_prefix_execution(ClientOriginalComposedKeyedPrefix) -> ClientSerializationPrefix
 
 pub fn client_original_keyed_content_suffix_capacity(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientKeyedAcquisition, Int, Int, ClientInstalledSequenceContracts, String, String?, String?, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, ClientSerializationWorkspaceLimits, ClientLocalContentPhysicalPort, (ClientLocalContentStep) -> Bool) -> @execution_relation.ExecutionCapacity?
@@ -571,8 +565,6 @@ pub fn[I] complete_request_serialization_preparation(ClientRequestPreparation[I]
 pub fn compose_installed_source_construction_capacity(@execution_relation.ExecutionCapacity, Array[@execution_relation.ExecutionCapacity]) -> @execution_relation.ExecutionCapacity?
 
 pub fn configure_source_free_effect_local_retained_host(@run_publication_host.PreparedClientEffectRun, @physical_strategy_host.CapturedEffectRunDAG, ClientInstalledSequenceContracts, String, String?, String?) -> @connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue]?
-
-pub fn[Store, E] confirm_client_local_shared_settings_data(@run_publication_host.ClientLocalSharedSettingsCandidates, Store, @run_publication_host.ClientLocalOriginalManagedRoot, @run_publication_host.ClientLocalSharedSettingsReadPort[Store, E], ClientInstalledSequenceContracts?) -> Result[ClientLocalSharedSettingsData, @run_publication_host.ClientLocalSharedSettingsIssue[E]]
 
 pub fn confirm_installed_effect_preview_dispatch_keys(@run_publication.EffectPreviewIdentity, InstalledEffectPreviewDispatchKeys) -> Result[Array[Array[@effect_application.EffectDispatchKey]], @effect_application.EffectPreviewApplyIdentityIssue]
 
@@ -1167,8 +1159,6 @@ pub fn prepare_client_keyed_local_join(@run_publication_host.PreparedClientProgr
 pub fn prepare_client_local_sequences(@run_publication_host.PreparedClientProgram, ClientInstalledSequenceContracts, String, String?, String?, task_count? : Int?) -> Array[@execution_relation.GeneratedSequence]?
 
 pub fn prepare_client_local_sequences_at_query_time(@run_publication_host.PreparedClientProgram, @run_publication_host.ClientQueryTimePreparation, @run_publication_host.ClientRequestIdentity, ClientInstalledSequenceContracts, String, String?, String?) -> Array[@execution_relation.GeneratedSequence]?
-
-pub fn prepare_client_local_shared_adoption(String, Array[@run_publication_host.ClientLocalSharedSettingsFile], @execution_authorization.AdmittedAccountConfiguration, Bytes, @run_publication_host.ClientLocalInitializationPhysical, @run_publication_host.ClientLocalOriginalManagedRoot, @run_publication_host.ClientNativeLocalRuntime, ClientInstalledSequenceContracts?) -> Result[ClientLocalSharedAdoptionPrepared, ClientLocalSharedAdoptionIssue]
 
 pub fn prepare_client_query_residual(@execution_query.QuerySequence, @execution_query.QueryReceipt, () -> Bool, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, Int, Int, max_name_bytes~ : Int) -> Result[ClientQueryResidual, ClientQueryResidualIssue]
 
@@ -1884,13 +1874,7 @@ pub fn return_logical_observation_record(ClientLogicalObservationRecord) -> Unit
 
 pub fn[I] return_request_original_explanation(ClientRequestOriginalExplanation[I]) -> Result[Bool, @physical_resources.PreparationCapacityIssue]
 
-pub fn seal_client_local_shared_adoption(ClientLocalSharedAdoptionPrepared, Array[@run_publication_host.ClientLocalSharedSettingsFile]) -> Result[ClientLocalSharedAdoptionSealed, ClientLocalSharedAdoptionIssue]
-
 pub fn select_client_duckdb_acquisition(@query_planning.QueryRequirement, String, String, String, String, String, ClientDuckDBAcquisitionEstimate, ClientDuckDBAcquisitionEstimate, host_priority? : Array[String]?) -> Result[ClientDuckDBAcquisitionSelection, ClientDuckDBAcquisitionIssue]
-
-pub fn select_client_local_shared_adoption_first_file(ClientLocalSharedAdoptionSealed, (UInt64, UInt64), @run_publication_host.ClientLocalSharedSettingsCustody, @run_publication_host.ClientLocalJournalBootstrapObservation) -> Result[ClientLocalSharedAdoptionFirstFile, ClientLocalSharedAdoptionIssue]
-
-pub fn select_client_local_shared_publication_store(ClientLocalSharedSettingsData, String, @run_publication_host.ClientLocalPublicationStorePhysical) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication_host.ClientLocalPublicationStoreIssue]
 
 pub fn select_installed_effect_source_input(@run_publication_host.PreparedClientEffectComputation, @run_publication_host.ClientRequestIdentity, Int, Int) -> Result[@sourceview_resolution.SourceAcquisitionRoute, ClientInstalledManagedRunIssue]
 
@@ -1901,8 +1885,6 @@ pub fn[I] select_request_retained_whole_file(ClientRequestPreparation[I], I, @ru
 pub fn single_captured_local_ledger_limits(@run_publication_host.PreparedClientProgram, @host.NativeHostConfiguration, ClientInstalledSequenceContracts, String, String?, String?) -> @physical_resources.LedgerLimits?
 
 pub fn source_input_local_tasks_control_capacity(@physical_strategy.CheckedDAG) -> @execution_relation.ExecutionCapacity?
-
-pub fn[Write, E] stage_client_local_shared_adoption_rows(ClientLocalSharedAdoptionFirstFile, @run_publication_host.ClientLocalPublicationStorePhysical, ClientLocalSharedPublicationBootstrapObservation, Write, ClientLocalSharedAdoptionWritePort[Write, E], Bytes) -> Result[Unit, ClientLocalSharedAdoptionStageIssue[E]]
 
 pub fn start_client_acquired_infer_input(@run_publication_host.PreparedClientProgram, Int, Int, @execution_query.CapturedInputSource, ClientInstalledSequenceContracts, String, @execution_relation.SequenceExecutionLimits, @execution_relation.FixedInputGuardMeasureLimits, @execution_relation.InferPreparationLimits, fragment_body? : String?, ordered_body? : String?) -> Result[ClientInferInputExecution, ClientInferInputIssue]
 
@@ -2456,57 +2438,6 @@ pub(all) enum ClientLocalRunInstallationDataIssue {
   InvalidLocalValuesInstalledContracts
   InvalidLocalValuesResultPolicyOriginal
 } derive(Eq, @debug.Debug)
-
-type ClientLocalSharedAdoptionFirstFile
-
-pub(all) enum ClientLocalSharedAdoptionIssue {
-  InvalidSharedAdoptionDeclaration
-  ForeignSharedAdoptionRuntime
-  ChangedSharedAdoptionFile
-  SharedAdoptionOriginalAlreadySelected
-  SharedAdoptionJournalOriginal(@run_publication_host.ClientLocalJournalAdoptionIssue)
-  SharedAdoptionPublicationNotReturned
-  ForeignSharedAdoptionPublication
-  ForeignSharedAdoptionWrite
-  SharedAdoptionWriteAlreadyStaged
-  InvalidSharedAdoptionEpoch
-}
-
-type ClientLocalSharedAdoptionPrepared
-
-type ClientLocalSharedAdoptionSealed
-
-pub(all) enum ClientLocalSharedAdoptionStageIssue[E] {
-  SharedAdoptionRefused(ClientLocalSharedAdoptionIssue)
-  SharedAdoptionPhysical(E)
-}
-
-pub(all) struct ClientLocalSharedAdoptionWritePort[Write, E] {
-  observe : (Write) -> Result[((UInt64, UInt64), (UInt64, UInt64)), E]
-  insert : (Write, Array[@run_publication_host.ClientJournalPhysicalMutation]) -> Result[Unit, E]
-}
-
-pub(all) enum ClientLocalSharedPublicationBootstrapObservation {
-  PublicationCatalogCommittedAndReturned(@run_publication_host.ClientLocalPublicationStorePhysical, String)
-  PublicationCatalogReconciledAndReturned(@run_publication_host.ClientLocalPublicationStorePhysical, String)
-  PublicationCatalogNotReturned
-}
-
-pub struct ClientLocalSharedSettingsData {
-  configuration : String
-  principal : String
-  connection : String
-  run_file : String
-  read_file : String
-  run : ClientLocalRunInstallationData
-  read : ClientLocalReadPurposeData
-  sdk_profile : @run_publication_host.ClientLocalRunPolicyProfile
-  sdk_read : @run_publication.LocalSDKResultReadSelection
-  installation : @run_publication_host.ClientLocalJournalInstallationOriginal
-  publication_parent_path : String
-  publication_managed_root : @run_publication_host.ClientLocalOriginalManagedRoot
-  manifest : Bytes
-}
 
 pub(all) struct ClientLocalValuesInstallationData {
   _observed_registry_body : String

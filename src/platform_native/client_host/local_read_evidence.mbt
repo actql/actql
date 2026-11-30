@@ -162,20 +162,9 @@ fn NativeLocalHostConnection::validate_read_evidence(
       guard epoch_text(egress, "sink") == Some("stdout") else {
         return Err(AuthorizationDenied)
       }
+      guard reads is Some(current_reads) else { return Err(CustodyLost) }
       let policy = match
-        self.bind_run_policy_profile_with_capture(
-          crypto,
-          "local-cli",
-          "local",
-          "run-policy-profile.json",
-          "sdk-read.json",
-          "compute.json",
-          "retention.json",
-          "store.json",
-          capture=Some(original_capture),
-          reads~,
-          standard_saved=true,
-        ) {
+        self.bind_adopted_sdk_run_policy(original_capture, current_reads) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

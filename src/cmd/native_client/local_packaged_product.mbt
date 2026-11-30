@@ -185,6 +185,9 @@ fn execute_native_local_product(
   if command_preparation_invocation.val is Some(original) {
     return original.execute_product_command(matches, operation)
   }
+  if operation == "result" && local_project_saved_run_requested(matches) {
+    stop("LocalSavedOriginalPreparationUnavailable")
+  }
   let context = match command_preargument_retained_context() {
     Ok(Some(original)) => original
     Ok(None) =>

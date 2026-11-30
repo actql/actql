@@ -98,7 +98,6 @@ fn begin_native_local_host_adoption_original(
       operator_host~,
       model_configurations~,
       construction~,
-      canonical_journal~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -115,12 +114,16 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let lock = match local_adoption_acquire_lock(parent, custody) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+  let lock = if canonical_journal && existing_only {
+    None
+  } else {
+    match local_adoption_acquire_lock(parent, custody) {
+      Ok(value) => Some(value)
+      Err(issue) => return Err(issue)
+    }
   }
   if custody is Some(original) {
-    original.lock = Some(lock)
+    original.lock = lock
   }
   let original = match parent.inspect_directory(state_name) {
     Ok(value) => value
