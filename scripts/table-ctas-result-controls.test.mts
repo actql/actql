@@ -31,7 +31,7 @@ test('closed physical selection retains Table and CTAS cases with one Source inv
   const all = tablePublicTestGroups();
   assert.deepEqual(all.slice(0,-2).map(value=>value.expected), [4,7,2,2,2,3]);
   assert.equal(all.slice(0,-2).reduce((sum,value)=>sum+value.expected,0),20);
-  assert.equal(all.at(-2).expected, 6);
+  assert.equal(all.at(-2)!.expected, 6);
   assert.equal(all.reduce((sum,value)=>sum+value.expected,0),27);
   const inventory = tablePublicTestGroups('source-inventory');
   assert.equal(inventory.length, 1);
@@ -53,14 +53,14 @@ test('packed CTAS fixture inventory covers actual relative modules and literal f
     'adapters/host-node/fixtures/table-text-restart.mjs'], bundle:true, packages:'external',
     platform:'node', format:'esm', target:'node22', metafile:true, write:false,
     outdir:'unused-table-closure-output', logLevel:'silent'});
-  const required = new Set(Object.keys(graph.metafile.inputs));
+  const required = new Set(Object.keys(graph.metafile!.inputs));
   for (const path of required) {
     const source=readFileSync(path,'utf8');
     for (const match of source.matchAll(/readFile(?:Sync)?\(\s*new URL\(\s*['"]([^'"]+)['"],\s*import\.meta\.url\)/gu)) {
       required.add(relative(process.cwd(),resolve(dirname(path),match[1])));
     }
   }
-  const missing = paths => [...required].filter(path=>!paths.includes(path));
+  const missing = (paths: readonly string[]) => [...required].filter(path=>!paths.includes(path));
   assert.deepEqual(missing(tablePublicFixturePaths),[]);
   assert.deepEqual(missing(tablePublicFixturePaths.filter(path=>!path.endsWith('/table-ctas-result-control.mjs'))),
     ['adapters/host-node/fixtures/table-ctas-result-control.mjs']);

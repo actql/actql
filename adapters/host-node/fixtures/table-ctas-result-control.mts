@@ -6,7 +6,7 @@ export const ctasRetainedResult = Object.freeze({
     {name: 'tag', contract: {type: 'string', nullable: true}}],
 });
 
-export function ctasResultControl(format, {targetRef, mappingRef}) {
+export function ctasResultControl(format: string, {targetRef, mappingRef}: {targetRef?: string; mappingRef?: string}) {
   if (!['json', 'sql', 'aql'].includes(format)) throw new Error('Unknown CTAS control format');
   if (format !== 'json') return {
     format,

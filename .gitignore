@@ -6285,3 +6285,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/public-query-cases.test.d.mts
 /scripts/native-remote-runtime-isolation.test.mjs
 /scripts/native-remote-runtime-isolation.test.d.mts
+/adapters/host-node/fixtures/table-ctas-result-control.mjs
+/adapters/host-node/fixtures/table-ctas-result-control.d.mts
+/scripts/table-ctas-result-controls.test.mjs
+/scripts/table-ctas-result-controls.test.d.mts
