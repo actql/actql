@@ -5,16 +5,17 @@ import { fixedCorpus } from '../../corpus.mjs';
 // The restricted capacity proof retains the complete six-descriptor cohort.
 import { corpusBaseline as registry } from '../../registry.mjs';
 import { registrations } from '../../obligations.mjs';
+import type {Case} from '../../engine.mjs';
 import { mapBounds } from './maps.mjs';
 import { nativeUnitFixture, nativeArrayUnitFixture } from './native-unit-fixture.mjs';
 const cases = fixedCorpus(registry, registrations).filter(c => c.steps.filter(s => s.op === 'distinct').length === 1);
-function observation(c, target) {
+function observation(c: Case, target: string) {
   const b = pipelineBounds(c, registry, target);
-  const arrayCapacity = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Number(v)]));
+  const arrayCapacity = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, Number(v)])) as Record<keyof typeof b, number>;
   const maps = mapBounds(c, registry);
   return { faults: [{ kind: 'capacity observation', event: 'checkpoint', arrayCapacity,
     metadataPreparation: { stepped: false, lookup: false, source: false, generatedField: -1, generatedSeen: 0, termColumn: false, nameCharge: false, snapshotEntries: 0, sourceEntries: 0,
-      portPreparation: true, pendingPortNames: 0, completedPortNames: 0 },
+      portPreparation: true, pendingPortNames: 0, completedPortNames: 0 } as Record<string, unknown>,
     mapCapacity: maps.capacity, mapEntries: maps.entries,
     ...(target === 'native' ? { nativeMaps: nativeUnitFixture(maps), nativeArrays: nativeArrayUnitFixture(b) } : {}),
     mapAliases: { inputBinding: false, inputProjection: false, bindingProjection: false },
@@ -36,13 +37,13 @@ test('current buffer bounds follow the executed DISTINCT input, not realized dup
 test('missing capacity, an expanded schema and a foreign execution are refused', () => {
   const c = cases[0], o = observation(c, 'native');
   assert.throws(() => inspectPipelineBacking(c, o, registry, 'wasm', 'native'), /another target/);
-  const missing = structuredClone(o); delete missing.faults[0].arrayCapacity;
+  const missing = structuredClone(o); delete (missing.faults[0] as Partial<typeof missing.faults[number]>).arrayCapacity;
   assert.throws(() => inspectPipelineBacking(c, missing, registry, 'native', 'native'), /Missing real state/);
   const expanded = structuredClone(o); expanded.faults[0].arrayCapacity.inputNames += 1;
   assert.throws(() => inspectPipelineBacking(c, expanded, registry, 'native', 'native'), /inputNames capacity exceeds/);
 });
 test('JS is limited to independently checked visible lengths', () => {
-  const c = cases.find(c => pipelineBounds(c, registry, 'js').keep > 0n), o = observation(c, 'js');
+  const c = cases.find(c => pipelineBounds(c, registry, 'js').keep > 0n)!, o = observation(c, 'js');
   o.faults[0].keep -= 1;
   assert.throws(() => inspectPipelineBacking(c, o, registry, 'js', 'js'));
 });
@@ -81,7 +82,7 @@ test('completion-port name telemetry retains the separately reviewed width and t
     m => { m.portPreparation = false; m.pendingPortNames = 1; },
     m => { m.portPreparation = false; m.completedPortNames = width - 1; },
     m => { m.unreviewedMetadataOwner = 0; },
-  ]) {
+  ] satisfies ((metadata: Record<string, unknown>) => unknown)[]) {
     const o = observation(c, 'js');
     change(o.faults[0].metadataPreparation);
     assert.throws(() => inspectPipelineBacking(c, o, registry, 'js', 'js'));

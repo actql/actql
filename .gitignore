@@ -5941,3 +5941,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/derive.test.mjs
 /proofs/relation-pipeline/distinct.test.d.mts
 /proofs/relation-pipeline/distinct.test.mjs
+/proofs/relation-pipeline/capacity/metadata-source.test.d.mts
+/proofs/relation-pipeline/capacity/metadata-source.test.mjs
+/proofs/relation-pipeline/capacity/backing/maps.test.d.mts
+/proofs/relation-pipeline/capacity/backing/maps.test.mjs
+/proofs/relation-pipeline/capacity/backing/pipeline.test.d.mts
+/proofs/relation-pipeline/capacity/backing/pipeline.test.mjs
+/proofs/relation-pipeline/capacity/backing/native-unit-fixture.d.mts
+/proofs/relation-pipeline/capacity/backing/native-unit-fixture.mjs
