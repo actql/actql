@@ -6301,3 +6301,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/graph-union-fixture.test.d.mts
 /scripts/graph-subtraction-fixture.test.mjs
 /scripts/graph-subtraction-fixture.test.d.mts
+/scripts/packed-model-controls.test.mjs
+/scripts/packed-model-controls.test.d.mts
