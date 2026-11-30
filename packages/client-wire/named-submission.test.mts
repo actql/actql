@@ -33,8 +33,8 @@ test('named packet identities pin new projections without changing old submissio
     named_submission_attempt: 'ce219bc256b0f466cef1245d078fdc056d45aaef1293517c3fd58812bb51e5e8',
     submission_ref: '02c0c7d0ab9cd0430cf40a81099389710dd234b4dad33b8d0ae8c1048099bc50',
     submission_outcome: '597313f48866b0c35cce6ff669d0183baa4dc992f8a2d5b3b4f3f42997fea2ff',
-    // Includes the registered Model provider selection refusal and hold reasons.
-    submission_attempt: 'c6a7b7cadbee3d8f8f49bcc56bccbcbd3124f7062cef71100fd35238962b22b2',
+    // Includes the registered Model provider selection refusal and conflict reasons.
+    submission_attempt: 'c178e8a7d54400a5b640775a0170a5cbed27ba5c394e59df492ef3a1ef27ce70',
     submission_lookup: '0fb021b461a0bf3d0a273d3b3a4bc56747162f88344e770d1f07ab0ee88b2bc5',
   })) assert.equal(machineCid(registry.schemas[name]), `sha256:${digest}`, name);
 });
