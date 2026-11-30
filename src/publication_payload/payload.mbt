@@ -1412,6 +1412,24 @@ pub fn admit_durable_publication_payload_record(
 }
 
 ///|
+/// Admit stored bytes at their exact material key and physical revision.
+/// This binds the observed row without granting a transition or file access.
+pub fn admit_observed_publication_payload_record(
+  material_key : String,
+  physical_revision : Int64,
+  body : Bytes,
+) -> Result[DurablePublicationPayloadRecord, PublicationPayloadIssue] {
+  admit_durable_publication_payload_record(body).bind(record => {
+    if record.request.material_generation_cid != material_key ||
+      record.revision.to_int64() != physical_revision {
+      Err(StateCollision)
+    } else {
+      Ok(record)
+    }
+  })
+}
+
+///|
 pub fn restore_durable_publication_payload_record(
   durable : DurablePublicationPayloadRecord,
 ) -> Result[PublicationPayloadRecord, PublicationPayloadIssue] {

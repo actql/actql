@@ -65,18 +65,24 @@ fn[E] observe_local_sdk_payload_original(
     Ok(row) => row
     Err(issue) => return Err(issue)
   }
-  let record = match decode_local_sdk_saved_payload_record(sealed_row.body) {
+  let durable = match @payload.admit_observed_publication_payload_record(
+    key, sealed_row.revision, sealed_row.body,
+  ) {
+    Ok(value) => value
+    Err(@payload.StateCollision) => return Err(ChangedPayloadRow)
+    Err(_) => return Err(InvalidSealedRecord(InvalidOriginal))
+  }
+  let record = match @payload.restore_durable_publication_payload_record(durable) {
     Ok(record) => record
-    Err(issue) => return Err(InvalidSealedRecord(issue))
+    Err(_) => return Err(InvalidSealedRecord(InvalidOriginal))
   }
   let binding = match admit_record(record) {
     Ok(binding) => binding
     Err(issue) => return Err(InvalidSealedRecord(issue))
   }
   let request = @payload.publication_payload_record_request(record)
-  guard key == @payload.publication_payload_material_identity(request) &&
-    sealed_row.revision == @payload.publication_payload_record_revision(record).to_int64() &&
-    @payload.publication_payload_record_generation(record) is Some(generation) else {
+  guard @payload.publication_payload_record_generation(record)
+    is Some(generation) else {
     return Err(ChangedPayloadRow)
   }
   let allocation_row = match read_original(
@@ -107,19 +113,6 @@ pub fn[E] match_local_sdk_payload_row(
       current.body == row.body => Ok(())
     _ => Err(ChangedPayloadRow)
   }
-}
-
-///|
-fn decode_local_sdk_saved_payload_record(
-  body : Bytes,
-) -> Result[@payload.PublicationPayloadRecord, LocalSDKReadOriginalsIssue] {
-  let durable = match @payload.admit_durable_publication_payload_record(body) {
-    Ok(value) => value
-    Err(_) => return Err(InvalidOriginal)
-  }
-  @payload.restore_durable_publication_payload_record(durable).map_err(_ => {
-    InvalidOriginal
-  })
 }
 
 ///|
