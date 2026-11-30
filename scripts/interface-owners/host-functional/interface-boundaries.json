@@ -9970,12 +9970,15 @@
     {
       "module": "adapters/host-common/result-delivery.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "84e845569567b08520e03d0bf53cac5870475458f2d493a3044e39f9f65b9126",
+      "sha256": "055eb3cbd5747ec0740dd5f43d28c27e11e10056b8968c244a6f6053d6421934",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
         "ResultDeliveryError",
-        "deliverPublishedResult"
+        "SinkWriteFailure",
+        "deliverPublishedResult",
+        "finishResultDeliverySink",
+        "writeResultDeliverySink"
       ],
       "operations": [
         {
@@ -10031,9 +10034,10 @@
           "async": true
         },
         {
-          "name": "deliverPublishedResult/write/write",
+          "name": "finishResultDeliverySink",
           "parameters": [
-            "text"
+            "sink",
+            "signal"
           ],
           "async": true
         },
@@ -10109,18 +10113,25 @@
             "name"
           ],
           "async": false
+        },
+        {
+          "name": "writeResultDeliverySink",
+          "parameters": [
+            "sink",
+            "bytes",
+            "signal"
+          ],
+          "async": true
         }
       ],
       "contracts": [
         {
           "operations": [
             "ResultDeliveryError/constructor:constructor/constructor:constructor",
-            "SinkWriteFailure/constructor:constructor/constructor:constructor",
             "deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult#2",
             "deliverPublishedResult/deliverPublishedResult/deliverPublishedResult",
-            "deliverPublishedResult/write/write",
             "pendingRecordFailure/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry#2",
@@ -10858,6 +10869,177 @@
               {
                 "path": "adapters/store-local/publication-store.test.mjs",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "writeResultDeliverySink",
+            "SinkWriteFailure/constructor:constructor/constructor:constructor"
+          ],
+          "exports": [
+            "SinkWriteFailure",
+            "writeResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function writeResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.write(bytes, signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmedBytes']) && count === bytes.byteLength"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Keep the original physical rejection when its optional progress is unreadable."
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "this.cause = cause;"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { await writeResultDeliverySink(sink, bytes, signal); }"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.write(bytes, signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "new ResultDeliveryError('InvalidResultDeliverySinkResult', observationFailure)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "return new SinkWriteFailure(reason, 0, 'unknown_additional', length);"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "signal?: AbortSignal"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "possibleUnconfirmedMaxBytes <= length - confirmedBytes"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "bytes.byteLength - confirmedPrefix"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'write'>"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]])"
+              },
+              {
+                "path": "scripts/fixtures/result-delivery-acceptance.mjs",
+                "anchor": "A bounded physical Store/CAS and sink fixture"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "finishResultDeliverySink"
+          ],
+          "exports": [
+            "finishResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function finishResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.finish(signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmed']) && result!.confirmed === true"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "await finishResultDeliverySink(sink, signal);"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'finish'>"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { result = await sink.finish(signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionFailed', cause)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionUnknown', cause)"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.finish(signal)"
+              }
+            ],
+            "resources": {
+              "notApplicable": "The completion acknowledgement carries one Boolean and allocates no payload bytes."
+            },
+            "extension": [
+              {
+                "path": "scripts/build-run-host-core-package.mts",
+                "anchor": "!readFileSync(deliveryFile).equals(delivery)"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "Object.entries(deliveryAcceptanceCases)"
+              },
+              {
+                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "anchor": "actual delivery caller retains joint END originals through partial ACK cleanup without resend"
               }
             ]
           }
@@ -118638,12 +118820,15 @@
     {
       "module": "packages/run-host-core/result-delivery.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "84e845569567b08520e03d0bf53cac5870475458f2d493a3044e39f9f65b9126",
+      "sha256": "055eb3cbd5747ec0740dd5f43d28c27e11e10056b8968c244a6f6053d6421934",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
         "ResultDeliveryError",
-        "deliverPublishedResult"
+        "SinkWriteFailure",
+        "deliverPublishedResult",
+        "finishResultDeliverySink",
+        "writeResultDeliverySink"
       ],
       "operations": [
         {
@@ -118699,9 +118884,10 @@
           "async": true
         },
         {
-          "name": "deliverPublishedResult/write/write",
+          "name": "finishResultDeliverySink",
           "parameters": [
-            "text"
+            "sink",
+            "signal"
           ],
           "async": true
         },
@@ -118777,18 +118963,25 @@
             "name"
           ],
           "async": false
+        },
+        {
+          "name": "writeResultDeliverySink",
+          "parameters": [
+            "sink",
+            "bytes",
+            "signal"
+          ],
+          "async": true
         }
       ],
       "contracts": [
         {
           "operations": [
             "ResultDeliveryError/constructor:constructor/constructor:constructor",
-            "SinkWriteFailure/constructor:constructor/constructor:constructor",
             "deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult",
             "deliverPublishedResult/deliverPublishedResult#2",
             "deliverPublishedResult/deliverPublishedResult/deliverPublishedResult",
-            "deliverPublishedResult/write/write",
             "pendingRecordFailure/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry",
             "pendingRecordFailure/init:retry/init:retry/init:retry#2",
@@ -119406,6 +119599,177 @@
               {
                 "path": "adapters/store-local/publication-store.test.mjs",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "writeResultDeliverySink",
+            "SinkWriteFailure/constructor:constructor/constructor:constructor"
+          ],
+          "exports": [
+            "SinkWriteFailure",
+            "writeResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function writeResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.write(bytes, signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmedBytes']) && count === bytes.byteLength"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Keep the original physical rejection when its optional progress is unreadable."
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "this.cause = cause;"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { await writeResultDeliverySink(sink, bytes, signal); }"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.write(bytes, signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "new ResultDeliveryError('InvalidResultDeliverySinkResult', observationFailure)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "return new SinkWriteFailure(reason, 0, 'unknown_additional', length);"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "signal?: AbortSignal"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "possibleUnconfirmedMaxBytes <= length - confirmedBytes"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "bytes.byteLength - confirmedPrefix"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'write'>"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]])"
+              },
+              {
+                "path": "scripts/fixtures/result-delivery-acceptance.mjs",
+                "anchor": "A bounded physical Store/CAS and sink fixture"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "finishResultDeliverySink"
+          ],
+          "exports": [
+            "finishResultDeliverySink"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "export async function finishResultDeliverySink"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "result = await sink.finish(signal)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "exactKeys(result, ['confirmed']) && result!.confirmed === true"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "await finishResultDeliverySink(sink, signal);"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "Pick<Sink, 'finish'>"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "try { result = await sink.finish(signal)"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionFailed', cause)"
+              },
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "fail('ResultDeliverySinkCompletionUnknown', cause)"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-common/result-delivery.mts",
+                "anchor": "sink.finish(signal)"
+              }
+            ],
+            "resources": {
+              "notApplicable": "The completion acknowledgement carries one Boolean and allocates no payload bytes."
+            },
+            "extension": [
+              {
+                "path": "scripts/build-run-host-core-package.mts",
+                "anchor": "!readFileSync(deliveryFile).equals(delivery)"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-common/result-delivery.test.mjs",
+                "anchor": "Object.entries(deliveryAcceptanceCases)"
+              },
+              {
+                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "anchor": "actual delivery caller retains joint END originals through partial ACK cleanup without resend"
               }
             ]
           }
