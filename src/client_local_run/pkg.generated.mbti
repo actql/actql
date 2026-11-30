@@ -207,6 +207,8 @@ pub fn local_saved_submission_snapshot(LocalSavedSubmissionObservation, LocalSub
 
 pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
+pub fn local_sdk_delivery_deletion_fence_for_request_cancellation(@run_publication_host.ClientRequestCancellationRun, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
+
 pub fn local_sdk_delivery_deletion_fence_for_saved(@run_publication_host.ClientSavedSubmissionSnapshot, String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
 pub fn local_sdk_read_delivery_attempt_key(LocalSDKReadDeliveryPreparation) -> String

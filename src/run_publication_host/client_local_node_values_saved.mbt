@@ -39,6 +39,8 @@ pub fn[E] read_client_local_node_values_saved(
       "client_runs" => CLIENT_RUN_JOURNAL_BODY_BYTES
       "client_cancellations" => CLIENT_CANCELLATION_JOURNAL_BODY_BYTES
       "client_cancel_originals" => 64
+      CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE => CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES
+      CLIENT_REQUEST_CANCELLATION_NAMESPACE => CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES
       _ => return Err(custody_lost)
     }
     match read(namespace_name, key, limit.to_int64()) {

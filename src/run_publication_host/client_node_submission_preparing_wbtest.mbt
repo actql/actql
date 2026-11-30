@@ -92,7 +92,8 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
   assert_eq(
     accepted,
     client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(original.reference), original.intent,
+      client_submission_reference_record_wire(original.reference),
+      original.intent,
     ).unwrap(),
   )
   assert_eq(
@@ -237,4 +238,168 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
   assert_true(
     plan(reopened_custody, within, changed, None) is Err(Observation("foreign")),
   )
+}
+
+///|
+test "the accepted Preparing transaction lends the actual first submit attempt after restart" {
+  let original = append_original_record()
+  let epoch = client_submission_reference_record_epoch(original.reference)
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("0"),
+    revision=5L,
+  )
+  let custody = admit_client_submission_epoch_custody(authority.body).unwrap()
+  let clock = select_client_node_submission_epoch_clock(
+    custody,
+    epoch,
+    1200L,
+    None,
+  ).unwrap()
+  guard prepare_client_node_submission_preparing(
+      custody,
+      clock,
+      original.reference,
+      original.intent,
+      authority,
+      inventory_row("issued", b"0", revision=7L),
+      inventory_row("retained", b"0:0", revision=7L),
+      1024,
+      67108864L,
+      (_, _, _) => Ok(None),
+      _ => Ok(()),
+      _ => Ok(()),
+      (_, _, _) => Ok(()),
+      "foreign",
+    )
+    is Ok(InsertPreparing(accepted)) else {
+    fail("expected a new Preparing")
+  }
+  let selected = "original-attempt-受付🔖"
+  let group = bind_client_node_submission_preparing_attempt(
+    accepted,
+    "local",
+    selected,
+    (_, _, _) => Ok(()),
+  ).unwrap()
+  assert_true(
+    bind_client_node_submission_preparing_attempt(
+      group,
+      "local",
+      "retry-attempt",
+      (_, _, _) => Ok(()),
+    )
+    is Err(Encoding),
+  )
+  assert_true(
+    bind_client_node_submission_preparing_attempt(
+      accepted,
+      "local",
+      "bad\nsecond",
+      (_, _, _) => Ok(()),
+    )
+    is Err(Encoding),
+  )
+  assert_true(
+    bind_client_node_submission_preparing_attempt(accepted, "local", selected, (
+      _,
+      _,
+      _,
+    ) => Err(CapacityExceeded))
+    is Err(CapacityExceeded),
+  )
+  let rows = []
+  assert_true(
+    visit_client_node_submission_preparing_writes(group, (
+      table,
+      key,
+      revision,
+      body,
+    ) => {
+      rows.push(
+        (
+          table,
+          inventory_row(
+            key,
+            body,
+            revision=revision.map(value => value + 1L).unwrap_or(0L),
+          ),
+        ),
+      )
+      true
+    }),
+  )
+  assert_eq(rows.length(), 5)
+  assert_eq(rows[3].0, "client_submitted_intents")
+  assert_eq(rows[4].0, CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE)
+  assert_eq(
+    rows[3].1.body,
+    client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(original.reference),
+      original.intent,
+    ).unwrap(),
+  )
+  fn read_from(snapshot, table, key, _) {
+    inventory_read(snapshot, table, key)
+  }
+  fn verify(snapshot) {
+    confirm_client_node_submission_preparing(
+      group,
+      original.reference,
+      (table, key, max) => read_from(snapshot, table, key, max),
+      "foreign",
+    )
+  }
+  let copy = rows.copy()
+  assert_true(verify(copy) is Ok(Some(_)))
+  assert_eq(
+    read_client_submission_preparing_attempt(
+      "local",
+      original.reference,
+      original.intent,
+      (table, key, max) => read_from(copy, table, key, max),
+      "foreign",
+    ).unwrap(),
+    Some(selected),
+  )
+  assert_true(
+    read_client_submission_preparing_attempt(
+      "foreign",
+      original.reference,
+      original.intent,
+      (table, key, max) => read_from(copy, table, key, max),
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  let foreign = prepare_client_submission_reference_record(
+    epoch, "foreign-nonce",
+  ).unwrap()
+  assert_true(
+    read_client_submission_preparing_attempt(
+      "local",
+      foreign,
+      original.intent,
+      (_, _, _) => Ok(Some(copy[4].1)),
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  let (table, row) = copy[4]
+  copy[4] = (table, { ..row, revision: 1L, })
+  assert_true(verify(copy) is Err("foreign"))
+  copy[4] = (
+    table,
+    {
+      ..row,
+      body: client_preparing_attempt_body(
+        "local",
+        original.reference,
+        client_submitted_intent_cid(original.intent),
+        "retry-attempt",
+      ),
+    },
+  )
+  assert_true(verify(copy) is Err("foreign"))
+  assert_true(verify(rows.filter(row => row.0 != table)) is Err("foreign"))
 }

@@ -9,8 +9,21 @@ fn verify_node_values_pending_start(
   )
   let accesses : Array[String] = []
   let rows = committed.copy()
+  let cancelled : Ref[ClientJournalPhysicalRow?] = Ref(None)
   fn read(table, key, limit) {
     accesses.push(table)
+    if table == CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE &&
+      key == client_request_scope_cid(request) &&
+      limit == CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64() {
+      return Ok(Some(request_cancellation_fixture_attempt(original)))
+    }
+    if table == CLIENT_REQUEST_CANCELLATION_NAMESPACE {
+      if key != client_request_scope_cid(request) ||
+        limit != CLIENT_REQUEST_CANCELLATION_BODY_BYTES.to_int64() {
+        return Err("invalid cancellation point")
+      }
+      return Ok(cancelled.val)
+    }
     match inventory_read(rows, table, key) {
       Ok(Some(row)) if row.body.length().to_int64() > limit => Err("extent")
       value => value
@@ -70,9 +83,18 @@ fn verify_node_values_pending_start(
     is Err(ChangedOriginal),
   )
   assert_eq(accesses.length(), 0)
+  let receipt = request_cancellation_fixture_row(original)
+  cancelled.val = Some(receipt)
+  assert_true(select(pending, true, None) is Err(RequestCancelled))
+  assert_eq(accesses, [CLIENT_REQUEST_CANCELLATION_NAMESPACE, CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE])
+  cancelled.val = None
+  accesses.clear()
   let step = select(pending, true, None).unwrap()
   assert_eq(accesses, [
-    "client_submitted_intents", "client_run_reference_index", "client_runs",
+    CLIENT_REQUEST_CANCELLATION_NAMESPACE,
+    "client_submitted_intents",
+    "client_run_reference_index",
+    "client_runs",
   ])
   let (guards, before, reserved) = client_local_node_values_start_step_rows(
     step,
@@ -125,6 +147,15 @@ fn verify_node_values_pending_start(
     is Err(ChangedOriginal),
   )
   assert_eq(accesses.length(), 0)
+  cancelled.val = Some(receipt)
+  assert_true(select(pending, true, Some(dispatch)) is Err(RequestCancelled))
+  assert_eq(accesses, [CLIENT_REQUEST_CANCELLATION_NAMESPACE, CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE])
+  cancelled.val = Some({ ..receipt, body: b"changed", })
+  assert_true(
+    select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
+  )
+  cancelled.val = None
+  accesses.clear()
   // The caller acknowledges admission independently of the physical claim.
   // Switch the exact already accepted Preparing to its canonical Ready
   // while preserving the same Run and exact locator.
@@ -156,11 +187,7 @@ fn verify_node_values_pending_start(
   )
   rows[3] = (
     "client_submitted_intents",
-    {
-      ..preparing,
-      revision: preparing.revision + 1L,
-      body: ready(0L, None),
-    },
+    { ..preparing, revision: preparing.revision + 1L, body: ready(0L, None), },
   )
   assert_true(
     select(pending, true, Some(dispatch)) is Err(Observation("foreign")),
@@ -171,6 +198,7 @@ fn verify_node_values_pending_start(
     body: ready(0L, Some((0L, None))),
   }
   rows[3] = ("client_submitted_intents", confirmed_ready)
+  verify_request_cancellation_run_transfer(original, rows)
   let claim = select(pending, true, Some(dispatch)).unwrap()
   let (claim_guards, _, _) = client_local_node_values_start_step_rows(claim)
   assert_eq(claim_guards[0].row.key, confirmed_ready.key)

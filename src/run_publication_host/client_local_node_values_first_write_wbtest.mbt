@@ -16,6 +16,7 @@ fn verify_node_values_first_write(
   let anchor = inventory_row("issued", b"0", revision=2L)
   let caps = Ref(0)
   let observed = Ref(0)
+  let cancelled : Ref[ClientJournalPhysicalRow?] = Ref(None)
   let publication_namespace = "local-results"
   let store_authority = "sha256:" + "d".repeat(64)
   let binding = select_client_local_node_values_publication_binding(
@@ -62,8 +63,21 @@ fn verify_node_values_first_write(
       1024,
       (namespace_name, read_key, limit) => {
         observed.val += 1
+        if namespace_name == CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE &&
+          read_key == key &&
+          limit == CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES.to_int64() {
+          return Ok(Some(request_cancellation_fixture_attempt(original)))
+        }
+        if namespace_name == CLIENT_REQUEST_CANCELLATION_NAMESPACE {
+          if read_key == key &&
+            limit == CLIENT_REQUEST_CANCELLATION_BODY_BYTES.to_int64() {
+            return Ok(cancelled.val)
+          }
+          return Err("foreign cancellation point")
+        }
         if namespace_name == locator_by_id.key.namespace_name {
-          if read_key == locator_by_id.key.key && limit == locator_by_id.max_body_bytes {
+          if read_key == locator_by_id.key.key &&
+            limit == locator_by_id.max_body_bytes {
             return Ok(None)
           }
           return Err("foreign locator")
@@ -121,6 +135,18 @@ fn verify_node_values_first_write(
   )
   assert_eq(caps.val, 0)
   assert_eq(observed.val, 0)
+  let receipt = request_cancellation_fixture_row(first)
+  cancelled.val = Some(receipt)
+  assert_true(
+    select(anchor, None, true, binding, first) is Err(RequestCancelled),
+  )
+  cancelled.val = Some({ ..receipt, revision: 1L, })
+  assert_true(
+    select(anchor, None, true, binding, first) is Err(Observation("foreign")),
+  )
+  assert_eq(caps.val, 0)
+  assert_eq(observed.val, 3)
+  cancelled.val = None
   let selected = select(anchor, None, true, binding, first).unwrap()
   assert_true(caps.val > 0)
   verify_node_values_publisher(selected, publication_namespace, store_authority)

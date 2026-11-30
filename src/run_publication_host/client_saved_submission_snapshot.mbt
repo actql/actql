@@ -101,12 +101,13 @@ pub fn[E] confirm_client_saved_submission_cancellation(
     is Some(namespace_id) else {
     return Err(custody_lost)
   }
-  observe_client_accepted_cancellation_original(
+  confirm_client_cancellation_head_original(
     head,
     namespace_id,
     original.request,
     original.definition,
     row.revision,
+    value.record,
     read,
     custody_lost,
   ).map(_ => true)
@@ -311,35 +312,11 @@ fn[Plan, E] read_decoded_client_saved_submission_row(
       }
     }
   }
-  let state_original = match record.run_state_original {
-    None => None
-    Some(wire) => {
-      guard inspection is Some(original) else { return Err(custody_lost) }
-      match record.run_state_observation {
-        None => {
-          if validate_client_historical_run_state_original(
-              original.definition,
-              wire,
-            )
-            is Err(_) {
-            return Err(custody_lost)
-          }
-          None
-        }
-        Some((revision, Some(key))) =>
-          match
-            admit_client_retained_run_state_original(
-              original.definition,
-              wire,
-              revision,
-              key,
-            ) {
-            Ok(state) => Some(state)
-            Err(_) => return Err(custody_lost)
-          }
-        Some((_, None)) => return Err(custody_lost)
-      }
-    }
+  let state_original = match inspect_client_saved_submission_state_original(
+    record, inspection.map(value => value.definition), custody_lost,
+  ) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
   }
   let task_materials = match (run, inspection) {
     (Some(row), Some(original)) =>
@@ -623,4 +600,22 @@ pub fn[Plan, E] inspect_client_saved_submission_with_task_original(
     task_original,
     fund_task_read~,
   )
+}
+
+///|
+fn[E] inspect_client_saved_submission_state_original(
+  record : ClientSubmittedJournalEncoding,
+  definition : @publication.PublicationContract?,
+  custody_lost : E,
+) -> Result[ClientRetainedRunStateOriginal?, E] {
+  guard record.run_state_original is Some(wire) else { return Ok(None) }
+  guard definition is Some(contract) else { return Err(custody_lost) }
+  match record.run_state_observation {
+    None => validate_client_historical_run_state_original(contract, wire)
+      .map(_ => None).map_err(_ => custody_lost)
+    Some((revision, Some(key))) =>
+      admit_client_retained_run_state_original(contract, wire, revision, key)
+      .map(value => Some(value)).map_err(_ => custody_lost)
+    Some((_, None)) => Err(custody_lost)
+  }
 }

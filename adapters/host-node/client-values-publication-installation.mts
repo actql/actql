@@ -137,6 +137,9 @@ type Runtime = Readonly<{
   clientWithNodeValuesStoredPublication(saved: object, installation: SelectedNodeJournalInstallation,
     store: object, namespace: string, observedAuthority: string, words: readonly number[],
     read: ReadPhysical, current: () => boolean, consume: (owner: object, view: object, index: object) => boolean): unknown;
+  clientObserveNodeValuesRequestCancellationPublication(run: object, installation: SelectedNodeJournalInstallation,
+    store: object, namespace: string, observedAuthority: string, words: readonly number[],
+    read: ReadPhysical, current: () => boolean): unknown;
   clientAuthorizeNodeValuesInstalledResult(policy: object, saved: object, owner: object, view: object,
     account: unknown, resultName: string): boolean;
   clientReadNodeValuesResultDescriptionOriginals(owner: object, view: object, resultName: string, maxResults: number,
@@ -977,6 +980,23 @@ export function bindNodeValuesPublicationInstallation(
       if (stored.kind !== 'found') throw new TypeError('ClientNodeValuesDeliveryOriginalUnavailable');
       unacknowledgedTerminal.delete(payload);
       return Object.freeze({receiptCid: terminal.receiptCid, receiptWire: terminal.receiptWire});
+    },
+    observeRequestCancellationTerminal(run: object, journalCurrent: () => boolean, fund: SavedFunding): boolean {
+      if (typeof runtime.clientObserveNodeValuesRequestCancellationPublication !== 'function') {
+        throw new TypeError('ClientNodeValuesRequestCancellationPublicationUnavailable');
+      }
+      const physical = database.observePhysical();
+      return journal.withPublisherInstallation(moon, installation => database.store.read(rows => {
+        const current = () => journalCurrent() === true && rows.matchExact([]) &&
+          database.observePhysical() === physical && observeAuthority() === authority;
+        const observed = checked(runtime.clientObserveNodeValuesRequestCancellationPublication(
+          run, installation, original, namespace, observeAuthority(), physicalWords(database),
+          physicalPayloadRead(rows, fund), current));
+        if (typeof observed !== 'boolean' || !current()) {
+          throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');
+        }
+        return observed;
+      }));
     },
     matchesRun(request: object, retainedRequestCid: string, retainedBinding: string) {
       return journal.withPublisherInstallation(moon, installation =>

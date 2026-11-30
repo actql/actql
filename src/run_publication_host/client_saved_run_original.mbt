@@ -63,6 +63,25 @@ pub fn[E] inspect_client_saved_run_original(
   source_free? : Bool = false,
   invalid_observation? : E? = None,
 ) -> Result[ClientSavedRunOriginal, E] {
+  inspect_client_saved_run_with_wires(
+    reference, row, custody_lost, before_construction, retained_identity,
+    source_free, invalid_observation,
+  ).map(result => result.0)
+}
+
+///|
+fn[E] inspect_client_saved_run_with_wires(
+  reference : ClientSubmissionReferenceRecord,
+  row : ClientJournalPhysicalRow,
+  custody_lost : E,
+  before_construction : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  retained_identity : (ClientRequestIdentity, @publication.PublicationContract)?,
+  source_free : Bool,
+  invalid_observation : E?,
+) -> Result[(ClientSavedRunOriginal, String, String), E] {
   guard row.revision >= 0L && row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES else {
     return Err(custody_lost)
   }
@@ -105,7 +124,7 @@ pub fn[E] inspect_client_saved_run_original(
   }
   inspect_client_saved_run_policy_evidence(
     reference, row, run.request, run.definition, policy, restore, custody_lost,
-  ).map(evidence => { run, revision: row.revision, evidence, })
+  ).map(evidence => ({ run, revision: row.revision, evidence, }, policy, observation_wire))
 }
 
 ///|

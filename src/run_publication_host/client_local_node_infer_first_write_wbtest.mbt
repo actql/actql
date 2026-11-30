@@ -117,6 +117,9 @@ fn verify_node_infer_first_write(
       binding,
       1024,
       (namespace_name, row_key, _) => {
+        if namespace_name == CLIENT_REQUEST_CANCELLATION_NAMESPACE && row_key == key {
+          return Ok(None)
+        }
         if namespace_name == id.key.namespace_name && row_key == id.key.key {
           return Ok(None)
         }

@@ -59,3 +59,20 @@ pub fn client_node_local_publication_store_matches_run(
     physical,
   )
 }
+
+///|
+fn client_node_publication_observes_same_store(
+  original : @publication_host.ClientLocalPublicationStoreOriginal,
+  installation : ClientNodeLocalJournalInstallation,
+  namespace_id : String,
+  binding : String,
+  authority_cid : String,
+  words : Array[Double],
+) -> Bool {
+  guard node_local_publication_store_physical(words) is Some(physical) else {
+    return false
+  }
+  @publication_host.client_local_publication_store_observes_binding(
+    original, installation.installation, namespace_id, binding, authority_cid, physical,
+  )
+}

@@ -82,6 +82,8 @@ type PreparingRuntime = NameRuntime & Readonly<{
     maxRecords: number, maxRetainedLow: number, maxRetainedHigh: number,
     read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode, fundEncode: FundEncode,
     current: () => boolean): unknown;
+  clientBindNodeSubmissionPreparingAttempt(plan: RuntimeObject, namespace: string, attemptId: string,
+    fund: FundEncode): unknown;
   clientVisitNodeSubmissionPreparingStorage(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeSubmissionPreparing(plan: RuntimeObject, reference: string, scope: string,
     withAuthority: (use: (revisionLow: number, revisionHigh: number, body: Uint8Array,
@@ -222,11 +224,13 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
   const runtime = moon as PreparingRuntime;
   if (typeof runtime?.clientSubmittedIntentCid !== 'function' ||
       typeof runtime.clientPrepareNodeSubmissionPreparing !== 'function' ||
+      typeof runtime.clientBindNodeSubmissionPreparingAttempt !== 'function' ||
       typeof runtime.clientVisitNodeSubmissionPreparingStorage !== 'function' ||
       typeof runtime.clientConfirmNodeSubmissionPreparing !== 'function') {
     throw issue('ClientNodeValuesPreparingUnavailable');
   }
-  const record = async (input: Preparing, certify?: CertifyAttempt, name?: Name): Promise<Preparation | RetainedName> => {
+  const record = async (input: Preparing, certify?: CertifyAttempt, name?: Name, attemptId?: string):
+      Promise<Preparation | RetainedName> => {
     const {reference, intent, authorityScopeCid, observedAt, maxRecords, maxRetainedIntentBytes,
       current, reauthorize, fundBody, fundSubmission, fundRun, fundEncode} = input;
     if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 0x7fff_ffff ||
@@ -289,7 +293,15 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
           if (kind !== 'preparing' && kind !== 'expired' && kind !== 'not_yet_valid') {
             throw issue('InvalidClientNodeValuesPreparingOriginal');
           }
-          const plan = original(runtimeField(selected, 1));
+          const acceptedPlan = original(runtimeField(selected, 1));
+          let plan = acceptedPlan;
+          if (kind === 'preparing' && attemptId !== undefined) {
+            const bound = runtime.clientBindNodeSubmissionPreparingAttempt(acceptedPlan, input.namespaceId, attemptId, fundEncode);
+            if (runtimeIsError(bound) && runtimeField(bound, 0) === 'ClientSubmittedIntentCapacity') {
+              refuse(issue('ClientSubmittedIntentCapacity'), {kind: 'refused', reason: 'admission_capacity'});
+            }
+            plan = original(committedData(bound));
+          }
           const preparing = (guard: Parameters<VisitStorage>[0], mutate: Parameters<VisitStorage>[1]) =>
             runtime.clientVisitNodeSubmissionPreparingStorage(plan, guard, mutate);
           if (vacancy !== undefined && kind === 'preparing') {
@@ -359,7 +371,7 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
     let refusal: Readonly<{error: unknown; decision: AttemptDecision}> | undefined;
     try {
       const preparation = await record({...input, reference: original.submissionRef},
-        (error, decision) => {refusal = {error, decision};}, name);
+        (error, decision) => {refusal = {error, decision};}, name, original.attemptRef.attemptId);
       return Object.freeze({kind: 'prepared', attemptRef: original.attemptRef, preparation});
     } catch (error) {
       if (refusal === undefined || refusal.error !== error) throw error;

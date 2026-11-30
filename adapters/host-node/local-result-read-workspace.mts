@@ -18,7 +18,7 @@ type ResultRequest = Parameters<ResultWorkspace['begin']>[0];
 type JournalRequest = Parameters<Handler<'submit-intent' | 'submit-named-intent' | 'restart-intent' |
   'lookup-submission' | 'lookup-request'>>[0];
 type ResultMetadataRequest = ResultRequest | Parameters<Handler<
-  'delivery-attempt' | 'attach' | 'status' | 'wait' | 'owner-observations' | 'cancel' | 'lookup-cancellation'>>[0] | JournalRequest;
+  'delivery-attempt' | 'attach' | 'status' | 'wait' | 'owner-observations' | 'cancel' | 'lookup-cancellation' | 'cancel-request'>>[0] | JournalRequest;
 type ExplanationRequest = Parameters<Parameters<typeof installClientRunExplanation>[0]['authorize']>[0];
 type InspectionRequest = Parameters<Parameters<typeof installClientRunInspect>[0]['authorize']>[0];
 type ControlRequest = Parameters<Parameters<typeof installClientControlOperationLookup>[0]['authorize']>[0];

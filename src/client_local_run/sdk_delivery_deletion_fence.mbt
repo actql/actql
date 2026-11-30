@@ -81,6 +81,26 @@ pub fn local_sdk_delivery_deletion_fence_for_saved(
 }
 
 ///|
+/// Select the same deletion marker from the exact authenticated Request and
+/// internally admitted Run. The Submission need not be publicly Ready yet.
+pub fn local_sdk_delivery_deletion_fence_for_request_cancellation(
+  selected : @host.ClientRequestCancellationRun,
+  publication_namespace_id : String,
+) -> Result[
+  LocalSDKDeliveryDeletionFence,
+  @publication.PublicationPublisherIssue,
+] {
+  let (request, definition, _) = @host.client_request_cancellation_run_publication_originals(
+    selected,
+  )
+  local_sdk_delivery_deletion_fence_coordinates(
+    publication_namespace_id,
+    @host.client_request_authority_scope_cid(request),
+    @publication.publication_contract_identity(definition),
+  )
+}
+
+///|
 fn local_sdk_delivery_deletion_fence_coordinates(
   namespace_id : String,
   authority_scope_cid : String,

@@ -73,6 +73,69 @@ pub fn client_with_node_values_stored_publication(
     Ok(value) => value
     Err(_) => return Err(OriginalChanged)
   }
+  with_node_values_stored_publication_original(
+    request, definition, binding, fence, installation, store, namespace_id,
+    observed_authority_cid, coordinates, physical_read, current, consume,
+  )
+}
+
+///|
+/// Observe terminal publication for the exact internally admitted Run,
+/// including a Run whose outer Submission is still Preparing.
+#export_name("clientObserveNodeValuesRequestCancellationPublication")
+pub fn client_observe_node_values_request_cancellation_publication(
+  run : @publication_host.ClientRequestCancellationRun,
+  installation : ClientNodeLocalJournalInstallation,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+  namespace_id : String,
+  observed_authority_cid : String,
+  coordinates : Array[Double],
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  current : () -> Bool,
+) -> Result[Bool, ClientNodeValuesStoredPublicationIssue] {
+  let (request, definition, retained_binding) = @publication_host.client_request_cancellation_run_publication_originals(
+    run,
+  )
+  guard current() &&
+    retained_binding is Some(binding) &&
+    client_node_publication_observes_same_store(
+      store, installation, namespace_id, binding, observed_authority_cid,
+      coordinates,
+    ) &&
+    @client_local_run.local_sdk_delivery_deletion_fence_for_request_cancellation(
+      run, namespace_id,
+    )
+    is Ok(fence) else {
+    return Err(OriginalChanged)
+  }
+  with_node_values_stored_publication_original(
+    request, definition, binding, fence, installation, store, namespace_id,
+    observed_authority_cid, coordinates, physical_read, current,
+    (_, _, _) => true,
+  ).map(disposition => disposition != 0)
+}
+
+///|
+fn with_node_values_stored_publication_original(
+  request : @publication_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  binding : String,
+  fence : @client_local_run.LocalSDKDeliveryDeletionFence,
+  installation : ClientNodeLocalJournalInstallation,
+  store : @publication_host.ClientLocalPublicationStoreOriginal,
+  namespace_id : String,
+  observed_authority_cid : String,
+  coordinates : Array[Double],
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  current : () -> Bool,
+  consume : (
+    @publication.PublicationCommitPreparation,
+    @publication.PublicationCommitReadView,
+    @publication.PublicationContract,
+  ) -> Bool,
+) -> Result[Int, ClientNodeValuesStoredPublicationIssue] {
+  let scope = @publication_host.client_request_authority_scope_cid(request)
+  let definition_cid = @publication.publication_contract_identity(definition)
   let check = () => if current() { Ok(()) } else { Err(1) }
   match
     fence.observe(

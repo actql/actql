@@ -2,6 +2,7 @@
 struct ClientNodeSubmissionPreparing {
   authority : ClientJournalPhysicalRow
   next_authority : Bytes?
+  attempt : ClientJournalPhysicalMutation?
   preparing : ClientNodePreparingRows?
   reference : ClientSubmissionReferenceRecord
   max_records : Int
@@ -12,6 +13,7 @@ priv struct ClientNodePreparingRows {
   issued : ClientJournalPhysicalRow
   usage : ClientJournalPhysicalRow
   append : ClientSubmittedJournalAppend
+  intent_cid : String
   next_usage : Bytes
 }
 
@@ -148,7 +150,7 @@ pub fn[E] prepare_client_node_submission_preparing(
         revision == usage.revision else {
         return Err(Observation(custody_lost))
       }
-      (Some({ issued, usage, append, next_usage, }), None)
+      (Some({ issued, usage, append, intent_cid: client_submitted_intent_cid(intent), next_usage, }), None)
     }
     Err(EpochRejected(validity)) => (None, Some(validity))
     Err(issue) => return Err(issue)
@@ -164,6 +166,7 @@ pub fn[E] prepare_client_node_submission_preparing(
   let plan : ClientNodeSubmissionPreparing = {
     authority,
     next_authority,
+    attempt: None,
     preparing,
     reference,
     max_records,
@@ -219,7 +222,7 @@ pub fn visit_client_node_submission_preparing_writes(
     ) {
     return false
   }
-  guard value.preparing is Some({ issued, usage, append, next_usage, }) else {
+  guard value.preparing is Some({ issued, usage, append, next_usage, .. }) else {
     return true
   }
   let (key, preparing, _, next_issued) = client_submitted_journal_append_rows(
@@ -237,5 +240,9 @@ pub fn visit_client_node_submission_preparing_writes(
     Some(usage.revision),
     next_usage,
   ) &&
-  write("client_submitted_intents", key, None, preparing)
+  write("client_submitted_intents", key, None, preparing) &&
+  (match value.attempt {
+    Some(attempt) => write(attempt.target.namespace_name, attempt.target.key, None, attempt.body)
+    None => true
+  })
 }

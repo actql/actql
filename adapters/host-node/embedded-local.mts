@@ -3762,7 +3762,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     }
     const cancellation = installNodeValuesCancellation(moon, local.journal);
     type CancellationRequest = HostRequest<'cancel' | 'lookup-cancellation'>;
-    const cancellationCurrent = (request: CancellationRequest, observe: boolean) => () => {
+    const cancellationCurrent = (request: CancellationRequest | HostRequest<'cancel-request'>, observe: boolean) => () => {
       request.signal?.throwIfAborted();
       if (!hostConnection(request)) return false;
       const decision = moon.executionAuthorizationEvaluate(currentAccount(), local.principal, local.connection,
@@ -3810,6 +3810,20 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             {terminal: observed.stored.kind === 'found', withCurrent: observed.withCurrent},
             () => {dispatch.cancel(request.ref);});
         });
+      },
+      cancelRequest: request => {
+        const authorized = cancellationCurrent(request, false);
+        if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');
+        workspace.begin(request);
+        let failure: unknown;
+        try {
+          const fund = {...bindNodeJournalReadFunding(workspace, request),
+            encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};
+          return cancellation.cancelRequest(scope, request.requestId, fund, authorized,
+            (run, live) => publication.observeRequestCancellationTerminal(run, live, fund),
+            ref => {dispatch.cancel(ref);});
+        } catch (cause) {failure = cause; throw cause;}
+        finally {workspace.close(request, failure);}
       },
       lookupCancellation: request => withCancellation(request, cancellationCurrent(request, true), ({target, fund, current}) =>
         cancellation.lookup(target, fund, current)),

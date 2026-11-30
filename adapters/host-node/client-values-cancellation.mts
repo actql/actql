@@ -1,10 +1,10 @@
-import {runtimeField, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError, runtimeUnboxedReferenceOption} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, stageSdkDeliveryStoragePlan}
   from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {bindNodeValuesSavedRead} from './client-values-saved-original.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
-import type {WireCancellationAttempt, WireCancellationLookup, WireRunRef} from '../../packages/client-wire/index.js';
+import type {WireCancellationAttempt, WireCancellationLookup, WireRequestCancellation, WireRunRef} from '../../packages/client-wire/index.js';
 
 type SavedRead = ReturnType<typeof bindNodeValuesSavedRead>;
 type Rows = Parameters<SavedRead>[1];
@@ -20,7 +20,16 @@ type Publication = Readonly<{
   terminal: boolean;
   withCurrent<Value extends SynchronousRuntimeData>(use: () => Value): Value;
 }>;
+type RequestScope = Pick<WireRunRef, 'namespaceId' | 'authorityScopeCid'>;
+type AuthenticateEpoch = (payload: string, tag: Uint8Array) => boolean;
 type Runtime = Readonly<{
+  clientPrepareNodeRequestCancellation(namespace: string, scope: string, requestId: string, point: ReadRows,
+    authenticate: AuthenticateEpoch, terminal: (run: object) => boolean, submission: Funding['submission'],
+    decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
+  clientVisitNodeRequestCancellationStorage(plan: object, ...visit: StorageVisit): boolean;
+  clientConfirmNodeRequestCancellation(plan: object, namespace: string, scope: string, requestId: string, point: ReadRows,
+    authenticate: AuthenticateEpoch, submission: Funding['submission'], encode: Funding['encode'],
+    current: () => boolean): boolean;
   clientPrepareNodeValuesCancellation(saved: object, namespace: string, id: string, revision: number,
     attemptId: string, maxRecords: number, terminal: boolean, point: ReadRows, scan: ReadRows,
     decode: Funding['run'], encode: Funding['encode'], current: () => boolean): unknown;
@@ -70,6 +79,66 @@ export function installNodeValuesCancellation(moon: unknown, journal: NodeValues
     });
   }
   return Object.freeze({
+    cancelRequest(scope: RequestScope, requestId: string, fund: Funding, current: () => boolean,
+      terminal: (run: object, current: () => boolean) => boolean, stop: (ref: WireRunRef) => void): WireRequestCancellation {
+      const {namespaceId, authorityScopeCid} = scope;
+      let staged: Readonly<{plan: object; ref?: WireRunRef}> | undefined;
+      let rolledBack = false;
+      const scoped = (rows: Rows) => () => rows.matchExact([]) && current() === true;
+      let response: WireRequestCancellation;
+      try {
+        ({result: response} = journal.facts.write(rows => {
+          const live = scoped(rows);
+          if (!live()) throw unavailable();
+          return journal.epoch.withOriginal(rows, fund.body, authority => {
+            const [point] = physicalReads(rows, fund);
+            const raw = runtime.clientPrepareNodeRequestCancellation(namespaceId, authorityScopeCid, requestId,
+              point, authority.authenticate, run => terminal(run, live), fund.submission, fund.run, fund.encode, live);
+            if (runtimeIsError(raw)) {
+              const code = runtimeField(raw, 0);
+              if (typeof code === 'string') throw Object.assign(new Error(code), {code});
+            }
+            const reply = checked(raw);
+            const plan = runtimeField(reply, 0), kind = runtimeField(reply, 1);
+            const target = runtimeUnboxedReferenceOption(runtimeField(reply, 2));
+            if (plan === null || typeof plan !== 'object' || Reflect.has(plan, 'then') ||
+                (kind !== 'accepted' && kind !== 'already_requested' && kind !== 'already_terminal')) throw unavailable();
+            let result: WireRequestCancellation = Object.freeze({requestId, kind});
+            if (target !== undefined) {
+              const runDefinitionCid = runtimeField(target, 0), revision = runtimeField(target, 1);
+              if (typeof runDefinitionCid !== 'string' || typeof revision !== 'number' ||
+                  !Number.isSafeInteger(revision) || revision < 0) throw unavailable();
+              const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});
+              result = Object.freeze({requestId, kind, ref, revision});
+            }
+            if (kind === 'accepted') {
+              stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
+                runtime.clientVisitNodeRequestCancellationStorage(plan, guard, mutation));
+              staged = Object.freeze({plan, ref: result.ref});
+            }
+            if (!live()) throw unavailable();
+            return result;
+          });
+        }, () => {rolledBack = true; return undefined;}));
+      } catch (primary) {
+        if (staged !== undefined && !rolledBack) {
+          const pending = staged;
+          try {
+            const confirmed = journal.facts.recoverConfirmedWrite(primary, rows => {
+              const live = scoped(rows);
+              if (!live()) return false;
+              return journal.epoch.withOriginal(rows, fund.body, authority =>
+                runtime.clientConfirmNodeRequestCancellation(pending.plan, namespaceId, authorityScopeCid, requestId,
+                  physicalReads(rows, fund)[0], authority.authenticate, fund.submission, fund.encode, live));
+            });
+            if (confirmed && pending.ref !== undefined) stop(pending.ref);
+          } catch { /* Preserve the original unknown outcome and existing fence. */ }
+        }
+        throw primary;
+      }
+      if (staged !== undefined && response.ref !== undefined) stop(response.ref);
+      return response;
+    },
     cancel(target: Lookup, attemptId: string, fund: Funding, current: () => boolean,
       publication: Publication, stop: () => void): WireCancellationAttempt {
       let original: Readonly<{plan: object; stop: boolean}> | undefined;

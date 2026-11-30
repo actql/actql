@@ -17,7 +17,8 @@ fn node_values_cancellation_bound(table : String, max_records : Int) -> Int64? {
       Some(max_records.to_string().length().to_int64())
     "client_runs" =>
       Some(@publication_host.CLIENT_RUN_JOURNAL_BODY_BYTES.to_int64())
-    _ => None
+    _ =>
+      @publication_host.client_request_cancellation_inventory_row_bound(table)
   }
 }
 
@@ -97,8 +98,12 @@ fn node_values_cancellation_inventory(
   // An exclusive cursor at the empty key must never hide a corrupt sibling.
   for
     table in [
-      "client_cancel_custody", "client_cancellations", "client_cancel_originals",
-      "client_run_custody", "client_runs",
+      "client_cancel_custody",
+      "client_cancellations",
+      "client_cancel_originals",
+      "client_run_custody",
+      "client_runs",
+      @publication_host.CLIENT_REQUEST_CANCELLATION_NAMESPACE,
     ] {
     match point(table, "") {
       Ok(None) => ()
@@ -396,4 +401,164 @@ pub fn client_observe_node_values_cancellation(
     Ok(@publication_host.UnresolvedCancellationHistory) => Ok(None)
     _ => Err(2)
   }
+}
+
+///|
+fn node_request_cancellation_target(
+  namespace_id : String,
+  scope : String,
+  request_id : String,
+  read : (String, String, Int64) -> ClientNodeSubmissionPhysicalRowReply,
+  authenticate : (String, Bytes) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Result[@publication_host.ClientRequestCancellationTarget?, String] {
+  @publication_host.read_client_request_cancellation_target(
+    namespace_id,
+    scope,
+    request_id,
+    read,
+    stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
+    bytes => fund_encode(bytes, 1, 0),
+    reference => {
+      client_authenticate_node_submission_epoch(
+        @publication_host.client_submission_reference_record_epoch(reference),
+        scope,
+        authenticate,
+      )
+      is Ok(_)
+    },
+    current,
+  ).map_err(issue => {
+    match issue {
+      @publication_host.ClientRequestCancellationTargetIssue::Unauthorized =>
+        "ClientRequestCancellationDenied"
+      _ => "ClientRequestCancellationUnavailable"
+    }
+  })
+}
+
+///|
+#export_name("clientPrepareNodeRequestCancellation")
+pub fn client_prepare_node_request_cancellation(
+  namespace_id : String,
+  scope : String,
+  request_id : String,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  authenticate : (String, Bytes) -> Bool,
+  terminal : (@publication_host.ClientRequestCancellationRun) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_run : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Result[
+  (
+    @publication_host.ClientRequestCancellationJournalWrite,
+    String,
+    (String, Double)?,
+  ),
+  String,
+] {
+  let read = (table, key, extent) => {
+    client_node_submission_read_point(physical_read, table, key, extent)
+  }
+  let target = match
+    node_request_cancellation_target(
+      namespace_id, scope, request_id, read, authenticate, fund_submission, fund_encode,
+      current,
+    ) {
+    Ok(Some(value)) => value
+    Ok(None) => return Err("ClientRequestNotFound")
+    Err(issue) => return Err(issue)
+  }
+  @publication_host.prepare_client_request_cancellation_journal_write(
+    target,
+    read,
+    run => Ok(terminal(run)),
+    stage => client_fund_node_run_journal_decode(stage, fund_run),
+    (bytes, nodes, depth) => {
+      if fund_encode(bytes, nodes, depth) {
+        Ok(())
+      } else {
+        Err(@publication_host.CapacityExceeded)
+      }
+    },
+    current,
+  )
+  .map_err(issue => {
+    match issue {
+      @publication_host.ClientRequestCancellationTransferIssue::Unauthorized =>
+        "ClientRequestCancellationDenied"
+      _ => "ClientRequestCancellationUnavailable"
+    }
+  })
+  .map(plan => {
+    let (action, run) = @publication_host.client_request_cancellation_journal_write_outcome(
+      plan,
+    )
+    let kind = match action {
+      @publication_host.AcceptCancellation => "accepted"
+      @publication_host.AlreadyRequested => "already_requested"
+      @publication_host.AlreadyTerminal => "already_terminal"
+    }
+    (plan, kind, run.map(value => (value.0, value.1.to_double())))
+  })
+}
+
+///|
+#export_name("clientVisitNodeRequestCancellationStorage")
+pub fn client_visit_node_request_cancellation_storage(
+  plan : @publication_host.ClientRequestCancellationJournalWrite,
+  guard_row : (String, String, Double, Double, Bytes) -> Bool,
+  mutation : (String, String, Bool, Double, Double, Bytes) -> Bool,
+) -> Bool {
+  let (guards, writes) = @publication_host.client_request_cancellation_journal_write_rows(
+    plan,
+  )
+  if !client_visit_node_submission_exact_rows(guards, guard_row) {
+    return false
+  }
+  for write in writes {
+    if !client_visit_node_submission_mutation(
+        write.target.namespace_name,
+        write.target.key,
+        write.expected_revision,
+        write.body,
+        mutation,
+      ) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+#export_name("clientConfirmNodeRequestCancellation")
+pub fn client_confirm_node_request_cancellation(
+  plan : @publication_host.ClientRequestCancellationJournalWrite,
+  namespace_id : String,
+  scope : String,
+  request_id : String,
+  physical_read : ClientNodeSubmissionPhysicalRead,
+  authenticate : (String, Bytes) -> Bool,
+  fund_submission : ClientNodeJournalDecodeFunding,
+  fund_encode : (Int, Int, Int) -> Bool,
+  current : () -> Bool,
+) -> Bool {
+  let read = (table, key, extent) => {
+    client_node_submission_read_point(physical_read, table, key, extent)
+  }
+  guard node_request_cancellation_target(
+      namespace_id, scope, request_id, read, authenticate, fund_submission, fund_encode,
+      current,
+    )
+    is Ok(Some(target)) else {
+    return false
+  }
+  @publication_host.confirm_client_request_cancellation_journal_write(
+    plan, target, read, 2,
+  )
+  is Ok(_) &&
+  current()
 }
