@@ -6051,3 +6051,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/nearest-join-identity.test.d.mts
 /scripts/time-series-primary-identity.test.mjs
 /scripts/time-series-primary-identity.test.d.mts
+/scripts/packed-composition-child.mjs
+/scripts/packed-composition-child.d.mts
+/scripts/packed-composition-child.test.mjs
+/scripts/packed-composition-child.test.d.mts

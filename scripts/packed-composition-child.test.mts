@@ -3,15 +3,25 @@ import {EventEmitter} from 'node:events';
 import test from 'node:test';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
 
+type ChildPorts = NonNullable<Parameters<typeof runPackedCompositionChild>[1]>;
+type SpawnArgs = Parameters<NonNullable<ChildPorts['spawnChild']>>;
+type Observed = {
+  spawns: SpawnArgs[]; starts: string[]; kills: NodeJS.Signals[]; cleared: unknown[];
+  killResult?: boolean; fire?: () => void; milliseconds?: number;
+};
+type ChildDouble = EventEmitter & {
+  stdout: EventEmitter; stderr: EventEmitter; kill(signal: NodeJS.Signals): boolean;
+};
+
 function packedChildPorts() {
-  const child = new EventEmitter();
+  const child = new EventEmitter() as ChildDouble;
   child.stdout = new EventEmitter();
   child.stderr = new EventEmitter();
-  const observed = {spawns: [], starts: [], kills: [], cleared: []};
+  const observed: Observed = {spawns: [], starts: [], kills: [], cleared: []};
   const timer = {};
-  child.kill = signal => { observed.kills.push(signal); return observed.killResult; };
+  child.kill = signal => { observed.kills.push(signal); return observed.killResult!; };
   observed.killResult = true;
-  const ports = {
+  const ports: ChildPorts = {
     spawnChild: (...args) => { observed.spawns.push(args); return child; },
     setTimer: (callback, milliseconds) => {
       observed.fire = callback;
@@ -47,7 +57,7 @@ test('packed child diagnostics preserve original invocation and expected held or
 });
 
 test('packed child diagnostics distinguish original exit or signal without claiming timer expiry', async () => {
-  for (const [code, signal] of [[7, null], [null, 'SIGTERM']]) {
+  for (const [code, signal] of [[7, null], [null, 'SIGTERM']] as const) {
     const {child, observed, ports, timer} = packedChildPorts();
     const result = runPackedCompositionChild({script: 'effect-run.mjs', cwd: '/original',
       env: {}, args: ['private-phase', 'private-argument'],
@@ -56,8 +66,8 @@ test('packed child diagnostics distinguish original exit or signal without claim
     child.stderr.emit('data', 'original stderr');
     child.emit('close', code, signal);
     await assert.rejects(result, error => {
-      assert.ok(error.message.startsWith('effect-run.mjs failed:\noriginal stdout\noriginal stderr\n'));
-      const detail = JSON.parse(error.message.split('packed child close ')[1]);
+      assert.ok((error as Error).message.startsWith('effect-run.mjs failed:\noriginal stdout\noriginal stderr\n'));
+      const detail = JSON.parse((error as Error).message.split('packed child close ')[1]);
       assert.deepEqual(detail, {script: 'effect-run.mjs', source: 'unclassified',
         protocol: 'unclassified', phase: 'unclassified', code, signal,
         timerFired: false, killReturned: null});
@@ -78,14 +88,14 @@ test('packed child diagnostics record timer and kill result but still await orig
       env: {}, args: ['rce-resume'], source: 'infer-graph-edge', protocol: 'https'}, ports);
     let settled = false;
     result.then(() => { settled = true; }, () => { settled = true; });
-    observed.fire();
+    observed.fire!();
     await Promise.resolve();
     assert.equal(settled, false);
     assert.deepEqual(observed.kills, ['SIGKILL']);
     assert.deepEqual(observed.cleared, []);
     child.emit('close', null, 'SIGKILL');
     await assert.rejects(result, error => {
-      const detail = JSON.parse(error.message.split('packed child close ')[1]);
+      const detail = JSON.parse((error as Error).message.split('packed child close ')[1]);
       assert.equal(detail.code, null);
       assert.equal(detail.signal, 'SIGKILL');
       assert.equal(detail.timerFired, true);
