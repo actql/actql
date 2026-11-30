@@ -6077,3 +6077,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/events-bridge/check.mjs
 /proofs/events-bridge/observations.d.mts
 /proofs/events-bridge/observations.mjs
+/scripts/javascript-source-inventory.mjs
+/scripts/javascript-source-inventory.d.mts
+/scripts/javascript-source-inventory.test.mjs
+/scripts/javascript-source-inventory.test.d.mts
