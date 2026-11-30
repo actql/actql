@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "bac9a58f6e017986a738cedfa85498b8d8c678daa244e3f389d1dfb9febfab92",
+  "syntaxProjectionSha256": "3c1a505a981e4cfb32208089b27725b5ff37f199dd82f01be693e5f56c975a9a",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -77596,7 +77596,8 @@
           "name": "_physical_body_batch_sql",
           "parameters": [
             "count",
-            "guards"
+            "guards",
+            "funded"
           ]
         },
         {
@@ -77621,7 +77622,7 @@
           ]
         }
       ],
-      "sha256": "f8f5fc3b725e4accb9cb1a21a33ed774948e1e6ffe6fc1dba58f6f5f0f8cbf04",
+      "sha256": "66e913a122ce0b12dee62c698a723838fcdb9c07eb14a8b1c3144def53778e6f",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [

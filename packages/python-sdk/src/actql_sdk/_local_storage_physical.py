@@ -124,7 +124,7 @@ def _encode_physical_body_batch(
 # The Common physical response has a fixed control (16 bytes) and a
 # positional slot (32 bytes). Only present prefix members carry key and body.
 @cache
-def _physical_body_batch_sql(count: int, guards: int) -> str:
+def _physical_body_batch_sql(count: int, guards: int, *, funded: bool = False) -> str:
     requested = ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
     if guards:
         expected = ', '.join('(?, ?, ?, ?)' for _ in range(guards))
@@ -141,23 +141,41 @@ def _physical_body_batch_sql(count: int, guards: int) -> str:
             )"""
     else:
         source = 'source AS (SELECT 1 AS matches)'
-    return f"""WITH {source}, requested(ordinal, namespace, record_key, body_limit, key_bytes) AS (VALUES {requested}),
-        headers AS MATERIALIZED (
-            SELECT ordinal, requested.namespace, requested.record_key, key_bytes, stored.revision,
-                CASE WHEN typeof(stored.body) = 'blob' THEN length(stored.body) END AS extent,
-                CASE WHEN stored.record_key IS NULL THEN 0
-                     WHEN typeof(stored.revision) <> 'integer' OR stored.revision < 0
-                        OR typeof(stored.body) <> 'blob' THEN 2
-                     WHEN length(stored.body) > body_limit THEN 3
-                     ELSE 1 END AS status
-            FROM (SELECT 1 FROM source WHERE matches = 1)
-            CROSS JOIN requested
-            LEFT JOIN main.actql_records AS stored
-              ON stored.namespace = requested.namespace AND stored.record_key = requested.record_key
+    usable = "typeof(stored.revision) = 'integer' AND stored.revision >= 0 AND typeof(stored.body) = 'blob'"
+    point = f"""requested.ordinal, requested.namespace, requested.record_key, requested.key_bytes, stored.revision,
+        CASE WHEN typeof(stored.body) = 'blob' THEN length(stored.body) END AS extent,
+        CASE WHEN stored.record_key IS NULL THEN 0
+             WHEN NOT ({usable}) THEN 2
+             WHEN length(stored.body) > body_limit THEN 3
+             ELSE 1 END AS status"""
+    lookup = """LEFT JOIN main.actql_records AS stored
+        ON stored.namespace = requested.namespace AND stored.record_key = requested.record_key"""
+    if funded:
+        # Enter the next point only after this one admits its geometry. The
+        # paid worst case lets this same cursor provide the body immediately.
+        observed = f"""walk(ordinal, namespace, record_key, key_bytes, revision, extent, status, body) AS (
+            SELECT -1, NULL, NULL, NULL, NULL, NULL, 0, NULL FROM source WHERE matches = 1
+            UNION ALL
+            SELECT {point}, CASE WHEN {usable} AND length(stored.body) <= body_limit THEN stored.body END
+            FROM walk CROSS JOIN requested ON requested.ordinal = walk.ordinal + 1
+            {lookup}
+            WHERE walk.status < 2
+        ), prefix AS MATERIALIZED (SELECT * FROM walk WHERE ordinal >= 0)"""
+        body = 'prefix.body'
+    else:
+        observed = f"""headers AS MATERIALIZED (
+            SELECT {point}
+            FROM (SELECT 1 FROM source WHERE matches = 1) CROSS JOIN requested
+            {lookup}
         ), prefix AS MATERIALIZED (
             SELECT * FROM headers
             WHERE ordinal <= COALESCE((SELECT MIN(ordinal) FROM headers WHERE status >= 2), {count - 1})
-        ), geometry AS (
+        )"""
+        body = """(SELECT body FROM main.actql_records AS original
+                   WHERE original.namespace = prefix.namespace AND original.record_key = prefix.record_key)"""
+    cte = 'WITH RECURSIVE' if funded else 'WITH'
+    return f"""{cte} {source}, requested(ordinal, namespace, record_key, body_limit, key_bytes) AS (VALUES {requested}),
+        {observed}, geometry AS (
             SELECT 16 + COALESCE(SUM(32 + CASE WHEN status = 1 THEN key_bytes + extent ELSE 0 END), 0)
                 AS required, COALESCE(SUM(CASE WHEN status = 1 THEN extent ELSE 0 END), 0)
                 AS payload_bytes FROM prefix
@@ -166,10 +184,7 @@ def _physical_body_batch_sql(count: int, guards: int) -> str:
                 CASE WHEN status = 1 THEN revision END AS revision,
                 CASE WHEN status = 1 THEN extent END AS extent,
                 required,
-                CASE WHEN status = 1 AND required <= ? AND payload_bytes <= ?
-                    THEN (SELECT body FROM main.actql_records AS original
-                          WHERE original.namespace = prefix.namespace AND original.record_key = prefix.record_key)
-                END AS body
+                CASE WHEN status = 1 AND required <= ? AND payload_bytes <= ? THEN {body} END AS body
             FROM prefix CROSS JOIN geometry
         )
         SELECT matches, ordinal, status, revision, extent, required, body
@@ -771,10 +786,16 @@ class _SQLiteByteDatabase:
                 or not 0 < len(targets) <= _STAGED_DELIVERY_BODY_BUNDLE_KEYS
                 or len(guards) > _TARGET_READ_KEYS):
             raise ValueError('Invalid original Local physical body batch')
-        binds = (*_record_parameters(guards), *_record_parameters(targets), capacity,
-                 capacity if body_capacity is None else body_capacity)
+        body_capacity = capacity if body_capacity is None else body_capacity
+        funded = False
+        if len(targets) == 2 and not guards:
+            payload_bound = sum(limit for _, limit, _ in targets)
+            response_bound = _PHYSICAL_BODY_CONTROL + len(targets) * _PHYSICAL_BODY_SLOT + payload_bound
+            response_bound += sum(key_bytes for _, _, key_bytes in targets)
+            funded = payload_bound <= body_capacity and response_bound <= capacity
+        binds = (*_record_parameters(guards), *_record_parameters(targets), capacity, body_capacity)
         rows = self._connection.execute(
-            _physical_body_batch_sql(len(targets), len(guards)), binds).fetchall()
+            _physical_body_batch_sql(len(targets), len(guards), funded=funded), binds).fetchall()
         if rows == [(0, None, None, None, None, None, None)]:
             return None
         if (not rows or len(rows) > len(targets)
