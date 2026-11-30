@@ -40,6 +40,7 @@ type Installation = Readonly<{
   authorizeStart(submission: Submission, run: AuthorizeStart): unknown;
   stopFacts(ref: Reference, failureObserved: boolean): ReturnType<StopFacts>;
   start: Start;
+  startModel?: Start;
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
 }> & PublisherSelection;
 
@@ -83,6 +84,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       selectPublicationBinding, fundBody, fundDecode: fundRun, fundConstruction: fundEncode,
     };
     const originalProgram = submission.preparedProgram;
+    const startOriginal = bound.model === true ? original.startModel : start;
+    if (startOriginal === undefined) throw unavailable();
     let accepted: ReturnType<FirstWrite>;
     if (bound.model === true) {
       if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
@@ -99,7 +102,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => stopFacts(ref, failureObserved));
-    void start(submission, requested, {ref, runDefinition: definition},
+    void startOriginal(submission, requested, {ref, runDefinition: definition},
       {plan, managedRun, valuesDispatch});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   };
