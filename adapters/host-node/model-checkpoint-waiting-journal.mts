@@ -1,4 +1,4 @@
-import {runtimeField} from '../host-common/compiler-binding.generated.mjs';
+import {runtimeField, runtimeIsError} from '../host-common/compiler-binding.generated.mjs';
 import {bindDeliveryStorageRead, stageSdkDeliveryStoragePlan} from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -66,7 +66,8 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<Node
     if (!current(rows)) throw new Error('ModelWaitingCheckpointRunChanged');
   }
 
-  return (gate: GateBody): Waiting => {
+  let confirmed: Readonly<{checkpoint: Waiting; read: Observe}> | undefined;
+  const persist = (gate: GateBody): Waiting => {
     let staged: Observe | undefined;
     let rolledBack = false;
     const observe = (rows: Rows, original: Observe) => {
@@ -106,12 +107,39 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<Node
           recovered = observe(rows, exact);
           return true;
         });
-        if (confirmed && recovered !== undefined) return recovered;
+        if (confirmed && recovered !== undefined) {
+          return retain(recovered, exact);
+        }
       } catch {
         // Preserve the original uncertainty if the exact Read is refused.
       }
       throw primary;
     }
-    return facts.read(rows => observe(rows, original));
+    return retain(facts.read(rows => observe(rows, original)), original);
   };
+
+  function retain(checkpoint: Waiting, read: Observe): Waiting {
+    confirmed = {checkpoint, read};
+    return checkpoint;
+  }
+
+  // The gate projects its result into a new object after an await. A CID can
+  // select only this Run's already confirmed write in this bound Journal.
+  return Object.freeze(Object.assign(persist, {
+    observeCommitted(checkpointCid: string, expected: Pick<Run, 'request' | 'definition'> & {facts: Facts}):
+      Waiting | undefined {
+      const saved = confirmed;
+      if (saved === undefined || saved.checkpoint.checkpointCid !== checkpointCid ||
+          expected.facts !== facts || expected.request !== run.request || expected.definition !== run.definition) {
+        return undefined;
+      }
+      return facts.read(rows => {
+        if (!current(rows)) return undefined;
+        const result = saved.read(readBody(rows), () => current(rows));
+        if (runtimeIsError(result) || !current(rows)) return undefined;
+        const observed = waitingOriginal(checked(result));
+        return observed.checkpointCid === checkpointCid ? observed : undefined;
+      });
+    },
+  }));
 }
