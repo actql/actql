@@ -462,33 +462,49 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
   let connection = @host.bind_client_journal_physical_connection(database)
   let generation = @host.bind_client_journal_fact_generation(connection)
   let mark = connection.observe_read_stamp(database, 3U).unwrap()
-  let observed = generation.admit_read(mark).unwrap()
-  let encoding = prepare_local_sdk_payload_encoding_for_source(
-    source,
-    fixture.account,
-    fixture.original,
-    fixture.selection,
-    "sha256:" + "a".repeat(64),
-    fixture.owner,
-    fixture.view,
-    first,
-    "answer",
-    "jsonl",
-    "sdk-read-original",
-    "2026-10-13T00:00:05.000Z",
-    16,
-    65536,
-    65536,
-    read,
-    () => Ok(()),
-    saved_read=Some((4L, observed)),
+  let observed = generation.admit_read_with_return(mark, 4L, 0L).unwrap()
+  let publication_database : @host.ClientJournalPhysicalDatabaseIdentity = {
+    device: 11UL,
+    inode: 19UL,
+  }
+  let publication_connection = @host.bind_client_journal_physical_connection(
+    publication_database,
+  )
+  let publication_generation = @host.bind_client_journal_fact_generation(
+    publication_connection,
+  )
+  let publication_mark = publication_connection.observe_read_stamp(
+    publication_database, 3U,
   ).unwrap()
-  let next = generation.admit_read(mark).unwrap()
+  let publication_observed = publication_generation.admit_read_with_return(
+    publication_mark, 8L, 0L,
+  ).unwrap()
+  let current_at = "2026-10-13T00:00:05.000Z"
+  let prepare = (read_frame : LocalSDKSavedRead) => {
+    prepare_local_sdk_payload_encoding_for_source(
+      source, fixture.account, fixture.original, fixture.selection,
+      "sha256:" + "a".repeat(64), fixture.owner, fixture.view, first, "answer",
+      "jsonl", "sdk-read-original", current_at, 16, 65536, 65536, read,
+      () => Ok(()), saved_read=Some(read_frame),
+    ).unwrap()
+  }
+  let encoding = prepare({
+    journal: (4L, observed, 0L),
+    publication: (8L, publication_observed, 0L),
+  })
+  let journal_next = generation.admit_read_with_return(mark, 5L, 4L).unwrap()
+  let publication_next = publication_generation.admit_read_with_return(
+    publication_mark, 9L, 8L,
+  ).unwrap()
+  let next : LocalSDKSavedRead = {
+    journal: (5L, journal_next, 4L),
+    publication: (9L, publication_next, 8L),
+  }
   let refuse_read : (String, String) -> Result[
     @host.ClientJournalPhysicalRow?,
     String,
   ] = (_, _) => Err("physical read required")
-  let check = (stamp, returned, at) => {
+  let validate = (encoder, read, at) => {
     validate_local_sdk_payload_encoding_source_current(
       source,
       fixture.account,
@@ -505,27 +521,75 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
       16,
       refuse_read,
       () => Ok(()),
-      saved_read=Some((encoding, 5L, stamp, returned)),
+      saved_read=Some((encoder, read)),
     )
   }
-  assert_true(check(next, 4L, "2026-10-13T00:00:05.000Z") is Ok(_))
+  let check = (read, at) => validate(encoding, read, at)
+  assert_true(check(next, current_at) is Ok(_))
   assert_true(
-    check(next, 0L, "2026-10-13T00:00:05.000Z")
+    check({ ..next, publication: (9L, publication_next, 0L) }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check({ ..next, journal: (5L, journal_next, 0L) }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    check({ ..next, publication: next.journal }, current_at)
     is Err(Original(Observation("physical read required"))),
   )
   assert_true(
     check(
       next,
-      4L,
       @host.client_local_run_policy_original_read_expires_at(fixture.original),
     )
     is Err(Store(Preparation(Expired))),
   )
-  let changed = generation
-    .admit_read(connection.observe_read_stamp(database, 4U).unwrap())
+  let reopened = @host.bind_client_journal_physical_connection(publication_database)
+  let reopened_stamp = @host.bind_client_journal_fact_generation(reopened)
+    .admit_read_with_return(
+      reopened.observe_read_stamp(publication_database, 3U).unwrap(), 9L, 8L,
+    )
     .unwrap()
   assert_true(
-    check(changed, 4L, "2026-10-13T00:00:05.000Z")
+    check({ ..next, publication: (9L, reopened_stamp, 8L) }, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  let later : LocalSDKSavedRead = {
+    journal: (6L, generation.admit_read_with_return(mark, 6L, 5L).unwrap(), 5L),
+    publication: (
+      10L,
+      publication_generation.admit_read_with_return(
+        publication_mark, 10L, 9L,
+      ).unwrap(),
+      9L,
+    ),
+  }
+  assert_true(check(later, current_at) is Ok(_))
+  // The Journal reader and mark are identical. Only the original
+  // Publication connection observes a different peer generation.
+  let publication_changed = publication_generation
+    .admit_read_with_return(
+      publication_connection.observe_read_stamp(publication_database, 4U).unwrap(),
+      11L,
+      10L,
+    )
+    .unwrap()
+  let changed_publication = { ..later, publication: (11L, publication_changed, 10L) }
+  assert_true(
+    check(changed_publication, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  let prepared_after_publication_change = prepare(changed_publication)
+  let journal_changed = generation.admit_read_with_return(
+    connection.observe_read_stamp(database, 4U).unwrap(), 7L, 6L,
+  ).unwrap()
+  assert_true(
+    validate(
+      prepared_after_publication_change,
+      { ..changed_publication, journal: (7L, journal_changed, 6L) },
+      current_at,
+    )
     is Err(Original(Observation("physical read required"))),
   )
   let (ordinal, binding) = encoding

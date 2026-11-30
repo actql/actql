@@ -34,7 +34,8 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 census_export='prepare_sdk_payload_input', effect_import='test_effect',
                 closed_phase=False, body_bundle=False, publication_batch=False,
                 mutation_packet=b'', stamped_store=False,
-                mutation_family='publication_commit_export', retain_installation=False):
+                mutation_family='publication_commit_export', retain_installation=False,
+                body_point=('probe', 'row', 7)):
         fixture = closed.ClosedInvocationTests()
         self.addCleanup(fixture.doCleanups)
         if stamped_store:
@@ -78,7 +79,10 @@ class ClosedWasmSqlTests(unittest.TestCase):
                     end
                 end'''
         mutations = ''.join(f'\\{byte:02x}' for byte in mutation_packet)
-        body_key = ''.join(f'\\{byte:02x}' for byte in pack('<III', 5, 3, 7) + b'proberow')
+        namespace, key, limit = body_point
+        table_bytes, key_bytes = namespace.encode('utf-8'), key.encode('utf-8')
+        request = pack('<III', len(table_bytes), len(key_bytes), limit) + table_bytes + key_bytes
+        body_key = ''.join(f'\\{byte:02x}' for byte in request)
         original_input = binding._input.handle
         module = wasmtime.Module(engine, f'''(module
             (import "test" "journal_current" (func $physical_current (param i32) (result i32)))
@@ -101,7 +105,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             (func (export "actql_probe_match_exact_rows") (param i64) (param $size i32) (param $count i32) (result i32)
                 i32.const {ticket} call $current i64.const 1 i64.eq
                 if else unreachable end
-                i32.const {ticket} i32.const 16384 local.get $size local.get $count call $match_exact_rows)
+                i32.const {row_ticket} i32.const 16384 local.get $size local.get $count call $match_exact_rows)
             (global $mutation_serial (mut i64) (i64.const 0))
             (func $propose (param $holder i32) (result i64)
                 i32.const {mutation_ticket} local.get $holder i32.const 3080
@@ -113,7 +117,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             (func $body_bundle (param i64) (param $mode i32) (result i32)
                 i32.const {ticket} call $current i64.const 1 i64.eq
                 if else unreachable end
-                i32.const {row_ticket} local.get $mode i32.const 768 i32.const 20
+                i32.const {row_ticket} local.get $mode i32.const 768 i32.const {len(request)}
                 i32.const 1024 i32.const 256 i32.const 1 call $body)
             (func $one (param $after i32) (result i32)
                 (local $status i32)
@@ -761,14 +765,60 @@ class ClosedWasmSqlTests(unittest.TestCase):
         self.assertFalse(publication._connection.in_transaction)
         self.assertIsNone(binding._observed_reader)
 
+    def test_wasm_publication_point_and_exact_fence_use_the_original_reader(self):
+        namespace = 'public_index'
+        key = 'sha256:' + 'a' * 64
+        body = b'sha256:' + b'b' * 64
+        core, binding, journal, _ = self.fixture(
+            stamped_store=True, publication_batch=True, body_point=(namespace, key, len(body)))
+        publication = binding._publication
+        self.assertEqual(publication.compare_exchange(
+            publication.namespaced_key(namespace, key), None, body), 0)
+        memory = core._exports['memory']
+        results = []
+        statements, journal_statements = [], []
+        publication._connection.set_trace_callback(statements.append)
+        journal._connection.set_trace_callback(journal_statements.append)
+        table = namespace.encode('ascii')
+        key_bytes = key.encode('ascii')
+        header = pack('<IIqq', len(table), len(key_bytes), 0, len(body))
+        for expected in (body, b'sha256:' + b'c' * 64):
+            packet = header + table + key_bytes + expected
+            self.assertEqual(memory.write(core._store, packet, 16384), len(packet))
+
+            def inspect(*_):
+                size = LocalCore._call(core, 'publication_commit_export', 'prepare_sdk_payload_input', 0)
+                self.assertEqual(size, 16 + 32 + len(key_bytes) + len(body))
+                response = memory.read(core._store, 1024, 1024 + size)
+                self.assertEqual(unpack_from('<IIq', response), (0, 1, size))
+                self.assertEqual(unpack_from('<IIqqq', response, 16), (0, 1, 0, len(key_bytes), len(body)))
+                self.assertEqual(response[48:], key_bytes + body)
+                results.append(LocalCore._call(core, 'probe', 'match_exact_rows', len(packet), 1))
+
+            binding.inspect_publication(inspect)
+        self.assertEqual(results, [1, 0])
+        self.assertEqual(sum(key in sql and 'requested(ordinal, namespace' in sql for sql in statements), 2)
+        self.assertEqual(sum(key in sql and 'WITH expected(ordinal' in sql for sql in statements), 2)
+        self.assertFalse(any(key in sql for sql in journal_statements))
+        self.assertFalse(journal._connection.in_transaction)
+        self.assertFalse(publication._connection.in_transaction)
+        self.assertIsNone(binding._observed_reader)
+
     def test_wasm_lends_two_independent_stamps_and_keeps_failed_return_unconfirmed(self):
         core, binding, journal, _ = self.fixture(stamped_store=True)
         publication = binding._publication
         scalar = core._call
+        journal_ticket = binding._current.ticket
+        publication_ticket = core._inputs[journal_ticket].publication_ticket
+        stamps = {}
 
         def call(family, name, *args):
             if family == 'current' and name in ('enter_read', 'leave_read'):
-                return LocalCore._call(core, family, name, *args)
+                result = LocalCore._call(core, family, name, *args)
+                if name == 'enter_read' and result == 0:
+                    _, ticket, _, _, _, device, inode, version, _, writer = args
+                    stamps[ticket] = (device, inode, version, writer)
+                return result
             return scalar(family, name, *args)
 
         core._call = call
@@ -786,6 +836,22 @@ class ClosedWasmSqlTests(unittest.TestCase):
             binding.inspect_publication(inspect, _sample_stamp=True, _closed_read=True)
 
         read()
+        initial = dict(stamps)
+        self.assertNotEqual(initial[journal_ticket][:2], initial[publication_ticket][:2])
+        for store, changed, unchanged in (
+                (publication, publication_ticket, journal_ticket),
+                (journal, journal_ticket, publication_ticket)):
+            # Deliberately exercise a peer WAL commit on only one of the test
+            # Store's actual files. A transaction on the other file is absent.
+            with closing(sqlite3.connect(store._physical_path)) as peer, peer:
+                peer.execute('INSERT INTO actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                             ('probe_mark', 'peer_commit', b'new'))
+            read()
+            self.assertEqual(stamps[unchanged], initial[unchanged])
+            self.assertEqual(stamps[changed][:2], initial[changed][:2])
+            self.assertNotEqual(stamps[changed][2], initial[changed][2])
+            self.assertEqual(stamps[changed][3], initial[changed][3])
+            initial = dict(stamps)
         database = type(publication._physical)
         finish = database.finish_read
         failure = OSError('Original Publication Read return reply lost')
@@ -800,18 +866,32 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 read()
         self.assertIs(caught.exception, failure)
         read()
-        self.assertEqual([row[2] for row in reads], [0, reads[0][1], 0])
+        self.assertEqual([row[2] for row in reads],
+                         [0, reads[0][1], reads[1][1], reads[2][1], 0])
         self.assertFalse(journal._connection.in_transaction)
         self.assertFalse(publication._connection.in_transaction)
         self.assertEqual(core._call('probe', 'publication_frame'), 0)
 
-    def test_wasm_rejects_the_retired_mixed_source_batch_modes(self):
-        for mode in range(4, 8):
+    def test_wasm_rejects_invalid_body_window_flags_and_unavailable_prepayment(self):
+        # Bit 2 selects prepayment. Each valid use still requires its
+        # original target shape and transaction phase.
+        cases = (
+            (-1, 'Invalid original Local body-bundle mode'),
+            (8, 'Invalid original Local body-bundle mode'),
+            (4, 'Invalid original Local prepaid body targets'),
+            (5, 'Invalid original Local publication dependency target'),
+            (6, 'Invalid original Local staged delivery bundle frame'),
+            (7, 'Invalid original Local staged delivery bundle frame'),
+        )
+        for mode, issue in cases:
             with self.subTest(mode=mode):
                 core, binding, store, _ = self.fixture(body_bundle=True)
-                with self.assertRaisesRegex(ValueError, 'Invalid original Local body-bundle mode'):
+                reads = []
+                store._connection.set_trace_callback(reads.append)
+                with self.assertRaisesRegex(ValueError, issue):
                     binding.inspect(lambda _: LocalCore._call(
                         core, 'publication_commit_export', 'prepare_sdk_payload_input', mode))
+                self.assertFalse(any('requested(ordinal, namespace' in sql for sql in reads))
                 self.assertFalse(store._connection.in_transaction)
                 self.assertIsNone(binding._observed_reader)
 

@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "bed4506dada8ef6684c7d47e1342f1ef0bf46a834e1432c03ced5b153e81b93a",
+  "syntaxProjectionSha256": "d4e298c8f22375beb1534cd9af1c21522bde1abd6d9718fba7e0c23b07fed1d8",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -96201,9 +96201,13 @@
     },
     {
       "module": "src/client_host_wasm/saved_result_read.mbt",
-      "sha256": "f8f7ca9250ce6da92f574e7601810b0ec1a76f1e1b7b0660b6696c58dba975cc",
+      "sha256": "ddab3b59a1641e2f0a7af066b8818aaabbca8014d42d9e4022f91e0fc80c5e9c",
       "exports": [],
       "operations": [
+        {
+          "name": "[T]with_saved_metadata_transfer",
+          "declaration": "[ T ] with_saved_metadata_transfer ( value : Instance , retained : StoredSavedResultRead , bytes : Int , inspect : ( ) - > Result [ T , Int ] , ) - > Result [ T , Int ]"
+        },
         {
           "name": "advance_saved_read_operation",
           "declaration": "advance_saved_read_operation ( nonce : Int64 , handle : Int , current : Int , descriptor_ticket : Int , descriptor_copy_bytes : Int64 , ) - > Int64"
@@ -96298,6 +96302,7 @@
             "rebind_saved_result_originals",
             "observe_changed_saved_run",
             "match_saved_publication_group",
+            "[T]with_saved_metadata_transfer",
             "validate_saved_delivery_source",
             "observe_saved_result_source_points",
             "saved_result_source_coordinates",
@@ -107850,7 +107855,7 @@
     },
     {
       "module": "src/run_publication_host/client_journal_point_facts.mbt",
-      "sha256": "2b0069386cc99eb94afd845d0cf48ac59cba7d443848936e8efa7a822c79de1e",
+      "sha256": "2df38f366c32538c94eb2c1f5398bcce1135457c4df3ac32372dd840ce358fc7",
       "exports": [],
       "operations": [
         {
@@ -107914,12 +107919,20 @@
           "declaration": "ClientJournalOriginalDataStamp : : is_current ( self : ClientJournalOriginalDataStamp , ) - > Bool"
         },
         {
+          "name": "ClientJournalOriginalDataStamp::matches_read_return",
+          "declaration": "ClientJournalOriginalDataStamp : : matches_read_return ( self : ClientJournalOriginalDataStamp , reader : Int64 , returned : Int64 , ) - > Bool"
+        },
+        {
           "name": "ClientJournalOriginalDataStamp::retain_installation_rows_after_return",
           "declaration": "ClientJournalOriginalDataStamp : : retain_installation_rows_after_return ( self : ClientJournalOriginalDataStamp , installation : ClientLocalJournalInstallationOriginal , ) - > Bool"
         },
         {
           "name": "ClientJournalOriginalDataStamp::same_original_data",
           "declaration": "ClientJournalOriginalDataStamp : : same_original_data ( self : ClientJournalOriginalDataStamp , other : ClientJournalOriginalDataStamp , ) - > Bool"
+        },
+        {
+          "name": "ClientJournalOriginalDataStamp::same_physical_database",
+          "declaration": "ClientJournalOriginalDataStamp : : same_physical_database ( self : ClientJournalOriginalDataStamp , other : ClientJournalOriginalDataStamp , ) - > Bool"
         }
       ],
       "role": "common-semantics",
@@ -107944,6 +107957,8 @@
             "[E]ClientJournalOriginalDataStamp::observe_installation_rows_in_read",
             "ClientJournalOriginalDataStamp::retain_installation_rows_after_return",
             "ClientJournalOriginalDataStamp::same_original_data",
+            "ClientJournalOriginalDataStamp::matches_read_return",
+            "ClientJournalOriginalDataStamp::same_physical_database",
             "[E]ClientJournalReadPoint::lookup",
             "[E]retain_client_journal_read_point"
           ],

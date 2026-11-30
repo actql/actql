@@ -209,6 +209,32 @@ fn read_sdk_delivery_body_bundle(
 }
 
 ///|
+/// Transfer a selected row in a closed, already funded Publication Read.
+fn read_saved_publication_point(
+  physical : Int,
+  namespace_name : String,
+  key : String,
+) -> Result[@host.ClientJournalPhysicalRow?, Int] {
+  guard @local_run.local_sdk_ordered_body_window([
+      (namespace_name, key, 262144),
+    ])
+    is Some((targets, request_bytes, response_bytes)) else {
+    return Err(-41)
+  }
+  read_sdk_delivery_body_bundle(
+    physical,
+    { targets, exact: [], max_response_bytes: response_bytes.to_int64(), },
+    request_bytes,
+    _ => -41,
+  ).bind(rows => {
+    match rows {
+      [row] => row
+      _ => Err(-41)
+    }
+  })
+}
+
+///|
 fn read_saved_publication_group(
   physical : Int,
   keys : Array[String],
