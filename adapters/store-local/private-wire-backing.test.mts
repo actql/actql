@@ -1,7 +1,7 @@
 // Actual Store/crypto allocation witness, not a complete capacity profile.
 // The existing portable contract-control fixture is explicitly a double.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import crypto from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
@@ -11,16 +11,16 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = bytes => `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (bytes: crypto.BinaryLike) => `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`;
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-wire-backing-'));
   const store = await openLocalPublicationStore({directory,
     storeAuthorityCid: cid('wire backing authority'), privateEvidenceKey: Buffer.alloc(32, 7),
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 32,
     maxContractNodes: 4096, maxContractDepth: 64},
   createPublicationContractControlFixture());
-  const prepared = [];
+  const prepared: Awaited<ReturnType<typeof store.preparePrivateEvidence>>[] = [];
   let passed = false;
   t.after(async () => {
     for (const object of prepared) await object.prepared.release();
@@ -31,18 +31,18 @@ async function fixture(t) {
   return {store, prepared, pass() { passed = true; }};
 }
 
-function observeCryptoInput(t) {
+function observeCryptoInput(t: TestContext) {
   const original = crypto.createCipheriv;
-  const observed = [];
-  crypto.createCipheriv = (...args) => {
-    const cipher = Reflect.apply(original, crypto, args);
+  const observed: Buffer[] = [];
+  crypto.createCipheriv = ((...args: unknown[]) => {
+    const cipher: crypto.Cipher = Reflect.apply(original, crypto, args);
     const update = cipher.update;
-    cipher.update = function(input, ...rest) {
-      observed.push(input);
+    cipher.update = function(this: crypto.Cipher, input: unknown, ...rest: unknown[]) {
+      observed.push(input as Buffer);
       return Reflect.apply(update, this, [input, ...rest]);
     };
     return cipher;
-  };
+  }) as typeof crypto.createCipheriv;
   syncBuiltinESMExports();
   const restore = () => { crypto.createCipheriv = original; syncBuiltinESMExports(); };
   t.after(restore);
@@ -58,7 +58,7 @@ test('private wire plaintext uses one exact dedicated backing before crypto', as
       const object = await f.store.preparePrivateEvidence(
         'model_invocation_evidence', wire, cid(wire));
       f.prepared.push(object);
-      const input = probe.observed.at(-1);
+      const input = probe.observed.at(-1)!;
       const length = Buffer.byteLength(wire, 'utf8');
       assert.equal(input.byteLength, length);
       assert.equal(input.byteOffset, 0, 'the original input must not borrow a pool slice');

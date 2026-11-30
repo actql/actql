@@ -1,22 +1,28 @@
 // Actual Store consumeObject on an original OS FileHandle.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import fs, {mkdtemp, writeFile, rm} from 'node:fs/promises';
+import type {TestContext} from 'node:test';
+import fs, {mkdtemp, writeFile, rm, type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: BinaryLike) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
-async function exercise(t, {original = 'abcd', changed, injected,
-  maxRead = Infinity, onAccept} = {}) {
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Accept = {bytes: Uint8Array; reads(): number; allocations(): number[]};
+type Options = {original?: string | Buffer; changed?: string; injected?: number;
+  maxRead?: number; onAccept?(value: Accept): void | Promise<void>};
+
+async function exercise(t: TestContext, {original = 'abcd', changed, injected,
+  maxRead = Infinity, onAccept}: Options = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-object-read-extent-'));
   const originalOpen = fs.open, slow = Buffer.allocUnsafeSlow;
-  let store, handle, passed = false;
+  let store: Store | undefined, handle: FileHandle | undefined, passed = false;
   const restore = () => {
     fs.open = originalOpen;
     Buffer.allocUnsafeSlow = slow;
@@ -24,7 +30,7 @@ async function exercise(t, {original = 'abcd', changed, injected,
   };
   t.after(async () => {
     restore();
-    if (handle?.fd >= 0) await handle.close();
+    if (handle?.fd! >= 0) await handle!.close();
     if (store !== undefined) assert.equal(await store.close(), true);
     if (passed) await rm(directory, {recursive: true, force: true});
     else t.diagnostic(`Preserved object read extent failure: ${directory}`);
@@ -38,10 +44,11 @@ async function exercise(t, {original = 'abcd', changed, injected,
   const stored = await writer.seal(cid(original));
   const path = join(directory, 'objects', stored.cid.slice(7));
   let stats = 0, streams = 0, reads = 0;
-  const accepted = [], aliases = [], allocations = [], destinations = [];
+  const accepted: Buffer[] = [], aliases: Uint8Array[] = [], allocations: number[] = [],
+    destinations: {buffer: Buffer; offset: number; length: number; position: number}[] = [];
   Buffer.allocUnsafeSlow = function(length) {
     const bytes = Reflect.apply(slow, Buffer, [length]);
-    if (new Error().stack.includes('consumeObject')) allocations.push(length);
+    if (new Error().stack!.includes('consumeObject')) allocations.push(length);
     return bytes;
   };
   fs.open = async (...args) => {
@@ -50,7 +57,7 @@ async function exercise(t, {original = 'abcd', changed, injected,
     assert.equal(handle, undefined, 'acquire the selected original once');
     handle = selected;
     const stat = handle.stat, stream = handle.createReadStream, read = handle.read;
-    handle.stat = async function(...args) {
+    handle.stat = async function(this: FileHandle, ...args: unknown[]) {
       const result = await Reflect.apply(stat, this, args);
       if (stats++ === 0 && changed !== undefined) await writeFile(path, changed);
       return result;
@@ -59,25 +66,26 @@ async function exercise(t, {original = 'abcd', changed, injected,
       streams++;
       return Reflect.apply(stream, this, [options]);
     };
-    handle.read = function(buffer, offset, length, position) {
+    // The Store uses the buffer overload. Inject a deliberately malformed result on that call.
+    handle.read = (function(this: FileHandle, buffer: Buffer, offset: number, length: number, position: number) {
       reads++;
       destinations.push({buffer, offset, length, position});
       if (injected !== undefined) return Promise.resolve({bytesRead: injected});
       return Reflect.apply(read, this, [buffer, offset, Math.min(length, maxRead), position]);
-    };
+    }) as typeof handle.read;
     return handle;
   };
   syncBuiltinESMExports();
-  let result, failure;
+  let result: Awaited<ReturnType<Store['consumeObject']>> | undefined, failure: NodeJS.ErrnoException | undefined;
   try {
     result = await store.consumeObject(stored.cid, async bytes => {
       accepted.push(Buffer.from(bytes));
       aliases.push(bytes);
       await onAccept?.({bytes, reads: () => reads, allocations: () => [...allocations]});
     });
-  } catch (error) { failure = error; }
+  } catch (error) { failure = error as NodeJS.ErrnoException; }
   finally { restore(); }
-  assert.equal(handle.fd, -1, 'same actual FD closes on both success and refusal');
+  assert.equal(handle!.fd, -1, 'same actual FD closes on both success and refusal');
   const received = Buffer.concat(accepted);
   return {result, failure, received, aliases, allocations, destinations, reads, streams, stats,
     pass() {
@@ -92,7 +100,7 @@ async function exercise(t, {original = 'abcd', changed, injected,
 test('small fixed object read allocates no default64KiB backing before accept', async t => {
   const f = await exercise(t);
   assert.equal(f.failure, undefined);
-  assert.equal(f.result.bytes, 4);
+  assert.equal(f.result!.bytes, 4);
   assert.equal(f.received.toString(), 'abcd');
   assert.ok(f.allocations.length > 0, 'observe the actual piece allocator');
   assert.ok(f.allocations.every(n => n <= 4), 'original four-byte envelope precedes allocation');
@@ -112,7 +120,7 @@ test('actual FD growth after stat cannot deliver tail bytes before version refus
 test('empty object skips allocation/read but retains original stat hash and FD close', async t => {
   const f = await exercise(t, {original: ''});
   assert.equal(f.failure, undefined);
-  assert.equal(f.result.bytes, 0);
+  assert.equal(f.result!.bytes, 0);
   assert.equal(f.received.length, 0);
   assert.equal(f.streams, 0);
   assert.equal(f.reads, 0);
@@ -148,7 +156,7 @@ test('short reads fill the same dedicated piece with no read-ahead or alias reus
       assert.deepEqual(allocations(), pieces);
     }});
   assert.equal(f.failure, undefined);
-  assert.equal(f.result.bytes, original.length);
+  assert.equal(f.result!.bytes, original.length);
   assert.deepEqual(f.received, original);
   assert.deepEqual(f.allocations, [65536, 13]);
   assert.equal(f.streams, 0);

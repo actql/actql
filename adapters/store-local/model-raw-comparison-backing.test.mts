@@ -10,10 +10,10 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const key = Buffer.alloc(32, 7);
 const kinds = ['retention_contract', 'metadata_retention_policy', 'clock_contract', 'data_policy'];
-async function fixture(t) {
+async function fixture(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-raw-comparison-'));
   const authority = cid('independent comparison authority');
   const store = await openLocalPublicationStore({directory, storeAuthorityCid: authority,
@@ -31,11 +31,12 @@ async function fixture(t) {
 
 // Observe only the comparison operand, not arbitrary pooled runtime buffers.
 // This diagnostic extends its lifetime; it proves extent/identity, not GC.
-function observeComparison(wires) {
+type Compared = {wire: string; operand: Uint8Array};
+function observeComparison(wires: string[]) {
   const expected = wires.map(wire => Buffer.from(wire, 'utf8'));
   const equals = Buffer.prototype.equals;
-  const comparisons = [];
-  Buffer.prototype.equals = function(other) {
+  const comparisons: Compared[] = [];
+  Buffer.prototype.equals = function(this: Buffer, other: Uint8Array) {
     const selected = expected.findIndex(bytes => equals.call(this, bytes) &&
       other instanceof Uint8Array && equals.call(other, bytes));
     if (selected >= 0) comparisons.push({wire: wires[selected], operand: other});
@@ -43,14 +44,16 @@ function observeComparison(wires) {
   };
   return {comparisons, restore() { Buffer.prototype.equals = equals; }};
 }
-function exactOperand(item) {
+function exactOperand(item: Compared) {
   const length = Buffer.byteLength(item.wire, 'utf8');
   assert.equal(item.operand.byteLength, length);
   assert.equal(item.operand.byteOffset, 0, 'comparison must not borrow a pool slice');
   assert.equal(item.operand.buffer.byteLength, length,
     'the original supplier prices the backing, not only the comparison view');
 }
-async function commitRaw(store, binding, bytes) {
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type RawBinding = Parameters<Store['prepareModelRawEvidence']>[0];
+async function commitRaw(store: Store, binding: RawBinding, bytes: Uint8Array) {
   const prepared = await store.prepareModelRawEvidence(binding, bytes);
   await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
     namespace: 'publication-private', holding_cid: binding.holdingCid,
@@ -71,7 +74,7 @@ test('raw descriptor comparison uses exact dedicated UTF8 bytes including empty 
       await commitRaw(f.store, binding, raw);
       const probe = observeComparison([wire]);
       try {
-        assert.deepEqual(new Uint8Array(await f.store.readModelRawEvidence(binding)), raw);
+        assert.deepEqual(new Uint8Array((await f.store.readModelRawEvidence(binding))!), raw);
         assert.equal(probe.comparisons.length, 1);
         exactOperand(probe.comparisons[0]);
       } finally { probe.restore(); }
@@ -105,7 +108,7 @@ test('selected original comparisons keep exact Unicode and dedicated per-wire wo
 
 // Independent encrypted input: do not ask the product encoder to produce an
 // expected malformed byte sequence or reinterpret it as replacement text.
-function independentEnvelope(bytes, name, semanticCid, ordinal) {
+function independentEnvelope(bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
   const nonce = Buffer.alloc(12, ordinal);
   const cipher = createCipheriv('aes-256-gcm', key, nonce);
   cipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`));
@@ -132,7 +135,7 @@ test('raw descriptor comparison rejects independent malformed truncated and uneq
         holdingCid: cid(`independent malformed descriptor holding ${index}`), wire: item.wire,
         contentCid: cid(raw), byteCount: raw.byteLength};
       const objects = [];
-      for (const [name, bytes] of [['model_raw_descriptor', item.bytes], ['model_raw_content', raw]]) {
+      for (const [name, bytes] of [['model_raw_descriptor', item.bytes], ['model_raw_content', raw]] as const) {
         const wire = independentEnvelope(bytes, name, binding.semanticCid, index + 1);
         const writer = f.store.createPreparedObjectWriter(wire.byteLength);
         await writer.append(wire);

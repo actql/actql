@@ -8361,7 +8361,7 @@
                 "anchor": "original installation observation projects exact Store DATA without Model evidence"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               },
               {
@@ -16194,7 +16194,7 @@
                 "anchor": "original FD close failure retains reader and byte custody through failed retry"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               }
             ]

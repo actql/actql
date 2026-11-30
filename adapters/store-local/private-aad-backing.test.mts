@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import crypto from 'node:crypto';
+import type {BinaryLike, CipherGCM} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -10,7 +11,7 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = value => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: BinaryLike) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
 
 test('private raw content and descriptor AAD have exact distinct backings through Store reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-aad-backing-'));
@@ -18,20 +19,22 @@ test('private raw content and descriptor AAD have exact distinct backings throug
     privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
   const control = createPublicationContractControlFixture();
-  const stores = [], pending = [];
+  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+  const stores: Store[] = [],
+    pending: Awaited<ReturnType<Store['prepareModelRawEvidence']>>[number][] = [];
   let passed = false;
   const originalCipher = crypto.createCipheriv, originalDecipher = crypto.createDecipheriv;
-  const aads = [];
-  function observe(original) {
-    return (...args) => {
-      const operation = Reflect.apply(original, crypto, args);
+  const aads: Buffer[] = [];
+  function observe<Factory extends typeof originalCipher | typeof originalDecipher>(original: Factory): Factory {
+    return ((...args: unknown[]) => {
+      const operation: CipherGCM = Reflect.apply(original, crypto, args);
       const setAAD = operation.setAAD;
       operation.setAAD = function(bytes, ...rest) {
-        aads.push(bytes);
+        aads.push(bytes as Buffer);
         return Reflect.apply(setAAD, this, [bytes, ...rest]);
       };
       return operation;
-    };
+    }) as Factory;
   }
   crypto.createCipheriv = observe(originalCipher);
   crypto.createDecipheriv = observe(originalDecipher);
@@ -56,7 +59,7 @@ test('private raw content and descriptor AAD have exact distinct backings throug
     byteCount: raw.length, contentCid: cid(raw)};
   const prepared = await store.prepareModelRawEvidence(binding, raw);
   pending.push(...prepared);
-  function verify(bytes, name) {
+  function verify(bytes: Buffer, name: string) {
     // Independently authored historical preimage, not the product helper.
     const expected = Buffer.from('actql-private-publication-evidence/0.1\0' +
       name + '\0' + binding.semanticCid, 'utf8');

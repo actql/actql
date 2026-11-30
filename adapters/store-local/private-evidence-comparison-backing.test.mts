@@ -2,7 +2,8 @@
 // authored bindings here issue no semantic Core receipt or capacity grant.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createCipheriv, createHash} from 'node:crypto';
+import type {TestContext} from 'node:test';
+import {createCipheriv, createHash, type BinaryLike} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -10,9 +11,12 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 const key = Buffer.alloc(32, 7);
-async function fixture(t) {
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Binding = {name: string; wire: string; semanticCid: string; holdingCid: string};
+
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-private-comparison-'));
   const configuration = {directory, storeAuthorityCid: cid('original private comparison Store'),
     privateEvidenceKey: key, capacityBytes: 1048576, maxObjectBytes: 16384,
@@ -27,7 +31,7 @@ async function fixture(t) {
   });
   return {store: stores[0], configuration, control, stores, pass() { passed = true; }};
 }
-async function commit(store, binding) {
+async function commit(store: Store, binding: Binding) {
   const object = await store.preparePrivateEvidence(binding.name, binding.wire, binding.semanticCid);
   await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
     namespace: 'publication-private', holding_cid: binding.holdingCid,
@@ -43,17 +47,17 @@ test('private confirmation uses exact dedicated synchronous UTF8 comparison back
     await commit(f.store, binding);
     const expected = Buffer.from(wire, 'utf8');
     const equals = Buffer.prototype.equals;
-    const operands = [];
+    const operands: Uint8Array[] = [];
     // Observe only this comparison operand. The diagnostic deliberately
     // extends its lifetime; it proves extent/identity, not collection or ACK.
-    Buffer.prototype.equals = function(other) {
+    Buffer.prototype.equals = function(this: Buffer, other: Uint8Array) {
       if (other instanceof Uint8Array && equals.call(this, expected) && equals.call(other, expected)) {
         operands.push(other);
       }
       return equals.call(this, other);
     };
     try {
-      assert.equal((await f.store.confirmPrivateEvidence(binding)).holding_cid, binding.holdingCid);
+      assert.equal((await f.store.confirmPrivateEvidence(binding))!.holding_cid, binding.holdingCid);
       assert.equal(operands.length, 1);
       assert.equal(operands[0].byteLength, expected.byteLength);
       assert.equal(operands[0].byteOffset, 0, 'comparison must not borrow a pool slice');
@@ -64,7 +68,7 @@ test('private confirmation uses exact dedicated synchronous UTF8 comparison back
   f.pass();
 });
 
-function independentEnvelope(bytes, name, semanticCid, ordinal) {
+function independentEnvelope(bytes: Uint8Array, name: string, semanticCid: string, ordinal: number) {
   const cipher = createCipheriv('aes-256-gcm', key, Buffer.alloc(12, ordinal));
   cipher.setAAD(Buffer.from(`actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`));
   const encrypted = Buffer.concat([cipher.update(bytes), cipher.final()]);
@@ -104,7 +108,7 @@ test('private confirmation keeps malformed truncated Unicode newline and unequal
 
 test('private confirmation preserves same holding reconciliation after lost reply and reopen', async t => {
   const f = await fixture(t);
-  const binding = {name: 'model_dispatch_authority', wire: 'original-e\u0301\r\n\0\u{1f4a1}',
+  const binding = {name: 'model_dispatch_authority' as const, wire: 'original-e\u0301\r\n\0\u{1f4a1}',
     semanticCid: cid('lost original authority'), holdingCid: cid('lost original authority holding')};
   let commits = 0;
   const owner = preparePrivatePublicationHolding({
@@ -125,8 +129,8 @@ test('private confirmation preserves same holding reconciliation after lost repl
   const reopened = await openLocalPublicationStore(f.configuration, f.control);
   f.stores.push(reopened);
   const saved = await reopened.confirmPrivateEvidence(binding);
-  assert.equal(saved.holding_cid, binding.holdingCid);
-  assert.equal(saved.manifest_cid, binding.semanticCid);
+  assert.equal(saved!.holding_cid, binding.holdingCid);
+  assert.equal(saved!.manifest_cid, binding.semanticCid);
   assert.equal(commits, 1);
   assert.equal((await reopened.retirePhysicalHolding(binding.holdingCid)).deleted, true);
   assert.equal(reopened.status().reservedBytes, 0);
@@ -142,7 +146,7 @@ test('private confirmation rejects unequal wire length before allocating its com
   const unequalWire = 'x'.repeat(f.configuration.maxObjectBytes + 1);
   const from = Buffer.from, allocate = Buffer.allocUnsafeSlow;
   let comparisons = 0;
-  Buffer.from = function(value, ...args) {
+  Buffer.from = function(value: unknown, ...args: unknown[]) {
     if (value === unequalWire) comparisons++;
     return Reflect.apply(from, this, [value, ...args]);
   };
@@ -158,6 +162,6 @@ test('private confirmation rejects unequal wire length before allocating its com
     Buffer.from = from;
     Buffer.allocUnsafeSlow = allocate;
   }
-  assert.equal((await f.store.confirmPrivateEvidence(binding)).holding_cid, binding.holdingCid);
+  assert.equal((await f.store.confirmPrivateEvidence(binding))!.holding_cid, binding.holdingCid);
   f.pass();
 });

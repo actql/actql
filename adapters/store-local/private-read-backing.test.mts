@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import crypto from 'node:crypto';
+import type {DecipherGCM} from 'node:crypto';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
@@ -11,10 +12,11 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = value => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: string | Uint8Array) => `sha256:${crypto.createHash('sha256').update(value).digest('hex')}`;
 const name = 'model_invocation_evidence';
 
-async function fixture(t, selected = {}) {
+async function fixture(t: test.TestContext,
+  selected: {capacityBytes?: number; maxObjectBytes?: number} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-private-read-backing-'));
   const store = await openLocalPublicationStore({directory,
     storeAuthorityCid: cid('private read backing authority'), privateEvidenceKey: Buffer.alloc(32, 7),
@@ -29,31 +31,35 @@ async function fixture(t, selected = {}) {
   return {store, pass() { passed = true; }};
 }
 
-async function commit(store, object, semanticCid, holdingCid) {
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Sealed = Awaited<ReturnType<ReturnType<Store['createPreparedObjectWriter']>['seal']>>;
+type PrivateSealed = Awaited<ReturnType<Store['preparePrivateEvidence']>>;
+async function commit(store: Store, object: Sealed | PrivateSealed, semanticCid: string, holdingCid: string) {
   await store.commitPhysicalHolding({version: 'actql-local-physical-holding/0.1',
     namespace: 'publication-private', holding_cid: holdingCid, manifest_cid: semanticCid,
-    objects: [{cid: object.physicalCid ?? object.cid, byte_count: object.bytes}]},
+    objects: [{cid: (object as Sealed & PrivateSealed).physicalCid ?? (object as Sealed & PrivateSealed).cid, byte_count: object.bytes}]},
   [object.prepared]);
 }
 
-function observeDecipher(t) {
+type KeyMaterial = {key: Buffer; nonce: Buffer; tag?: Buffer; ciphertext?: Buffer};
+function observeDecipher(t: test.TestContext) {
   const original = crypto.createDecipheriv;
-  const inputs = [];
-  crypto.createDecipheriv = (...args) => {
-    const entry = {key: args[1], nonce: args[2]};
+  const inputs: KeyMaterial[] = [];
+  crypto.createDecipheriv = ((...args: Parameters<typeof original>) => {
+    const entry = {key: args[1], nonce: args[2]} as KeyMaterial;
     inputs.push(entry);
-    const decipher = Reflect.apply(original, crypto, args);
+    const decipher = Reflect.apply(original, crypto, args) as DecipherGCM;
     const update = decipher.update, setTag = decipher.setAuthTag;
-    decipher.setAuthTag = function(tag, ...rest) {
-      entry.tag = tag;
+    decipher.setAuthTag = function(tag, ...rest: unknown[]) {
+      entry.tag = tag as Buffer;
       return Reflect.apply(setTag, this, [tag, ...rest]);
     };
-    decipher.update = function(bytes, ...rest) {
+    decipher.update = (function(this: DecipherGCM, bytes: Buffer, ...rest: unknown[]) {
       entry.ciphertext = bytes;
       return Reflect.apply(update, this, [bytes, ...rest]);
-    };
+    }) as typeof update;
     return decipher;
-  };
+  }) as typeof original;
   syncBuiltinESMExports();
   const restore = () => { crypto.createDecipheriv = original; syncBuiltinESMExports(); };
   t.after(restore);
@@ -71,17 +77,17 @@ test('private read key and Base64 fields have exact dedicated backings and origi
       await commit(f.store, object, semantic, holding);
       const restored = await f.store.readPrivateEvidence(name, semantic, holding);
       assert.deepEqual(restored, Buffer.from(wire, 'utf8'));
-      const original = probe.inputs.at(-1);
+      const original = probe.inputs.at(-1)!;
       for (const [field, length] of [['key', 32], ['nonce', 12], ['tag', 16],
-        ['ciphertext', Buffer.byteLength(wire, 'utf8')]]) {
-        assert.equal(original[field].byteLength, length);
-        assert.equal(original[field].byteOffset, 0, `${field} must not borrow a pool slice`);
-        assert.equal(original[field].buffer.byteLength, length,
+        ['ciphertext', Buffer.byteLength(wire, 'utf8')]] as const) {
+        assert.equal(original[field]!.byteLength, length);
+        assert.equal(original[field]!.byteOffset, 0, `${field} must not borrow a pool slice`);
+        assert.equal(original[field]!.buffer.byteLength, length,
           `${field} backing must match the independent extent`);
       }
       assert.deepEqual(original.key, Buffer.alloc(32), 'same temporary key is zeroed after read');
       assert.notEqual(original.key.buffer, original.nonce.buffer);
-      assert.notEqual(original.nonce.buffer, original.tag.buffer);
+      assert.notEqual(original.nonce.buffer, original.tag!.buffer);
     }
   } finally { probe.restore(); }
   f.pass();

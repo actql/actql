@@ -6103,3 +6103,15 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/object-writer-batches.test.d.mts
 /adapters/store-local/private-evidence-parent-writer-cleanup.test.mjs
 /adapters/store-local/private-evidence-parent-writer-cleanup.test.d.mts
+/adapters/store-local/private-aad-backing.test.mjs
+/adapters/store-local/private-aad-backing.test.d.mts
+/adapters/store-local/private-read-backing.test.mjs
+/adapters/store-local/private-read-backing.test.d.mts
+/adapters/store-local/private-wire-backing.test.mjs
+/adapters/store-local/private-wire-backing.test.d.mts
+/adapters/store-local/object-read-extent.test.mjs
+/adapters/store-local/object-read-extent.test.d.mts
+/adapters/store-local/model-raw-comparison-backing.test.mjs
+/adapters/store-local/model-raw-comparison-backing.test.d.mts
+/adapters/store-local/private-evidence-comparison-backing.test.mjs
+/adapters/store-local/private-evidence-comparison-backing.test.d.mts
