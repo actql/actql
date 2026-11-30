@@ -1173,7 +1173,9 @@ def retained_result_carrier(state, connection, reference, manifest, artifact, *,
 
     if paired:
         results = state / current_sqlite_format()['PUBLICATION_RESULTS_DIRECTORY']
-        if (record['version'] != 'actql-publication-payload-record/0.2'
+        record_fixture = Path(__file__).resolve().parent / 'fixtures' / 'python-local-payload-record.json'
+        expected_record_version = json.loads(record_fixture.read_bytes())['record_version']
+        if (record['version'] != expected_record_version
                 or not re.fullmatch(r'[a-f0-9]{64}', physical_sha)
                 or (record['ownership_device'], record['ownership_inode']) != (record['device'], record['inode'])):
             raise ValueError('Original Publication carrier does not have a sealed physical owner')
