@@ -6115,3 +6115,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/model-raw-comparison-backing.test.d.mts
 /adapters/store-local/private-evidence-comparison-backing.test.mjs
 /adapters/store-local/private-evidence-comparison-backing.test.d.mts
+/adapters/store-local/private-evidence-envelope.test.mjs
+/adapters/store-local/private-evidence-envelope.test.d.mts
+/adapters/store-local/private-evidence-preallocation.test.mjs
+/adapters/store-local/private-evidence-preallocation.test.d.mts
+/adapters/store-local/private-evidence-writer-cleanup.test.mjs
+/adapters/store-local/private-evidence-writer-cleanup.test.d.mts

@@ -4,15 +4,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
+import type {FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const cid = (value: BinaryLike) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+
+type WriterFailure = Error & {
+  cleanupFailure: unknown; cleanupPending: boolean; contentCleanupFailure?: unknown;
+  cleanupHandle: {release(): Promise<boolean>; retry(): Promise<{pending: boolean}>;
+    status(): {pending: boolean}};
+};
 
 for (const bytesEntry of [false, true]) for (const frozen of [false, true]) {
 test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'frozen' : 'mutable'} failure and same FD cleanup`, async t => {
@@ -28,9 +35,9 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
   if (frozen) Object.freeze(primary);
   const closeFailure = new Error('OriginalPrivateCloseFailed');
   const state = {writers: 0, writes: 0, closeAttempts: 0, physicalCloses: 0};
-  let originalHandle, error, passed = false;
+  let originalHandle: FileHandle | undefined, error: WriterFailure | undefined, passed = false;
   fs.open = async (...args) => {
-    const handle = await Reflect.apply(originalOpen, fs, args);
+    const handle = await Reflect.apply(originalOpen, fs, args) as FileHandle;
     if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
     state.writers++;
     assert.equal(state.writers, 1);
@@ -54,7 +61,7 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
     // Close only this diagnostic's exact FD, preserve the pending Store/root
     // and original key/metadata. Do not pretend its capacity was settled.
     if (error?.cleanupHandle !== undefined) {
-      try { await error.cleanupHandle.release(); } catch { /* Retain below. */ }
+      try { await error!.cleanupHandle.release(); } catch { /* Retain below. */ }
     }
     if (!passed && originalHandle !== undefined && state.physicalCloses === 0) {
       await originalHandle.close();
@@ -76,15 +83,15 @@ test(`private ${bytesEntry ? 'raw bytes' : 'wire'} writer retains ${frozen ? 'fr
     if (bytesEntry) await store.prepareModelRawEvidence(binding, bytes);
     else await store.preparePrivateEvidence('model_invocation_evidence', 'abc', binding.semanticCid);
     assert.fail('Original write must fail');
-  } catch (observed) { error = observed; }
+  } catch (observed) { error = observed as WriterFailure; }
   // E(3)=132 independently fixed closed-envelope bytes, never a heap amount.
   assert.equal(store.status().reservedBytes, 132);
   assert.equal(store.status().reservedObjects, 1);
   assert.deepEqual(state, {writers: 1, writes: 1, closeAttempts: 1, physicalCloses: 0});
-  assert.equal(frozen ? error.cause : error, primary);
+  assert.equal(frozen ? error!.cause : error, primary);
   assert.equal(error.cleanupFailure, closeFailure);
-  assert.equal(error.cleanupPending, true);
-  const cleanup = error.cleanupHandle;
+  assert.equal(error!.cleanupPending, true);
+  const cleanup = error!.cleanupHandle;
   assert.equal(typeof cleanup?.release, 'function');
   assert.equal(cleanup.status().pending, true);
   await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
@@ -110,7 +117,7 @@ test('raw descriptor writer and earlier content cleanup retain both original dut
     {code: 'OriginalDescriptorWriteFailed'}));
   const descriptorCloseFailure = new Error('OriginalDescriptorCloseFailed');
   const contentCleanupFailure = new Error('OriginalContentDirectoryAckFailed');
-  let armContentCleanup = false, descriptorHandle, error, passed = false;
+  let armContentCleanup = false, descriptorHandle: FileHandle | undefined, error: WriterFailure | undefined, passed = false;
   const state = {writers: 0, writes: 0, descriptorCloses: 0};
   const envelopePrefix = Buffer.from('{"version":"actql-private-publication-evidence/0.1","nonce":"');
   const store = await openLocalPublicationStore({directory,
@@ -118,26 +125,26 @@ test('raw descriptor writer and earlier content cleanup retain both original dut
     capacityBytes: 1048576, maxObjectBytes: 16384, maxObjects: 40,
     maxContractNodes: 1000, maxContractDepth: 30},
   createPublicationContractControlFixture(), {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (armContentCleanup && path === join(directory, 'objects')) {
         armContentCleanup = false;
         throw contentCleanupFailure;
       }
-      const handle = await Reflect.apply(originalOpen, fs, [path, 'r']);
+      const handle = await Reflect.apply(originalOpen, fs, [path, 'r']) as FileHandle;
       try { await handle.sync(); } finally { await handle.close(); }
     },
   });
   fs.open = async (...args) => {
-    const handle = await Reflect.apply(originalOpen, fs, args);
+    const handle = await Reflect.apply(originalOpen, fs, args) as FileHandle;
     if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
-    let writerIndex;
+    let writerIndex: number | undefined;
     return new Proxy(handle, {get(target, key) {
-      if (key === 'write') return async (...writeArgs) => {
+      if (key === 'write') return async (...writeArgs: unknown[]) => {
         const [bytes, offset, length, position] = writeArgs;
         // Prepared-custody metadata also uses staging/object-*.
         // Select the encrypted content and descriptor, not the intervening metadata.
-        if (writerIndex === undefined && position === 0 && length >= envelopePrefix.length &&
-            bytes.subarray(offset, offset + envelopePrefix.length).equals(envelopePrefix)) {
+        if (writerIndex === undefined && position === 0 && (length as number) >= envelopePrefix.length &&
+            (bytes as Buffer).subarray(offset as number, (offset as number) + envelopePrefix.length).equals(envelopePrefix)) {
           writerIndex = ++state.writers;
           if (writerIndex === 2) descriptorHandle = handle;
         }
@@ -174,16 +181,16 @@ test('raw descriptor writer and earlier content cleanup retain both original dut
       holdingCid: cid('original dual holding'), wire: 'abc',
       byteCount: bytes.length, contentCid: cid(bytes)}, bytes);
     assert.fail('Original descriptor write must fail');
-  } catch (observed) { error = observed; }
-  assert.equal(error.cause, primary);
-  assert.equal(error.cleanupPending, true);
+  } catch (observed) { error = observed as WriterFailure; }
+  assert.equal(error!.cause, primary);
+  assert.equal(error!.cleanupPending, true);
   assert.equal(error.cleanupFailure, descriptorCloseFailure);
   assert.equal(error.contentCleanupFailure, contentCleanupFailure);
   assert.equal(store.status().reservedBytes, 132);
   assert.equal(store.status().storedBytes, 132, 'content unlink ACK still pending');
   assert.deepEqual(state, {writers: 2, writes: 2, descriptorCloses: 1});
   await assert.rejects(store.close(), {code: 'PublicationStoreCleanupPending'});
-  const cleanup = error.cleanupHandle;
+  const cleanup = error!.cleanupHandle;
   assert.equal(cleanup.status().pending, true);
   const first = cleanup.release(), second = cleanup.release();
   assert.equal(first, second);

@@ -1,7 +1,9 @@
 // Encoding witnesses, not Core admission or a whole-phase capacity profile.
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import type {BinaryLike, CipherGCM} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -13,11 +15,11 @@ import {createPublicationContractControlFixture} from
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {encodePrivateEvidenceEnvelope} from './publication-store-private-evidence.mjs';
 
-const hash = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
-const cid = bytes => `sha256:${hash(bytes)}`;
+const hash = (bytes: BinaryLike) => crypto.createHash('sha256').update(bytes).digest('hex');
+const cid = (bytes: BinaryLike) => `sha256:${hash(bytes)}`;
 const name = 'model_invocation_evidence';
 const semanticCid = cid('independent envelope input');
-const aad = (name, semanticCid) => Buffer.from(
+const aad = (name: string, semanticCid: string) => Buffer.from(
   `actql-private-publication-evidence/0.1\0${name}\0${semanticCid}`, 'utf8');
 // Verbatim accepted main dc5fac54ad4ffa6ed5710117a29a8f89cb987817 function.
 // This original remains fixed when the production encoder changes.
@@ -25,62 +27,78 @@ const originalSource = readFileSync(new URL(
   './private-evidence-envelope-original.fixture.txt', import.meta.url), 'utf8');
 assert.equal(hash(originalSource),
   '29b84639d41ef2a68e673c3995cca107b9aa687c5dd46b2a7fafe4963536d879');
-function cipherWithOptionalFinal(createCipheriv, splitFinal) {
+function cipherWithOptionalFinal(createCipheriv: () => CipherGCM, splitFinal: boolean) {
   const cipher = createCipheriv();
   if (!splitFinal) return cipher;
   // Return part of the real authenticated ciphertext through final().
-  let tail;
+  let tail: Buffer | undefined;
   const update = cipher.update.bind(cipher), final = cipher.final.bind(cipher);
-  cipher.update = bytes => {
-    const result = update(bytes);
+  // Both selected encoders use the byte-buffer overload.
+  cipher.update = ((bytes: Uint8Array) => {
+    const result = (update as (bytes: Uint8Array) => Buffer<ArrayBuffer>)(bytes);
     tail = result.subarray(-1);
     return result.subarray(0, -1);
-  };
-  cipher.final = () => { assert.equal(final().length, 0); return tail; };
+  }) as CipherGCM['update'];
+  cipher.final = (() => {
+    assert.equal(final().length, 0);
+    return tail!;
+  }) as CipherGCM['final'];
   return cipher;
 }
 
-async function oldEnvelope(input, {evidenceName = name, splitFinal = false} = {}) {
-  let envelope;
+type Input = string | Uint8Array;
+type CipherArguments = [
+  algorithm: 'aes-256-gcm', key: crypto.CipherKey, iv: BinaryLike, options?: crypto.CipherGCMOptions,
+];
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+
+async function oldEnvelope(input: Input, {evidenceName = name, splitFinal = false} = {}) {
+  let envelope: Buffer | undefined;
   // Evaluate only the frozen historical input. The current encoder and Store
   // run through their real imports below.
-  const prepare = runInNewContext(originalSource + '\npreparePrivateEvidenceInput;', {
+  const prepare: (evidenceName: string, input: Input, cid: string, wire: boolean) =>
+    Promise<{physicalCid: string}> = runInNewContext(originalSource + '\npreparePrivateEvidenceInput;', {
     Buffer, Uint8Array, JSON,
     active() {}, configuration: {maxObjectBytes: 16384},
-    cidHex(value) { assert.equal(value, semanticCid); },
-    fail(code) { throw Object.assign(new Error(code), {code}); },
+    cidHex(value: unknown) { assert.equal(value, semanticCid); },
+    fail(code: string) { throw Object.assign(new Error(code), {code}); },
     privateEvidenceKey: () => Buffer.alloc(32, 7), privateEvidenceAad: aad,
-    randomBytes: size => { assert.equal(size, 12); return Buffer.alloc(12, 9); },
-    createCipheriv: (...args) => cipherWithOptionalFinal(() => crypto.createCipheriv(...args), splitFinal),
-    createPreparedObjectWriter(expected) {
+    randomBytes: (size: number) => { assert.equal(size, 12); return Buffer.alloc(12, 9); },
+    createCipheriv: (...args: CipherArguments) => cipherWithOptionalFinal(
+      () => crypto.createCipheriv(...args), splitFinal),
+    createPreparedObjectWriter(expected: number) {
       return {
-        async append(bytes) {
+        async append(bytes: Uint8Array) {
           assert.equal(bytes.length, expected);
           envelope = Buffer.from(bytes);
         },
-        async seal() { return {cid: cid(envelope), bytes: expected, prepared: {}}; },
+        async seal() { return {cid: cid(envelope!), bytes: expected, prepared: {}}; },
       };
     },
   });
   const prepared = await prepare(evidenceName, input, semanticCid, typeof input === 'string');
-  assert.equal(prepared.physicalCid, cid(envelope));
-  return envelope;
+  assert.equal(prepared.physicalCid, cid(envelope!));
+  return envelope!;
 }
 
-async function observeEncoding(operation, {splitFinal = false} = {}) {
+type Counts = {jsonEnvelope: number; stringEnvelopeCopy: number; crypto: number};
+
+async function observeEncoding<T>(operation: (counts: Counts) => T | Promise<T>, {splitFinal = false} = {}) {
   const {randomBytes, createCipheriv} = crypto;
   const stringify = JSON.stringify, from = Buffer.from;
   const counts = {jsonEnvelope: 0, stringEnvelopeCopy: 0, crypto: 0};
-  crypto.randomBytes = size => size === 12 ? Buffer.alloc(12, 9) : randomBytes(size);
-  crypto.createCipheriv = (...args) => {
+  // The observed encoder uses the synchronous randomBytes overload.
+  crypto.randomBytes = ((size: number) =>
+    size === 12 ? Buffer.alloc(12, 9) : randomBytes(size)) as typeof randomBytes;
+  crypto.createCipheriv = ((...args: CipherArguments) => {
     counts.crypto++;
     return cipherWithOptionalFinal(() => createCipheriv(...args), splitFinal);
-  };
-  JSON.stringify = function(value, ...args) {
-    if (value?.version === 'actql-private-publication-evidence/0.1') counts.jsonEnvelope++;
+  }) as typeof createCipheriv;
+  JSON.stringify = function(value: unknown, ...args: unknown[]) {
+    if ((value as {version?: string} | undefined)?.version === 'actql-private-publication-evidence/0.1') counts.jsonEnvelope++;
     return Reflect.apply(stringify, JSON, [value, ...args]);
   };
-  Buffer.from = function(...args) {
+  Buffer.from = function(...args: unknown[]) {
     if (typeof args[0] === 'string' && args[0].startsWith(
       '{"version":"actql-private-publication-evidence/0.1"')) counts.stringEnvelopeCopy++;
     return Reflect.apply(from, Buffer, args);
@@ -94,13 +112,13 @@ async function observeEncoding(operation, {splitFinal = false} = {}) {
   }
 }
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-envelope-'));
   const configuration = {directory, storeAuthorityCid: cid('envelope authority'),
     privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1024 * 1024,
     maxObjectBytes: 16384, maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64};
   const control = createPublicationContractControlFixture();
-  const stores = [];
+  const stores: Store[] = [];
   t.after(async () => {
     for (const store of stores) assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
@@ -140,7 +158,8 @@ test('private envelope: fixed old bytes and CID without full JSON String backing
     const original = await oldEnvelope(input);
     const isWire = typeof input === 'string';
     const {value: current, counts} = await observeEncoding(() =>
-      encodePrivateEvidenceEnvelope(input, isWire, Buffer.alloc(32, 7), aad(name, semanticCid), 16384));
+      (encodePrivateEvidenceEnvelope as (input: Input, wire: boolean, key: Buffer, context: Buffer, bytes: number) => Buffer)(
+        input, isWire, Buffer.alloc(32, 7), aad(name, semanticCid), 16384));
     assert.deepEqual(current, original);
     assert.equal(cid(current), cid(original));
     const n = isWire ? Buffer.byteLength(input) : input.byteLength;

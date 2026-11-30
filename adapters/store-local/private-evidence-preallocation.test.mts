@@ -1,8 +1,10 @@
 // Actual Node Store I/O with the existing Core contract-control double.
 // These extent/copy witnesses do not establish whole-phase capacity funding.
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import type {Cipher, Decipher} from 'node:crypto';
 import {syncBuiltinESMExports} from 'node:module';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -11,17 +13,18 @@ import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
-const digest = text => `sha256:${crypto.createHash('sha256')
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+const digest = (text: string) => `sha256:${crypto.createHash('sha256')
   .update(text, 'utf8').digest('hex')}`;
 const control = createPublicationContractControlFixture();
 const name = 'model_invocation_evidence';
-const rawBinding = bytes => ({
+const rawBinding = (bytes: Uint8Array) => ({
   semanticCid: digest('extent raw semantic'), holdingCid: digest('extent raw holding'),
   wire: '', byteCount: bytes.byteLength,
   contentCid: `sha256:${crypto.createHash('sha256').update(bytes).digest('hex')}`,
 });
 
-async function fixture(t, maxObjectBytes, withKey = true) {
+async function fixture(t: TestContext, maxObjectBytes: number, withKey = true) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-c-evidence-extent-'));
   const configuration = {
     directory, storeAuthorityCid: digest('C extent fixture authority'),
@@ -29,7 +32,7 @@ async function fixture(t, maxObjectBytes, withKey = true) {
     capacityBytes: 1024 * 1024, maxObjectBytes,
     maxObjects: 32, maxContractNodes: 4096, maxContractDepth: 64,
   };
-  const stores = [];
+  const stores: Store[] = [];
   t.after(async () => {
     for (const store of stores) assert.equal(await store.close(), true);
     await rm(directory, {recursive: true, force: true});
@@ -39,28 +42,28 @@ async function fixture(t, maxObjectBytes, withKey = true) {
   return {store, configuration, stores};
 }
 
-async function countPreparation(wire, operation) {
+async function countPreparation(wire: string, operation: () => unknown) {
   const originals = {
     randomBytes: crypto.randomBytes, createCipheriv: crypto.createCipheriv,
     from: Buffer.from, slow: Buffer.allocUnsafeSlow,
   };
   const counts = {nonce: 0, cipher: 0, plaintextCopy: 0};
-  crypto.randomBytes = (...args) => {
+  crypto.randomBytes = (...args: unknown[]) => {
     if (args[0] === 12) counts.nonce++;
     return Reflect.apply(originals.randomBytes, crypto, args);
   };
-  crypto.createCipheriv = (...args) => {
+  crypto.createCipheriv = (...args: unknown[]) => {
     counts.cipher++;
     return Reflect.apply(originals.createCipheriv, crypto, args);
   };
-  Buffer.from = function(...args) {
+  Buffer.from = function(...args: unknown[]) {
     if (args[0] === wire && args[1] === 'utf8') counts.plaintextCopy++;
     return Reflect.apply(originals.from, Buffer, args);
   };
   // Refusal must precede either the historical pooled String conversion or
   // the exact dedicated snapshot. This hook is used only on rejected input,
   // before a writer/crypto allocation can have the same independent extent.
-  Buffer.allocUnsafeSlow = function(length) {
+  Buffer.allocUnsafeSlow = function(length: number) {
     if (length === Buffer.byteLength(wire, 'utf8')) counts.plaintextCopy++;
     return Reflect.apply(originals.slow, Buffer, [length]);
   };
@@ -82,15 +85,15 @@ test('private evidence: oversized encrypted extent refuses before crypto '
   // Independent closed-format boundaries: E(0)=128, E(3)=132,
   // E(12192)=16384, E(12193)=16388. No product-generated expectations.
   for (const [limit, wire] of [[127, ''], [131, 'abc'],
-    [16384, 'x'.repeat(12193)]]) {
+    [16384, 'x'.repeat(12193)]] as const) {
     for (const bytesEntry of [false, true]) {
       const {store} = await fixture(t, limit);
       const input = bytesEntry ? Buffer.from(wire, 'utf8') : wire;
-      const binding = bytesEntry ? rawBinding(input) : undefined;
+      const binding = bytesEntry ? rawBinding(input as Buffer) : undefined;
       const counts = await countPreparation(wire, async () => {
         await assert.rejects(bytesEntry
-          ? store.prepareModelRawEvidence(binding, input)
-          : store.preparePrivateEvidence(name, input, digest('extent')),
+          ? store.prepareModelRawEvidence(binding!, input as Buffer)
+          : store.preparePrivateEvidence(name, input as string, digest('extent')),
         {code: 'PublicationObjectLimit'});
       });
       assert.deepEqual(counts, {nonce: 0, cipher: 0, plaintextCopy: 0});
@@ -104,12 +107,12 @@ test('private evidence: oversized encrypted extent refuses before crypto '
 test('private evidence: independent exact encrypted extents still prepare '
     + 'and release', async t => {
   for (const [limit, wire] of [[128, ''], [132, 'abc'],
-    [16384, 'x'.repeat(12192)]]) {
+    [16384, 'x'.repeat(12192)]] as const) {
     for (const bytesEntry of [false, true]) {
       const {store} = await fixture(t, limit);
       const input = bytesEntry ? Buffer.from(wire) : wire;
       const preparedObjects = bytesEntry
-        ? await store.prepareModelRawEvidence(rawBinding(input), input)
+        ? await store.prepareModelRawEvidence(rawBinding(input as Buffer), input as Buffer)
         : [await store.preparePrivateEvidence(name, wire, digest('fit'))];
       const prepared = preparedObjects[preparedObjects.length - 1];
       assert.equal(prepared.bytes, limit);
@@ -139,7 +142,7 @@ test('private evidence: Unicode, CRLF and NULL wire survive unchanged '
   stores.push(reopened);
   const read = await reopened.readPrivateEvidence(name, semanticCid, holdingCid);
   assert.deepEqual(read, Buffer.from(wire, 'utf8'));
-  assert.equal(`sha256:${crypto.createHash('sha256').update(read).digest('hex')}`,
+  assert.equal(`sha256:${crypto.createHash('sha256').update(read!).digest('hex')}`,
     semanticCid);
 });
 
@@ -164,25 +167,25 @@ test('private evidence: completed AES-GCM block does not acquire a second '
   const holdingCid = digest('single ciphertext backing');
   const originalCipher = crypto.createCipheriv;
   const originalConcat = Buffer.concat;
-  let ciphertextBlock;
-  let finalBytes;
+  let ciphertextBlock: Buffer<ArrayBuffer> | undefined;
+  let finalBytes: number | undefined;
   let ciphertextCopies = 0;
-  crypto.createCipheriv = (...args) => {
-    const cipher = Reflect.apply(originalCipher, crypto, args);
+  crypto.createCipheriv = ((...args: unknown[]) => {
+    const cipher = Reflect.apply(originalCipher, crypto, args) as Cipher;
     const update = cipher.update;
     const final = cipher.final;
-    cipher.update = function(...updateArgs) {
+    cipher.update = (function(this: Cipher | Decipher, ...updateArgs: unknown[]) {
       ciphertextBlock = Reflect.apply(update, this, updateArgs);
-      return ciphertextBlock;
-    };
-    cipher.final = function(...finalArgs) {
-      const result = Reflect.apply(final, this, finalArgs);
+      return ciphertextBlock!;
+    }) as typeof update;
+    cipher.final = (function(this: Cipher | Decipher, ...finalArgs: unknown[]) {
+      const result: Buffer<ArrayBuffer> = Reflect.apply(final, this, finalArgs);
       finalBytes = result.byteLength;
       return result;
-    };
+    }) as typeof final;
     return cipher;
-  };
-  Buffer.concat = function(chunks, ...args) {
+  }) as typeof crypto.createCipheriv;
+  Buffer.concat = function(chunks: readonly Uint8Array[], ...args: unknown[]) {
     if (ciphertextBlock !== undefined && chunks.includes(ciphertextBlock)) {
       ciphertextCopies++;
     }
@@ -207,7 +210,7 @@ test('private evidence: completed AES-GCM block does not acquire a second '
   }, [prepared.prepared]);
   assert.deepEqual(await store.readPrivateEvidence(name, semanticCid, holdingCid),
     Buffer.from(wire, 'utf8'));
-  assert.equal(ciphertextBlock.byteLength, 20);
+  assert.equal(ciphertextBlock!.byteLength, 20);
   assert.equal(finalBytes, 0);
   assert.equal(ciphertextCopies, 0);
 });
@@ -227,27 +230,27 @@ test('private evidence: authenticated AES-GCM read returns the original '
   }, [prepared.prepared]);
   const originalDecipher = crypto.createDecipheriv;
   const originalConcat = Buffer.concat;
-  let plaintextBlock;
+  let plaintextBlock: Buffer<ArrayBuffer> | undefined;
   let authenticated = false;
-  let finalBytes;
+  let finalBytes: number | undefined;
   let plaintextCopies = 0;
-  crypto.createDecipheriv = (...args) => {
-    const decipher = Reflect.apply(originalDecipher, crypto, args);
+  crypto.createDecipheriv = ((...args: unknown[]) => {
+    const decipher = Reflect.apply(originalDecipher, crypto, args) as Decipher;
     const update = decipher.update;
     const final = decipher.final;
-    decipher.update = function(...updateArgs) {
+    decipher.update = (function(this: Cipher | Decipher, ...updateArgs: unknown[]) {
       plaintextBlock = Reflect.apply(update, this, updateArgs);
-      return plaintextBlock;
-    };
-    decipher.final = function(...finalArgs) {
-      const result = Reflect.apply(final, this, finalArgs);
+      return plaintextBlock!;
+    }) as typeof update;
+    decipher.final = (function(this: Cipher | Decipher, ...finalArgs: unknown[]) {
+      const result: Buffer<ArrayBuffer> = Reflect.apply(final, this, finalArgs);
       authenticated = true;
       finalBytes = result.byteLength;
       return result;
-    };
+    }) as typeof final;
     return decipher;
-  };
-  Buffer.concat = function(chunks, ...args) {
+  }) as typeof crypto.createDecipheriv;
+  Buffer.concat = function(chunks: readonly Uint8Array[], ...args: unknown[]) {
     if (plaintextBlock !== undefined && chunks.includes(plaintextBlock)) {
       plaintextCopies++;
     }
@@ -283,24 +286,24 @@ test('private evidence: plaintext produced before failed GCM authentication '
     objects: [{cid: prepared.physicalCid, byte_count: prepared.bytes}],
   }, [prepared.prepared]);
   const originalDecipher = crypto.createDecipheriv;
-  let plaintextBlock;
+  let plaintextBlock: Buffer<ArrayBuffer> | undefined;
   let authenticationCalls = 0;
-  let escaped;
-  crypto.createDecipheriv = (...args) => {
-    const decipher = Reflect.apply(originalDecipher, crypto, args);
+  let escaped: Uint8Array | undefined;
+  crypto.createDecipheriv = ((...args: unknown[]) => {
+    const decipher = Reflect.apply(originalDecipher, crypto, args) as Decipher;
     const update = decipher.update;
     const final = decipher.final;
-    decipher.update = function(...updateArgs) {
+    decipher.update = (function(this: Cipher | Decipher, ...updateArgs: unknown[]) {
       plaintextBlock = Reflect.apply(update, this, updateArgs);
       assert.deepEqual(plaintextBlock, Buffer.from(wire, 'utf8'));
-      return plaintextBlock;
-    };
-    decipher.final = function(...finalArgs) {
+      return plaintextBlock!;
+    }) as typeof update;
+    decipher.final = (function(this: Cipher | Decipher, ...finalArgs: unknown[]) {
       authenticationCalls++;
       return Reflect.apply(final, this, finalArgs);
-    };
+    }) as typeof final;
     return decipher;
-  };
+  }) as typeof crypto.createDecipheriv;
   syncBuiltinESMExports();
   try {
     // The original file/holding/CID passes physical checks; changing only

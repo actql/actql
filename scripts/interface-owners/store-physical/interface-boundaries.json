@@ -3629,7 +3629,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "test("
               },
               {
@@ -20074,11 +20074,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/private-evidence-envelope.test.mjs",
+                "path": "adapters/store-local/private-evidence-envelope.test.mts",
                 "anchor": "private envelope: fixed old bytes and CID without full JSON String backing"
               },
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "raw descriptor writer and earlier content cleanup retain both original duties"
               },
               {
