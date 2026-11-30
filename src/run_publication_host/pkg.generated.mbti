@@ -1619,6 +1619,8 @@ pub fn client_model_waiting_checkpoint_projection(ClientCheckpointJournalRecord)
 
 pub fn client_model_waiting_checkpoint_storage(ClientModelWaitingCheckpointWrite) -> (ClientJournalPhysicalExactRow, Array[ClientJournalPhysicalMutation])
 
+pub fn client_model_waiting_originals(ClientModelWaitingOriginal) -> (ClientSavedSubmissionSnapshot, ClientCheckpointJournalRecord)
+
 pub fn client_native_local_finite_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, shared_journal? : Bool, mock? : @execution_authorization.LocalMockAccountSubjects?, mock_preparation? : (Array[(String, String)], (@execution_authorization.AccountConfigurationConstruction) -> Bool)?, host_configuration? : String?, query_contracts? : (String, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
 
 pub fn client_native_local_product_originals(String, String, String, String, ClientLocalProductAssets, ClientNativeLocalRuntime, query_contracts? : (String, String)?) -> Result[Array[(String, Bytes)], ClientLocalProductConfigurationIssue]
@@ -3093,7 +3095,7 @@ pub fn prepare_client_model_read_state(ClientModelReadScope, @encode_core.Writer
 
 pub fn prepare_client_model_waiting_checkpoint_body(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, String, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, String, String, () -> Bool, (Int, Int, Int) -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], () -> Bool, (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
 
-pub fn prepare_client_model_waiting_checkpoint_write(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, @checkpoint_runtime.ResumeBinding, String, () -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], () -> Bool, (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
+pub fn prepare_client_model_waiting_checkpoint_write(ClientRequestIdentity, ClientCompiledRun, @run_publication.PublicationContract, ClientJournalPhysicalRow, @checkpoint_runtime.SealedCheckpoint, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, @checkpoint_runtime.ResumeBinding, String, () -> Bool, (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int, Int, Int) -> Bool, () -> Bool, (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[ClientModelWaitingCheckpointWrite, ClientModelWaitingCheckpointIssue]
 
 pub fn prepare_client_native_product_placement(ClientNativeProductMembers, ClientNativeProductMembers, String, String) -> Result[ClientNativeProductPlacement, ClientNativeLocalRuntimeIssue]
 
@@ -3472,6 +3474,8 @@ pub fn[Plan, E] read_client_task_material_with_original(String, String, (String,
 pub fn[E] read_client_waiting_effect_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int, Int, Int) -> Result[Unit, E]) -> Result[ClientEffectWaitingOriginal, E]
 
 pub fn[E] read_client_waiting_effect_original(String, String, String, String, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], E, (Int, Int, Int) -> Result[Unit, E]) -> Result[ClientEffectWaitingOriginal, E]
+
+pub fn[E] read_client_waiting_model_checkpoint_locator(String, String, String, ClientJournalPhysicalRow, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E], () -> Bool, E, (Int, Int, Int) -> Result[Unit, E]) -> Result[ClientModelWaitingOriginal, E]
 
 pub fn read_client_worker_resource_original(Bytes) -> Result[@physical_resources.UnresolvedBackedExecutionOriginal, ClientLocalOriginalCodecIssue]
 
@@ -6204,6 +6208,12 @@ pub(all) enum ClientModelWaitingCheckpointIssue {
 }
 
 type ClientModelWaitingCheckpointWrite
+
+pub struct ClientModelWaitingOriginal {
+  submission : ClientSavedSubmissionSnapshot
+  checkpoint : ClientCheckpointJournalRecord
+}
+pub fn ClientModelWaitingOriginal::write_summary(Self, @run_publication.BoundModelInvocationScope, @run_publication.RunEvidenceValue, String, () -> Bool, @encode_core.Writer) -> Bool raise
 
 pub struct ClientNativeLocalRuntime {
   wire : String

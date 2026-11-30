@@ -37,6 +37,7 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     Unit,
     ClientJournalDecodingIssue,
   ],
+  fund_observation : (Int, Int, Int) -> Bool,
   before_checkpoint : () -> Bool,
   before_encode : (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue],
 ) -> Result[
@@ -45,6 +46,18 @@ pub fn prepare_client_model_waiting_checkpoint_write(
 ] {
   if !current() {
     return Err(NotCurrent)
+  }
+  let (_, scope_definition_cid, _) = @publication.model_invocation_scope_run(
+    scope,
+  )
+  let scope_prepared_cid = @publication.model_invocation_scope_prepared_cid(
+    scope,
+  )
+  guard scope_definition_cid ==
+    @publication.publication_contract_identity(definition) &&
+    scope_prepared_cid ==
+    @publication.run_evidence_value_identity(compiled.prepared) else {
+    return Err(ForeignOriginal)
   }
   guard before.key == client_request_scope_cid(request) &&
     before.revision >= 0L &&
@@ -68,6 +81,37 @@ pub fn prepare_client_model_waiting_checkpoint_write(
     !run.cancellation_requested() &&
     run.checkpoint is None &&
     run.effect_material_originals is None else {
+    return Err(ForeignOriginal)
+  }
+  // The same compiled identity must also be present in the exact physical Run
+  // predecessor. Keep the initial wire through this transition.
+  guard @scalar.admit_utf8_length(observation, CLIENT_RUN_JOURNAL_BODY_BYTES)
+    is Ok(bytes) &&
+    bytes > 0 else {
+    return Err(ForeignOriginal)
+  }
+  let construction_bytes = bytes * 3
+  if !fund_observation(
+      construction_bytes,
+      Int::min(8192, construction_bytes),
+      64,
+    ) {
+    return Err(Encoding(CapacityExceeded))
+  }
+  if !current() {
+    return Err(NotCurrent)
+  }
+  guard restore_client_run_observation_originals_wire(
+      definition,
+      observation,
+      CLIENT_RUN_JOURNAL_BODY_BYTES,
+      8192,
+      64,
+      program=Some(client_request_program_cid(request)),
+    )
+    is Ok(original) &&
+    @publication.run_evidence_value_identity(original.prepared) ==
+    scope_prepared_cid else {
     return Err(ForeignOriginal)
   }
   match @checkpoint.bind_model_checkpoint(artifact, scope, review) {
@@ -231,6 +275,7 @@ pub fn prepare_client_model_waiting_checkpoint_body(
     updated_at,
     current,
     before_decode,
+    before_artifact,
     before_checkpoint,
     before_encode,
   )
@@ -247,4 +292,174 @@ pub fn client_model_waiting_checkpoint_projection(
     record.state.run_id,
     record.state.wire,
   )
+}
+
+///|
+/// The pending Model Checkpoint and the original admitted Submission that owns
+/// its Run. A metadata observation grants no access to the review holding and
+/// does not admit a resolution or resume.
+pub struct ClientModelWaitingOriginal {
+  submission : ClientSavedSubmissionSnapshot
+  checkpoint : ClientCheckpointJournalRecord
+}
+
+///|
+/// Validate the retained Model locator and its Run/Submission on the caller's
+/// current Journal Read. The physical caller supplies the adopted scope,
+/// current authorization, actual Publisher binding, and funded row bodies.
+pub fn[E] read_client_waiting_model_checkpoint_locator(
+  namespace_id : String,
+  authority_scope_cid : String,
+  store_binding : String,
+  locator : ClientJournalPhysicalRow,
+  read : (String, String) -> Result[ClientJournalPhysicalRow?, E],
+  decode_run : (ClientJournalPhysicalRow) -> Result[ClientRunJournalEncoding, E],
+  current : () -> Bool,
+  custody_lost : E,
+  fund : (Int, Int, Int) -> Result[Unit, E],
+) -> Result[ClientModelWaitingOriginal, E] {
+  guard current() &&
+    locator.revision == 0L &&
+    !locator.body.is_empty() &&
+    locator.body.length() <= 262144 else {
+    return Err(custody_lost)
+  }
+  match fund(locator.body.length(), 4096, 64) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard decode_client_checkpoint_locator(locator.body) is Ok((request, id, cid)) &&
+    client_request_authority_scope_cid(request) == authority_scope_cid &&
+    locator.key == client_checkpoint_locator_key(authority_scope_cid, id) &&
+    current() else {
+    return Err(custody_lost)
+  }
+  let scope = client_request_scope_cid(request)
+  let run_row = match read("client_runs", scope) {
+    Ok(Some(row)) if row.key == scope &&
+      row.revision >= 3L &&
+      !row.body.is_empty() &&
+      row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES => row
+    Err(issue) => return Err(issue)
+    _ => return Err(custody_lost)
+  }
+  let run = match decode_run(run_row) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  guard client_request_identity_relation(request, run.request) == SameRequest &&
+    @publication.run_definition_namespace(run.definition) == Some(namespace_id) &&
+    run.publication_binding == Some(store_binding) &&
+    run.dispatch_reserved &&
+    run.physical_start_claimed &&
+    !run.cancellation_requested() &&
+    run.effect_material_originals is None &&
+    run.checkpoint is Some(wire) &&
+    !wire.is_empty() &&
+    wire.length() <= 262144 else {
+    return Err(custody_lost)
+  }
+  match fund(wire.length() * 3, 4096, 64) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
+  }
+  guard decode_client_checkpoint_journal_row(
+      wire,
+      run.definition,
+      client_checkpoint_journal_limits(),
+    )
+    is Ok(checkpoint) &&
+    checkpoint.artifact.checkpoint.kind == @checkpoint.ModelInvocation &&
+    checkpoint.artifact.checkpoint.phase == @checkpoint.Preflight &&
+    checkpoint.state.status == @publication.WaitingCheckpoint &&
+    checkpoint.resolution_cid is None &&
+    checkpoint.verified_wire is None &&
+    checkpoint.resume_intent_id is None &&
+    checkpoint.resume_intent is None &&
+    !checkpoint.settlement_only &&
+    checkpoint.effect_ledger.is_empty() &&
+    checkpoint.unknown_effects.is_empty() &&
+    checkpoint.artifact.checkpoint_cid == cid &&
+    checkpoint.artifact.checkpoint.checkpoint_id == id &&
+    client_checkpoint_locator_body(run.request, checkpoint.artifact)
+    is Ok(expected) &&
+    locator.body == expected else {
+    return Err(custody_lost)
+  }
+  let definition_cid = @publication.publication_contract_identity(
+    run.definition,
+  )
+  let submission = read_client_saved_run_reference(
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    (table, key) => {
+      guard current() else { return Err(custody_lost) }
+      if table == "client_runs" && key == scope {
+        // The same physical Read already owns this exact funded Run body.
+        Ok(Some(run_row))
+      } else {
+        read(table, key)
+      }
+    },
+    row => {
+      guard row.key == scope &&
+        row.revision == run_row.revision &&
+        row.body == run_row.body else {
+        return Err(custody_lost)
+      }
+      Ok({
+        request: run.request,
+        definition: run.definition,
+        checkpoint: Some(checkpoint.effect_ledger),
+        cancellation_head: run.cancellation_head,
+        task_materials_cid: run.task_materials_cid,
+      })
+    },
+    custody_lost,
+    confirm_original_locator=true,
+  )
+  submission.bind(value => {
+    if current() {
+      Ok({ submission: value, checkpoint, })
+    } else {
+      Err(custody_lost)
+    }
+  })
+}
+
+///|
+/// Project the same confirmed data. Review and resolution retain their
+/// independent current authorization and artifact checks.
+pub fn client_model_waiting_originals(
+  original : ClientModelWaitingOriginal,
+) -> (ClientSavedSubmissionSnapshot, ClientCheckpointJournalRecord) {
+  (original.submission, original.checkpoint)
+}
+
+///|
+/// The public Model summary requires the actual invocation identity. Admit
+/// the original scope and review from the same waiting context before
+/// writing it. The caller returns the page only after its Read can return.
+pub fn ClientModelWaitingOriginal::write_summary(
+  self : ClientModelWaitingOriginal,
+  scope : @publication.BoundModelInvocationScope,
+  review : @publication.RunEvidenceValue,
+  observed_at : String,
+  current : () -> Bool,
+  writer : @encode.Writer,
+) -> Bool raise {
+  guard current() else { return false }
+  let artifact = self.checkpoint.artifact
+  guard @checkpoint.checkpoint_expired_at(artifact, observed_at) is Ok(false) &&
+    @checkpoint.bind_model_checkpoint(artifact, scope, review) is Ok(_) &&
+    current() else {
+    return false
+  }
+  write_client_run_checkpoint_summary(
+    artifact,
+    writer,
+    Some(@publication.model_invocation_scope_prepared_cid(scope)),
+  ) &&
+  current()
 }

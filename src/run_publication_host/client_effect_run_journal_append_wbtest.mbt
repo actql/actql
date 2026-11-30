@@ -349,8 +349,22 @@ test "first Effect append binds actual preparing bytes and leaves start unclaime
   let summary = @encode.writer(8192, 50, 4)
   assert_true(view.write_summary(summary))
   let body = @encode.finish(summary)
-  assert_true(body.contains(artifact.checkpoint_cid))
-  assert_true(body.contains("first-effect-run"))
+  assert_eq(
+    body,
+    "{\"checkpointId\":\"saved-effect\",\"checkpointCid\":\"" +
+    artifact.checkpoint_cid +
+    "\",\"kind\":\"effect_set\",\"phase\":\"commit\",\"subject\":{\"kind\":\"run_unit\",\"runId\":\"first-effect-run\",\"runDefinitionCid\":\"" +
+    definition_cid +
+    "\"},\"requiredArtifact\":{\"type\":\"effect_set_preview\",\"cid\":\"sha256:" +
+    "2".repeat(64) +
+    "\"},\"reviewProjectionCid\":\"sha256:" +
+    "3".repeat(64) +
+    "\",\"requirements\":[\"effect_scope_approved\"],\"createdAt\":\"" +
+    at +
+    "\",\"expiresAt\":\"" +
+    until +
+    "\",\"humanSummary\":\"Original Effect\"}",
+  )
   assert_true(
     observe(actual_rows, binding + "foreign", (_, _, _) => Ok(()))
     is Err("custody"),
