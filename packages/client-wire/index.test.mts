@@ -12,6 +12,9 @@ import {snapshotClientRequest, snapshotCheckRequest, prepareClientHostRequest,
   validResourcePeek,
   validRunState, validSubmitPreparationError,
   validSubmitReply, validWireRunExplanationViewShape} from './index.mjs';
+import type {
+  ClientHostOperation, WireConnection, WireDeliveryAttempt, WireDeliveryRecord, WireHostReleaseReceipt,
+} from './index.js';
 import {runExplanation, unprojectedRunExplanation, explanationLeakageVectors}
   from '../../scripts/fixtures/explanation-facts-vectors.mjs';
 
@@ -20,6 +23,37 @@ const connection = Object.freeze({mode: 'remote', owner: 'remote',
 const ref = Object.freeze({namespaceId: 'namespace-a',
   authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`});
+
+type NativeJSON = typeof JSON & {
+  rawJSON(value: string): {readonly rawJSON: string};
+  isRawJSON(value: unknown): boolean;
+};
+
+type Mutable<T> = {-readonly [K in keyof T]: T[K]};
+type Mutation<T> = (value: T) => void;
+type Reason = {code: string; [field: string]: unknown};
+type CheckReasonFixture = Reason & {
+  facts: Record<string, unknown>;
+  location: {document_id: string; revision: string; [field: string]: unknown};
+};
+type CheckFixture = {
+  reason_schema_cid: string;
+  outcome_schema_cid: string;
+  report: {
+    scope: {kind: string};
+    omissions?: {requirements: boolean};
+    verdict: string;
+    reasons: CheckReasonFixture[];
+    requirements: CheckReasonFixture[];
+    coverage: {limits: unknown[]; unresolved: unknown[]};
+    inputs: {revision: string}[];
+  };
+};
+type DeliveryFixture = {
+  attempt: Mutable<WireDeliveryAttempt>;
+  record: Mutable<WireDeliveryRecord>;
+  hostReleaseReceipt: Mutable<WireHostReleaseReceipt>;
+};
 
 test('original execution profile stays closed across all existing submission wire variants', () => {
   const old = {epoch: {version: 'actql-submission-epoch/0.1', authorityScopeCid: ref.authorityScopeCid,
@@ -35,12 +69,12 @@ test('original execution profile stays closed across all existing submission wir
     ['submit-intent', intent], ['submit-named-intent', {...intent, requestName: 'original-name'}],
     ['restart-intent', {...intent, submissionRef: fresh,
       unresolvedHistory: {submissionRef: old, acknowledgement: 'possible_prior_execution_and_effects'}}],
-  ]) {
+  ] as const) {
     assert.equal(validClientBody(operation, body), true);
-    assert.equal(Object.hasOwn(prepareClientHostRequest(operation, body).body, 'executionProfile'), false);
+    assert.equal(Object.hasOwn(prepareClientHostRequest(operation, body)!.body as object, 'executionProfile'), false);
     const selected = {...body, executionProfile: 'debug'};
     assert.equal(validClientBody(operation, selected), true);
-    assert.equal(prepareClientHostRequest(operation, selected).body.executionProfile, 'debug');
+    assert.equal((prepareClientHostRequest(operation, selected)!.body as {executionProfile: string}).executionProfile, 'debug');
     for (const value of [undefined, null, false, true, 1, '', 'normal', {}, []]) {
       assert.equal(validClientBody(operation, {...body, executionProfile: value}), false);
     }
@@ -53,7 +87,8 @@ test('registered Explanation read captures the original ref and rejects malforme
   const request = {connection, ref, maxWireBytes: 65536, maxNodes: 10000, maxDepth: 64};
   assert.equal(clientHostOperations.includes('run-explanation'), true);
   assert.equal(validClientBody('run-explanation', request), true);
-  const prepared = prepareClientHostRequest('run-explanation', request);
+  const prepared = prepareClientHostRequest('run-explanation', request) as
+    {body: {ref: typeof ref}; connection: WireConnection};
   assert.ok(prepared);
   assert.deepEqual(prepared.body.ref, ref);
   assert.notStrictEqual(prepared.body.ref, ref);
@@ -82,17 +117,18 @@ test('standalone Explanation DTO stays closed without advertising an operation o
 
 test('Host request preparation observes the original check serializer once and owns its target', () => {
   const selected = {...connection, workspaceId:'workspace-A',
-    consentRefs:['consent-A'], runners:[]};
-  const input = {version:'actql/0.1', stages:[]};
+    consentRefs:['consent-A'], runners:[] as string[]};
+  const input = {version:'actql/0.1', stages:[] as {caller: string}[]};
   const parameters = {value:{nested:[1]}};
   const body = {connection:selected, kind:'program', scope:'bound_input', input, parameters};
   let serializations = 0;
   Object.defineProperty(body, 'toJSON', {value() {
     serializations++;
-    delete selected.workspaceId;
+    delete (selected as Partial<typeof selected>).workspaceId;
     return {...body, connection:{...selected, workspaceId:'workspace-B'}};
   }});
-  const prepared = prepareClientHostRequest('check', body);
+  const prepared = prepareClientHostRequest('check', body) as
+    {body: typeof body; connection: WireConnection};
   assert.ok(prepared);
   assert.equal(serializations, 1);
   assert.equal(prepared.connection.workspaceId, 'workspace-A');
@@ -125,7 +161,7 @@ test('Host request preparation validates check shape before and after serializat
   }
   assert.equal(prepareClientHostRequest('check', {connection, kind:'program',
     scope:'template_only', input:{}, parameters:undefined}), undefined);
-  assert.equal(prepareClientHostRequest('unknown-operation', {connection}), undefined);
+  assert.equal(prepareClientHostRequest('unknown-operation' as ClientHostOperation, {connection}), undefined);
 });
 
 test('Host request preparation refuses lossy check numbers at the shared boundary', () => {
@@ -139,7 +175,7 @@ test('Host request preparation owns each submission request with its existing sn
   const epoch = {version:'actql-submission-epoch/0.1',
     authorityScopeCid:ref.authorityScopeCid, epochNonce:'c'.repeat(64),
     notBefore:1800000000000, expiresAt:1800000001000, authenticator:'d'.repeat(64)};
-  for (const operation of ['submit-intent', 'submit-named-intent', 'restart-intent', 'lookup-submission']) {
+  for (const operation of ['submit-intent', 'submit-named-intent', 'restart-intent', 'lookup-submission'] as const) {
     const selected = {...connection, workspaceId:'workspace-A'};
     const submissionRef = {epoch:{...epoch}, nonce:'current-submission'};
     const attemptRef = {operation:'submit', attemptId:'original-submission-attempt'};
@@ -173,8 +209,9 @@ test('Host request preparation owns each submission request with its existing sn
 });
 
 test('retained Host request facts reuse only the same immutable packet and operation', () => {
-  const original = {connection, ref:{...ref}};
-  const prepared = prepareClientHostRequest('attach', original, true);
+  const original = {connection, ref:{...ref} as Mutable<{namespaceId: string} & Omit<typeof ref, 'namespaceId'>>};
+  const prepared = prepareClientHostRequest('attach', original, true) as
+    {body: typeof original; connection: WireConnection};
   assert.ok(prepared);
   assert.notStrictEqual(prepared.body.ref, original.ref);
   assert.ok(Object.isFrozen(prepared.body));
@@ -215,7 +252,7 @@ test('check requests select an explicit input kind and scope without execution',
   }
   assert.equal(validClientBody('check', {connection, input}), false);
   for (const key of ['scope', 'kind', 'parameters']) {
-    const missing = {...bound}; delete missing[key];
+    const missing = {...bound}; delete (missing as Partial<typeof missing>)[key as keyof typeof missing];
     assert.equal(validClientBody('check', missing), false, key);
   }
   for (const kind of ['text', 'program']) {
@@ -274,14 +311,14 @@ test('independent template scope admits only execution-value Requirements with c
   assert.equal(validCheckOutcome(fixture), true);
   for (const change of [
     value => {value.report.scope.kind = 'bound_input';},
-    value => {delete value.report.scope;},
+    value => {delete (value.report as Partial<typeof value.report>).scope;},
     value => {value.report.omissions = {requirements: true};},
     value => {value.report.coverage.limits = [{code: 'analysis_budget_exhausted'}];},
     value => {value.report.coverage.limits = [{code: 'implementation_limit'}];},
     value => {value.report.coverage.unresolved = [{boundary: 'source_resolution', reason: 'unresolved_protected'}];},
     value => {value.report.requirements[0].code = 'host_capacity_policy_required';},
     value => {value.outcome_schema_cid = 'sha256:c7e11c497b3d0ab58adc69c1ec04e4a44e6420aed7f0981e8e9741d2c3af8b5f';},
-  ]) {
+  ] satisfies Mutation<CheckFixture>[]) {
     const changed = structuredClone(fixture); change(changed);
     assert.equal(validCheckOutcome(changed), false, '[check-mutation:template-wire-scope]');
   }
@@ -319,9 +356,9 @@ test('public wire rejects extra fields and unscoped or implicit movement', () =>
     ref: {...ref, authorityScopeCid: 'bad'}}), false);
   assert.equal(validClientBody('lookup-request', {connection,
     requestId: 'saved-a', intent: {changed: true}}), false);
-  assert.equal(validClientBody('unknown', {connection}), false);
+  assert.equal(validClientBody('unknown' as ClientHostOperation, {connection}), false);
   for (const operation of ['constructor', 'toString', '__proto__']) {
-    assert.equal(validClientBody(operation, {connection}), false);
+    assert.equal(validClientBody(operation as ClientHostOperation, {connection}), false);
   }
   assert.equal(validRunRef({...ref, namespaceId: '😀'.repeat(130)}), false);
   assert.equal(validRunRef({tenantId: ref.namespaceId,
@@ -357,7 +394,7 @@ test('Hybrid wire binds Cloud assistance to its selected Run owner', () => {
 });
 
 test('Host profile and admission replies bind the selected connection', () => {
-  const selected = {...connection, durability: 'durable'};
+  const selected = {...connection, durability: 'durable'} satisfies WireConnection;
   const profile = {version: 'actql-client-host/0.1', mode: 'remote',
     owner: 'remote', durability: 'durable', scopeRef: 'scope-a',
     capabilities: ['aql-document'],
@@ -458,7 +495,7 @@ test('registered Run state guard checks nested availability and action wire',
     assert.equal(validRunState({...state, revision: 0}), true);
     assert.equal(validRunState({...state, revision: Number.MAX_SAFE_INTEGER}), true);
     const missingRevision = {...state};
-    delete missingRevision.revision;
+    delete (missingRevision as Partial<typeof missingRevision>).revision;
     for (const changed of [
       missingRevision,
       {...state, status: 'other'},
@@ -476,7 +513,7 @@ test('registered Run state guard checks nested availability and action wire',
   });
 
 const delivery = JSON.parse(readFileSync(new URL(
-  './fixtures/delivery-attempt.found.json', import.meta.url), 'utf8'));
+  './fixtures/delivery-attempt.found.json', import.meta.url), 'utf8')) as DeliveryFixture;
 const expectedDelivery = {attemptId: 'read-a',
   runDefinitionCid: ref.runDefinitionCid, resultName: 'answer'};
 
@@ -492,7 +529,7 @@ test('delivery lookup follows the published attempt, record and receipt shapes',
       ['attempt', publication.delivery_attempt],
       ['record', publication.delivery_record],
       ['hostReleaseReceipt', protocol.result_delivery_receipt],
-    ]) {
+    ] as [keyof DeliveryFixture, {required: string[]; properties: object}][]) {
       assert(schema.required.every(field =>
         Object.hasOwn(delivery[key], field)));
       assert(Object.keys(delivery[key]).every(field =>
@@ -507,7 +544,7 @@ test('delivery lookup follows the published attempt, record and receipt shapes',
   });
 
 test('delivery lookup rejects foreign identity and contradictory receipts', () => {
-  const changed = update => {
+  const changed = (update: Mutation<DeliveryFixture>) => {
     const answer = structuredClone(delivery);
     update(answer);
     return validDeliveryAttemptLookup(answer, expectedDelivery);
@@ -522,15 +559,15 @@ test('delivery lookup rejects foreign identity and contradictory receipts', () =
       `sha256:${'9'.repeat(64)}`; },
     answer => { answer.hostReleaseReceipt.result_artifact_cid =
       `sha256:${'9'.repeat(64)}`; },
-    answer => { answer.hostReleaseReceipt = {}; },
-    answer => { answer.record = {}; },
-    answer => { answer.hostReleaseReceipt = null; },
-    answer => { answer.record = null; },
-    answer => { answer.record.state = 'failed'; },
+    answer => { (answer as {hostReleaseReceipt: unknown}).hostReleaseReceipt = {}; },
+    answer => { (answer as {record: unknown}).record = {}; },
+    answer => { (answer as {hostReleaseReceipt: unknown}).hostReleaseReceipt = null; },
+    answer => { (answer as {record: unknown}).record = null; },
+    answer => { (answer.record as {state: unknown}).state = 'failed'; },
     answer => { answer.record.confirmed_byte_count++; },
-    answer => { answer.record.exposure = 'unknown_additional'; },
+    answer => { (answer.record as {exposure: unknown}).exposure = 'unknown_additional'; },
     answer => { answer.record.sequence = 1; },
-  ]) assert.equal(changed(update), false);
+  ] satisfies Mutation<DeliveryFixture>[]) assert.equal(changed(update), false);
 });
 
 const checkpointCid = `sha256:${'c'.repeat(64)}`;
@@ -563,7 +600,7 @@ test('exact pending checkpoint lookup keeps the original ID and closed single-re
   assert.equal(validCheckpointLookup({items: [summary], next: 'cursor'}, summary.checkpointId), false);
   assert.equal(validCheckpointLookup({items: [summary, summary]}, summary.checkpointId), false);
   assert.equal(validCheckpointLookup({items: [], unknown: true}, summary.checkpointId), false);
-  assert.equal(validCheckpointLookup({items: []}, null), false);
+  assert.equal(validCheckpointLookup({items: []}, null as unknown as string), false);
 });
 
 test('a held request is a typed reply, distinct from a Run admission', () => {
@@ -740,7 +777,7 @@ test('independent default mismatch fixture binds closed facts to the declaration
     answer => { answer.report.reasons[0].facts.value = 'private-default'; },
     answer => { answer.report.verdict = 'verified'; },
     answer => { answer.reason_schema_cid = 'sha256:6c1c1eb6f5d8ac67e831f7c49ef8b2defe598c951ef542b12360e1356037ce76'; },
-  ]) {
+  ] satisfies Mutation<CheckFixture>[]) {
     const changed = structuredClone(original); update(changed);
     assert.equal(validCheckOutcome(changed), false);
   }
@@ -754,7 +791,7 @@ test('independent unused Parameter fixture requires closed facts and original de
   const unlocated = structuredClone(original); delete unlocated.report.reasons[0].location;
   assert.equal(validCheckOutcome(unlocated), true);
   for (const update of [
-    answer => { delete answer.report.reasons[0].facts; },
+    answer => { delete (answer.report.reasons[0] as Partial<CheckReasonFixture>).facts; },
     answer => { answer.report.reasons[0].facts.value = 'private-default'; },
     answer => { answer.report.reasons[0].facts.expected_type = 'number'; },
     answer => { answer.report.reasons[0].facts.constraint = 'numeric'; },
@@ -764,7 +801,7 @@ test('independent unused Parameter fixture requires closed facts and original de
     answer => { answer.report.reasons[0].location.revision = `rev:${'5'.repeat(64)}`; },
     answer => { answer.report.verdict = 'verified'; },
     answer => { answer.reason_schema_cid = 'sha256:ceb2a05aa8eee7b8c62fc9e734d5488e1c3b9ddd4fc57bbbd1b419cb2bb88261'; },
-  ]) {
+  ] satisfies Mutation<CheckFixture>[]) {
     const changed = structuredClone(original); update(changed);
     assert.equal(validCheckOutcome(changed), false);
   }
@@ -784,7 +821,7 @@ test('independent known reasons retain their original input domains', () => {
         ? [{code: 'bound_values_missing'}, {code: 'parameter_value_required'}] : [{code: reason.code}]},
       reasons: requirement ? [] : [reason], requirements: requirement ? [reason] : [],
       coverage: {limits: requirement ? [{code: 'bound_values_missing'}] : [], unresolved: []}};
-    const outcome = report => ({version: 'actql-check-outcome/0.1',
+    const outcome = (report: unknown) => ({version: 'actql-check-outcome/0.1',
       reason_schema_cid: fixture.reason_schema_cid, outcome_schema_cid: fixture.outcome_schema_cid, outcome: 'completed', report});
     assert.equal(validCheckOutcome(outcome(report)), true, 'Unavailable positions remain optional.');
     for (const document of fixture.inputs) {
@@ -809,7 +846,7 @@ test('independent known reasons retain their original input domains', () => {
 test('independent frame reasons reject malformed facts and foreign locations', () => {
   const reason = JSON.parse(readFileSync(new URL('./fixtures/check-frame-reason.json', import.meta.url), 'utf8'));
   const original = JSON.parse(readFileSync(new URL('./fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
-  const outcome = value => ({...original, report: {...original.report, verdict: 'invalid',
+  const outcome = (value: Reason) => ({...original, report: {...original.report, verdict: 'invalid',
     runnable: {verdict: 'no', reasons: [{code: value.code}]}, reasons: [value]}});
   assert.equal(validCheckOutcome(outcome(reason)), true);
   for (const invalid of [
@@ -829,11 +866,11 @@ test('independent check envelopes require outcome identity and safe Problem corr
     const original = JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'));
     assert.equal(validCheckOutcome(original), true);
     for (const change of [
-      value => { delete value.outcome_schema_cid; },
+      value => { delete (value as Partial<typeof value>).outcome_schema_cid; },
       value => { value.outcome_schema_cid = 'sha256:' + '0'.repeat(64); },
       value => { value.outcome_schema_cid = value.reason_schema_cid; },
       value => { value.outcome_schema_cid = 'sha256:3022a1bfadaab076c2fb116ccdca5de59451dd349fb6df6cc3adcd7905675cb0'; },
-    ]) {
+    ] satisfies Mutation<Pick<CheckFixture, 'reason_schema_cid' | 'outcome_schema_cid'>>[]) {
       const changed = structuredClone(original); change(changed);
       assert.equal(validCheckOutcome(changed), false);
     }
@@ -853,7 +890,7 @@ test('independent check envelopes require outcome identity and safe Problem corr
 test('independent operation parameter reasons retain closed domains and input locations', () => {
   const reasons = JSON.parse(readFileSync(new URL('./fixtures/check-operation-parameter-reasons.json', import.meta.url), 'utf8'));
   const original = JSON.parse(readFileSync(new URL('./fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
-  const outcome = reason => ({...original, report: {...original.report, verdict: 'invalid',
+  const outcome = (reason: Reason) => ({...original, report: {...original.report, verdict: 'invalid',
     runnable: {verdict: 'no', reasons: [{code: reason.code}]}, reasons: [reason]}});
   for (const reason of reasons) {
     assert.equal(validCheckOutcome(outcome(reason)), true);
@@ -878,7 +915,7 @@ test('independent operation parameter reasons retain closed domains and input lo
 test('independent expression type reasons reject values and foreign fact families', () => {
   const reasons = JSON.parse(readFileSync(new URL('./fixtures/check-expression-types.json', import.meta.url), 'utf8'));
   const original = JSON.parse(readFileSync(new URL('./fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
-  const outcome = reason => ({...original, report: {...original.report, verdict: 'invalid',
+  const outcome = (reason: Reason) => ({...original, report: {...original.report, verdict: 'invalid',
     runnable: {verdict: 'no', reasons: [{code: reason.code}]}, reasons: [reason]}});
   for (const reason of reasons) {
     assert.equal(validCheckOutcome(outcome(reason)), true);
@@ -921,7 +958,8 @@ for (const snapshot of [snapshotClientRequest, snapshotCheckRequest]) {
     assert.deepEqual(copy, input);
     input.parameters['e\u0301/~'][0] = 9;
     assert.equal(copy.parameters['e\u0301/~'][0], 0);
-    let nested = 'leaf';
+    type Nested = string | Nested[];
+    let nested: Nested = 'leaf';
     for (let i = 0; i < 70; i++) nested = [nested];
     assert.deepEqual(snapshot({parameters: {x: nested}}), {parameters: {x: nested}});
   });
@@ -931,12 +969,12 @@ test('independent binding JSON reasons require owned documents and closed parser
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/check-binding-json-reasons.json', import.meta.url), 'utf8'));
   const source = {document_id: 'source', kind: 'text', revision: 'rev:' + '1'.repeat(64), byte_length: 8};
   const revision = 'rev:' + '2'.repeat(64);
-  const outcome = (document, reason) => ({version: 'actql-check-outcome/0.1',
+  const outcome = (document: string, reason: Reason) => ({version: 'actql-check-outcome/0.1',
     reason_schema_cid: fixture.reason_schema_cid, outcome_schema_cid: fixture.outcome_schema_cid,
     outcome: 'completed', report: {context_ref: 'ctx:independent-json-reasons',
       scope: {kind: 'bound_input'}, verdict: 'invalid',
       runnable: {verdict: 'no', reasons: [{code: reason.code}]},
-      inputs: [source, ...fixture.documents.map(document_id =>
+      inputs: [source, ...fixture.documents.map((document_id: string) =>
         ({document_id, kind: 'structured', revision, byte_length: 2}))],
       reasons: [reason], requirements: [], coverage: {limits: [], unresolved: []}}});
   for (const document of fixture.documents) {
@@ -976,7 +1014,7 @@ test('Requirement omissions are closed, non-verifying and reject preceding outco
 test('known Requirement admission conditions reject malformed numeric and disclosure fields', () => {
   const record = JSON.parse(readFileSync(new URL('../../spec/contracts/actql-protocol-schemas.json', import.meta.url), 'utf8'));
   const parameterContractSchemaCid = record.artifact_schemas.check_reason.properties.facts.oneOf
-    .find(facts => facts.properties.admission).properties.admission.properties.contract_schema_cid.const;
+    .find((facts: {properties: {admission?: unknown}}) => facts.properties.admission).properties.admission.properties.contract_schema_cid.const;
   const fixture = JSON.parse(readFileSync(new URL('./fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
   fixture.report.verdict = 'undetermined';
   fixture.report.runnable = {verdict: 'no',
@@ -999,7 +1037,7 @@ test('known Requirement admission conditions reject malformed numeric and disclo
     value => {value.contract_schema_cid = `sha256:${'0'.repeat(64)}`;},
     value => {value.meta = {private: 'private-annotation'};},
     value => {value.default = 'private-default';},
-  ]) {
+  ] satisfies Mutation<Record<string, unknown>>[]) {
     const corrupt = structuredClone(fixture);
     mutation(corrupt.report.requirements[0].facts.admission);
     assert.equal(validCheckOutcome(corrupt), false);
@@ -1021,7 +1059,7 @@ test('located implementation limits bind source revisions and reject malformed m
     value => {value.facts.private_name = 'private-function-name';},
     value => {value.location.revision = 'rev:' + '0'.repeat(64);},
     value => {value.location.end_byte = source.byte_length + 1;},
-  ]) {
+  ] satisfies Mutation<{facts: Record<string, unknown>; location: {revision: string; end_byte: number}}>[]) {
     const corrupt = structuredClone(outcome); mutate(corrupt.report.coverage.limits[0]);
     assert.equal(validCheckOutcome(corrupt), false);
   }
@@ -1039,7 +1077,7 @@ test('capacity context conditions are requirements without caller blame or posit
     value => {value.report.verdict = 'invalid'; value.report.reasons = value.report.requirements; value.report.requirements = [];},
     value => {value.report.verdict = 'verified';},
     value => {value.reason_schema_cid = 'sha256:d9639a46b9b524e0655a11a04fde8043241487b1375286f7383bee700c654e9c';},
-  ]) {
+  ] satisfies Mutation<CheckFixture>[]) {
     const changed = structuredClone(outcome); change(changed);
     assert.equal(validCheckOutcome(changed), false);
   }
@@ -1057,7 +1095,7 @@ test('numeric profile conditions reject values, caller blame and generated posit
     value => {value.report.requirements[0].location = {kind: 'text', document_id: 'source', revision: value.report.inputs[0].revision, precision: 'exact', start_byte: 0, end_byte: 1};},
     value => {value.report.verdict = 'invalid'; value.report.reasons = value.report.requirements; value.report.requirements = [];},
     value => {value.report.verdict = 'verified';},
-  ]) {
+  ] satisfies Mutation<CheckFixture>[]) {
     const changed = structuredClone(outcome);change(changed);
     assert.equal(validCheckOutcome(changed), false);
   }
@@ -1071,14 +1109,15 @@ test('funded snapshot observes the existing native traversal without repeating c
     ownKeys(target) {keys++; return Reflect.ownKeys(target);},
   });
   const original = {input: {toJSON() {json++; return {text: 'SELECT @n AS n', format: 'sql'};}}, parameters};
-  const growth = [];let document;
+  const growth: {units: number; values: number}[] = [];
+  let document: string | undefined;
   const captured = snapshotClientRequest(original, (units, wire, values) => {
     growth.push({units, values});if (wire !== undefined) document = wire;
   });
   assert.equal(gets, 1);assert.equal(keys, 1);assert.equal(json, 1);assert.equal(coerced, 1);
   assert.deepEqual(captured, {input: {text: 'SELECT @n AS n', format: 'sql'},
     parameters: {n: 3.5, text: '😀\ud800'}});
-  assert.deepEqual(JSON.parse(document), captured);
+  assert.deepEqual(JSON.parse(document!), captured);
   assert.ok(growth.length > 1);
   for (let index = 1; index < growth.length - 1; index++) {
     const next = growth[index], previous = growth[index - 1];
@@ -1094,9 +1133,9 @@ test('funded snapshot observes the existing native traversal without repeating c
 test('funded snapshot accounts boxed String native coercion before its wire and detached copy', () => {
   const text = 'x'.repeat(8192);let coerced = 0;
   const original = Object.assign(new String('original'), {
-    [Symbol.toPrimitive](hint) {assert.equal(hint, 'string');coerced++;return text;},
+    [Symbol.toPrimitive](hint: string) {assert.equal(hint, 'string');coerced++;return text;},
   });
-  const growth = [];
+  const growth: number[] = [];
   const captured = snapshotClientRequest({input: original}, units => {growth.push(units);});
   assert.deepEqual(captured, {input: text});assert.equal(coerced, 1);
   assert.ok(Math.max(...growth) >= text.length, 'native boxed text must reach the same snapshot envelope');
@@ -1104,10 +1143,10 @@ test('funded snapshot accounts boxed String native coercion before its wire and 
 
 
 test('funded snapshot accounts original native raw JSON bytes without a user property read', () => {
-  assert.equal(typeof JSON.rawJSON, 'function');assert.equal(typeof JSON.isRawJSON, 'function');
+  assert.equal(typeof (JSON as NativeJSON).rawJSON, 'function');assert.equal(typeof (JSON as NativeJSON).isRawJSON, 'function');
   const text = 'r'.repeat(8192);
-  const raw = JSON.rawJSON(JSON.stringify(text));
-  const growth = [];
+  const raw = (JSON as NativeJSON).rawJSON(JSON.stringify(text));
+  const growth: number[] = [];
   const captured = snapshotClientRequest({input: raw}, units => {growth.push(units);});
   assert.deepEqual(captured, {input: text});
   assert.ok(Math.max(...growth) >= raw.rawJSON.length, 'native raw text must reach the same snapshot envelope');
@@ -1125,7 +1164,7 @@ test('funded snapshot native brands preserve ordinary object getters and boxed f
   });
   assert.throws(() => snapshotClientRequest({input: invalid()}), {name: 'TypeError'});
   assert.throws(() => snapshotClientRequest({input: invalid()}, () => {}), {name: 'TypeError'});
-  assert.deepEqual(snapshotClientRequest({input: JSON.rawJSON('1.50')}, () => {}), {input: 1.5});
+  assert.deepEqual(snapshotClientRequest({input: (JSON as NativeJSON).rawJSON('1.50')}, () => {}), {input: 1.5});
 });
 
 
@@ -1135,13 +1174,13 @@ test('funded snapshot retains a separate observed value envelope without another
   boxed.valueOf = () => {numberCalls++;return 3;};
   const input = {text: 'x'.repeat(8192), rows: [{n: 1}, {n: 2}],
     get tagged() {gets++;return {toJSON() {jsonCalls++;return 'é';}};}, boxed};
-  const observed = [];
+  const observed: {units: number; wire: string | undefined; values: number}[] = [];
   const actual = snapshotClientRequest(input, (units, wire, values) => {
     observed.push({units, wire, values});
   });
   assert.deepEqual(actual, {text: 'x'.repeat(8192), rows: [{n: 1}, {n: 2}], tagged: 'é', boxed: 3});
   assert.equal(gets, 1);assert.equal(jsonCalls, 1);assert.equal(numberCalls, 1);
-  const final = observed.at(-1);
+  const final = observed.at(-1)!;
   // Nine native visits; a geometric bound is below twice that value. Text
   // belongs to its separate byte envelope, not thousands of invented nodes.
   assert.ok(final.values >= 9 && final.values < 18, 'separate native value envelope');

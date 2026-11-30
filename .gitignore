@@ -505,6 +505,8 @@ target/
 # Generated Client Host runtime keeps its original public import path.
 /packages/client-wire/index.mjs
 /packages/client-wire/index.d.mts
+/packages/client-wire/index.test.mjs
+/packages/client-wire/index.test.d.mts
 /packages/client-wire/check-fixes.test.d.mts
 /packages/client-wire/check-fixes.test.mjs
 /packages/client-wire/named-submission.test.d.mts
