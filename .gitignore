@@ -5499,3 +5499,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/original-preread-extent.test.mjs
 /packages/provider-ai-sdk/typesafe-decision.test.d.mts
 /packages/provider-ai-sdk/typesafe-decision.test.mjs
+/benchmarks/retained-results/equivalent-matrix-cases.d.mts
+/benchmarks/retained-results/equivalent-matrix-cases.mjs
+/benchmarks/retained-results/release-artifacts.d.mts
+/benchmarks/retained-results/release-artifacts.mjs
+/benchmarks/retained-results/release-artifacts.test.d.mts
+/benchmarks/retained-results/release-artifacts.test.mjs

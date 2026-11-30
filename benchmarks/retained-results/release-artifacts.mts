@@ -19,7 +19,7 @@ const modules = Object.freeze([
 // Read every byte on every invocation. A bounded 1 MiB stream reduces the
 // per-chunk asynchronous overhead for the Native binary without caching an
 // earlier identity or loading the entire binary into the parent heap.
-export async function sha256File(path, chunkBytes = 1024 * 1024) {
+export async function sha256File(path: string, chunkBytes = 1024 * 1024) {
   // Only the previous and current bounded read sizes are experimental controls.
   // This input cannot substitute a supplied digest or skip reading an artifact.
   assert([64 * 1024, 1024 * 1024].includes(chunkBytes), 'InvalidArtifactReadChunkBytes');
@@ -30,8 +30,8 @@ export async function sha256File(path, chunkBytes = 1024 * 1024) {
   return hash.digest('hex');
 }
 
-export async function releaseArtifactDigest(checkout, chunkBytes) {
-  const manifest = [];
+export async function releaseArtifactDigest(checkout: string, chunkBytes?: number) {
+  const manifest: [path: string, sha256: string][] = [];
   for (const name of modules) {
     const path = join(checkout, '_build/js/release/build', name);
     try {
