@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {clientWorkspaceMatches, validClientConnection, validClientProfile} from './index.mjs';
 
-const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: []};
+const connection = {mode: 'remote', owner: 'remote', consentRefs: [], runners: []} satisfies Parameters<typeof clientWorkspaceMatches>[0];
 const profile = {version: 'actql-client-host/0.1', mode: 'remote', owner: 'remote',
   durability: 'durable', scopeRef: 'opaque-owner-scope', capabilities: [],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,

@@ -12,7 +12,7 @@ test('public aql format preserves the authored check and submit source', () => {
   // The new spelling is neither autodetection nor a rewrite of saved sources.
   const legacy={...submit,input:{...input,format:'aql-text'}};
   assert.equal(validClientBody('submit',legacy),true);
-  assert.equal(snapshotClientRequest(legacy).input.format,'aql-text');
+  assert.equal((snapshotClientRequest(legacy) as typeof legacy).input.format,'aql-text');
   assert.equal(validClientBody('submit',{...submit,input:{...input,format:'aql2'}}),false);
   assert.equal(validClientBody('submit',{...submit,input:{...input,parameterDeclarations:[]}}),false);
 });

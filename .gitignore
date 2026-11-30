@@ -505,6 +505,22 @@ target/
 # Generated Client Host runtime keeps its original public import path.
 /packages/client-wire/index.mjs
 /packages/client-wire/index.d.mts
+/packages/client-wire/check-fixes.test.d.mts
+/packages/client-wire/check-fixes.test.mjs
+/packages/client-wire/named-submission.test.d.mts
+/packages/client-wire/named-submission.test.mjs
+/packages/client-wire/owner-observations.test.d.mts
+/packages/client-wire/owner-observations.test.mjs
+/packages/client-wire/public-aql-format.test.d.mts
+/packages/client-wire/public-aql-format.test.mjs
+/packages/client-wire/submission-check-observations.test.d.mts
+/packages/client-wire/submission-check-observations.test.mjs
+/packages/client-wire/submission-check-semantics.test.d.mts
+/packages/client-wire/submission-check-semantics.test.mjs
+/packages/client-wire/workspace-binding.test.d.mts
+/packages/client-wire/workspace-binding.test.mjs
+/scripts/fixtures/submission-check-wire-corpus.d.mts
+/scripts/fixtures/submission-check-wire-corpus.mjs
 
 # Generated stateless Owner cursor binding and its maintained controls.
 /adapters/host-node/client-owner-cursor.mjs

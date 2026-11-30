@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
+import type {WireConnection, WireOperationAttemptRef, WireSubmissionRef} from './index.js';
 import {machineCid} from '../../scripts/actql-spec-family.mjs';
 import {prepareClientHostRequest, validClientBody, validNamedSubmissionAttempt,
   validSubmissionAttempt, validSubmissionName} from './index.mjs';
 
 // Literal wire vectors are DATA, not authenticated Journal observations.
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const connection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
-const epoch = {version: 'actql-submission-epoch/0.1', authorityScopeCid: cid('a'),
+const cid = (digit: string): `sha256:${string}` => `sha256:${digit.repeat(64)}`;
+const connection: WireConnection = {mode: 'remote', owner: 'remote', durability: 'durable', consentRefs: [], runners: []};
+const epoch: WireSubmissionRef['epoch'] = {version: 'actql-submission-epoch/0.1', authorityScopeCid: cid('a'),
   epochNonce: 'b'.repeat(64), authenticator: 'c'.repeat(64), notBefore: 1000, expiresAt: 2000};
 const original = {epoch, nonce: 'original'};
 const candidate = {epoch: {...epoch, epochNonce: 'd'.repeat(64),
   notBefore: 2000, expiresAt: 3000}, nonce: 'new-connection-candidate'};
-const attemptRef = {operation: 'submit', attemptId: 'this-attempt'};
+const attemptRef: WireOperationAttemptRef = {operation: 'submit', attemptId: 'this-attempt'};
 const intentCid = cid('e');
 const requestName = 'same-public-name';
 const request = {connection, requestName, submissionRef: candidate, intentCid,
@@ -22,7 +23,7 @@ const outcome = {kind: 'ready', submissionRef: original, intentCid,
   admission: {ref: {namespaceId: 'workspace', authorityScopeCid: cid('a'),
     runDefinitionCid: cid('f')}, durability: 'durable', revision: 0}};
 const observed = {kind: 'observed', requestName, intentCid, attemptRef, outcome};
-const valid = value => validNamedSubmissionAttempt(value, connection, requestName,
+const valid = (value: unknown) => validNamedSubmissionAttempt(value, connection, requestName,
   candidate, intentCid, attemptRef);
 
 test('named packet identities pin new projections without changing old submission bodies', () => {
@@ -32,6 +33,7 @@ test('named packet identities pin new projections without changing old submissio
     named_submission_attempt: 'ce219bc256b0f466cef1245d078fdc056d45aaef1293517c3fd58812bb51e5e8',
     submission_ref: '02c0c7d0ab9cd0430cf40a81099389710dd234b4dad33b8d0ae8c1048099bc50',
     submission_outcome: '597313f48866b0c35cce6ff669d0183baa4dc992f8a2d5b3b4f3f42997fea2ff',
+    // Includes the registered Model provider selection refusal and hold reasons.
     submission_attempt: 'c6a7b7cadbee3d8f8f49bcc56bccbcbd3124f7062cef71100fd35238962b22b2',
     submission_lookup: '0fb021b461a0bf3d0a273d3b3a4bc56747162f88344e770d1f07ab0ee88b2bc5',
   })) assert.equal(machineCid(registry.schemas[name]), `sha256:${digest}`, name);
@@ -52,7 +54,7 @@ test('named request packets are closed and do not reinterpret old submissions', 
   for (const options of [{}, {readOnly: true}, {stopBefore: 'commit'},
     {readOnly: true, stopBefore: 'commit'}]) {
     const packet = {...request, ...options};
-    assert.deepEqual(prepareClientHostRequest('submit-named-intent', packet).body, packet);
+    assert.deepEqual(prepareClientHostRequest('submit-named-intent', packet)!.body, packet);
   }
   for (const options of [{readOnly: false}, {readOnly: null}, {stopBefore: null},
     {unresolvedHistory: {}}, {requestId: requestName}, {name: requestName}, {extra: 1}]) {
@@ -62,7 +64,8 @@ test('named request packets are closed and do not reinterpret old submissions', 
   assert.equal(validClientBody('submit-intent', old), true);
   assert.equal(validClientBody('submit-intent', request), false);
   assert.equal(validClientBody('submit-named-intent', old), false);
-  const prepared = prepareClientHostRequest('submit-named-intent', request);
+  const prepared = prepareClientHostRequest('submit-named-intent', request) as
+    {body: typeof request; connection: WireConnection};
   assert.notEqual(prepared.body, request);
   assert.notEqual(prepared.body.submissionRef, request.submissionRef);
   prepared.body.submissionRef.nonce = 'changed-snapshot';
