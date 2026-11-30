@@ -5467,3 +5467,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/request-recovery.test.mjs
 /packages/sdk/submission-check-observations.test.d.mts
 /packages/sdk/submission-check-observations.test.mjs
+/packages/sdk/checkpoint-actions.test.d.mts
+/packages/sdk/checkpoint-actions.test.mjs
+/packages/sdk/source-preparation-submission.test.d.mts
+/packages/sdk/source-preparation-submission.test.mjs
+/packages/sdk/source-query-async-context.test.d.mts
+/packages/sdk/source-query-async-context.test.mjs

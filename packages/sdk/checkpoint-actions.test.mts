@@ -1,12 +1,15 @@
 // SDK protocol controls and explicit Local-port doubles, not physical signing.
 import assert from 'node:assert/strict';
 import {generateKeyPairSync, sign} from 'node:crypto';
-import test from 'node:test';
-import {connectInProcess, ClientError} from './index.mjs';
+import test, {type TestContext} from 'node:test';
+import {connectInProcess, ClientError, type Client, type CheckpointSigner,
+  type CheckpointSummary} from './index.mjs';
+import type {InProcessHostPort, InProcessHostRequest} from './host-port.mjs';
+import type {ClientHostOperation, WireClientBodyByOperation} from '@actql/client-wire';
 import {canonicalJson, contentCid, signedAnswer} from './checkpoints.mjs';
 import {validCheckpointLookup} from '../client-wire/index.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const keys = generateKeyPairSync('ed25519');
 const original = Object.freeze({checkpointId: 'action-original', checkpointCid: cid('a'),
   kind: 'effect_set', phase: 'commit', subject: Object.freeze({kind: 'run_unit',
@@ -14,27 +17,47 @@ const original = Object.freeze({checkpointId: 'action-original', checkpointCid: 
   requiredArtifact: Object.freeze({type: 'effect_set_preview', cid: cid('c')}),
   reviewProjectionCid: cid('d'), requirements: Object.freeze(['effect_scope_approved']),
   createdAt: '2026-10-18T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
-  humanSummary: 'Original selected Effect'});
+  humanSummary: 'Original selected Effect'} as const) satisfies CheckpointSummary;
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'durable', scopeRef: 'reviewer', capabilities: [],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 3, maxBatchRetainedValueBytes: 1024}};
 const signer = {keyId: 'original-key', reviewerId: 'reviewer', authorityScopeCid: cid('e'),
-  sign: bytes => sign(null, bytes, keys.privateKey)};
-const committed = body => ({results: body.items.map(item => ({checkpointCid: item.checkpointCid,
+  sign: (bytes: Uint8Array) => sign(null, bytes, keys.privateKey)};
+type ResolveBody = WireClientBodyByOperation['resolve'];
+type CheckpointBody = WireClientBodyByOperation['checkpoints'];
+type Call = {operation: ClientHostOperation; body: InProcessHostRequest};
+type FixtureOptions = {
+  lookup?: (body: CheckpointBody) => unknown;
+  resolve?: (body: ResolveBody) => unknown;
+  answerCheckpoint?: (this: InProcessHostPort, summary: CheckpointSummary,
+    decision: 'approved' | 'rejected') => Promise<unknown>;
+  extra?: Partial<InProcessHostPort>;
+};
+type CheckpointInput = Parameters<Client['resolveCheckpoints']>[0][number];
+
+function resolveItems(call: Call | undefined): ResolveBody['items'] {
+  assert.equal(call?.operation, 'resolve');
+  return (call!.body as ResolveBody).items;
+}
+
+const committed = (body: ResolveBody) => ({results: body.items.map(item => ({checkpointCid: item.checkpointCid,
   status: 'committed', decision: JSON.parse(item.resolutionWire).decision,
   resolutionCid: JSON.parse(item.resolutionWire).resolution_cid}))});
 
-async function fixture(t, {lookup = () => ({items: [original]}), resolve = committed,
-  answerCheckpoint, extra = {}} = {}) {
-  const calls = [];
-  const port = {async perform(operation, body) {
+async function fixture(t: TestContext, {lookup = () => ({items: [original]}), resolve = committed,
+  answerCheckpoint, extra = {}}: FixtureOptions = {}) {
+  const calls: Call[] = [];
+  const port: InProcessHostPort = {async perform(operation, body) {
     calls.push({operation, body});
     if (operation === 'connect') return profile;
-    if (operation === 'checkpoints') return lookup(body);
-    if (operation === 'resolve') return resolve(body);
+    if (operation === 'checkpoints') return lookup(body as CheckpointBody);
+    if (operation === 'resolve') return resolve(body as ResolveBody);
     assert.fail('unexpected operation: ' + operation);
-  }, ...(answerCheckpoint === undefined ? {} : {answerCheckpoint}), ...extra};
+  }, ...(answerCheckpoint === undefined ? {} : {
+    // The test port may deliberately return unadmitted data.
+    answerCheckpoint: answerCheckpoint as InProcessHostPort['answerCheckpoint'],
+  }), ...extra};
   const client = await connectInProcess({mode: 'local', owner: 'local'}, port);
   t.after(() => client.close());
   return {client, calls, port};
@@ -46,15 +69,15 @@ for (const [name, changes] of [
   ['data egress', {kind: 'data_egress', phase: 'preflight',
     subject: {kind: 'prepare_attempt', prepareAttemptId: 'prepare', requestId: 'request'}}],
   ['preflight Effect', {phase: 'preflight'}],
-]) {
+] as const) {
   test(`safe but unsupported ${name} metadata refuses before signing`, async t => {
     const summary = {...original, ...changes};
     assert.equal(validCheckpointLookup({items: [summary]}, summary.checkpointId), true,
       'generic safe metadata is not the signing helper supported-profile law');
     let signatures = 0;
-    const selected = {...signer, sign(bytes) {signatures++; return signer.sign(bytes);}};
+    const selected = {...signer, sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}};
     const {client, calls} = await fixture(t, {lookup: () => ({items: [summary]})});
-    for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
+    for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']] as const) {
       await assert.rejects(signedAnswer(summary, decision, selected, original.createdAt),
         {message: 'UnsupportedCheckpointAnswer'});
       await assert.rejects(client[action](summary.checkpointId, {signer: selected}),
@@ -71,7 +94,7 @@ test('approve looks up one exact original ID and signs the same Summary and clai
   assert.deepEqual(calls.map(call => call.operation), ['connect', 'checkpoints', 'resolve']);
   assert.deepEqual(calls[1].body, {connection: {mode: 'local', owner: 'local',
     consentRefs: [], runners: []}, after: '', limit: 1, checkpointId: original.checkpointId});
-  const item = calls[2].body.items[0], resolution = JSON.parse(item.resolutionWire);
+  const item = resolveItems(calls[2])[0], resolution = JSON.parse(item.resolutionWire);
   const evidence = JSON.parse(item.approvalEvidenceWire).compatibility_approval;
   assert.equal(resolution.checkpoint_id, original.checkpointId);
   assert.equal(resolution.checkpoint_cid, original.checkpointCid);
@@ -89,7 +112,7 @@ test('approve looks up one exact original ID and signs the same Summary and clai
 test('reject uses the same exact lookup and carries no approval evidence', async t => {
   const {client, calls} = await fixture(t);
   const result = await client.reject(original.checkpointId, {signer});
-  const item = calls.at(-1).body.items[0];
+  const item = resolveItems(calls.at(-1))[0];
   assert.equal(JSON.parse(item.resolutionWire).decision, 'rejected');
   assert.equal(item.approvalEvidenceWire, '');
   assert.equal(result.results[0].decision, 'rejected');
@@ -97,13 +120,13 @@ test('reject uses the same exact lookup and carries no approval evidence', async
 
 test('missing signer, invalid IDs and already-aborted calls do no lookup or signature', async t => {
   let signatures = 0;
-  const selected = {...signer, sign(bytes) {signatures++; return signer.sign(bytes);}};
+  const selected = {...signer, sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}};
   const {client, calls} = await fixture(t);
   await assert.rejects(client.approve(original.checkpointId), {code: 'CheckpointSignerUnavailable'});
   for (const id of [null, undefined, '', {}, 42]) {
-    await assert.rejects(client.approve(id, {signer: selected}), {code: 'InvalidCheckpointReference'});
+    await assert.rejects(client.approve(id as string, {signer: selected}), {code: 'InvalidCheckpointReference'});
   }
-  await assert.rejects(client.approve(original.checkpointId, {signer: {}}), {code: 'InvalidCheckpointSigner'});
+  await assert.rejects(client.approve(original.checkpointId, {signer: {} as CheckpointSigner}), {code: 'InvalidCheckpointSigner'});
   const controller = new AbortController(); controller.abort();
   await assert.rejects(client.approve(original.checkpointId, {signer: selected, signal: controller.signal}),
     {name: 'AbortError'});
@@ -133,7 +156,7 @@ test('empty, foreign, paginated or duplicate lookup responses never reach signin
     {items: [original], next: 'another-page'}, {items: [original, original]}]) {
     const {client, calls} = await fixture(t, {lookup: () => page});
     await assert.rejects(client.approve(original.checkpointId, {signer: {...signer,
-      sign(bytes) {signatures++; return signer.sign(bytes);}}}),
+      sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}}}),
     {code: page.items.length === 0 ? 'CheckpointUnavailable' : 'InvalidHostCheckpointPage'});
     assert.equal(calls.filter(call => call.operation === 'resolve').length, 0);
   }
@@ -145,7 +168,7 @@ test('exact public Checkpoint lookup refuses mixed page selectors before I/O', a
   assert.deepEqual((await client.checkpoints({checkpointId: original.checkpointId})).items, [original]);
   for (const options of [{checkpointId: original.checkpointId, limit: 2},
     {checkpointId: original.checkpointId, after: 'cursor'}]) {
-    await assert.rejects(client.checkpoints(options), {code: 'InvalidCheckpointReference'});
+    await assert.rejects(client.checkpoints(options as Parameters<Client['checkpoints']>[0]), {code: 'InvalidCheckpointReference'});
   }
   assert.equal(calls.filter(call => call.operation === 'checkpoints').length, 1);
 });
@@ -171,7 +194,7 @@ test('Checkpoint page captures each original response field before admission', a
 test('exact Checkpoint lookup captures once without copying the admitted response again', async t => {
   let reads = 0, responseCopies = 0;
   const clone = globalThis.structuredClone;
-  t.mock.method(globalThis, 'structuredClone', value => {
+  t.mock.method(globalThis, 'structuredClone', (value: object) => {
     // Transport still owns its required outbound packet copy.
     if (!Object.hasOwn(value, 'connection')) responseCopies++;
     return clone(value);
@@ -192,6 +215,7 @@ test('Checkpoint response capture refuses unreadable data without retaining priv
   const privateFailure = new Error('private response getter');
   const {client, calls} = await fixture(t, {lookup: () => ({get items() {throw privateFailure;}})});
   await assert.rejects(client.checkpoints(), error => {
+    assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'InvalidHostCheckpointPage');
     assert.equal(error.cause, undefined);
     return true;
@@ -200,10 +224,10 @@ test('Checkpoint response capture refuses unreadable data without retaining priv
 });
 
 test('original signer values and receiver survive mutation during lookup', async t => {
-  let release, arrived;
-  const waiting = new Promise(resolve => {arrived = resolve;});
-  const response = new Promise(resolve => {release = resolve;});
-  const mutable = {...signer, sign(bytes) {
+  let release!: (value: {items: readonly CheckpointSummary[]}) => void, arrived!: () => void;
+  const waiting = new Promise<void>(resolve => {arrived = resolve;});
+  const response = new Promise<{items: readonly CheckpointSummary[]}>(resolve => {release = resolve;});
+  const mutable = {...signer, sign(bytes: Uint8Array) {
     assert.equal(this, mutable); return signer.sign(bytes);
   }};
   const {client, calls} = await fixture(t, {lookup: () => {arrived(); return response;}});
@@ -212,19 +236,19 @@ test('original signer values and receiver survive mutation during lookup', async
   mutable.keyId = 'different-key'; mutable.reviewerId = 'different-reviewer';
   mutable.authorityScopeCid = cid('f'); mutable.sign = () => assert.fail('replacement signer');
   release({items: [original]}); await pending;
-  const resolution = JSON.parse(calls.at(-1).body.items[0].resolutionWire);
-  const evidence = JSON.parse(calls.at(-1).body.items[0].approvalEvidenceWire).compatibility_approval;
+  const resolution = JSON.parse(resolveItems(calls.at(-1))[0].resolutionWire);
+  const evidence = JSON.parse(resolveItems(calls.at(-1))[0].approvalEvidenceWire).compatibility_approval;
   assert.equal(resolution.proof.key_id, signer.keyId); assert.equal(resolution.actor, signer.reviewerId);
   assert.equal(evidence.authority_scope_cid, signer.authorityScopeCid);
 });
 
 test('closing during lookup refuses before any application signature', async t => {
-  let release, arrived, signatures = 0;
-  const waiting = new Promise(resolve => {arrived = resolve;});
-  const response = new Promise(resolve => {release = resolve;});
+  let release!: (value: {items: readonly CheckpointSummary[]}) => void, arrived!: () => void, signatures = 0;
+  const waiting = new Promise<void>(resolve => {arrived = resolve;});
+  const response = new Promise<{items: readonly CheckpointSummary[]}>(resolve => {release = resolve;});
   const {client, calls} = await fixture(t, {lookup: () => {arrived(); return response;}});
   const result = client.approve(original.checkpointId, {signer: {...signer,
-    sign(bytes) {signatures++; return signer.sign(bytes);}}}).catch(error => error);
+    sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}}}).catch(error => error);
   await waiting; await client.close(); release({items: [original]});
   assert.equal((await result).code, 'ClientClosed');
   assert.equal(signatures, 0); assert.equal(calls.filter(call => call.operation === 'resolve').length, 0);
@@ -236,7 +260,8 @@ test('Local original answer hook is captured once with its original receiver and
     assert.equal(this, port); invoked++;
     assert.equal(Object.isFrozen(summary), true); assert.equal(Object.isFrozen(summary.subject), true);
     assert.equal(Object.isFrozen(summary.requirements), true);
-    assert.throws(() => {summary.subject.runId = 'foreign';}, TypeError);
+    assert.equal(summary.subject.kind, 'run_unit');
+    assert.throws(() => {(summary.subject as {runId: string}).runId = 'foreign';}, TypeError);
     return signedAnswer(summary, decision, signer, '2026-10-18T00:01:00.000Z');
   }});
   port.answerCheckpoint = () => assert.fail('substituted provider callback');
@@ -255,7 +280,7 @@ test('foreign or malformed Local signed answers refuse without resolution I/O', 
   }
 });
 
-for (const [action, opposite] of [['approve', 'rejected'], ['reject', 'approved']]) {
+for (const [action, opposite] of [['approve', 'rejected'], ['reject', 'approved']] as const) {
   test(`${action} refuses an original-port answer for the opposite decision and retains its bytes`, async t => {
     const originalAnswer = await signedAnswer(original, opposite, signer,
       '2026-10-18T00:01:00.000Z');
@@ -295,8 +320,11 @@ test('valid signatures for another original Summary refuse before resolution', a
 
 test('returned answer artifact grammar and nested evidence bind the original request', async t => {
   const good = await signedAnswer(original, 'approved', signer, '2026-10-18T00:01:00.000Z');
-  const without = (value, key) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
-  for (const mutate of [
+  const without = (value: Record<string, unknown>, key: string) => Object.fromEntries(Object.entries(value).filter(([name]) => name !== key));
+  const mutations: readonly ((resolution: Record<string, unknown>, evidence: {
+    [key: string]: unknown; compatibility_approval: {approver: string; proof: {key_id: string};
+      effect_preview_cid: string; claims: string[]};
+  }) => void)[] = [
     resolution => {resolution.unknown = true;},
     resolution => {resolution.version = 'unregistered';},
     resolution => {resolution.prepare_attempt_id = 'foreign';},
@@ -306,7 +334,8 @@ test('returned answer artifact grammar and nested evidence bind the original req
     (_resolution, evidence) => {evidence.compatibility_approval.proof.key_id = 'another-key';},
     (_resolution, evidence) => {evidence.compatibility_approval.effect_preview_cid = cid('f');},
     (_resolution, evidence) => {evidence.compatibility_approval.claims = [];},
-  ]) {
+  ];
+  for (const mutate of mutations) {
     const resolution = JSON.parse(good.resolutionWire), evidence = JSON.parse(good.approvalEvidenceWire);
     mutate(resolution, evidence);
     const approval = evidence.compatibility_approval;
@@ -341,13 +370,13 @@ test('a lost resolution reply preserves exact signed bytes without automatic re-
       decision: 'approved', resolutionCid: JSON.parse(body.items[0].resolutionWire).resolution_cid}]};
   }});
   const failure = await client.approve(original.checkpointId, {signer: {...signer,
-    sign(bytes) {signatures++; return signer.sign(bytes);}}}).catch(error => error);
-  assert.equal(failure.code, 'ResolutionUnknown'); assert.equal(failure.signed.length, 1);
+    sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}}}).catch(error => error);
+  assert.equal(failure.code, 'ResolutionUnknown'); assert.equal(failure.signed?.length, 1);
   assert.equal(signatures, 2); assert.equal(calls.filter(call => call.operation === 'resolve').length, 1);
-  const first = calls.at(-1).body.items;
+  const first = resolveItems(calls.at(-1));
   lost = false;
   assert.equal((await client.resolveCheckpoints(failure.signed)).results[0].status, 'duplicate');
-  assert.deepEqual(calls.at(-1).body.items, first); assert.equal(signatures, 2);
+  assert.deepEqual(resolveItems(calls.at(-1)), first); assert.equal(signatures, 2);
   assert.equal(calls.filter(call => call.operation === 'checkpoints').length, 1);
 });
 
@@ -376,8 +405,10 @@ test('unreadable Resolution reply remains Unknown with the exact original signed
   const privateFailure = new Error('private response getter');
   const {client, calls} = await fixture(t, {resolve: () => ({get results() {throw privateFailure;}})});
   await assert.rejects(client.resolveCheckpoints([item]), error => {
+    assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'ResolutionUnknown');
     assert.deepEqual(error.signed, [item]);
+    assert.ok(error.cause instanceof ClientError);
     assert.equal(error.cause.code, 'InvalidHostResolveReply');
     assert.equal(error.cause.cause, undefined);
     return true;
@@ -386,13 +417,13 @@ test('unreadable Resolution reply remains Unknown with the exact original signed
 });
 
 test('a Resolution batch retains original items and signer across the first awaited signature', async t => {
-  let arrive, release, signatures = 0;
-  const arrived = new Promise(resolve => {arrive = resolve;});
-  const pending = new Promise(resolve => {release = resolve;});
+  let arrive!: () => void, release!: () => void, signatures = 0;
+  const arrived = new Promise<void>(resolve => {arrive = resolve;});
+  const pending = new Promise<void>(resolve => {release = resolve;});
   const second = {...original, checkpointId: 'second-original', checkpointCid: cid('f')};
-  const items = [{checkpoint: {...original}, decision: 'approved'},
+  const items: CheckpointInput[] = [{checkpoint: {...original}, decision: 'approved'},
     {checkpoint: second, decision: 'approved'}];
-  const selected = {...signer, async sign(bytes) {
+  const selected = {...signer, async sign(bytes: Uint8Array) {
     assert.equal(this, selected);
     if (++signatures === 1) {arrive(); await pending;}
     return signer.sign(bytes);
@@ -400,7 +431,7 @@ test('a Resolution batch retains original items and signer across the first awai
   const {client, calls} = await fixture(t);
   const flight = client.resolveCheckpoints(items, {signer: selected});
   await arrived;
-  items[1].decision = 'rejected'; second.checkpointId = 'substituted';
+  (items[1] as {decision: string}).decision = 'rejected'; second.checkpointId = 'substituted';
   selected.keyId = 'replacement'; selected.reviewerId = 'replacement';
   selected.sign = () => assert.fail('replacement callback');
   release();
@@ -416,13 +447,13 @@ test('a Resolution batch retains original items and signer across the first awai
 });
 
 test('abort during a pending signature observes settlement and makes no second signature or resolve', async t => {
-  let release, arrived, signatures = 0;
-  const waiting = new Promise(resolve => {arrived = resolve;});
-  const held = new Promise(resolve => {release = resolve;});
+  let release!: () => void, arrived!: () => void, signatures = 0;
+  const waiting = new Promise<void>(resolve => {arrived = resolve;});
+  const held = new Promise<void>(resolve => {release = resolve;});
   const controller = new AbortController();
   const {client, calls} = await fixture(t);
   const pending = client.approve(original.checkpointId, {signal: controller.signal,
-    signer: {...signer, async sign(bytes) {signatures++; arrived(); await held; return signer.sign(bytes);}}})
+    signer: {...signer, async sign(bytes: Uint8Array) {signatures++; arrived(); await held; return signer.sign(bytes);}}})
     .catch(error => error);
   await waiting; controller.abort(); release();
   assert.equal((await pending).name, 'AbortError'); assert.equal(signatures, 1);
@@ -438,6 +469,6 @@ test('Local signing Unknown and Host authority refusal are preserved without res
   let signed = 0;
   const denied = await fixture(t, {lookup() {throw new ClientError('CheckpointListDenied');}});
   await assert.rejects(denied.client.approve(original.checkpointId, {signer: {...signer,
-    sign(bytes) {signed++; return signer.sign(bytes);}}}), {code: 'CheckpointListDenied'});
+    sign(bytes: Uint8Array) {signed++; return signer.sign(bytes);}}}), {code: 'CheckpointListDenied'});
   assert.equal(signed, 0);
 });

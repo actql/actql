@@ -6056,7 +6056,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -6164,7 +6164,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -7552,7 +7552,7 @@
                 "anchor": "test('same-Run original read-only restriction survives material/journal reopen"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -7677,7 +7677,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -9471,11 +9471,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "refuses an original-port answer for the opposite decision"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "valid signatures for another original Summary refuse"
               },
               {
@@ -9720,7 +9720,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -10010,7 +10010,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -10125,7 +10125,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -10912,7 +10912,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -11150,7 +11150,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -11258,7 +11258,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -13066,7 +13066,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "failed producer cleanup retains original Unknown and retries only alias retirement on close"
               }
             ],
@@ -13092,7 +13092,7 @@
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -13680,7 +13680,7 @@
             ],
             "cancellation": [
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "failed producer cleanup retains original Unknown and retries only alias retirement on close"
               }
             ],
@@ -13706,7 +13706,7 @@
                 "anchor": "Source intent identity refuses asynchronous or malformed observations without assimilation"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -15540,7 +15540,7 @@
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -16101,7 +16101,7 @@
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -16857,11 +16857,11 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "submission wrapper shares SDK frozen input without a second deep traversal"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "external shallow freeze cannot skip deep protection of mutable descendants"
               },
               {
@@ -17749,11 +17749,11 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "submission wrapper shares SDK frozen input without a second deep traversal"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "external shallow freeze cannot skip deep protection of mutable descendants"
               },
               {
@@ -21950,11 +21950,11 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "refuses an original-port answer for the opposite decision"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "valid signatures for another original Summary refuse"
               },
               {
@@ -22225,7 +22225,7 @@
                 "anchor": "async def test_common_review_preimages_preserve_root_self_and_unicode_data(self):"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "signer identifiers are never coerced or sent to Lookup"
               }
             ]

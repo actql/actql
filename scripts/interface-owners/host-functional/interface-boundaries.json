@@ -53178,7 +53178,7 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -53218,7 +53218,7 @@
                 "anchor": "actual Store-opening failure drains its already acquired Journal independently of the dependent child"
               },
               {
-                "path": "packages/sdk/source-preparation-submission.test.mjs",
+                "path": "packages/sdk/source-preparation-submission.test.mts",
                 "anchor": "selected Local Source rejects incomplete required methods before connect or caller access"
               },
               {
@@ -53333,7 +53333,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
@@ -54017,7 +54017,7 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "packages/sdk/checkpoint-actions.test.mjs",
+                "path": "packages/sdk/checkpoint-actions.test.mts",
                 "anchor": "test('a lost resolution reply preserves exact signed bytes"
               },
               {
