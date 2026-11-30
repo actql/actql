@@ -8,7 +8,7 @@ priv enum ClientJournalFactState {
 ///|
 priv enum ClientJournalCheckedInstallationRows {
   ReturnedInstallationRows(ClientLocalJournalInstallationOriginal)
-  EnteredInstallationRows(ClientLocalJournalInstallationOriginal, Int64)
+  EnteredInstallationRows(ClientLocalJournalInstallationOriginal, Int64, Bool)
 }
 
 ///|
@@ -226,7 +226,9 @@ pub fn ClientJournalOriginalDataStamp::retain_installation_rows_after_return(
 ///|
 /// Reuse complete installation membership in the exact active read, or from
 /// the exact earlier read whose physical return the adapter confirmed. The
-/// proof carries data correspondence. Callers still check authorization and time.
+/// proof carries data correspondence. With an epoch fence it also requires
+/// the original physical epoch point to have been verified in that Read.
+/// Callers still check authorization and time.
 pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
   self : ClientJournalOriginalDataStamp,
   installation : ClientLocalJournalInstallationOriginal,
@@ -234,14 +236,16 @@ pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
   returned : Int64,
   observe : () -> Result[Unit, E],
   lost : E,
+  epoch_pinned? : Bool = false,
 ) -> Result[Unit, E] {
   guard reader > 0L && returned >= 0L && returned < reader && self.is_current() else {
     return Err(lost)
   }
   let proved = if self.owner.checked_installation_rows
-    is Some(EnteredInstallationRows(original, origin)) {
+    is Some(EnteredInstallationRows(original, origin, original_epoch_pinned)) {
     physical_equal(original, installation) &&
-    (origin == reader || origin == returned)
+    (origin == reader || origin == returned) &&
+    (!epoch_pinned || original_epoch_pinned)
   } else {
     false
   }
@@ -251,7 +255,7 @@ pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
       return Err(lost)
     }
     self.owner.checked_installation_rows = Some(
-      EnteredInstallationRows(installation, reader),
+      EnteredInstallationRows(installation, reader, epoch_pinned),
     )
     Ok(())
   })

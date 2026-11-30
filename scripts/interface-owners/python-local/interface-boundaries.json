@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "68288b0631f1ba1a035cd327da721c9a54b966e549b88dbf6391e773d89e6b0e",
+  "syntaxProjectionSha256": "bac9a58f6e017986a738cedfa85498b8d8c678daa244e3f389d1dfb9febfab92",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -5443,7 +5443,8 @@
             "returned",
             "writer",
             "reuse",
-            "closed_read"
+            "closed_read",
+            "epoch_pinned"
           ],
           "async": false
         },
@@ -8630,7 +8631,8 @@
             "adoption",
             "sample",
             "returned",
-            "closed_read"
+            "closed_read",
+            "epoch_pinned"
           ],
           "async": false
         },
@@ -9020,7 +9022,7 @@
           "async": false
         }
       ],
-      "sha256": "50d81b645c7181e9fdfde4b09afbbebd90f52b5fe22a15bc72fc5146b3f640b3",
+      "sha256": "5953b3fa7c12802b54045e9c23660155d6255a54ed72d71d4bf3fa0bc3c96660",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -30496,7 +30498,8 @@
           "parameters": [
             "self",
             "sample",
-            "closed_read"
+            "closed_read",
+            "epoch_pinned"
           ]
         },
         {
@@ -30565,6 +30568,11 @@
           "parameters": [
             "row"
           ]
+        },
+        {
+          "async": false,
+          "name": "OriginalHostBinding/inspect/lend_epoch",
+          "parameters": []
         },
         {
           "async": false,
@@ -30876,7 +30884,7 @@
           ]
         }
       ],
-      "sha256": "26d3464932ffe7e9209982f942e01efb2b31043ada34a4d6de53d3b343375ba5",
+      "sha256": "485068bf0142eea3ea2d72f6f955fc75fc34bd67c8e99d200a2c2cdbdf9c2132",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -31064,6 +31072,7 @@
             "OriginalHostBinding/inspect_publication/inspect",
             "OriginalHostBinding/_reuse_installation_read",
             "OriginalHostBinding/inspect/borrow_epoch",
+            "OriginalHostBinding/inspect/lend_epoch",
             "OriginalHostBinding/inspect_publication_observation",
             "OriginalHostBinding/inspect_publication_observation/observe"
           ],
@@ -72765,7 +72774,8 @@
             "_journal_prewrite",
             "_metadata",
             "_stamp",
-            "_entered"
+            "_entered",
+            "_epoch_fence"
           ],
           "async": false
         },
@@ -73189,7 +73199,8 @@
             "self",
             "database",
             "fences",
-            "witness"
+            "witness",
+            "reuse"
           ],
           "async": false
         },
@@ -74104,7 +74115,7 @@
           "async": false
         }
       ],
-      "sha256": "10a37a9427951de12b7eb7a88556f78a3086583507ad8fe48f26314aac9ecd25",
+      "sha256": "8fa5087c5c4ea00e0bf75aeb4ef601794cf17f9782534d37cb5634e88a58df52",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -79479,6 +79490,14 @@
         },
         {
           "async": false,
+          "name": "LocalSubmissionAuthority/_lend_custody_fence",
+          "parameters": [
+            "self",
+            "store"
+          ]
+        },
+        {
+          "async": false,
           "name": "LocalSubmissionAuthority/_model_evidence_key",
           "parameters": [
             "self",
@@ -79566,7 +79585,7 @@
           ]
         }
       ],
-      "sha256": "1615232030367241905ede409ea5d40603d6b58e30a34f04f85242879af0a3c1",
+      "sha256": "c77a5fa49b868420921c42b245909514622502244c745d594049a59a20e42b1f",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -79582,6 +79601,7 @@
             "LocalSubmissionAuthority/issue_epoch",
             "LocalSubmissionAuthority/observe_custody",
             "LocalSubmissionAuthority/_custody_fence_from_read",
+            "LocalSubmissionAuthority/_lend_custody_fence",
             "LocalSubmissionAuthority/_observe_clock_row"
           ],
           "exports": [
@@ -80750,7 +80770,7 @@
       "module": "packages/python-sdk/src/actql_sdk/_local_wasm_abi.py",
       "responsibilityFacet": "primary",
       "operations": [],
-      "sha256": "93722080174ccc0eae8422292931e9d9a4891f646a0fb8b9ffc19006d700c423",
+      "sha256": "854b15aba69e8555512eb4390126e4de71d2dba802660ff5e41ddc72db5a54c6",
       "role": "generated-binding",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -89488,7 +89508,7 @@
           ]
         }
       ],
-      "sha256": "545bed87c12a6d455cdc1a7a9a63c8342f7a7a616832da5f2941ec78025a1d4c",
+      "sha256": "a11f4ece1674fc428f2bcd681990edac6f37f12ce77a4ca04b8defc5eee4a809",
       "responsibilityFacet": "primary",
       "role": "physical-io",
       "owner": "Existing Local Core scalar generator and physical diagnostic fixture owners",
@@ -90792,7 +90812,7 @@
     },
     {
       "module": "src/client_host_wasm/host_current.mbt",
-      "sha256": "c12a7790452584a28103fd1457e0f7bdea839a8da4df1d5abc5d77cdbb81affe",
+      "sha256": "1a493d2c815557abb89b938750c61c66287e5d3ddc285a33d359f24e244df06c",
       "exports": [],
       "operations": [
         {
@@ -99319,7 +99339,7 @@
     },
     {
       "module": "src/client_host_wasm/version.mbt",
-      "sha256": "420229cd572fce1bb2b22bec2facfb6ba84c076078fbbaa55a7d04721fb4db12",
+      "sha256": "badb62077eeee773d8427356d6114e8732dd374917ed4dd931529291529b3af9",
       "exports": [],
       "operations": [
         {
@@ -107825,12 +107845,12 @@
     },
     {
       "module": "src/run_publication_host/client_journal_point_facts.mbt",
-      "sha256": "85355fed4b43e2aa4118411c68302c37fbff31cdec65205871435dea93847d8c",
+      "sha256": "2b0069386cc99eb94afd845d0cf48ac59cba7d443848936e8efa7a822c79de1e",
       "exports": [],
       "operations": [
         {
           "name": "[E]ClientJournalOriginalDataStamp::observe_installation_rows_in_read",
-          "declaration": "[ E ] ClientJournalOriginalDataStamp : : observe_installation_rows_in_read ( self : ClientJournalOriginalDataStamp , installation : ClientLocalJournalInstallationOriginal , reader : Int64 , returned : Int64 , observe : ( ) - > Result [ Unit , E ] , lost : E , ) - > Result [ Unit , E ]"
+          "declaration": "[ E ] ClientJournalOriginalDataStamp : : observe_installation_rows_in_read ( self : ClientJournalOriginalDataStamp , installation : ClientLocalJournalInstallationOriginal , reader : Int64 , returned : Int64 , observe : ( ) - > Result [ Unit , E ] , lost : E , epoch_pinned ? : Bool"
         },
         {
           "name": "[E]ClientJournalPointFact::lookup",

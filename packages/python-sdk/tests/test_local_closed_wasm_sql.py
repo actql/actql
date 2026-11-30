@@ -572,7 +572,9 @@ class ClosedWasmSqlTests(unittest.TestCase):
         self.assertIsNone(binding._frame_epoch)
         self.assertEqual(store.read(epoch_key), saved)
 
-    def test_retained_installation_elides_only_its_rows_on_the_same_returned_mark(self):
+    def test_retained_installation_and_epoch_require_the_same_returned_mark(self):
+        from actql_sdk._local_submission import _KEY as epoch_key
+
         core, binding, store, _ = self.fixture(stamped_store=True, retain_installation=True)
         scalar = core._call
 
@@ -584,7 +586,15 @@ class ClosedWasmSqlTests(unittest.TestCase):
         core._call = call
         database = type(store._physical)
         observe = database.observe_installation_fences
+        read_row = database.read_row
         observations = []
+        epochs = []
+
+        def observe_epoch(physical, key, maximum):
+            if physical is store._physical and key == epoch_key:
+                self.assertTrue(physical._connection.in_transaction)
+                epochs.append(physical._connection._transaction_epoch)
+            return read_row(physical, key, maximum)
 
         def observe_installation(physical, *args):
             assert physical is store._physical
@@ -596,18 +606,22 @@ class ClosedWasmSqlTests(unittest.TestCase):
             self.assertEqual(core._call('probe', 'installed_frame', 0), 0)
             self.assertFalse(store._connection.in_transaction)
 
-        with patch.object(database, 'observe_installation_fences', observe_installation):
+        with patch.object(database, 'observe_installation_fences', observe_installation), \
+                patch.object(database, 'read_row', observe_epoch):
             read()
             read()
             self.assertEqual(len(observations), 1)
+            self.assertEqual(len(epochs), 1)
             with closing(sqlite3.connect(store._physical_path, isolation_level=None)) as peer:
                 peer.execute('PRAGMA main.user_version = 1')
             read()
             self.assertEqual(len(observations), 2)
+            self.assertEqual(len(epochs), 2)
             key = store.namespaced_key('probe', 'unrelated')
             store.compare_exchange(key, None, b'own write')
             read()
             self.assertEqual(len(observations), 3)
+            self.assertEqual(len(epochs), 3)
             finish = database.finish_read
             lost = OSError('Original Journal Read return reply lost')
 
@@ -622,6 +636,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             self.assertEqual(binding._returned_stamped_reader, 0)
             read()
             self.assertEqual(len(observations), 4)
+            self.assertEqual(len(epochs), 4)
             commit = database.commit
 
             def unknown(physical):
@@ -633,6 +648,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
                     store.compare_exchange(key, 0, b'unknown write')
             read()
             self.assertEqual(len(observations), 5)
+            self.assertEqual(len(epochs), 5)
 
     def test_journal_fact_mark_preserves_the_original_effect_boundary(self):
         effects = []
@@ -647,7 +663,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
         core._call = call
 
         def inspect(_):
-            self.assertEqual(core._call('probe', 'journal_mode'), 2)
+            self.assertEqual(core._call('probe', 'journal_mode'), 6)
             self.assertIsNone(getattr(core, '_installed_read_frame', None))
             self.assertGreater(core._call('probe', 'installed_frame', 1), 0)
 

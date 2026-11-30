@@ -181,6 +181,7 @@ class _NamespaceReader:
     read_stamp: Callable[['_NamespaceReader'], _SQLiteReadStamp] | None = None
     entered_serial: int = 0
     stamped_write_serial: int = -1
+    epoch_fence: 'ByteFence | None' = None
     # Optional DATA from the selected, still unwritten Publication writer.
     publication_predecessor: Callable[
         ['_NamespaceReader'], tuple[_SQLiteReadStamp, int] | None] | None = None
@@ -1579,7 +1580,8 @@ class LocalByteStore:
                            current: Callable[[], object],
                            _sample_stamp: bool = False,
                            _installation_read: _InstallationRead | None = None,
-                           _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence]] | None = None) -> None:
+                           _read_fence: tuple[str, Callable[[StoredBytes | None], ByteFence],
+                                              Callable[[], ByteFence | None]] | None = None) -> None:
         """Supply original namespace queries in a fenced read-only transaction.
 
         Core chooses namespaces, keys and cursors and decides completeness and
@@ -1614,17 +1616,17 @@ class LocalByteStore:
                         raise LocalStorageError('Original Local read snapshot changed during sampling')
                     writes = -1 if self._stamped_write_unresolved else self._stamped_write_serial
                     stamp = snapshot, (*original_file, version), writes
-                read_fences = fences
-                pinned = (self._pin_namespace_read_fence(database, fences, _read_fence)
-                          if _read_fence is not None else None)
-                if pinned is not None:
-                    fence, require_pin = pinned
-                    read_fences = (*fences, fence)
                 borrow = (_installation_read(stamp) if _installation_read is not None
                           and stamp is not None and stamp[2] >= 0 else _nullcontext(0))
                 with borrow as entered:
                     if type(entered) is not int or entered < 0:
                         raise LocalStorageError('Invalid original Local installation reader')
+                    read_fences, epoch_fence = fences, None
+                    pinned = (self._pin_namespace_read_fence(database, fences, _read_fence, reuse=entered > 0)
+                              if _read_fence is not None else None)
+                    if pinned is not None:
+                        epoch_fence, require_pin = pinned
+                        read_fences = (*fences, epoch_fence)
                     metadata = self._observe_namespace_fences(fences, _retained=stamp if entered else None)
                     if pinned is not None:
                         physical = metadata
@@ -1641,7 +1643,8 @@ class LocalByteStore:
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
                     self._inspect_namespace_locked(inspect, read_fences, current, _readonly=True,
-                                                   _metadata=metadata, _stamp=stamp, _entered=entered)
+                                                   _metadata=metadata, _stamp=stamp, _entered=entered,
+                                                   _epoch_fence=epoch_fence)
                     self._fenced_current(current)
                     if not metadata.matches(False):
                         raise LocalStorageError('Original Local namespace fences changed')
@@ -1659,9 +1662,10 @@ class LocalByteStore:
 
     def _pin_namespace_read_fence(
             self, database: _PhysicalByteDatabase, fences: tuple[ByteFence, ...],
-            witness: tuple[str, Callable[[StoredBytes | None], ByteFence]],
+            witness: tuple[str, Callable[[StoredBytes | None], ByteFence], Callable[[], ByteFence | None]],
+            *, reuse: bool,
     ) -> tuple[ByteFence, Callable[[], None]]:
-        key, observe = witness
+        key, observe, retained = witness
         connection = self._connection
         if (type(database) is not _SQLiteByteDatabase or database._publication
                 or not database._ordinary_catalog or database._connection is not connection
@@ -1677,11 +1681,17 @@ class LocalByteStore:
                     or database._snapshot_identity() != snapshot):
                 raise LocalStorageError('Original Local read fence snapshot changed')
 
-        row = self._read_bytes_locked(key)
-        fence = observe(row)
+        # The existing Core Read loan authorized reuse; this only borrows
+        # the already held authentication fence into the current snapshot.
+        fence = retained() if reuse else None
+        observed = fence is None
+        row = self._read_bytes_locked(key) if observed else None
+        if observed:
+            fence = observe(row)
         require_pin()
-        if (row is None or type(fence) is not ByteFence or fence.key != key
-                or (fence.generation, fence.payload) != (row.generation, row.payload)):
+        if (type(fence) is not ByteFence or fence.key != key
+                or observed and (row is None or
+                                 (fence.generation, fence.payload) != (row.generation, row.payload))):
             raise LocalStorageError('Original Local read fence changed')
         self._validate_metadata_fences((*fences, fence), ())
         return fence, require_pin
@@ -1789,7 +1799,8 @@ class LocalByteStore:
             _terminal_prewrite: bool = False, _first_delivery_prewrite: bool = False,
             _journal_prewrite: bool = False,
             _metadata: _NamespaceMetadataObservation | None = None,
-            _stamp: _SQLiteReadObservation | None = None, _entered: int = 0) -> None:
+            _stamp: _SQLiteReadObservation | None = None, _entered: int = 0,
+            _epoch_fence: ByteFence | None = None) -> None:
         # This callback borrows the enclosing physical transaction. It cannot
         # commit, acknowledge Core adoption, repair metadata or survive cleanup.
         active = True
@@ -2873,6 +2884,7 @@ class LocalByteStore:
                 read_stamp=read_stamp if _stamp is not None else None,
                 entered_serial=_entered,
                 stamped_write_serial=_stamp[2] if _stamp is not None else -1,
+                epoch_fence=_epoch_fence,
                 publication_predecessor=publication_predecessor if closed_reader and writer is not None else None,
                 _invocation_check=invocation_check if closed_reader else None,
                 _invocation_candidate=invocation_candidate if closed_reader else None,

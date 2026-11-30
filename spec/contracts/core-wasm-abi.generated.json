@@ -1,5 +1,5 @@
 {
-  "abi_version": 169,
+  "abi_version": 170,
   "import_module": "actql_host",
   "imports": [
     {
@@ -1635,7 +1635,7 @@
         {
           "name": "read_mode",
           "type": "i32",
-          "unit": "0 or 1 closed transport; 2 or 3 Journal DATA only; 1 or 3 select retained installation facts"
+          "unit": "bit 0 selects retained installation facts, bit 1 Journal DATA only, bit 2 includes the verified original Journal epoch point"
         },
         {
           "name": "reader",

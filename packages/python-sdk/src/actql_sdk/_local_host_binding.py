@@ -696,12 +696,12 @@ class OriginalHostBinding:
             raise LocalStorageError('Original Local settings inventory is incomplete')
 
     def _reuse_installation_read(self, sample: _SQLiteReadObservation, *,
-                                 closed_read: bool) -> _ContextManager[int]:
+                                 closed_read: bool, epoch_pinned: bool) -> _ContextManager[int]:
         if self._current is None or self._input is None:
             raise ValueError('Original Local installation input is unavailable')
         return self._core.reuse_host_installation_read(
             self, self._current, self._input, self._fences[0].payload, sample, self._returned_stamped_reader,
-            closed_read=closed_read)
+            closed_read=closed_read, epoch_pinned=epoch_pinned)
 
     def inspect(self, consume: Callable[[_Output], object], *,
                 _sample_stamp: bool = False, _closed_read: bool = False,
@@ -724,13 +724,18 @@ class OriginalHostBinding:
                 self._frame_epoch = self._epoch._custody_fence_from_read(row)
                 return self._frame_epoch
 
+            def lend_epoch() -> ByteFence | None:
+                self._frame_epoch = self._epoch._lend_custody_fence(store)
+                return self._frame_epoch
+
             def receive_serial(serial: int) -> None:
                 nonlocal completed
                 completed = serial
 
             reuse_installation = None
             if _sample_stamp and (_closed_read or _lend_journal_facts) and self._returned_stamped_reader > 0:
-                reuse_installation = lambda sample: self._reuse_installation_read(sample, closed_read=_closed_read)
+                reuse_installation = lambda sample: self._reuse_installation_read(
+                    sample, closed_read=_closed_read, epoch_pinned=epoch_in_read)
 
             try:
                 self._store.inspect_namespaces(
@@ -738,7 +743,7 @@ class OriginalHostBinding:
                         reader, consume, _stamped_return=receive_serial if _sample_stamp else None,
                         _closed_read=_closed_read, _lend_journal_facts=_lend_journal_facts),
                     current=self._current_observer, _sample_stamp=_sample_stamp,
-                    _read_fence=(_SUBMISSION_EPOCH_KEY, borrow_epoch) if epoch_in_read else None,
+                    _read_fence=(_SUBMISSION_EPOCH_KEY, borrow_epoch, lend_epoch) if epoch_in_read else None,
                     _installation_read=reuse_installation)
             except BaseException:
                 self._returned_stamped_reader = 0

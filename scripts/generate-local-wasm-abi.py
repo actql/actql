@@ -98,7 +98,7 @@ def unit(symbol: str, name: str) -> str:
     if symbol == 'actql_host.journal_query_header' and name == 'mode':
         return '0 scan, 1 point, 2 named key census, 3 selected epoch authenticator'
     if symbol == 'actql_current_enter_read' and name == 'read_mode':
-        return '0 or 1 closed transport; 2 or 3 Journal DATA only; 1 or 3 select retained installation facts'
+        return 'bit 0 selects retained installation facts, bit 1 Journal DATA only, bit 2 includes the verified original Journal epoch point'
     if symbol == 'actql_current_enter_read' and name == 'installation_input':
         return 'same-instance checked installation input, zero for the nested Publication reader'
     if symbol == 'actql_host.journal_read_scope' and name == 'ticket':

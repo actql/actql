@@ -514,7 +514,7 @@ pub fn enter_host_current_read(
     available &&
     reader > 0L &&
     read_mode >= 0 &&
-    read_mode <= 3 &&
+    read_mode <= 7 &&
     (read_mode == 0 || (!publication && writer >= 0L)) else {
     return -41
   }
@@ -559,12 +559,13 @@ pub fn enter_host_current_read(
         returned,
         () => if read_mode % 2 == 1 { Err(1) } else { Ok(()) },
         -41,
+        epoch_pinned=read_mode >= 4,
       ) {
       Ok(_) => ()
       Err(code) => return code
     }
     scope.journal_reader = Some(reader)
-    if read_mode < 2 {
+    if read_mode % 4 < 2 {
       scope.installed_read = entered
     } else {
       scope.journal_data_read = entered

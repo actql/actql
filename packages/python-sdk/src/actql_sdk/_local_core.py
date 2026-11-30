@@ -2350,12 +2350,12 @@ class LocalCore:
 
     def _enter_host_read(self, value: _Output, ticket: int, installation: int, serial: int,
                          stamp: _SQLiteReadStamp, returned: int, writer: int, *,
-                         reuse: bool = False, closed_read: bool = True) -> int:
+                         reuse: bool = False, closed_read: bool = True, epoch_pinned: bool = False) -> int:
         device, inode, version = stamp
         # The file identities use their unsigned bits in the signed ABI fields.
         device = device - (1 << 64) if device >= (1 << 63) else device
         inode = inode - (1 << 64) if inode >= (1 << 63) else inode
-        mode = int(reuse) + (2 if writer >= 0 and not closed_read else 0)
+        mode = int(reuse) + (2 if writer >= 0 and not closed_read else 0) + 4 * epoch_pinned
         return self._call('current', 'enter_read', value.handle, ticket, installation, mode,
                           serial, device, inode, version, returned, writer)
 
@@ -2370,7 +2370,8 @@ class LocalCore:
     @contextmanager
     def reuse_host_installation_read(self, binding: _OriginalHostBinding, value: _Output,
                                      original: _Input, adoption: bytes, sample: _SQLiteReadObservation,
-                                     returned: int, *, closed_read: bool = True) -> Iterator[int]:
+                                     returned: int, *, closed_read: bool = True,
+                                     epoch_pinned: bool = False) -> Iterator[int]:
         """Lend the same original SQLite read while Common selects retained installation facts."""
         self._owned_output(value, 'current')
         callbacks = self._journal_callbacks(value.ticket)
@@ -2385,7 +2386,7 @@ class LocalCore:
         original_input = self._host_installation_input(value, binding, original, adoption)
         serial = self._next_physical_reader_serial()
         outcome = self._enter_host_read(value, value.ticket, original_input, serial, stamp, returned, writer,
-                                        reuse=True, closed_read=closed_read)
+                                        reuse=True, closed_read=closed_read, epoch_pinned=epoch_pinned)
         if outcome == 1:
             yield 0
             return
@@ -2437,10 +2438,13 @@ class LocalCore:
         preentered = reader.entered_serial == serial and not publication and stamped
         if reader.entered_serial and not preentered:
             raise ValueError('Foreign retained Local installation reader')
+        epoch_fence = reader.epoch_fence
+        if epoch_fence is not None and (publication or epoch_fence is not binding._frame_epoch):
+            raise ValueError('Foreign original epoch fence')
         if not preentered:
             self._check('enter_host_installed_read', self._enter_host_read(
                 value, ticket, installation_input, serial, stamp, returned if stamped else 0, writer,
-                closed_read=closed_read))
+                closed_read=closed_read, epoch_pinned=stamped and epoch_fence is not None))
         if not publication and stamped and closed_read:
             self._installed_read_frame = (value, reader, serial)
 
