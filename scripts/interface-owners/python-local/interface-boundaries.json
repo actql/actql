@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "77ffce41f5277480e83e860ad4ced2d1600022503c0ad0bdce1095ffefd5c2fe",
+  "syntaxProjectionSha256": "bed4506dada8ef6684c7d47e1342f1ef0bf46a834e1432c03ced5b153e81b93a",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -99025,7 +99025,7 @@
     },
     {
       "module": "src/client_host_wasm/submission_lookup.mbt",
-      "sha256": "797fbd049467cf91718b37ade47a2e65af7175bf12ed2bda6fe137d98a1658f0",
+      "sha256": "1bdf5ff60b15b40214aba842cb7b6f12867733960005e56f1643bd7edd7eca01",
       "exports": [],
       "operations": [
         {
@@ -108522,9 +108522,13 @@
     },
     {
       "module": "src/client_local_run/sdk_saved_read_drive.mbt",
-      "sha256": "c86013f8914a678887e54608f227cc09699b88d029ac1128497bc45810169076",
+      "sha256": "b72a1f8a9df236fa5f666c5e87b4d60ce9264c55b32c4f35f5c65a3e18e118ac",
       "exports": [],
       "operations": [
+        {
+          "name": "[E]local_sdk_ordered_body_reader",
+          "declaration": "[ E ] local_sdk_ordered_body_reader ( targets : Array [ @ host . ClientJournalPhysicalBodyTarget ] , load : ( ) - > Result [ Array [ Result [ @ host . ClientJournalPhysicalRow ? , E ] ] , E ] , unavailable : E , leading ? : ( String , ( String ) - > Result [ @ host . ClientJournalPhysicalRow ? , E ] ) ?"
+        },
         {
           "name": "[E]LocalSavedReadPlan::confirm_current",
           "declaration": "[ E ] LocalSavedReadPlan : : confirm_current ( self : LocalSavedReadPlan , check : ( ) - > Result [ LocalSDKReadSource , E ] , inactive : E , ) - > Result [ Unit , E ]"
@@ -108544,6 +108548,10 @@
         {
           "name": "local_saved_read_plan",
           "declaration": "local_saved_read_plan ( owner : @ publication . PublicationCommitPreparation , request : LocalSavedReadRequest , ) - > LocalSavedReadPlan"
+        },
+        {
+          "name": "local_sdk_ordered_body_window",
+          "declaration": "local_sdk_ordered_body_window ( coordinates : Array [ ( String , String , Int ) ] , ) - > ( Array [ @ host . ClientJournalPhysicalBodyTarget ] , Int , Int ) ?"
         },
         {
           "name": "LocalSavedReadPlan::advance",
@@ -108633,6 +108641,8 @@
             "[E]prepare_local_saved_read_source_with_budget",
             "[E]read_local_sdk_saved_points",
             "[E]read_local_sdk_saved_publication_window",
+            "[E]local_sdk_ordered_body_reader",
+            "local_sdk_ordered_body_window",
             "local_saved_read_plan",
             "LocalSavedReadPlan::advance",
             "LocalSavedReadPlan::awaits_current",

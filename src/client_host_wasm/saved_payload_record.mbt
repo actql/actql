@@ -174,13 +174,12 @@ fn[T] with_saved_payload_descriptor_rows(
     value.host_currents.get(handle) is Some(reader) else {
     return Err(-32)
   }
-  let (targets, request_bytes, response_bytes) = match
-    sdk_body_bundle_geometry([
+  guard @local_run.local_sdk_ordered_body_window([
       (@payload.PUBLICATION_PAYLOAD_NAMESPACE, key, SAVED_PAYLOAD_ROW_BYTES),
       ("publication_payload_allocation", key, SAVED_PAYLOAD_ROW_BYTES),
-    ]) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+    ])
+    is Some((targets, request_bytes, response_bytes)) else {
+    return Err(-4)
   }
   let working = (2 * response_bytes + request_bytes + 4096).to_int64()
   fn read_rows() -> Result[T, Int] {

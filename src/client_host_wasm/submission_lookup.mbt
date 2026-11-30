@@ -281,9 +281,9 @@ fn read_saved_lookup_rows(
   targets : Array[(String, String, Int)],
   oversized_code : (Int) -> Int,
 ) -> Result[Array[SavedLookupRow], Int] {
-  let (keys, request, maximum) = match sdk_body_bundle_geometry(targets) {
-    Err(code) => return Err(code)
-    Ok(geometry) => geometry
+  guard @local_run.local_sdk_ordered_body_window(targets)
+    is Some((keys, request, maximum)) else {
+    return Err(-4)
   }
   @local_run.read_local_sdk_saved_points(
     keys,

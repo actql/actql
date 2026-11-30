@@ -209,6 +209,10 @@ pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -
 
 pub fn local_sdk_delivery_deletion_fence_for_saved(@run_publication_host.ClientSavedSubmissionSnapshot, String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
 
+pub fn[E] local_sdk_ordered_body_reader(Array[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
+
+pub fn local_sdk_ordered_body_window(Array[(String, String, Int)]) -> (Array[@run_publication_host.ClientJournalPhysicalBodyTarget], Int, Int)?
+
 pub fn local_sdk_read_delivery_attempt_key(LocalSDKReadDeliveryPreparation) -> String
 
 pub fn[E] local_sdk_read_delivery_lookup_wire(LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]]
