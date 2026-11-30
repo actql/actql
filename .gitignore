@@ -5971,3 +5971,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/bounded-session/native-command.test.mjs
 /proofs/relation-chain/retirement-evidence.d.mts
 /proofs/relation-chain/retirement-evidence.mjs
+/proofs/relation-pipeline/capacity/parent-control/native-code-disassembly.d.mts
+/proofs/relation-pipeline/capacity/parent-control/native-code-disassembly.mjs
+/proofs/relation-pipeline/capacity/parent-control/native-code-disassembly.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/native-code-disassembly.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/native-code-inspection.d.mts
+/proofs/relation-pipeline/capacity/parent-control/native-code-inspection.mjs
+/proofs/relation-pipeline/capacity/parent-control/native-code-inspection.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/native-code-inspection.test.mjs
