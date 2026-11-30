@@ -6041,3 +6041,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/nearest-join-identity-oracle.d.mts
 /scripts/time-series-primary-identity-oracle.mjs
 /scripts/time-series-primary-identity-oracle.d.mts
+/scripts/lag-identity.test.mjs
+/scripts/lag-identity.test.d.mts
+/scripts/nearest-carrier-identity.test.mjs
+/scripts/nearest-carrier-identity.test.d.mts
+/scripts/nearest-continuation-identity.test.mjs
+/scripts/nearest-continuation-identity.test.d.mts
+/scripts/nearest-join-identity.test.mjs
+/scripts/nearest-join-identity.test.d.mts
+/scripts/time-series-primary-identity.test.mjs
+/scripts/time-series-primary-identity.test.d.mts
