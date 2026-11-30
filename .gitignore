@@ -5341,3 +5341,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/check-document-sessions.test.mjs
 /packages/sdk/check-session-presentation.test.d.mts
 /packages/sdk/check-session-presentation.test.mjs
+/packages/sdk/check-locations.test.d.mts
+/packages/sdk/check-locations.test.mjs
