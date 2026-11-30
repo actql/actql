@@ -1865,6 +1865,10 @@ pub fn client_run_journal_row_body(ClientRunJournalEncoding, local_run_policy_or
 
 pub fn client_run_journal_row_original_matches(ClientRunJournalRowOriginal, Bytes) -> Bool
 
+pub fn client_run_state_storage_update_retained_wire(ClientRunStateStorageUpdate) -> String?
+
+pub fn client_run_state_storage_update_rows(ClientRunStateStorageUpdate) -> (Array[ClientJournalPhysicalExactRow], ClientJournalPhysicalMutation?)
+
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
 pub fn client_saved_run_id_locator_matches_preimage(ClientSavedRunIdLocatorPlan, ClientJournalPhysicalRow?) -> Bool
@@ -1884,6 +1888,10 @@ pub fn client_saved_run_reference_locator_key(String, String, String) -> String
 pub fn client_saved_run_reference_matches_row(ClientSubmissionReferenceRecord, ClientRequestIdentity, String, Int64, Int) -> Bool
 
 pub fn client_saved_run_state_update_candidate_wire(ClientSavedRunStateUpdate) -> String
+
+pub fn client_saved_run_state_update_construction_capacity() -> (Int64, Int64)?
+
+pub fn client_saved_run_state_update_retention(Int64, Int64, Int64, Int64) -> Int64?
 
 pub fn client_saved_run_state_update_row(ClientSavedRunStateUpdate) -> (String, Int64, Int64, Bytes)
 
@@ -2232,6 +2240,8 @@ pub fn confirm_client_local_node_values_ready_write(ClientLocalNodeValuesReadyWr
 pub fn[E] confirm_client_node_submission_preparing(ClientNodeSubmissionPreparing, ClientSubmissionReferenceRecord, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientJournalPhysicalRow?, E]
 
 pub fn confirm_client_run_cancellation(ClientRunCancellationFacts) -> Bool
+
+pub fn confirm_client_run_state_storage_update(ClientRunStateStorageUpdate, () -> ClientSavedSubmissionSnapshot, acknowledged? : ClientJournalOriginalDataStamp?, observed? : ClientJournalOriginalDataStamp?) -> Result[String, ClientSavedRunStateUpdateIssue]
 
 pub fn confirm_client_saved_run_state_update(ClientSavedRunStateUpdate, ClientSavedSubmissionSnapshot) -> Result[String, ClientSavedRunStateUpdateIssue]
 
@@ -3082,6 +3092,8 @@ pub fn prepare_client_run_pre_start_failure(ClientRequestIdentity, ClientRequest
 pub fn prepare_client_run_start(ClientRequestIdentity, ClientRequestIdentity, @run_publication.PublicationContract, String, Bool, Bool) -> Result[ClientRunStartAction, ClientRunStartIssue]
 
 pub fn prepare_client_run_state_original(@run_publication.PublicationContract, @run_publication.PublicationContract, String) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
+
+pub fn prepare_client_run_state_storage_update(ClientSavedSubmissionSnapshot, ClientSavedSubmissionSnapshot, @run_publication.PublicationContract, @run_publication.PublicationContract?, String, (Int64, Int64) -> Bool) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue]
 
 pub fn prepare_client_saved_attachment_facts(ClientJournalOriginalDataStamp, Int64, ClientSavedSubmissionSnapshot) -> ClientSavedAttachmentFacts?
 
@@ -6971,6 +6983,8 @@ type ClientRunStateOriginal
 pub fn ClientRunStateOriginal::original_manifest(Self) -> @run_publication.PublicationContract?
 pub fn ClientRunStateOriginal::state_wire(Self) -> String
 pub fn ClientRunStateOriginal::wire(Self) -> String
+
+type ClientRunStateStorageUpdate
 
 type ClientSavedAttachmentFacts
 pub fn ClientSavedAttachmentFacts::select(Self, ClientJournalOriginalDataStamp, Int64, Int64, String, String, String) -> ClientSavedSubmissionSnapshot?

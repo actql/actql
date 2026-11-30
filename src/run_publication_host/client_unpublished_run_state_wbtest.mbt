@@ -113,6 +113,82 @@ test "unpublished state metadata confirms exact saved successor and keeps termin
     run_state_observation=Some((0L, None)),
   ).unwrap()
   let original = client_unpublished_snapshot(body, 6L)
+  let storage = prepare_client_run_state_storage_update(
+      original,
+      original,
+      definition,
+      None,
+      client_unpublished_state,
+      (retained, working) => retained > 0L && retained < working,
+    )
+    .unwrap()
+    .unwrap()
+  let (guards, mutation) = client_run_state_storage_update_rows(storage)
+  let write = mutation.unwrap()
+  assert_eq(guards.length(), 2)
+  assert_eq(guards[0].namespace_name, "client_runs")
+  let run = original.run.unwrap()
+  assert_eq(
+    (guards[0].row.key, guards[0].row.revision, guards[0].row.body),
+    (run.key, run.revision, run.body),
+  )
+  assert_eq(
+    (guards[1].row.key, guards[1].row.revision, guards[1].row.body),
+    (
+      original.submission.key,
+      original.submission.revision,
+      original.submission.body,
+    ),
+  )
+  assert_eq(write.target.namespace_name, "client_submitted_intents")
+  assert_eq(write.target.key, original.submission.key)
+  assert_eq(write.expected_revision, Some(6L))
+  assert_true(
+    confirm_client_run_state_storage_update(storage, () => original)
+    is Err(OriginalUnavailable),
+  )
+  let actual = client_unpublished_snapshot(write.body, 7L)
+  assert_eq(
+    confirm_client_run_state_storage_update(storage, () => actual).unwrap(),
+    client_unpublished_state,
+  )
+  assert_true(
+    prepare_client_run_state_storage_update(
+      original,
+      actual,
+      definition,
+      None,
+      client_unpublished_state,
+      (_, _) => abort("forward progress must reobserve before funding"),
+    )
+    is Ok(None),
+  )
+  assert_true(
+    prepare_client_run_state_storage_update(
+      original,
+      { ..actual, submission: { ..actual.submission, revision: 6L, }, },
+      definition,
+      None,
+      client_unpublished_state,
+      (_, _) => abort("changed predecessor must refuse before funding"),
+    )
+    is Err(OriginalUnavailable),
+  )
+  let retained_storage = prepare_client_run_state_storage_update(
+      actual,
+      actual,
+      definition,
+      None,
+      client_unpublished_state.replace(old="00:00:01.000Z", new="00:00:02.000Z"),
+      (_, _) => true,
+    )
+    .unwrap()
+    .unwrap()
+  assert_true(client_run_state_storage_update_rows(retained_storage).1 is None)
+  assert_eq(
+    confirm_client_run_state_storage_update(retained_storage, () => actual).unwrap(),
+    client_unpublished_state,
+  )
   let update = prepare_client_unpublished_run_state_update(
     original,
     original.inspection.unwrap().request,

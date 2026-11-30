@@ -117,10 +117,19 @@ type Runtime = Readonly<{
     current: () => boolean): unknown;
 }>;
 
-function physicalPayloadRead(rows: ReadRows, fund: SavedFunding): ReadPhysical {
+type PublicationReadPoint = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
+  (Readonly<{kind: 'absent'}> | Readonly<{kind: 'present'; revision: bigint; body: Uint8Array}>);
+
+function physicalPayloadRead(rows: ReadRows, fund: SavedFunding,
+  retainPoint?: (point: PublicationReadPoint) => void): ReadPhysical {
   const read = bindDeliveryStorageRead(rows, fund.body);
   return (namespace, key, low, high, present, missing) => {
     const found = read(namespace, key, [low, high]);
+    if (retainPoint !== undefined) {
+      retainPoint(found === undefined
+        ? {kind: 'absent', key: {namespace, key}}
+        : {kind: 'present', key: {namespace, key}, revision: journalNonnegativeI64(found.revision), body: found.body});
+    }
     return found === undefined ? missing : present(found.key, ...found.revision, found.body);
   };
 }
@@ -221,7 +230,9 @@ export function bindNodeValuesPublicationInstallation(
   function withPublicationScope<Rows extends ReadRows, Value extends SynchronousRuntimeData>(ref: RunReference,
     authorizedCurrent: () => boolean, fund: SavedFunding,
     useScope: (use: (rows: Rows) => StoredPublication<Value>) => StoredPublication<Value>,
-    consume: (saved: object, owner: object, view: object, index: object, rows: Rows, current: () => boolean) => Value,
+    consume: (saved: object, owner: object, view: object, index: object, rows: Rows, current: () => boolean,
+      read: ReadPhysical) => Value,
+    retainPoint?: (point: PublicationReadPoint) => void,
   ): StoredPublication<Value> {
     if (typeof runtime.clientWithNodeValuesStoredPublication !== 'function') {
       throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
@@ -235,7 +246,7 @@ export function bindNodeValuesPublicationInstallation(
       if (policy === undefined) throw new TypeError('ClientNodeValuesStoredPublicationUnavailable');
       const saved = readSaved(ref, journalRows, current, fund, policy);
       return useScope(rows => {
-        const read = bindDeliveryStorageRead(rows, fund.body);
+        const read = physicalPayloadRead(rows, fund, retainPoint);
         const scopedCurrent = () => {
           journalRows.matchExact([]);
           rows.matchExact([]);
@@ -244,12 +255,9 @@ export function bindNodeValuesPublicationInstallation(
         let observation: Readonly<{value: Value}> | undefined;
         let failure: Readonly<{cause: unknown}> | undefined;
         const raw = runtime.clientWithNodeValuesStoredPublication(saved.original, installation, original, namespace,
-          observeAuthority(), physicalWords(database), (table, key, low, high, present, missing) => {
-            const original = read(table, key, [low, high]);
-            return original === undefined ? missing : present(original.key, ...original.revision, original.body);
-          }, scopedCurrent, (owner, view, index) => {
+          observeAuthority(), physicalWords(database), read, scopedCurrent, (owner, view, index) => {
             try {
-              observation = {value: consume(saved.original, owner, view, index, rows, scopedCurrent)};
+              observation = {value: consume(saved.original, owner, view, index, rows, scopedCurrent, read)};
               return true;
             } catch (cause) {
               failure = {cause};
@@ -436,6 +444,39 @@ export function bindNodeValuesPublicationInstallation(
       consume: (owner: object, view: object, index: object) => Value) {
       return withPublicationScope<ReadRows, Value>(ref, authorizedCurrent, fund,
         use => database.store.read(use), (_, owner, view, index) => consume(owner, view, index));
+    },
+    withStoredPublicationObservation<Value extends SynchronousRuntimeData>(ref: RunReference,
+      authorizedCurrent: () => boolean, fund: SavedFunding,
+      consume: (owner: object, view: object, index: object, read: ReadPhysical) => Value) {
+      const physical = database.observePhysical();
+      const points: PublicationReadPoint[] = [];
+      const stored = withPublicationScope<ReadRows, Value>(ref, authorizedCurrent, fund,
+        use => database.store.read(use), (_, owner, view, index, _rows, _current, read) =>
+          consume(owner, view, index, read), point => { points.push(point); });
+      const assertCurrent = () => {
+        if (authorizedCurrent() !== true || database.observePhysical() !== physical ||
+            observeAuthority() !== authority) {
+          throw Object.assign(new Error('RunStateAccessDenied'), {code: 'RunStateAccessDenied'});
+        }
+      };
+      return Object.freeze({stored,
+        withCurrent<Result extends SynchronousRuntimeData>(use: () => Result): Result {
+          assertCurrent();
+          return database.store.read(rows => {
+            assertCurrent();
+            for (const point of points) {
+              const matches = point.kind === 'present' ? rows.matchExact([point]) :
+                rows.observe({kind: 'key', key: point.key}) === undefined;
+              if (!matches) {
+                throw Object.assign(new Error('RunStateObservationChanged'), {code: 'RunStateObservationChanged'});
+              }
+            }
+            const result = use();
+            assertCurrent();
+            return result;
+          });
+        },
+      });
     },
     readDeliveryAttemptWire(ref: RunReference, authorizedCurrent: () => boolean, fund: SavedFunding,
       operation: SavedAttempt): string {
