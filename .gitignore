@@ -5317,3 +5317,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/result-description.test.mjs
 /packages/sdk/structured-program-check-observations.test.d.mts
 /packages/sdk/structured-program-check-observations.test.mjs
+/packages/sdk/checkpoints.test.d.mts
+/packages/sdk/checkpoints.test.mjs
+/packages/sdk/model-checkpoints.test.d.mts
+/packages/sdk/model-checkpoints.test.mjs
+/packages/sdk/submission-attempt.test.d.mts
+/packages/sdk/submission-attempt.test.mjs
+/packages/sdk/submission-identity.test.d.mts
+/packages/sdk/submission-identity.test.mjs

@@ -1,16 +1,19 @@
 import {submissionEpoch, originalSubmission, heldSubmissionAttempt} from './submission-fixture.mjs';
-import test, {mock} from 'node:test';
+import test, {mock, type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash, createPrivateKey, generateKeyPairSync, sign, verify} from
   'node:crypto';
 import {readFileSync} from 'node:fs';
-import {connect, ClientError, RequestHeld, getSubmissionInput, explainSubmission, signCheckpointAnswer} from './index.mjs';
+import {connect, ClientError, RequestHeld, getSubmissionInput, explainSubmission, signCheckpointAnswer,
+  type CheckpointSummary, type SignedCheckpointAnswer} from './index.mjs';
+import type {ClientHostOperation, WireClientBodyByOperation} from '@actql/client-wire';
 import {canonicalJson, contentCid, signedAnswer} from './checkpoints.mjs';
 
-const vectors = JSON.parse(readFileSync(new URL(
+const vectors: {cases: {kind: string; id: string; artifact: {
+  resolution_cid: string; proof: {signature: string}}}[]} = JSON.parse(readFileSync(new URL(
   '../../portability/corpus/checkpoint-resolution-signatures.json',
   import.meta.url), 'utf8'));
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const profile = Object.freeze({version: 'actql-client-host/0.1',
   mode: 'remote', owner: 'remote', durability: 'durable',
   scopeRef: 'scope-a', capabilities: ['result-jsonl'], submissionEpoch,
@@ -18,7 +21,7 @@ const profile = Object.freeze({version: 'actql-client-host/0.1',
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 3, maxBatchRetainedValueBytes: 1024}});
 const options = {mode: 'remote', endpoint: 'https://host.example/',
-  token: 'scoped-token'};
+  token: 'scoped-token'} as const;
 const summary = Object.freeze({checkpointId: 'prepare-a-preparation',
   checkpointCid: cid('c'), kind: 'run_scope', phase: 'preflight',
   subject: {kind: 'prepare_attempt', prepareAttemptId: 'prepare-a',
@@ -27,22 +30,36 @@ const summary = Object.freeze({checkpointId: 'prepare-a-preparation',
   reviewProjectionCid: cid('e'),
   requirements: ['invocation_scope_approved'],
   createdAt: '2026-09-26T00:00:00.000Z',
-  expiresAt: '2026-09-27T00:00:00.000Z', humanSummary: 'Run on site-a'});
+  expiresAt: '2026-09-27T00:00:00.000Z', humanSummary: 'Run on site-a'} as const) satisfies CheckpointSummary;
 const keys = generateKeyPairSync('ed25519');
 const signer = Object.freeze({keyId: 'alice-key', reviewerId: 'alice',
-  sign: bytes => sign(null, bytes, keys.privateKey)});
-const without = (value, ...names) => Object.fromEntries(
+  sign: (bytes: Uint8Array) => sign(null, bytes, keys.privateKey)});
+const without = (value: Record<string, unknown>, ...names: string[]) => Object.fromEntries(
   Object.entries(value).filter(([key]) => !names.includes(key)));
 
-function host(t, replies) {
-  const requests = [];
-  mock.method(globalThis, 'fetch', async (url, init) => {
+function invalidAnswer(cause: unknown, code: string, field?: string): boolean {
+  if (!(cause instanceof Error) || cause.message !== 'InvalidCheckpointAnswer') return false;
+  const detail = cause.cause;
+  return detail !== null && typeof detail === 'object' && 'code' in detail && detail.code === code &&
+    (field === undefined || ('field' in detail && detail.field === field));
+}
+
+type Replies = Partial<{[Operation in ClientHostOperation]:
+  (body: WireClientBodyByOperation[Operation]) => Response}>;
+type CapturedRequest = {operation: string; authorization: string;
+  body: {after?: string; maxBytes?: number; requestId?: string; items?: SignedCheckpointAnswer[]}};
+function host(t: TestContext, replies: Replies) {
+  const requests: CapturedRequest[] = [];
+  mock.method(globalThis, 'fetch', async (url: URL, init: {body: string; headers: {authorization: string}}) => {
     const operation = url.pathname.split('/').at(-1);
+    assert.ok(operation);
     const body = JSON.parse(init.body);
     requests.push({operation, body, authorization:
       init.headers.authorization});
     if (operation === 'connect') return Response.json(profile);
-    return replies[operation](body);
+    const reply = replies[operation as ClientHostOperation];
+    assert.ok(reply);
+    return reply(body);
   });
   t.after(() => mock.restoreAll());
   return requests;
@@ -78,14 +95,14 @@ test('Public sign-only Checkpoint answer never contacts the Host', async t => {
   });
   let signatures = 0;
   const answer = await signCheckpointAnswer(summary, 'rejected', {...signer,
-    sign(bytes) {signatures++; return signer.sign(bytes);}});
+    sign(bytes: Uint8Array) {signatures++; return signer.sign(bytes);}});
   const resolution = JSON.parse(answer.resolutionWire);
   assert.equal(answer.checkpointCid, summary.checkpointCid);
   assert.equal(resolution.decision, 'rejected');
   assert.equal(resolution.checkpoint_id, summary.checkpointId);
   assert.equal(signatures, 1);
   assert(Object.isFrozen(answer));
-  await assert.rejects(signCheckpointAnswer(summary, 'submit', signer),
+  await assert.rejects(signCheckpointAnswer(summary, 'submit' as 'approved', signer),
     /InvalidCheckpointDecision/);
   await assert.rejects(signCheckpointAnswer(summary, 'approved', {...signer, sign: () => 'AA=='}),
     /InvalidCheckpointSignature/);
@@ -100,7 +117,7 @@ test('Checkpoint signer output uses canonical Base64 of exactly 64 Ed25519 bytes
       'A'.repeat(86) + '===', 'A'.repeat(86) + '-=',
       new Uint8Array(63), new Uint8Array(65),
     ];
-    for (const decision of ['approved', 'rejected']) {
+    for (const decision of ['approved', 'rejected'] as const) {
       for (const value of invalid) {
         let calls = 0;
         await assert.rejects(signedAnswer(summary, decision, {
@@ -110,7 +127,7 @@ test('Checkpoint signer output uses canonical Base64 of exactly 64 Ed25519 bytes
         assert.equal(calls, 1, 'Invalid proof stops before any later signing');
       }
       const answer = await signedAnswer(summary, decision, {
-        ...signer, sign: bytes => signer.sign(bytes).toString('base64'),
+        ...signer, sign: (bytes: Uint8Array) => signer.sign(bytes).toString('base64'),
       }, '2026-09-26T01:00:00.000Z');
       const resolution = JSON.parse(answer.resolutionWire);
       const preimage = await contentCid(without(resolution, 'proof', 'resolution_cid'));
@@ -173,7 +190,7 @@ test('a held submit is a control result, not a failure or unknown submission',
       durability: 'durable', lookupExpiresAt: '2026-10-03T00:00:00.000Z',
       checkpoint: {checkpointId: summary.checkpointId,
         checkpointCid: summary.checkpointCid, kind: 'run_scope',
-        expiresAt: summary.expiresAt}};
+        expiresAt: summary.expiresAt}} as const;
     const requests = host(t, {
       'submit-intent': body => Response.json(heldSubmissionAttempt(body, held)),
       'lookup-request': () => Response.json(held),
@@ -183,17 +200,19 @@ test('a held submit is a control result, not a failure or unknown submission',
     try { await client.startSource('version: actql/0.1\n', {format: 'yaml',
       submissionRef: originalSubmission('saved-a')}); }
     catch (cause) { error = cause; }
-    assert.equal(error instanceof RequestHeld, true);
+    assert.ok(error instanceof RequestHeld);
     assert.equal(error instanceof ClientError, true);
     assert.equal(error.code, 'RequestHeld');
     assert.equal(error.requestId, 'saved-a');
-    assert.equal(error.held.checkpoint.checkpointCid, summary.checkpointCid);
+    assert.equal(error.held.checkpoint?.checkpointCid, summary.checkpointCid);
     assert.equal('ref' in error.held, false);
-    assert.deepEqual(getSubmissionInput(error).input,
-      {text: 'version: actql/0.1\n', format: 'yaml'});
-    assert.equal(getSubmissionInput(error).requestId, 'saved-a');
-    assert.equal(getSubmissionInput(error).lookupContext.scopeRef, 'scope-a');
-    assert.equal(Object.isFrozen(getSubmissionInput(error)), true);
+    const capturedInput = getSubmissionInput(error);
+    assert.ok(capturedInput?.lookupContext);
+    assert.deepEqual(capturedInput.input, {text: 'version: actql/0.1\n', format: 'yaml'});
+    assert.equal(capturedInput.requestId, 'saved-a');
+    assert.equal(capturedInput.lookupContext.scopeRef, 'scope-a');
+    assert.equal(getSubmissionInput(error), capturedInput);
+    assert.equal(Object.isFrozen(capturedInput), true);
     const explanation = explainSubmission(error);
     assert.deepEqual(explainSubmission(error, {locale: 'ja'}), {...explanation,
       summary: 'Hostは要求を耐久保持し、準備はCheckpointを待っています。Run参照は返されていません。',
@@ -205,10 +224,10 @@ test('a held submit is a control result, not a failure or unknown submission',
       hint: 'Keep the original request reference and use an authorized lookup. This observation grants no permission to resubmit, execute, answer a Checkpoint or release resources.',
       next: {operation: 'lookupSubmission', submissionRef: originalSubmission('saved-a'),
         lookupContext: {endpoint: 'https://host.example/', scopeRef: 'scope-a'}}});
-    error.code = 'SubmissionUnknown';
-    error.held = {kind: 'found', ref: {runDefinitionCid: cid('9')}};
+    Object.assign(error, {code: 'SubmissionUnknown',
+      held: {kind: 'found', ref: {runDefinitionCid: cid('9')}}});
     assert.equal(explainSubmission(error), explanation);
-    assert.equal(explainSubmission(new RequestHeld(held)), undefined);
+    assert.equal(explainSubmission(new RequestHeld(held, undefined)), undefined);
     assert.deepEqual(await client.lookupRequest('saved-a'), held);
     // A held reply for another request is not accepted as held.
     mock.restoreAll();
@@ -254,8 +273,7 @@ test('Effect answers bind the Run, full Preview and exact authority scope',
     await assert.rejects(signedAnswer({...effectSummary(),
       requirements: ['invocation_scope_approved']}, 'approved',
     {...signer, authorityScopeCid: cid('3')}, summary.createdAt),
-    cause => cause.message === 'InvalidCheckpointAnswer' &&
-      cause.cause?.code === 'InvalidRequirements');
+    cause => invalidAnswer(cause, 'InvalidRequirements'));
     const rejected = await signedAnswer(effectSummary(), 'rejected', signer,
       summary.createdAt);
     assert.equal(rejected.approvalEvidenceWire, '');
@@ -264,8 +282,9 @@ test('Effect answers bind the Run, full Preview and exact authority scope',
 
 test('a pending signer cannot change the reviewed Effect binding', async () => {
   const checkpoint = effectSummary();
-  const mutableSigner = {...signer, authorityScopeCid: cid('3')};
-  mutableSigner.sign = bytes => {
+  const mutableSigner: {keyId: string; reviewerId: string; authorityScopeCid: string; sign: typeof signer.sign} =
+    {...signer, authorityScopeCid: cid('3')};
+  mutableSigner.sign = (bytes: Uint8Array) => {
     checkpoint.subject.runId = 'foreign-run';
     checkpoint.requiredArtifact.cid = cid('9');
     checkpoint.requirements.push('partial_application_accepted');
@@ -290,7 +309,7 @@ test('listing and review are bounded and the review bytes are verified',
     const content = Buffer.from(canonicalJson({displayed_scope: {site:
       'site-a'}}), 'utf8');
     const artifactCid = await contentCid({displayed_scope: {site: 'site-a'}});
-    let reply = () => Response.json({kind: 'review',
+    let reply = (_body?: WireClientBodyByOperation['checkpoint-review']) => Response.json({kind: 'review',
       checkpointCid: summary.checkpointCid, artifactCid,
       byteLength: content.byteLength,
       contentBase64: content.toString('base64')});
@@ -302,13 +321,13 @@ test('listing and review are bounded and the review bytes are verified',
     const page = await client.checkpoints({limit: 5});
     assert.deepEqual(page.items, [summary]);
     assert.equal(page.next, 'x|y');
-    assert.deepEqual(requests.at(-1).body.after, '');
+    assert.deepEqual(requests.at(-1)!.body.after, '');
     await assert.rejects(client.checkpoints({limit: 101}),
       {code: 'InvalidCheckpointPage'});
     const review = await client.reviewCheckpoint(
       {...summary, reviewProjectionCid: artifactCid}, {maxBytes: 1024});
     assert.equal(Buffer.from(review.bytes).equals(content), true);
-    assert.equal(requests.at(-1).body.maxBytes, 1024);
+    assert.equal(requests.at(-1)!.body.maxBytes, 1024);
     // Bytes that do not match the named artifact are refused.
     reply = () => Response.json({kind: 'review',
       checkpointCid: summary.checkpointCid, artifactCid: cid('9'),
@@ -330,13 +349,14 @@ test('listing and review are bounded and the review bytes are verified',
   });
 
 test('review content requires canonical Base64 at the existing byte limit', async t => {
-  let response;
+  let response: {kind: 'review'; checkpointCid: string; artifactCid: string; byteLength: number;
+    contentBase64: string} | undefined;
   const requests = host(t, {'checkpoint-review': () => Response.json(response)});
   const client = await connect(options);
   try {
     for (const [text, canonical, alias] of [
       ['x', 'eA==', 'eB=='], ['xy', 'eHk=', 'eHl='], ['xyz', 'eHl6', undefined],
-    ]) {
+    ] as const) {
       const content = Buffer.from(text);
       const artifactCid = 'sha256:' + createHash('sha256').update(content).digest('hex');
       response = {kind: 'review', checkpointCid: summary.checkpointCid, artifactCid,
@@ -367,7 +387,7 @@ test('answers are per item and a lost reply returns the exact signed items',
     const second = {...summary, checkpointId: 'prepare-b-preparation',
       checkpointCid: cid('f'), subject: {...summary.subject,
         prepareAttemptId: 'prepare-b', requestId: 'saved-b'}};
-    let reply = body => Response.json({results: [
+    let reply = (body: WireClientBodyByOperation['resolve']) => Response.json({results: [
       {checkpointCid: body.items[0].checkpointCid, status: 'committed',
         decision: 'approved', resolutionCid: cid('1')},
       {checkpointCid: body.items[1].checkpointCid, status: 'conflicting',
@@ -390,7 +410,9 @@ test('answers are per item and a lost reply returns the exact signed items',
     try { await retrying.resolveCheckpoints([{checkpoint: summary,
       decision: 'approved'}], {signer}); }
     catch (cause) { lost = cause; }
+    assert.ok(lost instanceof ClientError);
     assert.equal(lost.code, 'ResolutionUnknown');
+    assert.ok(lost.signed);
     assert.equal(lost.signed.length, 1);
     reply = body => Response.json({results: [{checkpointCid:
       body.items[0].checkpointCid, status: 'duplicate', decision: 'approved',
@@ -398,7 +420,7 @@ test('answers are per item and a lost reply returns the exact signed items',
     const again = await retrying.resolveCheckpoints(lost.signed);
     assert.equal(again.results[0].status, 'duplicate');
     const sent = resent.filter(item => item.operation === 'resolve');
-    assert.deepEqual(sent.at(-1).body.items, [...lost.signed]);
+    assert.deepEqual(sent.at(-1)!.body.items, [...lost.signed]);
     // A Host 5xx is also unknown; a Host refusal is not.
     reply = () => new Response(JSON.stringify({code: 'ClientHostFailure'}),
       {status: 500});
@@ -416,7 +438,7 @@ test('answers are per item and a lost reply returns the exact signed items',
 
 test('a request cancellation is typed and an unknown result is resent',
   async t => {
-    let reply = body => Response.json({requestId: body.requestId,
+    let reply = (body: WireClientBodyByOperation['cancel-request']) => Response.json({requestId: body.requestId,
       kind: 'accepted'});
     const requests = host(t, {'cancel-request': body => reply(body)});
     const client = await connect(options);
@@ -425,14 +447,14 @@ test('a request cancellation is typed and an unknown result is resent',
     // Transport loss or a Host failure is unknown; the same ID is resent.
     reply = () => { throw new TypeError('connection reset'); };
     await assert.rejects(client.cancelRequest('saved-a'), error =>
-      error.code === 'CancellationUnknown' && error.requestId === 'saved-a');
+      error instanceof ClientError && error.code === 'CancellationUnknown' && error.requestId === 'saved-a');
     reply = () => new Response(JSON.stringify({code: 'ClientHostFailure'}),
       {status: 500});
     await assert.rejects(client.cancelRequest('saved-a'),
       {code: 'CancellationUnknown'});
     // A refusal or a missing request stays a typed error, never a success.
     for (const [code, status] of [['ClientRequestNotFound', 404],
-      ['ClientRequestCancellationDenied', 403]]) {
+      ['ClientRequestCancellationDenied', 403]] as const) {
       reply = () => new Response(JSON.stringify({code}), {status});
       await assert.rejects(client.cancelRequest('saved-a'), {code});
     }
@@ -485,9 +507,9 @@ test('non-control IDs refuse before signing, credential use or resolution exchan
   const requests = host(t, {});
   let credentials = 0, signatures = 0;
   const client = await connect({...options, token: () => { credentials++; return 'scoped-token'; }});
-  const observedSigner = {...signer, sign(bytes) { signatures++; return signer.sign(bytes); }};
+  const observedSigner = {...signer, sign(bytes: Uint8Array) { signatures++; return signer.sign(bytes); }};
   for (const point of [...Array.from({length:32}, (_, i) => i), 127]) {
-    for (const decision of ['approved', 'rejected']) {
+    for (const decision of ['approved', 'rejected'] as const) {
       await assert.rejects(client.resolveCheckpoints([
         {checkpoint: {...summary, checkpointId: 'id'+String.fromCodePoint(point)}, decision},
       ], {signer: observedSigner}), {code: 'InvalidCheckpointAnswer'});
@@ -508,7 +530,6 @@ test('signed non-control identifiers preserve canonical spaces and Unicode while
   let signatures = 0;
   await assert.rejects(signedAnswer({...summary, checkpointId: 'e\u0301'},
     'rejected', {...signer, sign() { signatures++; return new Uint8Array(64); }},
-    '2026-09-26T01:00:00.000Z'), cause => cause.message === 'InvalidCheckpointAnswer' &&
-      cause.cause?.code === 'InvalidField' && cause.cause?.field === 'checkpointId');
+    '2026-09-26T01:00:00.000Z'), cause => invalidAnswer(cause, 'InvalidField', 'checkpointId'));
   assert.equal(signatures, 0);
 });

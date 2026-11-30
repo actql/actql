@@ -5,16 +5,28 @@ import {createPrivateKey, sign} from 'node:crypto';
 import {signedAnswer, canonicalJson, contentCid, reviewBytesMatchCid} from './checkpoints.mjs';
 import {validCheckpointPage} from '../client-wire/index.mjs';
 
+type ModelFixture = {
+  decided_at: string;
+  expected_resolution_wire: string;
+  expected_approval_evidence_wire: string;
+  summary: {
+    preparedInvocationCid: string;
+    subject: {runId: string; runDefinitionCid: string};
+    requiredArtifact: {cid: string; type: string};
+  };
+  cases: readonly {kind: string; artifact: Record<string, unknown>; expected_cid: string}[];
+};
+
 const fixture = JSON.parse(readFileSync(new URL(
-  '../../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8'));
+  '../../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8')) as ModelFixture;
 const key = createPrivateKey({format: 'der', type: 'pkcs8', key: Buffer.concat([
   Buffer.from('302e020100300506032b657004220420', 'hex'),
   Buffer.from(Array.from({length: 32}, (_, index) => index))])});
 const signer = {keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer',
-  sign: bytes => sign(null, bytes, key)};
-const without = (value, name) => Object.fromEntries(
+  sign: (bytes: Uint8Array) => sign(null, bytes, key)};
+const without = (value: object, name: string) => Object.fromEntries(
   Object.entries(value).filter(([key]) => key !== name));
-const page = summary => validCheckpointPage({items: [summary]}, 1);
+const page = (summary: unknown) => validCheckpointPage({items: [summary]}, 1);
 
 test('Model summary is a closed, Run-only public wire variant', () => {
   assert.equal(page(fixture.summary), true);
@@ -56,7 +68,7 @@ test('Model rejection carries exact Run/scope and no compatibility approval', as
 
 test('SDK refuses missing original, unsupported phase, subject and claims before signing', async () => {
   let calls = 0;
-  const observer = {...signer, sign(bytes) { calls++; return signer.sign(bytes); }};
+  const observer = {...signer, sign(bytes: Uint8Array) { calls++; return signer.sign(bytes); }};
   for (const summary of [
     without(fixture.summary, 'preparedInvocationCid'),
     {...fixture.summary, phase: 'commit'},
@@ -65,15 +77,16 @@ test('SDK refuses missing original, unsupported phase, subject and claims before
     {...fixture.summary, requirements: ['invocation_scope_approved', 'effect_scope_approved']},
     {...fixture.summary, kind: 'cost_scope'},
   ]) await assert.rejects(signedAnswer(summary, 'approved', observer, fixture.decided_at),
-    cause => cause.message === 'InvalidCheckpointAnswer' &&
-      cause.cause?.code === 'InvalidShape');
+    cause => cause instanceof Error && cause.message === 'InvalidCheckpointAnswer' &&
+      cause.cause !== null && typeof cause.cause === 'object' &&
+      'code' in cause.cause && cause.cause.code === 'InvalidShape');
   assert.equal(calls, 0);
 });
 
 test('async signing owns the original Model scope metadata', async () => {
   const summary = structuredClone(fixture.summary);
   let first = true;
-  const mutatingSigner = {...signer, sign(bytes) {
+  const mutatingSigner = {...signer, sign(bytes: Uint8Array) {
     if (first) {
       first = false;
       summary.preparedInvocationCid = summary.requiredArtifact.cid;
@@ -87,9 +100,9 @@ test('async signing owns the original Model scope metadata', async () => {
 });
 
 test('integrated acquired Source read still signs its Run-bound approval and rejection', async () => {
-  const summary = without({...fixture.summary, kind: 'read_access',
-    requiredArtifact: {...fixture.summary.requiredArtifact, type: 'read_scope'}},
-  'preparedInvocationCid');
+  const {preparedInvocationCid, ...original} = fixture.summary;
+  const summary = {...original, kind: 'read_access',
+    requiredArtifact: {...original.requiredArtifact, type: 'read_scope'}};
   for (const decision of ['approved', 'rejected']) {
     const answer = await signedAnswer(summary, decision, signer, fixture.decided_at);
     const resolution = JSON.parse(answer.resolutionWire);
@@ -111,7 +124,7 @@ test('SDK verifies canonical Model review identity without confusing its storage
   const review = fixture.cases.find(value => value.kind === 'run_review_projection');
   assert.ok(review);
   const wire = canonicalJson(review.artifact);
-  const bytes = value => new TextEncoder().encode(value);
+  const bytes = (value: string) => new TextEncoder().encode(value);
   assert.equal(await reviewBytesMatchCid(bytes(wire), review.expected_cid), true);
   assert.notEqual(await contentCid(review.artifact), review.expected_cid);
   for (const changed of [

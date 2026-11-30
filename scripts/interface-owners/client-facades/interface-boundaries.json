@@ -3585,7 +3585,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -3907,7 +3907,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -5609,7 +5609,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
@@ -8017,7 +8017,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -8428,7 +8428,7 @@
             },
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "Public sign-only Checkpoint answer never contacts the Host"
               },
               {
@@ -9716,7 +9716,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
@@ -10006,7 +10006,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test("
               },
               {
@@ -16825,7 +16825,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-identity.test.mjs",
+                "path": "packages/sdk/submission-identity.test.mts",
                 "anchor": "test("
               },
               {
@@ -17717,7 +17717,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-identity.test.mjs",
+                "path": "packages/sdk/submission-identity.test.mts",
                 "anchor": "test("
               },
               {
@@ -18499,7 +18499,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-attempt.test.mjs",
+                "path": "packages/sdk/submission-attempt.test.mts",
                 "anchor": "test("
               },
               {
@@ -18726,7 +18726,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/submission-attempt.test.mjs",
+                "path": "packages/sdk/submission-attempt.test.mts",
                 "anchor": "test("
               },
               {
@@ -21470,7 +21470,7 @@
                 "anchor": "async def test_common_review_preimages_preserve_root_self_and_unicode_data(self):"
               },
               {
-                "path": "packages/sdk/checkpoints.test.mjs",
+                "path": "packages/sdk/checkpoints.test.mts",
                 "anchor": "test('review content requires canonical Base64 at the existing byte limit'"
               }
             ]

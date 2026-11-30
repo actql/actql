@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {ClientHostOperation, WireClientBodyByOperation, WireOperationAttemptRef} from '@actql/client-wire';
 import {ClientError, getSubmissionAttempt, getSubmissionInput, getSubmissionOutcome,
   getSubmissionCheckObservation, explainSubmission, formatSubmission} from './index.mjs';
-import {connectInProcess} from './host-port.mjs';
+import {connectInProcess, type InProcessHostRequest} from './host-port.mjs';
 import {submissionEpoch, originalSubmission, readySubmission} from './submission-fixture.mjs';
 import {validSubmissionAttemptShape} from '../client-wire/client-host.generated.js';
 
@@ -14,15 +15,17 @@ const profile = {submissionEpoch, version: 'actql-client-host/0.1', mode: 'local
   durability: 'durable', scopeRef: 'test-principal', capabilities: ['aql-document'],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 10, maxBatchRetainedValueBytes: 2048}};
-const original = body => readySubmission(body, {ref, durability: 'durable', revision: 7});
-const recorded = body => ({kind: 'recorded', attemptRef: body.attemptRef, outcome: original(body)});
+type SubmitBody = WireClientBodyByOperation['submit-intent'] & {attemptRef: WireOperationAttemptRef};
+
+const original = (body: SubmitBody) => readySubmission(body, {ref, durability: 'durable', revision: 7});
+const recorded = (body: SubmitBody) => ({kind: 'recorded', attemptRef: body.attemptRef, outcome: original(body)});
 const hint = 'Keep the original submission reference and use a currently authorized lookup. This invocation outcome does not establish another invocation\'s acceptance, grant permission to resubmit, or authorize changed input or a new restart decision.';
 
-async function fixture(t, answer) {
-  const calls = [];
+async function fixture(t: TestContext, answer: (operation: ClientHostOperation, body: SubmitBody) => unknown) {
+  const calls: {operation: ClientHostOperation; body: InProcessHostRequest}[] = [];
   const client = await connectInProcess({mode: 'local', owner: 'local'}, {async perform(operation, body) {
     calls.push({operation, body});
-    return operation === 'connect' ? profile : answer(operation, body);
+    return operation === 'connect' ? profile : answer(operation, body as SubmitBody);
   }});
   t.after(() => client.close());
   return {client, calls, submit: () => client.startSource('SELECT 1 AS n',
@@ -46,7 +49,7 @@ test('Submission recorded receipt binds this invocation without replacing the or
 
 for (const kind of ['refused', 'conflict']) {
   test(`typed Submission ${kind} is distinct from unknown transport and durable NotAccepted`, async t => {
-    let wire;
+    let wire: object | undefined;
     const f = await fixture(t, (_operation, body) => {
       wire = kind === 'refused' ? {kind, attemptRef: body.attemptRef,
         reason: 'authorization', guarantee: 'attempt_uncommitted_unconsumed'}
@@ -55,11 +58,12 @@ for (const kind of ['refused', 'conflict']) {
       return wire;
     });
     await assert.rejects(f.submit(), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, kind === 'refused' ? 'SubmissionRefused' : 'SubmissionConflict');
       assert.deepEqual(getSubmissionAttempt(error), wire);
       assert.equal(getSubmissionOutcome(error), undefined);
       assert.deepEqual(error.attemptRef, attemptRef);
-      assert.deepEqual(error.submissionRef, submissionRef);
+      assert.deepEqual(Reflect.get(error, 'submissionRef'), submissionRef);
       assert(Object.isFrozen(getSubmissionAttempt(error)));
       return true;
     });
@@ -94,11 +98,11 @@ for (const [kind, reason, summary, localized] of [
     'Hostは元の提出identityに対する再開始の判断の競合を報告しています。'],
 ]) {
   test(`typed Submission ${kind}/${reason} explains only its original invocation`, async t => {
-    let reply;
+    let reply: (Record<string, unknown> & {reason: string}) | undefined;
     const f = await fixture(t, (_operation, body) => reply = {kind, attemptRef: body.attemptRef, reason,
       ...(reason === 'authorization' ? {} : {submissionRef: body.submissionRef, intentCid: body.intentCid}),
       ...(kind === 'refused' ? {guarantee: 'attempt_uncommitted_unconsumed'} : {})});
-    let failure;
+    let failure: unknown;
     await assert.rejects(f.submit(), error => {failure = error; return true;});
     const expected = {observation: kind, reason, attemptRef, submissionRef,
       ...(kind === 'refused' ? {guarantee: 'attempt_uncommitted_unconsumed'} : {}),
@@ -108,24 +112,25 @@ for (const [kind, reason, summary, localized] of [
     assert.equal(getSubmissionOutcome(failure), undefined);
     assert.equal(getSubmissionCheckObservation(failure), undefined);
     const diagnosis = explainSubmission(failure);
+    assert.ok(diagnosis?.observation === 'refused' || diagnosis?.observation === 'conflict');
     assert(Object.isFrozen(diagnosis));
     assert(Object.isFrozen(diagnosis.attemptRef));
     assert(Object.isFrozen(diagnosis.submissionRef.epoch));
     assert(Object.isFrozen(diagnosis.next.lookupContext));
+    assert.ok(failure instanceof ClientError && reply);
     for (const copied of [{...failure}, structuredClone(getSubmissionAttempt(failure)),
       JSON.parse(JSON.stringify(failure))]) {
       assert.equal(explainSubmission(copied), undefined, '[check-mutation:submit-attempt-custody]');
       assert.equal(formatSubmission(copied), undefined);
       assert.equal(getSubmissionInput(copied), undefined);
     }
-    failure.code = 'SubmissionAccepted';
-    failure.outcome = {kind: 'ready', privateValue: 'private-old-intent'};
+    Object.assign(failure, {code: 'SubmissionAccepted', outcome: {kind: 'ready', privateValue: 'private-old-intent'}});
     reply.reason = 'private-provider-cause';
     assert.deepEqual(explainSubmission(failure), expected);
     assert.deepEqual(explainSubmission(failure, {locale: 'ja'}), {...expected,
       summary: localized,
       hint: '元の提出参照を保持し、現在の認可で照会してください。今回の呼出し結果は別の呼出しの受理を確定せず、再提出・変更した入力・新しい再開始の判断を許可しません。'});
-    for (const format of ['text', 'html', 'json']) {
+    for (const format of ['text', 'html', 'json'] as const) {
       const rendered = formatSubmission(failure, {format});
       assert.ok(rendered);
       assert.doesNotMatch(rendered, /private-old-intent|private-provider-cause|SubmissionAccepted/);
@@ -139,18 +144,23 @@ for (const [kind, reason, summary, localized] of [
 test('typed Submission refusal retains its original snapshot while the caller edits bindings', async t => {
   const f = await fixture(t, (_operation, body) => ({kind: 'refused', reason: 'authorization',
     attemptRef: body.attemptRef, guarantee: 'attempt_uncommitted_unconsumed'}));
-  const parameters = {'e\u0301/~🧭': {value: null}};
+  const parameters: Record<string, {value: string | null}> = {'e\u0301/~🧭': {value: null}};
   const pending = f.client.startSource('SELECT 1 AS n\r\n', {format: 'sql', submissionRef,
     parameters, attemptId: 'before-edit'});
   const snapshot = getSubmissionInput(pending);
   parameters['e\u0301/~🧭'].value = 'edited';
-  let error;
+  let error: unknown;
   await assert.rejects(pending, cause => {error = cause; return true;});
   assert.equal(getSubmissionInput(error), snapshot);
+  assert.ok(snapshot);
   assert.deepEqual(snapshot.parameters, {'e\u0301/~🧭': {value: null}});
+  assert.ok(snapshot.input && typeof snapshot.input === 'object' && 'text' in snapshot.input);
   assert.equal(snapshot.input.text, 'SELECT 1 AS n\r\n');
-  assert.deepEqual(explainSubmission(error).attemptRef, {operation: 'submit', attemptId: 'before-edit'});
-  assert.deepEqual(explainSubmission(error).next.submissionRef, submissionRef);
+  const explanation = explainSubmission(error);
+  assert.ok(explanation?.observation === 'refused');
+  assert.deepEqual(explanation.attemptRef, {operation: 'submit', attemptId: 'before-edit'});
+  assert.deepEqual(explanation.next.submissionRef, submissionRef);
+  assert.ok(error instanceof ClientError);
   assert.equal(getSubmissionInput({...error}), undefined);
   assert.deepEqual(f.calls.map(call => call.operation), ['connect', 'submit-intent']);
 });
@@ -160,6 +170,7 @@ for (const code of ['ClientSubmittedIntentConflict', 'ClientSubmittedIntentCapac
   test(`a transported ${code} supplies no typed Submission refusal certificate`, async t => {
     const f = await fixture(t, () => {throw new ClientError(code, {status: 409});});
     await assert.rejects(f.submit(), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionUnknown');
       assert.equal(getSubmissionAttempt(error), undefined);
       assert.equal(getSubmissionOutcome(error), undefined);
@@ -174,8 +185,9 @@ for (const alteration of ['attempt', 'operation', 'reference', 'intent', 'guaran
   test(`foreign or malformed Submission fact (${alteration}) stays unknown`, async t => {
     const f = await fixture(t, (_operation, body) => {
       if (alteration === 'raw-receipt') return original(body);
-      const wire = alteration === 'guarantee' ? {kind: 'refused', attemptRef: {...body.attemptRef},
-        reason: 'authorization', guarantee: 'original_never_executed'} : recorded(body);
+      if (alteration === 'guarantee') return {kind: 'refused', attemptRef: {...body.attemptRef},
+        reason: 'authorization', guarantee: 'original_never_executed'};
+      const wire = recorded(body);
       if (alteration === 'attempt') wire.attemptRef = {...body.attemptRef, attemptId: 'another-invocation'};
       if (alteration === 'operation') wire.attemptRef = {...body.attemptRef, operation: 'cancel'};
       if (alteration === 'reference') wire.outcome.submissionRef = originalSubmission('other-operation');
@@ -183,6 +195,7 @@ for (const alteration of ['attempt', 'operation', 'reference', 'intent', 'guaran
       return wire;
     });
     await assert.rejects(f.submit(), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionUnknown');
       assert.equal(getSubmissionAttempt(error), undefined);
       assert.equal(getSubmissionOutcome(error), undefined);
@@ -206,6 +219,7 @@ test('durable NotAccepted remains the consumed original identity, separately fro
     outcome: {kind: 'not_accepted', submissionRef: body.submissionRef, intentCid: body.intentCid,
       problem: {code: 'ClientProgramInvalidInput', classification: 'invalid_input'}}}));
   await assert.rejects(f.submit(), error => {
+    assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'SubmissionNotAccepted');
     assert.equal(getSubmissionOutcome(error)?.kind, 'not_accepted');
     assert.equal(getSubmissionAttempt(error)?.kind, 'recorded');
