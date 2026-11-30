@@ -3,12 +3,12 @@
 An explicit physical lock scheduling barrier holds the worker after one actual
 incomplete provider quantum and after its reader/lock return. No Core decision,
 task, request, cancellation, stop observation or provider outcome is mocked.
-This raw-module component is not an installed normal-profile acceptance.
+The platform image and SQLite are the selected source acceptance components.
 """
+import argparse
 import asyncio
 import copy
 from contextlib import nullcontext
-import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -21,12 +21,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
 from actql_sdk import AsyncClient, ClientError
 from actql_sdk._local_core import (
-    LocalCore, LocalCoreError, LocalTaskProgress, _NORMAL_HOST_OPERATION_FUEL, _TaskDrive,
+    LocalCoreError, LocalTaskProgress, _TaskDrive,
 )
 from actql_sdk._local_product import (
-    InstalledLocalHost, _OriginalExecution, _LOCAL_SELECTION, _ordinary_core_limits,
+    _OriginalExecution, _LOCAL_SELECTION,
 )
 from actql_sdk._local_storage import LocalStorageCommitUnknown
+from python_local_platform_image import new_core, open_original, selected_image
 
 
 def encode(value):
@@ -105,23 +106,29 @@ class OriginalQuantumBarrier:
 
 
 async def main():
-    if len(sys.argv) not in (3, 4) or (len(sys.argv) == 4 and sys.argv[3] not in ('default-state', 'fault-state', 'partial-state', 'process-state', 'precommit-state', 'drive-start-state')):
-        raise ValueError('Expected raw module, fresh scratch and optional state selection')
-    default_state = len(sys.argv) == 4
-    selection = sys.argv[3] if default_state else 'explicit'
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('module', type=Path)
+    parser.add_argument('scratch', type=Path)
+    parser.add_argument('mode', nargs='?', choices=(
+        'default-state', 'fault-state', 'partial-state', 'process-state',
+        'precommit-state', 'drive-start-state',
+    ))
+    parser.add_argument('--platform-artifact', type=Path, required=True)
+    args = parser.parse_args()
+    default_state = args.mode is not None
+    selection = args.mode or 'explicit'
     precommit = selection == 'precommit-state'
     after_start = selection == 'drive-start-state'
-    raw = Path(sys.argv[1]).read_bytes()
-    digest = hashlib.sha256(raw).hexdigest()
-    scratch = Path(sys.argv[2]); scratch.mkdir(parents=True, exist_ok=True)
+    image = selected_image(args.module, args.platform_artifact)
+    digest = image.recipe.module_sha256
+    scratch = args.scratch
+    scratch.mkdir(parents=True, exist_ok=True)
     state = Path(mkdtemp(prefix='original-', dir=scratch))
-    core = LocalCore(raw, digest=digest, transfer_capacity=12 * 1024 * 1024,
-        slots=128, resources=_ordinary_core_limits(), fuel=_NORMAL_HOST_OPERATION_FUEL)
+    core = new_core(image)
     host = client = barrier = None
     primary = None
     try:
-        host = InstalledLocalHost(core, state, now=lambda: 1_800_000_000_000,
-            observed_at='2026-11-18T00:00:00.000Z', sdk_finite=True)
+        host = open_original(core, state)
         client = await AsyncClient._connect_local(host)
         barrier = OriginalQuantumBarrier(core._lock, host._installation.binding, after_start=after_start)
         core._lock = barrier
@@ -311,20 +318,19 @@ async def main():
             json.dump({'state': str(state), 'ref': saved_reference, 'expected': final}, output)
         child = subprocess.run([sys.executable,
             str(ROOT / 'scripts/fixtures/python-local-saved-state-abi.py'),
-            str(Path(sys.argv[1]).resolve()), str(handoff.resolve())],
+            str(args.module.resolve()), str(handoff.resolve()),
+            '--platform-artifact', str(args.platform_artifact.resolve())],
             capture_output=True, text=True, timeout=90, check=False)
         if child.returncode != 0:
             raise AssertionError('Saved child refused: ' + child.stderr[-8192:])
         result = json.loads(child.stdout)
         assert result['success'] and result['actualCases'] == 1
-        assert result['module_sha256'] == digest
+        assert result['module_sha256'] == digest and result['image_sha256'] == image.sha256
     elif default_state:
         # A fresh Core/process-local Host observes the exact saved terminal.
         # This is not executable restoration or another submitted invocation.
-        reopened = LocalCore(raw, digest=digest, transfer_capacity=12 * 1024 * 1024,
-            slots=128, resources=_ordinary_core_limits(), fuel=_NORMAL_HOST_OPERATION_FUEL)
-        saved_host = InstalledLocalHost(reopened, state, now=lambda: 1_800_000_000_000,
-            observed_at='2026-11-18T00:00:00.000Z', sdk_finite=True)
+        reopened = new_core(image)
+        saved_host = open_original(reopened, state)
         saved_client = await AsyncClient._connect_local(saved_host)
         try:
             original_call = reopened._call
@@ -347,11 +353,11 @@ async def main():
                   'public_cancel_before_original_publication_commit_refuses_write_and_retires_same_work' if precommit else
                   'public_default_cancel_status_terminal_same_saved_original_without_reprepare')
                  if default_state else 'public_submit_active_provider_cancel_same_lookup_original_stop_cleanup_and_close'),
-        'module_sha256': digest, 'state': str(state),
-        'qualification': ('actual public SDK/raw Wasm/SQLite default cancellation and separate-process Saved; controlled physical thread scheduling, no installed normal acceptance'
+        'module_sha256': digest, 'image_sha256': image.sha256, 'state': str(state),
+        'qualification': ('actual public SDK/selected platform image/SQLite default cancellation and separate-process Saved; controlled physical thread scheduling, no installed normal acceptance'
                           if selection in ('process-state', 'precommit-state') else
-                          'actual public SDK/raw Wasm/SQLite default cancellation, terminal and fresh-Core Saved; controlled physical thread scheduling, no separate-process or installed normal acceptance'
-                          if default_state else 'actual public SDK/raw Wasm/SQLite with controlled physical thread scheduling; explicit revision only, no status/terminal or installed normal acceptance')}))
+                          'actual public SDK/selected platform image/SQLite default cancellation, terminal and fresh-Core Saved; controlled physical thread scheduling, no separate-process or installed normal acceptance'
+                          if default_state else 'actual public SDK/selected platform image/SQLite with controlled physical thread scheduling; explicit revision only, no status/terminal or installed normal acceptance')}))
 
 
 if __name__ == '__main__':

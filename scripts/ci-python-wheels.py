@@ -180,19 +180,19 @@ def accept_public_lifecycle(run, python: Path, module: Path, receipt: Path,
         if selection is not None:
             args.append(selection)
         succeeded = fixture == 'python-local-public-success-abi.py'
-        if succeeded:
-            args.extend(('--platform-artifact', platform_artifact))
+        args.extend(('--platform-artifact', platform_artifact))
         observed = json.loads(run(name, args, timeout=timeout))
         unchanged()
         if (observed.get('success') is not True or type(observed.get('actualCases')) is not int
                 or observed['actualCases'] != 1 or observed.get('case') != expected
                 or observed.get('module_sha256') != original['module_sha256']):
             raise ValueError('Incomplete original public lifecycle component')
+        if observed.get('image_sha256') != image_digest:
+            raise ValueError('Incomplete original platform image observation')
         if succeeded:
             if observed.get('atomic_precommit_writer_exclusion') is not True:
                 raise ValueError('Incomplete original atomic publication component')
-            if (observed.get('image_sha256') != image_digest
-                    or observed.get('first_core_closed') is not True
+            if (observed.get('first_core_closed') is not True
                     or observed.get('saved_first_core_closed') is not True):
                 raise ValueError('Incomplete original platform image and Saved close observation')
         if (selection == 'commit-unknown'

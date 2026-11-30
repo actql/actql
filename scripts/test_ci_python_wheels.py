@@ -1580,9 +1580,8 @@ class PublicLifecycleTests(unittest.TestCase):
             'cancellation-drive-start': 'public_cancel_between_derived_drives_before_first_input_feed',
         }
         return {'success': True, 'actualCases': 1, 'case': cases[name],
-                'module_sha256': hashlib.sha256(module.read_bytes()).hexdigest(),
-                **({'atomic_precommit_writer_exclusion': True,
-                    'image_sha256': self.image_digest, 'first_core_closed': True,
+                'module_sha256': hashlib.sha256(module.read_bytes()).hexdigest(), 'image_sha256': self.image_digest,
+                **({'atomic_precommit_writer_exclusion': True, 'first_core_closed': True,
                     'saved_first_core_closed': True} if name in ('succeeded-result-saved', 'publication-unknown', 'task-drive-mixed') else {}),
                 **({'core_owned_lifecycle': True, 'initial_quantum': 1, 'initial_drives_per_task': 8, 'continuation_quantum': 256, 'original_tasks': 2, 'actual_initial_quantum_drives': 16, 'observed_phase_transitions': 2, 'monotonic_progress': True} if name == 'task-drive-mixed' else {}),
                 **({'commit_reply_loss_readback_without_reexecution': True} if name == 'publication-unknown' else {})}
@@ -1602,13 +1601,13 @@ class PublicLifecycleTests(unittest.TestCase):
             self.assertEqual([name for name, _ in calls],
                 ['cancellation-saved', 'cancellation-precommit', 'state-unknown', 'state-partial-close',
                  'succeeded-result-saved', 'publication-unknown', 'task-drive-mixed', 'cancellation-drive-start'])
-            self.assertEqual([args[-1] for _, args in calls[:4]],
+            self.assertEqual([args[4] for _, args in calls[:4]],
                 ['process-state', 'precommit-state', 'fault-state', 'partial-state'])
             by_name = dict(calls)
             self.assertEqual(by_name['publication-unknown'][4], 'commit-unknown')
             self.assertEqual(by_name['task-drive-mixed'][4], 'task-drive-mixed')
-            self.assertEqual(by_name['cancellation-drive-start'][-1], 'drive-start-state')
-            for name in ('succeeded-result-saved', 'publication-unknown', 'task-drive-mixed'):
+            self.assertEqual(by_name['cancellation-drive-start'][4], 'drive-start-state')
+            for name in by_name:
                 self.assertEqual(by_name[name][-2:], ['--platform-artifact', path / 'artifact'])
             self.assertEqual(result['image_sha256'], self.image_digest)
             self.assertEqual(len({args[3] for _, args in calls}), len(calls))
