@@ -1373,6 +1373,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
   model_configurations? : Array[
     @local_host.NativeLocalModelConfigurationSelection,
   ]? = None,
+  retained_sdk_read? : Bool = false,
 ) -> Result[
   @local_host.NativeLocalAdoptionSession,
   LocalCommandPreparationIssue,
@@ -1426,6 +1427,7 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         operator_host~,
         construction~,
         canonical_journal~,
+        retained_sdk_read~,
       )
       .issue()
       is Some(issue) {

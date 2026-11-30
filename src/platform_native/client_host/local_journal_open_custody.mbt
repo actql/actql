@@ -100,6 +100,7 @@ fn NativeLocalAdoptionSession::retain_journal_open_failure_with_resources(
     parent: Some(self.parent),
     root: Some(self.root),
     managed: self.settings.managed.map(original => original.root),
+    live_account_root: self.saved_account.map(original => original.root),
     lock: self.lock,
     root_acquisition: None,
     lock_acquisition: None,

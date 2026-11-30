@@ -191,7 +191,7 @@ fn original_standard_sdk_control(
       observed,
       @utf8.encode(live_account),
     )
-    is Ok((principal, verified_connection)) else {
+    is Ok((principal, verified_connection, _)) else {
     return Err(-32)
   }
   Ok(

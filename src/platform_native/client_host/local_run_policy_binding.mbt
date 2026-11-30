@@ -20,6 +20,11 @@ struct NativeLocalRunPolicyBinding {
 }
 
 ///|
+pub fn NativeLocalRunPolicyBinding::subjects(self : Self) -> (String, String) {
+  (self.principal, self.connection)
+}
+
+///|
 priv enum NativeLocalRunPolicyOrigin {
   Selected
   Upgraded(Bytes, String)
@@ -185,19 +190,9 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     ) {
     return Err(CustodyLost)
   }
-  let selected_scope = match capture {
-    Some(original) => {
-      guard original.opening is JournalAcquired(host) &&
-        physical_equal(host, self) else {
-        return Err(CustodyLost)
-      }
-      original.authority_scope_cid_in_original_read(principal, connection)
-    }
-    None => self.authority_scope_cid(principal, connection, crypto)
-  }
-  let scope = match selected_scope {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
+  if capture is Some(original) &&
+    !(original.opening is JournalAcquired(host) && physical_equal(host, self)) {
+    return Err(CustodyLost)
   }
   let names = [profile_file, read_file, run_file, retention_file, store_file]
   if sdk_roles is Some(roles) {
@@ -260,7 +255,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  let sdk_read = if sdk_roles is Some(_) {
+  let (principal, connection, sdk_read) = if sdk_roles is Some(_) {
     let sdk_read = files[1]
     guard run_metadata_construction(self.database, reads) is Some(prepare) &&
       @scalar.admit_utf8_length(text, SAVED_SDK_READ_BYTES) is Ok(profile_bytes) &&
@@ -273,24 +268,60 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
       Err(issue) => return Err(issue)
     }
     let wire = @utf8.decode(sdk_read.body) catch { _ => return Err(Encoding) }
-    guard @publication.admit_local_sdk_result_read_selection(
-        wire,
-        @host.client_local_run_policy_profile_cid(profile),
-        result_policy_cid,
-        principal~,
-        connection~,
-      )
-      is Ok(read) &&
-      @publication.local_sdk_result_read_selection_uses_installed_result_authority(
-        read,
-      ) &&
-      @publication.local_sdk_result_read_selection_cid(read) ==
-      sdk_read.content_cid else {
+    let profile_cid = @host.client_local_run_policy_profile_cid(profile)
+    let (selected_principal, selected_connection, read) = if self.session.saved_account
+      is Some(account) {
+      guard self.session.canonical_journal is Some(installation) &&
+        @publication.local_sdk_requested_named_result_read_candidate_connection(
+          sdk_read.body,
+        )
+        is Some(candidate) &&
+        @host.admit_client_local_product_retained_standard_sdk_control(
+          installation,
+          self.session.configuration,
+          wire,
+          profile_cid,
+          result_policy_cid,
+          candidate,
+          account.principal,
+          account.body,
+        )
+        is Ok(control) else {
+        return Err(AuthorizationDenied)
+      }
+      control
+    } else {
+      guard @publication.admit_local_sdk_result_read_selection(
+          wire,
+          profile_cid,
+          result_policy_cid,
+          principal~,
+          connection~,
+        )
+        is Ok(read) &&
+        @publication.local_sdk_result_read_selection_uses_installed_result_authority(
+          read,
+        ) else {
+        return Err(CustodyLost)
+      }
+      (principal, connection, read)
+    }
+    if @publication.local_sdk_result_read_selection_cid(read) !=
+      sdk_read.content_cid {
       return Err(CustodyLost)
     }
-    Some(read)
+    (selected_principal, selected_connection, Some(read))
   } else {
-    None
+    (principal, connection, None)
+  }
+  let selected_scope = match capture {
+    Some(original) =>
+      original.authority_scope_cid_in_original_read(principal, connection)
+    None => self.authority_scope_cid(principal, connection, crypto)
+  }
+  let scope = match selected_scope {
+    Ok(value) => value
+    Err(_) => return Err(CustodyLost)
   }
   // The read original's identity is retained independently of Run submit.
   // Its disclosure selectors and expiry still require the read Policy Owner.
@@ -500,13 +531,35 @@ fn matches_saved_sdk_read(
 ///|
 fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
   self : NativeLocalRunPolicyBinding,
-  wire : String,
+  record : NativeClientRunRecord,
   reference : NativeClientSubmissionReference,
-  request : @host.ClientRequestIdentity,
-  definition : @publication.PublicationContract,
   stdout_restore : NativeLocalJournalCapture?,
   reads : NativeClientJournalReadAccess?,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeClientRunJournalIssue] {
+  guard record.local_run_policy_originals is Some(wire) else {
+    return Err(CustodyLost)
+  }
+  if self.sdk_read is Some(_) {
+    let journal = self.host.journal
+    let key = @host.client_request_scope_cid(record.request)
+    // The entered Read has already paid to decode this exact row, including
+    // its Common Observation. Borrow its physical coordinate and reuse the
+    // Saved Reference check without another row read or decode.
+    guard journal.operation_active &&
+      @host.select_client_journal_run_row(journal.admitted_record, key)
+      is Some(row) &&
+      physical_equal(row.record, record) &&
+      record.observation_original is Some(_) &&
+      @host.client_saved_run_reference_matches_row(
+        reference.original,
+        record.request,
+        row.key,
+        row.revision,
+        row.body.length(),
+      ) else {
+      return Err(CustodyLost)
+    }
+  }
   let mut construction_issue : NativeClientRunJournalIssue? = None
   let alternate : ((String) -> Bool)? = stdout_restore.map(capture => {
     cid => {
@@ -523,8 +576,8 @@ fn NativeLocalRunPolicyBinding::admit_saved_run_policy(
     @utf8.encode(wire),
     self.profile,
     reference.original,
-    request,
-    definition,
+    record.request,
+    record.definition,
     self.host.adoption_cid(),
     self.read_selection_cid,
     admit_alternate_read_selection=alternate,
@@ -596,10 +649,8 @@ fn NativeLocalRunPolicyBinding::restore_read_original(
   }
   let original = match
     self.admit_saved_run_policy(
-      wire,
+      record,
       reference,
-      record.request,
-      record.definition,
       if stdout {
         capture
       } else {
@@ -1025,20 +1076,12 @@ fn NativeLocalRunPolicyBinding::lookup_submitted_run_policy_with_operations(
       Ok(None) => return Err(CustodyLost)
       Err(issue) => return Err(issue)
     }
-    guard record.local_run_policy_originals is Some(wire) &&
-      @publication.publication_contract_identity(record.definition) ==
+    guard @publication.publication_contract_identity(record.definition) ==
       admission.run_definition_cid else {
       return Err(CustodyLost)
     }
     let original = match
-      self.admit_saved_run_policy(
-        wire,
-        reference,
-        request,
-        record.definition,
-        stdout_restore,
-        reads,
-      ) {
+      self.admit_saved_run_policy(record, reference, stdout_restore, reads) {
       Ok(value) => value
       Err(issue) => return Err(issue)
     }

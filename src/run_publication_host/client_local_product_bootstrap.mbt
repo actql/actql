@@ -213,7 +213,10 @@ pub fn admit_client_local_product_retained_standard_sdk_control(
   connection : String,
   observed_principal : String,
   live_account : Bytes,
-) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+) -> Result[
+  (String, String, @publication.LocalSDKResultReadSelection),
+  ClientLocalProductConfigurationIssue,
+] {
   guard account.retains_original_bytes(live_account) &&
     @publication.admit_local_sdk_result_read_selection(
       read_wire,
@@ -228,7 +231,7 @@ pub fn admit_client_local_product_retained_standard_sdk_control(
   }
   client_local_product_standard_installation_control(
     installation, account, read, observed_principal,
-  )
+  ).map(control => (control.0, control.1, read))
 }
 
 ///|

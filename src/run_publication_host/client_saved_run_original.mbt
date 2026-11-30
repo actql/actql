@@ -10,6 +10,23 @@ pub struct ClientSavedRunOriginal {
 }
 
 ///|
+/// Verify the physical coordinate and signed Reference for an already decoded
+/// Run. The caller owns decoding or borrows a decoded row in the same Read.
+pub fn client_saved_run_reference_matches_row(
+  reference : ClientSubmissionReferenceRecord,
+  request : ClientRequestIdentity,
+  key : String,
+  revision : Int64,
+  body_bytes : Int,
+) -> Bool {
+  revision >= 0L &&
+  body_bytes > 0 &&
+  body_bytes <= CLIENT_RUN_JOURNAL_BODY_BYTES &&
+  key == client_request_scope_cid(request) &&
+  client_submission_reference_matches_request(reference, request)
+}
+
+///|
 /// Restore the existing row, scoped Reference and observation together. A
 /// source-free caller retains its stricter shape. Task and Effect callers
 /// still have to confirm their original companion material before exposure.
@@ -43,8 +60,13 @@ pub fn[E] inspect_client_saved_run_original(
       )
   }
   guard decoded is Ok((run, Some(policy), Some(observation_wire))) &&
-    row.key == client_request_scope_cid(run.request) &&
-    client_submission_reference_matches_request(reference, run.request) else {
+    client_saved_run_reference_matches_row(
+      reference,
+      run.request,
+      row.key,
+      row.revision,
+      row.body.length(),
+    ) else {
     return Err(custody_lost)
   }
   if source_free &&

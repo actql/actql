@@ -253,8 +253,20 @@ test "standard SDK bootstrap keeps the selected Node Account and results Store o
   assert_eq(
     admit_client_local_product_retained_standard_sdk_control(
       installation, account, read_wire, profile, policy, connection, principal, bytes,
+    ).map(control => {
+      (
+        control.0,
+        control.1,
+        @publication.local_sdk_result_read_selection_cid(control.2),
+      )
+    }),
+    Ok(
+      (
+        principal,
+        connection,
+        @publication.local_sdk_result_read_selection_cid(retained),
+      ),
     ),
-    Ok((principal, connection)),
   )
   assert_eq(
     admit_client_local_product_retained_standard_sdk_control(

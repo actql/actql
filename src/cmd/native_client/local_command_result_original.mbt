@@ -361,7 +361,6 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
   roles : @run_host.ClientLocalProductSDKSettings,
   runtime : LocalPackagedRuntime,
   source_path : String,
-  principal : String,
 ) -> LocalCommandAdoptedResultSettings raise ClientStop {
   let policy = local_result_host_value(
     capture.bind_adopted_sdk_run_policy_in_original_read(),
@@ -386,6 +385,7 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
     capture.bind_adopted_sdk_runtime_in_original_read(runtime.physical, policy),
     "adopted Runtime",
   )
+  let (principal, _) = policy.subjects()
   let run = @local_values.admit_client_local_standard_saved_store(
     source_path,
     principal,
@@ -464,6 +464,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
           ),
         },
         false,
+        retained_sdk_read=true,
       ),
       stage=Some("adoption-open"),
     ),
@@ -491,8 +492,10 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
           stage=Some("result-Crypto"),
         )
         let adopted = self.adopted_result_settings(
-          capture, roles, runtime, source_path, principal,
+          capture, roles, runtime, source_path,
         )
+        let (principal, connection) = adopted.policy.subjects()
+        let settings = { ..settings, principal, connection, }
         let original = self.prepare_original_result(
           host,
           capture,

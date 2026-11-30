@@ -11,6 +11,7 @@ struct NativeLocalAdoptionSession {
   source_name : String
   source_generation : @filesystem.NativeFileGeneration
   source_body : Bytes
+  saved_account : NativeLocalSavedAccountOriginal?
   configuration : @authorization.AdmittedAccountConfiguration
   settings : NativeLocalConfigurationSelection
   existing_only : Bool
@@ -346,7 +347,11 @@ fn NativeLocalAdoptionSession::check_original_after_read_custody(
     self.source_root.verify_generation(self.source_name, self.source_generation) else {
     return Err(SourceChanged)
   }
-  Ok(())
+  match self.saved_account {
+    Some(account) =>
+      account.check_current(self.parent, self.source_name, construction)
+    None => Ok(())
+  }
 }
 
 ///|

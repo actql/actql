@@ -18,6 +18,7 @@ fn begin_native_local_host_adoption_original(
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
+  retained_sdk_read? : Bool = false,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   if !local_adoption_name(state_name) ||
     !local_adoption_name(source_name) ||
@@ -66,7 +67,12 @@ fn begin_native_local_host_adoption_original(
     source_root.verify_generation(source_name, source_generation) else {
     return Err(SourceChanged)
   }
-  if configuration.account_id() != account_id {
+  let standard_saved_account = retained_sdk_read &&
+    canonical_journal &&
+    existing_only &&
+    configuration.bootstrap_profile() ==
+    Some(@authorization.local_standard_profile_identity())
+  if configuration.account_id() != account_id && !standard_saved_account {
     return Err(ForeignAccount)
   }
   if canonical_journal && !configuration.retains_original_bytes(source_body) {
@@ -74,7 +80,8 @@ fn begin_native_local_host_adoption_original(
   }
   // Only the actual installer may join the selected finite Mock original.
   // Ordinary/manual adoption still refuses a named but uninstalled profile.
-  if configuration.bootstrap_profile() is Some(profile) {
+  if !standard_saved_account &&
+    configuration.bootstrap_profile() is Some(profile) {
     guard product_original is Some(product) else {
       return Err(UninstalledBootstrapProfile)
     }
@@ -156,6 +163,17 @@ fn begin_native_local_host_adoption_original(
       Ok(_) => ()
       Err(issue) => return Err(Filesystem(issue))
     }
+  }
+  let saved_account = if standard_saved_account {
+    match
+      open_native_local_saved_account(
+        parent, source_name, source_body, custody, construction,
+      ) {
+      Ok(account) => Some(account)
+      Err(issue) => return Err(issue)
+    }
+  } else {
+    None
   }
   match parent.sync_directory() {
     Ok(_) => ()
@@ -251,6 +269,7 @@ fn begin_native_local_host_adoption_original(
     source_name,
     source_generation,
     source_body,
+    saved_account,
     configuration,
     settings,
     existing_only,
