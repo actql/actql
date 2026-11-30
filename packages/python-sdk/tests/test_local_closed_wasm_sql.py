@@ -60,6 +60,23 @@ class ClosedWasmSqlTests(unittest.TestCase):
             selected = '$offer'
             core._journal_mutation_offer = None
         mutation_ticket = physical.publication_ticket if mutation_family == 'publication_commit_export' else ticket
+        mutation_status = 'local.get $holder call $propose i32.wrap_i64'
+        if mutation_family == 'publication_commit_export':
+            # The same terminal export proposes rows and then consumes their applied receipt.
+            mutation_status = f'''global.get $mutation_serial i64.const 0 i64.gt_s
+                if (result i32)
+                    i32.const {mutation_ticket} local.get $holder global.get $mutation_serial
+                    i32.const 4096 i32.const 64 call $staged_mutations
+                else
+                    local.get $holder call $propose global.set $mutation_serial
+                    global.get $mutation_serial i64.const 0 i64.gt_s
+                    if (result i32)
+                        i32.const 0
+                    else
+                        global.get $mutation_serial i64.eqz
+                        if (result i32) i32.const -41 else global.get $mutation_serial i32.wrap_i64 end
+                    end
+                end'''
         mutations = ''.join(f'\\{byte:02x}' for byte in mutation_packet)
         body_key = ''.join(f'\\{byte:02x}' for byte in pack('<III', 5, 3, 7) + b'proberow')
         original_input = binding._input.handle
@@ -73,6 +90,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             (import "test" "effect" (func $effect (result i32)))
             (import "test" "schema" (func $schema (param i32) (result i32)))
             (import "test" "offer_mutations" (func $offer_mutations (param i32 i32 i32 i32) (result i64)))
+            (import "test" "staged_mutations" (func $staged_mutations (param i32 i32 i64 i32 i32) (result i32)))
             (import "test" "match_exact_rows" (func $match_exact_rows (param i32 i32 i32 i32) (result i32)))
             (memory (export "memory") 1 {_MEMORY_LIMIT // 65536})
             (data (i32.const 64) "proberow")
@@ -85,11 +103,14 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 i32.const {ticket} call $current i64.const 1 i64.eq
                 if else unreachable end
                 i32.const {ticket} i32.const 16384 local.get $size local.get $count call $match_exact_rows)
+            (global $mutation_serial (mut i64) (i64.const 0))
+            (func $propose (param $holder i32) (result i64)
+                i32.const {mutation_ticket} local.get $holder i32.const 3080
+                i32.const {len(mutation_packet)} call $offer_mutations)
             (func $offer (param i64) (param $holder i32) (result i32)
                 i32.const {ticket} call $current i64.const 1 i64.eq
                 if else unreachable end
-                i32.const {mutation_ticket} local.get $holder i32.const 3080
-                i32.const {len(mutation_packet)} call $offer_mutations i32.wrap_i64)
+                {mutation_status})
             (func $body_bundle (param i64) (param $mode i32) (result i32)
                 i32.const {ticket} call $current i64.const 1 i64.eq
                 if else unreachable end
@@ -253,6 +274,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             (effect_import, effect or (lambda: 0), [], 'i32', False),
             ('journal_schema', core._journal_schema, ['i32'], 'i32', False),
             ('journal_offer_mutations', core._journal_offer_mutations, ['i32'] * 4, 'i64', True),
+            ('journal_staged_mutations', core._journal_staged_mutations, ['i32', 'i32', 'i64', 'i32', 'i32'], 'i32', True),
             ('journal_match_exact_rows', core._journal_match_exact_rows, ['i32'] * 4, 'i32', True),
         ]
         imports = [wasmtime.Func(core._store,
@@ -1005,6 +1027,11 @@ class ClosedWasmSqlTests(unittest.TestCase):
             for namespace, key, revision, body in rows)
         observed = []
 
+        def validate():
+            self.assertEqual(LocalCore._call(core, 'publication_commit_export', export, holder.handle), 0)
+            receipt = core._exports['memory'].read(core._store, 4096, 4096 + 32)
+            self.assertEqual(receipt, pack('<IIqqq', 3, 0, 1, 0, 0))
+
         def inspect(lend, reader, take):
             def prepare():
                 self.assertTrue(journal._connection.in_transaction)
@@ -1023,7 +1050,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
             lambda _, lend: store.compare_exchange_projected_inspected(
                 3, lambda ordinal, consume: consume(observed[ordinal]), originals, (),
                 inspect=lambda reader, take: inspect(lend, reader, take),
-                current=binding._current_observer, before_commit=lambda: None,
+                current=binding._current_observer, before_commit=validate,
                 _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True))
         self.assertFalse(journal._connection.in_transaction)
         self.assertEqual(generations, (1, 0, 0))
