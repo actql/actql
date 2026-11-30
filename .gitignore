@@ -6135,3 +6135,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/physical-holding-prepared-release.test.d.mts
 /adapters/store-local/prepared-custody-pending-admission.test.mjs
 /adapters/store-local/prepared-custody-pending-admission.test.d.mts
+/adapters/store-local/streaming-object-read-bound.test.mjs
+/adapters/store-local/streaming-object-read-bound.test.d.mts

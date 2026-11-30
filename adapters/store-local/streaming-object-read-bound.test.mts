@@ -1,16 +1,38 @@
 import assert from 'node:assert/strict';
-import crypto, {createHash} from 'node:crypto';
+import crypto, {createHash, type BinaryToTextEncoding} from 'node:crypto';
 import {constants} from 'node:fs';
-import fs, {lstat, mkdtemp, open, readFile, rm, unlink, writeFile} from 'node:fs/promises';
+import fs, {lstat, mkdtemp, open, readFile, rm, unlink, writeFile, type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {runInNewContext} from 'node:vm';
 
 import {physicalContentReadWindowBytes} from './publication-store.mjs';
-import {createPublicationObjectVerifier} from './publication-object-verifier.mjs';
+import {createPublicationObjectVerifier, type ReadFailureCarrier, type SemanticReader} from './publication-object-verifier.mjs';
+
+type FilePath = Parameters<typeof fs.open>[0];
+type StatHook = (...args: Parameters<typeof fs.lstat>) => Promise<unknown>;
+type OpenHook = (name: FilePath, flags: Parameters<typeof fs.open>[1], ...args: unknown[]) => Promise<unknown>;
+type VerifierHooks = {
+  lstat: StatHook;
+  open: OpenHook;
+  createHash(): {update(chunk: Uint8Array): void; digest(encoding: BinaryToTextEncoding): string};
+  cidHex(): string;
+};
+type SelectedMetadata = {isFile(): boolean; size: number; dev: number; ino: number; mtimeMs: number};
+type VerifierFixtureOptions = {
+  chunks?: string[];
+  before?: Partial<SelectedMetadata>;
+  after?: Partial<SelectedMetadata>;
+  path?: Partial<SelectedMetadata>;
+  readCount?: number;
+  closeFailure?: Error;
+  maximum?: number;
+  expected?: string;
+};
+type ReadDestination = {buffer: Buffer; start: number; length: number; position: number};
 
 const verifierModule = new URL('./publication-object-verifier.mjs', import.meta.url).href;
 const originalCreateHash = createHash;
@@ -18,25 +40,28 @@ const originalOpen = open;
 
 // Only the frozen baseline is evaluated from Source. Current tests use the
 // emitted verifier and intercept its actual Node built-in calls.
-function historicalBody(source) {
+function historicalBody(source: string) {
   const start = source.indexOf('  const verifyObject = async cid => {');
   const end = source.indexOf('\n  // One bounded metadata snapshot.', start);
   assert(start >= 0 && end > start);
   return source.slice(start, end);
 }
-const fail = code => { throw Object.assign(new Error(code), {code}); };
-const quantity = value => Number.isSafeInteger(value) && value >= 0;
-const state = changes => ({
+const fail = (code: string) => { throw Object.assign(new Error(code), {code}); };
+const quantity = (value: number) => Number.isSafeInteger(value) && value >= 0;
+const state = (changes: Partial<SelectedMetadata> | undefined) => ({
   isFile: () => true, size: 4, dev: 1, ino: 2, mtimeMs: 3, ...changes,
 });
-function verifierWithNodeHooks(path, configuration, readerDuties, hooks) {
+function verifierWithNodeHooks(path: string, configuration: {maxObjectBytes: number},
+  readerDuties: Set<SemanticReader>, hooks: VerifierHooks) {
   const verify = createPublicationObjectVerifier(configuration, () => path, hooks.cidHex,
     () => {}, readerDuties, physicalContentReadWindowBytes);
-  return async cid => {
+  return async (cid: string) => {
     const original = {lstat: fs.lstat, open: fs.open, createHash: crypto.createHash};
-    fs.lstat = (name, ...args) => name === path ? hooks.lstat(name, ...args) : original.lstat(name, ...args);
-    fs.open = (name, ...args) => name === path ? hooks.open(name, ...args) : original.open(name, ...args);
-    crypto.createHash = hooks.createHash;
+    fs.lstat = ((name: Parameters<StatHook>[0], ...args: [options?: Parameters<StatHook>[1]]) =>
+      name === path ? hooks.lstat(name, ...args) : (original.lstat as StatHook)(name, ...args)) as typeof fs.lstat;
+    fs.open = ((name: FilePath, ...args: [flags: Parameters<typeof fs.open>[1], ...rest: unknown[]]) =>
+      name === path ? hooks.open(name, ...args) : (original.open as OpenHook)(name, ...args)) as typeof fs.open;
+    crypto.createHash = hooks.createHash as unknown as typeof crypto.createHash;
     syncBuiltinESMExports();
     try { return await verify(cid); }
     finally {
@@ -48,10 +73,10 @@ function verifierWithNodeHooks(path, configuration, readerDuties, hooks) {
   };
 }
 
-function fixture(source, options = {}) {
+function fixture(source?: string, options: VerifierFixtureOptions = {}) {
   let reads = 0, hashed = 0, closes = 0, retiredStreams = 0, createdStreams = 0;
   const chunks = (options.chunks ?? ['ab', 'cd']).map(chunk => Buffer.from(chunk));
-  const destinations = [];
+  const destinations: ReadDestination[] = [];
   let selected = 0, offset = 0;
   const handle = {
     async stat() { return reads === 0 ? state(options.before) : state(options.after); },
@@ -66,17 +91,17 @@ function fixture(source, options = {}) {
         } finally { retiredStreams++; }
       })();
     },
-    async read(buffer, start, length, position) {
+    async read(buffer: Buffer, start: number, length: number, position: number) {
       reads++;
       destinations.push({buffer, start, length, position});
       if (options.readCount !== undefined) return {bytesRead: options.readCount};
-      while (selected < chunks.length && offset === chunks[selected].byteLength) {
+      while (selected < chunks.length && offset === chunks[selected]!.byteLength) {
         selected++;
         offset = 0;
       }
       if (selected === chunks.length) return {bytesRead: 0};
-      const count = Math.min(length, chunks[selected].byteLength - offset);
-      chunks[selected].copy(buffer, start, offset, offset + count);
+      const count = Math.min(length, chunks[selected]!.byteLength - offset);
+      chunks[selected]!.copy(buffer, start, offset, offset + count);
       offset += count;
       return {bytesRead: count};
     },
@@ -86,20 +111,20 @@ function fixture(source, options = {}) {
     },
   };
   const configuration = {maxObjectBytes: options.maximum ?? 4};
-  const readerDuties = new Set();
-  const hooks = {
+  const readerDuties = new Set<SemanticReader>();
+  const hooks: VerifierHooks = {
     async lstat() { return state(options.path); },
     async open() { return handle; },
     createHash() {
       const hash = originalCreateHash('sha256');
       return {
         update(chunk) { hashed += chunk.byteLength; hash.update(chunk); },
-        digest: encoding => hash.digest(encoding),
+        digest: (encoding: BinaryToTextEncoding) => hash.digest(encoding),
       };
     },
     cidHex: () => originalCreateHash('sha256').update(options.expected ?? 'abcd').digest('hex'),
   };
-  const verify = source === undefined ? verifierWithNodeHooks('original-object', configuration, readerDuties, hooks)
+  const verify: (cid: string) => ReturnType<ReturnType<typeof createPublicationObjectVerifier>> = source === undefined ? verifierWithNodeHooks('original-object', configuration, readerDuties, hooks)
     : runInNewContext(`(() => {${historicalBody(source)} return verifyObject;})()`, {
       ...hooks, Buffer, constants, quantity, fail, configuration,
       active() {}, activeSemanticReaders: readerDuties,
@@ -109,8 +134,8 @@ function fixture(source, options = {}) {
     reads, hashed, closes, retiredStreams, createdStreams,
   })};
 }
-const corrupt = error => error?.code === 'PublicationObjectCorrupt';
-const invalid = error => error?.code === 'InvalidPublicationStoreObject';
+const corrupt = (error: NodeJS.ErrnoException | undefined) => error?.code === 'PublicationObjectCorrupt';
+const invalid = (error: NodeJS.ErrnoException | undefined) => error?.code === 'InvalidPublicationStoreObject';
 
 test('object verifier hashes exact declared bytes using one original read backing',
   async () => {
@@ -121,8 +146,8 @@ test('object verifier hashes exact declared bytes using one original read backin
       reads: 3, hashed: 4, closes: 1, retiredStreams: 0, createdStreams: 0,
     });
     assert.equal(f.destinations.length, 3);
-    assert(f.destinations.every(read => read.buffer === f.destinations[0].buffer));
-    assert.equal(f.destinations[0].buffer.buffer.byteLength, 5);
+    assert(f.destinations.every(read => read.buffer === f.destinations[0]!.buffer));
+    assert.equal(f.destinations[0]!.buffer.buffer.byteLength, 5);
     assert.deepEqual(f.destinations.map(read => [read.start, read.length, read.position]),
       [[0, 5, 0], [0, 3, 2], [0, 1, 4]]);
   });
@@ -188,13 +213,13 @@ test('original close failure propagates and is not verifier completion',
 
 // Use the actual filesystem and FileHandle. Only the mutation
 // timing is controlled; these cases do not fabricate Store or Run authority.
-async function physicalVerifier(t, change, {original = 'abcd', maxRead = Infinity,
-  closeOutcomes = []} = {}) {
+async function physicalVerifier(t: TestContext, change: 'fifo' | 'growth' | 'unchanged', {original = 'abcd', maxRead = Infinity,
+  closeOutcomes = []}: {original?: string | Buffer; maxRead?: number; closeOutcomes?: string[]} = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-bounded-object-race-'));
   const path = join(directory, 'original-object');
   const maximum = Buffer.byteLength(original);
-  let handle, hashed = 0, reads = 0, streams = 0, closes = 0;
-  const destinations = [], readerDuties = new Set();
+  let handle: FileHandle | undefined, hashed = 0, reads = 0, streams = 0, closes = 0;
+  const destinations: ReadDestination[] = [], readerDuties = new Set<SemanticReader>();
   const closeFailure = new Error('OriginalVerifierClosePending');
   t.after(async () => {
     closeOutcomes.length = 0;
@@ -211,32 +236,32 @@ async function physicalVerifier(t, change, {original = 'abcd', maxRead = Infinit
       }
       handle = await originalOpen(value, flags);
       const read = handle.read, stream = handle.createReadStream, close = handle.close;
-      handle.read = function(buffer, start, length, position) {
+      handle.read = (function(this: FileHandle, buffer: Buffer, start: number, length: number, position: number) {
         reads++;
         destinations.push({buffer, start, length, position});
         return Reflect.apply(read, this, [buffer, start, Math.min(length, maxRead), position]);
-      };
-      handle.createReadStream = function(...args) {
+      }) as FileHandle['read'];
+      handle.createReadStream = function(this: FileHandle, ...args: unknown[]) {
         streams++;
         return Reflect.apply(stream, this, args);
       };
-      handle.close = function(...args) {
+      handle.close = (function(this: FileHandle, ...args: unknown[]) {
         const outcome = closeOutcomes[closes++];
         if (outcome === 'false') return Promise.resolve(false);
         if (outcome === 'reject') return Promise.reject(closeFailure);
         return Reflect.apply(close, this, args);
-      };
+      }) as unknown as FileHandle['close'];
       if (change === 'growth') {
         const originalStat = handle.stat.bind(handle);
         let first = true;
-        handle.stat = async (...args) => {
+        handle.stat = (async (...args: Parameters<FileHandle['stat']>) => {
           const snapshot = await originalStat(...args);
           if (first) {
             first = false;
             await writeFile(path, 'abcdefghi');
           }
           return snapshot;
-        };
+        }) as FileHandle['stat'];
       }
       return handle;
     },
@@ -244,7 +269,7 @@ async function physicalVerifier(t, change, {original = 'abcd', maxRead = Infinit
       const hash = originalCreateHash('sha256');
       return {
         update(chunk) { hashed += chunk.byteLength; hash.update(chunk); },
-        digest: encoding => hash.digest(encoding),
+        digest: (encoding: BinaryToTextEncoding) => hash.digest(encoding),
       };
     },
     cidHex: () => originalCreateHash('sha256').update(original).digest('hex'),
@@ -272,12 +297,12 @@ test('raced-in FIFO refuses without blocking open or returning verified bytes',
 
 // Observe acquisition, not just returned byte length: the original verifier
 // must keep one dedicated backing including its separate growth probe.
-async function originalReadAllocations(action) {
+async function originalReadAllocations(action: () => Promise<unknown>) {
   const original = Buffer.allocUnsafeSlow;
-  const sizes = [];
-  Buffer.allocUnsafeSlow = function(length) {
+  const sizes: number[] = [];
+  Buffer.allocUnsafeSlow = function(length: number) {
     const result = Reflect.apply(original, Buffer, [length]);
-    if (new Error().stack.includes(verifierModule + ':')) sizes.push(length);
+    if (new Error().stack!.includes(verifierModule + ':')) sizes.push(length);
     return result;
   };
   try { await action(); }
@@ -319,10 +344,10 @@ test('actual multi-piece short reads reuse one verifier backing and keep the ori
     assert.equal((await f.verify('original')).bytes, original.byteLength);
   });
   assert.deepEqual(sizes, [65536]);
-  assert(f.destinations.every(read => read.buffer === f.destinations[0].buffer));
-  assert.equal(f.destinations[0].buffer.buffer.byteLength, 65536);
-  assert.equal(f.destinations.at(-1).position, original.byteLength);
-  assert.equal(f.destinations.at(-1).length, 1);
+  assert(f.destinations.every(read => read.buffer === f.destinations[0]!.buffer));
+  assert.equal(f.destinations[0]!.buffer.buffer.byteLength, 65536);
+  assert.equal(f.destinations.at(-1)!.position, original.byteLength);
+  assert.equal(f.destinations.at(-1)!.length, 1);
   assert.equal(f.counts().streams, 0);
   assert.equal(f.hashed(), original.byteLength);
   assert.equal(f.fd(), -1);
@@ -333,24 +358,24 @@ for (const outcome of ['false', 'reject']) {
   test(`actual verifier ${outcome}-close retains its same FD and close-only retry`, async t => {
     const f = await physicalVerifier(t, 'unchanged',
       {maxRead: 1, closeOutcomes: [outcome, outcome]});
-    let failure;
+    let failure: ReadFailureCarrier | undefined;
     await assert.rejects(f.verify('original'), error => {
-      failure = error;
-      return outcome === 'false' ? error.code === 'PublicationStoreCleanupPending' : error === f.closeFailure;
+      failure = error as ReadFailureCarrier;
+      return outcome === 'false' ? (error as NodeJS.ErrnoException).code === 'PublicationStoreCleanupPending' : error === f.closeFailure;
     });
     assert.equal(f.hashed(), 4);
     assert.equal(f.counts().reads, 5);
-    assert(f.fd() >= 0);
+    assert(f.fd()! >= 0);
     assert.equal(f.readerDuties.size, 1);
-    const cleanup = failure.cleanupHandle, counts = f.counts();
+    const cleanup = failure!.cleanupHandle!, counts = f.counts();
     assert.equal(cleanup.status().pending, true);
     const pending = cleanup.retry();
     assert.strictEqual(cleanup.retry(), pending);
     await assert.rejects(pending, error =>
-      outcome === 'false' ? error.code === 'PublicationStoreCleanupPending' : error === f.closeFailure);
+      outcome === 'false' ? (error as NodeJS.ErrnoException).code === 'PublicationStoreCleanupPending' : error === f.closeFailure);
     assert.deepEqual(f.counts(), {...counts, closes: 2});
     assert.equal(cleanup.status().pending, true);
-    assert(f.fd() >= 0);
+    assert(f.fd()! >= 0);
     await cleanup.retry();
     assert.equal(cleanup.status().pending, false);
     assert.equal(f.fd(), -1);
