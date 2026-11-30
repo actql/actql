@@ -54,8 +54,8 @@ fn sdk_terminal_saved_rows(
   rows : Map[String, @host.ClientJournalPhysicalRow],
   terminal : LocalSDKDeliveryTerminal,
 ) -> Unit {
-  let contracts = [terminal.record]
-  if terminal.receipt is Some(receipt) {
+  let contracts = [terminal.proposal.record]
+  if terminal.proposal.receipt is Some(receipt) {
     contracts.push(receipt)
   }
   for contract in contracts {
@@ -66,10 +66,12 @@ fn sdk_terminal_saved_rows(
       body: @utf8.encode(@publication.publication_contract_json(contract)),
     })
   }
-  rows.set("delivery_record_head|" + terminal.head_key, {
-    key: terminal.head_key,
+  rows.set("delivery_record_head|" + terminal.proposal.head_key, {
+    key: terminal.proposal.head_key,
     revision: 1L,
-    body: @utf8.encode(@publication.publication_contract_json(terminal.record)),
+    body: @utf8.encode(
+      @publication.publication_contract_json(terminal.proposal.record),
+    ),
   })
 }
 
@@ -131,7 +133,7 @@ test "SDK first delivery owns exactly one encoder and its terminal proposal" {
   }
   let (cancelled, writes) = cancel().unwrap()
   assert_eq(writes.length(), 2)
-  assert_true(cancelled.receipt is None)
+  assert_true(cancelled.proposal.receipt is None)
   assert_true(no_offer.progress.payload_encoding() is None)
   assert_true(cancel() is Err(UnresolvedOriginal))
 }
@@ -218,7 +220,9 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
   let terminal = sdk_terminal_prepare(
     fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
   ).unwrap()
-  guard @json.parse(@publication.publication_contract_json(terminal.record))
+  guard @json.parse(
+      @publication.publication_contract_json(terminal.proposal.record),
+    )
     is Object(body) else {
     fail("Expected original terminal record")
   }
@@ -237,14 +241,16 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
-  let record_key = @publication.publication_contract_identity(terminal.record)
+  let record_key = @publication.publication_contract_identity(
+    terminal.proposal.record,
+  )
   let record_body = @utf8.encode(
-    @publication.publication_contract_json(terminal.record),
+    @publication.publication_contract_json(terminal.proposal.record),
   )
   let mutations = terminal
     .storage_mutations_from_store(read, () => Ok(()))
     .unwrap()
-  let receipt = terminal.receipt.unwrap()
+  let receipt = terminal.proposal.receipt.unwrap()
   let receipt_key = @publication.publication_contract_identity(receipt)
   let receipt_body = @utf8.encode(
     @publication.publication_contract_json(receipt),
@@ -261,7 +267,12 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
     [
       ("publication_contract", receipt_key, None, receipt_body),
       ("publication_contract", record_key, None, record_body),
-      ("delivery_record_head", terminal.head_key, Some(0L), record_body),
+      (
+        "delivery_record_head",
+        terminal.proposal.head_key,
+        Some(0L),
+        record_body,
+      ),
     ],
   )
   let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
@@ -277,8 +288,8 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
     fixture, encoding, "2026-10-13T00:00:07.000Z", rows,
   ).unwrap()
   assert_eq(
-    @publication.publication_contract_json(cached.record),
-    @publication.publication_contract_json(terminal.record),
+    @publication.publication_contract_json(cached.proposal.record),
+    @publication.publication_contract_json(terminal.proposal.record),
   )
 }
 
@@ -295,10 +306,12 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
   ).unwrap()
   sdk_terminal_saved_rows(rows, terminal)
   let terminal_key = "publication_contract|" +
-    @publication.publication_contract_identity(terminal.record)
+    @publication.publication_contract_identity(terminal.proposal.record)
   let receipt_key = "publication_contract|" +
-    @publication.publication_contract_identity(terminal.receipt.unwrap())
-  let head_key = "delivery_record_head|" + terminal.head_key
+    @publication.publication_contract_identity(
+      terminal.proposal.receipt.unwrap(),
+    )
+  let head_key = "delivery_record_head|" + terminal.proposal.head_key
   let reads : Array[String] = []
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
@@ -372,7 +385,7 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
   )
   rows.set(receipt_key, original_receipt)
   let uncanonical = @utf8.encode(
-    @publication.publication_contract_json(terminal.record) + " ",
+    @publication.publication_contract_json(terminal.proposal.record) + " ",
   )
   rows.set(head_key, { ..original_head, body: uncanonical, })
   rows.set(terminal_key, { ..original_terminal, body: uncanonical, })
@@ -483,7 +496,9 @@ test "SDK terminal refuses absent head partial contracts and query or current fa
   )
   rows.remove(
     "publication_contract|" +
-    @publication.publication_contract_identity(terminal.receipt.unwrap()),
+    @publication.publication_contract_identity(
+      terminal.proposal.receipt.unwrap(),
+    ),
   )
   |> ignore
   assert_true(
@@ -508,10 +523,12 @@ test "SDK terminal rejects changed successor generation and retains original exp
     fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
   ).unwrap()
   sdk_terminal_saved_rows(rows, terminal)
-  rows.set("delivery_record_head|" + terminal.head_key, {
-    key: terminal.head_key,
+  rows.set("delivery_record_head|" + terminal.proposal.head_key, {
+    key: terminal.proposal.head_key,
     revision: 2L,
-    body: @utf8.encode(@publication.publication_contract_json(terminal.record)),
+    body: @utf8.encode(
+      @publication.publication_contract_json(terminal.proposal.record),
+    ),
   })
   assert_true(
     sdk_terminal_observe(
@@ -549,7 +566,7 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
     rows,
     cancelled=true,
   ).unwrap()
-  assert_true(terminal.receipt is None)
+  assert_true(terminal.proposal.receipt is None)
   assert_true(encoding.confirm_chunk() is Err(Sink(DeliverySinkClosed)))
   assert_true(
     sdk_terminal_prepare(fixture, encoding, at, rows) is Err(ChangedOriginal),
@@ -562,7 +579,9 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
     cancelled=true,
   ).unwrap()
   assert_true(physical_equal(terminal, cached))
-  guard @json.parse(@publication.publication_contract_json(terminal.record))
+  guard @json.parse(
+      @publication.publication_contract_json(terminal.proposal.record),
+    )
     is Object(body) else {
     fail("Expected original cancelled record")
   }
@@ -576,9 +595,11 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
-  let record_key = @publication.publication_contract_identity(terminal.record)
+  let record_key = @publication.publication_contract_identity(
+    terminal.proposal.record,
+  )
   let record_body = @utf8.encode(
-    @publication.publication_contract_json(terminal.record),
+    @publication.publication_contract_json(terminal.proposal.record),
   )
   let mutations = terminal
     .storage_mutations_from_store(read, () => Ok(()))
@@ -594,7 +615,12 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
     }),
     [
       ("publication_contract", record_key, None, record_body),
-      ("delivery_record_head", terminal.head_key, Some(0L), record_body),
+      (
+        "delivery_record_head",
+        terminal.proposal.head_key,
+        Some(0L),
+        record_body,
+      ),
     ],
   )
   let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
@@ -645,15 +671,25 @@ test "shared failed delivery uses exactly its original terminal record and head 
   let record_key = @publication.publication_contract_identity(terminal)
   let head_key = @publication.publication_contract_identity(first.attempt)
   let body = @utf8.encode(@publication.publication_contract_json(terminal))
-  assert_eq(
-    @publication.publication_store_terminal_delivery_rows(
-      first.attempt,
-      terminal,
-      None,
-    ),
-    [
-      ("publication_contract", record_key, None, body),
-      ("delivery_record_head", head_key, Some(0L), body),
-    ],
+  let proposal = @publication.publication_store_terminal_proposal(
+    first.attempt,
+    first.streaming,
+    terminal,
+    None,
   )
+  assert_true(proposal.matches(terminal, None))
+  assert_false(proposal.matches(first.streaming, None))
+  assert_false(proposal.matches(terminal, Some(terminal)))
+  assert_eq(
+    proposal.streaming_head(),
+    (
+      head_key,
+      0L,
+      @utf8.encode(@publication.publication_contract_json(first.streaming)),
+    ),
+  )
+  assert_eq(proposal.mutations(), [
+    ("publication_contract", record_key, None, body),
+    ("delivery_record_head", head_key, Some(0L), body),
+  ])
 }

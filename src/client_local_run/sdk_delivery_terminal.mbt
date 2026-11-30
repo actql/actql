@@ -4,10 +4,7 @@
 struct LocalSDKDeliveryTerminal {
   first : LocalSDKReadDeliveryPreparation
   disposition : SDKDeliveryTerminalDisposition
-  receipt : @publication.PublicationContract?
-  record : @publication.PublicationContract
-  head_key : String
-  original_head : Bytes
+  proposal : @publication.PublicationStoreTerminalProposal
 }
 
 ///|
@@ -175,11 +172,11 @@ fn sdk_delivery_terminal(
   {
     first,
     disposition,
-    receipt,
-    record,
-    head_key: @publication.publication_contract_identity(first.attempt),
-    original_head: @utf8.encode(
-      @publication.publication_contract_json(first.streaming),
+    proposal: @publication.publication_store_terminal_proposal(
+      first.attempt,
+      first.streaming,
+      record,
+      receipt,
     ),
   }
 }
@@ -197,23 +194,12 @@ fn LocalSDKPayloadEncoding::retain_delivery_terminal(
 }
 
 ///|
-fn LocalSDKDeliveryTerminal::storage_contracts(
-  self : LocalSDKDeliveryTerminal,
-) -> Array[@publication.PublicationContract] {
-  let contracts = []
-  if self.receipt is Some(receipt) {
-    contracts.push(receipt)
-  }
-  contracts.push(self.record)
-  contracts
-}
-
-///|
 /// Exact original streaming data owned by this terminal candidate.
 pub fn LocalSDKDeliveryTerminal::original_streaming_head_row(
   self : LocalSDKDeliveryTerminal,
 ) -> @host.ClientJournalPhysicalRow {
-  { key: self.head_key, revision: 0L, body: self.original_head, }
+  let (key, revision, body) = self.proposal.streaming_head()
+  { key, revision, body, }
 }
 
 ///|
@@ -222,20 +208,14 @@ pub fn LocalSDKDeliveryTerminal::original_streaming_head_row(
 pub fn LocalSDKDeliveryTerminal::storage_targets(
   self : LocalSDKDeliveryTerminal,
 ) -> Array[(String, String, Int)] {
-  let targets = self
-    .storage_contracts()
-    .map(contract => {
-      (
-        @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
-        @publication.publication_contract_identity(contract),
-        0,
-      )
-    })
+  let targets = self.proposal
+    .contract_keys()
+    .map(key => (@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key, 0))
   targets.push(
     (
       @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      self.head_key,
-      self.original_head.length(),
+      self.proposal.head_key,
+      self.proposal.streaming_head_bytes(),
     ),
   )
   targets
@@ -257,23 +237,23 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
-  let contracts = self.storage_contracts()
-  for contract in contracts {
-    let key = @publication.publication_contract_identity(contract)
+  for key in self.proposal.contract_keys() {
     match read(@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key) {
       Err(issue) => return Err(Query(issue))
       Ok(Some(_)) => return Err(UnresolvedOriginal)
       Ok(None) => ()
     }
   }
+  let original = self.proposal.streaming_head()
   match
-    read(@publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, self.head_key) {
+    read(
+      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      self.proposal.head_key,
+    ) {
     Err(issue) => return Err(Query(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(head)) =>
-      if head.key != self.head_key ||
-        head.revision != 0L ||
-        head.body != self.original_head {
+      if (head.key, head.revision, head.body) != original {
         return Err(ChangedOriginal)
       }
   }
@@ -282,23 +262,12 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
     Ok(_) => ()
   }
   Ok(
-    self
-    .storage_rows()
+    self.proposal
+    .mutations()
     .map(row => {
       let (namespace_name, key, expected_revision, body) = row
       { target: { namespace_name, key, }, expected_revision, body, }
     }),
-  )
-}
-
-///|
-fn LocalSDKDeliveryTerminal::storage_rows(
-  self : LocalSDKDeliveryTerminal,
-) -> Array[(String, String, Int64?, Bytes)] {
-  @publication.publication_store_terminal_delivery_rows(
-    self.first.attempt,
-    self.record,
-    self.receipt,
   )
 }
 
@@ -376,7 +345,7 @@ fn SDKTerminalSuccessorRow::matches(
 fn LocalSDKDeliveryTerminal::staged_successor_rows(
   self : LocalSDKDeliveryTerminal,
 ) -> Array[SDKTerminalSuccessorRow] {
-  let terminal = self.storage_rows()
+  let terminal = self.proposal.mutations()
   let head = sdk_terminal_applied_row(terminal.pop().unwrap())
   let first = self.first
   let evidence = first.evidence
@@ -391,7 +360,7 @@ fn LocalSDKDeliveryTerminal::staged_successor_rows(
     {
       table: @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       key: first.attempt_key,
-      original: Some((0L, @utf8.encode(self.head_key))),
+      original: Some((0L, @utf8.encode(self.proposal.head_key))),
     },
     contract_row(first.attempt),
     {
@@ -466,7 +435,7 @@ pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(
     Err(issue) => return Err(Current(issue))
     Ok(_) => ()
   }
-  let count = if self.receipt is Some(_) { 3 } else { 2 }
+  let count = if self.proposal.receipt is Some(_) { 3 } else { 2 }
   guard staged.length() == count else { return Err(ChangedOriginal) }
   for ordinal in 0..<count {
     let expected = if ordinal == count - 1 { 1L } else { 0L }
@@ -575,10 +544,7 @@ pub fn[E] LocalSDKDeliveryTerminal::observe_for_source(
   if saved.action == @publication.DeliveryRejectUnresolvedAttempt {
     return Err(UnresolvedOriginal)
   }
-  if saved.receipt.map(@publication.publication_contract_json) !=
-    self.receipt.map(@publication.publication_contract_json) ||
-    @publication.publication_contract_json(record) !=
-    @publication.publication_contract_json(self.record) {
+  if !self.proposal.matches(record, saved.receipt) {
     return Err(ChangedOriginal)
   }
   match current() {

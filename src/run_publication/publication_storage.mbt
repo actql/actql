@@ -116,41 +116,103 @@ pub fn publication_store_first_delivery_rows(
 }
 
 ///|
-/// Project the terminal writes of the original streaming Attempt. The writer
-/// checks the exact original head and keeps all mutations in one transaction,
-/// with the physical commit and original return acknowledging success.
-pub fn publication_store_terminal_delivery_rows(
+/// Exact terminal offer for one original streaming Attempt. The handles are
+/// retained across a lost response. Only a physical commit or an independent
+/// observation can establish that the offer reached durable storage.
+pub struct PublicationStoreTerminalProposal {
+  head_key : String
+  priv streaming : PublicationContract
+  record : PublicationContract
+  receipt : PublicationContract?
+}
+
+///|
+pub fn publication_store_terminal_proposal(
   attempt : PublicationContract,
+  streaming : PublicationContract,
   record : PublicationContract,
   receipt : PublicationContract?,
+) -> PublicationStoreTerminalProposal {
+  { head_key: attempt.identity, streaming, record, receipt, }
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::streaming_head(
+  self : PublicationStoreTerminalProposal,
+) -> (String, Int64, Bytes) {
+  (self.head_key, 0L, @utf8.encode(self.streaming.wire))
+}
+
+///|
+/// Use the already measured canonical wire for the point-read byte bound.
+pub fn PublicationStoreTerminalProposal::streaming_head_bytes(
+  self : PublicationStoreTerminalProposal,
+) -> Int {
+  match self.streaming.wire_usage {
+    Some((bytes, _, _)) => bytes
+    None => @utf8.encode(self.streaming.wire).length()
+  }
+}
+
+///|
+fn PublicationStoreTerminalProposal::contracts(
+  self : PublicationStoreTerminalProposal,
+) -> Array[PublicationContract] {
+  match self.receipt {
+    Some(receipt) => [receipt, self.record]
+    None => [self.record]
+  }
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::contract_keys(
+  self : PublicationStoreTerminalProposal,
+) -> Array[String] {
+  self.contracts().map(contract => contract.identity)
+}
+
+///|
+fn publication_store_same_terminal_contract(
+  expected : PublicationContract,
+  actual : PublicationContract,
+) -> Bool {
+  expected.identity == actual.identity && expected.wire == actual.wire
+}
+
+///|
+pub fn PublicationStoreTerminalProposal::matches(
+  self : PublicationStoreTerminalProposal,
+  record : PublicationContract,
+  receipt : PublicationContract?,
+) -> Bool {
+  publication_store_same_terminal_contract(self.record, record) &&
+  (match (self.receipt, receipt) {
+    (None, None) => true
+    (Some(expected), Some(actual)) =>
+      publication_store_same_terminal_contract(expected, actual)
+    _ => false
+  })
+}
+
+///|
+/// Immutable contract inserts precede the exact head CAS. Both the immutable
+/// terminal record and the new head use the same canonical body.
+pub fn PublicationStoreTerminalProposal::mutations(
+  self : PublicationStoreTerminalProposal,
 ) -> Array[(String, String, Int64?, Bytes)] {
-  let rows = []
-  if receipt is Some(receipt) {
-    rows.push(
+  let rows = self
+    .contracts()
+    .map(contract => {
       (
         PUBLICATION_STORE_CONTRACT_NAMESPACE,
-        publication_contract_identity(receipt),
-        None,
-        @utf8.encode(publication_contract_json(receipt)),
-      ),
-    )
-  }
-  let body = @utf8.encode(publication_contract_json(record))
+        contract.identity,
+        (None : Int64?),
+        @utf8.encode(contract.wire),
+      )
+    })
+  let (_, _, _, body) = rows[rows.length() - 1]
   rows.push(
-    (
-      PUBLICATION_STORE_CONTRACT_NAMESPACE,
-      publication_contract_identity(record),
-      None,
-      body,
-    ),
-  )
-  rows.push(
-    (
-      PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      publication_contract_identity(attempt),
-      Some(0L),
-      body,
-    ),
+    (PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, self.head_key, Some(0L), body),
   )
   rows
 }
@@ -196,7 +258,9 @@ pub fn publication_store_window_row(
 }
 
 ///|
-pub fn publication_store_window_row_extent(row : PublicationStoreWindowRow) -> Int {
+pub fn publication_store_window_row_extent(
+  row : PublicationStoreWindowRow,
+) -> Int {
   12 + (if row.kind is ScopeIndexPointer { 64 } else { 71 }) + row.wire_bytes
 }
 
@@ -225,14 +289,16 @@ pub fn PublicationCommitPreparation::view_store_contract_window(
       Ok(entry) => entry
       Err(issue) => return Err(issue)
     }
-    guard publication_store_window_row(ContractWire, entry.identity, entry.wire) is Some(row) else {
+    guard publication_store_window_row(ContractWire, entry.identity, entry.wire)
+      is Some(row) else {
       if rows.is_empty() {
         return Err(CommitEncoding)
       }
       break
     }
     let bytes = publication_store_window_row_extent(row)
-    if !rows.is_empty() && bytes > PUBLICATION_STORE_WINDOW_TARGET_BYTES - extent {
+    if !rows.is_empty() &&
+      bytes > PUBLICATION_STORE_WINDOW_TARGET_BYTES - extent {
       break
     }
     rows.push(row)

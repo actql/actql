@@ -607,15 +607,15 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
   let terminal_targets = [
     (
       "publication_contract",
-      @publication.publication_contract_identity(terminal.receipt.unwrap()),
+      @publication.publication_contract_identity(terminal.proposal.receipt.unwrap()),
       0,
     ),
     (
       "publication_contract",
-      @publication.publication_contract_identity(terminal.record),
+      @publication.publication_contract_identity(terminal.proposal.record),
       0,
     ),
-    ("delivery_record_head", terminal.head_key, terminal.original_head.length()),
+    ("delivery_record_head", terminal.proposal.head_key, terminal.original_streaming_head_row().body.length()),
   ]
   assert_eq(terminal.storage_targets(), terminal_targets)
   let terminal_reads = []
@@ -679,7 +679,7 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     is Ok(_),
   )
   assert_true(
-    @publication.publication_contract_json(terminal.receipt.unwrap()).contains(
+    @publication.publication_contract_json(terminal.proposal.receipt.unwrap()).contains(
       sdk_payload_expected_delivery_hash,
     ),
   )
