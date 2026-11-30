@@ -255,6 +255,30 @@ fn local_command_profile_selection(
 }
 
 ///|
+// Reserve the existing joint storage profile before the consuming Host
+// opens. Only the later physical installation check selects the Store.
+fn local_command_default_result_publication_snapshot(
+  matches : @argparse.Matches,
+) -> Int64? raise ClientStop {
+  guard matches.subcommand is Some(("result", child)) &&
+    local_project_saved_run_requested(matches) &&
+    matches.sources.get("config-root") is Some(@argparse.Default) &&
+    optional(matches, "config-file") is None &&
+    optional(matches, "host-config") is None &&
+    optional(matches, "state-dir") is Some(_) &&
+    optional(matches, "profile") is None &&
+    !(child.values.contains("output") ||
+      child.values.contains("deliver") ||
+      child.values.contains("receipt") ||
+      child.flags.get("json").unwrap_or(false)) &&
+    (required(matches, "mode") == "local" ||
+      local_project_default_local_candidate(matches)) else {
+    return None
+  }
+  Some(8L * 1048576L)
+}
+
+///|
 // Successful parse precedes this call. The exact initial launcher context and
 // compiled source are retained by the same early entry. Store the same carrier
 // BEFORE its first backing/Host/Root/Reader acquisition, including failures.

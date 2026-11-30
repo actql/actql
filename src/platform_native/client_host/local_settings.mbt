@@ -302,6 +302,7 @@ fn select_native_local_configuration(
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   model_configurations? : Array[NativeLocalModelConfigurationSelection]? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  canonical_journal? : Bool = false,
 ) -> Result[NativeLocalConfigurationSelection, NativeLocalAdoptionIssue] {
   if !local_adoption_configuration_count_supported(names, model_configurations) {
     return Err(ConfigurationLimit)
@@ -325,7 +326,17 @@ fn select_native_local_configuration(
     }
   }
   let names = names.copy()
-  names.sort()
+  if canonical_journal {
+    let standard = @host.client_local_standard_settings_file_names()
+    if names.length() == standard.length() &&
+      standard.all(name => names.contains(name)) {
+      names.sort_by((left, right) => left.lexical_compare(right))
+    } else {
+      names.sort()
+    }
+  } else {
+    names.sort()
+  }
   for index, name in names {
     if !local_adoption_name(name) ||
       name == account_name ||

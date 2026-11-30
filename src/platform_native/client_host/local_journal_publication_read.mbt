@@ -97,6 +97,23 @@ pub fn NativeLocalJournalCapture::managed_root_path_in_original_read(
 }
 
 ///|
+/// Borrow the current manifest's actual managed directory identity.
+pub fn NativeLocalJournalCapture::managed_root_original_in_original_read(
+  self : NativeLocalJournalCapture,
+) -> Result[@host.ClientLocalOriginalManagedRoot?, NativeLocalAdoptionIssue] {
+  match self.check_current_in_original_read() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  guard self.opening is JournalAcquired(host) else { return Err(CustodyLost) }
+  Ok(host.session.settings.managed.map(root => {
+    device: root.ownership.device,
+    inode: root.ownership.inode,
+    path: root.path,
+  }))
+}
+
+///|
 /// Resolve the actual committed Artifact's Policy through this same original
 /// Read/SQL exchange. Store facts and retained Policy bodies must still join
 /// the original Run and current independent named-Result Account authority.

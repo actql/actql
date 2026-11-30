@@ -1469,6 +1469,8 @@ pub fn client_local_shared_settings_original_context(ClientLocalSharedSettingsOr
 
 pub fn client_local_shared_settings_original_manifest(ClientLocalSharedSettingsOriginal) -> Bytes
 
+pub fn client_local_standard_settings_file_names() -> Array[String]
+
 pub fn[Store, E] client_local_worker_run_journal_coordinates(ClientLocalWorkerRunJournalKey[Store, E], Store, ClientRetainedRunJournalRow) -> Result[(String, String), ClientLocalWorkerRunKeyIssue[E]]
 
 pub fn client_logical_task_boundary_current(ClientLogicalTaskBoundary, ClientCompiledRun, PreparedClientProgram) -> Bool

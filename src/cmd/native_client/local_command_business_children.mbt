@@ -140,6 +140,8 @@ fn LocalCommandPreparationOriginal::open_business_store(
   managed : String,
   run : LocalRunInstallation,
   existing? : Bool = false,
+  shared_publication? : Bool = true,
+  expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
 ) -> @local_store.Store raise ClientStop {
   guard self.business is Some(business) &&
     business.operation is Some(operation) &&
@@ -158,11 +160,16 @@ fn LocalCommandPreparationOriginal::open_business_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   business.store_root_operation = Some(original)
-  let canonical_storage = self.canonical_publication_storage(operation)
+  let canonical_storage = if shared_publication {
+    self.canonical_publication_storage(operation)
+  } else {
+    None
+  }
   let (path, root_ownership) = self.prepare_business_store_path(
     managed,
     run.store_name,
     existing~,
+    expected_managed~,
   )
   match
     @local_store.open_original_local_store_with_custody(

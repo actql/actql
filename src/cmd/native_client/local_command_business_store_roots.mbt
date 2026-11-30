@@ -63,6 +63,7 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
   managed : String,
   name : String,
   existing? : Bool = false,
+  expected_managed? : @run_host.ClientLocalOriginalManagedRoot? = None,
 ) -> (String, @local_filesystem.NativeFileOwnership?) raise ClientStop {
   let business = self.business.unwrap_or_else(() => {
     stop("LocalBusinessOriginalUnavailable")
@@ -108,7 +109,17 @@ fn LocalCommandPreparationOriginal::prepare_business_store_path(
   let ownership = root
     .private_ownership()
     .unwrap_or_else(() => stop("LocalStoreCustodyUnavailable"))
-  (managed + "/" + name, expected_parent.map(_ => ownership))
+  let path = managed + "/" + name
+  if expected_managed is Some(original) &&
+    (
+      expected_parent is None ||
+      path != original.path ||
+      ownership.device != original.device ||
+      ownership.inode != original.inode
+    ) {
+    stop("LocalPublicationOriginalLocationChanged")
+  }
+  (path, expected_parent.map(_ => ownership))
 }
 
 ///|

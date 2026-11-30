@@ -135,6 +135,17 @@ pub(all) struct ClientLocalSharedSettingsReadPort[Store, E] {
 }
 
 ///|
+/// The existing standard Local adoption's complete settings inventory.
+/// Account custody is held separately under the same installation.
+pub fn client_local_standard_settings_file_names() -> Array[String] {
+  [
+    "compute.json", "environment.json", "result-policy.json",
+    "retention-policy.json", "retention.json", "run-policy-profile.json",
+    "sdk-read.json", "store.json",
+  ]
+}
+
+///|
 let shared_settings_files : Array[String] = [
   "compute.json", "environment.json", "result-policy.json", "retention-policy.json",
   "retention.json", "run-policy-profile.json", "runtime.json", "sdk-read.json", "store.json",

@@ -98,6 +98,7 @@ fn begin_native_local_host_adoption_original(
       operator_host~,
       model_configurations~,
       construction~,
+      canonical_journal~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

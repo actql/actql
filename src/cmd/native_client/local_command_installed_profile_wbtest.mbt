@@ -21,6 +21,27 @@ test "installed platform matches only the actual compiled target" {
 }
 
 ///|
+test "ordinary Local saved stdout selects the joint storage profile" {
+  let cases = [
+    (["actql", "--mode", "local", "--state-dir", "/original", "result", "run-1"], true),
+    (["actql", "--mode", "local", "result", "run-1"], false),
+    (["actql", "--mode", "local", "--state-dir", "/original", "result", "run-1",
+      "--output", "./out.jsonl"], false),
+    (["actql", "--mode", "local", "--state-dir", "/original", "--config-file",
+      "config.json", "result", "run-1"], false),
+    (["actql", "--mode", "remote", "--state-dir", "/original", "result", "run-1"], false),
+  ]
+  for (arguments, selected) in cases {
+    let control = parse_native_initial_arguments(arguments, false)
+    assert_eq(
+      local_command_default_result_publication_snapshot(control.matches.unwrap()),
+      if selected { Some(8L * 1048576L) } else { None },
+    )
+    command_initial_control_keep_alive(control)
+  }
+}
+
+///|
 // These tests distinguish the actual compiled provider from ordinary Core's
 // unselected profile. A failed arbitrary layout is never accepted as fallback;
 // selected Native artifact acceptance remains independently mandatory.

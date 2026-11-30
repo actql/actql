@@ -76,6 +76,8 @@ pub fn admit_client_local_shared_compute_original(Bytes, String, String, String,
 
 pub fn admit_client_local_shared_run_installation_data(@decode_core.Cursor, Bytes, ClientInstalledSequenceContracts?) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
 
+pub fn admit_client_local_standard_saved_store(String, Bytes, Bytes) -> Result[ClientLocalRunInstallationData, ClientLocalRunInstallationDataIssue]
+
 pub fn admit_client_local_values_installation_data(@decode_core.Cursor) -> Result[ClientLocalValuesInstallationData, ClientLocalRunInstallationDataIssue]
 
 pub fn admit_installed_debug_ledger_wire(String) -> Result[@physical_resources.LedgerContinuationState, @physical_resources.LedgerContinuationIssue]

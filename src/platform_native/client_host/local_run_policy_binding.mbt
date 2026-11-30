@@ -16,6 +16,7 @@ struct NativeLocalRunPolicyBinding {
   profile : @host.ClientLocalRunPolicyProfile
   selected_result_policy_cid : String?
   read_selection_cid : String
+  standard_stdout : Bool
 }
 
 ///|
@@ -168,7 +169,17 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
   retention_file : String,
   store_file : String,
   capture? : NativeLocalJournalCapture? = None,
+  reads? : NativeClientJournalReadAccess? = None,
+  standard_saved? : Bool = false,
 ) -> Result[NativeLocalRunPolicyBinding, NativeClientRunJournalIssue] {
+  if standard_saved &&
+    (capture is None || reads is None || self.session.canonical_journal is None ||
+      principal != "local-cli" || connection != "local" ||
+      read_file != "sdk-read.json" || run_file != "compute.json" ||
+      profile_file != "run-policy-profile.json" ||
+      retention_file != "retention.json" || store_file != "store.json") {
+    return Err(CustodyLost)
+  }
   let selected_scope = match capture {
     Some(original) => {
       guard original.opening is JournalAcquired(host) &&
@@ -184,6 +195,10 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     Err(_) => return Err(CustodyLost)
   }
   let names = [profile_file, read_file, run_file, retention_file, store_file]
+  if standard_saved {
+    names.push("retention-policy.json")
+    names.push("result-policy.json")
+  }
   let files : Array[NativeLocalSelectedFile] = []
   for name in names {
     if files.any(file => file.name == name) {
@@ -211,21 +226,53 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
       Err(issue) => return Err(issue)
     }
   }
-  let (originals, result_policy_cid) = match
-    local_run_policy_common_originals(
-      self.session.source_body,
-      files[2].body,
-      files[3].body,
-      files[4].body,
+  let (originals, result_policy_cid) = if standard_saved {
+    // The portable install already keeps the two policy bodies separately.
+    // They participate in the same current check as the original SDK read.
+    let originals : @host.ClientLocalProductCommonOriginals = {
+      account: self.session.source_body,
+      retention_dependencies: files[3].body,
+      retention_policy: files[5].body,
+      store: files[4].body,
+      result_policy: files[6].body,
+    }
+    (originals, files[6].content_cid)
+  } else {
+    match local_run_policy_common_originals(
+      self.session.source_body, files[2].body, files[3].body, files[4].body,
     ) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
+      Ok(value) => value
+      Err(issue) => return Err(issue)
+    }
   }
   let text = @utf8.decode(files[0].body) catch { _ => return Err(Encoding) }
   let profile = match
     @host.admit_client_local_run_policy_profile(text, originals) {
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
+  }
+  if standard_saved {
+    let sdk_read = files[1]
+    guard run_metadata_construction(self.database, reads) is Some(prepare) &&
+      @scalar.admit_utf8_length(text, SAVED_SDK_READ_BYTES) is Ok(profile_bytes) &&
+      saved_sdk_read_construction_working(sdk_read.body.length(), profile_bytes)
+      is Some((execution, raw)) else {
+      return Err(CapacityExceeded)
+    }
+    match prepare(0L, execution, raw) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
+    if !matches_saved_sdk_read(
+        sdk_read.body,
+        sdk_read.content_cid,
+        @host.client_local_run_policy_profile_cid(profile),
+        result_policy_cid,
+        principal,
+        connection,
+      ) {
+      return Err(CustodyLost)
+    }
   }
   // The read original's identity is retained independently of Run submit.
   // Its disclosure selectors and expiry still require the read Policy Owner.
@@ -244,6 +291,7 @@ fn NativeLocalHostConnection::bind_run_policy_profile_with_capture(
     profile,
     selected_result_policy_cid: Some(result_policy_cid),
     read_selection_cid: files[1].content_cid,
+    standard_stdout: standard_saved,
   }
   let current = match capture {
     Some(original) => binding.current_in_original_read(original, None, false)

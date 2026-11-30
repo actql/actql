@@ -147,18 +147,46 @@ fn NativeLocalHostConnection::validate_read_evidence(
   }
   // Each saved row resolves its own exact original. The closed signed append
   // is distinct from an ordinary selected file and cannot repair a missing CID.
-  let (file, read_wire, upgrade) = match
+  let (file, read_wire, upgrade, standard) = match
     self.session.settings.files
     .iter()
     .find_first(file => file.content_cid == read_cid) {
     Some(file) => {
       let wire = @utf8.decode(file.body) catch { _ => return Err(CustodyLost) }
-      (file, wire, None)
+      (file, wire, None, None)
     }
-    None => {
-      if capture is Some(_) {
+    None if capture is Some(original_capture) => {
+      // A current standard stdout receipt stores the digest of the derived
+      // finite selection, while the SDK read remains the saved Run original.
+      // Recompute through the same adopted profile before using either.
+      guard epoch_text(egress, "sink") == Some("stdout") else {
         return Err(AuthorizationDenied)
       }
+      let policy = match
+        self.bind_run_policy_profile_with_capture(
+          crypto,
+          "local-cli",
+          "local",
+          "run-policy-profile.json",
+          "sdk-read.json",
+          "compute.json",
+          "retention.json",
+          "store.json",
+          capture=Some(original_capture),
+          reads~,
+          standard_saved=true,
+        ) {
+        Ok(value) => value
+        Err(issue) => return Err(issue)
+      }
+      match policy.standard_stdout_original(reads) {
+        Ok((wire, cid)) if cid == read_cid =>
+          (policy.read_file, wire, None, Some(policy))
+        Ok(_) => return Err(CustodyLost)
+        Err(issue) => return Err(issue)
+      }
+    }
+    None => {
       let upgrade = match self.retained_policy_upgrade() {
         Ok(Some(value)) => value
         Ok(None) => return Err(CustodyLost)
@@ -171,7 +199,7 @@ fn NativeLocalHostConnection::validate_read_evidence(
         actual == read_cid) {
         return Err(CustodyLost)
       }
-      (upgrade.files[0], wire, Some(upgrade))
+      (upgrade.files[0], wire, Some(upgrade), None)
     }
   }
   let policies = match self.journal.publication_originals(policy_wire) {
@@ -338,14 +366,15 @@ fn NativeLocalHostConnection::validate_read_evidence(
       (expires_at, None)
     }
     AcceptedRunProfile(roles) => {
-      let policy = match upgrade {
-        Some(saved) => {
+      let policy = match (standard, upgrade) {
+        (Some(policy), None) => Ok(policy)
+        (_, Some(saved)) => {
           if saved.scope != scope {
             return Err(AuthorizationDenied)
           }
           policy_binding_from_upgrade(self, crypto, saved)
         }
-        None => {
+        (None, None) => {
           guard self.session.settings.files
             .iter()
             .find_first(candidate => candidate.content_cid == roles.profile_cid)

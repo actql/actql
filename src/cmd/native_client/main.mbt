@@ -2167,7 +2167,10 @@ fn execute_and_write_native_reply(
     ) {
     stop("NamedSubmissionRequiresRemoteHost")
   }
-  prepare_native_command_invocation(matches)
+  prepare_native_command_invocation(
+    matches,
+    publication_snapshot_bytes=local_command_default_result_publication_snapshot(matches),
+  )
   let selected = execute_native_project_selection(matches)
   let value = match selected {
     Ok(value) => value

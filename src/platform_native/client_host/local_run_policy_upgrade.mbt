@@ -991,6 +991,7 @@ fn policy_binding_from_upgrade(
     profile: upgrade.profile,
     selected_result_policy_cid: None,
     read_selection_cid: cid,
+    standard_stdout: false,
   })
 }
 

@@ -72,7 +72,31 @@ pub fn NativeLocalJournalCapture::bind_run_policy_profile_in_original_read(
   profile_file : String,
   read_file : String,
   run_file : String,
+  standard_saved? : Bool = false,
 ) -> Result[NativeLocalRunPolicyBinding, NativeLocalAdoptionIssue] {
+  if standard_saved {
+    return self.with_current_adoption_material_in_original_read((
+      host,
+      _material,
+      operations,
+    ) => {
+      host
+      .bind_run_policy_profile_with_capture(
+        self.crypto,
+        principal,
+        connection,
+        profile_file,
+        read_file,
+        run_file,
+        "retention.json",
+        "store.json",
+        capture=Some(self),
+        reads=Some(operations.reads),
+        standard_saved=true,
+      )
+      .map_err(issue => Journal(issue))
+    })
+  }
   match self.check_current_in_original_read() {
     Err(issue) => return Err(issue)
     Ok(_) => ()

@@ -40,6 +40,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   publication? : LocalCommandBusinessPreparation? = None,
   configuration? : LocalCommandConfiguration? = None,
   retained? : @local_host.NativeClientSavedRunStateSelection? = None,
+  standard_stdout? : Bool = false,
 ) -> LocalCommandResultOriginal raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
@@ -68,6 +69,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   }
   ignore(local_result_format(child))
   let environment_name = match configuration {
+    None if standard_stdout => "environment.json"
     Some(original) => {
       guard original.configuration_name == configuration_name &&
         physical_equal(original.settings, settings) else {
@@ -97,17 +99,57 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunOriginalNotSelected")
   })
-  local_result_host_value(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      environment_name,
-      run_file,
-      "runtime.json",
-    ),
-    "runtime binding",
-  )
+  if standard_stdout {
+    guard configuration is None &&
+      publication is None &&
+      settings.read_file == Some("sdk-read.json") &&
+      run_file == "compute.json" &&
+      delivery.files.is_empty() &&
+      settings.principal == "local-cli" &&
+      settings.connection == "local" &&
+      runtime.physical.check_current() is Ok(_) else {
+      stop("PackagedLocalRuntimeChanged")
+    }
+    let original_compute = local_result_host_value(
+      capture.selected_configuration_in_original_read(run_file),
+      "Runtime Compute",
+    )
+    guard local_project_text_payload_extent(
+        original_compute.length().to_int64(),
+      )
+      is Some((retained, execution)) else {
+      stop("LocalReadOriginalCustodyUnavailable")
+    }
+    command_preparation_result(self.prepare_host_metadata(retained, execution))
+    let assets = runtime.assets
+    guard capture.selected_configuration_in_original_read(environment_name)
+      is Ok(environment) &&
+      environment == @utf8.encode(assets.environment) &&
+      @local_values.admit_client_local_shared_compute_original(
+        original_compute,
+        assets.registry,
+        assets.values,
+        assets.fragment,
+        assets.ordered,
+        Some(runtime.installed_contracts),
+      )
+      is Ok(_) &&
+      runtime.physical.check_current() is Ok(_) else {
+      stop("PackagedLocalRuntimeChanged")
+    }
+  } else {
+    local_result_host_value(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        environment_name,
+        run_file,
+        "runtime.json",
+      ),
+      "runtime binding",
+    )
+  }
   let scope = local_result_host_value(
     capture.authority_scope_cid_in_original_read(
       settings.principal,
@@ -151,6 +193,7 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
       profile_file,
       read_file,
       run_file,
+      standard_saved=standard_stdout,
     ),
     "Run policy",
   )
@@ -159,23 +202,54 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     json_text(fields, "namespaceId") is Some(namespace_id) else {
     stop("LocalOriginalRunUnavailable")
   }
-  let run_body = local_result_host_value(
-    capture.selected_configuration_in_original_read(run_file),
-    "Run installation",
-  )
-  let run = match configuration {
-    Some(original) => original.run_installation(run_file, run_body)
-    None if publication is Some(original) =>
-      original.configuration.run_installation(run_file, run_body)
-    None => local_run_installation(local_check_original_text(run_body))
+  let run = if standard_stdout {
+    let store_original = local_result_host_value(
+      capture.selected_configuration_in_original_read("store.json"),
+      "Store installation",
+    )
+    let retention_original = local_result_host_value(
+      capture.selected_configuration_in_original_read("retention-policy.json"),
+      "retention installation",
+    )
+    @local_values.admit_client_local_standard_saved_store(
+      settings.state_parent + "/source",
+      store_original,
+      retention_original,
+    ).unwrap_or_else(() => stop("LocalOriginalStoreUnavailable"))
+  } else {
+    let run_body = local_result_host_value(
+      capture.selected_configuration_in_original_read(run_file),
+      "Run installation",
+    )
+    match configuration {
+      Some(original) => original.run_installation(run_file, run_body)
+      None if publication is Some(original) =>
+        original.configuration.run_installation(run_file, run_body)
+      None => local_run_installation(local_check_original_text(run_body))
+    }
   }
-  if run.namespace_id != namespace_id || run.source_free is None {
+  if run.namespace_id != namespace_id ||
+    (!standard_stdout && run.source_free is None) {
     stop("LocalOriginalRunReferenceMismatch")
   }
-  let managed = local_result_host_value(
-    capture.managed_root_path_in_original_read(),
-    "managed Store root",
-  ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+  let expected_managed = if standard_stdout {
+    Some(
+      local_result_host_value(
+        capture.managed_root_original_in_original_read(),
+        "managed Store root",
+      ).unwrap_or_else(() => stop("LocalManagedRootRequired")),
+    )
+  } else {
+    None
+  }
+  let managed = if standard_stdout {
+    settings.state_parent
+  } else {
+    local_result_host_value(
+      capture.managed_root_path_in_original_read(),
+      "managed Store root",
+    ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
+  }
   local_result_host_value(
     capture.check_current_in_original_read(),
     "Store current",
@@ -189,7 +263,14 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
           command_preparation_result(
             operation.activate().map_err(issue => CommandStoreOperation(issue)),
           )
-          self.open_business_store(sqlite, managed, run, existing=true)
+          self.open_business_store(
+            sqlite,
+            managed,
+            run,
+            existing=true,
+            shared_publication=standard_stdout,
+            expected_managed~,
+          )
         }
         Some(store) => {
           // The retained receipt already opened this same original Store.
@@ -318,4 +399,113 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
     result_names: reference_names,
     result_name,
   }
+}
+
+///|
+// Open an ordinary saved Result through the same adopted Journal and
+// Publication owners. The standard installation's settings are selected
+// by their Common roles; the adopted SDK read describes the original Run.
+fn LocalCommandPreparationOriginal::execute_standard_saved_result(
+  self : LocalCommandPreparationOriginal,
+  parent : String,
+  runtime : LocalPackagedRuntime,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  local_result_stdout_only(child)
+  ignore(local_result_format(child))
+  guard self.native_storage.publication_snapshot_bytes is Some(_) &&
+    self.native_storage.journal_shared_wal_bytes > 0L else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  let quote = local_host_metadata_price(
+    local_host_metadata_units(9L, 42L, 5L, 2L * parent.length().to_int64()),
+  )
+  command_preparation_result(self.prepare_host_metadata(quote, quote))
+  let settings : LocalHostSettings = {
+    account_file: "account.json",
+    account_id: "local-cli",
+    principal: "local-cli",
+    connection: "local",
+    state_parent: parent,
+    state_name: @run_host.client_local_journal_state_directory(),
+    managed_root: parent,
+    sqlite_library: runtime.sqlite,
+    signature_library: runtime.crypto,
+    ttl_ms: 86400000.0,
+    record_limit: 1024,
+    snapshot_bytes: 8388608L,
+    installation_files: @run_host.client_local_standard_settings_file_names(),
+    source_file: None,
+    run_file: Some("compute.json"),
+    read_file: Some("sdk-read.json"),
+    run_policy_profile_file: Some("run-policy-profile.json"),
+    reviewer_file: None,
+    initial_host_signing: None,
+    model_http_installations: None,
+  }
+  ignore(
+    command_preparation_result(
+      self.prepare_adoption(
+        {
+          parent_path: parent,
+          state_name: settings.state_name,
+          source_path: parent + "/source",
+          source_name: settings.account_file,
+          account_id: settings.account_id,
+          configuration_files: settings.installation_files,
+          managed_root_path: Some(
+            parent +
+            "/" +
+            @run_host.client_local_publication_results_directory(),
+          ),
+        },
+        false,
+      ),
+      stage=Some("adoption-open"),
+    ),
+  )
+  command_preparation_result(
+    self.prepare_adopted_journal(false, {
+      initialize_signing: false,
+      ttl_ms: settings.ttl_ms,
+      max_records: settings.record_limit,
+      max_snapshot_bytes: settings.snapshot_bytes,
+      initial_host_signing: None,
+    }),
+    stage=Some("journal-open"),
+  )
+  command_preparation_result(
+    self.read_command(fn(host, capture) {
+      try {
+        guard self.host is Some(physical) &&
+          self.pair is Some(pair) &&
+          physical.borrow_local_host_sqlite(pair) is Ok(sqlite) else {
+          stop("LocalBusinessOriginalUnavailable")
+        }
+        let crypto = command_preparation_result(self.library(true))
+        let original = self.prepare_original_result(
+          host,
+          capture,
+          settings,
+          "compute.json",
+          runtime,
+          sqlite,
+          child,
+          standard_stdout=true,
+        )
+        Ok(
+          local_public_result(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            child,
+            prepared=Some(original),
+          ),
+        )
+      } catch {
+        ClientStop(message) => Err(message)
+      }
+    }),
+  )
 }

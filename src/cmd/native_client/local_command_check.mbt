@@ -312,6 +312,22 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     location.parent_path + "/" + location.directory_name
   }
   let (_, selected_child) = matches.subcommand.unwrap()
+  if operation == "result" &&
+    self.native_storage.publication_snapshot_bytes is Some(_) {
+    let installation = command_preparation_result(
+      self.select_configuration_root(configuration_root),
+      stage=Some("result-installation"),
+    )
+    let original_state = installation.inspect_directory(
+      @run_host.client_local_journal_state_directory(),
+    ).unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
+    let original_source = installation.inspect_directory("source").unwrap_or_else(() => {
+      stop("LocalProductCustodyUnavailable")
+    })
+    if original_state is Some(_) && original_source is Some(_) {
+      return self.execute_standard_saved_result(configuration_root, runtime, selected_child)
+    }
+  }
   let quick_query = local_quick_query_requested(operation, selected_child)
   let originals = if operation == "adopt" || quick_query {
     let parent = command_preparation_result(
