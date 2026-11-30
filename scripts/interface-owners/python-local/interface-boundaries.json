@@ -106008,7 +106008,6 @@
           "operations": [
             "<module>",
             "ClientRetainedRunStateOriginal::matches",
-            "ClientRetainedRunStateOriginal::requires_model_proof",
             "ClientRetainedRunStateOriginal::resolve",
             "ClientRunStateOriginal::original_manifest",
             "ClientRunStateOriginal::state_wire",
@@ -106020,8 +106019,8 @@
             "prepare_client_unpublished_run_state_original",
             "restore_client_run_state_original",
             "validate_client_historical_run_state_original",
-            "ClientRetainedRunStateOriginal::requires_dependent_model_unknown_proof",
-            "prepare_client_dependent_model_unknown_run_state_original"
+            "prepare_client_dependent_model_unknown_run_state_original",
+            "[E]restore_client_saved_run_state"
           ],
           "exports": [],
           "attributes": {
@@ -106124,9 +106123,13 @@
           }
         }
       ],
-      "sha256": "f3d3ce7de19f4be028f4fec17d48c9e233c1739f1c4af1c0be12f4f4d9118bf1",
+      "sha256": "9b4002c6c5140a5772058a5e8af98b85b6d736cf0bb0e99ff44aeb4eb2c6c0bd",
       "exports": [],
       "operations": [
+        {
+          "name": "[E]restore_client_saved_run_state",
+          "declaration": "[ E ] restore_client_saved_run_state ( definition : @ publication . PublicationContract , control_revision : Int64 , checkpoint : ClientCheckpointJournalRecord ? , original_wire : String ? , observation : ( Int64 , String ? ) ? , retained : ClientRetainedRunStateOriginal ? , model ? : ( ( String , String ) - > Result [ @ publication . BoundModelHttpFailure , E ] , ( String , String ) - > Result [ Unit , E ] , ) ?"
+        },
         {
           "name": "admit_client_retained_run_state_original",
           "declaration": "admit_client_retained_run_state_original ( definition : @ publication . PublicationContract , wire : String , revision : Int64 , key : String , ) - > Result [ ClientRetainedRunStateOriginal , ClientJournalDecodingIssue ]"
@@ -106134,14 +106137,6 @@
         {
           "name": "ClientRetainedRunStateOriginal::matches",
           "declaration": "ClientRetainedRunStateOriginal : : matches ( self : Self , definition : @ publication . PublicationContract , wire : String , revision : Int64 , key : String , ) - > Bool"
-        },
-        {
-          "name": "ClientRetainedRunStateOriginal::requires_dependent_model_unknown_proof",
-          "declaration": "ClientRetainedRunStateOriginal : : requires_dependent_model_unknown_proof ( self : Self , ) - > Bool"
-        },
-        {
-          "name": "ClientRetainedRunStateOriginal::requires_model_proof",
-          "declaration": "ClientRetainedRunStateOriginal : : requires_model_proof ( self : Self , ) - > Bool"
         },
         {
           "name": "ClientRetainedRunStateOriginal::resolve",
@@ -107561,7 +107556,7 @@
     },
     {
       "module": "src/client_host_wasm/sdk_run_state.mbt",
-      "sha256": "08200a37af058889b3c75b9d6cf9871ae4192288abf12a18ced2e7ed969f39a5",
+      "sha256": "9432b17690fdd022a2b0a481942655dd471c69d82f92623d76bfb478e6c4f789",
       "operations": [
         {
           "name": "[T]with_sdk_file_state_snapshot",

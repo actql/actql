@@ -17,19 +17,30 @@ fn saved_sdk_run_state_wire(
   }
   let submitted = @host.client_saved_submission_record(snapshot)
   guard submitted.run_admission is Some(_) &&
-    submitted.run_state_original is Some(wire) &&
-    submitted.run_state_observation is Some((revision, Some(key))) else {
+    submitted.run_state_original is Some(_) &&
+    submitted.run_state_observation is Some((_, Some(_))) else {
     return Err(-42)
   }
-  // A decoded row is not enough: the snapshot's existing nested validator has
-  // already admitted these same originals. Require their SDK provenance too.
+  // Saved SDK status additionally requires the original SDK compiler provenance.
   guard @host.decode_client_run_journal_row_with_observation_originals(row.body)
-    is Ok((run, Some(_), Some(_))) &&
-    retained.matches(run.definition, wire, revision, key) &&
-    retained.resolve() is Ok(state) else {
+    is Ok((run, Some(_), Some(_))) else {
     return Err(-32)
   }
-  Ok(@utf8.encode(state.state_wire()))
+  let restored : Result[
+    @host.ClientSavedRunState?,
+    @host.ClientSavedRunStateRestoreIssue[Unit],
+  ] = @host.restore_client_saved_run_state(
+    run.definition,
+    row.revision,
+    None,
+    submitted.run_state_original,
+    submitted.run_state_observation,
+    Some(retained),
+  )
+  match restored {
+    Ok(Some(state)) => Ok(@utf8.encode(state.state_wire))
+    _ => Err(-32)
+  }
 }
 
 ///|

@@ -70,20 +70,22 @@ fn journal_metadata_original_read_resources(
   retained_limit : Int64,
   shared_wal_bytes? : Int64 = 0L,
   workspace? : Int64 = 1048576L,
+  read_execution_limit? : Int64 = 67108864L,
 ) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
+  let arena_bytes = 256L * mib
   let host = @arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    256L * mib,
+    arena_bytes,
     {
       planning_work: 4096,
       attempts: 2048,
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: 256L * mib,
+      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
     },
     65536L,
     journal_shared_wal_bytes=shared_wal_bytes,
@@ -100,7 +102,7 @@ fn journal_metadata_original_read_resources(
       holdings: 256,
       transfer_bytes: 16L * mib,
       retained_bytes: retained_limit,
-      execution_bytes: 64L * mib,
+      execution_bytes: read_execution_limit,
     })
     .unwrap() {
     @arena.PreparedDomain(value) => value
