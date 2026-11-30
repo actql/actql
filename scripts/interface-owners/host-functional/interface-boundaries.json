@@ -15310,7 +15310,7 @@
               },
               {
                 "path": "adapters/host-common/sqlite-format-inspection.mts",
-                "anchor": "closeFile(outputs.at(-1)!);"
+                "anchor": "closeOriginalSqliteFile(outputs.at(-1)!);"
               }
             ],
             "synchronization": [
@@ -15494,7 +15494,7 @@
               },
               {
                 "path": "adapters/host-common/sqlite-format-inspection.mts",
-                "anchor": "closeFile(outputs.at(-1)!);"
+                "anchor": "closeOriginalSqliteFile(outputs.at(-1)!);"
               }
             ],
             "synchronization": [
