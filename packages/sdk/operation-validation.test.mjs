@@ -11,6 +11,8 @@ import {originalSubmission, readySubmissionAttempt, submissionEpoch} from './sub
 const admissions = new Map();
 const counterKey = Symbol.for('actql.sdk.operation-validation.test');
 globalThis[counterKey] = admissions;
+const answerPasses = new Map();
+globalThis[Symbol.for('actql.sdk.operation-validation.answer.test')] = answerPasses;
 const names = ['validClientAdmission', 'validSubmissionAttempt', 'validSubmissionLookup',
   'validRequestLookup', 'validRequestCancellation', 'validCancellationAttempt',
   'validCancellationLookup', 'validDeliveryAttemptLookup', 'validCheckOutcome',
@@ -30,9 +32,32 @@ ${names.map(name => `export function ${name}(...args) {
   return result;
 }`).join('\n')}`;
 const wrapperUrl = `data:text/javascript,${encodeURIComponent(wrapper)}`;
+const answerSource = new URL('./internal/checkpoint-answer-construction.generated.mjs', import.meta.url).href;
+const checkpoints = new URL('./checkpoints.mjs', import.meta.url).href;
+const answerWrapper = `import {createCheckpointAnswerCodec as original} from ${JSON.stringify(answerSource)};
+export * from ${JSON.stringify(answerSource)};
+export function createCheckpointAnswerCodec(...args) {
+  const codec = original(...args);
+  const passes = globalThis[Symbol.for('actql.sdk.operation-validation.answer.test')];
+  return Object.freeze({...codec,
+    prepareAnswerCandidate(...values) {
+      passes.set('prepareAnswerCandidate', (passes.get('prepareAnswerCandidate') ?? 0) + 1);
+      return codec.prepareAnswerCandidate(...values);
+    },
+    encodeSignerSignature(...values) {
+      passes.set('encodeSignerSignature', (passes.get('encodeSignerSignature') ?? 0) + 1);
+      return codec.encodeSignerSignature(...values);
+    },
+  });
+}`;
+const answerWrapperUrl = `data:text/javascript,${encodeURIComponent(answerWrapper)}`;
 const hook = registerHooks({resolve(specifier, context, nextResolve) {
   if (specifier === '@actql/client-wire' && context.parentURL?.includes('/packages/sdk/')) {
     return {url: wrapperUrl, shortCircuit: true};
+  }
+  if (context.parentURL === checkpoints &&
+      specifier === './internal/checkpoint-answer-construction.generated.mjs') {
+    return {url: answerWrapperUrl, shortCircuit: true};
   }
   return nextResolve(specifier, context);
 }});
@@ -70,10 +95,11 @@ const assertPasses = expected => assert.deepEqual(Object.fromEntries(admissions)
 for (const kind of ['effect_set', 'model_invocation']) {
   for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
     test(`${action} ${kind} constructs each signed CID once from the admitted Summary`, async t => {
-      const model = kind === 'model_invocation';
-      const summary = model ? JSON.parse(readFileSync(new URL(
-        '../../portability/corpus/model-invocation-scope.json', import.meta.url))).summary
-        : {checkpointId: 'checkpoint', checkpointCid: cid('c'), kind,
+      const model = kind === 'model_invocation' ? JSON.parse(readFileSync(new URL(
+        '../../portability/corpus/model-invocation-scope.json', import.meta.url))) : undefined;
+      if (model) t.mock.timers.enable({apis: ['Date'], now: Date.parse(model.decided_at)});
+      const summary = model?.summary ??
+        {checkpointId: 'checkpoint', checkpointCid: cid('c'), kind,
           phase: 'commit', subject: {kind: 'run_unit', runId: 'run', runDefinitionCid: cid('b')},
           requiredArtifact: {type: 'effect_set_preview', cid: cid('d')},
           reviewProjectionCid: cid('e'), requirements: ['effect_scope_approved'],
@@ -129,10 +155,13 @@ test('raw Model signing admits its copied Summary once and preserves the indepen
     Buffer.from('302e020100300506032b657004220420', 'hex'),
     Buffer.from(Array.from({length: 32}, (_, index) => index))])});
   admissions.clear();
+  answerPasses.clear();
   const answer = await signedAnswer(value.summary, 'approved', {
     keyId: 'fixture-reviewer-key', reviewerId: 'fixture-reviewer',
     sign: bytes => sign(null, bytes, key)}, value.decided_at);
-  assertPasses({validCheckpointPage: 1});
+  assertPasses({});
+  assert.deepEqual(Object.fromEntries(answerPasses),
+    {prepareAnswerCandidate: 1, encodeSignerSignature: 2});
   assert.equal(answer.resolutionWire, value.expected_resolution_wire);
   assert.equal(answer.approvalEvidenceWire, value.expected_approval_evidence_wire);
 });
@@ -151,11 +180,14 @@ test('application signature output keeps the existing envelope limit before reso
   });
   let signatures = 0;
   admissions.clear();
+  answerPasses.clear();
   await assert.rejects(f.client.reject(summary.checkpointId, {signer: {
     keyId: 'key', reviewerId: 'reviewer', sign() {signatures++; return 'A'.repeat(16384);},
-  }}), {code: 'InvalidCheckpointAnswer'});
+  }}), {name: 'TypeError', message: 'InvalidCheckpointSignature'});
   assert.equal(signatures, 1);
-  assert.equal(admissions.get('validResolveItem'), 1);
+  assert.equal(admissions.get('validResolveItem'), undefined);
+  assert.deepEqual(Object.fromEntries(answerPasses),
+    {prepareAnswerCandidate: 1, encodeSignerSignature: 1});
   assert.deepEqual(f.calls, ['connect', 'checkpoints']);
 });
 
