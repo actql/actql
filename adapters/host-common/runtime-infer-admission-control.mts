@@ -11,7 +11,12 @@ type StoredMaterials = Readonly<{materialsWire: string; resultPolicyOriginal: Re
 type CompiledInfer = Readonly<{kind: string; preparedEvidence: Wire; authorization: Wire}>;
 type MaterialReservation = Readonly<{parent: unknown; input: unknown}>;
 type Profiles = readonly [boolean, boolean, boolean, boolean, boolean, boolean, boolean];
-type RetainedRun = EvidenceWires & Readonly<{original: StoredMaterials; runDefinitionCid: string; request: unknown}>;
+type RetainedRun = EvidenceWires & Readonly<{
+  original: StoredMaterials;
+  runDefinitionCid: string;
+  request: unknown;
+  journalCompilation?: Readonly<{prepared: unknown; compiled: CompiledInfer; definition: unknown; original: object}>;
+}>;
 type RestoredRun = Readonly<{compiled: CompiledInfer; prepared: unknown}>;
 type InferAdmissionControl = Readonly<{
   compiledInferEvaluationPolicy(compiled: CompiledInfer): ResultPolicy | undefined;
@@ -46,6 +51,7 @@ type CommonInferAdmissionBindings = Readonly<{
   clientProgramIssueRequestInferRunMaterials(parent: unknown, input: unknown, request: unknown,
     compiled: unknown, definition: unknown): unknown;
   clientProgramMatchesRequestIdentity(prepared: unknown, request: unknown): boolean;
+  clientProgramRequestProgramCompilationOriginal?(parent: unknown, input: unknown): unknown;
 }>;
 
 type InferAdmissionPorts = Readonly<{
@@ -83,6 +89,7 @@ export function createInferAdmissionControls(moon: CommonInferAdmissionBindings,
       // funded port must never fall back to the standalone wire projection.
       let materialsWire: string;
       let selected: object;
+      let journalCompilation: RetainedRun['journalCompilation'];
       if (funded === undefined) {
         materialsWire = compiledRunResult(moon.clientProgramIssueInferRunMaterials(
           value, token(definition), environment!, parameters!), 'RunHostInferMaterialsRejected') as string;
@@ -92,8 +99,9 @@ export function createInferAdmissionControls(moon: CommonInferAdmissionBindings,
             typeof moon.clientProgramIssueRequestInferRunMaterials !== 'function') {
           throw new TypeError('Missing Client original Infer material reservation');
         }
+        const originalDefinition = token(definition);
         const captured = compiledRunResult(moon.clientProgramIssueRequestInferRunMaterials(
-          funded.parent, funded.input, request, value, token(definition)), 'RunHostInferMaterialsRejected');
+          funded.parent, funded.input, request, value, originalDefinition), 'RunHostInferMaterialsRejected');
         if (typeof captured !== 'object' || captured === null) {
           throw new TypeError('Missing Client original Infer material owner');
         }
@@ -104,14 +112,31 @@ export function createInferAdmissionControls(moon: CommonInferAdmissionBindings,
         }
         selected = original;
         materialsWire = wire;
+        const compilation = moon.clientProgramRequestProgramCompilationOriginal?.(funded.parent, funded.input);
+        if (typeof compilation === 'object' && compilation !== null) {
+          journalCompilation = Object.freeze({
+            prepared: checkedProgram, compiled, definition: originalDefinition, original: compilation,
+          });
+        }
       }
       originalInferRunTokens.set(selected, Object.freeze({
         original: Object.freeze({materialsWire, resultPolicyOriginal}),
         runDefinitionCid: definition.identity,
         request,
         prepared: compiled.preparedEvidence.wire, authorization: compiled.authorization.wire,
+        journalCompilation,
       }));
       return selected;
+    },
+    originalInferRunJournalCompilation(selected: object, prepared: unknown, compiled: unknown,
+      definition: unknown, request: unknown): object {
+      const retained = originalInferRunTokens.get(selected);
+      const compilation = retained?.journalCompilation;
+      if (compilation === undefined || compilation.prepared !== prepared || compilation.compiled !== compiled ||
+          compilation.definition !== token(definition) || retained?.request !== request) {
+        throw new TypeError('Foreign Client original Infer journal compilation');
+      }
+      return compilation.original;
     },
     originalInferRunAdmissionEvidence(selected: unknown, definition: Definition, request: unknown, evidence: EvidenceWires | undefined) {
       const retained = originalInferRunTokens.get(selected as object);

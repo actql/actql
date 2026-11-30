@@ -11,6 +11,7 @@ import type {bindNodeSubmissionEpochCustody} from './client-submission-epoch-sto
 
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
 import type {NodeValuesInstalledPolicy} from './client-values-journal-adoption.mjs';
+import type {inferTaskRunAdmission} from './local-model-content-publication.mjs';
 
 type Store = Pick<ReturnType<typeof bindLocalSqliteStore>, 'read' | 'writeStamped'>;
 type Epoch = ReturnType<typeof bindNodeSubmissionEpochCustody>;
@@ -180,8 +181,9 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
 }
 
 type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
+type ModelPlan = ReturnType<typeof inferTaskRunAdmission> & Readonly<{originalInferRun: object}>;
 const acceptedPlanOriginals = new WeakMap<AcceptedNodeValuesFirstWrite,
-  Readonly<{plan: ValuesPlan; request: object}>>();
+  Readonly<{plan: ValuesPlan | ModelPlan; request: object}>>();
 
 export function matchesNodeValuesFirstWritePlan(accepted: AcceptedNodeValuesFirstWrite,
   plan: object, request: unknown): boolean {
@@ -190,7 +192,11 @@ export function matchesNodeValuesFirstWritePlan(accepted: AcceptedNodeValuesFirs
 }
 
 type PlanAdmission = Omit<Admission,
-  'prepared' | 'compiled' | 'definition' | 'runStartedAt' | 'installedPolicy' | 'retention'>;
+  'prepared' | 'compiled' | 'definition' | 'runStartedAt' | 'installedPolicy' | 'retention' | 'infer'>;
+type ModelPlanAdmission = Omit<PlanAdmission, 'compilation'> &
+  Pick<Admission, 'prepared' | 'installedPolicy' | 'retention'> & Readonly<{
+    fundMaterials: NonNullable<Admission['infer']>['fund'];
+  }>;
 
 // The same checked Plan used by the installed publisher supplies first-write
 // originals. The caller keeps the existing Request, compilation and authority.
@@ -198,7 +204,7 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>,
   control: Pick<ReturnType<typeof runtimeCore>['publicationControl'], 'withNodeValuesFirstWriteOriginals'>) {
   const write = installNodeValuesFirstWrite(moon, journal.store, journal.epoch);
-  return (plan: ValuesPlan, input: PlanAdmission): AcceptedNodeValuesFirstWrite => {
+  const admitValues = (plan: ValuesPlan, input: PlanAdmission): AcceptedNodeValuesFirstWrite => {
     const owner = sourceFreePlanExecutionOwner(plan);
     const policy = sourceFreeValuesPolicyOriginal(plan);
     if (owner === undefined || policy === undefined || typeof owner.program !== 'object' || owner.program === null) {
@@ -216,4 +222,26 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
     acceptedPlanOriginals.set(accepted, {plan, request: input.request});
     return accepted;
   };
+  return Object.assign(admitValues, {
+    model(plan: ModelPlan, input: ModelPlanAdmission): AcceptedNodeValuesFirstWrite {
+      const {prepared, request, retention, installedPolicy, fundMaterials} = input;
+      if (plan.kind !== 'infer' || plan.requestIdentity !== request) {
+        throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+      }
+      const material = plan.originalInferRun;
+      const accepted = journal.withPublisherInstallation(moon, (_, selectedPolicy) => {
+        if (selectedPolicy === undefined || selectedPolicy !== installedPolicy) {
+          throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+        }
+        return control.withNodeValuesFirstWriteOriginals(plan.compiled, plan.runDefinition, retention,
+          (compiled, definition, originalRetention, compilation) => {
+            if (compilation === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+            return write({...input, compiled, compilation, definition, retention: originalRetention,
+              runStartedAt: plan.createdAt, infer: {original: material, fund: fundMaterials}});
+          }, {material, prepared, request});
+      });
+      acceptedPlanOriginals.set(accepted, {plan, request});
+      return accepted;
+    },
+  });
 }

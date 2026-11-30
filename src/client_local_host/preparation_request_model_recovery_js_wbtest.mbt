@@ -777,6 +777,14 @@ test "warm INFER material serializer uses its original Request capacity and reta
     f.prepared,
   ).unwrap()
   let capacity = f.parent.program_capacity.unwrap()
+  let compilation = f.parent.program_compilation.unwrap()
+  assert_true(
+    physical_equal(
+      request_program_compilation_original(f.parent, f.input).unwrap(),
+      compilation,
+    ),
+  )
+  assert_true(request_program_compilation_original(f.parent, []) is None)
   let before = @resources.preparation_capacity_working_extents(
     capacity,
     f.input,
@@ -801,6 +809,12 @@ test "warm INFER material serializer uses its original Request capacity and reta
     ),
   )
   let after = @resources.preparation_capacity_working_extents(capacity, f.input).unwrap()
+  assert_true(
+    physical_equal(
+      request_program_compilation_original(f.parent, f.input).unwrap(),
+      compilation,
+    ),
+  )
   assert_true(after.0 > before.0)
   assert_true(after.1 >= before.1)
   let unchanged = request_preparation_accounting(f.parent)
@@ -817,6 +831,7 @@ test "warm INFER material serializer uses its original Request capacity and reta
   assert_eq(request_preparation_accounting(f.parent), unchanged)
   assert_false(@resources.return_preparation_body_borrow(f.holder).unwrap())
   abort_request_preparation_after_cleanup(f.parent).unwrap()
+  assert_true(request_program_compilation_original(f.parent, f.input) is None)
   assert_eq(@resources.ledger_usage(f.parent.ledger).live_reservations, 0)
 }
 
