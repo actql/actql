@@ -100776,7 +100776,7 @@
     },
     {
       "module": "src/cmd/native_client/local_command_check.mbt",
-      "sha256": "4dad45cda0f5f32f70dad3fbd6e2d5c2f69c522dd1c69a0472d65fe03607dada",
+      "sha256": "2a1d7b37a797c4f7cdd9c2bf514930ca493b8da63b35f35e085b0108514a343c",
       "exports": [],
       "operations": [
         {

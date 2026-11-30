@@ -1011,6 +1011,15 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             child,
             prepared=(self, configuration, capture),
           )
+        } else if local_quick_query_requested(operation, child) {
+          let runtime = preparation_runtime.unwrap_or_else(() => {
+            stop("LocalBusinessOriginalUnavailable")
+          })
+          return Ok(
+            self.execute_original_quick_query(
+              host, capture, configuration, runtime, input_root, operation, child,
+            ),
+          )
         } else if operation == "result" {
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
