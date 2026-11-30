@@ -5,9 +5,12 @@ import test from 'node:test';
 import {firstM1AccountConfiguration, firstM1ProviderId, firstM1InferEntryId,
   firstM1ReviewerId} from './fixtures/first-m1-selected-account.mjs';
 
+type Entry = {entry_id: string; outcome: string; principal: {any_of: string[]};
+  exclusions: unknown[]; connection: unknown; resource: unknown; operation: unknown};
+type AccountConfiguration = {version: string; account_id: string; entries: Entry[]};
 const task = 'sha256:' + '1'.repeat(64);
 test('first M1 selected Account delegates Model and limits raw capture to the same original tuple', () => {
-  const value = JSON.parse(firstM1AccountConfiguration('selected-local-principal', task));
+  const value: AccountConfiguration = JSON.parse(firstM1AccountConfiguration('selected-local-principal', task));
   assert.equal(value.version, 'actql-execution-account-config/0.1');
   assert.equal(value.account_id, 'first-m1-owner');
   assert.equal(firstM1ProviderId, 'models/fixture');
@@ -32,8 +35,8 @@ test('first M1 selected Account delegates Model and limits raw capture to the sa
 test('first M1 selected Account authors sorted input fields without changing principal text', () => {
   const principal = 'original e\u0301\r\n';
   const wire = firstM1AccountConfiguration(principal, task);
-  const value = JSON.parse(wire);
-  const checkOrder = item => {
+  const value: AccountConfiguration = JSON.parse(wire);
+  const checkOrder = (item: unknown): void => {
     if (Array.isArray(item)) {for (const value of item) checkOrder(value);}
     else if (item !== null && typeof item === 'object') {
       assert.deepEqual(Object.keys(item), Object.keys(item).sort());
@@ -51,7 +54,7 @@ test('first M1 selected name ceiling is existing UTF16 units rather than UTF8 or
   assert.equal(JSON.parse(firstM1AccountConfiguration(principal, task))
     .entries[0].principal.any_of[0], principal);
   for (const invalid of ['', null, {}, 'a'.repeat(513), '\ud83d\ude00'.repeat(257)]) {
-    assert.throws(() => firstM1AccountConfiguration(invalid, task), TypeError);
+    assert.throws(() => Reflect.apply(firstM1AccountConfiguration, undefined, [invalid, task]), TypeError);
   }
   for (const invalid of ['', task.slice(0, -1), 'sha256:' + 'A'.repeat(64)]) {
     assert.throws(() => firstM1AccountConfiguration('original', invalid), TypeError);

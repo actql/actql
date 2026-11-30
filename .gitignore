@@ -5435,3 +5435,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/vector-pool-source-input.mjs
 /scripts/vector-pool-source.test.d.mts
 /scripts/vector-pool-source.test.mjs
+/adapters/host-node/fixtures/client-check-source-environment.d.mts
+/adapters/host-node/fixtures/client-check-source-environment.mjs
+/scripts/first-m1-selected-account.test.d.mts
+/scripts/first-m1-selected-account.test.mjs
+/scripts/fixtures/first-m1-selected-account.d.mts
+/scripts/fixtures/first-m1-selected-account.mjs

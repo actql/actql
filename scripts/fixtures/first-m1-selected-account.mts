@@ -4,7 +4,7 @@ export const firstM1ProviderId = 'models/fixture';
 export const firstM1InferEntryId = 'first-m1-infer';
 export const firstM1ReviewerId = 'first-m1-reviewer';
 
-export function firstM1AccountConfiguration(principal, modelTaskCid) {
+export function firstM1AccountConfiguration(principal: string, modelTaskCid: string) {
   // Same initial Account name domain, UTF-16 units, NOT UTF-8/wire bytes.
   // Common remains authoritative for normalization, shape and admission.
   if (typeof principal !== 'string' || principal.length === 0 || principal.length > 512 ||
