@@ -1,7 +1,7 @@
 // Independent finite allocation oracle. IDs represent allocations; values and
 // reference counts do not create or collapse identities. No production byte
 // measurements are inferred from this model.
-export const maximum = (1n << 63n) - 1n;
+export const maximum: bigint = (1n << 63n) - 1n;
 type Extents = Readonly<{retained: bigint; execution: bigint}>;
 type AllocationId = string | number;
 type Allocation<Id extends AllocationId> = Readonly<{id: Id; bytes: bigint}>;
