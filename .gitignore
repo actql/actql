@@ -6141,3 +6141,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/generate-check-reason-catalog.test.d.mts
 /scripts/historical-typed-values-binding.test.mjs
 /scripts/historical-typed-values-binding.test.d.mts
+/scripts/asof-search-wire.test.mjs
+/scripts/asof-search-wire.test.d.mts
+/scripts/asof-search.test.mjs
+/scripts/asof-search.test.d.mts
+/scripts/interval-search-wire.test.mjs
+/scripts/interval-search-wire.test.d.mts

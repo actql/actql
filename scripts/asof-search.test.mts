@@ -3,7 +3,10 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {machineCid} from './actql-spec-family.mjs';
 import './asof-search-wire.test.mjs';
-const read = path => JSON.parse(readFileSync(path, 'utf8'));
+type TracedPair = [number, number];
+type Trace = {left: number; right: number; visits: TracedPair[]; eligible: TracedPair[];
+  single_visit: boolean; within_limit: boolean; limit: number; name: string};
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const path = 'spec/contracts/actql-asof-search.json';
 const cid = 'sha256:f6638f0527a537a66cb1bfee82c1d01ae9fb3756356fd6360b514c092f56d3f4';
 test('asof search has an operation-specific pin distinct from row and interval laws', () => {
@@ -12,7 +15,8 @@ test('asof search has an operation-specific pin distinct from row and interval l
   assert.equal(contract.unit, 'pair_visits');
   assert.notEqual(cid, machineCid(read('spec/contracts/actql-interval-search.json')));
   assert.equal(read('spec/contracts/actql-bound-join-laws.json').unit, 'rows');
-  const language = read('spec/spec-family.json').documents.find(d => d.spec_id === 'actql.language');
+  const language = read('spec/spec-family.json').documents.find((d: {spec_id: string}) => d.spec_id === 'actql.language') as
+    {machine_contracts: {path: string}[]};
   assert.deepEqual(language.machine_contracts.filter(r => r.path === path), [
     {path,pointer:'',cid,version:contract.version},
     {path,pointer:'/schemas/limit',cid:'sha256:22b4ebc943770dde101f2f1e6cf70d2627dbc5f70eadbb7f49fc59e8f07651ec',version:contract.version},
@@ -20,7 +24,7 @@ test('asof search has an operation-specific pin distinct from row and interval l
   assert.ok(readFileSync('src/pipeline_check_context/core_contracts.mbt','utf8').replace(/\s+/g,' ').includes(`AsOfSearchRules => "${cid}"`));
 });
 test('asof visit ceilings count rejected pairs independently of ties and selected output', () => {
-  const corpus = read('portability/corpus/asof-search.json');
+  const corpus = read('portability/corpus/asof-search.json') as {version: string; traces: Trace[]};
   assert.equal(corpus.version, 'actql-asof-search-vectors/0.1');
   for (const v of corpus.traces) {
     const seen = new Set();
