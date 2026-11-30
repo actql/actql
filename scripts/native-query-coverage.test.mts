@@ -11,24 +11,26 @@ import {declaredQueryCases, nativeQuerySourceFixture, ownedQueryCases} from
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const repositorySources = readNativeQuerySources(root);
-const sources = nativeQuerySourceFixture();
+const sources: Sources = nativeQuerySourceFixture();
 // FFI-specific controls retain the actual checked-in C bodies/includes, while
 // their Query declarations remain the same bounded selector fixture above.
 const ffiSources = {...repositorySources, ...sources,
   'src/query_integration/moon.pkg': repositorySources['src/query_integration/moon.pkg'],
   'src/native_values_integration/moon.pkg': repositorySources['src/native_values_integration/moon.pkg'],
 };
-const environment = owner => Object.fromEntries(
+const environment = (owner: string): NodeJS.ProcessEnv => Object.fromEntries(
   nativeQueryCoverage.requiredEnvironment[owner].map(name => [name, '1']));
-const select = (owner = 'http-client', input = sources, env = environment(owner),
+type Sources = Parameters<typeof selectNativeQueryTests>[1];
+type Execution = Parameters<typeof assertNativeQueryExecution>[1];
+const select = (owner = 'http-client', input: Sources = sources, env = environment(owner),
   manifest = nativeQueryCoverage) => selectNativeQueryTests(owner, input, env, manifest);
 const query = 'src/query_integration/';
 const jsOnlyNames = ['strategy_cleanup_current_js_wbtest.mbt', 'row_stream_current_js_wbtest.mbt'];
-const caseTargetExclusions = input => Object.entries(input)
+const caseTargetExclusions = (input: Sources) => Object.entries(input)
   .filter(([path]) => path.startsWith(query) || path.startsWith('src/native_values_integration/'))
   .reduce((sum, [, source]) => sum + [...source.matchAll(
     /^#cfg\(\s*target\s*=\s*"(?:js|wasm|wasm-gc)"\s*\)\s*\r?\ntest "/gmu)].length, 0);
-const summary = count => ({status: 0, signal: null,
+const summary = (count: number): Execution => ({status: 0, signal: null,
   stdout: `Total tests: ${count}, passed: ${count}, failed: 0.\n`, stderr: ''});
 
 test('HTTP owns every current HTTP, SQLite, DuckDB and remote-transfer file', () => {
@@ -228,7 +230,7 @@ test('unrelated commands and conformance programs cannot force Query fallback', 
 });
 
 test('transitive imports and literal FFI includes retain unknown environment dependencies', () => {
-  const input = {...sources,
+  const input: Record<string, string> = {...sources,
     'src/provider/moon.pkg': 'import { "actql/actql/second" }',
     'src/second/moon.pkg': 'options("native-stub": ["fixture.c"])',
     'src/second/fixture.c': '#include "../../ffi/reader.inc"',
@@ -320,9 +322,10 @@ test('diagnostic exemptions cannot transfer to another FFI source', () => {
 
 test('unknown file ownership falls back, and empty inventory fails', () => {
   const manifest = structuredClone(nativeQueryCoverage);
-  delete manifest.files['src/query_integration/resident_native_source_wbtest.mbt'];
+  delete (manifest.files as Record<string, (typeof manifest.files)[string]>)['src/query_integration/resident_native_source_wbtest.mbt'];
   assert.equal(select('http-client', sources, environment('http-client'), manifest).mode, 'full-fallback');
-  assert.throws(() => select('http-client', sources, environment('http-client'), {files: {}}), /Missing/u);
+  assert.throws(() => select('http-client', sources, environment('http-client'),
+    {files: {}} as typeof nativeQueryCoverage), /Missing/u);
 });
 
 test('changed known environment or extra test rejects the subset', () => {
@@ -353,7 +356,7 @@ test('exact successful execution summaries are required', () => {
   const count = ownedQueryCases('http-client');
   assert.equal(assertNativeQueryExecution(selection, summary(count)).passed, count);
   for (const result of [summary(0), summary(count - 1), summary(count + 1),
-    {...summary(count), status: 1}, {...summary(count), signal: 'SIGTERM'},
+    {...summary(count), status: 1}, {...summary(count), signal: 'SIGTERM' as const},
     {...summary(count), stdout: ''}, {...summary(count), stdout: 'Total tests: invalid\n'},
     {...summary(count), stdout: `Total tests: ${count}, passed: ${count - 1}, failed: 1.\n`}]) {
     assert.throws(() => assertNativeQueryExecution(selection, result));
@@ -440,7 +443,7 @@ test('the actual fallback retains Native Values and excludes exactly both declar
   const jsOnly = Object.fromEntries(jsOnlyNames.map(file =>
     [file, [...repositorySources[query + file].matchAll(/^test "/gmu)].length]));
   const pkg = repositorySources[query + 'moon.pkg'];
-  const target = file => new RegExp('"' + file.replaceAll('.', '\\.') +
+  const target = (file: string) => new RegExp('"' + file.replaceAll('.', '\\.') +
     '"\\s*:\\s*\\[\\s*"js"\\s*\\]', 'u');
   for (const [file, count] of Object.entries(jsOnly)) {
     assert(count > 0, file);

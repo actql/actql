@@ -9,23 +9,32 @@ import {assertTestExecution} from './test-execution.mjs';
 import {tokens, readPackageTargetOptions} from './portable-core.mjs';
 import {nativeQueryPackages, preparedNativeQuerySoftware} from './native-query-preparation.mjs';
 
-export const nativeQueryCoverage = JSON.parse(readFileSync(
+type NativeQueryEntry = {owners: readonly string[]; tests: readonly string[]; variables: readonly string[]};
+type NativeQueryManifest = {files: Readonly<Record<string, NativeQueryEntry>>;
+  requiredEnvironment: Readonly<Record<string, readonly string[]>>};
+type Sources = Readonly<Record<string, string>>;
+type ExecutionResult = Parameters<typeof assertTestExecution>[3];
+type Counts = NonNullable<ReturnType<typeof assertTestExecution>['counts']>;
+type Selection = {paths: readonly string[]; expected: number; mode: 'subset' | 'full-fallback'; reasons: string[]};
+type RunOptions = {cwd: string | URL; env: NodeJS.ProcessEnv; targetDirectory?: string};
+
+export const nativeQueryCoverage: NativeQueryManifest = JSON.parse(readFileSync(
   new URL('./native-query-coverage.json', import.meta.url), 'utf8'));
 const packagePaths = nativeQueryPackages;
-const inHarnessPackage = path => packagePaths.some(root => path.startsWith(`${root}/`));
+const inHarnessPackage = (path: string) => packagePaths.some(root => path.startsWith(`${root}/`));
 const owners = ['http-client', 'remote-runtime'];
 const environmentReader = /\b(?:get_env_var|(?:secure_)?getenv|environ)\b|ACTQL_TEST_/u;
 const queryReader = /get_env_var|native_duckdb_test_library|native_resident_test_prerequisites|native_duckdb_test_variable|actql_native_sqlite_test_unclosed_coordinator/u;
-const testNames = source => [...source.matchAll(/^test "([^"]+)"/gmu)]
+const testNames = (source: string) => [...source.matchAll(/^test "([^"]+)"/gmu)]
   .map(match => match[1]);
 // Reuse the reviewed Moon source lexer only when target attributes occur.
 // Strings/comments cannot attach an attribute, and unknown conditions refuse
 // counting rather than silently removing a required Native case.
-function nativeTestNames(source) {
+function nativeTestNames(source: string) {
   if (!/#\s*cfg\b/u.test(source)) return testNames(source);
-  const input = tokens(source, true), names = [];
+  const input = tokens(source, true), names: string[] = [];
   const backends = new Set(['js', 'wasm', 'wasm-gc', 'native']);
-  let depth = 0, target;
+  let depth = 0, target: string | undefined;
   for (let index = 0; index < input.length; index++) {
     const item = input[index];
     if (depth === 0 && item.kind === 'symbol' && item.value === '#') {
@@ -51,14 +60,14 @@ function nativeTestNames(source) {
   if (depth !== 0) throw new Error('Unbalanced Native query test source');
   return names;
 }
-const variables = source => [...new Set([
+const variables = (source: string) => [...new Set([
   ...source.matchAll(/"(ACTQL_[A-Z_0-9]+)"/gu),
   ...source.matchAll(/get_env_var\s*\(\s*"([^"]+)"/gu),
 ].map(match => match[1]))].sort();
-const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const identifiers = source => source.match(/\b[a-zA-Z_][a-zA-Z_0-9]*\b/gu) ?? [];
+const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
+const identifiers = (source: string) => source.match(/\b[a-zA-Z_][a-zA-Z_0-9]*\b/gu) ?? [];
 const scopedReadPatch = 'packages/python-local-runtime/native/pre-root/scoped-read-review.patch';
-function includedSource(path, name) {
+function includedSource(path: string, name: string) {
   // Compiler-selected scoped headers are generated from these checked-in
   // inputs. Inspect their source too instead of reading an old build output.
   if (name === 'scoped_read.h' && [
@@ -73,8 +82,8 @@ function includedSource(path, name) {
 
 // Package-local helper reachability is conservative: comments/unused identifiers
 // can trigger fallback. Function values and aliases count, not only direct calls.
-function queryEnvironmentHelpers(sources) {
-  const functions = new Map();
+function queryEnvironmentHelpers(sources: Sources) {
+  const functions = new Map<string, string>();
   for (const [path, source] of Object.entries(sources)) {
     if (!path.endsWith('.mbt') || !inHarnessPackage(path) && /_(?:wb|bb)?test\.mbt$/u.test(path)) continue;
     const starts = [...source.matchAll(/^(?:(?:(?:pub|priv) )?(?:extern "[^"]+" )?fn(?:\[[^]*?\])?\s+([a-zA-Z_][a-zA-Z_0-9]*)\b|test\b)/gmu)];
@@ -88,7 +97,7 @@ function queryEnvironmentHelpers(sources) {
       }
     }
   }
-  const affected = new Set();
+  const affected = new Set<string>();
   let changed = true;
   while (changed) {
     changed = false;
@@ -104,15 +113,15 @@ function queryEnvironmentHelpers(sources) {
 
 // Count the same positive literal target lists that Moon selects. Unfamiliar
 // expressions fail closed; they never lower the required execution count.
-function nativeQueryTargets(sources) {
-  const targets = new Map();
-  const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
+function nativeQueryTargets(sources: Sources) {
+  const targets = new Map<string, boolean>();
+  const symbol = (token: ReturnType<typeof tokens>[number] | undefined, value: string) => token?.kind === 'symbol' && token.value === value;
   const backends = new Set(['js', 'wasm', 'wasm-gc', 'native']);
   for (const root of packagePaths) {
     const source = sources[`${root}/moon.pkg`];
     if (typeof source !== 'string') throw new Error(`Missing native package metadata: ${root}`);
     const list = tokens(source);
-    let packageNative = true, clause;
+    let packageNative = true, clause: ReturnType<typeof readPackageTargetOptions> | undefined;
     for (let index = 0; index < list.length; index++) {
       const token = list[index];
       if (token.kind === 'word' && token.value === 'supported_targets') {
@@ -175,12 +184,12 @@ function nativeQueryTargets(sources) {
       targets.set(`${root}/${file}`, packageNative && names.includes('native'));
     }
   }
-  return path => targets.get(path) ?? targets.get(packagePaths.find(root => path.startsWith(`${root}/`)));
+  return (path: string) => targets.get(path) ?? targets.get(packagePaths.find(root => path.startsWith(`${root}/`))!);
 }
 
-export function readNativeQuerySources(root) {
-  const sources = {};
-  function visit(path) {
+export function readNativeQuerySources(root: string) {
+  const sources: Record<string, string> = {};
+  function visit(path: string) {
     for (const entry of readdirSync(join(root, path), {withFileTypes: true})) {
       const name = `${path}/${entry.name}`;
       if (entry.isDirectory()) visit(name);
@@ -193,7 +202,7 @@ export function readNativeQuerySources(root) {
   // Include literal FFI headers outside src too; an imported C implementation
   // must not hide its environment dependency behind a quoted include.
   for (const path of Object.keys(sources)) readIncludes(path);
-  function readIncludes(path) {
+  function readIncludes(path: string) {
     if (!/\.(?:c|cc|cpp|h|inc)$/u.test(path)) return;
     for (const [, name] of sources[path].matchAll(/^\s*#\s*include\s*"([^"\n]+)"/gmu)) {
       const included = includedSource(path, name);
@@ -206,10 +215,10 @@ export function readNativeQuerySources(root) {
   return sources;
 }
 
-function queryDependencySources(sources, reasons) {
-  const packages = new Set(), files = new Set(), pending = [...packagePaths];
+function queryDependencySources(sources: Sources, reasons: string[]) {
+  const packages = new Set<string>(), files = new Set<string>(), pending = [...packagePaths];
   while (pending.length) {
-    const path = pending.pop();
+    const path = pending.pop()!;
     if (packages.has(path)) continue;
     packages.add(path);
     const metadata = sources[`${path}/moon.pkg`];
@@ -244,7 +253,7 @@ function queryDependencySources(sources, reasons) {
   }
   const pendingFiles = [...files];
   while (pendingFiles.length) {
-    const path = pendingFiles.pop(), source = sources[path];
+    const path = pendingFiles.pop()!, source = sources[path];
     if (source === undefined) {
       reasons.push(`missing query FFI input: ${path}`);
       continue;
@@ -262,7 +271,7 @@ function queryDependencySources(sources, reasons) {
     .map(path => [path, sources[path]]));
 }
 
-function unreviewedEnvironmentSource(path, source) {
+function unreviewedEnvironmentSource(path: string, source: string) {
   if (path === 'src/platform_native/remote_journal/inspection_stub.c')
     return source.replace('getenv("TMPDIR")', '');
   // These switches emit optional diagnostics; neither chooses Query fixtures
@@ -281,13 +290,13 @@ function unreviewedEnvironmentSource(path, source) {
   return source;
 }
 
-export function selectNativeQueryTests(owner, sources, env,
-  manifest = nativeQueryCoverage) {
+export function selectNativeQueryTests(owner: string, sources: Sources, env: NodeJS.ProcessEnv,
+  manifest = nativeQueryCoverage): Selection {
   if (!owners.includes(owner)) throw new Error(`Unknown native harness: ${owner}`);
   const entries = Object.entries(manifest.files ?? {});
   if (entries.length === 0) throw new Error('Missing native query ownership inventory');
-  const selected = [];
-  const reasons = [];
+  const selected: string[] = [];
+  const reasons: string[] = [];
   let expected = 0;
   let total = 0;
   const dependencies = queryDependencySources(sources, reasons);
@@ -357,17 +366,17 @@ export function selectNativeQueryTests(owner, sources, env,
     mode: reasons.length ? 'full-fallback' : 'subset', reasons};
 }
 
-export function assertNativeQueryExecution(selection, result) {
+export function assertNativeQueryExecution(selection: Selection, result: ExecutionResult): Counts {
   const checked = assertTestExecution('moon', 'moon',
     ['test', ...selection.paths, '--target', 'native'], result);
-  if (checked.counts.passed !== selection.expected) {
+  if (checked.counts!.passed !== selection.expected) {
     throw new Error(`Native query coverage mismatch: expected ${selection.expected}, ` +
-      `executed ${checked.counts.passed}`);
+      `executed ${checked.counts!.passed}`);
   }
-  return checked.counts;
+  return checked.counts!;
 }
 
-export async function runNativeQueryTests(moon, owner, {cwd, env, targetDirectory}) {
+export async function runNativeQueryTests(moon: string, owner: string, {cwd, env, targetDirectory}: RunOptions) {
   const root = cwd instanceof URL ? fileURLToPath(cwd) : cwd;
   const selection = selectNativeQueryTests(owner, readNativeQuerySources(root), env);
   const prepared = preparedNativeQuerySoftware(root, env);
@@ -388,7 +397,7 @@ export async function runNativeQueryTests(moon, owner, {cwd, env, targetDirector
   // Keep one enclosing caller budget and the exact original build tree and
   // execution argv. Build-only executes no cases; Moon's unchanged execution
   // command includes its normal incremental freshness check.
-  async function runPhase(phase, commandArgs) {
+  async function runPhase(phase: 'compile' | 'execute', commandArgs: readonly string[]) {
     const started = performance.now(); let succeeded = false;
     try {
       const child = spawn(moon, commandArgs,
@@ -404,7 +413,7 @@ export async function runNativeQueryTests(moon, owner, {cwd, env, targetDirector
       child.stderr.on('data', chunk => {
         process.stderr.write(chunk); stderr = (stderr + chunk).slice(-65536);
       });
-      const result = await new Promise((resolve, reject) => {
+      const result = await new Promise<ExecutionResult>((resolve, reject) => {
         child.once('error', reject);
         child.once('close', (status, signal) => resolve({status, signal, stdout, stderr}));
       });
