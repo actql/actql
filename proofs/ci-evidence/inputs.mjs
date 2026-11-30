@@ -16,8 +16,11 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '1af5af72a87470e0ebf7914372bf3b093567f8df920aca91a558508c4a2df392',
+  authoredDigest: '7901348b0f034f0245067ffa6ea365883c869b92776397154425cb8844307464',
   previousAuthoredDigests: Object.freeze([
+    '97963eda62bd8157a3dc6813dd6de68e15387b31b86c0107a0e437d86279bcd6',
+    '9ac40a067683d213bc8d87c24da2ff79bf7f28081dcd3075bc6574375351549b',
+    '1af5af72a87470e0ebf7914372bf3b093567f8df920aca91a558508c4a2df392',
     '5f54d3936bb997c4a195ac328b1188eef206b67b829313694be3493adf2712f0',
     'a1ce1940cedce09c4d2f357409099ab49170c9c474db91d1d33a27874944210b',
     '81390a6c193290901c63e87d5e45927bad5388c61a22918fea9c199ece908926',
@@ -59,6 +62,8 @@ const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(va
 const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.test(value) &&
   !value.startsWith('/') && !value.split('/').some(part => ['', '.', '..'].includes(part));
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
+export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
+export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -74,7 +79,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/ci-evidence/plan.mjs',
   'proofs/ci-evidence/isolation.mjs', 'proofs/ci-evidence/isolated-mutations.mjs',
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
-  'proofs/ci-evidence/mutation-inventory.mjs',
+  mutationInventoryRuntime,
   'proofs/ci-evidence/mutation-observation.mjs',
   'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', 'proofs/ci-evidence/transport.mjs', 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
@@ -91,6 +96,9 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 // original path and key. Never bind a checkout's untracked emitted bytes.
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
+  [mutationInventoryRuntime, mutationInventoryOriginal],
+  ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
+  ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],
   ['scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.mts'],
@@ -472,7 +480,10 @@ function buildActionInputs({tree, revision, action, runtime}) {
   function bridgeInputs() {
     listing('proofs/events-bridge', true);
     for (const file of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean',
-      'lean-toolchain', 'check.mjs']) add(`proofs/events-bridge/${file}`);
+      'lean-toolchain']) add(`proofs/events-bridge/${file}`);
+    const tooling = proofToolingInputs(tree, ['proofs/events-bridge/check.mjs']);
+    tooling.paths.forEach(add);
+    tooling.unresolved.forEach(reason => unresolved.add(reason));
   }
   // The descriptor is hashed separately, so adding a registered provider
   // cannot reuse evidence solely by copying an old requested scope.

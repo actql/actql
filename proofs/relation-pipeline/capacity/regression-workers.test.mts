@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import { runCapacityRegressionWorkers } from './regression-workers.mjs';
 
-function fixture(t, body) {
+function fixture(t: TestContext, body: string): URL {
   const directory = mkdtempSync(join(tmpdir(), 'actql-capacity-workers-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const path = join(directory, 'worker.mjs');
@@ -27,7 +27,7 @@ test('at most two actual isolates overlap and every exit is joined after its res
     setTimeout(() => { Atomics.sub(counts, 0, 1); Atomics.add(counts, 2, 1); }, 60);
   `);
   const slots = ['js', 'wasm', 'bytes', 'edge', 'history', 'compiler', 'core-js', 'core-wasm', 'custody-js', 'custody-wasm'];
-  const states = [];
+  const states: string[][] = [];
   const records = await runCapacityRegressionWorkers(slots.map(slot => ({ slot, shared })), {
     workerURL, onUpdate(records) { states.push(records.map(({ state }) => state)); },
   });
@@ -38,7 +38,7 @@ test('at most two actual isolates overlap and every exit is joined after its res
   assert.equal(new Set(records.map(({ threadId }) => threadId)).size, 10);
   for (const record of records) {
     assert.equal(record.state, 'closed'); assert.equal(record.exitCode, 0); assert.equal(record.error, undefined);
-    assert.equal(record.result.stderr, record.slot);
+    assert.equal(record.result!.stderr, record.slot);
   }
 });
 
@@ -56,12 +56,12 @@ test('worker exceptions, abnormal exit, missing, duplicate and foreign results n
   for (const record of records.slice(0, -1)) {
     assert.equal(record.result, undefined); assert(record.error);
   }
-  assert.match(records[0].error, /OriginalWorkerFailure/);
+  assert.match(records[0].error!, /OriginalWorkerFailure/);
   assert.equal(records[1].exitCode, 17);
-  assert.match(records[2].error, /Missing or duplicate/);
-  assert.match(records[3].error, /Missing or duplicate/);
-  assert.match(records[4].error, /Foreign/);
-  assert.equal(records.at(-1).exitCode, 0); assert.equal(records.at(-1).result.status, 1);
+  assert.match(records[2].error!, /Missing or duplicate/);
+  assert.match(records[3].error!, /Missing or duplicate/);
+  assert.match(records[4].error!, /Foreign/);
+  assert.equal(records.at(-1)!.exitCode, 0); assert.equal(records.at(-1)!.result!.status, 1);
 });
 
 test('evidence errors fail only after all actual worker exits, and duplicate planned slots never launch', async t => {
