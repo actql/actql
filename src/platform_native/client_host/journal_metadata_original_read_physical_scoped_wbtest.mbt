@@ -70,6 +70,7 @@ fn journal_metadata_original_read_resources(
   retained_limit : Int64,
   shared_wal_bytes? : Int64 = 0L,
   workspace? : Int64 = 1048576L,
+  read_execution_limit? : Int64 = 67108864L,
 ) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
   let arena_bytes = 256L * mib
@@ -101,7 +102,7 @@ fn journal_metadata_original_read_resources(
       holdings: 256,
       transfer_bytes: 16L * mib,
       retained_bytes: retained_limit,
-      execution_bytes: 64L * mib,
+      execution_bytes: read_execution_limit,
     })
     .unwrap() {
     @arena.PreparedDomain(value) => value
