@@ -6,9 +6,32 @@ import {pollSdkPreparation,sdkPreparedRequest,prepareSdkTransport,startSdkTransp
   pollSdkTransport,sdkTransportRawObservation,pollSdkDecode,takeSdkDecodedResult,
   cancelSdkPreparation,cleanupSdkPreparation} from './_internal/intercepted-request.mjs';
 
+type PreparationOptions = Parameters<typeof prepareTypeSafeDecisionRequest>[0];
+type Preparation = ReturnType<typeof prepareTypeSafeDecisionRequest>;
+type Question = PreparationOptions['options']['questions'][string];
+type ObservedDecision = {
+  answers: {constructor: {choice: string; probabilities: Record<string, number>};
+    score: {score: number}; boolean: {probability: number}};
+  usage: unknown;
+  rounding: unknown;
+  response: {modelId: string; body: object};
+};
+
+function prepared(handle: Preparation) {
+  const request = sdkPreparedRequest(handle);
+  assert.ok(request);
+  return request;
+}
+
+function checkRaw(handle: Preparation, expected: Uint8Array) {
+  const raw = sdkTransportRawObservation(handle);
+  assert.ok(raw);
+  assert.deepEqual(raw.body, expected);
+}
+
 const state=['é\r\né\n😀',0,false,null,{text:''}];
 const choice=Object.fromEntries([['constructor',''],['toString','é\r\n'],['other','é']]);
-const questions=Object.fromEntries([
+const questions=Object.fromEntries<Question>([
   ['constructor',{type:'choice',instructions:'',criteria:choice}],
   ['score',{type:'score',instructions:'é\r\n',criteria:['','middle','high']}],
   ['boolean',{type:'boolean',instructions:''}],
@@ -22,13 +45,13 @@ const responseWire='{"model":"reported-jev","answers":{"constructor":{"type":"ch
 const responseBytes=new TextEncoder().encode(responseWire);
 const limits={maxBytes:responseBytes.length,maxChunkBytes:responseBytes.length,
   maxChunks:2,maxHeaderBytes:64,observedHeaders:['content-type']};
-const prepare=(overrides={})=>prepareTypeSafeDecisionRequest({modelId:'jev-latest',
+const prepare=(overrides: Partial<PreparationOptions> = {})=>prepareTypeSafeDecisionRequest({modelId:'jev-latest',
   baseURL:'https://fixture.invalid/v1',apiKey:'private-fixture-only',
   options:{state,questions},maxRequestBytes:4096,maxHeaderBytes:4096,maxHeaders:16,
   notify(){},...overrides});
-async function until(read,kind){for(let i=0;i<40;i++){const value=read();
+async function until<T extends {kind: string}>(read: () => T,kind: T['kind']){for(let i=0;i<40;i++){const value=read();
   if(value.kind===kind)return value;await turn();}assert.fail(`Finite native ${kind} unavailable`);}
-async function release(handle){for(let i=0;i<40;i++){if(cleanupSdkPreparation(handle))return;
+async function release(handle: Preparation){for(let i=0;i<40;i++){if(cleanupSdkPreparation(handle))return;
   await turn();}assert.fail('Original native SDK cleanup incomplete');}
 
 test('actual native SDK captures all questions in one unchanged array-state request with zero network',async t=>{
@@ -39,7 +62,7 @@ test('actual native SDK captures all questions in one unchanged array-state requ
     assert.deepEqual(JSON.parse(body),expected);return true;}});
   t.after(()=>release(handle));
   await until(()=>pollSdkPreparation(handle),'ready');
-  const request=sdkPreparedRequest(handle);
+  const request=prepared(handle);
   assert.equal(request.url,'https://fixture.invalid/v1/systemone');
   assert.equal(request.method,'POST');
   assert.deepEqual(JSON.parse(request.body),expected);
@@ -54,6 +77,7 @@ test('native fixed transport starts once and preserves actual raw answer values 
   await until(()=>pollSdkPreparation(handle),'ready');
   prepareSdkTransport(handle,{responseLimits:limits,fetch(url,init){calls++;
     assert.equal(url,'https://fixture.invalid/v1/systemone');
+    assert.ok(init && typeof init.body === 'string');
     assert.equal(init.redirect,'error');
     assert.equal(new Headers(init.headers).get('authorization'),'Bearer private-fixture-only');
     assert.deepEqual(JSON.parse(init.body),expected);
@@ -62,7 +86,7 @@ test('native fixed transport starts once and preserves actual raw answer values 
   assert.throws(()=>startSdkTransport(handle),{code:'SdkTransportStartRefused'});
   await until(()=>pollSdkTransport(handle),'response');
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSdkDecodedResult(handle);
+  const decoded=takeSdkDecodedResult(handle) as ObservedDecision;
   assert.equal(Object.hasOwn(decoded.answers,'constructor'),true);
   assert.equal(decoded.answers.constructor.choice,'other');
   assert.deepEqual(decoded.answers.constructor.probabilities,
@@ -71,7 +95,7 @@ test('native fixed transport starts once and preserves actual raw answer values 
   assert.equal(decoded.answers.boolean.probability,0.25);
   assert.deepEqual(decoded.usage,{inputTokens:0,outputTokens:3});
   assert.deepEqual(decoded.rounding,{probabilityDecimals:2,scoreDecimals:2});
-  assert.deepEqual(sdkTransportRawObservation(handle).body,responseBytes);
+  checkRaw(handle, responseBytes);
   assert.equal(calls,1);
   // SDK answers/rounding are observations only. Common must still validate
   // every original question/distribution/profile and native completeness.
@@ -82,15 +106,15 @@ test('configured native model fallback is not a provider-reported model or inven
   const bytes=new TextEncoder().encode(wire),handle=prepare();t.after(()=>release(handle));
   await until(()=>pollSdkPreparation(handle),'ready');
   prepareSdkTransport(handle,{responseLimits:limits,
-    fetch:()=>new Response(bytes,{headers:{'content-type':'application/json'}})});
+    fetch:()=>Promise.resolve(new Response(bytes,{headers:{'content-type':'application/json'}}))});
   startSdkTransport(handle);await until(()=>pollSdkTransport(handle),'response');
   await until(()=>pollSdkDecode(handle),'ready');
-  const decoded=takeSdkDecodedResult(handle);
+  const decoded=takeSdkDecodedResult(handle) as ObservedDecision;
   assert.equal(decoded.response.modelId,'jev-latest');
   assert.equal(Object.hasOwn(decoded.response.body,'model'),false);
   assert.deepEqual(decoded.usage,{inputTokens:undefined,outputTokens:undefined});
   assert.equal(Object.hasOwn(decoded.response.body,'usage'),false);
-  assert.deepEqual(sdkTransportRawObservation(handle).body,bytes);
+  checkRaw(handle, bytes);
   // Missing other required answers does not become a Common successful call.
 });
 
@@ -98,7 +122,7 @@ test('native SDK request byte exact fit and one short remain finite pre-send pre
   const count=Buffer.byteLength(JSON.stringify(expected));
   const exact=prepare({maxRequestBytes:count});
   await until(()=>pollSdkPreparation(exact),'ready');
-  assert.equal(sdkPreparedRequest(exact).requestBytes,count);await release(exact);
+  assert.equal(prepared(exact).requestBytes,count);await release(exact);
   const short=prepare({maxRequestBytes:count-1});
   assert.deepEqual(await until(()=>pollSdkPreparation(short),'rejected'),
     {kind:'rejected',issue:'SdkRequestBindingRefused'});await release(short);
@@ -109,9 +133,10 @@ test('unsupported native SDK options and question ceilings cannot create a sendi
     {state,questions,temperature:0.5}]){
     assert.throws(()=>prepare({options}),/InvalidTypeSafeSdkPreparation/u);
   }
-  for(const question of [{type:'choice',instructions:'',criteria:Object.fromEntries(
+  const oversizedQuestions: Question[] = [{type:'choice',instructions:'',criteria:Object.fromEntries(
     Array.from({length:256},(_,i)=>[`id${i}`,'']))},
-    {type:'score',instructions:'',criteria:Array(11).fill('')}]){
+    {type:'score',instructions:'',criteria:Array<string>(11).fill('')}];
+  for (const question of oversizedQuestions) {
     const handle=prepare({options:{state,questions:{question}}});
     assert.deepEqual(await until(()=>pollSdkPreparation(handle),'rejected'),
       {kind:'rejected',issue:'SdkPreparationRejected'});
@@ -120,7 +145,8 @@ test('unsupported native SDK options and question ceilings cannot create a sendi
 });
 
 test('native options reject a joined own-key collision before reading inherited fields',async t=>{
-  let reads=0,handle;
+  let reads=0;
+  let handle: Preparation | undefined;
   const prototype={get questions(){reads++;return questions;},
     get state(){reads++;return state;}};
   const options=Object.create(prototype);
@@ -159,17 +185,17 @@ test('cancelled original native preparation cannot start and cleanup uses that s
 test('SDK prototype-key response refusal retains exact raw without silently banning original common IDs',async t=>{
   const wire='{"answers":{"__proto__":{"type":"noul","noul":0}}}';
   const bytes=new TextEncoder().encode(wire);
-  const handle=prepare({options:{state,questions:Object.fromEntries([
+  const handle=prepare({options:{state,questions:Object.fromEntries<Question>([
     ['__proto__',{type:'boolean',instructions:''}],
   ])}});t.after(()=>release(handle));let calls=0;
   await until(()=>pollSdkPreparation(handle),'ready');
-  assert.equal(Object.hasOwn(JSON.parse(sdkPreparedRequest(handle).body).questions,'__proto__'),true);
+  assert.equal(Object.hasOwn(JSON.parse(prepared(handle).body).questions,'__proto__'),true);
   prepareSdkTransport(handle,{responseLimits:limits,fetch(){calls++;
-    return new Response(bytes,{headers:{'content-type':'application/json'}});}});
+    return Promise.resolve(new Response(bytes,{headers:{'content-type':'application/json'}}));}});
   startSdkTransport(handle);await until(()=>pollSdkTransport(handle),'response');
   assert.deepEqual(await until(()=>pollSdkDecode(handle),'rejected'),
     {kind:'rejected',issue:'SdkPreparationRejected'});
-  assert.deepEqual(sdkTransportRawObservation(handle).body,bytes);
+  checkRaw(handle, bytes);
   assert.equal(calls,1);
   assert.throws(()=>startSdkTransport(handle),{code:'SdkTransportStartRefused'});
   // A Common-issued exact question/option key mapping is still required in

@@ -5489,3 +5489,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/packed-package.fixture.mjs
 /packages/sdk/packed-package.fixture.test.d.mts
 /packages/sdk/packed-package.fixture.test.mjs
+/packages/provider-ai-sdk/model-port-retirement.test.d.mts
+/packages/provider-ai-sdk/model-port-retirement.test.mjs
+/packages/provider-ai-sdk/native-answer-projection.test.d.mts
+/packages/provider-ai-sdk/native-answer-projection.test.mjs
+/packages/provider-ai-sdk/native-physical-preflight.test.d.mts
+/packages/provider-ai-sdk/native-physical-preflight.test.mjs
+/packages/provider-ai-sdk/original-preread-extent.test.d.mts
+/packages/provider-ai-sdk/original-preread-extent.test.mjs
+/packages/provider-ai-sdk/typesafe-decision.test.d.mts
+/packages/provider-ai-sdk/typesafe-decision.test.mjs
