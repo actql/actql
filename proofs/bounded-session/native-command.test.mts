@@ -33,7 +33,7 @@ console.log(JSON.stringify({before,observed:JSON.parse(result.stdout)}));`;
         'ulimit -S -s 8192\nexec "$@"', 'proof-stack-test', process.execPath,
         '--input-type=module', '-e', program], {encoding: 'utf8', timeout: 10000});
       assert.equal(result.status, 0, result.stderr);
-      const {before, observed} = JSON.parse(result.stdout);
+      const {before, observed}: {before: string; observed: {limits: string; args: string[]}} = JSON.parse(result.stdout);
       const hard = before.slice(before.indexOf(':') + 1);
       assert.equal(before, `8192:${hard}`);
       const expected = process.platform === 'linux' && target === 'native' ? 65536 : 8192;

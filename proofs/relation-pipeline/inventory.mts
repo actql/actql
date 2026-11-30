@@ -37,6 +37,8 @@ const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
+  'proofs/bounded-session/native-command',
+  'proofs/bounded-session/native-command.test',
 ];
 const pipelineTypeScriptStems = [
   'proof-parts', 'execution-names', 'execution-names.test',
@@ -60,6 +62,10 @@ const pipelineTypeScriptStems = [
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
   'capacity/regression-inputs',
+  'capacity/parent-control/native-code-disassembly',
+  'capacity/parent-control/native-code-disassembly.test',
+  'capacity/parent-control/native-code-inspection',
+  'capacity/parent-control/native-code-inspection.test',
   'capacity/metadata-source.test',
   'capacity/backing/maps.test',
   'capacity/backing/pipeline.test',
@@ -82,6 +88,7 @@ const snapshotTypeScriptStems = [
   'proofs/relation-capacity/proof-check.test',
   'proofs/relation-chain/proof-check.test',
   'proofs/relation-chain/retirement-proof-check.test',
+  'proofs/relation-chain/retirement-evidence',
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
   const stems = scope === 'inventory'

@@ -1,10 +1,16 @@
-import {spawnSync} from 'node:child_process';
+import {spawnSync, type SpawnSyncOptions, type SpawnSyncOptionsWithStringEncoding,
+  type SpawnSyncReturns} from 'node:child_process';
 
 // The pinned Linux Native debug generator can overflow an 8 MiB stack after
 // a preceding mutation invalidates its incremental object. Change the soft
 // limit only in the selected Native child, preserving the caller and hard
 // limit. This is an execution-environment prerequisite, not a resource law.
-export function spawnProofCommand(command, args, target, options) {
+export function spawnProofCommand(command: string, args: readonly string[], target: string,
+  options: SpawnSyncOptionsWithStringEncoding): SpawnSyncReturns<string>;
+export function spawnProofCommand(command: string, args: readonly string[], target: string,
+  options: SpawnSyncOptions): SpawnSyncReturns<string | Buffer>;
+export function spawnProofCommand(command: string, args: readonly string[], target: string,
+  options: SpawnSyncOptions) {
   if (process.platform !== 'linux' || target !== 'native') {
     return spawnSync(command, args, options);
   }

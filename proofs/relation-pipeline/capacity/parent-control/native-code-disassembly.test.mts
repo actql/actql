@@ -20,7 +20,7 @@ const batch = 'native.o: file format elf64-x86-64\n\n'+marker+first+
   '\n0000000000000110 <omitted>:\n 110: call 9000 <unselected>\n\n'+second;
 
 test('one bounded batch preserves the per-function output, labels and relocations',()=>{
-  const calls=[];
+  const calls: {tool: string; args: string[]}[] = [];
   const result=disassembleNativeRanges((tool,args)=>{calls.push({tool,args});return batch;},
     '/objdump','native.o',entries,['first','second'],true);
   assert.equal(result,marker+first+'\n'+marker+second);
@@ -37,7 +37,7 @@ test('requested function order is separate from sorted batching order',()=>{
 });
 test('basic-block labels never shorten a selected function range',()=>{
   assert.deepEqual(entries.map(e=>e[2]),['first','omitted','second','end']);
-  assert(extractNativeRanges(batch,nativeFunctionRanges(entries,['first'])).get('first').includes('.first$bb0'));
+  assert(extractNativeRanges(batch,nativeFunctionRanges(entries,['first'])).get('first')!.includes('.first$bb0'));
 });
 test('duplicate, missing, aliased and unordered ranges reject instead of narrowing scope',()=>{
   for(const names of [[],['first','first'],['missing'],['end']])
@@ -55,21 +55,21 @@ test('changed headers, empty output and extra unaddressed output reject',()=>{
 });
 test('distant functions split batches and an oversized function is never truncated',()=>{
   const rows=nativeFunctionEntries('100 T first\n110 T next\n30000 T large\n60000 T last\n');
-  const calls=[];
+  const calls: string[][] = [];
   const result=disassembleNativeRanges((tool,args)=>{
     calls.push(args);
-    const start=BigInt(args.find(a=>a.startsWith('--start-address')).split('=')[1]);
+    const start=BigInt(args.find(a=>a.startsWith('--start-address'))!.split('=')[1]!);
     const name=start===0x100n?'first':'large';
     return marker+`${start.toString(16)} <${name}>:\n ${start.toString(16)}: ret\n`;
   },'/objdump','native.o',rows,['large','first'],false);
   assert.equal(calls.length,2);
-  assert(calls[1].includes('--start-address=0x30000'));
-  assert(calls[1].includes('--stop-address=0x60000'));
+  assert(calls[1]!.includes('--start-address=0x30000'));
+  assert(calls[1]!.includes('--stop-address=0x60000'));
   assert(result.startsWith(marker+'30000 <large>'));
 });
 test('64-bit addresses remain exact rather than becoming rounded Number offsets',()=>{
   const rows=nativeFunctionEntries('20000000000001 T first\n20000000000011 T end\n');
-  const range=nativeFunctionRanges(rows,['first'])[0];
+  const range=nativeFunctionRanges(rows,['first'])[0]!;
   assert.equal(range.start,0x20000000000001n);
   assert.equal(range.end,0x20000000000011n);
   assert.equal(extractNativeRanges(marker+'20000000000001 <first>:\n 20000000000001: ret\n',[range]).size,1);
@@ -77,7 +77,7 @@ test('64-bit addresses remain exact rather than becoming rounded Number offsets'
 test('single-pass extraction rejects regressive addresses and overlapping requested ranges',()=>{
   const ranges=nativeFunctionRanges(entries,['first','second']);
   assert.throws(()=>extractNativeRanges(batch.replace(' 106: ret',' 100: ret'),ranges),/Regressive/);
-  assert.throws(()=>extractNativeRanges(batch,[ranges[0],{...ranges[1],start:0x108n}]),/Overlapping/);
-  assert.throws(()=>extractNativeRanges(batch,[ranges[0],ranges[0]]),/Duplicate/);
-  assert.throws(()=>extractNativeRanges(batch,[{...ranges[0],end:0x100n}]),/Empty/);
+  assert.throws(()=>extractNativeRanges(batch,[ranges[0]!,{...ranges[1]!,start:0x108n}]),/Overlapping/);
+  assert.throws(()=>extractNativeRanges(batch,[ranges[0]!,ranges[0]!]),/Duplicate/);
+  assert.throws(()=>extractNativeRanges(batch,[{...ranges[0]!,end:0x100n}]),/Empty/);
 });
