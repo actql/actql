@@ -5427,3 +5427,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/revision-profile-overlay.mjs
 /scripts/revision-profile-overlay.test.d.mts
 /scripts/revision-profile-overlay.test.mjs
+/scripts/event-window-source.test.d.mts
+/scripts/event-window-source.test.mjs
+/scripts/fixtures/event-window-source-input.d.mts
+/scripts/fixtures/event-window-source-input.mjs
+/scripts/fixtures/vector-pool-source-input.d.mts
+/scripts/fixtures/vector-pool-source-input.mjs
+/scripts/vector-pool-source.test.d.mts
+/scripts/vector-pool-source.test.mjs

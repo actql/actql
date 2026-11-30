@@ -6,6 +6,7 @@ test('prepared pool public inputs retain independent two-member folds and ordere
   assert.equal(vectorPoolSourceSuccesses.length, 11);
   for (const method of ['sum', 'mean', 'max']) {
     const json = vectorPoolSourceSuccesses.find(c => c.name === 'vector-pool-json-' + method);
+    assert(json?.results);
     const program = JSON.parse(json.text);
     assert.deepEqual(program.stages[0].steps[0].values.rows,
       [{item_id: 'b', embedding: [0, 1], label: 'second'}, {item_id: 'a', embedding: [1, 0], label: 'first'}]);
@@ -22,6 +23,7 @@ test('prepared pool public inputs retain independent two-member folds and ordere
     ]);
     for (const carrier of ['relation', 'vectors']) {
       const source = vectorPoolSourceSuccesses.find(c => c.name === 'vector-pool-' + carrier + '-' + method);
+      assert(source);
       assert.deepEqual(source.results, json.results);
       assert.equal(source.sourceReadSessionCount, 1);
       assert.ok(source.text.includes(carrier === 'relation'
@@ -34,13 +36,17 @@ test('prepared pool public inputs retain independent two-member folds and ordere
 test('prepared pool empty and refusal cases preserve schema and pre-admission boundaries', () => {
   assert.equal(vectorPoolSourceRefusals.length, 5);
   const empty = vectorPoolSourceSuccesses.filter(c => c.name.endsWith('empty'));
+  const original = vectorPoolSourceSuccesses[0]?.results;
+  assert(original);
   for (const item of empty) {
+    assert(item.results);
     assert.deepEqual(item.results.answer.rows, []);
-    assert.deepEqual(item.results.answer.columns, vectorPoolSourceSuccesses[0].results.answer.columns);
+    assert.deepEqual(item.results.answer.columns, original.answer.columns);
   }
-  assert.ok(empty.find(c => c.format === 'aql-text').text.includes('WHERE FALSE'));
+  assert.ok(empty.find(c => c.format === 'aql-text')?.text.includes('WHERE FALSE'));
   for (const item of vectorPoolSourceRefusals) assert.equal(item.expectedCode, 'ClientProgramInvalidInput');
   const missingKey = vectorPoolSourceRefusals.find(c => c.name.endsWith('missing-key'));
+  assert(missingKey);
   assert.ok(!missingKey.text.includes('ASSERT') && !missingKey.text.includes('to_vectors'));
   assert.equal(new Set([...vectorPoolSourceSuccesses, ...vectorPoolSourceRefusals].map(c => c.name)).size, 16);
 });

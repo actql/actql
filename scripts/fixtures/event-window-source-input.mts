@@ -2,7 +2,14 @@
 // Boundaries, late decisions, rows and full column order are authored here.
 const number = {type:'number',nullable:false};
 const input = [{event_id:1,occurred_ms:0},{event_id:2,occurred_ms:10}];
-const variants = [
+type Variant = {
+  name: string;
+  event: boolean;
+  kind: 'fixed' | 'sliding';
+  policy?: 'mark' | 'drop';
+  empty?: boolean;
+};
+const variants: Variant[] = [
   {name:'relation-fixed',event:false,kind:'fixed'},
   {name:'event-fixed',event:true,kind:'fixed'},
   {name:'event-sliding',event:true,kind:'sliding'},
@@ -19,7 +26,7 @@ const sliding = [{event_id:1,occurred_ms:0,start:-8,end:2},
   {event_id:2,occurred_ms:10,start:4,end:14},
   {event_id:2,occurred_ms:10,start:7,end:17},
   {event_id:2,occurred_ms:10,start:10,end:20}];
-function expected(v) {
+function expected(v: Variant) {
   const start=v.event?'window_start_ms':'window_start';
   const end=v.event?'window_end_ms':'window_end';
   const fields=['event_id','occurred_ms',start,end];
@@ -34,9 +41,9 @@ function expected(v) {
         late:row.event_id===1,watermark_decision:row.event_id===1?'mark':'keep'}:{})}));
   return {answer:{rows,columns}};
 }
-function control(v) {
+function control(v: Variant) {
   const fields=expected(v).answer.columns.map(c=>c.name);
-  const steps=[{values:{schema:{event_id:number,occurred_ms:number},rows:v.empty?[]:input},as:'rows'}];
+  const steps: Record<string, unknown>[] = [{values:{schema:{event_id:number,occurred_ms:number},rows:v.empty?[]:input},as:'rows'}];
   if(v.event)steps.push({from:'rows',to_events:{id:'event_id',time:'occurred_ms'},as:'ev'});
   steps.push({from:v.event?'ev':'rows',[v.event?'window_events':'row_window']:{
     kind:v.kind,size:10,step:3,offset:-2,...(v.event?{}:{time:'occurred_ms'})},as:'windowed'});
@@ -49,7 +56,7 @@ function control(v) {
     stages:[{id:'main',inputs:{},steps,results:{rows:{from:'out',fields}}}],
     results:{answer:{from:{stage:'main',result:'rows'}}}};
 }
-function source(v) {
+function source(v: Variant) {
   const rows='SELECT 1 AS event_id, 0 AS occurred_ms UNION ALL SELECT 2, 10';
   const fields=expected(v).answer.columns.map(c=>c.name).join(', ');
   return 'WITH rows AS ('+(v.empty?'WITH input AS ('+rows+') SELECT event_id, occurred_ms FROM input WHERE FALSE':rows)+'), '
