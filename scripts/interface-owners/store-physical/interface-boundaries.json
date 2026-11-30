@@ -1038,7 +1038,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1074,7 +1074,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1148,7 +1148,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1180,7 +1180,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1255,7 +1255,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1291,7 +1291,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -1637,7 +1637,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -1673,7 +1673,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               }
             ]
@@ -3629,7 +3629,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "test("
               },
               {
@@ -7874,7 +7874,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -8350,7 +8350,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "test("
               },
               {
@@ -8378,7 +8378,7 @@
                 "anchor": "original installation observation projects exact Store DATA without Model evidence"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               },
               {
@@ -8394,7 +8394,7 @@
                 "anchor": "mandatory object verifier"
               },
               {
-                "path": "adapters/store-local/ownership-retirement-read.test.mjs",
+                "path": "adapters/store-local/ownership-retirement-read.test.mts",
                 "anchor": "test('retirement retains the same failed metadata close before another read or owner removal'"
               },
               {
@@ -10611,7 +10611,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/close-retirement.test.mjs",
+                "path": "adapters/store-local/close-retirement.test.mts",
                 "anchor": "actual Store failed close retains original ownership and key for single-flight retry"
               },
               {
@@ -16223,7 +16223,7 @@
                 "anchor": "original FD close failure retains reader and byte custody through failed retry"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               }
             ]
@@ -17943,7 +17943,7 @@
                 "anchor": "an already corrupt final holding remains refused without deletion or repair"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {
@@ -20117,11 +20117,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/private-evidence-envelope.test.mjs",
+                "path": "adapters/store-local/private-evidence-envelope.test.mts",
                 "anchor": "private envelope: fixed old bytes and CID without full JSON String backing"
               },
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "raw descriptor writer and earlier content cleanup retain both original duties"
               },
               {
@@ -20129,7 +20129,7 @@
                 "anchor": "same authenticated private read confirms without a second decrypt or wire construction"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {
@@ -20445,7 +20445,7 @@
                 "anchor": "metadata read pins the FD and requests only the declared bytes plus probe"
               },
               {
-                "path": "adapters/store-local/opening-custody.test.mjs",
+                "path": "adapters/store-local/opening-custody.test.mts",
                 "anchor": "opening cleanup preserves frozen primary and closes failed original reader before ownership"
               },
               {
