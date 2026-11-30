@@ -5,8 +5,14 @@ import {canonicalText} from './check-canonical-json.mjs';
 import {graphCheckSourceProfile, releaseGraphCheckFixturePaths}
   from './release-graph-argument-check-cases.mjs';
 
-const environment = JSON.parse(readFileSync(new URL(
-  '../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url)));
+type CheckedEnvironment = Parameters<typeof graphCheckSourceProfile>[0];
+type FixtureEnvironment = {
+  source_views: CheckedEnvironment['source_views'];
+  schema_snapshots: CheckedEnvironment['schema_snapshots'][number][];
+};
+
+const environment: FixtureEnvironment = JSON.parse(readFileSync(new URL(
+  '../adapters/host-node/fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
 const database = '/test/graph-check/records.duckdb';
 
 test('Graph CHECK denied and absent profiles retain the same original environment and denial', () => {
@@ -33,12 +39,13 @@ test('Graph CHECK fixture selection refuses invented modes and unbound Source id
     assert.throws(() => graphCheckSourceProfile(environment, database, mode));
   }
   assert.throws(() => graphCheckSourceProfile(environment, 'relative.duckdb', 'denied'));
-  for (const mutate of [
+  const mutations: ((value: FixtureEnvironment) => void)[] = [
     value => { value.source_views = []; },
     value => { value.schema_snapshots.push(value.schema_snapshots[0]); },
     value => { value.schema_snapshots[0].source_view_contract_cid = 'different'; },
     value => { value.schema_snapshots[0].carrier_schema_contract_cid = 'different'; },
-  ]) {
+  ];
+  for (const mutate of mutations) {
     const value = structuredClone(environment); mutate(value);
     assert.throws(() => graphCheckSourceProfile(value, database, 'denied'));
   }

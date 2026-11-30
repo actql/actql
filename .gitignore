@@ -5479,3 +5479,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/source-query.test.mjs
 /packages/sdk/operation-validation.test.d.mts
 /packages/sdk/operation-validation.test.mjs
+/scripts/release-graph-argument-check-cases.d.mts
+/scripts/release-graph-argument-check-cases.mjs
+/scripts/release-graph-argument-check-cases.test.d.mts
+/scripts/release-graph-argument-check-cases.test.mjs

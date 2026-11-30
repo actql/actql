@@ -17,8 +17,14 @@ export const releaseGraphCheckFixturePaths = Object.freeze([
 
 // Same declared Source and denied read account as the existing public CHECK
 // harness. Omission removes only the published alias, not the normative input.
-export function graphCheckSourceProfile(environment, database, name) {
-  assert.ok(['absent', 'denied'].includes(name), 'Closed Graph CHECK installation');
+type GraphCheckEnvironment = Readonly<{
+  source_views: readonly {contract_cid: string; output: {schema: {cid: string}}}[];
+  schema_snapshots: readonly {source_view_contract_cid: string;
+    carrier_schema_contract_cid: string; source_ref: string}[];
+}>;
+
+export function graphCheckSourceProfile(environment: GraphCheckEnvironment, database: string, name: unknown) {
+  assert.ok(name === 'absent' || name === 'denied', 'Closed Graph CHECK installation');
   assert.ok(typeof database === 'string' && isAbsolute(database));
   assert.equal(environment.source_views.length, 1);
   assert.equal(environment.schema_snapshots.length, 1);
