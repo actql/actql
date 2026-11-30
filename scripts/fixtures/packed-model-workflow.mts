@@ -7,12 +7,12 @@ const phase = process.argv[2];
 assert(['capture', 'approve', 'recover'].includes(phase));
 const registry = JSON.parse(await readFile('model-tasks.json', 'utf8'));
 assert.equal(Object.keys(registry.tasks).length, 129);
-const config = JSON.parse(await readFile('actql.config.json', 'utf8'));
+const config: {mock: {answers: Record<string, string>}} = JSON.parse(await readFile('actql.config.json', 'utf8'));
 assert.equal(Object.keys(config.mock.answers).length, 2);
 const removed = ['deal-review.program.json', ...Object.values(config.mock.answers).map(path => path.replace(/^\.\//u, ''))];
 if (phase !== 'capture') for (const path of removed) await assert.rejects(lstat(path), {code: 'ENOENT'});
 let failed = false, primary;
-try {await import('./workflow-original.mjs');} catch (error) {failed = true; primary = error;}
+try {await import(new URL('./workflow-original.mjs', import.meta.url).href);} catch (error) {failed = true; primary = error;}
 let observation, diagnostic;
 try {
   const fd = await observeRecordApprovalDescriptors([resolve('.actql'), resolve('mock')]);
@@ -22,6 +22,6 @@ console.log(JSON.stringify({kind: 'model-registry-workflow', phase, pid: process
   registeredMetadata: 129, selectedModelTasks: 2, selectedCallsOnCapture: 4,
   claims129SelectedSlots: false, originalImportFailed: failed,
   inputsAbsentBeforeRecovery: phase !== 'capture', aliveScopedFD: observation,
-  diagnosticCode: diagnostic?.code}));
+  diagnosticCode: (diagnostic as {code?: string} | undefined)?.code}));
 if (failed) throw primary;
 if (diagnostic) throw diagnostic;

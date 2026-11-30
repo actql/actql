@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import {resolve} from 'node:path';
 import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fixture.mjs';
 
-async function observeOriginalCapture(load, observe, report) {
+type DescriptorObservation = Awaited<ReturnType<typeof observeRecordApprovalDescriptors>>;
+type CaptureObservation = {phase: 'capture'; event: 'after-original-module'; pid: number;
+  originalImportFailed: boolean; aliveScopedFD: {after: number}};
+
+async function observeOriginalCapture(load: () => Promise<unknown>, observe: () => Promise<DescriptorObservation>,
+  report: (value: CaptureObservation) => void) {
   let failed = false, primary, diagnosticFailed = false, diagnosticFailure;
   try {await load();} catch (error) {failed = true; primary = error;}
   try {
@@ -18,6 +23,8 @@ async function observeOriginalCapture(load, observe, report) {
   if (diagnosticFailed) throw diagnosticFailure;
 }
 
-await observeOriginalCapture(() => import('./capture-original.mjs'),
+// The packed fixture stages this module beside the observer before launch.
+const originalCapture = new URL('./capture-original.mjs', import.meta.url);
+await observeOriginalCapture(() => import(originalCapture.href),
   () => observeRecordApprovalDescriptors([resolve('.actql'), resolve('mock')]),
   value => console.log(JSON.stringify(value)));
