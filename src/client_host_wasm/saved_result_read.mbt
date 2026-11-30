@@ -336,10 +336,15 @@ fn begin_saved_result_read(
   }
   let check = phase.check
   let read = (table, key) => {
-    physical_journal_row(current.publication_ticket, check, 1, table, key).bind(row => {
-        retain(table, key, row)
-      },
-    )
+    let observed = if grouped && phase.closed_points &&
+      current.publication_read is Some(_) {
+      check()
+      .bind(_ => read_saved_publication_point(current.publication_ticket, table, key))
+      .bind(row => check().map(_ => row))
+    } else {
+      physical_journal_row(current.publication_ticket, check, 1, table, key)
+    }
+    observed.bind(row => retain(table, key, row))
   }
   let read_group = if grouped && phase.closed_points {
     Some(keys => {
@@ -809,23 +814,35 @@ fn match_saved_publication_group(
   }
   // The typed row/key descriptors may coexist with the bounded request copy.
   // Keep the reservation on the original until the synchronous call returns.
+  with_saved_metadata_transfer(value, retained, size, () => {
+    let rows : Array[@host.ClientJournalPhysicalExactRow] = []
+    for index in start..<end {
+      let (table, key, revision, body) = retained.fences[index]
+      rows.push({ namespace_name: table, row: { key, revision, body, }, })
+    }
+    match journal_match_exact_rows(ticket, rows) {
+      Ok(true) => current().map(_ => rows.length())
+      Ok(false) => Err(-32)
+      Err(code) => Err(code)
+    }
+  })
+}
+
+///|
+fn[T] with_saved_metadata_transfer(
+  value : Instance,
+  retained : StoredSavedResultRead,
+  bytes : Int,
+  inspect : () -> Result[T, Int],
+) -> Result[T, Int] {
   guard retained.metadata_transfer_capacity is None else { return Err(-41) }
   let capacity = match
-    @resources.reserve_capacity(value.root, 0L, 2L * size.to_int64() + 4096L) {
+    @resources.reserve_capacity(value.root, 0L, 2L * bytes.to_int64() + 4096L) {
     Ok(capacity) => capacity
     Err(_) => return Err(-4)
   }
   retained.metadata_transfer_capacity = Some(capacity)
-  let rows : Array[@host.ClientJournalPhysicalExactRow] = []
-  for index in start..<end {
-    let (table, key, revision, body) = retained.fences[index]
-    rows.push({ namespace_name: table, row: { key, revision, body, }, })
-  }
-  let outcome = match journal_match_exact_rows(ticket, rows) {
-    Ok(true) => current().map(_ => rows.length())
-    Ok(false) => Err(-32)
-    Err(code) => Err(code)
-  }
+  let outcome = inspect()
   if @resources.settle_capacity(value.root, capacity) is Ok(_) {
     retained.metadata_transfer_capacity = None
   } else if outcome is Ok(_) {
@@ -1071,6 +1088,23 @@ fn observe_saved_result_source_points(
       71L,
       phase.check,
       () => {
+        if phase.closed_points && original.publication_read is Some(_) &&
+          table == @publication.PUBLICATION_STORE_INDEX_NAMESPACE &&
+          body.length() == @publication.PUBLICATION_STORE_CONTRACT_POINTER_BYTES {
+          let size = 24 + @utf8.encode(table).length() +
+            @utf8.encode(key).length() + body.length()
+          return (phase.check)().bind(_ => {
+            with_saved_metadata_transfer(value, retained, size, () => {
+              match journal_match_exact_rows(original.publication_ticket, [
+                  { namespace_name: table, row: index, },
+                ]) {
+                Ok(true) => (phase.check)()
+                Ok(false) => Err(-32)
+                Err(code) => Err(code)
+              }
+            })
+          })
+        }
         match
           physical_journal_row(
             original.publication_ticket,
