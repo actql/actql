@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cp, lstat, mkdir, readFile, readdir, truncate, writeFile} from 'node:fs/promises';
+import {cp, lstat, mkdir, readFile, readdir, truncate, unlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, relative} from 'node:path';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
@@ -211,20 +211,64 @@ function observedResultCommand(args) {
     submissions: phases.get(22).begins, compilation: compiled.count};
 }
 
-test('Native Local reads the sole original Values Result after closing and reopening', () => {
-  const run = observedResultCommand(['run', 'values.json', '--format', 'json', '--json']);
-  const state = JSON.parse(run.stdout);
-  assert.equal(state.status, 'succeeded');
-  assert.deepEqual(Object.keys(state.result_availability), ['answer']);
-  const pids = new Set([run.pid]);
-  for (let repeat = 0; repeat < 2; repeat++) {
-    const result = observedResultCommand(['result', state.run_id, '--format', 'jsonl']);
-    assert(!pids.has(result.pid), 'Result must use a fresh Native process');
-    pids.add(result.pid);
-    assert.deepEqual([result.submissions, result.compilation], [0, 0]);
-    assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 2}, {id: 1}]);
-  }
-});
+for (const explicit of [false, true]) {
+  test(`Native Local observes one original ${explicit ? 'explicit' : 'fresh'} Values Run across process exits`, async () => {
+    const suffix = explicit ? 'explicit' : 'fresh';
+    const file = `saved-values-${suffix}.json`;
+    await cp(join(project, 'values.json'), join(project, file));
+    const args = ['run', file, '--format', 'json', '--json'];
+    let reference;
+    const referenceFile = 'saved-values-reference.json';
+    if (explicit) {
+      const issued = runNative(['new-submission', '--request-id', 'saved-values-explicit']);
+      assert.equal(issued.status, 0, issued.stderr);
+      reference = JSON.parse(issued.stdout);
+      await writeFile(join(project, referenceFile), issued.stdout, {mode: 0o600, flag: 'wx'});
+      args.push('--submission-ref-file', referenceFile, '--operation-attempt-id', 'first-values-run',
+        '--request-id', reference.nonce);
+    }
+    const run = observedResultCommand(args);
+    assert.equal(run.compilation, 1);
+    const state = JSON.parse(run.stdout);
+    assert.equal(state.version, 'actql-run-state/0.1');
+    assert.equal(state.status, 'succeeded');
+    assert.deepEqual(Object.keys(state.result_availability), ['answer']);
+    await unlink(join(project, file));
+
+    const pids = new Set([run.pid]);
+    let revision = state.revision;
+    for (const options of [[], ['--watch', '--until', 'final', '--timeout', '30s']]) {
+      const status = observedResultCommand(['status', state.run_id, ...options, '--json']);
+      assert(!pids.has(status.pid), 'Status must use a fresh Native process');
+      pids.add(status.pid);
+      assert.deepEqual([status.submissions, status.compilation], [0, 0]);
+      const observed = JSON.parse(status.stdout);
+      assert.equal(observed.version, state.version);
+      assert.equal(observed.run_id, state.run_id);
+      assert.equal(observed.status, state.status);
+      assert(observed.revision >= revision, 'The original Run revision cannot regress');
+      revision = observed.revision;
+      assert.equal(observed.result_availability.answer.state, 'available');
+      assert.equal(observed.result_availability.answer.reason, 'confirmed_present');
+    }
+    if (explicit) {
+      const selected = runNative(['lookup-submission', '--submission-ref-file', referenceFile]);
+      assert.equal(selected.status, 0, selected.stderr);
+      const retained = JSON.parse(selected.stdout);
+      assert.deepEqual(retained.submissionRef, reference);
+      assert.equal(retained.history, 'retained');
+      assert.match(retained.intentCid, /^sha256:[0-9a-f]{64}$/u);
+      assert.match(retained.runDefinitionCid, /^sha256:[0-9a-f]{64}$/u);
+    }
+    for (let repeat = 0; repeat < 2; repeat++) {
+      const result = observedResultCommand(['result', state.run_id, '--format', 'jsonl']);
+      assert(!pids.has(result.pid), 'Result must use a fresh Native process');
+      pids.add(result.pid);
+      assert.deepEqual([result.submissions, result.compilation], [0, 0]);
+      assert.deepEqual(result.stdout.trimEnd().split('\n').map(line => JSON.parse(line)), [{id: 2}, {id: 1}]);
+    }
+  });
+}
 
 for (const [operation, query, id] of [
   ['sql', 'SELECT 19 AS id', 19],

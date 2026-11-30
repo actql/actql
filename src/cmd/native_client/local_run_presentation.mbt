@@ -68,7 +68,6 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
   configuration_name : String,
   runtime : LocalPackagedRuntime,
   input_root : String,
-  operation : String,
   child : @argparse.Matches,
   selection : LocalCommandBusinessPreparation,
 ) -> String raise ClientStop {
@@ -87,10 +86,8 @@ fn LocalCommandPreparationOriginal::execute_original_run_presentation(
     sqlite,
     selection.environment,
     input_root,
-    operation,
     child,
-    public_run=true,
-    business=Some(selection),
+    selection,
   )
   if !local_run_presentation_requested(child) {
     return original
@@ -289,7 +286,6 @@ fn LocalCommandPreparationOriginal::execute_selected_run(
     configuration.configuration_name,
     runtime,
     input_root,
-    operation,
     child,
     selection,
   )

@@ -505,3 +505,89 @@ test "Native canonical Saved preserves authorised Effect compiler evidence and f
     }
   })
 }
+
+///|
+test "Native canonical Journal reopens preparing intent and refuses a changed commit stop" {
+  with_canonical_saved_policy_resources(fixture => {
+    let name = "preparing-originals"
+    let retained = canonical_saved_policy_retained_phase()
+    canonical_saved_policy_read(fixture, name, retained, capture => {
+      let (principal, connection) = @host.client_local_product_default_control()
+      let scope = capture
+        .authority_scope_cid_in_original_read(principal, connection)
+        .unwrap()
+      let ordinary = @host.prepare_client_submitted_intent(
+        "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1 AS id\\n\"},\"parameters\":null}",
+        65536, 8192, 64,
+      ).unwrap()
+      let restricted = @host.prepare_client_submitted_intent(
+        "{\"kind\":\"aql\",\"input\":{\"format\":\"sql\",\"text\":\"SELECT 1 AS id\\n\"},\"parameters\":null,\"stopBefore\":\"commit\"}",
+        65536, 8192, 64,
+      ).unwrap()
+      let top = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap()
+      let witness = @filesystem.open_private_root_in_current_read_context_with_custody(
+        top, 256,
+      ).unwrap()
+      let epoch = if retained {
+        None
+      } else {
+        Some(
+          capture
+          .issue_epoch_in_original_read(principal, connection, scope, 1000.0)
+          .unwrap(),
+        )
+      }
+      for
+        (nonce, intent, changed) in [
+          ("preparing-without-stop", ordinary, restricted),
+          ("preparing-with-stop", restricted, ordinary),
+        ] {
+        let reference = match epoch {
+          None => {
+            let (wire, _) = local_adoption_read(witness, nonce, 4096L).unwrap()
+            admit_native_client_submission_reference(@utf8.decode_lossy(wire)).unwrap()
+          }
+          Some(original) => {
+            let reference = prepare_native_client_submission_reference(
+              original, nonce,
+            ).unwrap()
+            let submitted = capture
+              .record_submitted_intent_in_original_read(
+                principal, connection, scope, reference, intent, 1001.0,
+              )
+              .unwrap()
+            assert_true(
+              native_client_submitted_run_admission(submitted) is None,
+            )
+            local_adoption_write(witness, nonce, @utf8.encode(reference.wire)).unwrap()
+            |> ignore
+            reference
+          }
+        }
+        let request_id = native_client_submission_request_id(reference)
+        guard capture.lookup_submitted_intent_by_request_id_in_original_read(
+            principal, connection, scope, request_id, 1002.0,
+          )
+          is Ok(Some(Submitted(original))) else {
+          abort("Missing preparing Submission original")
+        }
+        let body = native_client_submitted_intent(original)
+        if @host.client_submitted_intent_wire(body) !=
+          @host.client_submitted_intent_wire(intent) ||
+          native_client_submitted_intent_reference(original).wire !=
+          reference.wire ||
+          native_client_submitted_run_admission(original) is Some(_) {
+          abort("Preparing Submission original changed")
+        }
+        if retained &&
+          !(capture.record_submitted_intent_in_original_read(
+            principal, connection, scope, reference, changed, 1002.0,
+          )
+          is Err(Journal(ChangedIntent))) {
+          abort("Changed preparing intent was accepted")
+        }
+      }
+      witness.close().unwrap()
+    })
+  })
+}
