@@ -59,18 +59,18 @@ pub fn delivery_attempt_storage_key(attempt_id : String) -> String {
 }
 
 ///|
-/// Project already selected first-delivery metadata in physical write order.
+/// Project the exact first-delivery inserts and grant-use CAS in write order.
 /// The caller retains the original evidence and grant-use observation.
 /// These rows supply data only, before a physical write or ACK.
-pub fn publication_store_first_delivery_rows(
-  evidence : (String, Int64, Bytes),
+pub fn publication_store_first_delivery_mutations(
+  evidence : (String, Bytes),
   grant : PublicationContract,
   attempt : PublicationContract,
   streaming : PublicationContract,
-  usage_revision : Int64,
+  usage_predecessor : Int64?,
   usage : DeliveryGrantUsageClaim,
-) -> Array[(String, String, Int64, Bytes)] {
-  let (attempt_key, evidence_revision, evidence_body) = evidence
+) -> Array[(String, String, Int64?, Bytes)] {
+  let (attempt_key, evidence_body) = evidence
   let attempt_cid = publication_contract_identity(attempt)
   let grant_cid = publication_contract_identity(grant)
   let streaming_body = @utf8.encode(publication_contract_json(streaming))
@@ -78,41 +78,62 @@ pub fn publication_store_first_delivery_rows(
     (
       PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
       attempt_key,
-      evidence_revision,
+      None,
       evidence_body,
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       grant_cid,
-      0L,
+      None,
       @utf8.encode(publication_contract_json(grant)),
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       attempt_cid,
-      0L,
+      None,
       @utf8.encode(publication_contract_json(attempt)),
     ),
     (
       PUBLICATION_STORE_CONTRACT_NAMESPACE,
       publication_contract_identity(streaming),
-      0L,
+      None,
       streaming_body,
     ),
     (
       PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
       attempt_key,
-      0L,
+      None,
       publication_store_contract_pointer(attempt),
     ),
     (
       PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
       grant_cid,
-      usage_revision,
+      usage_predecessor,
       @utf8.encode(delivery_grant_usage_claim_wire(usage)),
     ),
-    (PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt_cid, 0L, streaming_body),
+    (
+      PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      attempt_cid,
+      None,
+      streaming_body,
+    ),
   ]
+}
+
+///|
+/// Expected stored generations in the seven-row first-delivery group. The
+/// evidence may be an exact retained row. The admitted grant-use predecessor
+/// already excludes overflow. Observers still check the actual body and ACK.
+pub fn publication_store_first_delivery_revision(
+  position : Int,
+  evidence_revision : Int64,
+  usage_predecessor : Int64?,
+) -> Int64 {
+  match position {
+    0 => evidence_revision
+    5 => usage_predecessor.map(revision => revision + 1L).unwrap_or(0L)
+    _ => 0L
+  }
 }
 
 ///|

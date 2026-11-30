@@ -1205,7 +1205,9 @@ pub fn publication_snapshot_state_text(PublicationSnapshot) -> String
 
 pub fn publication_store_contract_pointer(PublicationContract) -> Bytes
 
-pub fn publication_store_first_delivery_rows((String, Int64, Bytes), PublicationContract, PublicationContract, PublicationContract, Int64, DeliveryGrantUsageClaim) -> Array[(String, String, Int64, Bytes)]
+pub fn publication_store_first_delivery_mutations((String, Bytes), PublicationContract, PublicationContract, PublicationContract, Int64?, DeliveryGrantUsageClaim) -> Array[(String, String, Int64?, Bytes)]
+
+pub fn publication_store_first_delivery_revision(Int, Int64, Int64?) -> Int64
 
 pub fn publication_store_index_row(PublicationContract, Int, Int, Int) -> Result[(String, Bytes), PublicationCommitIssuanceIssue]
 

@@ -474,7 +474,7 @@ fn[E] LocalSDKReadDeliveryPreparation::validate_first_applied_commit_from(
         Ok(staged) => staged
         Err(issue) => return Err(Observation(issue))
       }
-      // Order of publication_store_first_delivery_rows. Evidence may have
+      // Order of the canonical first-delivery mutations. Evidence may have
       // been kept after an exact comparison. All other slots require real CAS.
       guard self.install_evidence && staged.length() == 7 else {
         return Err(ChangedObservation)
@@ -485,11 +485,9 @@ fn[E] LocalSDKReadDeliveryPreparation::validate_first_applied_commit_from(
           | (0, @host.RetainedExactMutation(revision)) => revision
           _ => return Err(ChangedObservation)
         }
-        let expected = match ordinal {
-          0 => self.evidence.revision
-          5 => sdk_read_delivery_usage_revision(self)
-          _ => 0L
-        }
+        let expected = @publication.publication_store_first_delivery_revision(
+          ordinal, self.evidence.revision, self.usage_revision,
+        )
         if revision != expected {
           return Err(ChangedObservation)
         }
@@ -835,26 +833,16 @@ pub fn sdk_read_delivery_schema_target(
 }
 
 ///|
-fn sdk_read_delivery_usage_revision(
-  prepared : LocalSDKReadDeliveryPreparation,
-) -> Int64 {
-  match prepared.usage_revision {
-    Some(revision) => revision + 1L
-    None => 0L
-  }
-}
-
-///|
 fn sdk_read_delivery_staged_rows(
   prepared : LocalSDKReadDeliveryPreparation,
-) -> Array[(String, String, Int64, Bytes)] {
+) -> Array[(String, String, Int64?, Bytes)] {
   let evidence = prepared.evidence
-  @publication.publication_store_first_delivery_rows(
-    (evidence.key, evidence.revision, evidence.body),
+  @publication.publication_store_first_delivery_mutations(
+    (evidence.key, evidence.body),
     prepared.grant,
     prepared.attempt,
     prepared.streaming,
-    sdk_read_delivery_usage_revision(prepared),
+    prepared.usage_revision,
     prepared.usage,
   )
 }
@@ -866,18 +854,13 @@ pub fn sdk_read_delivery_installation_mutations(
 ) -> Array[@host.ClientJournalPhysicalMutation] {
   let rows : Array[@host.ClientJournalPhysicalMutation] = []
   for
-    ordinal, (namespace_name, key, _, body) in sdk_read_delivery_staged_rows(
+    ordinal, (namespace_name, key, expected_revision, body) in sdk_read_delivery_staged_rows(
       prepared,
     ) {
     if ordinal != 0 || prepared.install_evidence {
       rows.push({
         target: { namespace_name, key, },
-        expected_revision: if namespace_name ==
-          @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE {
-          prepared.usage_revision
-        } else {
-          None
-        },
+        expected_revision,
         body,
       })
     }
@@ -904,7 +887,10 @@ pub fn[E] observe_sdk_read_delivery_group(
   if !prepared.install_evidence {
     return Err(ChangedObservation)
   }
-  for (table, key, revision, body) in sdk_read_delivery_staged_rows(prepared) {
+  for ordinal, (table, key, _, body) in sdk_read_delivery_staged_rows(prepared) {
+    let revision = @publication.publication_store_first_delivery_revision(
+      ordinal, prepared.evidence.revision, prepared.usage_revision,
+    )
     match check_sdk_read_delivery_row(table, key, revision, body, read) {
       Err(issue) => return Err(issue)
       Ok(_) => ()
@@ -928,147 +914,6 @@ fn[E] check_sdk_read_delivery_row(
       row.body == body => Ok(())
     Ok(_) => Err(ChangedObservation)
   }
-}
-
-///|
-const SDK_DELIVERY_INSTALLATION_MAX : Int = 1048576
-
-///|
-const SDK_DELIVERY_INSTALLATION_NODES : Int = 128
-
-///|
-const SDK_DELIVERY_INSTALLATION_DEPTH : Int = 6
-
-///|
-fn write_sdk_read_delivery_installation_row(
-  writer : @encode.Writer,
-  table : String,
-  key : String,
-  revision : Int64?,
-  body : String,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_object(writer)
-  @encode.key(writer, "body")
-  @encode.string_value(writer, body)
-  @encode.key(writer, "key")
-  @encode.string_value(writer, key)
-  @encode.key(writer, "revision")
-  match revision {
-    None => @encode.null_value(writer)
-    Some(revision) => @encode.decimal_number_value(writer, revision.to_string())
-  }
-  @encode.key(writer, "table")
-  @encode.string_value(writer, table)
-  @encode.end_object(writer)
-}
-
-///|
-// Measure and emit the same ordered group, with its original evidence first.
-fn write_sdk_read_delivery_installation(
-  writer : @encode.Writer,
-  prepared : LocalSDKReadDeliveryPreparation,
-) -> Unit raise @encode.EncodeFailure {
-  @encode.begin_array(writer)
-  if prepared.install_evidence {
-    let evidence = prepared.evidence
-    let body = @utf8.decode(evidence.body) catch {
-      _ => raise @encode.OutputLimit
-    }
-    write_sdk_read_delivery_installation_row(
-      writer,
-      @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
-      evidence.key,
-      None,
-      body,
-    )
-  }
-  for contract in [prepared.grant, prepared.attempt, prepared.streaming] {
-    write_sdk_read_delivery_installation_row(
-      writer,
-      @publication.PUBLICATION_STORE_CONTRACT_NAMESPACE,
-      @publication.publication_contract_identity(contract),
-      None,
-      @publication.publication_contract_json(contract),
-    )
-  }
-  let attempt_cid = @publication.publication_contract_identity(prepared.attempt)
-  write_sdk_read_delivery_installation_row(
-    writer,
-    @publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
-    prepared.attempt_key,
-    None,
-    attempt_cid,
-  )
-  write_sdk_read_delivery_installation_row(
-    writer,
-    @publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
-    prepared.usage_key,
-    prepared.usage_revision,
-    @publication.delivery_grant_usage_claim_wire(prepared.usage),
-  )
-  write_sdk_read_delivery_installation_row(
-    writer,
-    @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-    attempt_cid,
-    None,
-    @publication.publication_contract_json(prepared.streaming),
-  )
-  @encode.end_array(writer)
-}
-
-///|
-/// Measure without allocating a transport body or re-reading the Store.
-pub fn measure_sdk_read_delivery_installation(
-  prepared : LocalSDKReadDeliveryPreparation,
-) -> Int raise @encode.EncodeFailure {
-  let writer = @encode.measuring_writer(
-    SDK_DELIVERY_INSTALLATION_MAX,
-    SDK_DELIVERY_INSTALLATION_NODES,
-    SDK_DELIVERY_INSTALLATION_DEPTH,
-  )
-  write_sdk_read_delivery_installation(writer, prepared)
-  @encode.finish_measurement(writer)
-}
-
-///|
-/// Emit the same proposal inside the original measured physical capacity.
-pub fn sdk_read_delivery_installation_wire(
-  prepared : LocalSDKReadDeliveryPreparation,
-  bytes : Int,
-) -> String raise @encode.EncodeFailure {
-  if bytes < 1 || bytes > SDK_DELIVERY_INSTALLATION_MAX {
-    raise @encode.OutputLimit
-  }
-  let writer = @encode.writer(
-    bytes,
-    SDK_DELIVERY_INSTALLATION_NODES,
-    SDK_DELIVERY_INSTALLATION_DEPTH,
-  )
-  write_sdk_read_delivery_installation(writer, prepared)
-  @encode.finish(writer)
-}
-
-///|
-/// Scratch for the same six streamed rows, apart from the output slot's wire
-/// bytes. The canonical contract and usage text is borrowed from the proposal.
-pub fn sdk_read_delivery_installation_transport_capacity(bytes : Int) -> Int64? {
-  guard bytes >= 0 &&
-    bytes <= SDK_DELIVERY_INSTALLATION_MAX &&
-    @encode.text_writer_construction_inventory(
-      bytes,
-      SDK_DELIVERY_INSTALLATION_NODES,
-      SDK_DELIVERY_INSTALLATION_DEPTH,
-    )
-    is Some(writer) else {
-    return None
-  }
-  @execution.preparation_representation_cost({
-    record_headers: writer.record_headers + 12L,
-    reference_slots: writer.reference_slots + 20L,
-    scalar_words: writer.scalar_words + 16L,
-    owned_utf16_units: writer.owned_utf16_units + 20L,
-    owned_wire_bytes: 0L,
-  })
 }
 
 ///|

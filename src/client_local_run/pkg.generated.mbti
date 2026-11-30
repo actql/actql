@@ -10,7 +10,6 @@ import {
   "actql/actql/connectors/duckdb/host",
   "actql/actql/connectors/local/driver",
   "actql/actql/connectors_builtin",
-  "actql/actql/encode_core",
   "actql/actql/execution_authorization",
   "actql/actql/execution_query",
   "actql/actql/execution_relation",
@@ -246,8 +245,6 @@ pub fn local_submitted_run_rows(LocalSubmittedRunRows, LocalRunPlan, @client_loc
 
 pub fn local_submitted_run_task_materials(LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientTaskMaterialsOriginal[LocalRunPlan]?, LocalSubmittedRunRowsIssue]
 
-pub fn measure_sdk_read_delivery_installation(LocalSDKReadDeliveryPreparation) -> Int raise @encode_core.EncodeFailure
-
 pub fn[E] observe_local_node_values_sdk_failure(LocalNodeValuesSDKDelivery, LocalSDKDeliveryTerminal, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
 
 pub fn[E] observe_local_node_values_sdk_terminal(LocalNodeValuesSDKDelivery, LocalNodeValuesSDKPayload, LocalSDKDeliveryTerminal, @run_publication_host.ClientLocalNodeValuesSaved, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
@@ -377,10 +374,6 @@ pub fn reuse_local_preflight_result_publication(LocalPublicationPreflight, Int, 
 pub fn reuse_local_result_publication(LocalResultPublication, LocalComputeHost, LocalRunInvocation, @run_publication_host.PublicationOutputExport, @run_publication.PublicationContract, @execution_authorization.AdmittedAccountConfiguration) -> Result[LocalResultPublication, LocalResultPublicationIssue]
 
 pub fn sdk_read_delivery_installation_mutations(LocalSDKReadDeliveryPreparation) -> Array[@run_publication_host.ClientJournalPhysicalMutation]
-
-pub fn sdk_read_delivery_installation_transport_capacity(Int) -> Int64?
-
-pub fn sdk_read_delivery_installation_wire(LocalSDKReadDeliveryPreparation, Int) -> String raise @encode_core.EncodeFailure
 
 pub fn sdk_read_delivery_phase_rows(LocalSDKReadDeliveryPreparation) -> Array[(String, String, Int)]
 
