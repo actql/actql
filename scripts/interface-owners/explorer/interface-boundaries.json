@@ -9893,7 +9893,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer/checkpoint-gateway.test.mjs",
+                "path": "packages/explorer/checkpoint-gateway.test.mts",
                 "anchor": "Gateway exposes only existing separately authorized"
               }
             ]

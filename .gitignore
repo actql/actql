@@ -5823,3 +5823,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/explorer-ui/plan-explorer.test.mjs
 /packages/explorer-ui/run-inspector.test.d.mts
 /packages/explorer-ui/run-inspector.test.mjs
+/packages/explorer/checkpoint-gateway.test.d.mts
+/packages/explorer/checkpoint-gateway.test.mjs
