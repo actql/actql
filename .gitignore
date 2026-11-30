@@ -2646,6 +2646,8 @@ target/
 /adapters/host-node/infer-entry-persistence.d.mts
 /adapters/host-node/model-entry-journal.mjs
 /adapters/host-node/model-entry-journal.d.mts
+/adapters/host-node/model-checkpoint-waiting-journal.mjs
+/adapters/host-node/model-checkpoint-waiting-journal.d.mts
 /adapters/host-node/infer-result-publication.mjs
 /adapters/host-node/infer-result-publication.d.mts
 /adapters/host-node/installed-infer-capture.mjs
