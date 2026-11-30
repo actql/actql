@@ -4,13 +4,13 @@
 import {createHash} from 'node:crypto';
 import {canonicalJson} from './publication-contract-control.fixture.mjs';
 
-const cid = value => 'sha256:' + createHash('sha256')
+const cid = (value: unknown) => 'sha256:' + createHash('sha256')
   .update(canonicalJson(value)).digest('hex');
-const sortKeys = value => Object.fromEntries(Object.entries(value)
+const sortKeys = (value: Record<string, unknown>) => Object.fromEntries(Object.entries(value)
   .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 
-export function fixtureConnectorEntry(targetRef, version = 'fixture') {
-  const connectorId = /^connector:\/\/(.+)\/[^/]+$/u.exec(targetRef)[1];
+export function fixtureConnectorEntry(targetRef: string, version = 'fixture') {
+  const connectorId = /^connector:\/\/(.+)\/[^/]+$/u.exec(targetRef)![1];
   const entry = {connector: connectorId, connector_id: connectorId,
     connector_version: version};
   return {entry, entryCid: cid(entry)};
@@ -18,7 +18,12 @@ export function fixtureConnectorEntry(targetRef, version = 'fixture') {
 
 // Add the connection's empty Catalog and manifest entry to an environment
 // document (idempotently) and return the entry CID for its Mappings.
-export function withFixtureConnector(environment, targetRef) {
+type ConnectorEntry = ReturnType<typeof fixtureConnectorEntry>['entry'];
+type Environment = Record<string, unknown> & {
+  connector_catalogs?: ({connector_id: string} & Record<string, unknown>)[];
+  connector_manifest?: {connectors?: ConnectorEntry[]};
+};
+export function withFixtureConnector(environment: Environment, targetRef: string) {
   const {entry, entryCid} = fixtureConnectorEntry(targetRef);
   const catalogs = environment.connector_catalogs ?? [];
   if (!catalogs.some(catalog => catalog.connector_id === entry.connector_id)) {

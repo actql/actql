@@ -7,15 +7,15 @@ import {dirname, isAbsolute, join, relative} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const application = process.env.ACTQL_TEST_TABLE_PACKED_APPLICATION;
-let installation;
-const inside = (root, path) => {
+let installation: Promise<{root: string; local: string; require: NodeJS.Require}> | undefined;
+const inside = (root: string, path: string) => {
   const child = relative(root, path);
   return child === '' || !child.startsWith('..') && !isAbsolute(child);
 };
 async function installed() {
   installation ??= (async () => {
-    assert.ok(isAbsolute(application), 'Packed Table application must be absolute');
-    const root = await realpath(application);
+    assert.ok(isAbsolute(application!), 'Packed Table application must be absolute');
+    const root = await realpath(application!);
     const require = createRequire(join(root, 'package.json'));
     const local = await realpath(dirname(require.resolve('@actql/local-node')));
     assert.ok(inside(join(root, 'node_modules'), local), 'External Local package link');
@@ -24,7 +24,7 @@ async function installed() {
   return installation;
 }
 
-export async function tableTestModule(source, specifier) {
+export async function tableTestModule(source: URL, specifier: string): Promise<unknown> {
   if (application === undefined) return import(source.href);
   const {root, local, require} = await installed();
   const path = await realpath(specifier.startsWith('@actql/')
@@ -34,7 +34,7 @@ export async function tableTestModule(source, specifier) {
   return import(pathToFileURL(path).href);
 }
 
-export async function tableTestAsset(source, path) {
+export async function tableTestAsset(source: URL, path: string) {
   if (application === undefined) return fileURLToPath(source);
   const {local} = await installed();
   const resolved = await realpath(join(local, path));

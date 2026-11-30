@@ -6309,3 +6309,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/mock-project-effect-control-capture.d.mts
 /scripts/fixtures/packed-model-workflow.mjs
 /scripts/fixtures/packed-model-workflow.d.mts
+/adapters/host-common/connector-manifest.fixture.mjs
+/adapters/host-common/connector-manifest.fixture.d.mts
+/adapters/host-node/fixtures/table-test-modules.mjs
+/adapters/host-node/fixtures/table-test-modules.d.mts
