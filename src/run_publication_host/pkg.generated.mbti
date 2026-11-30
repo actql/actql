@@ -143,6 +143,8 @@ pub fn admit_client_retained_task_route(@remote_site_protocol.RemoteInputBinding
 
 pub fn admit_client_run_materials(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, ClientCompilationManifests, ClientValuesRunMaterialsLimits) -> Result[ClientRunMaterials, ClientRunMaterialsIssue]
 
+pub fn[E] admit_client_run_observation_plan_input(String, (@canonical_json.CanonicalValue, (Int, Int, Int)), E) -> Result[@run_publication.PublicationContract, E]
+
 pub fn admit_client_saved_run_original_policy(ClientSavedRunOriginal, ClientLocalRunPolicyProfile, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn admit_client_serialization_captured_input(PreparedClientProgram, ClientSerializationPlanGraph, @execution_query.CapturedInputSource, @execution_query.CapturedSourceRelationIdentity, @query_planning.QueryRequirement, @run_publication.RunEvidenceValue, @run_publication.RunEvidenceValue, String, String, String) -> Result[ClientSerializationCapturedInput, @run_publication.RunEvidenceValueIssue]
@@ -314,6 +316,8 @@ pub fn bind_client_model_read_scopes(ClientCompiledRun, @run_publication.Publica
 pub fn bind_client_query_evaluation_time(ClientQueryTimePreparation, PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract, ClientRequestIdentity) -> Result[@run_publication.QueryEvaluationTime, ClientQueryTimeIssue]
 
 pub fn bind_client_query_time_sequence(PreparedClientProgram, Int, @execution_relation.GeneratedSequence, ClientQueryTimePreparation, ClientRequestIdentity, Int, Int) -> Result[@execution_relation.GeneratedSequence, ClientQueryTimeIssue]
+
+pub fn bind_client_run_observation_plan(ClientRunObservationOriginals, ClientRunObservationPlan, @run_publication.PublicationContract, String) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue]
 
 pub fn bind_client_saved_effect_target_authorization(@execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple, String, String, @checkpoint_runtime.ResumedApproval, String, Array[@checkpoint_runtime.CheckpointRequirement]) -> Result[@execution_authorization.DispatchAuthorization, @execution_authorization.DispatchBindingIssue]
 
@@ -1863,6 +1867,14 @@ pub fn client_run_journal_row_body(ClientRunJournalEncoding, local_run_policy_or
 
 pub fn client_run_journal_row_original_matches(ClientRunJournalRowOriginal, Bytes) -> Bool
 
+pub fn client_run_observation_cursor(String, Int) -> Result[@decode_core.Cursor, ClientRunObservationOriginalsIssue]
+
+pub fn client_run_observation_plan_payload(String, Int, Int, Int) -> Result[(@canonical_json.CanonicalValue, (Int, Int, Int)), ClientRunObservationOriginalsIssue]
+
+pub fn client_run_observation_plan_source_span(String) -> Int?
+
+pub fn[E] client_run_observation_plan_view_payload(String, Int, Int, Int, E) -> Result[ClientRunObservationPlanViewInput[E], E]
+
 pub fn client_saved_run_id_locator_matches_candidate(ClientSavedRunIdLocatorPlan, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Bool
 
 pub fn client_saved_run_id_locator_matches_preimage(ClientSavedRunIdLocatorPlan, ClientJournalPhysicalRow?) -> Bool
@@ -3341,6 +3353,10 @@ pub fn read_client_native_product_identity(String) -> Result[ClientNativeProduct
 
 pub fn[E] read_client_retained_run_journal(ClientRequestIdentity, (String, String) -> Result[ClientJournalPhysicalRow?, E], (ClientJournalPhysicalRow) -> Result[ClientRunJournalInspection, E], E) -> Result[ClientRetainedRunJournalRow?, ClientRunJournalAppendIssue[E]]
 
+pub fn[E] read_client_run_observation_originals(@run_publication.PublicationContract, String, String?, Int, Int, Int, ClientRunObservationCodec[E], (ClientRunObservationOriginalsIssue) -> E) -> Result[ClientRunObservationOriginals, E]
+
+pub fn[E] read_client_run_observation_plan(String, @run_publication.PublicationContract, String?, ClientRunObservationCodec[E]) -> Result[ClientRunObservationPlan, E]
+
 pub fn read_client_run_policy_originals(String, fund? : ((ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[Array[@run_publication.CapturedEffectDependencyBody], ClientRunPolicyOriginalsIssue]
 
 pub fn[E] read_client_saved_run_by_id(String, String, (ClientJournalPhysicalBodyTarget) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmissionReferenceRecord) -> Result[(ClientRequestIdentity, @run_publication.PublicationContract), E]) -> Result[(ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract), ClientSavedRunIdLocatorIssue[E]]
@@ -3461,7 +3477,7 @@ pub fn restore_client_retained_task_input(@remote_site_protocol.RemoteInputBindi
 
 pub fn restore_client_run_observation_originals(@run_publication.PublicationContract, String, String, Int, Int, Int) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue]
 
-pub fn restore_client_run_observation_originals_wire(@run_publication.PublicationContract, String, Int, Int, Int) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue]
+pub fn restore_client_run_observation_originals_wire(@run_publication.PublicationContract, String, Int, Int, Int, program? : String?) -> Result[ClientRunObservationOriginals, ClientRunObservationOriginalsIssue]
 
 pub fn restore_client_run_state_original(@run_publication.PublicationContract, String, resolve_model_failure? : ((String, String) -> @run_publication.BoundModelHttpFailure?)?) -> Result[ClientRunStateOriginal, ClientJournalDecodingIssue]
 
@@ -3653,6 +3669,8 @@ pub fn validate_client_retained_task_input_current(ClientRetainedTaskInput, Clie
 
 pub fn validate_client_run_binding(ClientRequestIdentity, PreparedClientProgram, ClientCompiledRun, @run_publication.PublicationContract) -> Result[Unit, ClientRunBindingIssue]
 
+pub fn[E] validate_client_run_observation_plan_view(ClientRunObservationPlan, ClientRunObservationPlanViewInput[E], E, E) -> Result[Unit, E]
+
 pub fn validate_client_saved_run_original_policy(ClientSavedRunOriginal) -> Result[Unit, ClientLocalRunPolicyProfileIssue]
 
 pub fn validate_client_saved_run_state_update_original(ClientSavedRunStateUpdate, ClientSavedSubmissionSnapshot) -> Result[Unit, ClientSavedRunStateUpdateIssue]
@@ -3678,6 +3696,10 @@ pub fn with_client_infer_result_policy(ClientCompiledRun, String, String, Int, I
 pub fn with_client_source_free_result_policy(ClientCompiledRun, String, String, Int, Int, Int) -> Result[ClientCompiledRun, ClientCompiledRunIssue]
 
 pub fn with_prepared_client_values_row_limit(PreparedClientProgram, Int) -> PreparedClientProgram?
+
+pub fn[E] write_client_run_observation_originals(ClientRunObservationOriginals, ClientRunObservationCodec[E]) -> Result[String, E]
+
+pub fn[E] write_client_run_observation_plan(ClientRunObservationPlan, ClientRunObservationCodec[E]) -> Result[String, E]
 
 pub fn write_client_static_effect_explanation_context(ClientStaticEffectExplanationOriginal, PreparedClientEffectComputation, ClientEffectCompilation, @encode_core.Writer, Int) -> Result[Unit, ClientStaticExplanationSourceIssue]
 
@@ -6944,8 +6966,20 @@ pub(all) enum ClientRunMaterialsIssue {
   Tasks(ClientTaskRunMaterialsIssue)
 }
 
+pub(all) struct ClientRunObservationCodec[E] {
+  fields : (String) -> Result[@decode_core.Cursor, E]
+  compiled_plan_input : (String) -> Result[(@canonical_json.CanonicalValue, (Int, Int, Int)), E]
+  plan_view_input : (String) -> Result[ClientRunObservationPlanViewInput[E], E]
+  write_limit : (Int64, Int64) -> Result[Int, E]
+  malformed : E
+  foreign : E
+  encoding : E
+  capacity : E
+}
+
 type ClientRunObservationOriginals
 pub fn ClientRunObservationOriginals::authorization(Self) -> @run_publication.RunEvidenceValue
+pub fn ClientRunObservationOriginals::plan(Self) -> ClientRunObservationPlan?
 pub fn ClientRunObservationOriginals::prepared(Self) -> @run_publication.RunEvidenceValue
 pub fn ClientRunObservationOriginals::wire(Self) -> Result[String, ClientRunObservationOriginalsIssue]
 
@@ -6954,6 +6988,18 @@ pub(all) enum ClientRunObservationOriginalsIssue {
   Evidence(@run_publication.RunEvidenceValueIssue)
   Binding(@run_publication.RunControlReadIssue)
   Encoding
+}
+
+pub(all) struct ClientRunObservationPlan {
+  plan : @run_publication.PublicationContract
+  view : String
+}
+
+pub(all) struct ClientRunObservationPlanViewInput[E] {
+  value : @canonical_json.CanonicalValue
+  geometry : (Int, Int, Int)
+  reserve_map : () -> Result[Unit, E]
+  reserve_binding : (@run_publication.RunEvidenceValue, @run_publication.PublicationContract) -> Result[Unit, E]
 }
 
 pub(all) enum ClientRunOpenIssue {

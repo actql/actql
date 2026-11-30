@@ -85,6 +85,7 @@ pub fn[E] inspect_client_saved_run_original(
       CLIENT_RUN_JOURNAL_BODY_BYTES,
       8192,
       64,
+      program=Some(client_request_program_cid(run.request)),
     )
     is Ok(observation) else {
     return Err(invalid_observation.unwrap_or(custody_lost))

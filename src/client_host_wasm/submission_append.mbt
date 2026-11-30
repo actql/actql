@@ -163,6 +163,7 @@ fn validate_sdk_run_row_decoded(
             131072,
             8192,
             64,
+            program=Some(@host.client_request_program_cid(record.request)),
           ) {
           Ok(original) => original
           Err(_) => return Err(-31)

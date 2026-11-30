@@ -185,8 +185,12 @@ fn journal_metadata_original_row(ordinal : Int) -> (String, Bytes) {
     local_run_policy_originals: None,
     run_observation_originals: Some(
       native_run_observation_originals_wire(
-        observation,
-        plan=Some(plan.original),
+        @host.bind_client_run_observation_plan(
+          observation,
+          plan.original,
+          definition,
+          @host.client_request_program_cid(request),
+        ).unwrap(),
       ).unwrap(),
     ),
     observation_original: None,

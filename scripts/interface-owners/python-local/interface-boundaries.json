@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "b2cdeeefc83aa27a614b303abbf55c490c83aac39f0f9b91fc30395ba38aca2c",
+  "syntaxProjectionSha256": "f4f567b6757137237969a57e7aa41621627ddbddcd024fc3530b94a6fbd29460",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -91676,7 +91676,7 @@
     },
     {
       "module": "src/client_host_wasm/journal_observation_construction.mbt",
-      "sha256": "4955c84ab401b0f4ba4bb7374b34e3ac2f637fa5e1554d45f4537e95ea7e137e",
+      "sha256": "8b830914b361f07d023f3b59017bb442e8b42373d70fbf2d2254d0cf1998d993",
       "exports": [],
       "operations": [
         {
@@ -91688,8 +91688,16 @@
           "declaration": "journal_observation_evidence_retention ( original : @ publication . RunEvidenceValue , ) - > Int64 ?"
         },
         {
+          "name": "journal_observation_plan_capacity",
+          "declaration": "journal_observation_plan_capacity ( bytes : Int ) - > ( Int64 , Int64 ) ?"
+        },
+        {
           "name": "journal_observation_retention",
           "declaration": "journal_observation_retention ( original : @ host . ClientRunObservationOriginals , ) - > Int64 ?"
+        },
+        {
+          "name": "journal_retained_observation_plan",
+          "declaration": "journal_retained_observation_plan ( plan : @ host . ClientRunObservationPlan , ) - > Int64 ?"
         }
       ],
       "role": "public-wire-codec",
@@ -91701,7 +91709,9 @@
             "<module>",
             "journal_observation_construction_capacity",
             "journal_observation_evidence_retention",
-            "journal_observation_retention"
+            "journal_observation_retention",
+            "journal_observation_plan_capacity",
+            "journal_retained_observation_plan"
           ],
           "exports": [],
           "attributes": {
@@ -97785,7 +97795,7 @@
     },
     {
       "module": "src/client_host_wasm/submission_append.mbt",
-      "sha256": "b35ae02dc77b8b5e8f67f6d09f45d3690652d6fa478902cf78e3dc42f8ef3ff5",
+      "sha256": "8a8ae2eab88fa8f60dc109b0b79b8e5096a3823d483a94dcefab1c8aafac3369",
       "exports": [],
       "operations": [
         {
