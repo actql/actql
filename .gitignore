@@ -6031,3 +6031,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-model-confirmation-observation.d.mts
 /scripts/native-model-confirmation-observation.test.mjs
 /scripts/native-model-confirmation-observation.test.d.mts
+/scripts/lag-identity-oracle.mjs
+/scripts/lag-identity-oracle.d.mts
+/scripts/nearest-carrier-identity-oracle.mjs
+/scripts/nearest-carrier-identity-oracle.d.mts
+/scripts/nearest-continuation-identity-oracle.mjs
+/scripts/nearest-continuation-identity-oracle.d.mts
+/scripts/nearest-join-identity-oracle.mjs
+/scripts/nearest-join-identity-oracle.d.mts
+/scripts/time-series-primary-identity-oracle.mjs
+/scripts/time-series-primary-identity-oracle.d.mts
