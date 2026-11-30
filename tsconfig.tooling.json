@@ -156,6 +156,8 @@
     "proofs/relation-pipeline/engine.mts",
     "proofs/relation-pipeline/capacity/instrument.test.mts",
     "proofs/relation-pipeline/sites.mts",
+    "proofs/relation-pipeline/capacity/finish.mts",
+    "proofs/relation-pipeline/fixed-js-scope.mts",
     "proofs/relation-pipeline/derive.mts",
     "proofs/relation-pipeline/distinct.mts",
     "proofs/relation-pipeline/filter.mts",

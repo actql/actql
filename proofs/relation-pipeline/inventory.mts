@@ -46,6 +46,7 @@ const pipelineTypeScriptStems = [
   'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
   'derive', 'distinct', 'filter', 'registry', 'rename', 'select', 'sort', 'take',
   'capacity/instrument.test', 'sites',
+  'capacity/finish', 'fixed-js-scope',
 ];
 const pipelineStem = (name: string) => `proofs/relation-pipeline/${name}`;
 const snapshotTypeScriptStems = [
