@@ -439,6 +439,8 @@ pub fn client_program_capture_logical_observation_record(@client_local_host.Clie
 
 pub fn client_program_capture_request_original_explanation(@client_local_host.ClientRequestOriginalExplanation[ClientLocalPreparationInputOriginal], @run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[@client_local_host.ClientOriginalExplanationCapture, @client_local_host.ClientOriginalExplanationCaptureIssue]
 
+pub fn client_program_capture_run_observation(@run_publication_host.ClientCompiledRun, @run_publication.PublicationContract) -> Result[(String, String), @run_publication_host.ClientRunObservationOriginalsIssue]
+
 pub fn client_program_captured_acquisition_capacity(@actql/actql/connectors/duckdb/host.CaptureConfiguration) -> Result[Array[Int64], @physical_resources.LedgerIssue]
 
 pub fn client_program_captured_broad_configuration(@actql/actql/connectors/duckdb/host.BroadHostConfiguration) -> @actql/actql/connectors/duckdb/host.CaptureConfiguration
@@ -2968,6 +2970,10 @@ pub fn client_project_profile_select(@run_publication_host.ClientProjectConfigur
 pub fn client_project_profile_selected_name(@run_publication_host.ClientProjectProfileSelection) -> Result[String?, @run_publication_host.ClientProjectProfileIssue]
 
 pub fn client_run_control_observation(Int, Bool, Bool, Bool, Bool) -> String raise ClientProgramRunStateIssue
+
+pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@run_publication_host.ClientLocalNodePublicationClock, String, String, String, String), Unit]
+
+pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
 
 pub fn duckdb_dispatch(@connectors_builtin.ConfiguredComputeHost[@physical_strategy_host.RunIssue], @physical_host_dispatch.PreparedTaskDispatch) -> @actql/actql/connectors/duckdb/driver.StrategyComputeHostConfiguration raise NodeHostFailure
 

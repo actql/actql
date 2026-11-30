@@ -413,6 +413,8 @@ pub fn content_serialization_profile_work(ContentSerializationProfile) -> Int
 
 pub fn decode_private_evidence_envelope(Bytes) -> Bytes?
 
+pub fn delivery_attempt_lookup_matches_evidence(PublicationContract, PublicationContract, PublicationContract, DeliveryAttemptLookupScope, String, String, String) -> Result[Bool, DeliveryIssuanceIssue]
+
 pub fn delivery_attempt_lookup_matches_scope(PublicationContract, PublicationContract, DeliveryAttemptLookupScope) -> Result[Bool, DeliveryIssuanceIssue]
 
 pub fn delivery_attempt_read_grant_cid(PublicationContract) -> Result[String, DeliveryIssuanceIssue]
@@ -1850,6 +1852,12 @@ pub(all) enum DeliverySerializationIssue {
   DeliverySerializationClosed
 } derive(Eq, @debug.Debug)
 
+pub(all) enum DeliverySinkFailureObservation {
+  NoOffer
+  OfferNotInvoked
+  InvokedOfferFailed(Int, Int?)
+}
+
 type DeliverySinkProgress
 pub fn DeliverySinkProgress::confirm_chunk(Self) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::confirm_finished(Self) -> Result[DeliverySinkSummary, DeliverySinkProgressIssue]
@@ -1857,6 +1865,7 @@ pub fn DeliverySinkProgress::confirmed_bytes(Self) -> Int64
 pub fn DeliverySinkProgress::fail(Self) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::fail_chunk(Self, Int) -> Result[Int64, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::observe_empty_output(Self) -> Result[Int64, DeliverySinkProgressIssue]
+pub fn DeliverySinkProgress::observe_failure(Self, DeliverySinkFailureObservation) -> Result[(Int64, Int?), DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::offer(Self, Bytes, Bool) -> Result[Unit, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::prepare_next(Self) -> Result[Unit, DeliverySinkProgressIssue]
 pub fn DeliverySinkProgress::stop_unaccepted_offer(Self) -> Result[(Int64, Int?), DeliverySinkProgressIssue]
@@ -2447,6 +2456,7 @@ pub fn PublicationCommitPreparation::view_contract(Self, PublicationCommitReadVi
 pub fn PublicationCommitPreparation::view_count(Self, PublicationCommitReadView) -> Result[Int, PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_inspected_index_dependencies(Self, PublicationCommitReadView, String, PublicationContract) -> Result[(String, String), PublicationCommitIssue]
 pub fn PublicationCommitPreparation::view_store_contract_window(Self, PublicationCommitReadView, Int, Int) -> Result[(Array[PublicationStoreWindowRow], Int), PublicationCommitIssue]
+pub fn PublicationCommitPreparation::visit_store_commit_rows(Self, PublicationCommitReadView, Array[String], (String, String, Bytes, Bool) -> Bool) -> Result[Unit, PublicationCommitIssue]
 
 type PublicationCommitReadView
 
