@@ -20676,7 +20676,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/source-query.test.mjs",
+                "path": "packages/sdk/source-query.test.mts",
                 "anchor": "test("
               },
               {

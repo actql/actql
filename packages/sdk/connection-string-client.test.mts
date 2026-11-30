@@ -1,31 +1,38 @@
 import {submissionEpoch, originalSubmission, readySubmissionAttempt} from './submission-fixture.mjs';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {inspect} from 'node:util';
 import {ClientError, connect, getSubmissionInput, explainSubmission,
   explainDeliveryAttempt, explainReadFailure} from './index.mjs';
-import {createServer} from 'node:http';
+import {createServer, type Server} from 'node:http';
 
-const fetchContexts = new WeakSet();
-function stubFetch(t, implementation) {
+type FetchOptions = {body: string; headers: Record<string, string>; redirect?: RequestRedirect};
+const fetchContexts = new WeakSet<TestContext>();
+function stubFetch(t: TestContext, implementation: (url: URL, options: FetchOptions) => Promise<Response>) {
   if (!fetchContexts.has(t)) {
     fetchContexts.add(t);
     const original = globalThis.fetch;
     t.after(() => {globalThis.fetch = original;});
   }
-  globalThis.fetch = implementation;
+  globalThis.fetch = (url, options) => {
+    assert.ok(url instanceof URL);
+    assert.ok(options && typeof options.body === 'string');
+    const {headers} = options;
+    assert.ok(headers && !Array.isArray(headers) && !(headers instanceof Headers));
+    return implementation(url, {body: options.body, headers, redirect: options.redirect});
+  };
 }
 
 const secret = 'DSN_CANARY_SECRET:+/@?#%';
 const dsn = `actql://token:${encodeURIComponent(secret)}@example.test/workspace-A`;
-const profile = () => ({submissionEpoch, version: 'actql-client-host/0.1', mode: 'remote', owner: 'remote',
+const profile = (): {workspaceId?: string} & Record<string, unknown> => ({submissionEpoch, version: 'actql-client-host/0.1', mode: 'remote', owner: 'remote',
   durability: 'durable', scopeRef: 'unchanged-scope', workspaceId: 'workspace-A', capabilities: [],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 2, maxBatchRetainedValueBytes: 2048}});
 const ref = {namespaceId: 'not-the-workspace-id', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
-const noSecret = value => {
+const noSecret = (value: unknown) => {
   for (const output of [JSON.stringify(value), inspect(value, {depth: 20, showHidden: true})]) {
     assert.equal(output.includes('DSN_CANARY_SECRET'), false);
     assert.equal(output.includes(encodeURIComponent(secret)), false);
@@ -33,11 +40,17 @@ const noSecret = value => {
   }
 };
 
+function serverPort(server: Server) {
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  return address.port;
+}
+
 for (const replyCode of ['ResultAccessDenied', 'ClientAuthenticationDenied', 'DSN_CANARY_SECRET']) {
   test(`HTTP DSN read refusal ${replyCode} retains only its fixed classification`, {timeout: 5000}, async t => {
-    const calls = [];
+    const calls: (string | undefined)[] = [];
     const server = createServer(async (request, response) => {
-      const operation = request.url.split('/').at(-1); calls.push(operation);
+      const operation = request.url?.split('/').at(-1); calls.push(operation);
       assert.equal(request.headers.authorization, `Bearer ${secret}`);
       let text = ''; for await (const chunk of request) text += chunk;
       assert.equal(JSON.parse(text).connection.workspaceId, 'workspace-A');
@@ -45,13 +58,14 @@ for (const replyCode of ['ResultAccessDenied', 'ClientAuthenticationDenied', 'DS
       response.end(JSON.stringify(operation === 'connect' ? profile() : operation === 'attach' ?
         {ref, durability: 'durable', revision: 1} : {code: replyCode, message: dsn, cause: secret}));
     });
-    await new Promise((resolve, reject) => {server.once('error', reject);
+    await new Promise<void>((resolve, reject) => {server.once('error', reject);
       server.listen({host: '127.0.0.1', port: 0}, () => {server.off('error', reject); resolve();});});
-    t.after(() => new Promise(resolve => {server.closeAllConnections(); server.close(resolve);}));
-    const client = await connect(`actql://localhost:${server.address().port}/workspace-A?transport=http`, {token: secret});
+    t.after(() => new Promise<Error | undefined>(resolve => {server.closeAllConnections(); server.close(resolve);}));
+    const client = await connect(`actql://localhost:${serverPort(server)}/workspace-A?transport=http`, {token: secret});
     t.after(() => client.close());
     const reader = (await client.attach(ref)).result('answer').rows();
     await assert.rejects(Array.fromAsync(reader), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, replyCode === 'DSN_CANARY_SECRET' ? 'ResultReadUnknown' : replyCode);
       assert.equal(error.attemptId, reader.attemptId);
       assert.equal(error.rowsYielded, 0);
@@ -64,7 +78,7 @@ for (const replyCode of ['ResultAccessDenied', 'ClientAuthenticationDenied', 'DS
 
 for (const validationKind of ['issues', 'exception']) {
   test(`DSN typed ${validationKind} preserves validation and sanitized cleanup uncertainty`, async t => {
-    const calls = [];
+    const calls: (string | undefined)[] = [];
     let cancelled = 0;
     stubFetch(t, async (url, options) => {
       const operation = url.pathname.split('/').at(-1);
@@ -82,18 +96,21 @@ for (const validationKind of ['issues', 'exception']) {
     t.after(() => client.close());
     const result = (await client.attach(ref)).result('answer');
     const issues = [{message: 'Expected a different row', path: ['n']}];
-    const schema = {'~standard': {version: 1, vendor: 'dsn-integration', validate() {
+    const schema = {'~standard': {version: 1 as const, vendor: 'dsn-integration', validate() {
       if (validationKind === 'exception') throw new Error(secret);
       return {issues};
     }}};
     await assert.rejects(result.all(schema), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'ResultValidationFailed');
       assert.equal(error.validationKind, validationKind);
       assert.equal(error.rowIndex, 0);
       assert.equal(error.rowsYielded, 0);
       assert.deepEqual(error.resultRef, result.ref);
-      assert.equal(explainReadFailure(error).cleanup, 'unknown');
-      assert.equal(error.cleanupError.message, 'ResultReadCleanupUnknown');
+      assert.equal(explainReadFailure(error)?.cleanup, 'unknown');
+      const cleanup = error.cleanupError;
+      assert.ok(cleanup && typeof cleanup === 'object' && 'message' in cleanup);
+      assert.equal(cleanup.message, 'ResultReadCleanupUnknown');
       if (validationKind === 'issues') assert.equal(error.issues, issues);
       noSecret(error);
       return true;
@@ -127,18 +144,19 @@ test('bare localhost remains HTTPS and does not retry as HTTP after a TLS failur
     throw new Error(`TLS failure with ${secret}`);
   });
   await assert.rejects(connect('actql://localhost:8080/workspace-A', {token: secret}),
-    error => {noSecret(error); return error.code === 'ClientTransportUnknown';});
+    error => {noSecret(error); return error instanceof ClientError && error.code === 'ClientTransportUnknown';});
   assert.equal(requests, 1);
 });
 
 for (const phase of ['before-headers', 'wire-limit', 'truncated']) {
   test(`HTTP DSN read ${phase} preserves one attempt and closes its original socket`, {timeout: 5000}, async t => {
-    let entered, disconnected;
-    const started = new Promise(resolve => {entered = resolve;});
-    const ended = new Promise(resolve => {disconnected = resolve;});
-    const calls = [];
+    let entered: (() => void) | undefined;
+    let disconnected: (() => void) | undefined;
+    const started = new Promise<void>(resolve => {entered = resolve;});
+    const ended = new Promise<void>(resolve => {disconnected = resolve;});
+    const calls: (string | undefined)[] = [];
     const server = createServer(async (request, response) => {
-      const operation = request.url.split('/').at(-1); calls.push(operation);
+      const operation = request.url?.split('/').at(-1); calls.push(operation);
       assert.equal(request.headers.authorization, `Bearer ${secret}`);
       let text = ''; for await (const chunk of request) text += chunk;
       assert.equal(JSON.parse(text).connection.workspaceId, 'workspace-A');
@@ -147,21 +165,25 @@ for (const phase of ['before-headers', 'wire-limit', 'truncated']) {
         response.end(JSON.stringify(operation === 'connect' ? profile() : {ref, durability: 'durable', revision: 1}));
         return;
       }
-      assert.equal(operation, 'read'); response.once('close', disconnected); entered();
+      assert.equal(operation, 'read');
+      assert.ok(disconnected && entered);
+      response.once('close', disconnected);
+      entered();
       if (phase === 'before-headers') return;
       response.writeHead(200, {'content-type': 'application/jsonl'});
       if (phase === 'wire-limit') response.write('{"value":123456789}\n');
       else response.end('{"value":1}\n');
     });
-    await new Promise((resolve, reject) => {server.once('error', reject);
+    await new Promise<void>((resolve, reject) => {server.once('error', reject);
       server.listen({host: '127.0.0.1', port: 0}, () => {server.off('error', reject); resolve();});});
-    t.after(() => new Promise(resolve => {server.closeAllConnections(); server.close(resolve);}));
-    const client = await connect(`actql://localhost:${server.address().port}/workspace-A?transport=http`, {token: secret});
+    t.after(() => new Promise<Error | undefined>(resolve => {server.closeAllConnections(); server.close(resolve);}));
+    const client = await connect(`actql://localhost:${serverPort(server)}/workspace-A?transport=http`, {token: secret});
     const controller = new AbortController();
     const reader = (await client.attach(ref)).result('answer').rows({signal: controller.signal,
       ...(phase === 'wire-limit' ? {maxWireBytes: 8} : {})});
     const reading = Array.fromAsync(reader);
     const rejected = assert.rejects(reading, error => {
+      assert.ok(error instanceof ClientError);
       noSecret(error);
       assert.equal(error.attemptId, reader.attemptId);
       assert.equal(error.rowsYielded, phase === 'truncated' ? 1 : 0);
@@ -177,7 +199,7 @@ for (const phase of ['before-headers', 'wire-limit', 'truncated']) {
 }
 
 test('SDK DSNs carry a fixed Workspace without exposing the connection secret', async t => {
-  const calls = [];
+  const calls: (string | undefined)[] = [];
   stubFetch(t, async (url, options) => {
     assert.equal(url.origin, 'https://example.test');
     assert.equal(url.username, ''); assert.equal(url.password, '');
@@ -197,8 +219,8 @@ test('SDK DSNs carry a fixed Workspace without exposing the connection secret', 
     try {
       const run = await client.start({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved-dsn')});
       noSecret(client); noSecret(run); noSecret(getSubmissionInput(run));
-      assert.equal(getSubmissionInput(run).lookupContext.endpoint, 'https://example.test/');
-      assert.equal(getSubmissionInput(run).connection.workspaceId, 'workspace-A');
+      assert.equal(getSubmissionInput(run)?.lookupContext.endpoint, 'https://example.test/');
+      assert.equal(getSubmissionInput(run)?.connection.workspaceId, 'workspace-A');
       assert.deepEqual((await client.attach(run.ref)).ref, ref);
       await client.lookupRequest('saved-dsn');
     } finally {await client.close();}
@@ -215,10 +237,10 @@ test('conflicting, absent and malformed credentials fail before a getter or fetc
   }
   await assert.rejects(connect('actql://example.test/workspace-A'), {code: 'InvalidConnectionOptions'});
   await assert.rejects(connect(`${dsn}?token=extra`), {code: 'InvalidConnectionString'});
-  await assert.rejects(connect(dsn, {endpoint: 'https://other.test'}), {code: 'InvalidConnectionOptions'});
+  await assert.rejects(Reflect.apply(connect, undefined, [dsn, {endpoint: 'https://other.test'}]), {code: 'InvalidConnectionOptions'});
   await assert.rejects(connect('actql://example.test/workspace-A', {
-    get token() {throw new ClientError('PrivateOptionFailure', {cause: new Error(dsn)});},
-  }), error => {assert.equal(error.code, 'InvalidConnectionOptions'); noSecret(error); return true;});
+    get token(): never {throw new ClientError('PrivateOptionFailure', {cause: new Error(dsn)});},
+  }), error => {assert.ok(error instanceof ClientError); assert.equal(error.code, 'InvalidConnectionOptions'); noSecret(error); return true;});
   assert.equal(getterCalls, 0); assert.equal(requests, 0);
 });
 
@@ -247,7 +269,7 @@ test('separate DSN credentials use the same header bounds before any fetch', asy
 });
 
 test('separate providers refresh credentials without changing the asserted Workspace', async t => {
-  let token = 'token-A-first'; const observed = [];
+  let token = 'token-A-first'; const observed: string[] = [];
   stubFetch(t, async (url, options) => {
     assert.equal(JSON.parse(options.body).connection.workspaceId, 'workspace-A');
     observed.push(options.headers.authorization);
@@ -262,9 +284,10 @@ test('separate providers refresh credentials without changing the asserted Works
 test('DSN getter, transport and control-body failures omit borrowed secret-bearing causes', async t => {
   const privateFailure = () => new Error(dsn, {cause: new Error(secret)});
   await assert.rejects(connect('actql://example.test/workspace-A', {token: () => {throw privateFailure();}}),
-    error => {assert.equal(error.code, 'ClientCredentialUnavailable'); noSecret(error); return true;});
+    error => {assert.ok(error instanceof ClientError); assert.equal(error.code, 'ClientCredentialUnavailable'); noSecret(error); return true;});
   stubFetch(t, async () => {throw privateFailure();});
   await assert.rejects(connect(dsn), error => {
+    assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'ClientTransportUnknown'); noSecret(error); return true;
   });
   for (const response of [
@@ -273,13 +296,14 @@ test('DSN getter, transport and control-body failures omit borrowed secret-beari
   ]) {
     stubFetch(t, async () => response());
     await assert.rejects(connect(dsn), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'InvalidHostProfile'); noSecret(error); return true;
     });
   }
 });
 
 test('lost DSN submission retains unknown acceptance and safe context without resending', async t => {
-  const calls = [];
+  const calls: (string | undefined)[] = [];
   stubFetch(t, async url => {
     const operation = url.pathname.split('/').at(-1); calls.push(operation);
     if (operation === 'connect') return Response.json(profile());
@@ -288,10 +312,11 @@ test('lost DSN submission retains unknown acceptance and safe context without re
   const client = await connect(dsn);
   try {
     await assert.rejects(client.start({version: 'actql/0.1'}, {submissionRef: originalSubmission('saved')}), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'SubmissionUnknown'); assert.equal(error.requestId, 'saved');
-      assert.equal(explainSubmission(error).observation, 'acceptance_unknown');
+      assert.equal(explainSubmission(error)?.observation, 'acceptance_unknown');
       noSecret(error); noSecret(getSubmissionInput(error)); noSecret(explainSubmission(error));
-      assert.equal(error.lookupContext.endpoint, 'https://example.test/'); return true;
+      assert.equal(error.lookupContext?.endpoint, 'https://example.test/'); return true;
     });
   } finally {await client.close();}
   assert.deepEqual(calls, ['connect', 'submit-intent']);
@@ -311,6 +336,7 @@ for (const borrowedCode of ['DSN_CANARY_SECRET', 'ResultAccessDenied', 'ClientAu
     try {
       const run = await client.attach(ref), reader = run.result('answer').rows();
       await assert.rejects(Array.fromAsync(reader), error => {
+        assert.ok(error instanceof ClientError);
         assert.equal(error.code, 'ResultReadUnknown'); assert.equal(error.attemptId, reader.attemptId);
         assert.equal(error.rowsYielded, 0); noSecret(error); return true;
       });
@@ -319,7 +345,7 @@ for (const borrowedCode of ['DSN_CANARY_SECRET', 'ResultAccessDenied', 'ClientAu
 }
 
 test('DSN delivery lookup preserves the original candidate without a secret-bearing body failure', async t => {
-  const operations = [];
+  const operations: (string | undefined)[] = [];
   stubFetch(t, async url => {
     const operation = url.pathname.split('/').at(-1); operations.push(operation);
     if (operation === 'connect') return Response.json(profile());
@@ -333,10 +359,11 @@ test('DSN delivery lookup preserves the original candidate without a secret-bear
   try {
     const result = (await client.attach(ref)).result('answer');
     await assert.rejects(result.deliveryAttempt('original-read'), error => {
+      assert.ok(error instanceof ClientError);
       assert.equal(error.code, 'InvalidHostAttemptLookup');
       assert.equal(Object.hasOwn(error, 'cause'), false);
       const explanation = explainDeliveryAttempt(error);
-      assert.equal(explanation.observation, 'lookup_uninterpretable');
+      assert.ok(explanation?.observation === 'lookup_uninterpretable');
       assert.deepEqual(explanation.next.ref, ref);
       assert.equal(explanation.next.resultName, 'answer');
       assert.equal(explanation.next.attemptId, 'original-read');
@@ -361,6 +388,7 @@ for (const property of ['code', 'cleanupError']) {
     try {
       const run = await client.attach(ref);
       await assert.rejects(run.result('answer').all(), error => {
+        assert.ok(error instanceof ClientError);
         assert.equal(error.code, 'ResultReadUnknown'); noSecret(error); return true;
       });
       assert.equal(getterCalls, 0);

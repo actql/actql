@@ -5473,3 +5473,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/source-preparation-submission.test.mjs
 /packages/sdk/source-query-async-context.test.d.mts
 /packages/sdk/source-query-async-context.test.mjs
+/packages/sdk/connection-string-client.test.d.mts
+/packages/sdk/connection-string-client.test.mjs
+/packages/sdk/source-query.test.d.mts
+/packages/sdk/source-query.test.mjs
