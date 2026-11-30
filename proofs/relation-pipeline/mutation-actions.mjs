@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {lstatSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {gitTree, hash, proofToolingInputs} from '../ci-evidence/inputs.mjs';
+import {gitTree, hash, planCheckerOriginal, planCheckerRuntime, proofToolingInputs} from '../ci-evidence/inputs.mjs';
 import {checkPlan} from '../ci-evidence/check.mjs';
 import {mutationNamesByPart, planDigest} from './proof-parts.mjs';
 import {inspectMutationPart, inspectArchivedMutationPart, mutationReportPath} from './mutation-parts.mjs';
@@ -16,7 +16,7 @@ const targets = ['js', 'wasm', 'native'];
 const phases = ['mutated', 'pristine', 'post-restore'];
 const directories = ['src', 'vendor', 'proofs/bounded-session', 'proofs/relation-chain',
   'proofs/relation-capacity', 'proofs/relation-pipeline'];
-const checkerFiles = ['proofs/ci-evidence/check.mjs', 'proofs/ci-evidence/Reuse.lean',
+const checkerFiles = [planCheckerRuntime, 'proofs/ci-evidence/Reuse.lean',
   'proofs/ci-evidence/Claims.lean', 'proofs/ci-evidence/inputs.mjs',
   'proofs/ci-evidence/package-configurations.mjs', 'proofs/ci-evidence/receipts.mjs',
   'proofs/ci-evidence/transport.mjs', 'scripts/ci-artifact-reader.mjs', 'scripts/ci-main-base.mjs'];
@@ -66,6 +66,8 @@ export function mutationSourceInputs({tree, source, root}) {
   assert.equal(source.digest, digest(source.sources), 'Pipeline snapshot digest differs');
   const tooling = proofToolingInputs(tree, checkerFiles);
   assert.equal(tooling.unresolved.length, 0, 'Ambiguous pipeline tooling source');
+  if (tree.entries.has(planCheckerOriginal))
+    emitted.set(planCheckerRuntime, runtimeEmit(tree, planCheckerOriginal, planCheckerRuntime));
   const selected = [...new Set([...paths, ...tooling.paths])].sort();
   for (const path of selected) {
     const entry = tree.entries.get(path);

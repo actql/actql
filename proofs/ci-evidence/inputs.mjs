@@ -71,6 +71,8 @@ const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.t
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
 export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
+export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
+export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -80,7 +82,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/run.mjs',
   'proofs/ci-evidence/package-configurations.mjs',
   'proofs/ci-evidence/isolated-contract.mjs',
-  'proofs/ci-evidence/receipts.mjs', 'proofs/ci-evidence/check.mjs',
+  'proofs/ci-evidence/receipts.mjs', planCheckerRuntime,
   'proofs/ci-evidence/applications.mjs',
   'proofs/ci-evidence/acceptance.mjs', 'proofs/ci-evidence/acquisition.mjs',
   'proofs/ci-evidence/plan.mjs',
@@ -104,6 +106,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
+  [planCheckerRuntime, planCheckerOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],

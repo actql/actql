@@ -122,6 +122,8 @@
     "proofs/relation-capacity/model.test.mts",
     "proofs/relation-pipeline/proof-parts.mts",
     "proofs/ci-evidence/mutation-inventory.mts",
+    "proofs/ci-evidence/check.mts",
+    "proofs/ci-evidence/check.test.mts",
     "proofs/events-bridge/check.mts",
     "proofs/events-bridge/observations.mts",
     "scripts/fixtures/observation-ack-loss-proxy.mts",
