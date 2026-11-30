@@ -2,23 +2,33 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {OriginalPlanMetadata, PlanExplorer} from './dist/plan-explorer.js';
 import {flowPresentation} from './flow-model.mjs';
+
+const componentBundle = new URL('./dist/plan-explorer.js', import.meta.url);
+const {OriginalPlanMetadata, PlanExplorer} =
+  await import(componentBundle.href) as typeof import('actql-explorer-test-contracts/plan-explorer');
+
+type Mutable<T> = {-readonly [K in keyof T]: Mutable<T[K]>};
+type Model = Mutable<Parameters<typeof flowPresentation>[0]>;
+type Node = Model['nodes'][number];
+type Port = Node['ports'][number];
 
 // Independently authored presentation fixture. It does not prove Host admission
 // or actual Provider execution; the public SDK/read-model boundaries own those.
-const cid = n => `sha256:${n.repeat(64)}`;
-function fixture() {
+const cid = (n: string) => `sha256:${n.repeat(64)}`;
+function fixture(): Model {
   const producer = cid('1'), join = cid('2'), out = cid('3');
-  const port = (id, role, ordinal, source) => ({port_id: cid(id), role,
-    port_ordinal: ordinal, carrier: 'relation', carrier_contract_cid: cid('a'), source});
-  const source = {kind: 'logical_output', step_id: producer, output_port_id: out};
+  const port = (id: string, role: Port['role'], ordinal: number, source: Port['source']): Port => ({port_id: cid(id), role,
+    port_ordinal: ordinal, carrier: 'relation', carrier_contract_cid: cid('a'), source} as Port);
+  const source = {kind: 'logical_output', step_id: producer, output_port_id: out} as const;
+  // The fixture exercises presentation of independent topology without an execution key.
+  const key = () => ({} as Node['key']);
   return {observation: 'static', providerIO: 0, compiledPlanCid: cid('b'),
     logicalMapCid: cid('c'), programDefinitionCid: cid('d'),
     sourceOrigins: {state: 'unavailable', reason: 'not_in_projection'},
     nodes: [{id: producer, names: ['e\u0301\r\n<script>alert(1)</script>'],
-      operator: 'values', kind: 'operation', key: {}, ports: [port('3', 'output', 0, source)]},
-    {id: join, names: ['Join'], operator: 'join', kind: 'operation', key: {},
+      operator: 'values', kind: 'operation', key: key(), ports: [port('3', 'output', 0, source)]},
+    {id: join, names: ['Join'], operator: 'join', kind: 'operation', key: key(),
       ports: [port('4', 'input', 0, source), port('5', 'input', 1, source)]}],
     inputs: [], edges: [0, 1].map(ordinal => ({id: cid(ordinal ? '5' : '4'),
       sourceStepId: producer, sourcePortId: out, targetStepId: join,
@@ -48,10 +58,11 @@ test('Stage locator remains unresolved and does not become another node or edge'
   model.inputs[0].locator.input_port_ordinal = 4;
   assert.throws(() => flowPresentation(model), {code: 'ExplorerInvalidPresentation'});
 });
-for (const mutate of [m => {m.edges[0].sourcePortId = cid('f');},
+const invalidMutations: ((model: Model) => void)[] = [m => {m.edges[0].sourcePortId = cid('f');},
   m => {m.edges[0].targetPortOrdinal = 1;}, m => {m.edges.push(m.edges[0]);},
   m => {m.nodes[1].ports[0].carrier_contract_cid = cid('f');},
-  m => {m.edges.shift();}, m => {m.nodes.push(m.nodes[0]);}]) {
+  m => {m.edges.shift();}, m => {m.nodes.push(m.nodes[0]);}];
+for (const mutate of invalidMutations) {
   test('invalid, duplicated or missing original port refuses without synthetic repair', () => {
     const model = fixture(); mutate(model);
     assert.throws(() => flowPresentation(model), {code: 'ExplorerInvalidPresentation'});

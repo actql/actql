@@ -1850,7 +1850,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "Flow retains both Join input roles"
               }
             ]
@@ -2782,7 +2782,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "array reversal changes presentation positions"
               },
               {
@@ -2790,7 +2790,7 @@
                 "anchor": "assert((await step.textContent())?.includes(originalStep));"
               },
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "test('workspace metadata keeps original identities"
               }
             ]
@@ -3508,7 +3508,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "array reversal changes presentation positions"
               },
               {
@@ -3516,7 +3516,7 @@
                 "anchor": "assert((await step.textContent())?.includes(originalStep));"
               },
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "test('workspace metadata keeps original identities"
               }
             ]
@@ -3646,7 +3646,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/plan-explorer.test.mjs",
+                "path": "packages/explorer-ui/plan-explorer.test.mts",
                 "anchor": "finite graph limit refuses"
               }
             ]
@@ -5506,7 +5506,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-inspector.test.mjs",
+                "path": "packages/explorer-ui/run-inspector.test.mts",
                 "anchor": "terminal cancellation does not turn unknown physical stop"
               }
             ]

@@ -5819,3 +5819,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/whole-run-profile.mjs
 /benchmarks/retained-results/whole-run-profile.test.d.mts
 /benchmarks/retained-results/whole-run-profile.test.mjs
+/packages/explorer-ui/plan-explorer.test.d.mts
+/packages/explorer-ui/plan-explorer.test.mjs
+/packages/explorer-ui/run-inspector.test.d.mts
+/packages/explorer-ui/run-inspector.test.mjs
