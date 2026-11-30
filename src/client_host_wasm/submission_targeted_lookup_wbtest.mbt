@@ -677,7 +677,7 @@ fn indexed_targeted_rows() -> Array[(String, @host.ClientJournalPhysicalRow)] {
 ///|
 test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign original selectors" {
   let complete = indexed_targeted_rows()
-  for mode in 0..<5 {
+  for mode in 0..<7 {
     let rows = complete
       .filter(pair => mode != 0 || pair.0 != "client_run_reference_index")
       .map(pair => {
@@ -686,6 +686,10 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
           table,
           if table == "client_run_reference_index" && mode == 1 {
             { ..row, body: b"ambiguous", }
+          } else if table == "client_run_reference_index" && mode == 5 {
+            { ..row, revision: 1L, }
+          } else if table == "client_run_reference_index" && mode == 6 {
+            { ..row, body: b" " + row.body, }
           } else if table == "client_submitted_intents" && mode == 2 {
             { ..row, body: b"{}", }
           } else if table == "client_runs" && mode == 3 {
@@ -695,6 +699,7 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
           },
         )
       })
+    let mut audits = 0
     let actual = submission_run_reference_snapshot(
       if mode == 4 {
         "foreign"
@@ -706,9 +711,13 @@ test "indexed saved cold lookup refuses missing ambiguous corrupt and foreign or
       None,
       (table, key) => targeted_row_read(rows, table, key),
       submission_append_run_inspection,
-      () => Ok(()),
+      () => {
+        audits += 1
+        Ok(())
+      },
     )
     assert_true(actual is Err(-31))
+    assert_eq(audits, 0)
   }
 }
 

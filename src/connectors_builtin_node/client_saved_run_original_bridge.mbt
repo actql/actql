@@ -56,7 +56,6 @@ pub fn client_read_journal_saved_run_original(
   let snapshot = match
     @publication_host.read_client_saved_run_reference(
       namespace_id, authority_scope_cid, definition_cid, read, inspect_run, 2,
-      confirm_original_locator=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)

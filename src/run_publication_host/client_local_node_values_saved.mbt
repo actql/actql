@@ -92,7 +92,6 @@ pub fn[E] read_client_local_node_values_saved(
         })
       },
       custody_lost,
-      confirm_original_locator=true,
       before_construction=Some(fund_submission),
     ) {
     Ok(value) => value

@@ -49,9 +49,8 @@ pub fn client_saved_run_reference_locator(
 /// Targeted saved-original selection through a same-snapshot locator. Missing
 /// coverage, ambiguity and corruption refuse; None cannot imply fresh work.
 /// The original nested Run validator remains mandatory. Explicit integrity
-/// inspection and legacy indexing stay outside ordinary read/open. A caller
-/// selecting immutable confirmation keeps the original row in this Read
-/// through nested Run validation and then checks its initial revision.
+/// inspection stays outside the ordinary read. The same original locator
+/// must have its initial revision and byte-exact canonical Reference.
 pub fn[E] read_client_saved_run_reference(
   namespace_id : String,
   authority_scope_cid : String,
@@ -63,12 +62,15 @@ pub fn[E] read_client_saved_run_reference(
   ],
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  confirm_original_locator? : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
-    namespace_id, authority_scope_cid, definition_cid, read,
-    (_, row) => validate_run(row), custody_lost, read_task_slots~,
-    confirm_original_locator~,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    read,
+    (_, row) => validate_run(row),
+    custody_lost,
+    read_task_slots~,
   )
 }
 
@@ -84,7 +86,6 @@ fn[E] read_client_saved_run_reference_for_original(
   ],
   custody_lost : E,
   read_task_slots? : ((String, Int) -> Result[ClientJournalPhysicalRow?, E])? = None,
-  confirm_original_locator? : Bool = false,
   before_construction? : ((ClientSubmittedJournalConstruction) -> Result[
     Unit,
     ClientJournalDecodingIssue,
@@ -143,11 +144,8 @@ fn[E] read_client_saved_run_reference_for_original(
   }
   // Nested validation completed on the selected reference. Check that the
   // same physical row still has its initial revision and exact canonical wire.
-  if confirm_original_locator &&
-    (
-      locator.revision != 0L ||
-      wire != client_submission_reference_record_wire(reference)
-    ) {
+  if locator.revision != 0L ||
+    wire != client_submission_reference_record_wire(reference) {
     return Err(custody_lost)
   }
   Ok(snapshot)

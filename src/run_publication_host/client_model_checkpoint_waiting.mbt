@@ -418,7 +418,6 @@ pub fn[E] read_client_waiting_model_checkpoint_locator(
       })
     },
     custody_lost,
-    confirm_original_locator=true,
   )
   submission.bind(value => {
     if current() {
