@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
@@ -9,7 +9,7 @@ import {runRestoredMutation, requireMutationDetection} from './mutation-command.
 const helper = new URL('./mutation-command.mjs', import.meta.url).href;
 const source = Buffer.from('original\r\n\u0065\u0301\n');
 const mutant = Buffer.from('mutant\n');
-function fixture(t) {
+function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'actql-session-mutation-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   const file = join(directory, 'source.mbt');
@@ -71,7 +71,7 @@ test('missing executable restores bytes and keeps the real preparation error', a
   const {file, directory} = fixture(t);
   const result = await runRestoredMutation(file, source, mutant,
     join(directory, 'does-not-exist'), [], options);
-  assert.equal(result.error.code, 'ENOENT');
+  assert.equal(result.error!.code, 'ENOENT');
   assert.notEqual(result.status, 0);
   assert.deepEqual(readFileSync(file), source);
 });
@@ -80,7 +80,7 @@ test('output overflow stops the real child, restores bytes and remains a failure
   const {file} = fixture(t);
   const result = await runRestoredMutation(file, source, mutant, process.execPath,
     ['-e', "setInterval(()=>process.stdout.write('x'.repeat(8192)),1)"], {maxBuffer: 1024});
-  assert.match(result.error.message, /exceeds maxBuffer/);
+  assert.match(result.error!.message, /exceeds maxBuffer/);
   assert.notEqual(result.status, 0);
   assert.deepEqual(readFileSync(file), source);
 });
@@ -100,7 +100,7 @@ test('changed starting bytes refuse before any mutation or child launch', async 
   assert.equal(readFileSync(file, 'utf8'), 'foreign');
 });
 
-for (const signal of ['SIGTERM', 'SIGINT']) test(`parent ${signal} waits for child close, restores and rejects assertion-shaped output`,
+for (const signal of ['SIGTERM', 'SIGINT'] as const) test(`parent ${signal} waits for child close, restores and rejects assertion-shaped output`,
   {skip: process.platform === 'win32', timeout: 10000}, async t => {
     const {directory, file, mode} = fixture(t);
     const closed = join(directory, 'child-closed');
@@ -118,7 +118,7 @@ process.exitCode=result.interrupted||result.signal||result.error?1:0;`;
     let stderr = '';
     actual.stdout.on('data', data => { stdout += data; });
     actual.stderr.on('data', data => { stderr += data; });
-    const exit = new Promise((resolve, reject) => {
+    const exit = new Promise<{code: number | null; stopped: NodeJS.Signals | null}>((resolve, reject) => {
       actual.once('error', reject);
       actual.once('close', (code, stopped) => resolve({code, stopped}));
     });
@@ -127,13 +127,13 @@ process.exitCode=result.interrupted||result.signal||result.error?1:0;`;
     const deadline = Date.now() + 5000;
     while (true) {
       try { assert.equal(readFileSync(ready, 'utf8'), 'ready'); break; }
-      catch (error) { if (error.code !== 'ENOENT') throw error; }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
       assert(Date.now() < deadline, stderr || 'Signal child did not become ready');
       await new Promise(resolve => setTimeout(resolve, 10));
     }
     assert(actual.kill(signal));
     assert.deepEqual(await exit, {code: 1, stopped: null}, stderr);
-    const result = JSON.parse(stdout.trim());
+    const result: {status: number | null; signal: NodeJS.Signals | null; interrupted: NodeJS.Signals; output: string} = JSON.parse(stdout.trim());
     assert.equal(result.interrupted, signal);
     assert.match(result.output, /Total tests: 1, passed: 0, failed: 1/);
     assert.throws(() => requireMutationDetection(result, result.output), /Process failure/);

@@ -5989,3 +5989,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/diagnose-native-resident-functions.mjs
 /scripts/fixtures/native-resident-function-loader.d.mts
 /scripts/fixtures/native-resident-function-loader.mjs
+/proofs/bounded-session/mutation-command.test.d.mts
+/proofs/bounded-session/mutation-command.test.mjs

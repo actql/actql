@@ -178,6 +178,7 @@
     "proofs/relation-pipeline/capacity/finish.mts",
     "proofs/relation-pipeline/fixed-js-scope.mts",
     "proofs/bounded-session/mutation-detection.test.mts",
+    "proofs/bounded-session/mutation-command.test.mts",
     "proofs/relation-chain/mutation-retirement.test.mts",
     "proofs/bounded-session/mutation-command.mts",
     "proofs/bounded-session/native-command.mts",
