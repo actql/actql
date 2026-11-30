@@ -56,25 +56,17 @@ fn local_read_evidence_packet(
         Err(_) => return Err(Encoding)
       }
   }
-  try {
-    let writer = @encode.writer(65536, 16, 4)
-    @encode.begin_object(writer)
-    for
-      (name, body) in [
-        ("authorization_context", bodies.authorization.wire),
-        ("data_ceiling", bodies.ceiling.wire),
-        ("egress_admission", bodies.egress.wire),
-        ("request", request),
-      ] {
-      @encode.key(writer, name)
-      @encode.string_value(writer, body)
+  @host.encode_client_local_read_evidence_body(
+    request,
+    bodies.authorization.wire,
+    bodies.ceiling.wire,
+    bodies.egress.wire,
+  ).map_err(issue => {
+    match issue {
+      CapacityExceeded => CapacityExceeded
+      Encoding => Encoding
     }
-    @encode.end_object(writer)
-    Ok(@utf8.encode(@encode.finish(writer)))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(Encoding)
-  }
+  })
 }
 
 ///|
@@ -723,12 +715,13 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         Ok(value) => value
         Err(_) => return Err(Encoding)
       }
+      let limits = @host.client_publication_read_evidence_limits()
       let (entry_count, byte_count) = match
         read_client_journal_evidence_usage(
           self.host.database,
           request_wire,
-          64L,
-          65536L,
+          limits.rows,
+          limits.body_bytes,
           operations,
         ) {
         Ok(value) => value
@@ -736,14 +729,17 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
         Err(issue) => return Err(Physical(issue))
       }
       if entry_count < 0L ||
-        entry_count > 64L ||
+        entry_count > limits.rows ||
         entry_count > count.to_int64() ||
         byte_count < 0L ||
-        byte_count > 65536L {
+        byte_count > limits.body_bytes {
         return Err(CustodyLost)
       }
       let entries = entry_count.to_int()
-      let used_bytes = byte_count.to_int()
+      let usage : @host.ClientJournalPhysicalInventory = {
+        rows: entry_count,
+        body_bytes: byte_count,
+      }
       let scope = @host.client_request_scope_cid(original)
       // The same durable per-Run reservation covers bounded originals, before
       // copying/encoding. Existing reservation loss cannot be silently repaired.
@@ -796,8 +792,10 @@ fn NativeLocalReadPolicyBinding::retain_read_admission_with_operations(
               count,
               self.host.journal.max_records,
             ) ||
-            entries >= 64 ||
-            packet.length() > 65536 - used_bytes {
+            !@host.client_publication_read_evidence_append_fits(
+              usage,
+              packet.length().to_int64(),
+            ) {
             return Err(CapacityExceeded)
           }
           match

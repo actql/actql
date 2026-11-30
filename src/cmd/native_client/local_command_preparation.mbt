@@ -166,7 +166,6 @@ fn prepare_local_command_preparation_original(
     profile.read_domain_bytes > profile.arena_bytes ||
     profile.sqlite_domain_bytes >
     profile.arena_bytes - profile.read_domain_bytes ||
-    profile.host_limits.execution_bytes != profile.arena_bytes ||
     profile.read_domain_limits.execution_bytes > profile.read_domain_bytes ||
     profile.sqlite_domain_limits.execution_bytes > profile.sqlite_domain_bytes ||
     profile.consumer_retained_bytes <= 0L ||
@@ -426,6 +425,16 @@ fn LocalCommandPreparationOriginal::acquire_physical_read(
           selected_control_bytes
         } else {
           profile.control_bytes
+        },
+        journal_shared_wal_bytes=if remote_budget is Some(_) {
+          0L
+        } else {
+          self.native_storage.journal_shared_wal_bytes
+        },
+        publication_shared_wal_bytes=if remote_budget is Some(_) {
+          0L
+        } else {
+          self.native_storage.publication_shared_wal_bytes
         },
       ).map_err(issue => CommandHost(issue)),
     )
@@ -1410,7 +1419,15 @@ fn LocalCommandPreparationOriginal::prepare_adoption(
         )
       None => None
     }
-    if capture.open(product=self.product, operator_host~, construction~).issue()
+    let canonical_journal = self.native_storage.journal_shared_wal_bytes > 0L
+    if capture
+      .open(
+        product=self.product,
+        operator_host~,
+        construction~,
+        canonical_journal~,
+      )
+      .issue()
       is Some(issue) {
       self.retain_primary(CommandCapture(issue))
       return Err(self.primary.unwrap_or(CommandCapture(issue)))

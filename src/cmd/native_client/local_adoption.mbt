@@ -595,6 +595,8 @@ fn execute_native_local_adoption(
         matches,
         operation,
         original.business is Some(_),
+        retained_stream_selected=original.native_storage.publication_snapshot_bytes
+          is Some(_),
       ) {
       stop("LocalCommandPreparationOperationUnavailable")
     }

@@ -215,6 +215,7 @@ fn local_command_preparation_operation_selected(
   matches : @argparse.Matches,
   operation : String,
   business_selected : Bool,
+  retained_stream_selected? : Bool = false,
 ) -> Bool raise ClientStop {
   operation == "check" ||
   operation == "explain" ||
@@ -223,9 +224,21 @@ fn local_command_preparation_operation_selected(
     matches.subcommand is Some((selected, _)) &&
     selected == operation &&
     (
+      selected == "connect" ||
+      selected == "checkpoint-state" ||
+      selected == "delivery-attempt" ||
+      selected == "lookup-policy-upgrade" ||
       selected == "new-submission" ||
       selected == "lookup-submission" ||
       selected == "lookup-request" ||
+      (
+        retained_stream_selected &&
+        (
+          selected == "lookup-preparation-grant" ||
+          selected == "lookup-preparation-raw" ||
+          selected == "upgrade-policy"
+        )
+      ) ||
       selected == "cancel" ||
       selected == "reconcile" ||
       selected == "lookup-cancellation"
@@ -239,6 +252,13 @@ fn local_command_preparation_operation_selected(
   ) ||
   local_checkpoint_action_selected(matches, operation) ||
   (operation == "status" && local_command_status_selected(matches)) ||
+  (
+    operation == "read" &&
+    matches.subcommand is Some(("read", _)) &&
+    business_selected &&
+    retained_stream_selected &&
+    required(matches, "mode") == "local"
+  ) ||
   (
     operation == "result" &&
     matches.subcommand is Some(("result", child)) &&
@@ -267,6 +287,8 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       matches,
       operation,
       self.business is Some(_),
+      retained_stream_selected=self.native_storage.publication_snapshot_bytes
+        is Some(_),
     ) {
     stop("LocalCommandPreparationOperationUnavailable")
   }
@@ -409,6 +431,7 @@ fn LocalCommandPreparationOriginal::execute_product_command(
         local_utc_now(),
         runtime.assets,
         runtime.manifest,
+        shared_journal=self.native_storage.journal_shared_wal_bytes > 0L,
         query_contracts=runtime.physical
           .query_contract_assets()
           .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged")),
@@ -596,6 +619,8 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
   )
   |> ignore
   if operation == "status" ||
+    operation == "delivery-attempt" ||
+    operation == "lookup-preparation-raw" ||
     operation == "cancel" ||
     operation == "approve" ||
     operation == "reject" ||
@@ -610,7 +635,13 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
     )
   }
   let crypto = self.inner_library.unwrap()
-  command_preparation_result(
+  let raw_return : Ref[LocalCommandPreparationRawReturn?]? = if operation ==
+    "lookup-preparation-raw" {
+    Some(Ref(None))
+  } else {
+    None
+  }
+  let reply = command_preparation_result(
     self.read_command(fn(host, capture) {
       try {
         // Join the already decoded DATA to this original captured selection
@@ -668,6 +699,103 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             host,
             settings,
             crypto,
+            child,
+            capture=Some(capture),
+          )
+        } else if operation == "checkpoint-state" {
+          local_checkpoint_metadata_lookup_with_capture(
+            host,
+            settings,
+            crypto,
+            input_root,
+            child,
+            capture=Some(capture),
+          )
+        } else if operation == "lookup-preparation-grant" {
+          let runtime = self.runtime.unwrap_or_else(() => {
+            stop("PackagedLocalRuntimeChanged")
+          })
+          let run_file = settings.run_file.unwrap_or_else(() => {
+            stop("LocalRunInstallationRequired")
+          })
+          capture
+          .bind_packaged_runtime_in_original_read(
+            runtime,
+            settings.principal,
+            settings.connection,
+            environment_name,
+            run_file,
+            "runtime.json",
+          )
+          .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
+          local_preparation_grant_lookup(
+            host,
+            settings,
+            crypto,
+            input_root,
+            child,
+            capture=Some(capture),
+          )
+        } else if operation == "lookup-preparation-raw" {
+          guard self.host is Some(physical) &&
+            self.pair is Some(pair) &&
+            raw_return is Some(pending) else {
+            stop("LocalRunObservationOriginalUnavailable")
+          }
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
+          local_preparation_raw_lookup(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            input_root,
+            child,
+            prepared=Some((self, configuration, capture, pending)),
+          )
+        } else if operation == "delivery-attempt" {
+          let physical = self.host.unwrap_or_else(() => {
+            stop("LocalRunObservationOriginalUnavailable")
+          })
+          let pair = self.pair.unwrap_or_else(() => {
+            stop("LocalRunObservationOriginalUnavailable")
+          })
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalRunObservationOriginalUnavailable"))
+          local_delivery_attempt_lookup(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            input_root,
+            child,
+            prepared=Some((self, configuration, capture)),
+          )
+        } else if operation == "lookup-policy-upgrade" ||
+          operation == "upgrade-policy" {
+          let runtime = self.runtime.unwrap_or_else(() => {
+            stop("PackagedLocalRuntimeChanged")
+          })
+          let run_file = settings.run_file.unwrap_or_else(() => {
+            stop("LocalRunInstallationRequired")
+          })
+          capture
+          .bind_packaged_runtime_in_original_read(
+            runtime,
+            settings.principal,
+            settings.connection,
+            environment_name,
+            run_file,
+            "runtime.json",
+          )
+          .unwrap_or_else(() => stop("PackagedLocalRuntimeChanged"))
+          local_run_policy_upgrade_operation(
+            host,
+            settings,
+            crypto,
+            operation,
             child,
             capture=Some(capture),
           )
@@ -809,6 +937,32 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
           self.execute_original_quick_query(
             host, capture, configuration, runtime, input_root, operation, child,
           )
+        } else if operation == "read" {
+          let physical = self.host.unwrap_or_else(() => {
+            stop("LocalReadOriginalCustodyUnavailable")
+          })
+          let pair = self.pair.unwrap_or_else(() => {
+            stop("LocalReadOriginalCustodyUnavailable")
+          })
+          let sqlite = physical
+            .borrow_local_host_sqlite(pair)
+            .unwrap_or_else(() => stop("LocalReadOriginalCustodyUnavailable"))
+          // The retained context, Run pair, selection projections and
+          // callbacks coexist in this finite Read. Fund them before passing
+          // the first new alias to the existing stream.
+          let quote = local_host_metadata_price(
+            local_host_metadata_units(14L, 34L, 0L, 0L),
+          )
+          command_preparation_result(self.prepare_host_metadata(quote, quote))
+          local_result_stream(
+            host,
+            settings,
+            crypto,
+            sqlite,
+            input_root,
+            child,
+            prepared=Some((self, configuration, capture)),
+          )
         } else if operation == "result" {
           let runtime = preparation_runtime.unwrap_or_else(() => {
             stop("LocalBusinessOriginalUnavailable")
@@ -936,7 +1090,7 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
             stop("LocalConfigurationChanged")
           }
           let body = local_adoption_metadata_reply(
-            true,
+            operation == "adopt",
             settings.account_id,
             account.configuration_cid(),
             host.adoption_cid(),
@@ -973,6 +1127,14 @@ fn LocalCommandPreparationOriginal::execute_adopted_command(
       }
     }),
   )
+  if raw_return is Some(pending) {
+    guard pending.val is Some(original) else {
+      stop("LocalPreparationRawLookupUnavailable")
+    }
+    pending.val = None
+    self.finish_preparation_raw_return(original)
+  }
+  reply
 }
 
 ///|

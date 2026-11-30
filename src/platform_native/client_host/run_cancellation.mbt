@@ -151,7 +151,7 @@ fn validate_native_cancellation_inventory_run(
   match
     read_run_record_in_mode(
       { body: row.body, revision: row.revision, },
-      ValidatePublication,
+      @host.ValidatePublication,
       identity~,
       legacy=Some(legacy),
       companion_read=Some((database, reads)),

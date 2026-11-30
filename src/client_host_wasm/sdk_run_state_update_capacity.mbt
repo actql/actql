@@ -80,11 +80,12 @@ fn sdk_run_state_update_retention(
 ) -> Int64? {
   @execution.preparation_representation_cost({
     // Update, its optional reference and the two byte/text pairs, with the
-    // projection's original control and success carriers. The request and
-    // Definition CID are borrowed from the already retained Plan.
-    record_headers: 8L,
-    reference_slots: 12L,
-    scalar_words: 12L,
+    // projection's original control and success carriers, plus the optional
+    // original Read reference and serial. The mark, request and Definition CID
+    // are borrowed from their existing owners.
+    record_headers: 10L,
+    reference_slots: 15L,
+    scalar_words: 13L,
     owned_utf16_units: key_units + state_units,
     owned_wire_bytes: prior_bytes + new_bytes,
   })

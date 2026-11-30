@@ -312,8 +312,7 @@ fn sdk_file_start_retire_read(
 }
 
 ///|
-fn prepare_sdk_file_start_wire(
-  kind : Int,
+fn prepare_sdk_file_start(
   publication : @local_run.LocalCapturedTaskPublicationBinding[Ref[Int], Int],
   dispatch : @local_run.LocalCapturedTaskStartObservation[Ref[Int], Int]?,
   configuration : StoredRunConfiguration,
@@ -321,7 +320,7 @@ fn prepare_sdk_file_start_wire(
   locator : @host.ClientJournalPhysicalRow,
   current : () -> Result[Unit, Int],
   fund : (Int64, Int64) -> Result[Unit, Int],
-) -> Result[(@local_run.LocalCapturedTaskStartStep[Ref[Int], Int], Bytes), Int] {
+) -> Result[@local_run.LocalCapturedTaskStartStep[Ref[Int], Int], Int] {
   guard @host.client_saved_submission_run_row(saved) is Some(run) else {
     return Err(-31)
   }
@@ -390,49 +389,23 @@ fn prepare_sdk_file_start_wire(
     Err(issue) =>
       return Err(failure.val.unwrap_or(sdk_publication_binding_issue(issue)))
   }
-  let (row, body) = @local_run.local_captured_task_start_rows(step)
-  let bound = 6L * (row.key.length().to_int64() + body.length().to_int64()) +
-    128L
-  let limit = Int64::min(1048576L, bound).to_int()
-  guard sdk_journal_writer_capacity(limit, 6, 1) is Some(scratch) &&
-    quote(
-      body.length().to_int64(),
-      scratch + 2L * body.length().to_int64() + limit.to_int64(),
-    ) else {
-    return Err(failure.val.unwrap_or(-4))
-  }
-  sdk_start_step_wire(kind, row, body, limit).map(wire => {
-    (step, @utf8.encode(wire))
-  })
+  Ok(step)
 }
 
 ///|
-fn produce_sdk_file_start(
+fn stage_sdk_file_start(
   value : Instance,
   handle : Int,
   material : StoredMaterial,
   start : StoredSDKFileStart,
-) -> Int {
-  if value.closing ||
-    value.runtime_closing ||
-    material.closing ||
-    material.output_closed {
-    return -5
-  }
-  if material.produced {
-    return observe_sdk_file_start(value, handle, start, false)
-  }
-  if material.invoked {
-    return -33
-  }
-  guard sdk_file_start_capacity() is Some(base) else { return -4 }
+) -> Result[@host.ClientJournalPhysicalMutation, Int] {
+  guard sdk_file_start_capacity() is Some(base) else { return Err(-4) }
   let capacity = match @resources.reserve_capacity(value.root, base, base) {
     Ok(token) => token
-    Err(_) => return -4
+    Err(_) => return Err(-4)
   }
   start.capacity = Some(capacity)
-  material.invoked = true
-  let (step, wire) = match
+  let step = match
     with_sdk_file_start_read(value, handle, material, start, false, (
       published,
       dispatch,
@@ -442,32 +415,20 @@ fn produce_sdk_file_start(
       current,
       fund,
     ) => {
-      prepare_sdk_file_start_wire(
-        material.kind,
-        published,
-        dispatch,
-        configuration,
-        saved,
-        locator,
-        current,
-        fund,
+      prepare_sdk_file_start(
+        published, dispatch, configuration, saved, locator, current, fund,
       )
     }) {
     Ok(value) => value
-    Err(code) => return code
+    Err(code) => return Err(code)
   }
   start.step = Some(step)
-  let result = status(
-    @buffers.supply_buffer_output(value.pool, material.slot, wire),
-  )
-  if result != 0 {
-    return result
-  }
   let retired = sdk_file_start_retire_read(value, start)
-  if retired == 0 {
-    material.produced = true
+  if retired != 0 {
+    return Err(retired)
   }
-  retired
+  let (row, body) = @local_run.local_captured_task_start_rows(step)
+  Ok(sdk_start_mutation(row, body))
 }
 
 ///|
@@ -475,7 +436,6 @@ fn observe_sdk_file_start(
   value : Instance,
   handle : Int,
   start : StoredSDKFileStart,
-  confirm : Bool,
   live? : (Int, StoredPhysicalStart, StoredSDKFileManaged)? = None,
 ) -> Int {
   if start.reading is Some(_) {
@@ -486,13 +446,12 @@ fn observe_sdk_file_start(
     start.step is Some(step) else {
     return -2
   }
-  let successor = confirm || start.observed is Some(_)
   let result = with_sdk_file_start_read(
     value,
     handle,
     material,
     start,
-    successor,
+    true,
     (_, _, configuration, saved, locator, current, _) => {
       guard @host.client_saved_submission_run_row(saved) is Some(run) else {
         return Err(-31)
@@ -505,31 +464,15 @@ fn observe_sdk_file_start(
           )
         })
       }
-      if successor {
-        @local_run.confirm_local_captured_task_start_step(
-          step,
-          run,
-          submitted,
-          locator,
-          configuration.account,
-          configuration.context_cid,
-          read,
-        )
-        .map(value => Some(value))
-        .map_err(sdk_publication_binding_issue)
-      } else {
-        @local_run.validate_local_captured_task_start_step(
-          step,
-          run,
-          submitted,
-          locator,
-          configuration.account,
-          configuration.context_cid,
-          read,
-        )
-        .map(_ => None)
-        .map_err(sdk_publication_binding_issue)
-      }
+      @local_run.confirm_local_captured_task_start_step(
+        step,
+        run,
+        submitted,
+        locator,
+        configuration.account,
+        configuration.context_cid,
+        read,
+      ).map_err(sdk_publication_binding_issue)
     },
     live~,
   )
@@ -538,8 +481,8 @@ fn observe_sdk_file_start(
     Err(code) => code
     Ok(_) if retired != 0 => retired
     Ok(observed) => {
-      if observed is Some(_) && start.observed is None {
-        start.observed = observed
+      if start.observed is None {
+        start.observed = Some(observed)
       }
       0
     }

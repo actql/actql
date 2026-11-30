@@ -71,7 +71,7 @@ class ProductPayloadCopyTests(unittest.TestCase):
                 else: self.fail('Original bounded copy did not reach Core EOF')
             physical = held.physical
             self.assertEqual(physical.written, len(PAYLOAD))
-            self.assertEqual((Path(directory) / 'source' / 'results' / physical.name).read_bytes(), PAYLOAD)
+            self.assertEqual((Path(directory) / 'results' / physical.name).read_bytes(), PAYLOAD)
             # The typed final chunk remains the original EOF evidence until
             # sealing/cleanup; a Python completion flag cannot replace it.
             self.assertIs(core._loans[held.chunk.ticket], held.chunk)
@@ -97,7 +97,7 @@ class ProductPayloadCopyTests(unittest.TestCase):
             self.assertIs(held.chunk, chunk)
             self.assertIs(held.capacity, capacity)
             self.assertTrue(physical.write_unknown)
-            self.assertEqual((Path(directory) / 'source' / 'results' / physical.name).read_bytes(), PAYLOAD)
+            self.assertEqual((Path(directory) / 'results' / physical.name).read_bytes(), PAYLOAD)
             self.assertTrue(host.close())
 
     def test_chunk_cleanup_failure_keeps_same_loan_and_never_repeats_completed_append(self):
@@ -116,7 +116,7 @@ class ProductPayloadCopyTests(unittest.TestCase):
             with patch('actql_sdk._local_files.os.write', side_effect=AssertionError('Completed append repeated')):
                 self.assertTrue(host.close())
             self.assertEqual(sum(f == 'payload_chunk' and n == 'reserve' for f, n, _ in calls), 1)
-            self.assertEqual((Path(directory) / 'source' / 'results' / physical.name).read_bytes(), PAYLOAD)
+            self.assertEqual((Path(directory) / 'results' / physical.name).read_bytes(), PAYLOAD)
 
     def test_current_chunk_refusal_precedes_another_append_and_keeps_original_custody(self):
         with TemporaryDirectory(prefix='actql-payload-copy-') as directory:

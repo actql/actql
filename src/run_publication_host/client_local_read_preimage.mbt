@@ -66,3 +66,34 @@ pub fn encode_client_local_read_preimage(
     _ => Err(Encoding)
   }
 }
+
+///|
+/// Encode the closed evidence row from the four existing canonical source
+/// wires. Its physical key and authorization remain with the original owners.
+pub fn encode_client_local_read_evidence_body(
+  request : String,
+  authorization : String,
+  ceiling : String,
+  egress : String,
+) -> Result[Bytes, ClientLocalReadPreimageIssue] {
+  try {
+    let limit = client_publication_read_evidence_limits()
+    let writer = @encode.writer(limit.body_bytes.to_int(), 16, 4)
+    @encode.begin_object(writer)
+    for
+      (name, body) in [
+        ("authorization_context", authorization),
+        ("data_ceiling", ceiling),
+        ("egress_admission", egress),
+        ("request", request),
+      ] {
+      @encode.key(writer, name)
+      @encode.string_value(writer, body)
+    }
+    @encode.end_object(writer)
+    Ok(@utf8.encode(@encode.finish(writer)))
+  } catch {
+    @encode.OutputLimit => Err(CapacityExceeded)
+    _ => Err(Encoding)
+  }
+}

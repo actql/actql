@@ -4,6 +4,8 @@
 /// gates. A copied wire body cannot acquire the original read handle's custody.
 struct LocalSDKReadOriginals {
   request : @host.ClientRequestIdentity
+  attempt_id : String
+  attempt_key : String
   materials : @publication.ObservedResultReadMaterials
   authorization : (String, String)
   ceiling : (String, String)
@@ -82,6 +84,33 @@ fn validate_sdk_read_original_binding(
     return Err(InvalidOriginal)
   }
   Ok((adoption, read_cid, resource))
+}
+
+///|
+fn sdk_read_original_available(
+  materials : @publication.ObservedResultReadMaterials,
+  result_name : String,
+  expires_at : String,
+  observed_at : String,
+) -> Result[Unit, LocalSDKReadOriginalsIssue] {
+  match
+    @publication.result_read_availability(
+      materials.manifest,
+      result_name,
+      materials.retention,
+      observed_at,
+    ) {
+    Err(issue) => return Err(Projection(issue))
+    Ok("available") => ()
+    Ok(_) => return Err(Expired)
+  }
+  // Retention availability includes its endpoint; the selected read/grant
+  // endpoint is exclusive, as in the original Native read binding. Both
+  // timestamps are canonical UTC values validated by the existing Owners.
+  if observed_at >= expires_at {
+    return Err(Expired)
+  }
+  Ok(())
 }
 
 ///|
@@ -165,25 +194,13 @@ pub fn prepare_local_sdk_read_originals_for_source(
     }) else {
     return Err(PolicyUnavailable)
   }
-  match
-    @publication.result_read_availability(
-      materials.manifest,
-      result_name,
-      materials.retention,
-      observed_at,
-    ) {
-    Err(issue) => return Err(Projection(issue))
-    Ok("available") => ()
-    Ok(_) => return Err(Expired)
-  }
   let expires_at = @host.client_local_run_policy_original_read_expires_at(
     original,
   )
-  // Retention availability includes its endpoint; the selected read/grant
-  // endpoint is exclusive, as in the original Native read binding. Both
-  // timestamps are canonical UTC values validated by the existing Owners.
-  if observed_at >= expires_at {
-    return Err(Expired)
+  match
+    sdk_read_original_available(materials, result_name, expires_at, observed_at) {
+    Ok(_) => ()
+    Err(issue) => return Err(issue)
   }
   let authorization = match
     sdk_read_preimage([
@@ -262,6 +279,8 @@ pub fn prepare_local_sdk_read_originals_for_source(
     Ok(current_resource) if current_resource == resource =>
       Ok({
         request: source.request(),
+        attempt_id,
+        attempt_key: @publication.delivery_attempt_storage_key(attempt_id),
         materials,
         authorization,
         ceiling,

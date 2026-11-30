@@ -214,12 +214,13 @@ class InstalledPortableModelHarness(unittest.TestCase):
         path.parent.mkdir(parents=True)
         db = sqlite3.connect(path)
         try:
-            db.executescript('CREATE TABLE core_bytes(key TEXT PRIMARY KEY, generation INTEGER, payload BLOB);'
+            db.executescript('CREATE TABLE actql_records(namespace TEXT, record_key TEXT, revision INTEGER, '
+                             'body BLOB, PRIMARY KEY(namespace, record_key));'
                              'CREATE TABLE actql_capacity(namespace TEXT, reservation_key TEXT, '
                              'reserved_bytes INTEGER, reserved_objects INTEGER);')
             def put(namespace, key, payload, generation=0):
-                db.execute('INSERT INTO core_bytes VALUES(?,?,?)',
-                           (f'namespace:{len(namespace)}:{namespace}:{key}', generation, payload))
+                db.execute('INSERT INTO actql_records VALUES(?,?,?,?)',
+                           (namespace, key, generation, payload))
 
             def hold(phase, role, namespace):
                 holding = cid(wire({'attempt': 1, 'attempt_cid': attempt['self_cid'], 'phase': phase, 'role': role,
@@ -384,25 +385,25 @@ class InstalledPortableModelHarness(unittest.TestCase):
             elif child_fault in ('ciphertext', 'generation', 'missing-raw', 'capacity', 'foreign-material', 'material-gap'):
                 db = sqlite3.connect(store)
                 try:
-                    raw = 'namespace:26:client_model_raw_responses:%'
+                    raw = 'client_model_raw_responses'
                     match child_fault:
                         case 'ciphertext':
-                            body, = db.execute('SELECT payload FROM core_bytes WHERE key LIKE ?', (raw,)).fetchone()
+                            body, = db.execute('SELECT body FROM actql_records WHERE namespace=?', (raw,)).fetchone()
                             envelope = json.loads(body)
                             envelope['ciphertext'] = b64encode(b'changed after warm').decode()
-                            db.execute('UPDATE core_bytes SET payload=? WHERE key LIKE ?', (wire(envelope), raw))
+                            db.execute('UPDATE actql_records SET body=? WHERE namespace=?', (wire(envelope), raw))
                         case 'generation':
-                            db.execute('UPDATE core_bytes SET generation=1 WHERE key LIKE ?', (raw,))
+                            db.execute('UPDATE actql_records SET revision=1 WHERE namespace=?', (raw,))
                         case 'missing-raw':
-                            db.execute('DELETE FROM core_bytes WHERE key LIKE ?', (raw,))
+                            db.execute('DELETE FROM actql_records WHERE namespace=?', (raw,))
                         case 'capacity':
                             db.execute('UPDATE actql_capacity SET reserved_objects=1')
                         case 'foreign-material':
-                            db.execute('UPDATE core_bytes SET payload=CAST(? AS BLOB) WHERE key LIKE ?',
-                                       ('{}', 'namespace:25:client_task_run_materials:%'))
+                            db.execute('UPDATE actql_records SET body=CAST(? AS BLOB) WHERE namespace=?',
+                                       ('{}', 'client_task_run_materials'))
                         case 'material-gap':
-                            db.execute('UPDATE core_bytes SET key=substr(key,1,length(key)-1)||1 WHERE key LIKE ?',
-                                       ('namespace:25:client_task_run_materials:%',))
+                            db.execute('UPDATE actql_records SET record_key=substr(record_key,1,length(record_key)-1)||1 WHERE namespace=?',
+                                       ('client_task_run_materials',))
                     db.commit()
                 finally:
                     db.close()
@@ -753,7 +754,7 @@ class InstalledSavedControlTests(unittest.TestCase):
             dict(pid=42, phase='warm', first_close=True),
             dict(pid=43, passed=True, cases=1, originalTrapCode=11, outOfFuelTrapCode=11, firstClose=True,
                  normalFenced=True, sameStore=True, newSubmission=False, installedSourceOverlay=False,
-                 injections=[{'before': 10, 'after': 0, 'actualCurrentResult': 5,
+                 injections=[{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 5,
                               'ticket': 7, 'operation': 5}]),
             dict(pid=44, phase='recover', first_close=True, same_saved=True, replayed=False),
         ]
@@ -797,9 +798,9 @@ class InstalledSavedControlTests(unittest.TestCase):
                 (2, {'outOfFuelTrapCode': 12}), (2, {'outOfFuelTrapCode': True}),
                 (2, {'sameStore': False}),
                 (2, {'injections': []}), (2, {'firstClose': False}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualCurrentResult': 0,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': -41, 'currentOperation': 5,
                                      'ticket': 7, 'operation': 5}]}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualCurrentResult': 6,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 6,
                                      'ticket': 7, 'operation': 5}]}),
                 (3, {'replayed': True})]:
             with self.subTest(index=index, fields=fields), tempfile.TemporaryDirectory() as temp:

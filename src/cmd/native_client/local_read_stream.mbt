@@ -61,12 +61,30 @@ fn local_result_stream(
   sqlite : @local_sqlite.Library,
   input_root : String,
   child : @argparse.Matches,
+  prepared? : (
+    LocalCommandPreparationOriginal,
+    LocalCommandConfiguration,
+    @local_host.NativeLocalJournalCapture,
+  )? = None,
 ) -> String raise ClientStop {
   let file = settings.read_file.unwrap_or_else(() => {
     stop("LocalReadPolicyOriginalNotSelected")
   })
+  let capture = prepared.map(value => value.2)
   let scope = local_host_result(
-    host.authority_scope_cid(settings.principal, settings.connection, crypto),
+    match capture {
+      None =>
+        host.authority_scope_cid(
+          settings.principal,
+          settings.connection,
+          crypto,
+        )
+      Some(original) =>
+        original.authority_scope_cid_in_original_read(
+          settings.principal,
+          settings.connection,
+        )
+    },
   )
   let result_name = required(child, "result-name")
   let purpose = required(child, "purpose")
@@ -84,11 +102,49 @@ fn local_result_stream(
     stop("InvalidLocalReadSelection")
   }
   let current = () => {
-    local_delivery_lookup_allowed(host, settings, crypto, scope, result_name)
+    local_delivery_lookup_allowed(
+      host,
+      settings,
+      crypto,
+      scope,
+      result_name,
+      capture~,
+    )
   }
-  let selected = local_original_run_selection(
-    host, input_root, child, scope, current,
-  )
+  let (selected, retained) = match prepared {
+    None =>
+      (
+        local_original_run_selection(host, input_root, child, scope, current),
+        None,
+      )
+    Some((owner, configuration, actual)) => {
+      guard owner.business is Some(business) &&
+        business.profile.kind == SavedResultRead &&
+        physical_equal(configuration.settings, settings) &&
+        owner.native_storage.publication_snapshot_bytes is Some(_) else {
+        stop("LocalReadOriginalCustodyUnavailable")
+      }
+      let (selected, original) = local_captured_read_run_with_original(
+        actual,
+        settings,
+        input_root,
+        child,
+        scope,
+        () => {
+          local_run_operation_allowed(
+            host,
+            settings,
+            crypto,
+            scope,
+            "read",
+            capture=Some(actual),
+          )
+        },
+        (selected, original) => (selected, original),
+      )
+      (selected, Some((owner, configuration, actual, original)))
+    }
+  }
   local_selected_result_stream(
     host~,
     settings~,
@@ -103,6 +159,7 @@ fn local_result_stream(
     attempt_id~,
     max_output~,
     current~,
+    retained~,
   )
 }
 
@@ -123,14 +180,86 @@ fn local_selected_result_stream(
   attempt_id~ : String,
   max_output~ : Int,
   current~ : () -> Bool,
+  retained? : (
+    LocalCommandPreparationOriginal,
+    LocalCommandConfiguration,
+    @local_host.NativeLocalJournalCapture,
+    @local_host.NativeClientOriginalRunSelection,
+  )? = None,
 ) -> String raise ClientStop {
-  let binding = local_read_binding_for_original(
-    host~,
-    settings~,
-    crypto~,
-    file~,
-    selected~,
-  )
+  let (binding, original_store) = match retained {
+    None =>
+      (
+        local_read_binding_for_original(
+          host~,
+          settings~,
+          crypto~,
+          file~,
+          selected~,
+        ),
+        None,
+      )
+    Some((owner, configuration, capture, original)) => {
+      let profile = settings.run_policy_profile_file.unwrap_or_else(() => {
+        stop("LocalRunPolicyOriginalUnavailable")
+      })
+      let run_file = settings.run_file.unwrap_or_else(() => {
+        stop("LocalRunOriginalNotSelected")
+      })
+      let policy = local_result_host_value(
+        capture.bind_run_policy_profile_in_original_read(
+          settings.principal,
+          settings.connection,
+          profile,
+          file,
+          run_file,
+        ),
+        "Run policy",
+      )
+      // This is still a Run observation. The committed Result below is
+      // needed to bind the finite selection before checking its Account role.
+      if !local_run_operation_allowed(
+          host,
+          settings,
+          crypto,
+          scope,
+          "read",
+          capture=Some(capture),
+        ) {
+        stop("LocalReadAuthorizationDenied")
+      }
+      let store = owner.open_captured_reference_store(
+        host,
+        capture,
+        configuration,
+        sqlite,
+        selected.namespace_id,
+        stream_delivery=true,
+      )
+      let binding = match
+        capture.bind_requested_original_result_read_in_original_read(
+          policy,
+          original,
+          store,
+          selected.namespace_id,
+          result_name,
+          @env.now().to_double(),
+          (r, e) => {
+            match owner.prepare_host_metadata(r, e) {
+              Ok(_) => true
+              Err(issue) => {
+                owner.retain_primary(issue)
+                false
+              }
+            }
+          },
+        ) {
+        Ok(value) => value
+        Err(issue) => stop(local_read_issue(issue))
+      }
+      (binding, Some(store))
+    }
+  }
   let request : @local_result.NativeResultAccessRequest = {
     namespace_id: selected.namespace_id,
     authority_scope_cid: scope,
@@ -151,14 +280,28 @@ fn local_selected_result_stream(
     Ok(_) => ()
     Err(issue) => stop(local_read_issue(issue))
   }
-  let store = local_original_result_store(
-    host,
-    settings,
-    sqlite,
-    selected.namespace_id,
-  )
+  let store = match original_store {
+    Some(store) => store
+    None =>
+      local_original_result_store(host, settings, sqlite, selected.namespace_id)
+  }
+  let access_current = if retained is Some(_) &&
+    binding.installed_original_result_read_selected() {
+    () => {
+      binding.authorize_selected_result_lookup(
+        selected.request,
+        request,
+        local_utc_now(),
+      )
+      is Ok(_)
+    }
+  } else {
+    current
+  }
   let reply = {
-    errdefer local_result_store_close(store, attempt_id)
+    errdefer (if retained is None {
+      local_result_store_close(store, attempt_id)
+    })
     local_admitted_result_stream(
       host~,
       settings~,
@@ -171,11 +314,15 @@ fn local_selected_result_stream(
       format~,
       attempt_id~,
       max_output~,
-      current~,
+      current=access_current,
       store~,
+      retained=retained.map(value => value.0.business.unwrap()),
+      captured_selection=retained.map(value => value.3),
     )
   }
-  local_result_store_close(store, attempt_id)
+  if retained is None {
+    local_result_store_close(store, attempt_id)
+  }
   reply
 }
 
@@ -372,6 +519,36 @@ fn local_admitted_result_stream(
       queried.attempt_id == attempt_id &&
       current()
     }),
+    prepare_first_delivery=if store.uses_stamped_publication_reads() {
+      Some(facts => {
+        if !local_same_read_request(facts.request, request) {
+          return None
+        }
+        match
+          binding.prepare_publication_read_admission(
+            selected.request,
+            store,
+            facts,
+          ) {
+          Ok((value, evidence)) if max_output <= value.max_bytes =>
+            Some((value, evidence))
+          Ok(_) => {
+            if refusal.val is None {
+              refusal.val = Some(@local_host.SelectionMismatch)
+            }
+            None
+          }
+          Err(issue) => {
+            if refusal.val is None {
+              refusal.val = Some(issue)
+            }
+            None
+          }
+        }
+      })
+    } else {
+      None
+    },
   )
   let service = @local_result.install_native_result_access_service(
     store,
@@ -493,17 +670,34 @@ fn local_admitted_result_stream(
         }
         // The actual session is acquired outside the Journal callback and
         // retained immediately below, before sink construction or polling.
-        @local_result.open_native_result_access(service, request).unwrap_or_else(() => {
-            if refusal.val is Some(issue) {
-              stop(local_read_issue(issue) + " attempt-id=" + attempt_id)
+        match @local_result.open_native_result_access(service, request) {
+          Ok(value) => value
+          Err(issue) => {
+            if refusal.val is Some(refused) {
+              stop(local_read_issue(refused) + " attempt-id=" + attempt_id)
+            }
+            let reason = if store.uses_stamped_publication_reads() {
+              match issue {
+                @local_result.Store(@local_store.ExistingDeliveryAttempt) =>
+                  "LocalReadAttemptAlreadyStarted"
+                @local_result.Store(@local_store.DeliveryLimit) =>
+                  "LocalReadCapacityExceeded"
+                @local_result.Store(@local_store.DeliveryStartCommit(failure)) =>
+                  if failure.outcome is @local_sqlite.CommitNotApplied {
+                    "LocalReadStartRefused"
+                  } else {
+                    "LocalReadStartUnknown"
+                  }
+                _ => "LocalReadStartUnknown"
+              }
+            } else {
+              "LocalReadStartUnknown"
             }
             stop(
-              "LocalReadStartUnknown attempt-id=" +
-              attempt_id +
-              " lookup=delivery-attempt",
+              reason + " attempt-id=" + attempt_id + " lookup=delivery-attempt",
             )
-          },
-        )
+          }
+        }
       }
       None => {
         guard legacy_originals is Some((journal, epoch)) else {

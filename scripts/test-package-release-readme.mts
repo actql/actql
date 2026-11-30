@@ -11,15 +11,33 @@ import {verifyPackageRelease, inventory} from './package-release.mjs';
 import {checkoutState} from './packed-client-packages.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {openReleaseTestRegistry} from './release-test-registry.mjs';
+import {stageOrdinaryParityTransport, verifyInstalledOrdinaryParityTransport} from './ordinary-parity-transport.mjs';
+import {releaseVersion} from './release-version.mjs';
 import {releaseInstallSelection, publicConsumerEnvironment, publicInstallCommand,
   verifyPublicConsumer, verifyPublicNodeReleaseBinding, publicNpmRegistry} from './release-public-install.mjs';
-import {observeNpmPackageRelease} from './release-registry.mjs';
+import {observeNpmPackageRelease} from './release-registry-observation.mjs';
 import {mockWorkflowMetrics, execute} from './health-monitor-adapters.mjs';
 import {runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-export function releaseReadmeSelection(args) {
-  assert(Array.isArray(args) && args.length >= 2 && isAbsolute(args[1]),
+type Args = Parameters<typeof releaseInstallSelection>[0];
+type CommandOptions = NonNullable<Parameters<typeof execute>[2]>;
+type CommandResult = Awaited<ReturnType<typeof execute>>;
+type Failure = {name?: unknown; message?: unknown; commandResult?: Partial<CommandResult>};
+type CommandRecord = Partial<CommandResult> & {command: string; args: readonly string[];
+  cwd: string | undefined; name: string | undefined; error?: Failure};
+type WorkflowRecord = {template: string; variant: 'readme'; completed: boolean; error?: Failure;
+  metric?: Parameters<Parameters<typeof mockWorkflowMetrics>[0]['onMetric']>[0]};
+type InventoryOptions = Parameters<typeof runPackedProjectFileStoreInventory>[0];
+type Installation = Parameters<NonNullable<InventoryOptions['verifyPreparedPackages']>>[0];
+type InstalledPackage = {version?: string; integrity?: string; link?: boolean; resolved: string;
+  dependencies?: Record<string, string>};
+const failureDetails = (error: unknown) => {
+  const failure = error as Failure;
+  return {name: failure.name, message: failure.message};
+};
+const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+export function releaseReadmeSelection(args: Args) {
+  assert(Array.isArray(args) && args[0] !== undefined && args[1] !== undefined && isAbsolute(args[1]),
     'usage: test-package-release-readme.mjs <fixed-RC> <new-absolute-receipt.json> [--public-registry <release.json-SHA256> [--release-set <fixed-directory> <upper-SHA256> --target <target-id>]]');
   const selection = releaseInstallSelection([args[0], ...args.slice(2)]);
   const receiptPath = resolve(args[1]);
@@ -28,7 +46,7 @@ export function releaseReadmeSelection(args) {
   return {...selection, receiptPath};
 }
 
-export function releaseReadmeEnvironment(parent, root, node, registry) {
+export function releaseReadmeEnvironment(parent: NodeJS.ProcessEnv, root: string, node: string, registry: string) {
   const env = publicConsumerEnvironment(parent, root, node);
   env.PATH = [dirname(node), '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':');
   env.npm_config_registry = registry;
@@ -37,7 +55,17 @@ export function releaseReadmeEnvironment(parent, root, node, registry) {
   return env;
 }
 
-export async function runReleaseReadmeAcceptance(args) {
+export function releaseReadmePackageVersion(kind: ReturnType<typeof releaseReadmeSelection>['kind'],
+    original: unknown, selected: string | undefined) {
+  const version = releaseVersion(original).version;
+  if (kind === 'private-loopback') {
+    const expected = selected === undefined ? '0.0.2' : releaseVersion(selected).version;
+    assert.equal(version, expected, 'Release README version differs from the admitted cohort');
+  }
+  return version;
+}
+
+export async function runReleaseReadmeAcceptance(args: Args) {
   const repository = fileURLToPath(new URL('../', import.meta.url));
   const selection = releaseReadmeSelection(args), directory = selection.directory;
   await assert.rejects(lstat(selection.receiptPath), {code: 'ENOENT'});
@@ -46,7 +74,7 @@ export async function runReleaseReadmeAcceptance(args) {
   'Release consumer refuses ambient runtime overlays');
   const manifest = await verifyPackageRelease(directory);
   assert.deepEqual(manifest.cohort.packages, ['client-wire', 'sdk', 'local-node', 'node']);
-  assert.equal(manifest.cohort.packageVersion, '0.0.2');
+  const version = releaseReadmePackageVersion(selection.kind, manifest.cohort.packageVersion, process.env.ACTQL_EXPECTED_RC_NODE_VERSION);
   const source = checkoutState(repository);
   assert(source.clean, 'Release README fixtures require clean committed source');
   assert.equal(source.revision, manifest.sourceSha, 'Use the exact release source for this consumer');
@@ -58,10 +86,14 @@ export async function runReleaseReadmeAcceptance(args) {
     label: 'Fixed public Node README and File inventory consumer', preserve: true});
   const root = scratch.path, consumer = join(root, 'consumer'), raw = join(root, 'raw');
   const prepared = {consumer, manifest, manifestPath: join(directory, 'release.json')};
-  const records = [], workflows = [], failures = [], cleanup = [], fileInventory = {cases: []};
-  const publicObservations = [], payloadObservations = [];
-  let registry, primary, verifiedInstall = false;
-  async function verifyPreparedPackages(value) {
+  const records: CommandRecord[] = [], workflows: WorkflowRecord[] = [], failures: unknown[] = [], cleanup: unknown[] = [];
+  const fileInventory: NonNullable<InventoryOptions['report']> = {cases: []};
+  const publicObservations: Awaited<ReturnType<typeof observeNpmPackageRelease>>[] = [];
+  const payloadObservations: Awaited<ReturnType<typeof verifyPreparedPackages>>[] = [];
+  let registry: Awaited<ReturnType<typeof openReleaseTestRegistry>> | undefined;
+  let transport: Awaited<ReturnType<typeof stageOrdinaryParityTransport>> | undefined;
+  let primary: unknown, verifiedInstall = false;
+  async function verifyPreparedPackages(value: Installation) {
     assert.strictEqual(value, prepared);
     assert.deepEqual(await verifyPackageRelease(directory), manifest, 'Original release cohort changed');
     assert.deepEqual(await readFile(join(directory, 'release.json')), manifestBytes);
@@ -78,12 +110,15 @@ export async function runReleaseReadmeAcceptance(args) {
         `Installed public payload changed: ${item.name}`);
     }
     if (isPublic) return verifyPublicConsumer(consumer, manifest, 'node');
-    const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8'));
-    assert.deepEqual(lock.packages[''].dependencies, {'@actql/node': '0.0.2'}, 'Install only the public Node entry');
+    const lock = JSON.parse(await readFile(join(consumer, 'package-lock.json'), 'utf8')) as
+      {packages: Record<string, InstalledPackage | undefined>};
+    assert.deepEqual(lock.packages['']?.dependencies, {'@actql/node': version}, 'Install only the public Node entry');
     assert.deepEqual(Object.keys(lock.packages).filter(path => /(?:^|\/)node_modules\/@actql\//u.test(path)).sort(),
       manifest.packages.map(item => 'node_modules/' + item.name).sort(), 'No nested or extra ActQL package');
+    assert(registry, 'Private acceptance requires the selected original loopback registry');
     for (const item of manifest.packages) {
       const actual = lock.packages['node_modules/' + item.name];
+      assert(actual, `Missing locked original package: ${item.name}`);
       assert.equal(actual.version, item.version); assert.equal(actual.integrity, item.integrity);
       assert.notEqual(actual.link, true);
       const origin = new URL(actual.resolved);
@@ -91,47 +126,65 @@ export async function runReleaseReadmeAcceptance(args) {
       assert.equal(origin.pathname, '/archives/' + item.file);
       assert(!origin.username && !origin.password && !origin.search && !origin.hash);
     }
-    return {packages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256}))};
+    const nodeTransport = transport && await verifyInstalledOrdinaryParityTransport(consumer, registry, transport);
+    return {packages: manifest.packages.map(({name, version, sha256}) => ({name, version, sha256})),
+      ...(nodeTransport ? {nodeTransport} : {})};
   }
-  const observePublic = async () => {
-    const value = await observeNpmPackageRelease(directory, selection.manifestSha256);
+  const observePublic = async (manifestSha256: string) => {
+    const value = await observeNpmPackageRelease(directory, manifestSha256);
     publicObservations.push(value);
     assert(value.observations.every(item => item.state === 'present'), 'All exact original release bytes must be public');
   };
   try {
-    if (isPublic) await observePublic(); else registry = await openReleaseTestRegistry([{directory, manifest}]);
+    if (isPublic) await observePublic(selection.manifestSha256);
+    else {
+      const pin = manifest.packages.find(item => item.name === '@actql/local-node')?.dependencies.undici;
+      if (pin !== undefined) transport = await stageOrdinaryParityTransport(root, pin, process.env.ACTQL_TEST_NPM_CACHE, repository);
+      registry = await openReleaseTestRegistry([{directory, manifest},
+        ...(transport ? [{directory: transport.directory, manifest: {packages: [transport.transport]}}] : [])]);
+    }
     const env = releaseReadmeEnvironment(process.env, root, process.execPath, registry?.url ?? publicNpmRegistry);
+    assert(env.HOME && env.TMPDIR && env.npm_config_userconfig && env.npm_config_globalconfig);
     for (const path of [consumer, raw, env.HOME, env.TMPDIR]) await mkdir(path);
     await writeFile(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n', {flag: 'wx'});
     await writeFile(env.npm_config_userconfig, `registry=${env.npm_config_registry}\n@actql:registry=${env.npm_config_registry}\n`, {flag: 'wx'});
     await writeFile(env.npm_config_globalconfig, '', {flag: 'wx'});
-    const run = async (command, commandArgs, options) => {
+    const run = async (command: string, commandArgs: readonly string[], options: CommandOptions) => {
       const childEnv = {...env, ...(options.env?.HOME === undefined ? {} : {HOME: options.env.HOME})};
-      const record = {command, args: commandArgs, cwd: options.cwd, name: options.name}; records.push(record);
+      const record: CommandRecord = {command, args: commandArgs, cwd: options.cwd, name: options.name};
+      records.push(record);
       try {
         const observed = await execute(command, commandArgs, {...options, raw, env: childEnv});
         Object.assign(record, observed); return observed;
-      } catch (error) {Object.assign(record, error.commandResult ?? {}, {error: {name: error.name, message: error.message}}); throw error;}
+      } catch (error) {
+        Object.assign(record, (error as Failure).commandResult ?? {}, {error: failureDetails(error)});
+        throw error;
+      }
     };
     await run('npm', isPublic ? publicInstallCommand(manifest, 'node') :
-      ['install', '--save-exact', '--engine-strict', '--no-audit', '--no-fund', '@actql/node@0.0.2'],
+      ['install', '--save-exact', '--engine-strict', '--no-audit', '--no-fund', '@actql/node@' + version],
     {cwd: consumer, name: 'install-public-node', timeout: 180000});
     auditPackedPackages(consumer, manifest.cohort.packages);
     payloadObservations.push(await verifyPreparedPackages(prepared)); verifiedInstall = true;
-    const command = async (executable, commandArgs, options) => {
+    const command = async (executable: string, commandArgs: readonly string[], options: CommandOptions) => {
       await verifyPreparedPackages(prepared);
-      let result, failed;
-      try {result = await run(executable, commandArgs, options);} catch (error) {failed = error;}
-      try {await verifyPreparedPackages(prepared);} catch (error) {if (failed) cleanup.push(error); else failed = error;}
-      if (failed) throw failed; return result;
+      let result;
+      try {
+        result = await run(executable, commandArgs, options);
+      } catch (error) {
+        try {await verifyPreparedPackages(prepared);} catch (verificationError) {cleanup.push(verificationError);}
+        throw error;
+      }
+      await verifyPreparedPackages(prepared);
+      return result;
     };
     for (const template of ['churn-risk-mock', 'deal-review-mock']) {
-      const record = {template, variant: 'readme', completed: false}; workflows.push(record);
+      const record: WorkflowRecord = {template, variant: 'readme', completed: false}; workflows.push(record);
       try {
         await mockWorkflowMetrics({prepared, root, repository, command, counts: {coldSamples: 1}, template,
           onMetric: async metric => {record.metric = metric;}});
         record.completed = true;
-      } catch (error) {record.error = {name: error.name, message: error.message}; failures.push(error);}
+      } catch (error) {record.error = failureDetails(error); failures.push(error);}
     }
     try {
       await runPackedProjectFileStoreInventory({prepared, root: join(root, 'file-inventory'), repository,
@@ -141,10 +194,10 @@ export async function runReleaseReadmeAcceptance(args) {
   } catch (error) {primary = error;}
   finally {
     if (verifiedInstall) {try {payloadObservations.push(await verifyPreparedPackages(prepared));} catch (error) {primary ??= error;}}
-    if (isPublic) {try {await observePublic(); if (selection.releaseSet) await verifyPublicNodeReleaseBinding(selection);} catch (error) {primary ??= error;}}
+    if (isPublic) {try {await observePublic(selection.manifestSha256); if (selection.releaseSet) await verifyPublicNodeReleaseBinding(selection);} catch (error) {primary ??= error;}}
     try {await registry?.close();} catch (error) {primary ??= error;}
     try {assert.deepEqual(await verifyPackageRelease(directory), manifest); assert.deepEqual(checkoutState(repository), source);} catch (error) {primary ??= error;}
-    const recipePaths = ['scripts/test-package-release-readme.mjs', 'scripts/packed-project-file-store-inventory.mjs',
+    const recipePaths = ['scripts/test-package-release-readme.mts', 'scripts/packed-project-file-store-inventory.mjs',
       'scripts/health-monitor-adapters.mjs', 'scripts/fixtures/packed-project-file-store-inventory.mjs',
       'adapters/host-node/fixtures/mock-project-effect-public.mjs',
       'adapters/host-node/fixtures/mock-project-effect-protocol.fixture.mjs'];
@@ -158,8 +211,8 @@ export async function runReleaseReadmeAcceptance(args) {
         ? 'exact-original-bytes-observed-anonymously' : 'not-confirmed',
       publicObservations, payloadObservations, registryRequests: registry?.requested ?? [],
       fixtureRecipes, workflows, fileInventory, records,
-      cleanup: cleanup.map(error => ({name: error.name, message: error.message})),
-      primary: primary ? {name: primary.name, message: primary.message} : null,
+      cleanup: cleanup.map(failureDetails),
+      primary: primary ? failureDetails(primary) : null,
       scope: 'Existing README2 and File101/17 capture/approve/fresh Saved lifecycle; original watchdogs and512MiB. Full interface/type/SDK-alone acceptance is separate.',
       performanceAcceptance: false};
     await writeFile(selection.receiptPath, JSON.stringify(report, null, 2) + '\n', {flag: 'wx'});

@@ -1,0 +1,242 @@
+///|
+pub const PUBLICATION_STORE_SCHEMA_NAMESPACE : String = "result_schema"
+
+///|
+pub const PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE : String = "delivery_attempt"
+
+///|
+pub const PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE : String = "delivery_record_head"
+
+///|
+pub const PUBLICATION_STORE_GRANT_USAGE_NAMESPACE : String = "result_read_grant_usage"
+
+///|
+pub const PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE : String = "client_local_read_evidence"
+
+///|
+/// Exact Store pointer from an already admitted contract. The contract
+/// itself is stored under its CID in the publication contract namespace.
+pub fn publication_store_contract_pointer(
+  contract : PublicationContract,
+) -> Bytes {
+  @utf8.encode(contract.identity)
+}
+
+///|
+/// The original no-overwrite index entry, encoded exactly as the existing
+/// scoped point and its admitted index contract's CID pointer.
+pub fn publication_store_index_row(
+  index : PublicationContract,
+  max_wire_bytes : Int,
+  max_nodes : Int,
+  max_depth : Int,
+) -> Result[(String, Bytes), PublicationCommitIssuanceIssue] {
+  publication_index_storage_key(index, max_wire_bytes, max_nodes, max_depth).map(key => {
+      (key, publication_store_contract_pointer(index))
+    },
+  )
+}
+
+///|
+pub fn admit_publication_store_contract_pointer(body : Bytes) -> String? {
+  if body.length() != PUBLICATION_STORE_CONTRACT_POINTER_BYTES {
+    return None
+  }
+  let identity = @utf8.decode(body) catch { _ => return None }
+  if valid_contract_cid(identity) {
+    Some(identity)
+  } else {
+    None
+  }
+}
+
+///|
+/// The shared format uses the same point key derivation for attempt
+/// membership and the immutable evidence in that attempt's write group.
+/// The issued egress and Grant CIDs retain their own preimages.
+pub fn delivery_attempt_storage_key(attempt_id : String) -> String {
+  @sha.hex(@utf8.encode(attempt_id))
+}
+
+///|
+/// Project already selected first-delivery metadata in physical write order.
+/// The caller retains the original evidence and grant-use observation.
+/// These rows supply data only, before a physical write or ACK.
+pub fn publication_store_first_delivery_rows(
+  evidence : (String, Int64, Bytes),
+  grant : PublicationContract,
+  attempt : PublicationContract,
+  streaming : PublicationContract,
+  usage_revision : Int64,
+  usage : DeliveryGrantUsageClaim,
+) -> Array[(String, String, Int64, Bytes)] {
+  let (attempt_key, evidence_revision, evidence_body) = evidence
+  let attempt_cid = publication_contract_identity(attempt)
+  let grant_cid = publication_contract_identity(grant)
+  let streaming_body = @utf8.encode(publication_contract_json(streaming))
+  [
+    (
+      PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE,
+      attempt_key,
+      evidence_revision,
+      evidence_body,
+    ),
+    (
+      PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      grant_cid,
+      0L,
+      @utf8.encode(publication_contract_json(grant)),
+    ),
+    (
+      PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      attempt_cid,
+      0L,
+      @utf8.encode(publication_contract_json(attempt)),
+    ),
+    (
+      PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      publication_contract_identity(streaming),
+      0L,
+      streaming_body,
+    ),
+    (
+      PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE,
+      attempt_key,
+      0L,
+      publication_store_contract_pointer(attempt),
+    ),
+    (
+      PUBLICATION_STORE_GRANT_USAGE_NAMESPACE,
+      grant_cid,
+      usage_revision,
+      @utf8.encode(delivery_grant_usage_claim_wire(usage)),
+    ),
+    (PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt_cid, 0L, streaming_body),
+  ]
+}
+
+///|
+/// Project the terminal writes of the original streaming Attempt. The writer
+/// checks the exact original head and keeps all mutations in one transaction,
+/// with the physical commit and original return acknowledging success.
+pub fn publication_store_terminal_delivery_rows(
+  attempt : PublicationContract,
+  record : PublicationContract,
+  receipt : PublicationContract?,
+) -> Array[(String, String, Int64?, Bytes)] {
+  let rows = []
+  if receipt is Some(receipt) {
+    rows.push(
+      (
+        PUBLICATION_STORE_CONTRACT_NAMESPACE,
+        publication_contract_identity(receipt),
+        None,
+        @utf8.encode(publication_contract_json(receipt)),
+      ),
+    )
+  }
+  let body = @utf8.encode(publication_contract_json(record))
+  rows.push(
+    (
+      PUBLICATION_STORE_CONTRACT_NAMESPACE,
+      publication_contract_identity(record),
+      None,
+      body,
+    ),
+  )
+  rows.push(
+    (
+      PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      publication_contract_identity(attempt),
+      Some(0L),
+      body,
+    ),
+  )
+  rows
+}
+
+///|
+/// Original publication material selected for a single ordered physical write.
+/// The host consumes key and wire without reconstructing a contract.
+pub(all) enum PublicationStoreWindowKind {
+  ContractWire
+  ResultSchemaWire
+  ScopeIndexPointer
+}
+
+///|
+pub(all) struct PublicationStoreWindowRow {
+  kind : PublicationStoreWindowKind
+  key : String
+  wire : String
+  wire_bytes : Int
+}
+
+///|
+pub const PUBLICATION_STORE_WINDOW_TARGET_BYTES : Int = 65536
+
+///|
+pub const PUBLICATION_STORE_MAX_WINDOW_BYTES : Int = 1048704
+
+///|
+/// Measure the exact UTF-8 extent before a transfer loan can copy a row.
+pub fn publication_store_window_row(
+  kind : PublicationStoreWindowKind,
+  key : String,
+  wire : String,
+) -> PublicationStoreWindowRow? {
+  let key_bytes = if kind is ScopeIndexPointer { 64 } else { 71 }
+  guard @scalar.utf8_length_within(key, key_bytes) is Some(key_bytes_actual) &&
+    key_bytes_actual == key_bytes &&
+    @scalar.utf8_length_within(wire, 1048576) is Some(wire_bytes) &&
+    wire_bytes > 0 else {
+    return None
+  }
+  Some({ kind, key, wire, wire_bytes, })
+}
+
+///|
+pub fn publication_store_window_row_extent(row : PublicationStoreWindowRow) -> Int {
+  12 + (if row.kind is ScopeIndexPointer { 64 } else { 71 }) + row.wire_bytes
+}
+
+///|
+/// Borrow a bounded prefix in publication order from the same finished view.
+/// An individually large row is the only member of its window. If a suffix
+/// material cannot be measured, the earlier prefix still reaches the writer
+/// first and the next advance reports the original refusal.
+pub fn PublicationCommitPreparation::view_store_contract_window(
+  owner : PublicationCommitPreparation,
+  view : PublicationCommitReadView,
+  start : Int,
+  max_rows : Int,
+) -> Result[(Array[PublicationStoreWindowRow], Int), PublicationCommitIssue] {
+  let count = match owner.view_count(view) {
+    Ok(count) => count
+    Err(issue) => return Err(issue)
+  }
+  guard start >= 0 && start < count && max_rows >= 1 && max_rows <= 16 else {
+    return Err(CommitEncoding)
+  }
+  let rows : Array[PublicationStoreWindowRow] = []
+  let mut extent = 8
+  for ordinal in start..<(start + Int::min(count - start, max_rows)) {
+    let entry = match owner.view_contract(view, ordinal) {
+      Ok(entry) => entry
+      Err(issue) => return Err(issue)
+    }
+    guard publication_store_window_row(ContractWire, entry.identity, entry.wire) is Some(row) else {
+      if rows.is_empty() {
+        return Err(CommitEncoding)
+      }
+      break
+    }
+    let bytes = publication_store_window_row_extent(row)
+    if !rows.is_empty() && bytes > PUBLICATION_STORE_WINDOW_TARGET_BYTES - extent {
+      break
+    }
+    rows.push(row)
+    extent += bytes
+  }
+  Ok((rows, extent))
+}

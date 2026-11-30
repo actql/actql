@@ -450,8 +450,9 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
             or type(injection.get('after')) is not int or injection['after'] != 0
             or type(injection.get('ticket')) is not int or injection['ticket'] <= 0
             or type(injection.get('operation')) is not int or injection['operation'] <= 0
-            or type(injection.get('actualCurrentResult')) is not int
-            or injection['actualCurrentResult'] != injection['operation']):
+            or type(injection.get('actualJournalReadStatus')) is not int or injection['actualJournalReadStatus'] != 0
+            or type(injection.get('currentOperation')) is not int
+            or injection['currentOperation'] != injection['operation']):
         raise ValueError('Missing one actual Saved fuel injection under current')
     trap_code = stopped.get('originalTrapCode')
     out_of_fuel_code = stopped.get('outOfFuelTrapCode')

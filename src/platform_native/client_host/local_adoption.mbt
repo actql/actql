@@ -22,6 +22,7 @@ struct NativeLocalAdoptionSession {
   intent_body : Bytes
   intent_generation : @filesystem.NativeFileGeneration
   intent_cid : String
+  canonical_journal : @host.ClientLocalJournalInstallationOriginal?
   mut closed : Bool
   mut close_pending : Bool
   mut read_cleanup : NativeLocalAdoptionIssue?
@@ -402,7 +403,9 @@ fn NativeLocalAdoptionSession::stage_configuration_after_read_custody(
       // account file, even if both its content and creation witness disappeared.
       for
         name in [
-          "client.sqlite3", "journal-custody.json", "journal-initializing.json",
+          self.journal_filename(),
+          "journal-custody.json",
+          "journal-initializing.json",
         ] {
         match self.root.inspect_generation(name) {
           Ok(None) => ()

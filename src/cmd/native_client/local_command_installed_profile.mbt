@@ -7,10 +7,33 @@
 fn local_command_installed_profile(
   source : String,
   manifest : String,
+  shared_journal_wal? : Bool = false,
+  publication_snapshot_bytes? : Int64? = None,
 ) -> LocalCommandPreparationProfile raise ClientStop {
   let mib = 1048576L
   let read_ceiling = 96L * mib
-  let sqlite_ceiling = 48L * mib
+  let sqlite_total = 48L * mib
+  let max_snapshot_bytes = 8L * mib
+  let journal_shared_wal_bytes = selected_local_shared_wal_bytes(
+    shared_journal_wal, max_snapshot_bytes,
+  ).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
+  let publication_shared_wal_bytes = match publication_snapshot_bytes {
+    None => 0L
+    Some(snapshot_bytes) => {
+      if !shared_journal_wal {
+        stop("LocalCommandPreparationLayoutUnavailable")
+      }
+      selected_local_shared_wal_bytes(true, snapshot_bytes).unwrap_or_else(() => {
+        stop("LocalCommandPreparationLayoutUnavailable")
+      })
+    }
+  }
+  let shared_wal_bytes = native_storage_sum([
+    journal_shared_wal_bytes, publication_shared_wal_bytes,
+  ]).unwrap_or_else(() => stop("LocalCommandPreparationLayoutUnavailable"))
+  // Partition the same SQLite ceiling. Both mappings retain independent
+  // byte-only claims on the original pre-acquisition Host ledger.
+  let sqlite_ceiling = sqlite_total - shared_wal_bytes
   let sqlite_heap = 32L * mib
   let read_budget : @initial_arena.InstalledArenaOriginalReadBudget = {
     bootstrap_retained: mib,
@@ -72,6 +95,10 @@ fn local_command_installed_profile(
   if sqlite_minimum <= 0L || sqlite_minimum > sqlite_ceiling {
     stop("LocalCommandPreparationLayoutUnavailable")
   }
+  let host_execution = native_storage_sum([arena, shared_wal_bytes]).unwrap_or_else(() => {
+      stop("LocalCommandPreparationLayoutUnavailable")
+    },
+  )
   let recipe = initial_crypto_hex_recipe(manifest) catch {
     ClientStop(_) => stop("PackagedLocalRuntimeInvalid")
   }
@@ -88,7 +115,7 @@ fn local_command_installed_profile(
       holdings: 64,
       transfer_bytes: 16L * mib,
       retained_bytes: 0L,
-      execution_bytes: arena,
+      execution_bytes: host_execution,
     },
     read_domain_bytes: read_domain,
     read_domain_limits: {
@@ -116,13 +143,15 @@ fn local_command_installed_profile(
     diagnostic_ceiling: 4096,
     native_storage: {
       source,
-      max_snapshot_bytes: 8L * mib,
+      max_snapshot_bytes,
       read_selection: CommandReadFiniteFacility(read_ceiling),
       platform_selection: CommandPlatformInitialOsFacility,
       sqlite_domain_selection: CommandSqliteDomainFiniteFacility(sqlite_ceiling),
       loader_platform_execution_bytes: None,
       sqlite_heap_selection: Some(SqliteFiniteFacility),
       sqlite_external_execution_bytes: None,
+      shared_journal_wal,
+      publication_snapshot_bytes,
       shared_control_bytes: Some(control),
     },
   }
@@ -133,7 +162,11 @@ fn local_command_installed_profile(
 // scope. This choice performs no IO and creates no physical original.
 fn local_command_preparation_selected(
   matches : @argparse.Matches,
+  retained_stream_selected? : Bool = false,
 ) -> Bool raise ClientStop {
+  if matches.subcommand is Some(("read", _)) {
+    return retained_stream_selected && required(matches, "mode") == "local"
+  }
   if !(matches.subcommand is Some(("check", _)) ||
     (
       matches.subcommand is Some((operation, child)) &&
@@ -141,9 +174,31 @@ fn local_command_preparation_selected(
     ) ||
     matches.subcommand is Some(("explain", _)) ||
     matches.subcommand is Some(("run", _)) ||
+    matches.subcommand
+    is Some(
+      (
+        "connect"
+        | "checkpoint-state"
+        | "delivery-attempt"
+        | "lookup-policy-upgrade",
+        _,
+      )
+    ) ||
     matches.subcommand is Some(("new-submission", _)) ||
     matches.subcommand is Some(("lookup-submission", _)) ||
     matches.subcommand is Some(("lookup-request", _)) ||
+    (
+      retained_stream_selected &&
+      matches.subcommand
+      is Some(
+        (
+          "lookup-preparation-grant"
+          | "lookup-preparation-raw"
+          | "upgrade-policy",
+          _,
+        )
+      )
+    ) ||
     matches.subcommand is Some(("cancel", _)) ||
     matches.subcommand is Some(("lookup-cancellation", _)) ||
     local_checkpoint_action_selected(matches, "approve") ||
@@ -188,7 +243,11 @@ fn local_command_profile_selection(
       SavedEffectApply,
     )
     (profile, Some(business))
-  } else if matches.subcommand is Some(("result", _)) {
+  } else if matches.subcommand is Some(("result", _)) ||
+    (
+      static_profile.native_storage.publication_snapshot_bytes is Some(_) &&
+      matches.subcommand is Some(("read", _))
+    ) {
     (static_profile, Some(local_command_saved_result_read_profile()))
   } else {
     (static_profile, None)
@@ -201,14 +260,17 @@ fn local_command_profile_selection(
 // BEFORE its first backing/Host/Root/Reader acquisition, including failures.
 fn prepare_native_command_invocation(
   matches : @argparse.Matches,
+  publication_snapshot_bytes? : Int64? = None,
 ) -> Unit raise ClientStop {
   native_timing_begin(8)
   defer native_timing_end(8)
-  if !local_command_preparation_selected(matches) {
+  let retained_stream_selected = publication_snapshot_bytes is Some(_)
+  if !local_command_preparation_selected(matches, retained_stream_selected~) {
     return
   }
   let explicit_operational = (
       matches.subcommand is Some(("run", _)) ||
+      (retained_stream_selected && matches.subcommand is Some(("read", _))) ||
       (
         matches.subcommand is Some((operation, child)) &&
         local_quick_query_requested(operation, child)
@@ -218,6 +280,18 @@ fn prepare_native_command_invocation(
       matches.subcommand is Some(("new-submission", _)) ||
       matches.subcommand is Some(("lookup-submission", _)) ||
       matches.subcommand is Some(("lookup-request", _)) ||
+      (
+        retained_stream_selected &&
+        matches.subcommand
+        is Some(
+          (
+            "lookup-preparation-grant"
+            | "lookup-preparation-raw"
+            | "upgrade-policy",
+            _,
+          )
+        )
+      ) ||
       matches.subcommand is Some(("cancel", _)) ||
       matches.subcommand is Some(("lookup-cancellation", _)) ||
       (
@@ -246,7 +320,12 @@ fn prepare_native_command_invocation(
   if source != actual_source || !command_compiled_platform_matches(platform) {
     stop("PackagedLocalRuntimeChanged")
   }
-  let static_profile = local_command_installed_profile(actual_source, manifest)
+  let static_profile = local_command_installed_profile(
+    actual_source,
+    manifest,
+    shared_journal_wal=true,
+    publication_snapshot_bytes~,
+  )
   let (profile, business) = local_command_profile_selection(
     static_profile, matches,
   )

@@ -566,40 +566,21 @@ fn NativeLocalConfigurationSelection::persist(
 fn NativeLocalConfigurationSelection::check_retained(
   self : NativeLocalConfigurationSelection,
   database : @sqlite.Database,
-  reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
-  guard read_client_journal_value(
-      database, "client_local_settings", "manifest", reads,
-    )
-    is Ok(original) &&
+  guard database.read("client_local_settings", "manifest") is Ok(original) &&
     original.revision == 0L &&
     original.body == self.manifest else {
     return Err(CustodyLost)
   }
-  self.check_retained_files(database, reads)
-}
-
-///|
-fn NativeLocalConfigurationSelection::check_retained_files(
-  self : NativeLocalConfigurationSelection,
-  database : @sqlite.Database,
-  reads : NativeClientJournalReadAccess?,
-) -> Result[Unit, NativeLocalAdoptionIssue] {
   for file in self.files {
-    guard read_client_journal_value(
-        database,
-        "client_local_settings",
-        "file:" + file.name,
-        reads,
-      )
+    guard database.read("client_local_settings", "file:" + file.name)
       is Ok(original) &&
       original.revision == 0L &&
       original.body == file.body else {
       return Err(CustodyLost)
     }
   }
-  // This operation uses exactly these admitted files and manifest. Other
-  // configuration rows are not its targets and are not an integrity sweep.
+  // Check exactly the selected installation originals.
   Ok(())
 }
 

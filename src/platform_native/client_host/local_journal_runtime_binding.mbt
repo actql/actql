@@ -9,7 +9,7 @@ fn NativeLocalJournalCapture::runtime_binding_access(
 ) -> NativeLocalRuntimeBindingAccess {
   {
     runtime_current: runtime => {
-      if self.read_callback_active && self.read_facts_valid {
+      if self.read_operation.may_reuse() {
         runtime.local_runtime_require_live() is Ok(_)
       } else {
         runtime.check_current() is Ok(_)
@@ -75,8 +75,7 @@ fn[T] NativeLocalJournalCapture::with_runtime_binding_access(
         retained => operation(host, retained, operations),
       )
     }
-    let observed = if self.read_callback_active &&
-      self.read_facts_valid &&
+    let observed = if self.read_operation.may_reuse() &&
       host.journal.operation_active {
       match
         host.journal.check_transaction_context(reads=Some(operations.reads)) {

@@ -47,6 +47,11 @@ type CommonResultDeliveryBindings = {
     receipt: unknown, failureCid: string | undefined, observedAt: string,
     cleanupOwnerCids: readonly string[], maxWireBytes: number, maxNodes: number, maxDepth: number,
   ): unknown;
+  strategyPrepareResultDeliverySuccess(
+    index: unknown, manifest: unknown, grant: unknown, attempt: unknown, streaming: unknown,
+    confirmedBytes: number, deliveredSha256: string, observedAt: string,
+    maxWireBytes: number, maxNodes: number, maxDepth: number,
+  ): unknown;
   strategyIssueManifestReadGrant(
     index: unknown, manifest: unknown, principalId: string, purpose: string, dataCeilingCid: string,
     maxBytes: number, maxUses: number, expiresAt: string, authorizationContextCid: string,
@@ -411,6 +416,19 @@ export function createResultDeliveryControls(moon: CommonResultDeliveryBindings,
           limits.maxNodes,
           limits.maxDepth,
         )), limits);
+      },
+      prepareResultDeliverySuccess(index: unknown, manifest: unknown, grant: unknown, attempt: unknown,
+        streaming: unknown, delivered: DeliverySummary, observedAt: string, limits: Limits) {
+        limits = captureContractLimits(limits, 'Result delivery success');
+        const result = checked(moon.strategyPrepareResultDeliverySuccess(
+          token(index), token(manifest), token(grant), token(attempt), token(streaming),
+          delivered.byteCount, delivered.sha256, observedAt,
+          limits.maxWireBytes, limits.maxNodes, limits.maxDepth,
+        ));
+        if (!Array.isArray(result) || result.length !== 2) {
+          throw new TypeError('Invalid Result delivery success');
+        }
+        return Object.freeze({receipt: inspect(result[0], limits), record: inspect(result[1], limits)});
       },
       prepareResultDeliverySerializer(format: string, schemaWire: string, fields: readonly string[], limits: Limits) {
         issuanceLimits(limits, 'Result delivery serializer');

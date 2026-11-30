@@ -26,14 +26,14 @@ fn NativeLocalJournalOriginalResources::retain_effect_journal_route_controls(
   }
   // Charge fixed newly retained routing controls, not a larger allowance:
   // two Read accessor bundles (34 headers/86 references), the operation
-  // bundle (13/35), queries plus invalidator and selected Crypto (2/7), and callback/options/
+  // bundle (14/38), queries plus invalidator and selected Crypto (2/7), and callback/options/
   // Results/temporary handoffs (15/33 plus sixteen scalar words). Each
   // accessor closure includes its code and original receiver reference.
   // Keep this prefix in SAME Read metadata so the subsequent row codec
   // pays its simultaneous overlap; a temporary peak would omit that sum.
   let controls = @execution.preparation_representation_cost({
-    record_headers: 64L,
-    reference_slots: 161L,
+    record_headers: 65L,
+    reference_slots: 164L,
     scalar_words: 16L,
     owned_utf16_units: 0L,
     owned_wire_bytes: 0L,
@@ -74,7 +74,6 @@ fn NativeLocalJournalCapture::retire_original_adoption_observation(
   self : NativeLocalJournalCapture,
   journal : NativeClientRunJournal,
 ) -> Unit {
-  self.read_facts_valid = false
   self.clear_read_operation_facts()
   journal.admitted_adoption = None
 }
@@ -107,7 +106,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
     original.active_phase is Some(@arena.HostRead) else {
     return Err(OriginalResourceScopePending)
   }
-  if self.read_callback_active && !self.read_facts_valid {
+  if self.read_operation.is_invalidated() {
     return Err(OriginalResourceScopePending)
   }
   // The public command entry admitted current originals. Retain that material
@@ -142,8 +141,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
       }
     },
   }
-  let admitted = if self.read_callback_active &&
-    self.read_facts_valid &&
+  let admitted = if self.read_operation.may_reuse() &&
     self.read_material is Some(material) {
     self.check_original_read_lifetime().map(_ => material)
   } else {
@@ -153,7 +151,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
         () => self.check_current_in_original_read(),
         reads=Some(queries.access()),
         snapshot_current=Some(() => {
-          if self.read_callback_active && !self.read_facts_valid {
+          if self.read_operation.is_invalidated() {
             Err(OriginalResourceScopePending)
           } else {
             self.check_original_read_lifetime()
@@ -165,7 +163,7 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   let result = match admitted {
     Err(issue) => Err(issue)
     Ok(material) => {
-      if self.read_callback_active && self.read_facts_valid {
+      if self.read_operation.may_reuse() {
         self.read_material = Some(material)
       }
       operation(host, material, queries.operation_access())
@@ -179,7 +177,6 @@ fn[T] NativeLocalJournalCapture::with_current_adoption_material_in_original_read
   if retire_installation_snapshot ||
     queries.failure is Some(_) ||
     self.read_operation_issue is Some(_) {
-    self.read_facts_valid = false
     self.clear_read_operation_facts()
   }
   match (queries.failure, self.read_operation_issue, result) {

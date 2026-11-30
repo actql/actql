@@ -41,24 +41,40 @@ def plain(value):
 
 
 class PhysicalQueries:
-    """Count calls to the installed Core's actual journal scan and point ports."""
+    """Observe journal queries and exact SQLite source checks on this connection."""
 
     def __init__(self, host):
         binding = host._installation.binding
         self.original = host._core._journal_callbacks(binding._current.ticket)
         assert type(self.original) is _JournalCallbacks
+        publication_ticket = host._core._inputs[binding._current.ticket].publication_ticket
+        self.publication = host._core._journal_callbacks(publication_ticket)
+        assert type(self.publication) is _JournalCallbacks and self.publication is not self.original
         self.previous = sys.getprofile()
         self.query = _JournalCallbacks.query.__code__
         self.scans = self.points = self.cancel_scans = self.cancel_rows = 0
         self.cancel_scan_body_bytes = 0
-        self.saved_run_points = 0
+        self.saved_run_points = self.saved_index_points = 0
         self.saved_run_keys = set()
+        self.saved_index_keys = set()
         self.scan_namespaces = {}
 
     def profile(self, frame, event, status):
-        if event != 'return' or frame.f_code is not self.query or status not in (0, 1):
+        if event != 'return':
+            return
+        if frame.f_code is not self.query or status not in (0, 1):
             return
         arguments = frame.f_locals
+        owner = arguments.get('self')
+        namespace = arguments.get('namespace')
+        if status == 0 and owner is self.original and owner.mode == 1 and namespace == 'client_runs':
+            assert owner.store._connection.in_transaction
+            self.saved_run_points += 1
+            self.saved_run_keys.add(owner.row[0])
+        if status == 0 and owner is self.publication and owner.mode == 1 and namespace == 'public_index':
+            assert owner.store._connection.in_transaction
+            self.saved_index_points += 1
+            self.saved_index_keys.add(owner.row[0])
         if arguments.get('self') is self.original:
             mode = self.original.mode
             self.scans += mode == 0
@@ -66,11 +82,6 @@ class PhysicalQueries:
                 namespace = arguments['namespace']
                 self.scan_namespaces[namespace] = self.scan_namespaces.get(namespace, 0) + 1
             self.points += mode == 1
-            if mode == 1 and status == 0 and arguments.get('namespace') == 'client_sqlite_saved_run_current':
-                row = self.original.row
-                assert row is not None and row[0] == arguments['key'].encode('utf-8') and len(row[1].payload) == 4
-                self.saved_run_points += 1
-                self.saved_run_keys.add(row[0])
             if mode == 0 and arguments.get('namespace') in (
                     'client_cancel_custody', 'client_cancellations', 'client_cancel_originals'):
                 self.cancel_scans += 1
@@ -127,7 +138,8 @@ async def observe_read(host, result, stop_phase=None, *, totals=None, stop_recei
                 beat = {'phase': phase, 'offset': 0 if physical is None else physical.offset,
                         'fuel_remaining': store.get_fuel(), 'scan_calls': queries.scans,
                         'point_calls': queries.points, 'cancel_scan_calls': queries.cancel_scans,
-                        'saved_run_points': queries.saved_run_points}
+                        'saved_run_points': queries.saved_run_points,
+                        'saved_index_points': queries.saved_index_points}
                 if totals is not None:
                     beat['cancel_rows'] = queries.cancel_rows
                     beat['cancel_scan_body_bytes'] = queries.cancel_scan_body_bytes
@@ -167,7 +179,9 @@ async def observe_read(host, result, stop_phase=None, *, totals=None, stop_recei
                               cancel_scan_calls=queries.cancel_scans, cancel_rows=queries.cancel_rows,
                               cancel_scan_body_bytes=queries.cancel_scan_body_bytes,
                               saved_run_points=queries.saved_run_points,
+                              saved_index_points=queries.saved_index_points,
                               saved_run_keys=len(queries.saved_run_keys),
+                              saved_index_keys=len(queries.saved_index_keys),
                               scan_namespaces=queries.scan_namespaces.copy())
     assert sys.getprofile() is None
     assert carrier is not None and scope is not None and beats[0]['phase'] == 'core'
@@ -471,6 +485,7 @@ class EndAfterFirstOffer(httpx.AsyncByteStream):
         chunk, output = reader._chunk, reader._output
         assert chunk is not None and chunk.eof is False and output is not None
         assert reader._confirmed is None and self.saved in self.stream._host._saved_result_reads
+        assert self.stream._operation is not None
         assert self.stream._host._core._host_operation_scope is None
         self.file = reader._reader
         assert self.file.descriptor is not None
@@ -513,7 +528,9 @@ async def observe_truncation(client, result):
     closed = dict(response=stream._closed, file=payload._reader is None and cut.file.descriptor is None
                   and id(cut.file) not in payload._root._original_readers,
                   chunk=payload._chunk is None and cut.file.chunk is None,
-                  input=payload._input is None, output=payload._output is None, clock=stream._clock is None,
+                  input=payload._input is None and payload._uncertain_input is None,
+                  output=payload._output is None,
+                  operation=stream._operation is None and stream._host._core._host_operation_scope is None,
                   stream=stream not in stream._host._response_streams,
                   saved=cut.saved not in stream._host._saved_result_reads)
     assert all(closed.values())
@@ -548,7 +565,6 @@ async def observe_missing_configuration(state, reference, expected):
              OriginalHostBinding.__init__.__code__: 'hostBinding',
              LocalSubmissionAuthority.__init__.__code__: 'submissionAuthority',
              LocalSubmissionAuthority.issue_epoch.__code__: 'issueEpoch',
-             LocalCore.produce_publication_sdk_read_grant.__code__: 'readGrant',
              secrets.token_hex.__code__: 'keyGeneration'}
     calls = dict.fromkeys(ports.values(), 0)
 
@@ -687,13 +703,14 @@ async def observe_changed_payload(state, reference, expected, physical_wire, sel
 
 
 def require_targeted_saved_read(totals, beats):
-    # Initial Local adoption retains its existing inspection. All later turns
-    # use only the selected Run's keyed current row, independent of history.
+    # The initial adoption may scan its own inventory. Continuation
+    # checks the same exact Run and public index without scanning history.
     assert totals['scan_calls'] == totals['scan_namespaces'].get('client_local_adoption', 0), totals
     assert totals['scan_calls'] == beats[0]['scan_calls'], totals
     assert totals['cancel_scan_calls'] == totals['cancel_rows'] == totals['cancel_scan_body_bytes'] == 0, totals
-    assert totals['saved_run_points'] > 0 and totals['saved_run_keys'] == 1, totals
-    assert beats[-1]['saved_run_points'] > beats[0]['saved_run_points'], beats
+    assert totals['saved_run_points'] > beats[0]['saved_run_points'], totals
+    assert totals['saved_index_points'] > beats[0]['saved_index_points'], totals
+    assert totals['saved_run_keys'] == totals['saved_index_keys'] == 1, totals
 
 
 async def exercise(state_dir, **identity):
@@ -733,7 +750,6 @@ async def exercise(state_dir, **identity):
             assert hash_beats[-1]['physical_sha256'] == physical_digest
             assert core_turns >= 2
             require_targeted_saved_read(totals, beats)
-            assert beats[-1]['point_calls'] > beats[0]['point_calls']
             proof = receipt['hostReleaseReceipt']
             assert receipt['kind'] == 'found' and receipt['record']['state'] == 'succeeded'
             assert proof['run_definition_cid'] == reference['runDefinitionCid']

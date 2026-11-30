@@ -24,6 +24,7 @@ fn named_submission_index(
 fn initialize_native_client_submitted_names(
   database : @sqlite.Database,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  canonical_catalog? : Bool = false,
 ) -> Result[Unit, NativeClientRunJournalIssue] {
   if client_journal_transaction_fenced(
       database,
@@ -47,21 +48,12 @@ fn initialize_native_client_submitted_names(
       Err(issue) => return Err(Physical(issue))
     }
   }
-  match
-    insert_bootstrap_journal_value(
-      database, "client_submission_name_custody", "issued", b"0", bootstrap,
-    ) {
+  match insert_bootstrap_journal_counters(database, SubmittedName, bootstrap) {
     Ok(_) => ()
     Err(issue) => return Err(Physical(issue))
   }
-  match
-    insert_bootstrap_journal_value(
-      database, "client_submission_name_custody", "retained", b"0", bootstrap,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  if !install_bootstrap_submission_name_schema(database, bootstrap) {
+  if !canonical_catalog &&
+    !install_bootstrap_submission_name_schema(database, bootstrap) {
     return Err(CustodyLost)
   }
   Ok(())

@@ -331,6 +331,7 @@ test "finite packaged profile retains File and runtime within eight installation
     "2026-10-12T00:00:00.000Z",
     product_test_assets(),
     runtime,
+    shared_journal=true,
   ).unwrap()
   assert_eq(originals.length(), 11)
   assert_eq(
@@ -352,6 +353,24 @@ test "finite packaged profile retains File and runtime within eight installation
   let config = product_asset_value(
     product_test_original(originals, "config.json"),
   ).unwrap()
+  let location = client_local_journal_state_directory()
+  let root = "/Users/operator/.actql-local"
+  assert_eq(
+    product_test_text(product_test_field(config, ["state_dir"])),
+    root + "/" + location,
+  )
+  assert_eq(
+    product_test_text(
+      product_test_field(config, ["native", "local", "state_parent"]),
+    ),
+    root,
+  )
+  assert_eq(
+    product_test_text(
+      product_test_field(config, ["native", "local", "state_name"]),
+    ),
+    location,
+  )
   assert_eq(
     @canonical.stringify_value(
       product_test_field(config, ["native", "local", "installation_files"]),

@@ -1,19 +1,31 @@
 ///|
-// Physical Read stage only. The marker and original body select whether the
-// following SQLite stage must inspect retained state; this Bool issues nothing.
 fn NativeLocalAdoptionSession::prepare_journal_marker(
   self : NativeLocalAdoptionSession,
   ownership : @filesystem.NativeFileOwnership,
   adoption_body : Bytes,
 ) -> Result[Bool, NativeLocalAdoptionIssue] {
+  self
+  .observe_journal_marker(ownership, adoption_body)
+  .map(marker => marker is None)
+}
+
+///|
+// Physical Read stage only. The marker and original body select whether the
+// following SQLite stage must inspect retained state; this Bool issues nothing.
+fn NativeLocalAdoptionSession::observe_journal_marker(
+  self : NativeLocalAdoptionSession,
+  ownership : @filesystem.NativeFileOwnership,
+  adoption_body : Bytes,
+) -> Result[Bytes?, NativeLocalAdoptionIssue] {
   let marker = match self.root.inspect_generation("journal-initializing.json") {
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let first = match marker {
+  match marker {
     None if self.existing_only => return Err(CustodyLost)
     None => {
-      guard self.root.inspect_generation("client.sqlite3") is Ok(Some(file)) &&
+      guard self.root.inspect_generation(self.journal_filename())
+        is Ok(Some(file)) &&
         file.device == ownership.device &&
         file.inode == ownership.inode &&
         file.size == 0L else {
@@ -25,8 +37,8 @@ fn NativeLocalAdoptionSession::prepare_journal_marker(
           "journal-initializing.json",
           adoption_body,
         ) {
-        Ok(_) => true
-        Err(issue) => return Err(issue)
+        Ok(_) => Ok(None)
+        Err(issue) => Err(issue)
       }
     }
     Some(_) => {
@@ -38,10 +50,9 @@ fn NativeLocalAdoptionSession::prepare_journal_marker(
       if body != adoption_body {
         return Err(CustodyLost)
       }
-      false
+      Ok(Some(body))
     }
   }
-  Ok(first)
 }
 
 ///|
@@ -59,11 +70,25 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
   reads? : NativeClientJournalReadAccess? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   opening_ownership? : @filesystem.NativeFileOwnership? = None,
+  canonical? : (
+    NativeLocalJournalReadQueries,
+    @host.ClientLocalJournalAdoptionSelection,
+  )? = None,
   max_retained_intent_bytes? : Int64 = 67108864L,
 ) -> Result[
   (NativeClientEpochAuthority, NativeClientRunJournal),
   NativeLocalAdoptionIssue,
 ] {
+  if canonical is Some((queries, selection)) {
+    guard physical_equal(queries.database, database) &&
+      reads is Some(_) &&
+      (
+        (first && selection is @host.InitializeOriginal(_)) ||
+        (!first && selection is @host.ObserveRetainedOriginal(_))
+      ) else {
+      return Err(CustodyLost)
+    }
+  }
   if first {
     // A scoped initializer must use the exact same private SQL routing view
     // for its first writes and the following retained-original audit.
@@ -83,13 +108,18 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
         settings=Some(self.settings),
         initial_signing=initial,
         bootstrap~,
+        canonical_queries=canonical.map(value => value.0),
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)
     }
   }
-  let adoption = match
-    local_adoption_original_row(database, adoption_body, reads~) {
+  let observed = match canonical {
+    Some((queries, selection)) =>
+      queries.read_canonical_adoption(reads.unwrap(), selection)
+    None => local_adoption_original_row(database, adoption_body, reads~)
+  }
+  let adoption = match observed {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -142,4 +172,37 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
     )
   }
   Ok((epoch, journal))
+}
+
+///|
+fn NativeLocalAdoptionSession::select_canonical_journal(
+  self : NativeLocalAdoptionSession,
+  file : NativeLocalJournalFileOriginal,
+  marker : Bytes?,
+) -> Result[
+  @host.ClientLocalJournalAdoptionSelection?,
+  NativeLocalAdoptionIssue,
+] {
+  guard self.canonical_journal is Some(installation) else { return Ok(None) }
+  guard self.root.inspect_generation("account.json") is Ok(Some(configuration)) else {
+    return Err(CustodyLost)
+  }
+  let state = (self.root_ownership.device, self.root_ownership.inode)
+  let database = file.database_generation
+  let observation : @host.ClientLocalJournalBootstrapObservation = match
+    marker {
+    None => FirstFile((database.device, database.inode))
+    Some(body) => RetainedMarker(body)
+  }
+  @host.select_client_local_journal_adoption(
+    installation,
+    state,
+    (configuration.device, configuration.inode, configuration.size),
+    (database.device, database.inode, database.size),
+    file.configuration_custody,
+    file.journal_custody,
+    observation,
+  )
+  .map(selection => Some(selection))
+  .map_err(_ => CustodyLost)
 }

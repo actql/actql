@@ -144,8 +144,7 @@ fn NativeLocalReadPolicyBinding::retained_read_admission_with_operations(
   let mut refusal : NativeLocalReadBindingIssue? = None
   let observed_bodies : Ref[NativeLocalReadAdmissionOriginals?] = Ref(None)
   if self.capture is Some(owner) &&
-    owner.read_callback_active &&
-    owner.read_facts_valid &&
+    owner.read_operation.may_reuse() &&
     self.host.journal.operation_active {
     // Both permissions, time/target constraints and receiver lifetime consume
     // this command's admitted originals. Only the immutable Journal packet
@@ -314,12 +313,13 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let admission = match
-    self.retained_read_admission(
-      original,
-      facts,
-      @publication.captured_effect_dependency_body_cid(policy),
-    ) {
+  let policy_cid = @publication.captured_effect_dependency_body_cid(policy)
+  let retained = if store.uses_stamped_publication_reads() {
+    self.retained_publication_read_admission(original, store, facts, policy_cid)
+  } else {
+    self.retained_read_admission(original, facts, policy_cid)
+  }
+  let admission = match retained {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

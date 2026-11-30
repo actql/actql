@@ -5962,7 +5962,7 @@
     },
     {
       "module": "packages/python-sdk/src/actql_sdk/_query.py",
-      "sha256": "0381267b4fd5c849d5d342076c462cc42f5253944ba72a9e03825788504fa7cc",
+      "sha256": "02dea7e39e5a505896f0368740222d524a5d7403869f83ab7c2ee49b5574c4db",
       "exports": [
         "AsyncQuery",
         "AsyncQueryReader",
@@ -6592,6 +6592,15 @@
           "async": true
         },
         {
+          "name": "AsyncReader/_finish_local_terminal",
+          "parameters": [
+            "self",
+            "stream",
+            "rows"
+          ],
+          "async": true
+        },
+        {
           "name": "AsyncReader/_iterate",
           "parameters": [
             "self"
@@ -6626,7 +6635,7 @@
             "self",
             "aggregate"
           ],
-          "async": false
+          "async": true
         },
         {
           "name": "AsyncReader/aclose",
@@ -6745,7 +6754,7 @@
           "async": false
         }
       ],
-      "sha256": "1b74d5c124cd381e5923d6bac8cef2e43598ebd47437db6c4051498c5e5e0898",
+      "sha256": "147a3d362c136eebd2bb8359b55f9823085795f0b1808d3c9dba76a0944703a8",
       "role": "physical-io",
       "owner": "existing public Python Client / wire / reader boundary",
       "rationale": "Existing same Client, immutable original values or wire DTO facade; local lifetime and Unknown remain separate from Host execution, permission and durable cleanup.",
@@ -6765,6 +6774,7 @@
             "AsyncReader/_release",
             "AsyncReader/_return_row",
             "AsyncReader/_verify_terminal",
+            "AsyncReader/_finish_local_terminal",
             "AsyncReader/aclose",
             "AsyncReader/attempt_id",
             "AsyncReader/delivery_attempt",

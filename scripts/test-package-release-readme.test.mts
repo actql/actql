@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {releaseReadmeSelection, releaseReadmeEnvironment} from './test-package-release-readme.mjs';
+import {releaseReadmeSelection, releaseReadmeEnvironment, releaseReadmePackageVersion} from './test-package-release-readme.mjs';
 
 test('release README consumer names one original cohort and a separate fresh receipt', () => {
   const root = join(tmpdir(), 'release-readme-selection');
@@ -19,11 +19,21 @@ test('release README public mode reuses exact original child and optional upper 
   const child = 'a'.repeat(64), upper = 'b'.repeat(64), fixed = join(root, 'fixed');
   const selected = releaseReadmeSelection([rc, receipt, '--public-registry', child,
     '--release-set', fixed, upper, '--target', 'node']);
-  assert.equal(selected.kind, 'public-npm'); assert.equal(selected.manifestSha256, child);
+  assert(selected.kind === 'public-npm'); assert.equal(selected.manifestSha256, child);
   assert.deepEqual(selected.releaseSet, {directory: fixed, manifestSha256: upper, targetId: 'node'});
   assert.throws(() => releaseReadmeSelection([rc, receipt, '--public-registry', 'changed']));
   assert.throws(() => releaseReadmeSelection([rc, receipt, '--public-registry', child,
     '--release-set', fixed, 'changed', '--target', 'node']));
+});
+
+test('private README binds the selected RC version and public README uses the authenticated manifest version', () => {
+  assert.equal(releaseReadmePackageVersion('private-loopback', '0.0.3', '0.0.3'), '0.0.3');
+  assert.equal(releaseReadmePackageVersion('private-loopback', '0.0.2', undefined), '0.0.2');
+  assert.throws(() => releaseReadmePackageVersion('private-loopback', '0.0.3', undefined), /differs from the admitted cohort/u);
+  assert.throws(() => releaseReadmePackageVersion('private-loopback', '0.0.3', '0.0.2'), /differs from the admitted cohort/u);
+  assert.throws(() => releaseReadmePackageVersion('private-loopback', '0.0.3', 'latest'), /Use X\.Y\.Z/u);
+  assert.equal(releaseReadmePackageVersion('public-npm', '0.0.2', '0.0.3'), '0.0.2');
+  assert.equal(releaseReadmePackageVersion('public-npm', '0.0.3', '0.0.2'), '0.0.3');
 });
 
 test('both registry modes strip publisher credentials and source/compiler injections', () => {
@@ -38,6 +48,6 @@ test('both registry modes strip publisher credentials and source/compiler inject
       'MOON_HOME', 'ACTQL_LOCAL_SOURCE_PROFILE', 'HTTPS_PROXY']) assert.equal(Object.hasOwn(env, key), false);
     assert.equal(env.npm_config_registry, registry); assert.equal(env.HOME, join(root, 'home'));
     assert.equal(env.npm_config_userconfig, join(root, 'npmrc'));
-    assert(!env.PATH.includes('/unrelated/')); assert.equal(env.LANG, 'C');
+    assert(env.PATH && !env.PATH.includes('/unrelated/')); assert.equal(env.LANG, 'C');
   }
 });

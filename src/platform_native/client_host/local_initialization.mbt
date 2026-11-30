@@ -8,6 +8,7 @@ fn initialize_native_local_client_custody(
   settings? : NativeLocalConfigurationSelection? = None,
   initial_signing? : NativeLocalInitialSigningCapture? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
+  canonical_queries? : NativeLocalJournalReadQueries? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   let reads = bootstrap_journal_reads(bootstrap)
   if client_journal_transaction_fenced(database, reads) {
@@ -22,9 +23,25 @@ fn initialize_native_local_client_custody(
       return Err(JournalStepFailed(failure, None))
     }
   }
-  let result = initialize_native_local_client_rows(
-    database, crypto, adoption, settings, initial_signing, bootstrap,
-  )
+  let catalog = match canonical_queries {
+    Some(queries) =>
+      queries
+      .query(() => database.initialize_local_journal_catalog())
+      .bind(value => value)
+      .map_err(issue => NativeLocalAdoptionIssue::Physical(issue))
+    None => Ok(())
+  }
+  let result = catalog.bind(_ => {
+    initialize_native_local_client_rows(
+      database,
+      crypto,
+      adoption,
+      settings,
+      initial_signing,
+      bootstrap,
+      canonical_catalog=canonical_queries is Some(_),
+    )
+  })
   let result = match result {
     Ok(_) =>
       match initial_signing {
@@ -63,6 +80,7 @@ fn initialize_native_local_client_rows(
   settings : NativeLocalConfigurationSelection?,
   initial_signing : NativeLocalInitialSigningCapture?,
   bootstrap : NativeClientJournalBootstrapAccess?,
+  canonical_catalog~ : Bool,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
   // Refuse preexisting or partially lost custody before generating any key.
   for
@@ -92,13 +110,15 @@ fn initialize_native_local_client_rows(
       Err(issue) => return Err(Physical(issue))
     }
   }
-  match install_bootstrap_run_definition_schema(database, 0L, bootstrap) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  match install_bootstrap_read_evidence_schema(database, 0L, bootstrap) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
+  if !canonical_catalog {
+    match install_bootstrap_run_definition_schema(database, 0L, bootstrap) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
+    match install_bootstrap_read_evidence_schema(database, 0L, bootstrap) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
   }
   match initialize_local_read_evidence(database, adoption, bootstrap~) {
     Ok(_) => ()
@@ -151,7 +171,12 @@ fn initialize_native_local_client_rows(
     Ok(_) => ()
     Err(issue) => return Err(Journal(issue))
   }
-  match initialize_native_client_submitted_names(database, bootstrap~) {
+  match
+    initialize_native_client_submitted_names(
+      database,
+      bootstrap~,
+      canonical_catalog~,
+    ) {
     Ok(_) => ()
     Err(issue) => return Err(Journal(issue))
   }

@@ -113,6 +113,72 @@ fn local_original_run_selection(
 }
 
 ///|
+// Read authorization stays with the current caller. Only the already
+// adopted original Submission and matching Run reference enter this route.
+fn local_captured_read_run_selection(
+  owner : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  input_root : String,
+  child : @argparse.Matches,
+  scope : String,
+  current : () -> Bool,
+) -> LocalOriginalRunSelection raise ClientStop {
+  local_captured_read_run_with_original(
+    owner,
+    settings,
+    input_root,
+    child,
+    scope,
+    current,
+    (selection, _) => selection,
+  )
+}
+
+///|
+fn[T] local_captured_read_run_with_original(
+  owner : @local_host.NativeLocalJournalCapture,
+  settings : LocalHostSettings,
+  input_root : String,
+  child : @argparse.Matches,
+  scope : String,
+  current : () -> Bool,
+  consume : (
+    LocalOriginalRunSelection,
+    @local_host.NativeClientOriginalRunSelection,
+  ) -> T raise ClientStop,
+) -> T raise ClientStop {
+  if !current() {
+    stop("LocalOriginalRunAuthorizationDenied")
+  }
+  let submission = @local_host.admit_native_client_submission_reference(
+    text_file(input_root, required(child, "submission-ref-file"), 4096L),
+  ).unwrap_or_else(() => stop("InvalidSubmissionRef"))
+  let selected = match
+    owner.lookup_submitted_run_original_by_reference_in_original_read(
+      settings.principal,
+      settings.connection,
+      scope,
+      submission,
+    ) {
+    Ok(Ok(value)) => value
+    Ok(Err(_)) => stop("LocalOriginalRunUnavailable")
+    Err(issue) => stop(local_host_issue(issue))
+  }
+  let reference = local_original_run_reference(selected.definition(), scope)
+  let verified = local_require_same_run_reference(input_root, child, reference)
+  consume(
+    {
+      request: selected.request(),
+      submission: selected.reference(),
+      reference,
+      namespace_id: json_text(verified, "namespaceId").unwrap(),
+      run_definition_cid: json_text(verified, "runDefinitionCid").unwrap(),
+    },
+    selected,
+  )
+}
+
+///|
 fn local_require_same_run_reference(
   input_root : String,
   child : @argparse.Matches,
@@ -375,42 +441,14 @@ fn local_cancellation_operation(
     stop("LocalCancellationAuthorizationDenied")
   }
   let store = match (capture, prepared) {
-    (Some(original), Some((owner, configuration))) => {
-      guard owner.journal is Some(actual) &&
-        physical_equal(actual, original) &&
-        original.original_host() is Some(actual_host) &&
-        physical_equal(actual_host, host) &&
-        owner.runtime is Some(runtime) else {
-        stop("LocalRunObservationOriginalUnavailable")
-      }
-      let run_file = settings.run_file.unwrap_or_else(() => {
-        stop("LocalRunInstallationRequired")
-      })
-      local_host_result(
-        original.bind_packaged_runtime_in_original_read(
-          runtime,
-          settings.principal,
-          settings.connection,
-          configuration.environment_name,
-          run_file,
-          "runtime.json",
-        ),
+    (Some(original), Some((owner, configuration))) =>
+      owner.open_captured_reference_store(
+        host,
+        original,
+        configuration,
+        sqlite,
+        selected.namespace_id,
       )
-      |> ignore
-      let run = configuration.run_installation(
-        run_file,
-        local_host_result(
-          original.selected_configuration_in_original_read(run_file),
-        ),
-      )
-      if run.namespace_id != selected.namespace_id {
-        stop("LocalOriginalRunReferenceMismatch")
-      }
-      let managed = local_host_result(
-        original.managed_root_path_in_original_read(),
-      ).unwrap_or_else(() => stop("LocalManagedRootRequired"))
-      owner.open_run_observation_store(sqlite, managed, run)
-    }
     (None, None) =>
       local_original_result_store(host, settings, sqlite, selected.namespace_id)
     _ => stop("LocalRunObservationOriginalUnavailable")

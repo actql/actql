@@ -7,6 +7,7 @@ struct LocalSDKResultReadSelection {
   data_policy_cid : String
   accepted_run_policy : Bool
   scope : LocalSDKResultReadScope
+  principal : String
   connection : String
 } derive(Eq, Debug)
 
@@ -14,6 +15,7 @@ struct LocalSDKResultReadSelection {
 // The read subject and the source of its data policy are independent.
 pub(all) enum LocalSDKResultReadScope {
   RequestedOriginal
+  RequestedNamedOriginal
   WorkerAnswer
 } derive(Eq, Debug)
 
@@ -29,6 +31,7 @@ fn local_sdk_result_read_wire(
   run_policy_profile_cid : String,
   data_policy_cid : String,
   scope : LocalSDKResultReadScope,
+  principal : String,
   connection : String,
   accepted_run_policy : Bool,
 ) -> Result[String, LocalSDKReadSelectionIssue] {
@@ -56,7 +59,7 @@ fn local_sdk_result_read_wire(
     @encode.key(writer, "max_uses")
     @encode.number_value(writer, 1.0)
     @encode.key(writer, "principal")
-    @encode.string_value(writer, "local-cli")
+    @encode.string_value(writer, principal)
     @encode.key(writer, "purpose")
     @encode.string_value(writer, "python-local-read")
     @encode.key(writer, "result_selection")
@@ -65,6 +68,11 @@ fn local_sdk_result_read_wire(
     match scope {
       RequestedOriginal => {
         @encode.string_value(writer, "original_result_read")
+        @encode.key(writer, "kind")
+        @encode.string_value(writer, "requested_original_result")
+      }
+      RequestedNamedOriginal => {
+        @encode.string_value(writer, "named_result_read")
         @encode.key(writer, "kind")
         @encode.string_value(writer, "requested_original_result")
       }
@@ -98,6 +106,7 @@ fn seal_local_sdk_result_read_selection(
   wire : String,
   data_policy_cid : String,
   scope : LocalSDKResultReadScope,
+  principal : String,
   connection : String,
   accepted_run_policy : Bool,
 ) -> LocalSDKResultReadSelection {
@@ -107,6 +116,7 @@ fn seal_local_sdk_result_read_selection(
     data_policy_cid,
     accepted_run_policy,
     scope,
+    principal,
     connection,
   }
 }
@@ -118,27 +128,71 @@ pub fn issue_local_sdk_result_read_selection(
   run_policy_profile_cid : String,
   data_policy_cid : String,
   scope? : LocalSDKResultReadScope = RequestedOriginal,
+  principal? : String = "local-cli",
   connection? : String = "local",
   accepted_run_policy? : Bool = false,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
-    (scope is WorkerAnswer && (connection != "local" || accepted_run_policy)) ||
-    !local_sdk_read_connection_fits(connection) {
+    (
+      scope is WorkerAnswer &&
+      (principal != "local-cli" || connection != "local" || accepted_run_policy)
+    ) ||
+    !local_sdk_read_subject_fits(principal) ||
+    !local_sdk_read_subject_fits(connection) {
     return Err(InvalidBinding)
   }
   local_sdk_result_read_wire(
-    run_policy_profile_cid, data_policy_cid, scope, connection, accepted_run_policy,
+    run_policy_profile_cid, data_policy_cid, scope, principal, connection, accepted_run_policy,
   ).map(wire => {
     seal_local_sdk_result_read_selection(
-      wire, data_policy_cid, scope, connection, accepted_run_policy,
+      wire, data_policy_cid, scope, principal, connection, accepted_run_policy,
     )
   })
 }
 
 ///|
-fn local_sdk_read_connection_fits(connection : String) -> Bool {
-  @scalar.admit_utf8_length(connection, 256) is Ok(count) && count > 0
+fn local_sdk_read_subject_fits(subject : String) -> Bool {
+  @scalar.admit_utf8_length(subject, 256) is Ok(count) && count > 0
+}
+
+///|
+/// Project the connection candidate from a bounded retained named read.
+/// The caller still admits the complete body with an observed principal.
+pub fn local_sdk_requested_named_result_read_candidate_connection(
+  wire : Bytes,
+) -> String? {
+  guard @source.parse_json_bytes_preserving(wire, {
+      max_input_bytes: 8192,
+      max_nodes: 64,
+      max_depth: 4,
+    })
+    is Ok(value) &&
+    @decode.admit(value, {
+      max_nodes: 64,
+      max_depth: 4,
+      max_string_bytes: 1024,
+      max_total_string_bytes: 8192,
+    })
+    is Ok(cursor) &&
+    @decode.closed_object(cursor, [
+      "accepted_run_policy", "connection", "data_policy_cids", "formats", "max_bytes",
+      "max_uses", "principal", "purpose", "result_selection", "run_policy_profile_cid",
+      "sink", "version",
+    ])
+    is Ok(object) &&
+    @decode.lookup(object, "result_selection") is Some(selection) &&
+    @decode.closed_object(selection, ["authority", "kind"]) is Ok(role) &&
+    @decode.lookup(role, "authority") is Some(authority) &&
+    @decode.text(authority) is Ok("named_result_read") &&
+    @decode.lookup(role, "kind") is Some(kind) &&
+    @decode.text(kind) is Ok("requested_original_result") &&
+    @decode.lookup(object, "connection") is Some(field) &&
+    @decode.text(field) is Ok(connection) &&
+    local_sdk_read_subject_fits(connection) else {
+    return None
+  }
+  Some(connection)
 }
 
 ///|
@@ -149,34 +203,42 @@ pub fn admit_local_sdk_result_read_selection(
   wire : String,
   run_policy_profile_cid : String,
   data_policy_cid : String,
+  principal? : String = "local-cli",
   connection? : String = "local",
   permits_accepted_run_policy? : Bool = false,
+  requested_named? : Bool = false,
 ) -> Result[LocalSDKResultReadSelection, LocalSDKReadSelectionIssue] {
   if !valid_contract_cid(run_policy_profile_cid) ||
     !valid_contract_cid(data_policy_cid) ||
-    !local_sdk_read_connection_fits(connection) {
+    !local_sdk_read_subject_fits(principal) ||
+    !local_sdk_read_subject_fits(connection) {
     return Err(InvalidBinding)
   }
   let accepted_run_policy = wire.has_prefix("{\"accepted_run_policy\":")
   if accepted_run_policy && !permits_accepted_run_policy {
     return Err(ForeignOriginal)
   }
+  let requested = if requested_named {
+    RequestedNamedOriginal
+  } else {
+    RequestedOriginal
+  }
   let scope = if local_sdk_result_read_wire(
-      run_policy_profile_cid,
-      data_policy_cid,
-      RequestedOriginal,
-      connection,
+      run_policy_profile_cid, data_policy_cid, requested, principal, connection,
       accepted_run_policy,
     )
     is Ok(expected) &&
     expected == wire {
-    RequestedOriginal
-  } else if !accepted_run_policy &&
+    requested
+  } else if !requested_named &&
+    !accepted_run_policy &&
+    principal == "local-cli" &&
     connection == "local" &&
     local_sdk_result_read_wire(
       run_policy_profile_cid,
       data_policy_cid,
       WorkerAnswer,
+      principal,
       connection,
       false,
     )
@@ -188,7 +250,7 @@ pub fn admit_local_sdk_result_read_selection(
   }
   Ok(
     seal_local_sdk_result_read_selection(
-      wire, data_policy_cid, scope, connection, accepted_run_policy,
+      wire, data_policy_cid, scope, principal, connection, accepted_run_policy,
     ),
   )
 }
@@ -222,7 +284,7 @@ pub fn local_sdk_result_read_selection_parameters(
   original : LocalSDKResultReadSelection,
 ) -> (String, String, String, String?, String, Int, Int) {
   (
-    "local-cli",
+    original.principal,
     original.connection,
     "python-local-read",
     if original.scope is WorkerAnswer {
@@ -245,7 +307,7 @@ pub fn local_sdk_result_read_selection_accepts_name(
 ) -> Bool {
   match original.scope {
     WorkerAnswer => name == "answer"
-    RequestedOriginal => !name.is_empty()
+    RequestedOriginal | RequestedNamedOriginal => !name.is_empty()
   }
 }
 
@@ -254,6 +316,14 @@ pub fn local_sdk_result_read_selection_uses_installed_result_authority(
   original : LocalSDKResultReadSelection,
 ) -> Bool {
   original.scope is RequestedOriginal
+}
+
+///|
+/// Select the existing named Result authority for a requested original name.
+pub fn local_sdk_result_read_selection_uses_requested_named_authority(
+  original : LocalSDKResultReadSelection,
+) -> Bool {
+  original.scope is RequestedNamedOriginal
 }
 
 ///|

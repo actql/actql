@@ -122,3 +122,50 @@ test "preparation Int64 counts cannot promote a language safe-integer bound" {
   )
   assert_eq(value(read(safe_maximum).unwrap()), safe_maximum)
 }
+
+///|
+test "Journal totals track exact rows including zero and signed width" {
+  let huge = 9007199254740993L
+  assert_true(journal_reservation_fits((4095L, 0L), (1L, 0L), (4096L, 0L)))
+  assert_false(journal_reservation_fits((4096L, 0L), (1L, 0L), (4096L, 0L)))
+  assert_true(
+    journal_reservation_totals_after(
+      (0L, 0L, 0L),
+      Some((0L, 0L)),
+      Some((0L, 0L)),
+    )
+    is Err(DifferentTotals),
+  )
+  assert_eq(
+    journal_reservation_totals_after((0L, 0L, 0L), None, Some((0L, 0L))).unwrap(),
+    (1L, 0L, 0L),
+  )
+  assert_eq(
+    journal_reservation_totals_after(
+      (2L, huge, 1L),
+      Some((0L, 0L)),
+      Some((2L, 3L)),
+    ).unwrap(),
+    (2L, huge + 2L, 4L),
+  )
+  assert_eq(
+    journal_reservation_totals_after((1L, huge, 1L), Some((huge, 1L)), None).unwrap(),
+    (0L, 0L, 0L),
+  )
+  assert_true(
+    journal_reservation_totals_after((1L, 2L, 0L), Some((1L, 0L)), None)
+    is Err(DifferentTotals),
+  )
+  assert_true(
+    journal_reservation_totals_after((1L, 1L, 0L), Some((2L, 0L)), None)
+    is Err(DifferentTotals),
+  )
+  assert_true(
+    journal_reservation_totals_after(
+      (1L, 9223372036854775807L, 1L),
+      None,
+      Some((1L, 0L)),
+    )
+    is Err(TotalsOverflow),
+  )
+}

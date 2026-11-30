@@ -58,6 +58,8 @@ fn native_storage_finite_arithmetic_profile() -> LocalCommandPreparationProfile 
       loader_platform_execution_bytes: None,
       sqlite_heap_selection: Some(SqliteFiniteFacility),
       sqlite_external_execution_bytes: None,
+      shared_journal_wal: false,
+      publication_snapshot_bytes: None,
       shared_control_bytes: Some(29L),
     },
   }
@@ -482,5 +484,22 @@ test "finite quote final ceilings reject every one-short original independently"
       8192L,
       128L,
     ),
+  )
+}
+
+///|
+test "shared Journal WAL extent follows the physical VFS mapping group" {
+  let (_, regions) = native_storage_wal_regions(8388608L).unwrap()
+  assert_eq(regions, 4L)
+  assert_eq(native_storage_shared_wal_extent(regions, 4096L).unwrap(), 131072L)
+  assert_eq(native_storage_shared_wal_extent(regions, 16384L).unwrap(), 131072L)
+  assert_eq(native_storage_shared_wal_extent(3L, 65536L).unwrap(), 131072L)
+  assert_true(
+    native_storage_shared_wal_extent(4L, 4097L)
+    is Err(NativeStorageInvalidInput),
+  )
+  assert_true(
+    native_storage_shared_wal_extent(65535L, 65536L)
+    is Err(NativeStorageOverflow),
   )
 }

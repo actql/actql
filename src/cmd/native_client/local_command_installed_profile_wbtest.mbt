@@ -236,3 +236,103 @@ test "business demand refusal is capacity not original unavailable" {
   )
   assert_true(local_command_business_capacity(limits, limits) is Ok(_))
 }
+
+///|
+test "shared Journal selects its own occupied bytes in ordinary and business profiles" {
+  if local_command_test_selected_layout() {
+    let source = "a".repeat(40)
+    let manifest = "b".repeat(64)
+    let original = local_command_installed_profile(source, manifest)
+    let shared = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+    )
+    let quote = quote_local_command_native_storage(shared).unwrap()
+    let bytes = quote.journal_shared_wal_bytes
+    let CommandSqliteDomainFiniteFacility(legacy) = original.native_storage.sqlite_domain_selection
+    let CommandSqliteDomainFiniteFacility(backed) = shared.native_storage.sqlite_domain_selection
+    assert_eq(bytes, 131072L)
+    assert_eq(backed + bytes, legacy)
+    assert_eq(shared.sqlite_heap_bytes, original.sqlite_heap_bytes)
+    assert_eq(shared.host_limits.execution_bytes, shared.arena_bytes + bytes)
+    assert_true(
+      shared.host_limits.execution_bytes <= original.host_limits.execution_bytes,
+    )
+    let (business, _) = local_command_source_free_business_profile(shared)
+    assert_eq(
+      business.host_limits.execution_bytes,
+      business.arena_bytes + bytes,
+    )
+    assert_eq(
+      quote_local_command_native_storage(business).unwrap().journal_shared_wal_bytes,
+      bytes,
+    )
+    let both = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+      publication_snapshot_bytes=Some(8L * 1048576L),
+    )
+    let quote_both = quote_local_command_native_storage(both).unwrap()
+    let publication = quote_both.publication_shared_wal_bytes
+    let CommandSqliteDomainFiniteFacility(dual) = both.native_storage.sqlite_domain_selection
+    assert_eq(quote_both.journal_shared_wal_bytes, bytes)
+    assert_eq(quote_both.publication_snapshot_bytes, Some(8L * 1048576L))
+    assert_eq(publication, 131072L)
+    assert_eq(dual + publication + bytes, legacy)
+    assert_eq(both.sqlite_heap_bytes, original.sqlite_heap_bytes)
+    assert_eq(
+      both.host_limits.execution_bytes,
+      both.arena_bytes + bytes + publication,
+    )
+    assert_true(
+      both.host_limits.execution_bytes <= original.host_limits.execution_bytes,
+    )
+    let smaller = local_command_installed_profile(
+      source,
+      manifest,
+      shared_journal_wal=true,
+      publication_snapshot_bytes=Some(1048576L),
+    )
+    let quote_smaller = quote_local_command_native_storage(smaller).unwrap()
+    assert_eq(quote_smaller.journal_shared_wal_bytes, bytes)
+    assert_eq(quote_smaller.publication_shared_wal_bytes, 32768L)
+    for profile in [original, shared, both, business] {
+      if require_native_command_platform_original() is Ok(_) {
+        assert_true(
+          prepare_local_command_preparation_original(profile) is Ok(_),
+        )
+      }
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          host_limits: {
+            ..profile.host_limits,
+            execution_bytes: profile.host_limits.execution_bytes - 1L,
+          },
+        })
+        is Err(CommandNativeStorage(NativeStorageInsufficient)),
+      )
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          host_limits: {
+            ..profile.host_limits,
+            execution_bytes: profile.host_limits.execution_bytes + 1L,
+          },
+        })
+        is Err(CommandNativeStorage(NativeStorageInvalidInput)),
+      )
+      assert_true(
+        prepare_local_command_preparation_original({
+          ..profile,
+          native_storage: { ..profile.native_storage, source: "c".repeat(40), },
+        })
+        is Err(CommandNativeStorage(NativeStorageInvalidInput)),
+      )
+    }
+  } else {
+    local_command_test_unselected_profile_refusal()
+  }
+}

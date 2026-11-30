@@ -79,3 +79,17 @@ test "original read dependencies are saved metadata without replacing body or ex
     @utf8.encode(local_run_policy_packet_fixture),
   )
 }
+
+///|
+test "read evidence shares the original closed UTF-8 wire and body limit" {
+  let actual = encode_client_local_read_evidence_body(
+    "{\"logical_request_scope_cid\":\"scope\"}", "auth\n\"host\"", "上限", "egress",
+  ).unwrap()
+  let expected =
+    #|{"authorization_context":"auth\n\"host\"","data_ceiling":"上限","egress_admission":"egress","request":"{\"logical_request_scope_cid\":\"scope\"}"}
+  assert_eq(actual, @utf8.encode(expected))
+  assert_true(
+    encode_client_local_read_evidence_body("scope", "x".repeat(65536), "", "")
+    is Err(CapacityExceeded),
+  )
+}

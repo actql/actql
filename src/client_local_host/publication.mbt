@@ -146,26 +146,13 @@ pub fn LocalValuesExecution::prepare_result_export(
           return Err(local_values_transformation_issue(issue))
         }
       }
-      let mut done = false
-      while !done {
-        match transformation.advance(256) {
-          Ok((ready, _)) => done = ready
-          Err(issue) => {
-            transformation.cancel()
-            @execution.close_managed_publication_bridge(bridge)
-            return Err(local_values_transformation_issue(issue))
-          }
-        }
-      }
-      let stream = match transformation.finish() {
-        Ok(value) => value
+      match finish_local_captured_result_export(transformation) {
+        Ok(stream) => stream
         Err(issue) => {
-          transformation.cancel()
           @execution.close_managed_publication_bridge(bridge)
-          return Err(local_values_transformation_issue(issue))
+          return Err(issue)
         }
       }
-      stream
     }
   }
   Ok({ stream, bridge: Some(bridge), closed: false, })
@@ -228,24 +215,33 @@ pub fn LocalValuesExecution::prepare_captured_result_export(
       return Err(local_values_transformation_issue(issue))
     }
   }
-  let mut done = false
-  while !done {
-    match transformation.advance(256) {
-      Ok((ready, _)) => done = ready
+  match finish_local_captured_result_export(transformation) {
+    Ok(stream) => Ok({ stream, bridge: Some(bridge), closed: false, })
+    Err(issue) => {
+      @execution.close_managed_publication_bridge(bridge)
+      Err(issue)
+    }
+  }
+}
+
+///|
+fn finish_local_captured_result_export(
+  transformation : @publication_host.CapturedClientResultTransformation,
+) -> Result[
+  @publication_host.PublicationOutputExport,
+  LocalValuesResultExportIssue,
+] {
+  while true {
+    match transformation.advance_and_finish(256) {
+      Ok(Some(stream)) => return Ok(stream)
+      Ok(None) => ()
       Err(issue) => {
         transformation.cancel()
-        @execution.close_managed_publication_bridge(bridge)
         return Err(local_values_transformation_issue(issue))
       }
     }
-  }
-  match transformation.finish() {
-    Ok(stream) => Ok({ stream, bridge: Some(bridge), closed: false, })
-    Err(issue) => {
-      transformation.cancel()
-      @execution.close_managed_publication_bridge(bridge)
-      Err(local_values_transformation_issue(issue))
-    }
+  } nobreak {
+    Err(Transformation(@publication_host.InvalidState))
   }
 }
 

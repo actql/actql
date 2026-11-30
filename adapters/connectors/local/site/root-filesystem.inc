@@ -21,7 +21,7 @@ typedef struct local_fs_original {
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
   bool consumed, closed, stopping, directory, writable, published, unlinked;
-  bool write_active, write_lock, owner_lease;
+  bool write_active, write_lock, owner_lease, exclusive_directory;
   char lease_identity[37];
   struct local_fs_original *write_root;
   uint32_t children, depth;
@@ -67,11 +67,15 @@ static bool local_fs_same(const struct stat *a, const struct stat *b) {
   return a->st_dev == b->st_dev && a->st_ino == b->st_ino &&
     (a->st_mode & S_IFMT) == (b->st_mode & S_IFMT) && b->st_nlink != 0;
 }
+static bool local_fs_private_directory(const struct stat *value) {
+  return S_ISDIR(value->st_mode) && value->st_uid == geteuid() && (value->st_mode & 077) == 0;
+}
 static bool local_fs_current(local_fs_original *original) {
   if (!original || original->consumed || original->stopping || original->failure || original->descriptor < 0) return false;
   struct stat descriptor, named;
   if (fstat(original->descriptor, &descriptor) != 0 ||
-      !local_fs_same(&original->identity, &descriptor)) goto stale;
+      !local_fs_same(&original->identity, &descriptor) ||
+      (original->exclusive_directory && !local_fs_private_directory(&descriptor))) goto stale;
   if (original->parent) {
     if (!local_fs_current(original->parent) ||
         fstatat(original->parent->descriptor, original->name[0] ? original->name : ".",
@@ -178,6 +182,41 @@ static napi_value local_fs_open_child(napi_env env, napi_callback_info info, boo
 static napi_value local_fs_open_directory(napi_env env, napi_callback_info info) {
   return local_fs_open_child(env, info, true);
 }
+static napi_value local_fs_open_locked_directory(napi_env env, napi_callback_info info) {
+  napi_value args[4]; size_t count = 4; void *data = NULL;
+  char name[LOCAL_NAME_BYTES + 1]; uint64_t device, inode; bool lossless;
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
+      count != 4 || !data || !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false) ||
+      napi_get_value_bigint_uint64(env, args[2], &device, &lossless) != napi_ok || !lossless ||
+      napi_get_value_bigint_uint64(env, args[3], &inode, &lossless) != napi_ok || !lossless)
+    return unavailable(env, "InvalidLocalSqliteStateDirectory");
+  local_fs_original *parent = local_fs_argument(env, args[0], data);
+  if (!local_fs_current(parent) || !parent->directory || parent->depth != 0 ||
+      parent->children == UINT32_MAX) return unavailable(env, "LocalFileOriginalChanged");
+  napi_value object = local_fs_allocate(env, data, parent, args[0], name, true, 0);
+  if (!object) return NULL;
+  local_fs_original *original = local_fs_argument(env, object, data);
+  if (!original || original->failure) return object;
+  struct stat named;
+  const int flags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
+  original->exclusive_directory = true;
+  if (fstatat(parent->descriptor, name, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+      !local_fs_private_directory(&named) ||
+      (uint64_t)named.st_dev != device || (uint64_t)named.st_ino != inode) {
+    original->failure = ESTALE; return object;
+  }
+  original->descriptor = openat(parent->descriptor, name, flags);
+  if (original->descriptor < 0 ||
+      fstat(original->descriptor, &original->identity) != 0 ||
+      !local_fs_same(&named, &original->identity) || !local_fs_current(original)) {
+    original->failure = ESTALE; return object;
+  }
+  int locked;
+  do {locked = flock(original->descriptor, LOCK_EX | LOCK_NB);} while (locked < 0 && errno == EINTR);
+  if (locked != 0) original->failure = errno;
+  else local_fs_current(original);
+  return object;
+}
 static napi_value local_fs_open_file(napi_env env, napi_callback_info info) {
   return local_fs_open_child(env, info, false);
 }
@@ -187,7 +226,11 @@ static local_fs_original *local_fs_one(napi_env env, napi_callback_info info) {
   return local_fs_argument(env, args[0], data);
 }
 static napi_value local_fs_check(napi_env env, napi_callback_info info) {
-  if (!local_fs_current(local_fs_one(env, info))) return unavailable(env, "LocalFileOriginalChanged");
+  local_fs_original *original = local_fs_one(env, info);
+  if (original && original->exclusive_directory &&
+      (original->failure == EWOULDBLOCK || original->failure == EAGAIN))
+    return unavailable(env, "LocalSqliteStateDirectoryBusy");
+  if (!local_fs_current(original)) return unavailable(env, "LocalFileOriginalChanged");
   return undefined(env);
 }
 static bool local_fs_bigint(napi_env env, napi_value result, const char *name, int64_t number) {
@@ -450,7 +493,8 @@ static napi_value local_fs_close(napi_env env, napi_callback_info info) {
     if (descriptor < 0 || (stream ? closedir(stream) : close(descriptor)) == 0) original->closed = true;
     else original->close_error = errno;
     if (original->closed && original->write_lock) {
-      if (flock(original->write_root->descriptor, LOCK_UN) != 0) {
+      if (!original->write_root->exclusive_directory &&
+          flock(original->write_root->descriptor, LOCK_UN) != 0) {
         original->closed = false; original->close_error = errno;
       } else {
         original->write_root->write_active = false;
@@ -504,11 +548,13 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
   const char *names[] = {"openFileRoot", "openFileDirectory", "openRootFile", "fileRootCurrent",
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
     "openRootFileWriter", "fileRootWrite", "fileRootPublish", "openStoreOwnerLease", "storeOwnerLeaseReceipt",
-    "localFileWriteConstructionProfile", "publishStoreOwnerDirectory", "replaceStoreOwnerMetadata"};
+    "localFileWriteConstructionProfile", "publishStoreOwnerDirectory", "replaceStoreOwnerMetadata",
+    "openLockedFileDirectory"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_write, local_fs_publish, local_fs_open_lease, local_fs_lease_receipt,
-    local_fs_write_construction_profile, local_fs_publish_store_owner, local_fs_replace_store_owner};
+    local_fs_write_construction_profile, local_fs_publish_store_owner, local_fs_replace_store_owner,
+    local_fs_open_locked_directory};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||

@@ -23,9 +23,13 @@ static napi_value local_fs_open_writer(napi_env env, napi_callback_info info) {
   original->writable = true; original->max_write_bytes = maximum;
   memcpy(original->destination, destination, strlen(destination) + 1);
   local_fs_original *root = parent;
-  while (root->parent) root = root->parent;
+  /* A canonical state child already owns the directory lock. Serialize
+   * under that original without taking an ancestor lock after it. */
+  while (root->parent && !root->exclusive_directory) root = root->parent;
   if (root->write_active) {original->failure = EBUSY; return object;}
-  if (flock(root->descriptor, LOCK_EX | LOCK_NB) != 0) {original->failure = errno; return object;}
+  if (!root->exclusive_directory && flock(root->descriptor, LOCK_EX | LOCK_NB) != 0) {
+    original->failure = errno; return object;
+  }
   root->write_active = true; original->write_root = root; original->write_lock = true;
   original->descriptor = openat(parent->descriptor, temporary,
     O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0600);

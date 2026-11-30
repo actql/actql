@@ -29,7 +29,7 @@ pub fn NativeLocalStoreOperation::enter_business_from_original_read(
     !receiver.closed &&
     !receiver.closing &&
     !receiver.borrowed_read &&
-    receiver.capture.read_callback_active &&
+    receiver.capture.read_operation.is_entered() &&
     receiver.primary is None else {
     return Err(StoreOperationUnavailable)
   }
@@ -87,7 +87,7 @@ pub fn NativeLocalStoreOperation::return_business_to_original_read(
   }
   guard self.bridge is Some(bridge) &&
     receiver.borrowed_read &&
-    receiver.capture.read_callback_active &&
+    receiver.capture.read_operation.is_entered() &&
     !receiver.closed &&
     !receiver.closing else {
     return Err(StoreOperationUnavailable)

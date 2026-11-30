@@ -137,3 +137,25 @@ test "initialization original bytes and decomposed path are not normalized or de
   ).unwrap()
   assert_true(first != changed_nonce)
 }
+
+///|
+test "shared initialization accepts equivalent Account syntax under a fresh original content digest" {
+  let account = local_scope_test_account()
+  let original = initialization_fixture_account()
+  let alternate = @utf8.encode(@utf8.decode(original) + "\n")
+  assert_true(account.retains_original_bytes(original))
+  assert_false(account.retains_original_bytes(alternate))
+  let physical = initialization_fixture_physical()
+  let generation = physical.source_generation
+  let alternate_physical = {
+    ..physical,
+    source_generation: (generation.0, generation.1, generation.2 + 1L),
+  }
+  let expected = client_local_initialization_body(
+    account, original, b"{}", physical,
+  ).unwrap()
+  let changed = client_local_initialization_body(
+    account, alternate, b"{}", alternate_physical,
+  ).unwrap()
+  assert_true(changed != expected)
+}

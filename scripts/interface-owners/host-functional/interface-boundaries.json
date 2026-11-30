@@ -9970,7 +9970,7 @@
     {
       "module": "adapters/host-common/result-delivery.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "9296fb64363f45fc328b8c16d46660db90a8c48824a3f569d5f228bbdd4d3b91",
+      "sha256": "84e845569567b08520e03d0bf53cac5870475458f2d493a3044e39f9f65b9126",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -113129,7 +113129,7 @@
     {
       "module": "packages/run-host-core/index.d.mts",
       "responsibilityFacet": "primary",
-      "sha256": "50045d2e853b2d76207f0697993e5e7cf485b7fc32f55f3e6cec4084308b2305",
+      "sha256": "2837bfc17467b24308b786e5d68444e044a47f7f4f9829cd82be9d0ef8906fb2",
       "role": "common-semantics",
       "owner": "Existing client_values_host_abi/Run Publication Owners; public same-process type projection",
       "exports": [
@@ -115010,6 +115010,20 @@
           "result": "ResultDeliverySerializer"
         },
         {
+          "name": "ResultDeliveryControl/prepareResultDeliverySuccess",
+          "parameters": [
+            "index: IndexView",
+            "manifest: ManifestView",
+            "grant: GrantView",
+            "attempt: AttemptView",
+            "streaming: RecordView",
+            "delivered: Readonly<{\n        byteCount: number;\n        sha256: string;\n    }>",
+            "observedAt: string",
+            "limits: PublicationLimits"
+          ],
+          "result": "Readonly<{\n        receipt: ReceiptView;\n        record: RecordView;\n    }>"
+        },
+        {
           "name": "ResultDeliveryControl/readIssuedDeliveryAttempt",
           "parameters": [
             "original: IssuedDeliveryAttemptOriginal"
@@ -115493,6 +115507,7 @@
             "ResultDeliveryControl/fromPublication#2",
             "ResultDeliveryControl/issueDeliveryAttempt",
             "ResultDeliveryControl/issueDeliveryRecord",
+            "ResultDeliveryControl/prepareResultDeliverySuccess",
             "ResultDeliveryControl/issueManifestReadGrant",
             "ResultDeliveryControl/issueResultDeliveryReceipt",
             "ResultDeliveryControl/issueResultReadGrant",
@@ -118623,7 +118638,7 @@
     {
       "module": "packages/run-host-core/result-delivery.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "9296fb64363f45fc328b8c16d46660db90a8c48824a3f569d5f228bbdd4d3b91",
+      "sha256": "84e845569567b08520e03d0bf53cac5870475458f2d493a3044e39f9f65b9126",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [

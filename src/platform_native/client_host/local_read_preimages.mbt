@@ -120,8 +120,8 @@ fn local_read_preimage(
   if capture is Some(owner) {
     if owner.closing ||
       owner.read_operation_issue is Some(_) ||
-      (owner.read_callback_active && !owner.read_facts_valid) {
-      if owner.read_callback_active {
+      owner.read_operation.is_invalidated() {
+      if owner.read_operation.is_entered() {
         if owner.read_operation_issue is None {
           owner.read_operation_issue = Some(OriginalResourceScopePending)
         }
@@ -129,9 +129,9 @@ fn local_read_preimage(
       }
       return Err(CustodyLost)
     }
-    if owner.read_callback_active {
+    if owner.read_operation.is_entered() {
       guard owner.opening is JournalAcquired(host) &&
-        owner.read_facts_valid &&
+        owner.read_operation.may_reuse() &&
         host.journal.operation_active else {
         owner.read_operation_issue = Some(OriginalResourceScopePending)
         owner.clear_read_operation_facts()
@@ -160,8 +160,7 @@ fn local_read_preimage(
   }
   let value = { wire, cid, }
   if capture is Some(owner) &&
-    owner.read_callback_active &&
-    owner.read_facts_valid &&
+    owner.read_operation.may_reuse() &&
     owner.read_operation_issue is None {
     owner.read_preimages.push({
       crypto,

@@ -36,8 +36,7 @@ struct NativeLocalJournalCapture {
     NativeLocalInitialSigningMaterial,
     @host.ClientLocalSigningBootstrapPolicy,
   )?
-  mut read_callback_active : Bool
-  mut read_facts_valid : Bool
+  mut read_operation : @host.ClientJournalReadOperation
   mut read_material : @host.ClientLocalAdoptedHostMaterial[
     @sqlite.Database,
     NativeLocalAdoptionIssue,
@@ -92,8 +91,7 @@ pub fn prepare_native_local_journal_capture(
     original_resources: None,
     command_preparation_journal: false,
     initial_signing: None,
-    read_callback_active: false,
-    read_facts_valid: false,
+    read_operation: @host.client_journal_read_operation_idle(),
     read_material: None,
     read_scopes: [],
     read_decisions: [],
@@ -194,7 +192,7 @@ pub fn NativeLocalJournalCapture::check_current(
         let current = match self.original_resources {
           None => host.check_binding()
           Some(_) =>
-            if self.read_callback_active &&
+            if self.read_operation.is_entered() &&
               self.original_resources is Some(original) &&
               original.active_phase is Some(@arena.HostRead) {
               self.check_current_in_original_read()

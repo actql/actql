@@ -22,13 +22,9 @@ struct NativeClientRunJournal {
     NativeClientSubmittedIntentRecord,
     NativeClientRunRecord?,
   )?
-  mut admitted_record : (
-    String,
-    Bytes,
-    Int64,
-    RunRecordPolicyValidation,
+  mut admitted_record : @host.ClientJournalRunRowObservation[
     NativeClientRunRecord,
-  )?
+  ]?
   // Immutable header/compiler DATA for this operation, not a retained row or
   // authority. New revisions still admit the outer row and changed metadata.
   mut operation_run_identity : (
@@ -221,21 +217,12 @@ fn read_run_record(
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
   read_run_record_in_mode(
     row,
-    ValidatePublication,
+    @host.ValidatePublication,
     companion_read~,
     legacy~,
     before_construction~,
     before_metadata_construction~,
   )
-}
-
-///|
-// Both modes share every row/local/Effect/Checkpoint/canonical check. Only the
-// private wire extractor may defer publication admission inside lookup work.
-// Ordinary readers and the initial all-row custody scan keep the original order.
-priv enum RunRecordPolicyValidation {
-  ValidatePublication
-  DeferPublicationWire
 }
 
 ///|
@@ -249,7 +236,7 @@ priv enum RunPolicyRequestComparison {
 ///|
 fn read_run_record_in_mode(
   row : @sqlite.NativeJournalValue,
-  mode : RunRecordPolicyValidation,
+  mode : @host.ClientJournalRunRowPolicyValidation,
   journal? : NativeClientRunJournal? = None,
   identity? : (@host.ClientRequestIdentity, @publication.PublicationContract)? = None,
   observation? : NativeClientStoredRunObservation? = None,
@@ -310,7 +297,7 @@ fn read_run_record_in_mode(
     return Err(CustodyLost)
   }
   match mode {
-    ValidatePublication =>
+    @host.ValidatePublication =>
       if decoded.publication_policy_originals is Some(wire) {
         let policies = match journal {
           None => read_run_policy_originals(wire)
@@ -320,7 +307,7 @@ fn read_run_record_in_mode(
           return Err(CustodyLost)
         }
       }
-    DeferPublicationWire => ()
+    @host.DeferPublicationWire => ()
   }
   if decoded.effect_material_originals is Some(wire) &&
     read_effect_material_original_packet(wire) is Err(_) {
@@ -480,18 +467,9 @@ fn initialize_native_client_run_journal_rows(
       _ => return Err(CustodyLost)
     }
   }
-  match
-    insert_bootstrap_journal_value(
-      database, "client_cancel_custody", "issued", b"0", bootstrap,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  insert_bootstrap_journal_value(
-    database, "client_run_custody", "issued", b"0", bootstrap,
-  )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
+  insert_bootstrap_journal_counters(database, Run, bootstrap).map_err(issue => {
+    Physical(issue)
+  })
 }
 
 ///|
@@ -834,9 +812,8 @@ fn NativeClientRunJournal::operation_row(
   key : String,
 ) -> @sqlite.NativeJournalValue? {
   if self.operation_active &&
-    self.admitted_record is Some((original, body, revision, _, _)) &&
-    original == key {
-    Some({ body, revision, })
+    @host.select_client_journal_run_row(self.admitted_record, key) is Some(row) {
+    Some({ body: row.body, revision: row.revision, })
   } else {
     None
   }
@@ -851,28 +828,36 @@ fn NativeClientRunJournal::admit_retained_record(
   self : NativeClientRunJournal,
   key : String,
   row : @sqlite.NativeJournalValue,
-  mode? : RunRecordPolicyValidation = ValidatePublication,
+  mode? : @host.ClientJournalRunRowPolicyValidation = @host.ValidatePublication,
   reads? : NativeClientJournalReadAccess? = None,
 ) -> Result[NativeClientRunRecord, NativeClientRunJournalIssue] {
-  if (self.transaction_active || self.operation_active) &&
-    self.admitted_record
-    is Some((original_key, body, revision, admitted_mode, record)) &&
-    original_key == key &&
-    body == row.body &&
-    revision == row.revision {
-    if admitted_mode is DeferPublicationWire && mode is ValidatePublication {
-      if record.publication_policy_originals is Some(wire) {
+  if @host.match_client_journal_run_row(
+      self.admitted_record,
+      self.transaction_active || self.operation_active,
+      key,
+      row.body,
+      row.revision,
+    )
+    is Some(original) {
+    if original.requires_publication_validation(mode) {
+      if original.record.publication_policy_originals is Some(wire) {
         match self.publication_originals(wire) {
           Ok(_) => ()
           Err(_) => return Err(CustodyLost)
         }
       }
       self.admitted_record = Some(
-        (key, body, revision, ValidatePublication, record),
+        @host.client_journal_run_row_observation(
+          key,
+          original.body,
+          original.revision,
+          @host.ValidatePublication,
+          original.record,
+        ),
       )
     }
     native_timing_count(36)
-    return Ok(record)
+    return Ok(original.record)
   }
   let (identity, observation) = if self.transaction_active ||
     self.operation_active {
@@ -902,7 +887,15 @@ fn NativeClientRunJournal::admit_retained_record(
     Err(issue) => return Err(issue)
   }
   if self.transaction_active || self.operation_active {
-    self.admitted_record = Some((key, row.body, row.revision, mode, record))
+    self.admitted_record = Some(
+      @host.client_journal_run_row_observation(
+        key,
+        row.body,
+        row.revision,
+        mode,
+        record,
+      ),
+    )
     self.operation_run_identity = Some(
       (key, record.request, record.definition, record.observation_original),
     )
@@ -1043,7 +1036,7 @@ fn NativeClientRunJournal::retained_policy_wire(
     self.admit_retained_record(
       @host.client_request_scope_cid(requested),
       row,
-      mode=DeferPublicationWire,
+      mode=@host.DeferPublicationWire,
       reads~,
     ) {
     Ok(value) => value
@@ -1504,11 +1497,11 @@ fn NativeClientRunJournal::save_observed_run(
       // Rollback, lost COMMIT and operation end clear this same existing slot.
       if run_record_originals_unchanged(before, next) {
         self.admitted_record = Some(
-          (
+          @host.client_journal_run_row_observation(
             @host.client_request_scope_cid(next.request),
             body,
             revision,
-            ValidatePublication,
+            @host.ValidatePublication,
             next,
           ),
         )

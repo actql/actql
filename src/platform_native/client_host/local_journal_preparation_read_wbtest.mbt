@@ -7,13 +7,16 @@ fn preparation_read_refusal_without_pair() -> (@sqlite.Library, @crypto.Library)
   let calls = Ref(0)
   // Counterfeit callback metadata is only a refusal test. It cannot construct
   // an entered Read, and nested entry must not touch a physical original.
-  capture.read_callback_active = true
+  capture.read_operation = capture.read_operation
+    .try_enter()
+    .unwrap()
+    .invalidate()
   assert_true(
     capture.with_original_read(fn(_host) { calls.val += 1 })
     is Err(OriginalResourceScopePending),
   )
   assert_eq(calls.val, 0)
-  capture.read_callback_active = false
+  capture.read_operation = @host.client_journal_read_operation_idle()
   assert_true(
     read_binding_in_original_read(capture, fn(_host, _operations) {
       calls.val += 1

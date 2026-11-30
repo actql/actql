@@ -24,6 +24,13 @@ pub(all) struct ClientLocalProductCommonOriginals {
 }
 
 ///|
+priv struct ProductStandardBootstrapAccount {
+  wire : String
+  principal : String
+  control_connection : String
+}
+
+///|
 priv struct ProductCommonAssembly {
   control_connection : String
   account : String
@@ -168,6 +175,7 @@ fn product_assemble_common(
   )? = None,
   original_result_read? : Bool = false,
   file_account? : (String, String)? = None,
+  standard_account? : ProductStandardBootstrapAccount? = None,
 ) -> Result[ProductCommonAssembly, ClientLocalProductConfigurationIssue] raise ProductConfigurationFailure {
   if !product_absolute_location(configuration_root) {
     return Err(InvalidLocation)
@@ -258,19 +266,35 @@ fn product_assemble_common(
     is Err(_) {
     return Err(InvalidResultPolicy)
   }
-  let principal = "local-cli"
-  guard file_account is None ||
-    (mock is None && mock_preparation is None && original_result_read) else {
+  let principal = standard_account
+    .map(account => account.principal)
+    .unwrap_or("local-cli")
+  guard (
+      file_account is None ||
+      (mock is None && mock_preparation is None && original_result_read)
+    ) &&
+    (
+      standard_account is None ||
+      (
+        file_account is None &&
+        mock is None &&
+        mock_preparation is None &&
+        original_result_read
+      )
+    ) else {
     return Err(UnsupportedAsset)
   }
-  let connection = match file_account {
-    Some((control, _)) => control
-    None => mock.map(subjects => subjects.control_connection).unwrap_or("local")
+  let connection = match (standard_account, file_account) {
+    (Some(account), _) => account.control_connection
+    (None, Some((control, _))) => control
+    (None, None) =>
+      mock.map(subjects => subjects.control_connection).unwrap_or("local")
   }
-  let account = match (file_account, mock, mock_preparation) {
-    (Some((_, account)), None, None) => account
-    (Some(_), _, _) => return Err(UnsupportedAsset)
-    (None, Some(subjects), preparation) => {
+  let account = match (standard_account, file_account, mock, mock_preparation) {
+    (Some(account), _, _, _) => account.wire
+    (None, Some((_, account)), None, None) => account
+    (None, Some(_), _, _) => return Err(UnsupportedAsset)
+    (None, None, Some(subjects), preparation) => {
       // The installing Host selected this disjoint control original under its
       // SAME Read before assembly. A Project cannot replace Host identity.
       if subjects.account_id != principal || subjects.principal != principal {
@@ -301,8 +325,8 @@ fn product_assemble_common(
         Err(_) => return Err(UnsupportedAsset)
       }
     }
-    (None, None, Some(_)) => return Err(UnsupportedAsset)
-    (None, None, None) => {
+    (None, None, None, Some(_)) => return Err(UnsupportedAsset)
+    (None, None, None, None) => {
       let account = product_require(
         product_wire(
           product_object([
@@ -434,23 +458,9 @@ fn product_assemble_common(
     Ok(value) => value
     Err(_) => return Err(ConfigurationLimit)
   }
-  // Preserve the existing Local Store-owner preimage order, not a fabricated CID.
-  let writer = @encode.writer(8192, 16, 4) catch {
-    _ => return Err(ConfigurationLimit)
-  }
-  let store_original = try {
-    @encode.begin_object(writer)
-    @encode.key(writer, "version")
-    @encode.string_value(writer, "actql-local-store-owner/0.1")
-    @encode.key(writer, "root")
-    @encode.string_value(writer, configuration_root + "/results")
-    @encode.key(writer, "principalId")
-    @encode.string_value(writer, principal)
-    @encode.end_object(writer)
-    @encode.finish(writer)
-  } catch {
-    _ => return Err(ConfigurationLimit)
-  }
+  let store_original = product_require(
+    product_store_owner_wire(configuration_root, principal),
+  )
   Ok({
     control_connection: connection,
     account,
@@ -462,6 +472,59 @@ fn product_assemble_common(
     result_policy: assets.result_policy,
     evidence,
     expires,
+  })
+}
+
+///|
+// Initial construction and retained-store admission use the same ordered wire.
+fn product_store_owner_wire(
+  configuration_root : String,
+  principal : String,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
+  let writer = @encode.writer(8192, 16, 4) catch {
+    _ => return Err(ConfigurationLimit)
+  }
+  try {
+    @encode.begin_object(writer)
+    @encode.key(writer, "version")
+    @encode.string_value(writer, "actql-local-store-owner/0.1")
+    @encode.key(writer, "root")
+    @encode.string_value(
+      writer,
+      configuration_root + "/" + client_local_publication_results_directory(),
+    )
+    @encode.key(writer, "principalId")
+    @encode.string_value(writer, principal)
+    @encode.end_object(writer)
+    Ok(@encode.finish(writer))
+  } catch {
+    _ => Err(ConfigurationLimit)
+  }
+}
+
+///|
+/// Select the authority of the exact retained store.json under this original
+/// installation and principal. Physical open and current authority remain
+/// with the Host. This selection never creates or replaces a retained file.
+pub fn client_local_product_store_authority_for_original(
+  configuration_root : String,
+  principal : String,
+  store_original : Bytes,
+) -> Result[String, ClientLocalProductConfigurationIssue] {
+  if !product_absolute_location(configuration_root) {
+    return Err(InvalidLocation)
+  }
+  if principal.is_empty() ||
+    store_original.is_empty() ||
+    store_original.length() > 8192 {
+    return Err(UnsupportedAsset)
+  }
+  product_store_owner_wire(configuration_root, principal).bind(expected => {
+    if @utf8.encode(expected) == store_original {
+      Ok(product_cid(expected))
+    } else {
+      Err(UnsupportedAsset)
+    }
   })
 }
 
@@ -488,6 +551,7 @@ fn product_assemble_originals(
   observed_at : String,
   assets : ClientLocalProductAssets,
   finite_run_profile? : Bool = false,
+  shared_journal? : Bool = false,
   mock? : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation? : (
     Array[(String, String)],
@@ -621,12 +685,17 @@ fn product_assemble_originals(
       ]),
     ),
   )
+  let state_name = if shared_journal {
+    client_local_journal_state_directory()
+  } else {
+    "host"
+  }
   let configuration = product_require(
     product_wire(
       product_object([
         ("version", Json::string("actql-config/0.1")),
         ("account_config", Json::string("account.json")),
-        ("state_dir", Json::string(configuration_root + "/host")),
+        ("state_dir", Json::string(configuration_root + "/" + state_name)),
         (
           "native",
           product_object([
@@ -644,7 +713,7 @@ fn product_assemble_originals(
                 ("principal", Json::string(principal)),
                 ("connection", Json::string(connection)),
                 ("state_parent", Json::string(configuration_root)),
-                ("state_name", Json::string("host")),
+                ("state_name", Json::string(state_name)),
                 ("managed_root", Json::string(configuration_root)),
                 ("sqlite_library", Json::string(sqlite_library)),
                 ("signature_library", Json::string(signature_library)),
@@ -815,6 +884,7 @@ pub fn client_local_product_finite_originals(
   signature_library : String,
   observed_at : String,
   assets : ClientLocalProductAssets,
+  shared_journal? : Bool = false,
   mock? : @authorization.LocalMockAccountSubjects? = None,
   mock_preparation? : (
     Array[(String, String)],
@@ -828,6 +898,7 @@ pub fn client_local_product_finite_originals(
     observed_at,
     assets,
     finite_run_profile=true,
+    shared_journal~,
     mock~,
     mock_preparation~,
   ) catch {
@@ -865,6 +936,7 @@ fn product_common_bootstrap_originals(
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
   file_account? : (String, String)? = None,
+  standard_account? : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductCommonOriginals,
   ClientLocalProductConfigurationIssue,
@@ -879,6 +951,7 @@ fn product_common_bootstrap_originals(
         mock~,
         mock_preparation~,
         file_account~,
+        standard_account~,
       ),
     )
     Ok({

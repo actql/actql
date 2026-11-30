@@ -41,6 +41,7 @@ INSTALLED = ARGS.mode == 'installed-commit-unknown'
 if not INSTALLED:
     sys.path.insert(0, str(ROOT / 'packages/python-sdk/src'))
 from actql_sdk import AsyncClient, ClientError
+from actql_sdk._local_commit_projection import OriginalCommitProjection
 from actql_sdk._local_core import LocalCore, LocalCoreError, _Output, _TaskDrive, _NORMAL_HOST_BOOTSTRAP_FUEL
 from actql_sdk._local_distribution import _execution_component_platform, _read_file
 from actql_sdk._local_engine import _InstalledImageInput, _checked_installed_image
@@ -299,11 +300,23 @@ async def main():
         publication_loss = []
         reissued = []
         lost_reply = LocalStorageCommitUnknown(store)
+        prepare_storage_entries = OriginalCommitProjection._prepare_storage_entries
+        prepared_publications = {}
+
+        def observe_storage_entries(projection):
+            count, results, project = prepare_storage_entries(projection)
+            assert project not in prepared_publications
+            prepared_publications[project] = (projection, count)
+            return count, results, project
+
         def observe_original_transaction(*args, before_commit, **kwargs):
             pending = host._pending_publication_write
-            original_publication = pending is not None and getattr(args[1], '__self__', None) is pending
-            if original_publication:
-                publication_writes.append(pending)
+            selection = prepared_publications.pop(args[1], None)
+            original_publication = selection is not None
+            if selection is not None:
+                projection, count = selection
+                assert pending is projection and args[0] == count
+                publication_writes.append(projection)
             def fenced_original_commit():
                 assert store._connection.in_transaction
                 peer = sqlite3.connect(store._physical_path.as_uri() + '?mode=rw',
@@ -328,6 +341,8 @@ async def main():
                 publication_loss.append({'sqliteTransactionOpen': store._connection.in_transaction})
                 raise lost_reply  # Actual SQLite COMMIT returned; only its reply is lost.
             return result
+        driver_checks.enter_context(patch.object(
+            OriginalCommitProjection, '_prepare_storage_entries', new=observe_storage_entries))
         with patch.object(store, 'store_publication_projected_inspected', side_effect=observe_original_transaction) as commit_calls:
             for execution_index in range(3 if repeat_live else 1):
                 phase('execution-begin')
@@ -377,6 +392,7 @@ async def main():
         # Every observed final validation must exclude another writer; an
         # arbitrary private callback count is not a publication contract.
         assert atomic_observations and commit_calls.call_count == len(atomic_observations)
+        assert not prepared_publications
         if task_drive:
             assert len(driven) >= 2 and all(calls > 8 and completed == 1 and small == 8 and phases == 1
                                           for calls, completed, small, phases in driven.values())
@@ -417,7 +433,7 @@ async def main():
         except BaseException:
             if host is not None:
                 print(json.dumps({'retainedCleanup': {name: len(getattr(host, name)) for name in (
-                    '_response_streams', '_commit_projections', '_sdk_read_evidence', '_sdk_deliveries',
+                    '_response_streams', '_commit_projections', '_sdk_deliveries',
                     '_store_observations', '_payloads', '_publications', '_result_exports', '_tasks',
                     '_source_free_invocations', '_source_free_computes', '_run_loans')}}), file=sys.stderr)
             if primary is None:

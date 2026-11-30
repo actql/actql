@@ -208,18 +208,10 @@ fn initialize_native_client_submitted_intents(
     Err(@sqlite.NotFound) => ()
     _ => return Err(CustodyLost)
   }
-  match
-    insert_bootstrap_journal_value(
-      database, "client_submitted_intent_usage", "retained", b"0:0", bootstrap,
-    ) {
-    Ok(_) => ()
-    Err(issue) => return Err(Physical(issue))
-  }
-  insert_bootstrap_journal_value(
-    database, "client_submitted_intent_custody", "issued", b"0", bootstrap,
+  insert_bootstrap_journal_counters(database, SubmittedIntent, bootstrap).map_err(issue => {
+      Physical(issue)
+    },
   )
-  .map(_ => ())
-  .map_err(issue => Physical(issue))
 }
 
 ///|

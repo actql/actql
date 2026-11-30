@@ -29,7 +29,7 @@ fn[E] sdk_delivery_stored_contract(
   @publication.PublicationContract,
   LocalSDKReadDeliveryObservationIssue[E],
 ] {
-  let row = match read("publication_contract", key) {
+  let row = match read(@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(row)) => row
@@ -92,8 +92,9 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     Err(issue) => return Err(Store(Preparation(StoredChain(issue))))
     Ok(_) => ()
   }
-  let attempt_key = @sha.hex(@utf8.encode(attempt_id))
-  let row = match read("delivery_attempt", attempt_key) {
+  let attempt_key = @publication.delivery_attempt_storage_key(attempt_id)
+  let row = match
+    read(@publication.PUBLICATION_STORE_DELIVERY_ATTEMPT_NAMESPACE, attempt_key) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => {
       match current() {
@@ -116,11 +117,12 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     }
     Ok(Some(row)) => row
   }
-  if row.key != attempt_key || row.revision < 0L || row.body.length() != 71 {
+  if row.key != attempt_key || row.revision < 0L {
     return Err(ChangedOriginal)
   }
-  let attempt_cid = @utf8.decode(row.body) catch {
-    _ => return Err(ChangedOriginal)
+  guard @publication.admit_publication_store_contract_pointer(row.body)
+    is Some(attempt_cid) else {
+    return Err(ChangedOriginal)
   }
   let attempt = match
     sdk_delivery_stored_contract("delivery_attempt", attempt_cid, read) {
@@ -181,7 +183,8 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     Ok(false) => return Err(ChangedOriginal)
     Ok(true) => ()
   }
-  let row = match read("result_read_grant_usage", grant_cid) {
+  let row = match
+    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(row)) => row
@@ -208,56 +211,27 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     // A proposed successor is not evidence that the original use was saved.
     return Err(MissingOriginal)
   }
-  let record = match read("delivery_record_head", attempt_cid) {
+  let (record, receipt) = match
+    read(@publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt_cid) {
     Err(issue) => return Err(Observation(issue))
-    Ok(None) => None
-    Ok(Some(row)) => {
-      if row.key != attempt_cid ||
-        row.revision < 0L ||
-        row.body.length() > 65536 {
-        return Err(ChangedOriginal)
-      }
-      let wire = @utf8.decode(row.body) catch {
-        _ => return Err(ChangedOriginal)
-      }
-      let record = match
-        @publication.admit_publication_contract(
-          "delivery_record", wire, 65536, 8192, 64,
+    Ok(None) => (None, None)
+    Ok(Some(head)) =>
+      match
+        @host.observe_client_publication_delivery_record(
+          attempt,
+          head,
+          65536,
+          8192,
+          64,
+          (namespace_name, key, _) => read(namespace_name, key),
         ) {
-        Ok(value) => value
-        Err(issue) => return Err(Contract(issue))
+        Ok((record, receipt)) => (Some(record), receipt)
+        Err(Read(issue)) => return Err(Observation(issue))
+        Err(MissingRecord | MissingReceipt) => return Err(MissingOriginal)
+        Err(ChangedOriginal) => return Err(ChangedOriginal)
+        Err(Contract(issue)) => return Err(Contract(issue))
+        Err(Issuance(issue)) => return Err(Issuance(issue))
       }
-      Some(record)
-    }
-  }
-  let receipt = match record {
-    None => None
-    Some(record) => {
-      let projection = match @publication.project_delivery_record(record) {
-        Ok(projection) => projection
-        Err(issue) => return Err(Issuance(issue))
-      }
-      if projection.delivery_attempt_cid != attempt_cid {
-        return Err(ChangedOriginal)
-      }
-      match projection.result_delivery_receipt_cid {
-        None => None
-        Some(cid) => {
-          let receipt = match
-            sdk_delivery_stored_contract("result_delivery_receipt", cid, read) {
-            Ok(receipt) => receipt
-            Err(issue) => return Err(issue)
-          }
-          match
-            @publication.validate_delivery_success_evidence(
-              attempt, receipt, record,
-            ) {
-            Err(issue) => return Err(Issuance(issue))
-            Ok(_) => Some(receipt)
-          }
-        }
-      }
-    }
   }
   let action = @publication.prepare_existing_delivery_attempt(record)
   if action == @publication.DeliveryConfirmSucceededRecord && receipt is None {

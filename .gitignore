@@ -804,6 +804,10 @@ target/
 
 /scripts/generate-ledger-transport-contract.mjs
 /scripts/generate-ledger-transport-contract.d.mts
+/scripts/generate-local-sqlite-format.mjs
+/scripts/generate-local-sqlite-format.d.mts
+/adapters/store-local/local-sqlite-format.generated.mjs
+/adapters/store-local/local-sqlite-format.generated.d.mts
 
 /scripts/generate-ledger-transport-contract.test.mjs
 /scripts/generate-ledger-transport-contract.test.d.mts
@@ -870,6 +874,12 @@ target/
 /scripts/ordinary-parity-transport.d.mts
 /scripts/ordinary-parity-stage.mjs
 /scripts/ordinary-parity-stage.d.mts
+/scripts/python-release-parity-stage.mjs
+/scripts/python-release-parity-stage.d.mts
+/scripts/ordinary-parity-release.mjs
+/scripts/ordinary-parity-release.d.mts
+/scripts/python-release-candidate.mjs
+/scripts/python-release-candidate.d.mts
 /scripts/fixtures/observe-node-sqlite.mjs
 /scripts/fixtures/observe-node-sqlite.d.mts
 /scripts/fixtures/ordinary-node-parity-child.mjs
@@ -2450,6 +2460,36 @@ target/
 /scripts/operation-performance-sample-summary.d.mts
 /scripts/python-release-latency-policy.mjs
 /scripts/python-release-latency-policy.d.mts
+/scripts/operation-performance-python-seeded-cold.mjs
+/scripts/operation-performance-python-seeded-cold.d.mts
+/scripts/operation-performance-python-boundaries.mjs
+/scripts/operation-performance-python-boundaries.d.mts
+/scripts/operation-performance-python-diagnostic-originals.mjs
+/scripts/operation-performance-python-diagnostic-originals.d.mts
+/scripts/operation-performance-python-diagnostics.mjs
+/scripts/operation-performance-python-diagnostics.d.mts
+/scripts/operation-performance-python-input.mjs
+/scripts/operation-performance-python-input.d.mts
+/scripts/operation-performance-python-population.mjs
+/scripts/operation-performance-python-population.d.mts
+/scripts/operation-performance-python-process.mjs
+/scripts/operation-performance-python-process.d.mts
+/scripts/operation-performance-python-release.mjs
+/scripts/operation-performance-python-release.d.mts
+/scripts/operation-performance-python-result-policy.mjs
+/scripts/operation-performance-python-result-policy.d.mts
+/scripts/operation-performance-python-samples.mjs
+/scripts/operation-performance-python-samples.d.mts
+/scripts/operation-performance-python-saved-history.mjs
+/scripts/operation-performance-python-saved-history.d.mts
+/scripts/operation-performance-python-sqlite-controls.mjs
+/scripts/operation-performance-python-sqlite-controls.d.mts
+/scripts/operation-performance-python-sqlite-profile.mjs
+/scripts/operation-performance-python-sqlite-profile.d.mts
+/scripts/operation-performance-python-sqlite-work.mjs
+/scripts/operation-performance-python-sqlite-work.d.mts
+/scripts/operation-performance-python-stream.mjs
+/scripts/operation-performance-python-stream.d.mts
 /adapters/host-node/fixtures/installed-family-content.fixture.mjs
 /adapters/host-node/fixtures/installed-family-content.fixture.d.mts
 /adapters/host-node/fixtures/mock-project-terminal-public.mjs
@@ -4267,6 +4307,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-packed-provider-ai-sdk.d.mts
 /scripts/test-package-release-install.mjs
 /scripts/test-package-release-install.d.mts
+/scripts/test-package-release-readme.mjs
+/scripts/test-package-release-readme.d.mts
+/scripts/test-package-release-readme.test.mjs
+/scripts/test-package-release-readme.test.d.mts
 
 # Emitted from the installed Connector author verification.
 /scripts/fixtures/external-installed/normal-case.test.mjs

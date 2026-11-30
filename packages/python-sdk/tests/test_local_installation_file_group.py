@@ -19,7 +19,7 @@ class OriginalInstallationFileGroupTests(unittest.TestCase):
         path = Path(directory.name)
         (path / 'source').mkdir(mode=0o700)
         (path / 'state').mkdir(mode=0o700)
-        (path / 'source' / 'results').mkdir(mode=0o700)
+        (path / 'results').mkdir(mode=0o700)
         installation = OriginalLocalInstallation.__new__(OriginalLocalInstallation)
         installation._original = installation
         installation._closing = False
@@ -28,7 +28,7 @@ class OriginalInstallationFileGroupTests(unittest.TestCase):
         installation._root(path)
         source = installation._root(path / 'source')
         state = installation._root(path / 'state')
-        installation._root(path / 'source' / 'results')
+        installation._root(path / 'results')
         installation._source, installation._state = source, state
         names = ('account.json', 'initialization.json', 'configuration.json', 'journal.json')
         for root_path, members in ((path / 'source', ('account.json', 'policy.json', 'raw.json')),
@@ -203,8 +203,8 @@ class OriginalInstallationFileGroupTests(unittest.TestCase):
                 path, _, binding = self.fixture()
                 binding._physical_current()
                 if target == 'root':
-                    (path / 'source' / 'results').rename(path / 'source' / 'old-results')
-                    (path / 'source' / 'results').mkdir(mode=0o700)
+                    (path / 'results').rename(path / 'old-results')
+                    (path / 'results').mkdir(mode=0o700)
                     error = ValueError
                 else:
                     store = path / 'state' / 'client.sqlite3'

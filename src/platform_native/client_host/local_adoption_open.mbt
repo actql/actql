@@ -17,11 +17,19 @@ fn begin_native_local_host_adoption_original(
   product_original? : NativeLocalProductConfigurationSession? = None,
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
+  canonical_journal? : Bool = false,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   if !local_adoption_name(state_name) ||
     !local_adoption_name(source_name) ||
     account_id.is_empty() ||
     source_path.length() > 4096 {
+    return Err(InvalidInput)
+  }
+  if canonical_journal &&
+    (
+      !(root_opening is CurrentOriginalReadRoots(_)) ||
+      state_name != @host.client_local_journal_state_directory()
+    ) {
     return Err(InvalidInput)
   }
   let source_root = match
@@ -60,6 +68,9 @@ fn begin_native_local_host_adoption_original(
   }
   if configuration.account_id() != account_id {
     return Err(ForeignAccount)
+  }
+  if canonical_journal && !configuration.retains_original_bytes(source_body) {
+    return Err(SourceChanged)
   }
   // Only the actual installer may join the selected finite Mock original.
   // Ordinary/manual adoption still refuses a named but uninstalled profile.
@@ -136,6 +147,12 @@ fn begin_native_local_host_adoption_original(
     current_parent == parent_ownership else {
     return Err(CustodyLost)
   }
+  if canonical_journal {
+    match root.lock_original_directory(created) {
+      Ok(_) => ()
+      Err(issue) => return Err(Filesystem(issue))
+    }
+  }
   match parent.sync_directory() {
     Ok(_) => ()
     Err(issue) => return Err(Filesystem(issue))
@@ -170,7 +187,7 @@ fn begin_native_local_host_adoption_original(
     state_name,
     "actql-native-local-host-initialization/0.1",
   ]
-  let (intent_body, intent_generation) = match original {
+  let (intent_body, intent_generation, nonce) = match original {
     None => {
       let nonce = match crypto.random_bytes(32) {
         Ok(value) => epoch_hex(value)
@@ -189,7 +206,7 @@ fn begin_native_local_host_adoption_original(
         Ok(value) => value
         Err(issue) => return Err(issue)
       }
-      (body, generation)
+      (body, generation, nonce)
     }
     Some(_) => {
       let (body, generation) = match
@@ -209,12 +226,41 @@ fn begin_native_local_host_adoption_original(
           return Err(SourceChanged)
         }
       }
-      (body, generation)
+      (body, generation, fields[3])
     }
   }
   let intent_cid = match local_adoption_digest(crypto, intent_body) {
     Ok(value) => value
     Err(issue) => return Err(issue)
+  }
+  let canonical_journal = if canonical_journal {
+    let physical : @host.ClientLocalInitializationPhysical = {
+      nonce,
+      parent: (parent_ownership.device, parent_ownership.inode),
+      root: (created.device, created.inode),
+      source_root: (source_ownership.device, source_ownership.inode),
+      source_file: source_name,
+      source_path,
+      source_generation: (
+        source_generation.device,
+        source_generation.inode,
+        source_generation.size,
+      ),
+      state_name,
+    }
+    match
+      @host.select_client_local_journal_installation(
+        configuration,
+        source_body,
+        settings.manifest,
+        physical,
+        intent_body,
+      ) {
+      Ok(value) => Some(value)
+      Err(_) => return Err(CustodyLost)
+    }
+  } else {
+    None
   }
   Ok({
     parent,
@@ -235,6 +281,7 @@ fn begin_native_local_host_adoption_original(
     intent_body,
     intent_generation,
     intent_cid,
+    canonical_journal,
     closed: false,
     close_pending: false,
     read_cleanup: None,

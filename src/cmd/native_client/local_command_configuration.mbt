@@ -124,6 +124,7 @@ fn local_command_check_environment(
   evidence : String,
 ) -> @checked.CheckEnvironment? raise ClientStop {
   if operation == "result" ||
+    operation == "read" ||
     operation == "status" ||
     operation == "approve" ||
     operation == "reject" ||

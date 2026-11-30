@@ -196,6 +196,31 @@ pub fn Store::restore_confirmed_effect_checkpoint_custody(
 }
 
 ///|
+pub fn Store::observe_restored_effect_checkpoint(
+  _self : Store,
+  _checkpoint : @checkpoint.SealedCheckpoint,
+  _store_authority : String,
+  _crypto : @signature.Library,
+  _key : Bytes,
+  _continuation_extent : @sqlite.NativeJournalHeader,
+) -> Result[
+  (EffectCheckpointCustody, @checkpoint.PersistedCheckpoint, String),
+  NativePublicationStoreIssue,
+] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn EffectCheckpointCustody::reobserve_saved_pair(
+  _self : EffectCheckpointCustody,
+  _retained_bytes : Int64,
+  _workspace_bytes : Int64,
+  _contiguous_bytes : Int64,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Store::effect_checkpoint_restore_construction(
   _self : Store,
   _checkpoint : @checkpoint.SealedCheckpoint,

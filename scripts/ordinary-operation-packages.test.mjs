@@ -18,7 +18,7 @@ import {validatePerformancePackageProducer, inspectPerformancePackageProducer,
   validatePerformanceProcessPackageProducer, prepareOrdinaryNativePerformanceConsumer,
   validateNativeApprovalSource, validatePerformanceBuildSource, validateNativeApprovalDiagnosticProducer,
   validateNativeApprovalDiagnosticSource, inspectNativeApprovalDiagnosticProducer, extractNativeApprovalDiagnosticArtifact} from './ordinary-operation-packages.mjs';
-import {readFixedSQLiteComparison} from './ordinary-operation-packages.mjs';
+import {admitOrdinaryPythonWheelPair, readFixedSQLiteComparison, selectOriginalPythonWheelMember} from './ordinary-operation-packages.mjs';
 import {nodeOperationProtocol, nodePriorityProtocol, nodeWarmSmallQueryFixtures} from './benchmark-node-operations.mjs';
 import {assessPerformanceEvidence, calibrateSqliteComparisonProfile} from './operation-performance.mjs';
 import {syntheticSQLiteBaseline, syntheticResultStorageControl} from './fixtures/operation-performance-comparison.mjs';
@@ -64,6 +64,94 @@ test('metadata lookup reads the original attempt and complete job pages', async 
 test('metadata failure never falls back to an unverified artifact or package producer', async () => {
   await assert.rejects(inspectPerformancePackageProducer({...provenance(), token: 'test-only'},
     async () => ({ok: false, status: 404})), /Cannot read original package metadata/u);
+});
+
+function ordinaryPairFixture() {
+  const {run, artifact, jobs, sourceSha, repository} = provenance();
+  run.event = 'workflow_dispatch';
+  const names = ['linux-x64', 'darwin-arm64'];
+  const commit = {sha: sourceSha, tree: {sha: 'b'.repeat(40)}, verification: {verified: true, reason: 'valid'}};
+  const steps = ['Build normal wheels and accept fresh installed Python consumers',
+    'Accept the minimum Python version from the same normal wheels', 'Accept the latest Python version from the same normal wheels',
+    'Record acceptance of this source and wheel platform', 'Preserve wheel acceptance and step timing diagnostics']
+    .map(name => ({name, status: 'completed', conclusion: 'success'}));
+  const pairJobs = names.map((name, index) => ({...jobs[0], id: 41 + index,
+    name: `python-wheels (${name}, fixture)`, steps: structuredClone(steps)}));
+  const archives = names.map((name, index) => ({...artifact, id: 23 + index,
+    name: `python-wheel-acceptance-${name}-17-2`, digest: 'sha256:' + String(index).repeat(64)}));
+  const selection = {runId: '17', attempt: '2', ...Object.fromEntries(names.map((name, index) =>
+    [name, {artifactId: String(archives[index].id), producerJob: pairJobs[index].name}]))};
+  const packageRequest = {sourceSha, repository, selection, token: 'fixture-only'};
+  const fetchMetadata = async (url, options) => {
+    assert.equal(options.redirect, 'error');
+    const values = {'actions/runs/17': run, 'actions/artifacts/23': archives[0], 'actions/artifacts/24': archives[1],
+      'actions/runs/17/attempts/2/jobs?per_page=100&page=1': {total_count: 2, jobs: pairJobs},
+      [`git/commits/${sourceSha}`]: commit};
+    const path = url.split('/repos/actql/actql/')[1];
+    assert(Object.hasOwn(values, path), url);
+    return {ok: true, text: async () => JSON.stringify(values[path])};
+  };
+  return {run, archives, pairJobs, commit, packageRequest, fetchMetadata};
+}
+
+test('ordinary Python wheel pair authenticates both original jobs and exactly the same signed tree', async () => {
+  const fixture = ordinaryPairFixture();
+  const result = await admitOrdinaryPythonWheelPair(fixture.packageRequest, fixture.fetchMetadata);
+  assert.equal(result.sourceSha, fixture.commit.sha);
+  assert.equal(result.attempt, '2');
+  assert.deepEqual(result.producers.map(row => [row.platform, row.producerJobId, row.artifactId, row.sourceTreeSha, row.sourceSignatureVerified]),
+    [['linux-x64', 41, '23', fixture.commit.tree.sha, true], ['darwin-arm64', 42, '24', fixture.commit.tree.sha, true]]);
+});
+
+test('ordinary Python wheel pair extraction rechecks pinned bytes and both original producers', async () => {
+  const fixture = ordinaryPairFixture();
+  const pair = await admitOrdinaryPythonWheelPair(fixture.packageRequest, fixture.fetchMetadata);
+  const bytes = Buffer.from(JSON.stringify(pair));
+  const sha = input => createHash('sha256').update(input).digest('hex');
+  for (const producer of pair.producers) {
+    assert.deepEqual(selectOriginalPythonWheelMember(bytes, sha(bytes), pair.sourceSha, producer.platform), producer);
+  }
+  const selectLinux = (input, pin = sha(input)) =>
+    selectOriginalPythonWheelMember(input, pin, pair.sourceSha, 'linux-x64');
+  assert.throws(() => selectLinux(Buffer.concat([bytes, Buffer.from('\n')]), sha(bytes)),
+    /Foreign authenticated Python wheel selection bytes/u);
+  assert.throws(() => selectLinux(bytes, ''), /Expected authenticated ordinary wheel selection digest/u);
+  for (const [mutate, error] of [
+    [sibling => {sibling.sourceTreeSha = 'c'.repeat(40);}, /source trees differ/u],
+    [sibling => {sibling.eventHeadSha = 'c'.repeat(40);}, /Foreign signed ordinary wheel source/u],
+    [sibling => {sibling.artifactId = pair.producers[0].artifactId;}, /reused a producer or archive/u],
+    [sibling => {sibling.producerJobId = pair.producers[0].producerJobId;}, /reused a producer or archive/u],
+    [sibling => {sibling.attempt = 1;}, /Foreign ordinary wheel attempt/u],
+    [sibling => {sibling.sourceSignatureVerified = false;}, /Expected signed ordinary wheel source/u],
+  ]) {
+    const changed = structuredClone(pair);
+    mutate(changed.producers[1]);
+    assert.throws(() => selectLinux(Buffer.from(JSON.stringify(changed))), error);
+  }
+});
+
+test('ordinary Python wheel pair refuses wrong owner, run, platform, source and acceptance before archive use', async () => {
+  for (const mutate of [
+    f => {f.packageRequest.selection.attempt = '1';},
+    f => {f.run.event = 'pull_request';},
+    f => {f.run.head_sha = 'f'.repeat(40);},
+    f => {f.archives[1].name = f.archives[0].name;},
+    f => {f.archives[1].digest = f.archives[0].digest;},
+    f => {f.archives[1].workflow_run.repository_id += 1;},
+    f => {f.packageRequest.selection['darwin-arm64'].artifactId = '23';},
+    f => {f.packageRequest.selection['darwin-arm64'].producerJob = f.pairJobs[0].name;},
+    f => {delete f.packageRequest.selection['darwin-arm64'];},
+    f => {f.pairJobs[1].id = f.pairJobs[0].id;},
+    f => {f.pairJobs[1].conclusion = 'failure';},
+    f => {f.pairJobs[1].steps[1].conclusion = 'skipped';},
+    f => {f.pairJobs[1].steps.pop();},
+    f => {f.commit.sha = 'c'.repeat(40);},
+    f => {f.commit.verification.verified = false;},
+  ]) {
+    const fixture = ordinaryPairFixture();
+    mutate(fixture);
+    await assert.rejects(admitOrdinaryPythonWheelPair(fixture.packageRequest, fixture.fetchMetadata));
+  }
 });
 
 test('ordinary process artifacts bind the actual source run and selected successful job', () => {

@@ -158,7 +158,8 @@ fn LocalCommandPreparationOriginal::open_business_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   business.store_root_operation = Some(original)
-  let path = self.prepare_business_store_path(
+  let canonical_storage = self.canonical_publication_storage(operation)
+  let (path, root_ownership) = self.prepare_business_store_path(
     managed,
     run.store_name,
     existing~,
@@ -174,6 +175,8 @@ fn LocalCommandPreparationOriginal::open_business_store(
       run.store_record_bytes,
       existing~,
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
+      root_ownership~,
+      canonical_storage~,
     ) {
     Ok(store) => {
       business.store = Some(store)

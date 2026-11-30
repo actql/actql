@@ -15,10 +15,11 @@ import subprocess
 import sys
 
 _ROW = b'a' * 4096
-_UNCOMMITTED_ROW = 'retained-open-control:uncommitted'
-_KEY = 'retained-open-control:'
+_CONTROL_NAMESPACE = 'retained-open-control'
+_UNCOMMITTED_ROW = 'uncommitted'
+_COMMITTED_ROW = 'committed-after-open'
 _COUNT = 64
-_MAGIC = bytes.fromhex('d9d505f920a163d7')
+_WAL_MAGICS = (bytes.fromhex('377f0682'), bytes.fromhex('377f0683'))
 
 
 def plain(value):
@@ -40,22 +41,29 @@ def file_original(path):
 
 def spill(path):
     original = file_original(path)
-    journal = path.with_name(path.name + '-journal')
-    # No other descriptor on the DB is closed while the child owns SQLite locks.
-    with (path.open('rb') as observed,
-          closing(sqlite3.connect(path, isolation_level=None)) as connection):
-        assert connection.execute('PRAGMA journal_mode').fetchone() == ('delete',)
-        connection.execute('PRAGMA synchronous=EXTRA')
+    wal = path.with_name(path.name + '-wal')
+    with closing(sqlite3.connect(path, isolation_level=None)) as connection:
+        assert connection.execute('PRAGMA journal_mode').fetchone() == ('wal',)
+        connection.execute('PRAGMA synchronous=FULL')
+        connection.execute('PRAGMA wal_autocheckpoint=0')
         connection.execute('PRAGMA cache_size=2')
         connection.execute('PRAGMA cache_spill=1')
         connection.execute('BEGIN IMMEDIATE')
-        connection.execute('UPDATE core_bytes SET payload=? WHERE key LIKE ?',
-                           (b'b' * 4096, _KEY + '%'))
-        connection.execute('INSERT INTO core_bytes VALUES (?, 0, ?)', (_UNCOMMITTED_ROW, b'new'))
-        assert journal.read_bytes()[:8] == _MAGIC
-        assert sha256(observed.read()).hexdigest() != original[3]
-        print(json.dumps({'pid': os.getpid(), 'database': original, 'journal': file_original(journal)}),
-              flush=True)
+        connection.execute('INSERT INTO actql_records VALUES (?, ?, 0, ?)',
+                           (_CONTROL_NAMESPACE, _COMMITTED_ROW, b'committed'))
+        connection.execute('COMMIT')
+        committed_wal = file_original(wal)
+        connection.execute('BEGIN IMMEDIATE')
+        connection.execute('UPDATE actql_records SET body=? WHERE namespace=? AND record_key LIKE ?',
+                           (b'b' * 4096, _CONTROL_NAMESPACE, 'row:%'))
+        connection.execute('INSERT INTO actql_records VALUES (?, ?, 0, ?)',
+                           (_CONTROL_NAMESPACE, _UNCOMMITTED_ROW, b'new'))
+        assert wal.read_bytes()[:4] in _WAL_MAGICS
+        assert file_original(path) == original
+        spilled_wal = file_original(wal)
+        assert spilled_wal[:2] == committed_wal[:2] and spilled_wal[2] > committed_wal[2]
+        print(json.dumps({'pid': os.getpid(), 'database': original, 'wal': spilled_wal,
+                          'committedWal': committed_wal}), flush=True)
         os.kill(os.getpid(), signal.SIGKILL)
 
 
@@ -115,8 +123,9 @@ def reopen(state, version, receipt, blocked=False):
         assert run.result('answer').all(max_rows=1) == [{'n': 1}]
         host = client._client._local_host
         database_connection = host._active()._store._connection
-        assert database_connection.execute('PRAGMA journal_mode').fetchone() == ('delete',)
-        assert database_connection.execute('PRAGMA synchronous').fetchone() == (3,)
+        assert database_connection.execute('PRAGMA journal_mode').fetchone() == ('wal',)
+        assert database_connection.execute('PRAGMA locking_mode').fetchone() == ('normal',)
+        assert database_connection.execute('PRAGMA synchronous').fetchone() == (2,)
     finally:
         client.close()
     assert host._core._closed and not host._core._loans
@@ -161,26 +170,27 @@ def verify(directory, version):
     assert host._core._closed and not host._core._loans
 
     with closing(sqlite3.connect(database, isolation_level=None)) as sqlite:
-        assert sqlite.execute('PRAGMA journal_mode').fetchone() == ('delete',)
+        assert sqlite.execute('PRAGMA journal_mode').fetchone() == ('wal',)
         sqlite.execute('BEGIN IMMEDIATE')
-        sqlite.executemany('INSERT INTO core_bytes VALUES (?, 0, ?)',
-                           ((f'{_KEY}{ordinal:03}', _ROW) for ordinal in range(_COUNT)))
+        sqlite.executemany('INSERT INTO actql_records VALUES (?, ?, 0, ?)',
+                           ((_CONTROL_NAMESPACE, f'row:{ordinal:03}', _ROW) for ordinal in range(_COUNT)))
         sqlite.execute('COMMIT')
     committed = file_original(database)
     killed = child('spill', database, code=-signal.SIGKILL)
-    journal = database.with_name(database.name + '-journal')
-    assert tuple(killed['database']) == committed
-    assert tuple(killed['journal']) == file_original(journal)
-    assert file_original(database)[:2] == committed[:2] and file_original(database)[3] != committed[3]
+    wal = database.with_name(database.name + '-wal')
+    assert tuple(killed['database']) == committed == file_original(database)
+    assert tuple(killed['wal']) == file_original(wal)
     recovered = child('reopen', state, version, receipt)
     assert len({os.getpid(), competitor['pid'], killed['pid'], recovered['pid']}) == 4
     assert recovered['firstClose'] and recovered['run'] == original['run']
     assert tuple(recovered['database']) == committed[:2]
-    assert not journal.exists()
+    assert all(not database.with_name(database.name + suffix).exists()
+               for suffix in ('-journal', '-wal', '-shm'))
     with closing(sqlite3.connect(database.as_uri() + '?mode=ro&immutable=1', uri=True)) as sqlite:
-        rows = sqlite.execute('SELECT key,generation,payload FROM core_bytes WHERE key LIKE ? ORDER BY key',
-                              (_KEY + '%',)).fetchall()
-    expected = [(f'{_KEY}{ordinal:03}', 0, _ROW) for ordinal in range(_COUNT)]
+        rows = sqlite.execute('SELECT record_key,revision,body FROM actql_records WHERE namespace=? '
+                              'ORDER BY record_key', (_CONTROL_NAMESPACE,)).fetchall()
+    expected = [(_COMMITTED_ROW, 0, b'committed')]
+    expected.extend((f'row:{ordinal:03}', 0, _ROW) for ordinal in range(_COUNT))
     assert rows == expected
     return {'pid': os.getpid(), 'version': version, 'sqlite': sqlite3.sqlite_version, 'run': original['run'],
             'firstClose': True, 'competing': competitor, 'killed': killed, 'reopened': recovered,

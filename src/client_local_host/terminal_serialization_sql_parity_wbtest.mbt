@@ -22,17 +22,27 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
     Some(assets.fragment),
     assets.ordered,
   ).unwrap()
-  let manifests = request_program_module_manifests()
-  let (environment, publication) = request_query_publication_fixture()
+  let manifests = @publication_host.admit_client_compilation_manifests(
+    @environment.compiler_grammar_manifest_wire(),
+    @environment.compiler_barrier_contract_manifest_wire(),
+    100000,
+    10000,
+    100,
+  ).unwrap()
+  let (environment, publication) = backed_request_publication()
   for (sql, row_guard) in cases {
-    let (parent, input) = native_driver_parent(sql)
+    let (root, access, initial, parent, input) = backed_request_fixture()
+    let root_before = @resources.ledger_usage(root)
+    let frame = @resources.backed_preparation_original_frame(initial, input).unwrap()
+    let capture_bytes = sql.length().to_int64() + 32L
+    reserve_request_snapshot(parent, input, capture_bytes, capture_bytes).unwrap()
     assert_eq(
       prepare_request_native_query_computation(
         parent,
         input,
         sql,
-        @frontend.Sql,
-        native_json_reader,
+        @frontend.Text,
+        submitted_request_source_reader,
         environment,
         publication,
         [],
@@ -161,13 +171,23 @@ test "original parity SQL 72 and 73 reach terminal Content input with the checke
       let generated = @publication.finish_content_bytes(encoder).unwrap()
       assert_eq(body.to_string(), "{\"id\":1}\n{\"id\":2}\n")
       assert_eq((generated.row_count, generated.size_bytes), (2, 18))
+      @memory_test.assert_original_body(
+        "content",
+        "rows.jsonl",
+        @utf8.encode(body.to_string()),
+        b"{\"id\":1}\n{\"id\":2}\n",
+      )
       assert_eq(
         generated.content_cid,
         "sha256:c63f6dd68b68601e7315ea40d28bc34e55379e4fa65f82b1d32228429aeafcde",
       )
     }
     assert_true(cleanup_installed_managed_terminal_serialization(run).unwrap())
-    retire_installed_managed_run(run).unwrap()
+    assert_true(retire_installed_managed_run(run) is Err(Resource(Unavailable)))
     assert_eq(@resources.ledger_usage(parent.ledger).live_reservations, 0)
+    assert_eq(@resources.ledger_usage(root), root_before)
+    @resources.report_imported_child_ledger(frame).unwrap()
+    @resources.retire_backed_execution_live_child_after_owner_ack(access, input).unwrap()
+    retire_installed_managed_run(run).unwrap()
   }
 }

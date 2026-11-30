@@ -55,7 +55,7 @@ pub fn client_local_journal_custody_record(
     ("device", generation.0.to_string()),
     ("inode", generation.1.to_string()),
     ("intent_cid", intent_cid),
-    ("version", "actql-native-local-journal-custody/0.1"),
+    ("version", CLIENT_LOCAL_JOURNAL_CUSTODY_VERSION),
   ])
 }
 
@@ -82,12 +82,16 @@ pub fn client_local_initialization_body(
       return Err(InvalidOriginal)
     }
   }
-  let wire = @utf8.decode(account_original) catch {
-    _ => return Err(InvalidOriginal)
-  }
-  guard @authorization.admit_account_configuration_json(wire) is Ok(original) &&
-    original.configuration_cid() == account.configuration_cid() else {
-    return Err(InvalidOriginal)
+  // An already admitted wire keeps the actual immutable original. Typed
+  // admission and other same-CID encodings still use the existing proof.
+  if !account.retains_original_bytes(account_original) {
+    let wire = @utf8.decode(account_original) catch {
+      _ => return Err(InvalidOriginal)
+    }
+    guard @authorization.admit_account_configuration_json(wire) is Ok(original) &&
+      original.configuration_cid() == account.configuration_cid() else {
+      return Err(InvalidOriginal)
+    }
   }
   client_local_initialization_record_body([
     account.account_id(),

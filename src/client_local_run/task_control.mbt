@@ -100,3 +100,104 @@ pub fn command_local_compute_task_control(
     host.plan.execution_context_cid,
   )
 }
+
+///|
+/// The original managed task routes. Physical adapters still own provider
+/// calls, current checks and pauses. Only the three work phases spend quantum.
+pub(all) enum LocalManagedTaskPhase {
+  StartTask
+  FeedTask
+  ExecuteTask
+  PrepareTaskFinalization
+  FinalizeTask
+  CompleteTask
+  ObserveTask
+} derive(Eq, Debug)
+
+///|
+pub fn select_local_managed_task_phase(
+  completed~ : Bool,
+  invoked~ : Bool,
+  operations_bound~ : Bool,
+  input_pending~ : Bool,
+  progress_seen~ : Bool,
+  progress_paused~ : Bool,
+  progress_complete~ : Bool,
+  finalization_invoked~ : Bool,
+) -> LocalManagedTaskPhase {
+  if completed {
+    ObserveTask
+  } else if !invoked {
+    if operations_bound || progress_seen || finalization_invoked {
+      ObserveTask
+    } else {
+      StartTask
+    }
+  } else if !operations_bound {
+    ObserveTask
+  } else if input_pending {
+    FeedTask
+  } else if progress_paused {
+    ObserveTask
+  } else {
+    match (finalization_invoked, progress_complete) {
+      (false, false) => ExecuteTask
+      (false, true) => PrepareTaskFinalization
+      (true, false) => FinalizeTask
+      (true, true) => CompleteTask
+    }
+  }
+}
+
+///|
+fn LocalManagedTaskPhase::order(self : LocalManagedTaskPhase) -> Int {
+  match self {
+    StartTask => 0
+    FeedTask => 1
+    ExecuteTask => 2
+    PrepareTaskFinalization => 3
+    FinalizeTask => 4
+    CompleteTask => 5
+    ObserveTask => 6
+  }
+}
+
+///|
+fn LocalManagedTaskPhase::spends_quantum(self : LocalManagedTaskPhase) -> Bool {
+  match self {
+    FeedTask | ExecuteTask | FinalizeTask => true
+    _ => false
+  }
+}
+
+///|
+/// Advance distinct phases of the same original task within one original Read.
+/// A repeated phase, a second quantum, an effect or any pause returns control
+/// to the Host. Strict phase order bounds administrative work independently
+/// of result size, and each delegated phase still checks its own authority.
+pub fn advance_local_managed_task(
+  next : () -> LocalManagedTaskPhase,
+  advance : (LocalManagedTaskPhase) -> Int,
+  same_read : () -> Result[Bool, Int],
+) -> Int {
+  let mut phase = next()
+  let mut spent = false
+  while true {
+    let code = advance(phase)
+    if code != 0 {
+      return code
+    }
+    spent = spent || phase.spends_quantum()
+    let following = next()
+    if following.order() <= phase.order() ||
+      (spent && following.spends_quantum()) {
+      return 0
+    }
+    match same_read() {
+      Err(code) => return code
+      Ok(false) => return 0
+      Ok(true) => phase = following
+    }
+  }
+  0
+}

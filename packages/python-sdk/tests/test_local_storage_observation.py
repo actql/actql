@@ -50,6 +50,7 @@ class LocalPhysicalObservationTests(unittest.TestCase):
                        side_effect=lambda *a, **k: connect(*a, **(k | {'factory': LostCommit}))):
                 with self.store(Path(directory) / 'core.sqlite') as store:
                     write = ByteWrite('original', None, b'original-core-bytes')
+                    writes_before_exchange = store._connection.writes
                     store._connection.lose = True
                     with self.assertRaises(LocalStorageCommitUnknown) as caught:
                         store.compare_exchange(write.key, None, write.payload)
@@ -57,7 +58,7 @@ class LocalPhysicalObservationTests(unittest.TestCase):
                     self.assertRegex(str(caught.exception.__cause__), 'physical acknowledgement lost')
                     self.assertEqual(store.read_exchange(write), StoredBytes(0, write.payload))
                     self.assertEqual(store.read_exchange(write), StoredBytes(0, write.payload))
-                    self.assertEqual(store._connection.writes, 1)
+                    self.assertEqual(store._connection.writes, writes_before_exchange + 1)
 
     def test_equal_bytes_at_a_later_generation_do_not_confirm_the_old_write(self) -> None:
         with TemporaryDirectory(prefix='actql-local-cas-revision-') as directory:

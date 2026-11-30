@@ -32,14 +32,20 @@ class StoreInventoryFactsTests(unittest.TestCase):
             count = [2]
             def call(family, name, *args):
                 if family == 'publication_commit_export' and name == 'result_count': return count[0]
-                if family == 'publication_commit_export' and name == 'validate_payload_binding' and args[1] == record.handle:
-                    self.assertEqual(args, (23, 72, 31, 1, 1))
+                if family == 'publication_commit_export' and name == 'acquire_reader_evidence' and args[1] == record.handle:
+                    ticket = core._next_ticket - 1
+                    self.assertEqual(args[:6], (23, 72, 31, 1, 1, ticket))
+                    self.assertGreater(args[6], 237)
                     calls.append((family, name, args))
-                    return state['binding']
-                if family == 'payload_record' and name == 'validate_snapshot' and args[0] == record.handle:
-                    self.assertEqual(args[2], 31)
+                    if state['binding']:
+                        return state['binding']
+                    return file_fixture.reader_evidence_receipt(500 + ticket, code=state['snapshot'])
+                if family == 'publication_commit_export' and name == 'validate_sealed_reader_facts' and args[1] == record.handle:
+                    self.assertEqual(args, (23, 72, 31, 1, 1, second.pending_input.handle))
                     calls.append((family, name, args))
-                    return state['snapshot']
+                    return state['binding'] or (state['snapshot'] - 1024 if state['snapshot'] else 0)
+                if family == 'buffer' and name == 'close' and second.pending_input is not None and args[0] == second.pending_input.handle:
+                    return -9 if core._cleanup(second.pending_input.ticket) != 0 else 0
                 return original(family, name, *args)
             core._call = call
             store.compare_exchange('second-original', None, b'second-sealed')
@@ -60,16 +66,15 @@ class StoreInventoryFactsTests(unittest.TestCase):
         with self.fixture() as (caller, core, _, _, _, _, first, second, _, _):
             original = core._call
             def check(family, name, *args):
-                if family == 'publication' and name in ('prepare_lookup', 'prepare_observation',
-                        'observation_exact_index', 'finish_observation'):
+                if (family == 'publication' and name in ('prepare_lookup', 'prepare_observation', 'advance_wait_observation')
+                        or family == 'publication_commit_export' and name == 'produce_lookup_dependencies'):
                     self.assertTrue(first._active and second._active)
                     self.assertIsNotNone(first._reader.descriptor)
                     self.assertIsNotNone(second._reader.descriptor)
                 return original(family, name, *args)
             core._call = check
             caller.prepare()
-            self.assertEqual(caller.advance(7).work, 2)
-            self.assertEqual(caller.finish(), 'adopt_committed_index')
+            self.assertEqual(caller.advance_wait(7), (2, 'adopt_committed_index'))
             self.assertIsNotNone(first.pending_input)
             self.assertIsNotNone(second.pending_input)
 
@@ -100,11 +105,11 @@ class StoreInventoryFactsTests(unittest.TestCase):
             caller.prepare()
             original = core._call
             def change(family, name, *args):
-                if family == 'publication' and name == 'finish_observation':
+                if family == 'publication' and name == 'advance_wait_observation':
                     (path1 / 'payload-original').write_bytes(b'changed during finish')
                 return original(family, name, *args)
             core._call = change
-            with self.assertRaises(LocalFileError): caller.finish()
+            with self.assertRaises(LocalFileError): caller.advance_wait(7)
             self.assertIsNotNone(first.pending_input)
             self.assertIsNotNone(second.pending_input)
             self.assertIsNotNone(caller._response.pending_input)

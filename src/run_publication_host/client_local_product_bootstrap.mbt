@@ -65,6 +65,104 @@ pub fn client_local_product_sdk_bootstrap_with_account(
 }
 
 ///|
+// Node's existing standard Account factory issues lowercase version-four UUIDs.
+fn product_standard_local_account_id(value : String) -> Bool {
+  if value.length() != 42 ||
+    !value.has_prefix("local-") ||
+    value[20] != '4' ||
+    !(value[25] == '8' ||
+    value[25] == '9' ||
+    value[25] == 'a' ||
+    value[25] == 'b') {
+    return false
+  }
+  for index in 6..<42 {
+    let c = value[index]
+    if index == 14 || index == 19 || index == 24 || index == 29 {
+      if c != '-' {
+        return false
+      }
+    } else if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn product_standard_bootstrap_account_matches_control(
+  account : @authorization.AdmittedAccountConfiguration,
+  principal : String,
+  control_connection : String,
+) -> Bool {
+  product_standard_local_account_id(account.account_id()) &&
+  account.bootstrap_profile() == Some(@authorization.local_standard_profile_identity()) &&
+  @authorization.evaluate_account(account, {
+    principal,
+    connection: control_connection,
+    resource: "run",
+    operation: "submit",
+  }) is @authorization.Allow(_)
+}
+
+///|
+/// Resolve the original standard control tuple against the actual Local
+/// caller. The caller supplies the Account and SDK read selection already
+/// joined to this installation's exact retained source and settings. Current
+/// per-operation Account permission remains a separate observation.
+pub fn client_local_product_standard_installation_control(
+  installation : ClientLocalJournalInstallationOriginal,
+  account : @authorization.AdmittedAccountConfiguration,
+  read : @publication.LocalSDKResultReadSelection,
+  observed_principal : String,
+) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+  let (principal, connection, _, _, _, _, _) =
+    @publication.local_sdk_result_read_selection_parameters(read)
+  guard principal == observed_principal &&
+    account.configuration_cid() == installation.account_configuration_cid &&
+    @publication.local_sdk_result_read_selection_uses_requested_named_authority(read) &&
+    product_standard_bootstrap_account_matches_control(account, principal, connection) else {
+    return Err(UnsupportedAsset)
+  }
+  Ok((principal, connection))
+}
+
+///|
+/// Assemble the first installed SDK originals for the standard Local Account
+/// selected by the Host. Keep that Account's exact admitted bytes, including
+/// its control subjects. Retained installations read their original material.
+pub fn client_local_product_sdk_bootstrap_with_standard_account(
+  configuration_root : String,
+  observed_at : String,
+  account : @authorization.AdmittedAccountConfiguration,
+  account_original : Bytes,
+  principal : String,
+  control_connection : String,
+) -> Result[
+  ClientLocalProductSDKBootstrapOriginals,
+  ClientLocalProductConfigurationIssue,
+] {
+  guard account_original.length() > 0 && account_original.length() <= 65536 else {
+    return Err(ConfigurationLimit)
+  }
+  guard account.retains_original_bytes(account_original) &&
+    product_standard_bootstrap_account_matches_control(
+      account, principal, control_connection,
+    ) else {
+    return Err(UnsupportedAsset)
+  }
+  let wire = @utf8.decode(account_original) catch {
+    _ => return Err(UnsupportedAsset)
+  }
+  product_sdk_bootstrap_originals(
+    configuration_root,
+    observed_at,
+    RequestedNamedOriginal,
+    standard_account=Some({ wire, principal, control_connection, }),
+  )
+}
+
+///|
 /// First-adoption metadata for the selected Mock Account and target subjects.
 pub fn client_local_product_sdk_mock_bootstrap_originals(
   configuration_root : String,
@@ -149,6 +247,7 @@ fn product_sdk_bootstrap_originals(
   )? = None,
   file_account? : (String, String)? = None,
   protected_account? : Bytes? = None,
+  standard_account? : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductSDKBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -157,10 +256,11 @@ fn product_sdk_bootstrap_originals(
     product_bootstrap_originals(
       configuration_root,
       observed_at,
-      scope is RequestedOriginal,
+      scope is (RequestedOriginal | RequestedNamedOriginal),
       mock~,
       mock_preparation~,
       file_account~,
+      standard_account~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
@@ -176,15 +276,19 @@ fn product_sdk_bootstrap_originals(
   let policy = @utf8.decode(original.common.result_policy) catch {
     _ => return Err(InvalidResultPolicy)
   }
-  let connection = match file_account {
-    Some((control, _)) => control
-    None => "local"
+  let connection = match (standard_account, file_account) {
+    (Some(account), _) => account.control_connection
+    (None, Some((control, _))) => control
+    (None, None) => "local"
   }
   let read = match
     @publication.issue_local_sdk_result_read_selection(
       client_local_run_policy_profile_cid(profile),
       product_cid(policy),
       scope~,
+      principal=standard_account
+        .map(account => account.principal)
+        .unwrap_or("local-cli"),
       connection~,
       accepted_run_policy=file_account is Some(_),
     ) {
@@ -218,6 +322,7 @@ fn product_bootstrap_originals(
     (@authorization.AccountConfigurationConstruction) -> Bool,
   )? = None,
   file_account? : (String, String)? = None,
+  standard_account? : ProductStandardBootstrapAccount? = None,
 ) -> Result[
   ClientLocalProductBootstrapOriginals,
   ClientLocalProductConfigurationIssue,
@@ -232,6 +337,7 @@ fn product_bootstrap_originals(
       mock~,
       mock_preparation~,
       file_account~,
+      standard_account~,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
