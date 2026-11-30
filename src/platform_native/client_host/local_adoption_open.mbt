@@ -19,6 +19,7 @@ fn begin_native_local_host_adoption_original(
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
   retained_sdk_read? : Bool = false,
+  initialization? : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> Result[NativeLocalAdoptionSession, NativeLocalAdoptionIssue] {
   if !local_adoption_name(state_name) ||
     !local_adoption_name(source_name) ||
@@ -310,6 +311,7 @@ fn begin_native_local_host_adoption_original(
     intent_generation,
     intent_cid,
     canonical_journal,
+    initialization,
     closed: false,
     close_pending: false,
     read_cleanup: None,

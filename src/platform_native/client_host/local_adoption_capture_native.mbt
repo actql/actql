@@ -193,6 +193,7 @@ pub fn NativeLocalAdoptionCapture::open(
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
   retained_sdk_read? : Bool = false,
+  initialization? : NativeLocalJournalInitialization = WithOperationCustody,
 ) -> NativeLocalAdoptionCaptureReply {
   if self.closing {
     return self.reply(OpenCapturedAdoption, Some(AdoptionCaptureClosed))
@@ -235,6 +236,7 @@ pub fn NativeLocalAdoptionCapture::open(
         construction~,
         canonical_journal~,
         retained_sdk_read~,
+        initialization~,
       ) {
       Ok(session) => AdoptionAcquired(session)
       Err(issue) => {

@@ -1,16 +1,28 @@
 ///|
+/// Initial operation custody comes from the already selected installation.
+/// Original signing material, if present, is consumed by the same Write.
+pub(all) enum NativeLocalJournalInitialization {
+  SharedGenesis
+  WithOperationCustody
+}
+
+///|
 // Only trusted assembly invokes this with its original one-time physical
 // claim. No public API treats missing rows as permission to initialize.
 fn initialize_native_local_client_custody(
   database : @sqlite.Database,
   crypto : @crypto.Library,
   adoption : Bytes,
+  initialization? : NativeLocalJournalInitialization = WithOperationCustody,
   settings? : NativeLocalConfigurationSelection? = None,
   initial_signing? : NativeLocalInitialSigningCapture? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   canonical_queries? : NativeLocalJournalReadQueries? = None,
   canonical_adoption? : @host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if initialization is SharedGenesis && initial_signing is Some(_) {
+    return Err(InvalidInput)
+  }
   if canonical_adoption is Some(original) {
     let target = @host.client_local_journal_adoption_point().key
     guard canonical_queries is Some(_) &&
@@ -58,15 +70,7 @@ fn initialize_native_local_client_custody(
     })
     .bind(_ => insert_native_journal_genesis(database, crypto, bootstrap))
     .bind(_ => {
-      // Native operator controls belong only to installations that select
-      // their independent originals. The shared Journal core is identical.
-      let roles = @host.client_local_product_sdk_settings().file_names()
-      let operations_selected = initial_signing is Some(_) ||
-        (
-          settings is Some(selected) &&
-          selected.files.any(file => !roles.contains(file.name))
-        )
-      if canonical_adoption is None || operations_selected {
+      if initialization is WithOperationCustody {
         initialize_native_journal_operation_custody(
           database, crypto, adoption, initial_signing, bootstrap,
         )

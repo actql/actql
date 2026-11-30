@@ -442,6 +442,7 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
         },
         initialize,
         retained_sdk_read=!initialize,
+        initialization=@local_host.SharedGenesis,
       ),
       stage=Some("adoption-open"),
     ),
