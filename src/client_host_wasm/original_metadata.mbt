@@ -181,21 +181,15 @@ fn original_standard_sdk_control(
   }
   guard required_text(fields, "observed_principal") is Some(observed) &&
     required_text(fields, "live_account") is Some(live_account) &&
-    account.retains_original_bytes(@utf8.encode(live_account)) &&
-    @publication.admit_local_sdk_result_read_selection(
+    @host.admit_client_local_product_retained_standard_sdk_control(
+      installation.original,
+      account,
       wire,
       cids.profile,
       cids.policy,
-      principal=observed,
-      connection~,
-      requested_named=true,
-    )
-    is Ok(read) &&
-    @host.client_local_product_standard_installation_control(
-      installation.original,
-      account,
-      read,
+      connection,
       observed,
+      @utf8.encode(live_account),
     )
     is Ok((principal, verified_connection)) else {
     return Err(-32)

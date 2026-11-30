@@ -107,6 +107,8 @@ pub fn admit_client_local_node_values_execution_owner_receipt(ClientRequestIdent
 
 pub fn admit_client_local_node_values_policy(Bytes, ClientLocalNodeValuesInstalledPolicy, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
+pub fn admit_client_local_product_retained_standard_sdk_control(ClientLocalJournalInstallationOriginal, @execution_authorization.AdmittedAccountConfiguration, String, String, String, String, String, Bytes) -> Result[(String, String), ClientLocalProductConfigurationIssue]
+
 pub fn admit_client_local_run_policy_original(Bytes, ClientLocalRunPolicyProfile, ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract, String, String, admit_alternate_read_selection? : ((String) -> Bool)?) -> Result[ClientLocalRunPolicyOriginal, ClientLocalRunPolicyProfileIssue]
 
 pub fn admit_client_local_run_policy_profile(String, ClientLocalProductCommonOriginals) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue]

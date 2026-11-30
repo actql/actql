@@ -251,8 +251,14 @@ test "standard SDK bootstrap keeps the selected Node Account and results Store o
     Ok((principal, connection)),
   )
   assert_eq(
-    client_local_product_standard_installation_control(
-      installation, account, retained, "another",
+    admit_client_local_product_retained_standard_sdk_control(
+      installation, account, read_wire, profile, policy, connection, principal, bytes,
+    ),
+    Ok((principal, connection)),
+  )
+  assert_eq(
+    admit_client_local_product_retained_standard_sdk_control(
+      installation, account, read_wire, profile, policy, connection, "another", bytes,
     ),
     Err(UnsupportedAsset),
   )
@@ -261,6 +267,19 @@ test "standard SDK bootstrap keeps the selected Node Account and results Store o
     configured_connections: ["other-source"],
   }).unwrap()
   let foreign = @authorization.admit_account_configuration_json(foreign_wire).unwrap()
+  assert_eq(
+    admit_client_local_product_retained_standard_sdk_control(
+      installation,
+      account,
+      read_wire,
+      profile,
+      policy,
+      connection,
+      principal,
+      @utf8.encode(foreign_wire),
+    ),
+    Err(UnsupportedAsset),
+  )
   assert_eq(
     client_local_product_standard_installation_control(
       installation,

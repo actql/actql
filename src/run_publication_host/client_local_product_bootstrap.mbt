@@ -201,6 +201,37 @@ pub fn client_local_product_standard_installation_control(
 }
 
 ///|
+/// Verify the named SDK read against the original adopted and current Account.
+/// The transport supplies the bounded, current Account bytes and physical
+/// caller observation. Per-operation permission is still checked by the reader.
+pub fn admit_client_local_product_retained_standard_sdk_control(
+  installation : ClientLocalJournalInstallationOriginal,
+  account : @authorization.AdmittedAccountConfiguration,
+  read_wire : String,
+  profile_cid : String,
+  result_policy_cid : String,
+  connection : String,
+  observed_principal : String,
+  live_account : Bytes,
+) -> Result[(String, String), ClientLocalProductConfigurationIssue] {
+  guard account.retains_original_bytes(live_account) &&
+    @publication.admit_local_sdk_result_read_selection(
+      read_wire,
+      profile_cid,
+      result_policy_cid,
+      principal=observed_principal,
+      connection~,
+      requested_named=true,
+    )
+    is Ok(read) else {
+    return Err(UnsupportedAsset)
+  }
+  client_local_product_standard_installation_control(
+    installation, account, read, observed_principal,
+  )
+}
+
+///|
 /// Assemble the first installed SDK originals for the standard Local Account
 /// selected by the Host. Keep that Account's exact admitted bytes, including
 /// its control subjects. Retained installations read their original material.
