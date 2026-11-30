@@ -27478,8 +27478,6 @@
             "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal",
             "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal#2",
             "openInstalledHost/ingress/ingress/ingress/observed/observed",
-            "openInstalledHost/ingress/ingress/ingress#2",
-            "openInstalledHost/ingress/ingress/ingress#3",
             "openInstalledHost/ingress/ingress/ingress#4",
             "openInstalledHost/ingress/ingress/ingress#5",
             "openInstalledHost/ingress/ingress#10",
@@ -27489,7 +27487,6 @@
             "openInstalledHost/ingress/ingress#4",
             "openInstalledHost/ingress/ingress#5",
             "openInstalledHost/ingress/ingress#6",
-            "openInstalledHost/ingress/ingress#7",
             "openInstalledHost/ingress/ingress#8",
             "openInstalledHost/ingress/ingress#9",
             "openInstalledHost/ingress/init:attach/init:attach",
@@ -27553,7 +27550,10 @@
             "openInstalledHost/withRunMetadata/observe/observe/init:readSnapshot/init:readSnapshot",
             "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
             "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
-            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2"
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2",
+            "openInstalledHost/ingress/ingress/ingress#6",
+            "openInstalledHost/ingress/ingress/ingress#7",
+            "openInstalledHost/ingress/ingress#12"
           ],
           "exports": [],
           "attributes": {
@@ -27631,6 +27631,85 @@
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
                 "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "openInstalledHost/ingress/ingress/fund/fund",
+            "openInstalledHost/ingress/ingress/ingress#2",
+            "openInstalledHost/ingress/ingress/ingress#3",
+            "openInstalledHost/ingress/ingress#7"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "cancelRequest: request => {"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "return cancellation.cancelRequest(scope, request.requestId, fund, authorized,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const authorized = cancellationCurrent(request, false);"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');\n        workspace.begin(request);"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "(run, live) => publication.observeRequestCancellationTerminal(run, live, fund),"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if (!authorized()) throw clientOperationError('ClientRequestCancellationDenied');"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "ref => {dispatch.cancel(ref);});"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "encode: (bytes: number, nodes: number, depth: number) => workspace.journalConstruction(request, bytes, nodes, depth)};"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+                "anchor": "#export_name(\"clientPrepareNodeRequestCancellation\")"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_request_cancellation_original_wbtest.mbt",
+                "anchor": "test \"request cancellation reads one genuine accepted request and immutable receipt\""
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation loss ${phase} keeps the original lookup without inventing acceptance"
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation already-terminal observation does not invent its Run outcome"
               }
             ]
           }
@@ -28023,6 +28102,15 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/ingress/ingress/fund/fund",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/ingress/ingress/ingress",
           "parameters": [
             "target",
@@ -28054,6 +28142,21 @@
         {
           "name": "openInstalledHost/ingress/ingress/ingress#2",
           "parameters": [
+            "run",
+            "live"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#3",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#4",
+          "parameters": [
             "target",
             "fund",
             "current"
@@ -28061,21 +28164,21 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/ingress/ingress/ingress#3",
-          "parameters": [
-            "owner"
-          ],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/ingress/ingress/ingress#4",
-          "parameters": [
-            "owner"
-          ],
-          "async": false
-        },
-        {
           "name": "openInstalledHost/ingress/ingress/ingress#5",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#6",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#7",
           "parameters": [
             "owner"
           ],
@@ -28090,6 +28193,13 @@
         },
         {
           "name": "openInstalledHost/ingress/ingress#11",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#12",
           "parameters": [
             "request",
             "consume"
@@ -32912,7 +33022,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "d9e293285012bffb46eab1cc9cb1278145ed6303ed5c87d797072668815ed2b9"
+      "sha256": "31eaa325d8bbf79b808ec2259b33cc4d17a215fefd2846926b9fed1b077d5251"
     },
     {
       "module": "adapters/host-node/initial-control-host-input.mjs",

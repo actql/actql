@@ -158589,7 +158589,7 @@
     },
     {
       "module": "adapters/host-node/client-values-cancellation.mjs",
-      "sha256": "8c6d5d2b0a3c9660879b0d68ccb62b4bdbd9da7a1347e27622f3165d7f9cefa4",
+      "sha256": "9aa580184a09ec5c74bfe96d19c40df85b48956c792d1500211b0965d8a9e723",
       "exports": [
         "installNodeValuesCancellation"
       ],
@@ -158668,6 +158668,71 @@
         },
         {
           "name": "installNodeValuesCancellation/init:cancel/init:cancel/init:cancel#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest",
+          "parameters": [
+            "scope",
+            "requestId",
+            "fund",
+            "current",
+            "terminal",
+            "stop"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/confirmed/confirmed",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/confirmed/confirmed/confirmed",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+          "parameters": [
+            "authority"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+          "parameters": [
+            "guard",
+            "mutation"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest/raw/raw",
+          "parameters": [
+            "run"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/scoped/scoped/scoped",
           "parameters": [],
           "async": false
         },
@@ -158815,6 +158880,90 @@
               {
                 "path": "src/run_publication_host/client_cancellation_journal_operation_wbtest.mbt",
                 "anchor": "shared cancellation terminal current and capacity are distinct from physical stop"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/confirmed/confirmed",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/confirmed/confirmed/confirmed",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest/init:cancelRequest/raw/raw",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/init:cancelRequest#2",
+            "installNodeValuesCancellation/init:cancelRequest/init:cancelRequest/scoped/scoped/scoped"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "cancelRequest(scope: RequestScope, requestId: string, fund: Funding"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "let result: WireRequestCancellation = Object.freeze({requestId, kind});"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid});"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "return journal.epoch.withOriginal(rows, fund.body, authority => {"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "const scoped = (rows: Rows) => () => rows.matchExact([]) && current() === true;"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "if (staged !== undefined && !rolledBack) {"
+              },
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "runtime.clientConfirmNodeRequestCancellation(pending.plan, namespaceId, authorityScopeCid, requestId,"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "if (staged !== undefined && response.ref !== undefined) stop(response.ref);"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-cancellation.mts",
+                "anchor": "point, authority.authenticate, run => terminal(run, live), fund.submission, fund.run, fund.encode, live);"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/connectors_builtin_node/client_node_values_cancellation_bridge.mbt",
+                "anchor": "#export_name(\"clientVisitNodeRequestCancellationStorage\")"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_request_cancellation_original_wbtest.mbt",
+                "anchor": "test \"request cancellation reads one genuine accepted request and immutable receipt\""
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation loss ${phase} keeps the original lookup without inventing acceptance"
               }
             ]
           }
@@ -159700,7 +159849,7 @@
     },
     {
       "module": "adapters/host-node/client-values-publication-installation.mjs",
-      "sha256": "4fc2b247adbedcb82687101bdae22999c5470f6b0157e02ce85692a5c5a15432",
+      "sha256": "bd5188e2425acd5ca4fe9d51974828d1f61183c63162f67b21e96af528cb7cfb",
       "exports": [
         "bindNodeValuesPublicationInstallation"
       ],
@@ -159823,6 +159972,34 @@
             "rows",
             "current"
           ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+          "parameters": [
+            "run",
+            "journalCurrent",
+            "fund"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+          "parameters": [
+            "installation"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/current/current",
+          "parameters": [],
           "async": false
         },
         {
@@ -160920,6 +161097,81 @@
               {
                 "path": "src/client_local_run/sdk_delivery_terminal_wbtest.mbt",
                 "anchor": "SDK terminal observes actual saved receipt after lost ACK without proposing replay"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+            "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+            "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal",
+            "bindNodeValuesPublicationInstallation/installation/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/init:observeRequestCancellationTerminal/current/current"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "observeRequestCancellationTerminal(run: object, journalCurrent: () => boolean, fund: SavedFunding): boolean {"
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "return observed;"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "database.observePhysical() === physical && observeAuthority() === authority;"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "return journal.withPublisherInstallation(moon, installation => database.store.read(rows => {"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "const current = () => journalCurrent() === true && rows.matchExact([]) &&"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "throw new TypeError('InvalidClientNodeValuesRequestCancellationPublication');"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+                "anchor": "local_sdk_delivery_deletion_fence_for_request_cancellation("
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-values-publication-installation.mts",
+                "anchor": "physicalPayloadRead(rows, fund), current));"
+              }
+            ],
+            "extension": [
+              {
+                "path": "src/connectors_builtin_node/client_node_values_stored_publication.mbt",
+                "anchor": "#export_name(\"clientObserveNodeValuesRequestCancellationPublication\")"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_request_cancellation_original_wbtest.mbt",
+                "anchor": "test \"request cancellation reads one genuine accepted request and immutable receipt\""
+              },
+              {
+                "path": "adapters/host-node/client-cancel-response-loss.test.mjs",
+                "anchor": "request cancellation already-terminal observation does not invent its Run outcome"
               }
             ]
           }
