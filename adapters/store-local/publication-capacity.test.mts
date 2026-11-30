@@ -1,9 +1,9 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
-async function fixture(t,options) {
+async function fixture(t: TestContext, options: {capacityBytes: number; maxObjectBytes: number; maxObjects: number}) {
  const directory=await mkdtemp('/tmp/store-budget-exact-');
  const store=await openLocalPublicationStore({directory,storeAuthorityCid:'sha256:'+'0'.repeat(64),maxContractNodes:4096,maxContractDepth:64,...options},createPublicationContractControlFixture());
  t.after(async()=>{await store.close();await rm(directory,{recursive:true,force:true});});return {store};
@@ -11,7 +11,7 @@ async function fixture(t,options) {
 
 test('per-kind publication quote accepts exact and rejects one-byte-short Store capacity', async t => {
   const {completedPublicationCapacity} = await import('../host-common/publication-capacity.mjs');
-  const c = identity => ({identity, wire: JSON.stringify({identity})});
+  const c = (identity: string) => ({identity, wire: JSON.stringify({identity})});
   const plan = {runDefinition:c('run'),invocation:c('invocation'),
     results:Array.from({length:100},()=>({retention:c('retention'),evidenceContext:{inputRelationCids:[]}})),
     outputLimits:{maxWireBytes:68,maxSchemaBytes:128},contractLimits:{maxWireBytes:4096}};

@@ -6077,3 +6077,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/prepared-cleanup-bounded-diagnostics.test.d.mts
 /adapters/store-local/private-evidence-wire-limit.test.mjs
 /adapters/store-local/private-evidence-wire-limit.test.d.mts
+/adapters/store-local/publication-capacity.test.mjs
+/adapters/store-local/publication-capacity.test.d.mts
+/adapters/store-local/original-model-storage-dimensions.test.mjs
+/adapters/store-local/original-model-storage-dimensions.test.d.mts
+/adapters/store-local/semantic-read-work.test.mjs
+/adapters/store-local/semantic-read-work.test.d.mts
+/adapters/store-local/shared-read.test.mjs
+/adapters/store-local/shared-read.test.d.mts

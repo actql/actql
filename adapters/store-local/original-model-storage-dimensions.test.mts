@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, readdir, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -9,7 +9,7 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 
 // Real Store/configuration and filesystem, explicit protocol-control double.
 // These DATA dimensions neither authenticate storage nor supply a byte grant.
-async function fixture(t, suffix, withKey = true) {
+async function fixture(t: TestContext, suffix: string, withKey = true) {
   const root = await mkdtemp(join(tmpdir(), 'actql-c-store-dimensions-'));
   const directory = join(root, suffix);
   const options = {directory,
@@ -40,6 +40,7 @@ test('dimensions come from the immutable original Store and distinguish UTF16 fr
   const projected = store.originalModelStorageDimensions();
   assert.equal(Object.isFrozen(projected), true);
   assert.equal(Object.values(projected).every(Number.isSafeInteger), true);
+  // @ts-expect-error: Deliberately try to overwrite the frozen original sizes.
   assert.throws(() => { projected.directoryCodeUnits = 0; }, TypeError);
   options.directory = '/not-the-original-store';
   options.privateEvidenceKey = Buffer.alloc(1);
@@ -51,7 +52,9 @@ test('dimensions come from the immutable original Store and distinguish UTF16 fr
 test('different actual Store receivers project their own dimensions, never an argument', async t => {
   const first = await fixture(t, 'a');
   const second = await fixture(t, 'longer-name');
+  // @ts-expect-error: An extra argument cannot change the actual receiver.
   const one = first.store.originalModelStorageDimensions({directoryCodeUnits: 0});
+  // @ts-expect-error: Another Store's observation grants no sizing authority.
   const two = second.store.originalModelStorageDimensions(one);
   assert.equal(one.directoryCodeUnits, first.directory.length);
   assert.equal(two.directoryCodeUnits, second.directory.length);

@@ -1,11 +1,13 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, rmdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createLocalRetainedStore, validateLocalStoreConfiguration} from './files.mjs';
 
-async function fixture(t, options = {}) {
+type StoreOptions = Parameters<typeof createLocalRetainedStore>[0];
+
+async function fixture(t: TestContext, options: Partial<StoreOptions> = {}) {
   const parentDirectory = await mkdtemp(join(tmpdir(), 'actql-shared-read-'));
   const store = await createLocalRetainedStore({parentDirectory, capacityBytes: 100,
     maxFrameBytes: 4, maxReadersPerBody: 2, maxReadBufferBytes: 8, ...options});
@@ -22,7 +24,7 @@ test('separate bounded read pins survive until each consumer confirms stop', asy
   assert.equal(store.status().activeReaders, 2);
   assert.equal(store.status().reservedReadBufferBytes, 6);
   assert.throws(() => body.delegateRead('consumer-c'), {code: 'StoreReaderBusy'});
-  const report = lease => ({version: lease.version, session: lease.session,
+  const report = (lease: typeof a.descriptor) => ({version: lease.version, session: lease.session,
     token: lease.token, bytes: lease.bytes, cid: lease.cid});
   assert.throws(() => a.finish(report(b.descriptor)), {code: 'ForeignStoreReadReport'});
   assert.equal(store.status().activeReaders, 2);
@@ -48,7 +50,7 @@ test('global reader-buffer admission refuses before issuing another borrow and r
   assert.equal(store.status().activeReaders, 1);
   assert.equal(store.status().reservedReadBufferBytes, 3);
   read.confirmStopped();
-  const chunks = [];
+  const chunks: Buffer[] = [];
   await body.consume(chunk => chunks.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(chunks).toString(), '[1]');
   assert.equal(store.status().reservedReadBufferBytes, 0);
@@ -57,11 +59,11 @@ test('global reader-buffer admission refuses before issuing another borrow and r
 test('cancelling one concurrent consumer neither frees its active buffer early nor cancels the other', {timeout: 3000}, async t => {
   const {store, body} = await fixture(t);
   const abort = new AbortController(), reason = Error('cancel-one');
-  let releaseA, releaseB, enteredA, enteredB;
-  const gateA = new Promise(resolve => { releaseA = resolve; });
-  const gateB = new Promise(resolve => { releaseB = resolve; });
-  const readyA = new Promise(resolve => { enteredA = resolve; });
-  const readyB = new Promise(resolve => { enteredB = resolve; });
+  let releaseA!: () => void, releaseB!: () => void, enteredA!: () => void, enteredB!: () => void;
+  const gateA = new Promise<void>(resolve => { releaseA = resolve; });
+  const gateB = new Promise<void>(resolve => { releaseB = resolve; });
+  const readyA = new Promise<void>(resolve => { enteredA = resolve; });
+  const readyB = new Promise<void>(resolve => { enteredB = resolve; });
   const a = body.consume(async () => { enteredA(); await gateA; }, abort.signal);
   const b = body.consume(async () => { enteredB(); await gateB; });
   try {

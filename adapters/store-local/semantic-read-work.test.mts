@@ -10,7 +10,7 @@ import {createPublicationContractControlFixture} from '../host-common/publicatio
 
 test('semantic Store reads hash the acquired original once, with no cross-read cache', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-work-'));
-  const digest = value => 'sha256:' + crypto.createHash('sha256').update(value).digest('hex');
+  const digest = (value: string) => 'sha256:' + crypto.createHash('sha256').update(value).digest('hex');
   const control = createPublicationContractControlFixture();
   const store = await openLocalPublicationStore({directory, storeAuthorityCid: digest('authority'),
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 16,
@@ -19,20 +19,22 @@ test('semantic Store reads hash the acquired original once, with no cross-read c
   const contract = control.seal('run_invocation', JSON.stringify({
     version: 'actql-run-invocation/0.1', invocation_template_cid: digest('template'),
     observation_set_cid: digest('observations'),
+  // @ts-expect-error: The control double ignores the supplied production limits.
   }), {maxWireBytes: 4096, maxNodes: 4096, maxDepth: 64});
-  const stored = await store.putPublicationContract('run_invocation', contract.wire);
+  type PhysicalContract = Extract<Awaited<ReturnType<typeof store.putPublicationContract>>, {physical: unknown}>;
+  const stored = await store.putPublicationContract('run_invocation', contract.wire) as PhysicalContract;
   const expected = Buffer.from(stored.contract.wire);
   const original = crypto.createHash;
   let fullBodyHashes = 0;
   crypto.createHash = function(...args) {
     const hash = Reflect.apply(original, this, args);
     const update = hash.update, finish = hash.digest;
-    const chunks = [];
-    hash.update = function(value, encoding) {
-      chunks.push(Buffer.from(value, encoding));
+    const chunks: Buffer[] = [];
+    hash.update = function(this: typeof hash, value: string | NodeJS.ArrayBufferView, encoding?: BufferEncoding) {
+      chunks.push(Buffer.from(value as string, encoding));
       return Reflect.apply(update, this, [value, encoding]);
     };
-    hash.digest = function(...values) {
+    hash.digest = function(this: typeof hash, ...values: [] | [crypto.BinaryToTextEncoding]) {
       if (Buffer.concat(chunks).equals(expected)) fullBodyHashes++;
       return Reflect.apply(finish, this, values);
     };
