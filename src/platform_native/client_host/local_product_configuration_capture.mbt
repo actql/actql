@@ -43,7 +43,7 @@ fn product_original_names(originals : Array[(String, Bytes)]) -> Bool {
   for index, original in originals {
     let name = original.0
     if !product_original_file_supported(name, original.1) ||
-      (index > 0 && originals[index - 1].0 >= name) {
+      (index > 0 && originals[index - 1].0.lexical_compare(name) >= 0) {
       return false
     }
   }
@@ -119,8 +119,9 @@ pub fn NativeLocalProductConfigurationCapture::stage_installation_configuration(
     _ => return Err(OriginalResourceScopePending)
   }
   let files = originals.copy()
-  files.sort_by((left, right) => left.0.compare(right.0))
-  guard product_original_names(files) && files[0].0 == "account.json" else {
+  files.sort_by((left, right) => left.0.lexical_compare(right.0))
+  guard product_original_names(files) &&
+    files.any(file => file.0 == "account.json") else {
     return Err(InvalidInput)
   }
   self.opening = ProductOpenUnconfirmed
@@ -231,12 +232,17 @@ fn NativeLocalStagedProduct::matches_selection(
     is Ok(Some(current_results)) &&
     current_results == self.results &&
     self.files.length() == settings.files.length() + 1 &&
-    self.files[0] == account else {
+    self.files.contains(account) else {
     return false
   }
-  for index, file in settings.files {
-    if self.files[index + 1] != (file.name, file.body, file.generation) {
-      return false
+  let mut index = 0
+  for original in self.files {
+    if original.0 != account.0 {
+      let file = settings.files[index]
+      if original != (file.name, file.body, file.generation) {
+        return false
+      }
+      index += 1
     }
   }
   true

@@ -42,6 +42,7 @@ test "SDK Product staging writes the selected originals into source once" {
   guard capture.opening is ProductStaged(staged) else {
     fail("the installed source proof was lost")
   }
+  assert_eq(staged.files.map(file => file.0), files.map(file => file.0))
   let roles = @host.client_local_product_sdk_settings()
   let selected = select_native_local_configuration(
     source,
