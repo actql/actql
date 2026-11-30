@@ -139,6 +139,7 @@ fn NativeLocalJournalOpenFailure::cleanup_read_prefix(
     let cleaned = match self.retained_read {
       Some(ReadAcquisitionFailure(original)) => original.retry_cleanup()
       Some(ReadPending(reader, _)) => reader.close()
+      Some(WritePending(writer, _)) => writer.cancel()
       None => Ok(())
       Some(issue) => return Err(issue)
     }

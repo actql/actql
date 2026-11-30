@@ -434,6 +434,7 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling? : Int? = None,
   root_ownership? : @filesystem.NativeFileOwnership? = None,
   canonical_storage? : NativePublicationSharedStorage? = None,
+  canonical_identity? : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -441,7 +442,8 @@ pub fn open_original_local_store_with_custody(
     max_record_bytes > 2147483647L {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
-  if canonical_storage is Some(_) && root_ownership is None {
+  if (canonical_storage is Some(_) && root_ownership is None) ||
+    (canonical_identity is Some(_) && (canonical_storage is None || !existing)) {
     return Err(RefusedBeforeAcquisition(InvalidConfiguration))
   }
   match original.enter_store() {
@@ -466,6 +468,7 @@ pub fn open_original_local_store_with_custody(
     operation_original=Some(original),
     root_ownership~,
     canonical_storage~,
+    canonical_identity~,
   )
   // Every failed constructor is retained before attempting the return scope.
   if result is Err(CleanupRequired(failure)) {
@@ -1170,6 +1173,7 @@ fn open_store_owned_with_custody(
   operation_original? : @sqlite.NativeStoreOperationOriginal? = None,
   root_ownership? : @filesystem.NativeFileOwnership? = None,
   canonical_storage? : NativePublicationSharedStorage? = None,
+  canonical_identity? : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   if capacity_bytes < 0L ||
     max_objects < 1L ||
@@ -1261,6 +1265,7 @@ fn open_store_owned_with_custody(
     match
       open_canonical_store_database(
         library, original, root, lock, root_path, max_record_bytes, storage, existing_only,
+        canonical_identity,
       ) {
       Ok((database, ownership)) => (database, Some(ownership))
       Err(failure) => return Err(CleanupRequired(failure))

@@ -400,6 +400,80 @@ fn LocalCommandPreparationOriginal::adopted_result_settings(
 }
 
 ///|
+fn local_sdk_product_host_settings(
+  parent : String,
+  roles : @run_host.ClientLocalProductSDKSettings,
+  runtime : LocalPackagedRuntime,
+) -> LocalHostSettings {
+  let (principal, connection) = @run_host.client_local_product_default_control()
+  {
+    account_file: roles.account,
+    account_id: principal,
+    principal,
+    connection,
+    state_parent: parent,
+    state_name: @run_host.client_local_journal_state_directory(),
+    managed_root: parent,
+    sqlite_library: runtime.sqlite,
+    signature_library: runtime.crypto,
+    ttl_ms: roles.journal_ttl_ms,
+    record_limit: roles.journal_record_limit,
+    snapshot_bytes: roles.journal_snapshot_bytes,
+    installation_files: roles.file_names(),
+    source_file: None,
+    run_file: Some(roles.compute),
+    read_file: Some(roles.sdk_read),
+    run_policy_profile_file: Some(roles.profile),
+    reviewer_file: None,
+    initial_host_signing: None,
+    model_http_installations: None,
+  }
+}
+
+///|
+fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
+  self : LocalCommandPreparationOriginal,
+  parent : String,
+  source_path : String,
+  roles : @run_host.ClientLocalProductSDKSettings,
+  initialize : Bool,
+) -> Unit raise ClientStop {
+  let (account_id, _) = @run_host.client_local_product_default_control()
+  ignore(
+    command_preparation_result(
+      self.prepare_adoption(
+        {
+          parent_path: parent,
+          state_name: @run_host.client_local_journal_state_directory(),
+          source_path,
+          source_name: roles.account,
+          account_id,
+          configuration_files: roles.file_names(),
+          managed_root_path: Some(
+            parent +
+            "/" +
+            @run_host.client_local_publication_results_directory(),
+          ),
+        },
+        initialize,
+        retained_sdk_read=!initialize,
+      ),
+      stage=Some("adoption-open"),
+    ),
+  )
+  command_preparation_result(
+    self.prepare_adopted_journal(false, {
+      initialize_signing: false,
+      ttl_ms: roles.journal_ttl_ms,
+      max_records: roles.journal_record_limit,
+      max_snapshot_bytes: roles.journal_snapshot_bytes,
+      initial_host_signing: None,
+    }),
+    stage=Some("journal-open"),
+  )
+}
+
+///|
 // Open an ordinary saved Result through the same adopted Journal and
 // Publication owners. The standard installation's settings are selected
 // by their Common roles; the adopted SDK read describes the original Run.
@@ -423,62 +497,9 @@ fn LocalCommandPreparationOriginal::execute_adopted_saved_result(
     stage=Some("adopted-result-metadata"),
   )
   let roles = @run_host.client_local_product_sdk_settings()
-  let (principal, connection) = @run_host.client_local_product_default_control()
   let source_path = parent + "/source"
-  let settings : LocalHostSettings = {
-    account_file: roles.account,
-    account_id: principal,
-    principal,
-    connection,
-    state_parent: parent,
-    state_name: @run_host.client_local_journal_state_directory(),
-    managed_root: parent,
-    sqlite_library: runtime.sqlite,
-    signature_library: runtime.crypto,
-    ttl_ms: roles.journal_ttl_ms,
-    record_limit: roles.journal_record_limit,
-    snapshot_bytes: roles.journal_snapshot_bytes,
-    installation_files: roles.file_names(),
-    source_file: None,
-    run_file: Some(roles.compute),
-    read_file: Some(roles.sdk_read),
-    run_policy_profile_file: Some(roles.profile),
-    reviewer_file: None,
-    initial_host_signing: None,
-    model_http_installations: None,
-  }
-  ignore(
-    command_preparation_result(
-      self.prepare_adoption(
-        {
-          parent_path: parent,
-          state_name: settings.state_name,
-          source_path,
-          source_name: settings.account_file,
-          account_id: settings.account_id,
-          configuration_files: settings.installation_files,
-          managed_root_path: Some(
-            parent +
-            "/" +
-            @run_host.client_local_publication_results_directory(),
-          ),
-        },
-        false,
-        retained_sdk_read=true,
-      ),
-      stage=Some("adoption-open"),
-    ),
-  )
-  command_preparation_result(
-    self.prepare_adopted_journal(false, {
-      initialize_signing: false,
-      ttl_ms: settings.ttl_ms,
-      max_records: settings.record_limit,
-      max_snapshot_bytes: settings.snapshot_bytes,
-      initial_host_signing: None,
-    }),
-    stage=Some("journal-open"),
-  )
+  let settings = local_sdk_product_host_settings(parent, roles, runtime)
+  self.prepare_sdk_product_journal(parent, source_path, roles, false)
   command_preparation_result(
     self.read_command(fn(host, capture) {
       try {

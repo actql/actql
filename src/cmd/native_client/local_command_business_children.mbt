@@ -130,6 +130,15 @@ fn LocalCommandBusinessPreparation::open_store(
   managed : String,
   run : LocalRunInstallation,
 ) -> @local_store.Store raise ClientStop {
+  if self.configuration.adopted_sdk() is Some(adopted) {
+    return self.original.open_business_store(
+      library,
+      self.configuration.settings.state_parent,
+      run,
+      existing=true,
+      expected_managed=Some(adopted.managed),
+    )
+  }
   self.original.open_business_store(library, managed, run)
 }
 
@@ -159,7 +168,11 @@ fn LocalCommandPreparationOriginal::open_business_store(
     .sqlite_original()
     .unwrap_or_else(() => stop("LocalBusinessOriginalUnavailable"))
   business.store_root_operation = Some(original)
-  let canonical_storage = self.canonical_publication_storage(operation)
+  let canonical_storage = if expected_managed is Some(_) {
+    self.canonical_publication_storage(operation)
+  } else {
+    None
+  }
   let (path, root_ownership) = self.prepare_business_store_path(
     managed,
     run.store_name,
@@ -179,6 +192,7 @@ fn LocalCommandPreparationOriginal::open_business_store(
       diagnostic_ceiling=Some(self.profile.diagnostic_ceiling),
       root_ownership~,
       canonical_storage~,
+      canonical_identity=operation.initial_publication_ownership(),
     ) {
     Ok(store) => {
       business.store = Some(store)

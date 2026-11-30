@@ -255,17 +255,40 @@ fn local_command_profile_selection(
 }
 
 ///|
-// Reserve the existing joint storage profile before the consuming Host
-// opens. Only the later physical installation check selects the Store.
-fn local_command_default_result_publication_snapshot(
+fn local_sdk_product_command_requested(
+  matches : @argparse.Matches,
+) -> Bool raise ClientStop {
+  guard matches.subcommand is Some((operation, child)) &&
+    optional(matches, "config-file") is None &&
+    optional(matches, "host-config") is None else {
+    return false
+  }
+  match operation {
+    "adopt" =>
+      !child.flags.get("initialize-signing").unwrap_or(false) &&
+      !child.flags.get("migrate-journal").unwrap_or(false)
+    "sql" => true
+    _ => false
+  }
+}
+
+///|
+// Reserve the joint storage profile before opening the consuming Host.
+// The later Journal selection and actual result-directory FD bind the Store.
+fn local_command_default_publication_snapshot(
   matches : @argparse.Matches,
 ) -> Int64? raise ClientStop {
-  guard matches.subcommand is Some(("result", _)) &&
-    local_project_saved_run_requested(matches) &&
-    optional(matches, "config-file") is None &&
+  guard optional(matches, "config-file") is None &&
     (
       required(matches, "mode") == "local" ||
       local_project_default_local_candidate(matches)
+    ) &&
+    (
+      (
+        matches.subcommand is Some(("result", _)) &&
+        local_project_saved_run_requested(matches)
+      ) ||
+      local_sdk_product_command_requested(matches)
     ) else {
     return None
   }

@@ -1296,6 +1296,44 @@ fn LocalCommandPreparationOriginal::stage_product(
 }
 
 ///|
+fn LocalCommandPreparationOriginal::stage_sdk_product(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  originals : @run_host.ClientLocalProductSDKBootstrapOriginals,
+) -> Result[Unit, LocalCommandPreparationIssue] {
+  guard self.phase_open &&
+    !self.closing &&
+    !self.closed &&
+    self.primary is None &&
+    self.product is None else {
+    return Err(CommandUnavailable)
+  }
+  try {
+    let crypto = command_preparation_value(self.library(false))
+    let product = command_preparation_value(
+      @local_host.prepare_native_local_product_configuration_capture_in_current_read_context(
+        location.parent_path,
+        location.directory_name,
+        crypto,
+        self.profile.diagnostic_ceiling,
+      ).map_err(issue => CommandAdoption(issue)),
+    )
+    self.product = Some(product)
+    command_preparation_value(
+      product
+      .stage_sdk_configuration(originals)
+      .map_err(issue => CommandAdoption(issue)),
+    )
+    Ok(())
+  } catch {
+    LocalCommandPreparationStop(issue) => {
+      self.retain_primary(issue)
+      Err(issue)
+    }
+  }
+}
+
+///|
 // The explicit initializer observes only the original Product parent. This
 // discovery capability is retained independently of the Product constructor's
 // own Roots/Lock, and closes before that original Lock may acknowledge release.

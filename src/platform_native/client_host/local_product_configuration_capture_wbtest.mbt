@@ -19,6 +19,89 @@ test "product capture snapshots the original selection before scoped acquisition
 }
 
 ///|
+test "SDK Product staging writes the selected originals into source once" {
+  let path = product_test_parent("product-sdk-source")
+  let name = "install"
+  let originals = @host.client_local_product_sdk_bootstrap_originals(
+    path + "/" + name + "/source",
+    "2026-10-12T00:00:00.000Z",
+  ).unwrap()
+  let new_capture = () => {
+    let prepared = prepare_native_local_product_configuration_capture_in_current_read_context(
+      path,
+      name,
+      epoch_test_crypto(),
+      128,
+    ).unwrap()
+    { ..prepared, root_opening: LegacyPrivateRoots, }
+  }
+  let capture = new_capture()
+  let files = originals.source_files()
+  capture.stage_sdk_configuration(originals).unwrap()
+  assert_true(capture.open() is Err(OriginalResourceScopePending))
+  let root = capture.original.root.unwrap()
+  let source = capture.original.source_root.unwrap()
+  assert_eq(files.map(file => file.0), [
+    "account.json", "compute.json", "environment.json", "result-policy.json", "retention-policy.json",
+    "retention.json", "run-policy-profile.json", "sdk-read.json", "store.json",
+  ])
+  for (filename, body) in files {
+    assert_eq(local_adoption_read(source, filename, 65536L).unwrap().0, body)
+    assert_eq(root.inspect_generation(filename).unwrap(), None)
+  }
+  assert_true(root.inspect_directory("results").unwrap() is Some(_))
+  assert_eq(root.inspect_directory("state").unwrap(), None)
+  guard capture.opening is ProductSDKStaged(staged) else {
+    fail("the installed source proof was lost")
+  }
+  let roles = @host.client_local_product_sdk_settings()
+  let selected = select_native_local_configuration(
+    source,
+    roles.account,
+    roles.file_names(),
+    Some(path + "/" + name + "/results"),
+    epoch_test_crypto(),
+  ).unwrap()
+  let (account_body, generation) = local_adoption_read(
+    source,
+    roles.account,
+    65536L,
+  ).unwrap()
+  let root_identity = root.private_ownership().unwrap()
+  let source_identity = source.private_ownership().unwrap()
+  assert_true(
+    staged.matches_selection(
+      root,
+      root_identity,
+      source_identity,
+      (roles.account, account_body, generation),
+      selected,
+    ),
+  )
+  assert_false(
+    staged.matches_selection(
+      root,
+      root_identity,
+      source_identity,
+      (roles.account, Bytes::make(account_body.length(), 0), generation),
+      selected,
+    ),
+  )
+  selected.managed.unwrap().root.close().unwrap()
+  let conflict = new_capture()
+  assert_true(
+    conflict.stage_sdk_configuration(originals)
+    is Err(Filesystem(@filesystem.Conflict)),
+  )
+  conflict.close().unwrap()
+  for (filename, body) in files {
+    assert_eq(local_adoption_read(source, filename, 65536L).unwrap().0, body)
+  }
+  capture.close().unwrap()
+  assert_true(capture.descriptor_cleanup_acknowledged())
+}
+
+///|
 test "product capture retains missing current Read refusal without legacy fallback" {
   let path = product_test_parent("product-scoped-refused-parent")
   let capture = prepare_native_local_product_configuration_capture_in_current_read_context(

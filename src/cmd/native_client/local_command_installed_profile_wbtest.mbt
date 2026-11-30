@@ -21,7 +21,7 @@ test "installed platform matches only the actual compiled target" {
 }
 
 ///|
-test "ordinary Local saved stdout selects the joint storage profile" {
+test "ordinary Local adopt sql and saved result select the joint storage profile" {
   let cases = [
     (
       [
@@ -30,6 +30,23 @@ test "ordinary Local saved stdout selects the joint storage profile" {
       true,
     ),
     (["actql", "--mode", "local", "result", "run-1"], true),
+    (["actql", "--mode", "local", "adopt"], true),
+    (["actql", "--mode", "local", "adopt", "--initialize-signing"], false),
+    (["actql", "--mode", "local", "adopt", "--migrate-journal"], false),
+    (
+      [
+        "actql", "--mode", "local", "--state-dir", "/original", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      true,
+    ),
+    (
+      [
+        "actql", "--mode", "local", "--config-file", "config.json", "sql", "SELECT 1 AS n",
+        "--format", "jsonl",
+      ],
+      false,
+    ),
     (
       [
         "actql", "--mode", "local", "--state-dir", "/original", "result", "run-1",
@@ -54,9 +71,7 @@ test "ordinary Local saved stdout selects the joint storage profile" {
   for (arguments, selected) in cases {
     let control = parse_native_initial_arguments(arguments, false)
     assert_eq(
-      local_command_default_result_publication_snapshot(
-        control.matches.unwrap(),
-      ),
+      local_command_default_publication_snapshot(control.matches.unwrap()),
       if selected {
         Some(8L * 1048576L)
       } else {

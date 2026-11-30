@@ -93,6 +93,101 @@ fn normalize_native_query_arguments(
 }
 
 ///|
+// Share the original settings and both database owners with ordinary adopt.
+// Once a directory exists it must admit as the same retained installation.
+fn LocalCommandPreparationOriginal::execute_sdk_product_quick_query(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  parent : String,
+  runtime : LocalPackagedRuntime,
+  matches : @argparse.Matches,
+  operation : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  ignore(local_quick_query_format(child))
+  let input_root = optional(matches, "input-root").unwrap_or_else(() => {
+    @env.current_dir().unwrap_or_else(() => stop("LocalDocumentRootUnavailable"))
+  })
+  let product_parent = command_preparation_result(
+    self.select_product_parent(location.parent_path),
+    stage=Some("product-parent"),
+  )
+  let first = product_parent
+    .inspect_directory(location.directory_name)
+    .unwrap_or_else(() => stop("LocalProductCustodyUnavailable"))
+    is None
+  let source_path = parent + "/source"
+  if first {
+    self.stage_fresh_sdk_product(location, source_path)
+  }
+  let roles = @run_host.client_local_product_sdk_settings()
+  self.prepare_sdk_product_journal(parent, source_path, roles, first)
+  command_preparation_result(
+    self.read_command(fn(host, capture) {
+      try {
+        let adopted = self.adopted_result_settings(
+          capture, roles, runtime, source_path,
+        )
+        let (principal, connection) = adopted.policy.subjects()
+        let account = local_host_result(
+          capture.configuration_in_original_read(),
+        )
+        let settings = {
+          ..local_sdk_product_host_settings(parent, roles, runtime),
+          principal,
+          connection,
+          account_id: account.account_id(),
+        }
+        let assets = runtime.assets
+        let environment = @decode.open_object(
+          local_input_cursor(assets.environment),
+        ).unwrap_or_else(() => stop("InvalidLocalCheckEnvironment"))
+        let values : LocalValuesInstallation = {
+          _observed_registry_body: assets.registry,
+          installed_contracts: runtime.installed_contracts,
+          values_body: assets.values,
+          fragment_body: Some(assets.fragment),
+          ordered_body: assets.ordered,
+          result_policy_wire: assets.result_policy,
+          result_policy_cid: "sha256:" +
+          @sha.hex(@utf8.encode(assets.result_policy)),
+        }
+        let original = local_host_result(
+          capture.selected_configuration_in_original_read(roles.compute),
+        )
+        let configuration : LocalCommandConfiguration = {
+          configuration_name: roles.compute,
+          configuration_body: original,
+          settings,
+          environment_name: roles.environment,
+          environment_body: @utf8.encode(assets.environment),
+          environment: local_command_check_environment(
+            operation,
+            child,
+            assets.environment,
+            run_text(environment, "evidence_bundle_cid"),
+          ),
+          run_original: Some({
+            name: roles.compute,
+            body: original,
+            installation: { ..adopted.run, source_free: Some(values), },
+            sdk: Some(adopted),
+          }),
+          declared_file_source: None,
+        }
+        Ok(
+          self.execute_original_quick_query(
+            host, capture, configuration, runtime, input_root, operation, child,
+          ),
+        )
+      } catch {
+        ClientStop(message) => Err(message)
+      }
+    }),
+  )
+}
+
+///|
 // Observe and read the original accepted Run. A completed submission callback
 // or an index flag is never a Result-availability or successful-delivery fact.
 fn local_quick_query(
@@ -246,6 +341,7 @@ fn LocalCommandPreparationOriginal::execute_original_quick_query(
       result,
       publication=Some(publication),
       configuration=Some(configuration),
+      adopted=configuration.adopted_sdk(),
     )
     local_public_result(
       host,

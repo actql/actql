@@ -81,6 +81,33 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
 }
 
 ///|
+/// Project the existing SDK bootstrap originals onto their source filesystem
+/// roles. The physical installer owns each exclusive creation and generation.
+pub fn ClientLocalProductSDKBootstrapOriginals::source_files(
+  self : ClientLocalProductSDKBootstrapOriginals,
+) -> Array[(String, Bytes)] {
+  let roles = client_local_product_sdk_settings()
+  let common = self.original.common
+  [
+    (roles.account, common.account),
+    (roles.compute, @utf8.encode(self.original.compute)),
+    (roles.environment, @utf8.encode(self.original.environment)),
+    (roles.result_policy, common.result_policy),
+    (roles.retention_policy, common.retention_policy),
+    (roles.retention, common.retention_dependencies),
+    (
+      roles.profile,
+      @utf8.encode(client_local_run_policy_profile_wire(self.profile)),
+    ),
+    (
+      roles.sdk_read,
+      @utf8.encode(@publication.local_sdk_result_read_selection_wire(self.read)),
+    ),
+    (roles.store, common.store),
+  ]
+}
+
+///|
 /// Explicit new first-adoption selection. Restoring seven-file material must
 /// never invoke this issuer to add missing profile/read originals.
 pub fn client_local_product_sdk_bootstrap_originals(

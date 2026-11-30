@@ -61,6 +61,7 @@ priv struct LocalCommandRunInstallationOriginal {
   name : String
   body : Bytes
   installation : LocalRunInstallation
+  sdk : LocalCommandAdoptedResultSettings?
 }
 
 ///|
@@ -69,7 +70,14 @@ fn local_command_run_installation_original(
   text : String,
 ) -> LocalCommandRunInstallationOriginal raise ClientStop {
   let installation = local_run_installation(text)
-  { name, body: @utf8.encode(text), installation, }
+  { name, body: @utf8.encode(text), installation, sdk: None, }
+}
+
+///|
+fn LocalCommandConfiguration::adopted_sdk(
+  self : Self,
+) -> LocalCommandAdoptedResultSettings? {
+  self.run_original.bind(original => original.sdk)
 }
 
 ///|

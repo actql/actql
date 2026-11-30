@@ -1014,9 +1014,24 @@ pub fn NativeLocalStoreOperation::select_publication_shared_wal(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
+  if self.receiver.capture.initial_publication is Some(publication) {
+    guard publication.retained_wal_bytes is Some(bytes) else {
+      return Err(StoreOperationUnavailable)
+    }
+    publication.retained_wal_bytes = None
+    return Ok(bytes)
+  }
   original.host
   .select_local_host_publication_shared_wal(original.pair)
   .map_err(issue => StoreOperationResources(issue))
+}
+
+///|
+/// The first-use opener must still observe the original bootstrapped file.
+pub fn NativeLocalStoreOperation::initial_publication_ownership(
+  self : NativeLocalStoreOperation,
+) -> @filesystem.NativeFileOwnership? {
+  self.receiver.capture.initial_publication.map(value => value.ownership)
 }
 
 ///|

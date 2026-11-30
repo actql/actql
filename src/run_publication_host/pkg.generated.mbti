@@ -5812,6 +5812,7 @@ pub(all) struct ClientLocalProductSDKBootstrapOriginals {
   profile : ClientLocalRunPolicyProfile
   read : @run_publication.LocalSDKResultReadSelection
 }
+pub fn ClientLocalProductSDKBootstrapOriginals::source_files(Self) -> Array[(String, Bytes)]
 
 pub(all) struct ClientLocalProductSDKSettings {
   account : String

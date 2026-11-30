@@ -31,16 +31,21 @@ fn product_original_names(originals : Array[(String, Bytes)]) -> Bool {
   }
   for index, original in originals {
     let name = original.0
-    if !local_adoption_name(name) ||
-      name.length() > 64 ||
-      name.has_prefix("product-") ||
-      original.1.is_empty() ||
-      original.1.length() > 65536 ||
+    if !product_original_file_supported(name, original.1) ||
       (index > 0 && originals[index - 1].0 >= name) {
       return false
     }
   }
   true
+}
+
+///|
+fn product_original_file_supported(name : String, body : Bytes) -> Bool {
+  local_adoption_name(name) &&
+  name.length() <= 64 &&
+  !name.has_prefix("product-") &&
+  !body.is_empty() &&
+  body.length() <= 65536
 }
 
 ///|

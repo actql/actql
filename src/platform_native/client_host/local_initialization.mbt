@@ -9,7 +9,21 @@ fn initialize_native_local_client_custody(
   initial_signing? : NativeLocalInitialSigningCapture? = None,
   bootstrap? : NativeClientJournalBootstrapAccess? = None,
   canonical_queries? : NativeLocalJournalReadQueries? = None,
+  sdk_adoption? : @host.ClientJournalPhysicalExactRow? = None,
 ) -> Result[Unit, NativeLocalAdoptionIssue] {
+  if sdk_adoption is Some(original) {
+    let target = @host.client_local_journal_adoption_point().key
+    guard canonical_queries is Some(_) &&
+      bootstrap is Some(_) &&
+      settings is Some(_) &&
+      initial_signing is None &&
+      original.namespace_name == target.namespace_name &&
+      original.row.key == target.key &&
+      original.row.revision == 0L &&
+      original.row.body == adoption else {
+      return Err(CustodyLost)
+    }
+  }
   let reads = bootstrap_journal_reads(bootstrap)
   if client_journal_transaction_fenced(database, reads) {
     return Err(Fenced)
@@ -32,15 +46,26 @@ fn initialize_native_local_client_custody(
     None => Ok(())
   }
   let result = catalog.bind(_ => {
-    initialize_native_local_client_rows(
-      database,
-      crypto,
-      adoption,
-      settings,
-      initial_signing,
-      bootstrap,
-      canonical_catalog=canonical_queries is Some(_),
-    )
+    match sdk_adoption {
+      Some(original) =>
+        initialize_native_sdk_journal_rows(
+          database,
+          crypto,
+          settings.unwrap(),
+          original,
+          bootstrap,
+        )
+      None =>
+        initialize_native_local_client_rows(
+          database,
+          crypto,
+          adoption,
+          settings,
+          initial_signing,
+          bootstrap,
+          canonical_catalog=canonical_queries is Some(_),
+        )
+    }
   })
   let result = match result {
     Ok(_) =>
@@ -70,6 +95,50 @@ fn initialize_native_local_client_custody(
         }
       }
   }
+}
+
+///|
+// The canonical catalog already verified an empty database in this Write.
+// Seed the same records used by Python, then persist the selected settings and
+// adoption before the original transaction chooses its single COMMIT.
+fn initialize_native_sdk_journal_rows(
+  database : @sqlite.Database,
+  crypto : @crypto.Library,
+  settings : NativeLocalConfigurationSelection,
+  adoption : @host.ClientJournalPhysicalExactRow,
+  bootstrap : NativeClientJournalBootstrapAccess?,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let key = match crypto.random_bytes(32) {
+    Ok(value) => value
+    Err(issue) => return Err(Crypto(issue))
+  }
+  guard @host.client_journal_genesis_initial_writes(key) is Ok(rows) else {
+    return Err(Encoding)
+  }
+  for write in rows {
+    match
+      insert_bootstrap_journal_value(
+        database,
+        write.target.namespace_name,
+        write.target.key,
+        write.body,
+        bootstrap,
+      ) {
+      Err(issue) => return Err(Physical(issue))
+      Ok(_) => ()
+    }
+  }
+  settings
+  .persist(database, bootstrap~)
+  .bind(_ => {
+    insert_bootstrap_journal_value(
+      database,
+      adoption.namespace_name,
+      adoption.row.key,
+      adoption.row.body,
+      bootstrap,
+    ).map_err(issue => Physical(issue))
+  })
 }
 
 ///|

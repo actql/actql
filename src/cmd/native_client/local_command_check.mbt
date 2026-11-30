@@ -317,6 +317,25 @@ fn LocalCommandPreparationOriginal::execute_product_command(
       configuration_root, runtime, selected_child,
     )
   }
+  if local_sdk_product_command_requested(matches) &&
+    (
+      self.project is None ||
+      (
+        self.project is Some(project) &&
+        project.mock_declarations is None &&
+        project.portable_model is None &&
+        project.source_free_bindings is None
+      )
+    ) {
+    if operation == "adopt" {
+      return self.execute_sdk_product_adoption(
+        location, configuration_root, selected_child,
+      )
+    }
+    return self.execute_sdk_product_quick_query(
+      location, configuration_root, runtime, matches, operation, selected_child,
+    )
+  }
   let quick_query = local_quick_query_requested(operation, selected_child)
   let originals = if operation == "adopt" || quick_query {
     let parent = command_preparation_result(
@@ -501,6 +520,63 @@ fn LocalCommandPreparationOriginal::execute_product_command(
     preparation=Some(self),
     preparation_runtime=Some(runtime),
     configuration_original=Some((configuration, settings)),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::execute_sdk_product_adoption(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  parent : String,
+  child : @argparse.Matches,
+) -> String raise ClientStop {
+  guard self.native_storage.publication_snapshot_bytes is Some(_) &&
+    self.native_storage.journal_shared_wal_bytes > 0L else {
+    stop("LocalPublicationOriginalStorageUnavailable")
+  }
+  let source_path = parent + "/source"
+  self.stage_fresh_sdk_product(location, source_path)
+  self.prepare_sdk_product_journal(
+    parent,
+    source_path,
+    @run_host.client_local_product_sdk_settings(),
+    true,
+  )
+  command_preparation_result(
+    self.read_command(fn(host, capture) {
+      try {
+        let account = local_host_result(
+          capture.configuration_in_original_read(),
+        )
+        Ok(
+          local_adoption_metadata_reply(
+            true,
+            account.account_id(),
+            account.configuration_cid(),
+            host.adoption_cid(),
+            child,
+          ),
+        )
+      } catch {
+        ClientStop(message) => Err(message)
+      }
+    }),
+  )
+}
+
+///|
+fn LocalCommandPreparationOriginal::stage_fresh_sdk_product(
+  self : LocalCommandPreparationOriginal,
+  location : LocalProductLocation,
+  source_path : String,
+) -> Unit raise ClientStop {
+  let originals = @run_host.client_local_product_sdk_bootstrap_originals(
+    source_path,
+    local_utc_now(),
+  ).unwrap_or_else(() => stop("LocalProductDefaultsNotAdmitted"))
+  command_preparation_result(
+    self.stage_sdk_product(location, originals),
+    stage=Some("product-stage"),
   )
 }
 

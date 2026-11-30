@@ -83,6 +83,7 @@ fn local_publisher_adoption_issue_code(
     ReadAcquisitionFailure(_) => "ReadAcquisitionFailure"
     ReadPending(_, _) => "ReadPending"
     WritePending(_, _) => "WritePending"
+    PublicationBootstrap(_) => "PublicationBootstrap"
     Physical(issue) =>
       "Physical(" + local_publisher_sqlite_issue_code(issue, depth + 1) + ")"
     Epoch(_) => "Epoch"

@@ -56,6 +56,95 @@ fn NativeLocalAdoptionSession::observe_journal_marker(
 }
 
 ///|
+// The same state directory lease already covers this child. Accept only
+// its first, empty publication filename; an orphan sidecar is ambiguous.
+fn NativeLocalAdoptionSession::prepare_sdk_publication_file(
+  self : NativeLocalAdoptionSession,
+) -> Result[(String, @filesystem.NativeFileOwnership), NativeLocalAdoptionIssue] {
+  guard self.sdk_initialization &&
+    self.settings.managed is Some(managed) &&
+    managed.root.private_ownership() is Ok(current) &&
+    current == managed.ownership &&
+    self.parent.inspect_directory(
+      @host.client_local_publication_results_directory(),
+    )
+    is Ok(Some(current_child)) &&
+    current_child == managed.ownership else {
+    return Err(CustodyLost)
+  }
+  let name = @host.client_local_publication_database_filename()
+  for
+    candidate in [
+      name,
+      name + "-wal",
+      name + "-shm",
+      name + "-journal",
+      "publication-format.json",
+    ] {
+    match managed.root.inspect_generation(candidate) {
+      Ok(None) => ()
+      Ok(Some(_)) => return Err(AmbiguousInitialization)
+      Err(issue) => return Err(Filesystem(issue))
+    }
+  }
+  local_adoption_write(managed.root, name, b"")
+  .map_err(issue => self.retain_read_issue(issue))
+  .map(file => {
+    (managed.path + "/" + name, { device: file.device, inode: file.inode, })
+  })
+}
+
+///|
+// Retain a failed physical DB in the same open capture. An unknown COMMIT,
+// unacknowledged close, or failed HostSqlite return cannot start the Journal.
+fn NativeLocalJournalCapture::initialize_sdk_publication(
+  self : NativeLocalJournalCapture,
+  original : NativeLocalJournalOriginalResources,
+  library : @sqlite.Library,
+  path : String,
+  ownership : @filesystem.NativeFileOwnership,
+) -> Result[Unit, NativeLocalAdoptionIssue] {
+  let shared_wal_bytes = match
+    original.host.select_local_host_publication_shared_wal(original.pair) {
+    Ok(value) => value
+    Err(issue) => return Err(OriginalResources(issue))
+  }
+  let initialized = original.stage(@arena.HostSqlite, fn() {
+    let database = match
+      library.open_owned_publication_bootstrap_with_custody(
+        path, ownership, 131072L, shared_wal_bytes,
+      ) {
+      Ok(value) => value
+      Err(failure) => {
+        self.opening_physical_failure = Some(failure)
+        return Err(Physical(failure.issue()))
+      }
+    }
+    self.opening_database = Some(database)
+    let initialized = @publication_store.initialize_canonical_publication_catalog(
+      database,
+    ).map_err(issue => PublicationBootstrap(issue))
+    match database.close_checked() {
+      Ok(_) => {
+        self.opening_database = None
+        initialized
+      }
+      Err(issue) =>
+        match initialized {
+          Err(primary) => Err(primary)
+          Ok(_) => Err(Physical(issue))
+        }
+    }
+  })
+  initialized.map(_ => {
+    self.initial_publication = Some({
+      ownership,
+      retained_wal_bytes: Some(shared_wal_bytes),
+    })
+  })
+}
+
+///|
 // Ordinary open validates installation and issuance anchors. Target operations
 // admit their own originals; whole-history audits are explicit operations.
 fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
@@ -89,6 +178,16 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
       return Err(CustodyLost)
     }
   }
+  let sdk_adoption = if self.sdk_initialization {
+    guard first &&
+      initial is None &&
+      canonical is Some((_, @host.InitializeOriginal(row))) else {
+      return Err(CustodyLost)
+    }
+    Some(row)
+  } else {
+    None
+  }
   if first {
     // A scoped initializer must use the exact same private SQL routing view
     // for its first writes and the following retained-original audit.
@@ -109,6 +208,7 @@ fn NativeLocalAdoptionSession::bind_journal_sqlite_originals(
         initial_signing=initial,
         bootstrap~,
         canonical_queries=canonical.map(value => value.0),
+        sdk_adoption~,
       ) {
       Ok(_) => ()
       Err(issue) => return Err(issue)

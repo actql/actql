@@ -112,16 +112,18 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunInstallationRequired")
   })
-  local_host_result(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      environment_name,
-      run_file,
-      "runtime.json",
-    ),
-  )
+  if configuration.adopted_sdk() is None {
+    local_host_result(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        environment_name,
+        run_file,
+        "runtime.json",
+      ),
+    )
+  }
   // Select the actual Runtime/Host originals before publishing Project write
   // targets to the SAME Request. Static catalogue strings cannot supply them.
   self.bind_project_mock_runtime(runtime.physical, capture, settings.principal)

@@ -15,6 +15,7 @@ fn begin_native_local_host_adoption_original(
   custody? : NativeLocalAdoptionOpenFailure? = None,
   root_opening? : NativeLocalAdoptionRootOpening = LegacyPrivateRoots,
   product_original? : NativeLocalProductConfigurationSession? = None,
+  sdk_product? : NativeLocalStagedSDKProduct? = None,
   operator_host? : NativeLocalOperatorHostOriginal? = None,
   construction? : ((@authorization.AccountConfigurationConstruction) -> Bool)? = None,
   canonical_journal? : Bool = false,
@@ -121,7 +122,17 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(Filesystem(issue))
   }
-  let lock = if canonical_journal && existing_only {
+  if sdk_product is Some(staged) &&
+    !staged.matches_selection(
+      parent,
+      parent_ownership,
+      source_ownership,
+      (source_name, source_body, source_generation),
+      settings,
+    ) {
+    return Err(SourceChanged)
+  }
+  let lock = if canonical_journal && (existing_only || sdk_product is Some(_)) {
     None
   } else {
     match local_adoption_acquire_lock(parent, custody) {
@@ -137,6 +148,7 @@ fn begin_native_local_host_adoption_original(
     Err(issue) => return Err(Filesystem(issue))
   }
   let created = match original {
+    Some(_) if sdk_product is Some(_) => return Err(AmbiguousInitialization)
     Some(value) => value
     None if existing_only => return Err(CustodyLost)
     None =>
@@ -281,6 +293,7 @@ fn begin_native_local_host_adoption_original(
     intent_generation,
     intent_cid,
     canonical_journal,
+    sdk_initialization: sdk_product is Some(_),
     closed: false,
     close_pending: false,
     read_cleanup: None,

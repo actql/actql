@@ -18,6 +18,13 @@ pub fn NativePublicationStoreOpenFailure::retry_cleanup(
 }
 
 ///|
+pub fn initialize_canonical_publication_catalog(
+  _database : @sqlite.Database,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 type Store
 
 ///|
@@ -674,11 +681,13 @@ pub fn open_original_local_store_with_custody(
   diagnostic_ceiling? : Int? = None,
   root_ownership? : @filesystem.NativeFileOwnership? = None,
   canonical_storage? : NativePublicationSharedStorage? = None,
+  canonical_identity? : @filesystem.NativeFileOwnership? = None,
 ) -> Result[Store, NativePublicationStoreOpenError] {
   ignore(existing)
   ignore(diagnostic_ceiling)
   ignore(root_ownership)
   ignore(canonical_storage)
+  ignore(canonical_identity)
   Err(RefusedBeforeAcquisition(UnsupportedTarget))
 }
 

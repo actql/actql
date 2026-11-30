@@ -8,6 +8,9 @@ fn local_run_policy_binding(
   business? : LocalCommandBusinessPreparation? = None,
 ) -> @local_host.NativeLocalRunPolicyBinding? raise ClientStop {
   if business is Some(original) {
+    if original.configuration.adopted_sdk() is Some(adopted) {
+      return Some(adopted.policy)
+    }
     guard settings.run_policy_profile_file is Some(profile) &&
       settings.read_file is Some(read) &&
       settings.run_file is Some(run) else {
