@@ -2,23 +2,29 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
-import {parse} from 'acorn';
+import {parse, type ArrowFunctionExpression, type CallExpression, type Identifier, type Literal, type Node} from 'acorn';
+
+type PhaseRecord = {scope: string; phase: string; milliseconds: number; succeeded: boolean};
+type PhaseHelpers = {
+  timedRemotePhase<Value>(phase: string, action: () => Value): Value;
+  timedRemoteAsyncPhase<Value>(phase: string, action: () => Value | Promise<Value>): Promise<Value>;
+};
 
 const source = readFileSync(new URL('./test-native-remote-runtime.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-function fixture({reportFailure} = {}) {
+function fixture({reportFailure}: {reportFailure?: Error} = {}) {
   const names = ['timedRemotePhase', 'timedRemoteAsyncPhase'];
   const functions = names.map(name => ast.body.find(node =>
-    node.type === 'FunctionDeclaration' && node.id.name === name));
+    node.type === 'FunctionDeclaration' && node.id!.name === name));
   assert(functions.every(Boolean), 'Both original sync/async timing boundaries required');
-  const records = [], clock = {now: 0};
-  const context = {performance: {now: () => clock.now}, console: {error(line) {
+  const records: PhaseRecord[] = [], clock = {now: 0};
+  const context = {performance: {now: () => clock.now}, console: {error(line: string) {
     if (reportFailure) throw reportFailure;
     assert(line.startsWith('ACTQL_NATIVE_CI_PHASE '));
     records.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length)));
   }}};
-  const helpers = runInNewContext(functions.map(node => source.slice(node.start, node.end)).join('\n') +
-    '\n({timedRemotePhase,timedRemoteAsyncPhase})', context);
+  const helpers = runInNewContext(functions.map(node => source.slice(node!.start, node!.end)).join('\n') +
+    '\n({timedRemotePhase,timedRemoteAsyncPhase})', context) as PhaseHelpers;
   return {...helpers, records, clock};
 }
 
@@ -29,15 +35,15 @@ test('remote phase timing preserves synchronous results and primary errors even 
   assert.equal(calls, 1);
   assert.deepEqual(f.records, [{scope: 'remote-runtime', phase: 'executor', milliseconds: 17, succeeded: true}]);
   assert.throws(() => f.timedRemotePhase('runtime', () => {throw failure;}), error => error === failure);
-  assert.equal(f.records.at(-1).succeeded, false);
+  assert.equal(f.records.at(-1)!.succeeded, false);
   const broken = fixture({reportFailure: reporting});
   assert.equal(broken.timedRemotePhase('executor', () => original), original);
   assert.throws(() => broken.timedRemotePhase('runtime', () => {throw failure;}), error => error === failure);
 });
 
 test('remote async phase reports only after the original pending operation settles', async () => {
-  const f = fixture(), original = {}; let resolveOriginal, calls = 0;
-  const pending = new Promise(resolve => {resolveOriginal = resolve;});
+  const f = fixture(), original = {}; let resolveOriginal!: (value: object) => void, calls = 0;
+  const pending = new Promise<object>(resolve => {resolveOriginal = resolve;});
   const result = f.timedRemoteAsyncPhase('query', () => {calls++; return pending;});
   f.clock.now = 23.6;
   await Promise.resolve();
@@ -58,16 +64,17 @@ test('remote async timing preserves original rejection and synchronous throws th
 });
 
 test('remote timing selects only the existing preparation and Native command boundaries', () => {
-  const calls = [];
-  function visit(node) {
+  const calls: CallExpression[] = [];
+  function visit(node: unknown) {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && ['timedRemotePhase', 'timedRemoteAsyncPhase'].includes(node.callee?.name)) calls.push(node);
+    if ((node as Node).type === 'CallExpression' &&
+        ['timedRemotePhase', 'timedRemoteAsyncPhase'].includes(((node as CallExpression).callee as Identifier)?.name)) calls.push(node as CallExpression);
     for (const child of Object.values(node)) {
       if (Array.isArray(child)) child.forEach(visit); else if (child && typeof child === 'object') visit(child);
     }
   }
   visit(ast);
-  assert.deepEqual(calls.map(call => [call.callee.name, call.arguments[0].value]).sort(), [
+  assert.deepEqual(calls.map(call => [(call.callee as Identifier).name, (call.arguments[0] as Literal).value]).sort(), [
     ['timedRemotePhase', 'compiler-copy'], ['timedRemotePhase', 'portable-core'],
     ['timedRemotePhase', 'executor'], ['timedRemotePhase', 'runtime'],
     ['timedRemoteAsyncPhase', 'query'], ['timedRemotePhase', 'values-build'],
@@ -75,8 +82,8 @@ test('remote timing selects only the existing preparation and Native command bou
   ].sort());
   for (const call of calls) {
     assert.equal(call.arguments.length, 2);
-    assert.equal(call.arguments[1].type, 'ArrowFunctionExpression');
-    assert.equal(call.arguments[1].params.length, 0);
-    assert.equal(call.arguments[1].body.type, 'CallExpression');
+    assert.equal(call.arguments[1]!.type, 'ArrowFunctionExpression');
+    assert.equal((call.arguments[1] as ArrowFunctionExpression).params.length, 0);
+    assert.equal((call.arguments[1] as ArrowFunctionExpression).body.type, 'CallExpression');
   }
 });
