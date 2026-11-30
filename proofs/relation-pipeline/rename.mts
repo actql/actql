@@ -1,20 +1,22 @@
+import type {Arguments, Descriptor, State} from './engine.mjs';
 import { canonicalFields } from './engine.mjs';
-const mapped = (mapping, input) => Object.hasOwn(mapping, input) ? mapping[input] : input;
+type Mapping = Arguments['rename']['mapping'];
+const mapped = (mapping: Mapping, input: string) => Object.hasOwn(mapping, input) ? mapping[input] : input;
 
-function names(state, mapping) {
+function names(state: State, mapping: Mapping) {
   // The adopted expansion uses canonical INPUT names. Public projection order
   // therefore need not be canonical output-name order after a rename.
   return canonicalFields(state.fields).map(input => ({ input, output: mapped(mapping, input) }));
 }
 
-function orderAfterRename(order, mapping) {
+function orderAfterRename(order: State['order'], mapping: Mapping): State['order'] {
   return { ...order,
     ...(order.keys ? { keys: order.keys.map(key => ({ ...key, field: mapped(mapping, key.field) })) } : {}),
     ...(order.ties ? { ties: order.ties.map(prior => orderAfterRename(prior, mapping)) } : {}),
   };
 }
 
-export const rename = {
+export const rename: Descriptor<'rename'> = {
   name: 'rename',
   enabled: state => state.fields.length > 0,
   admits: (state, args) => args && args.mapping && typeof args.mapping === 'object' &&

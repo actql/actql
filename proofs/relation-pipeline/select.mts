@@ -1,4 +1,5 @@
-export const select = {
+import type {Descriptor} from './engine.mjs';
+export const select: Descriptor<'select'> = {
   name: 'select', enabled: s => s.fields.length > 0,
   admits: (s, a) => Array.isArray(a.fields) && a.fields.length > 0 &&
     new Set(a.fields).size === a.fields.length && a.fields.every(f => s.fields.includes(f)),

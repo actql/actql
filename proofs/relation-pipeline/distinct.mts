@@ -1,5 +1,6 @@
+import type {Descriptor, Occurrence} from './engine.mjs';
 import { canonicalFields } from './engine.mjs';
-export const distinct = {
+export const distinct: Descriptor<'distinct'> = {
   name: 'distinct',
   enabled: state => state.fields.length > 0 && state.order.total,
   admits: (state, args) => state.fields.length > 0 && state.order.total && args !== null && typeof args === 'object' &&
@@ -8,7 +9,7 @@ export const distinct = {
   contract: state => ({ ...state, fields: canonicalFields(state.fields) }),
   syntax: () => ({ distinct: true }),
   oracle: rows => {
-    const output = [];
+    const output: Occurrence[] = [];
     for (const row of rows) {
       const fields = canonicalFields(Object.keys(row.values));
       if (!output.some(prior => fields.every(field => prior.values[field] === row.values[field]))) output.push(row);

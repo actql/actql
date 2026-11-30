@@ -1,7 +1,8 @@
+import type {Descriptor} from './engine.mjs';
 import {canonicalFields, towardsZero} from './engine.mjs';
 
 // A reviewed successful numeric map instance, not a general expression oracle.
-export const derive = {
+export const derive: Descriptor<'derive'> = {
   name: 'derive',
   enabled: state => state.fields.some(field => state.schema[field].type === 'number'),
   admits: (state, args) => args !== null && typeof args === 'object' && !Array.isArray(args) &&
@@ -20,6 +21,6 @@ export const derive = {
     schema: {...state.schema, [args.output]: {...state.schema[args.field]}}}),
   syntax: args => ({derive: {[args.output]: {add: [{field: args.field}, {literal: args.increment}]}}}),
   oracle: (rows, args) => rows.map(row => ({...row, values: {...row.values,
-    [args.output]: row.values[args.field] === null ? null : row.values[args.field] + args.increment}})),
+    [args.output]: row.values[args.field] === null ? null : row.values[args.field]! + args.increment}})),
   shrinks: args => towardsZero(args.increment).map(increment => ({...args, increment})),
 };
