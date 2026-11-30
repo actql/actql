@@ -4,6 +4,7 @@ import {bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, sta
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 import type {NodeValuesJournal} from './client-values-journal-bootstrap.mjs';
+import {createInferEntryPersistenceGate} from './infer-entry-persistence.mjs';
 
 type Facts = NodeValuesJournal['facts'];
 type ReadRows = Parameters<Parameters<Facts['read']>[0]>[0];
@@ -152,4 +153,31 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
       },
     });
   };
+}
+
+// Dispatch and resume call this same bound save. Only the original known
+// transaction return and its exact read can reach the Common acknowledgement.
+export function bindNodeModelEntryJournalPersistence<View, Observation>(
+  moon: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['moon'],
+  journal: Pick<NodeValuesJournal, 'facts'>,
+  run: Run,
+  preparedCallSet: object,
+  ioNotification: Parameters<typeof createInferEntryPersistenceGate<View, Observation>>[0]['ioNotification'],
+) {
+  const bind = bindNodeModelEntryJournal(moon, journal, run);
+  const gate = createInferEntryPersistenceGate({moon, preparedCallSet, ioNotification});
+  const entries = new WeakMap<object, ReturnType<typeof bind>>();
+  return Object.freeze({
+    begin(entry: object) {
+      return gate(entry, () => {
+        const original = bind(entry, preparedCallSet);
+        entries.set(entry, original);
+        original.save();
+        return original;
+      }, () => true);
+    },
+    observeCommitted(entry: object): boolean {
+      return entries.get(entry)?.observeCommitted() ?? false;
+    },
+  });
 }
