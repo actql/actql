@@ -4563,3 +4563,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-package-release-nearest-required.d.mts
 /reviews/2026-10-14-nearest-required-release-matrix/public-audit.mjs
 /reviews/2026-10-14-nearest-required-release-matrix/public-audit.d.mts
+
+/scripts/client-tasks-dependency-oracle.mjs
+/scripts/client-tasks-dependency-oracle.d.mts
+/scripts/fixtures/native-file-model-effect-policy.mjs
+/scripts/fixtures/native-file-model-effect-policy.d.mts
+/scripts/native-remote-runtime-timing.test.mjs
+/scripts/native-remote-runtime-timing.test.d.mts

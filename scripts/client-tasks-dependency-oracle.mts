@@ -5,22 +5,37 @@ import {readFileSync} from 'node:fs';
 import {canonicalText} from './check-canonical-json.mjs';
 import {relationFixtureContracts} from './client-values-dependency-oracle.mjs';
 
-const hash = body => 'sha256:' + createHash('sha256')
+type Stage = {
+  id: string;
+  inputs: Record<string, unknown> & {x?: {result: {stage: string}}};
+  steps: [{filter: string; as?: string}, {select: string[]; as: string}];
+  results: Record<string, {from: string; fields: string[]}>;
+};
+type Program = {
+  id: string;
+  params: {minimum: {type: string; nullable: boolean}};
+  stages: Stage[];
+  results: Record<string, {from: {stage: string; result: string}}>;
+};
+type FixtureEnvironment = {connector_catalogs: {contracts: {cid: string}[]}[]};
+type Predecessor = {contract_cids: Record<string, string>};
+
+const hash = (body: unknown) => 'sha256:' + createHash('sha256')
   .update(canonicalText(body)).digest('hex');
-const read = file => JSON.parse(readFileSync(new URL('../'+file,import.meta.url),'utf8'));
+const read = <Value = unknown,>(file: string): Value => JSON.parse(readFileSync(new URL('../'+file,import.meta.url),'utf8'));
 const rowContract = 'sha256:999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c';
 const valueContract = 'sha256:8a7be765d273ccfa06d916976f27fcb0404d814371e72c058502335b51b9bd3d';
 
 export function tasksDependencyOracle({legacy=false}={}) {
-  const program = read('adapters/connectors/duckdb/node/examples/program.json');
-  const environment = read('adapters/host-node/fixtures/query-amount-environment.json');
-  const units = [];
+  const program = read<Program>('adapters/connectors/duckdb/node/examples/program.json');
+  const environment = read<FixtureEnvironment>('adapters/host-node/fixtures/query-amount-environment.json');
+  const units: string[] = [];
   const gates = [];
   const imports = [];
   const stages = [];
   const parameterReferences = [];
   const expressionContractCid = legacy
-    ? read('scripts/fixtures/pre-typed-json-values-contracts.json')
+    ? read<Predecessor>('scripts/fixtures/pre-typed-json-values-contracts.json')
       .contract_cids['spec/contracts/actql-expressions.json#']
     : hash(read('spec/contracts/actql-expressions.json'));
   for (const [index,stage] of program.stages.entries()) {
@@ -51,7 +66,7 @@ export function tasksDependencyOracle({legacy=false}={}) {
       // Catalog contract envelopes are independently supplied fixture inputs.
       contracts.push(...environment.connector_catalogs[0].contracts.map(contract=>contract.cid));
     } else {
-      const producer = stage.inputs.x.result.stage;
+      const producer = stage.inputs.x!.result.stage;
       importCids.push(hash({version:'actql-result-import-interface/0.1',
         availability:'stage_success',input_name:'x',producer_namespace:{
           node_id:producer,program_id:program.id},producer_result:'r',
