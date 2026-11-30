@@ -4,7 +4,7 @@ import {derive} from './derive.mjs';
 import {registry, corpusBaseline} from './registry.mjs';
 import {registrations} from './obligations.mjs';
 import {fixedCorpus, coverage} from './corpus.mjs';
-import {initialState, clone, candidates, inspect, oracle} from './engine.mjs';
+import {initialState, clone, candidates, inspect, oracle, type Arguments, type Case} from './engine.mjs';
 import {plan} from './proof-parts.mjs';
 
 test('numeric derive has independent nullable arithmetic, schema and occurrence observations', () => {
@@ -33,7 +33,7 @@ test('numeric derive refuses unreviewed variants and output/input collisions', (
   assert(derive.admits(state, valid));
   for (const value of [null, [], {}, {...valid, output: 'k'}, {...valid, field: 'missing'},
     {...valid, output: 'invalid-name'}, {...valid, increment: 3}, {...valid, increment: 0.5},
-    {...valid, sequential: true}]) assert(!derive.admits(state, value));
+    {...valid, sequential: true}]) assert(!derive.admits(state, value as Arguments['derive']));
   assert(!derive.admits({...state, schema: {...state.schema, k: {type: 'text', nullable: true}}}, valid));
   assert.deepEqual(derive.syntax(valid), {derive: {d_k: {add: [{field: 'k'}, {literal: 1}]}}});
 });
@@ -47,12 +47,12 @@ test('existing generator completes derive obligations and existing shrinker pres
   assert.equal(retained.length, 86);
   const normal = Object.values(plan.parts).filter(part => part.role === 'capacity-normal');
   assert.equal(normal.length, 1);
-  assert.equal(cases.length, normal[0].obligations.finalNormal.caseCount);
+  assert.equal(cases.length, normal[0].obligations!.finalNormal!.caseCount);
   assert.equal(new Set(cases.map(value => value.id)).size, cases.length);
   assert(cases.slice(retained.length).every(value => value.steps.some(step => step.op === 'derive')));
   const pairs = cases.filter(value => value.id.startsWith('pair:'));
   assert.equal(pairs.filter(value => value.steps.some(step => step.op === 'derive')).length, 13);
-  const value = {id: 'typed-derived', rows: [{id: 'a', values: {extra: 1, k: null, tag: -1}}], steps: [
+  const value: Case = {id: 'typed-derived', rows: [{id: 'a', values: {extra: 1, k: null, tag: -1}}], steps: [
     {id: 'compute', op: 'derive', args: {field: 'k', output: 'd_k', increment: 2}},
     {id: 'project', op: 'select', args: {fields: ['d_k', 'tag']}},
   ]};

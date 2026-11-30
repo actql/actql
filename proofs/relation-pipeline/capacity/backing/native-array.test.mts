@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arrayStorageExtent, inspectNativeArrays } from './native-array.mjs';
-const d = (owner, backing, slots, elementBytes, length = slots) => ({
+import { arrayStorageExtent, inspectNativeArrays, type ArrayName, type ArrayObservation } from './native-array.mjs';
+const d = (owner: string, backing: string, slots: number, elementBytes: number, length = slots): ArrayObservation => ({
   owner, backing, slots, length, elementBytes, ownerBytes: '24',
   backingBytes: String(8 + elementBytes * slots), ownerStatic: false, backingStatic: slots === 0,
 });
@@ -41,11 +41,11 @@ test('shared empty singleton storage is separate from dynamic requested extents'
   assert.equal(claim.inputDerivedBound, '128');
 });
 test('missing backing, underbound extents and inconsistent aliases cannot issue a selected-array claim', () => {
-  for (const mutate of [o => delete o.inputNames.backing, o => delete o.snapshot, o => o.rowSources = null,
-    o => o.snapshot.length = 1,
-    o => o.inputNames.backingBytes = '24', o => o.sortedIndices.elementBytes = 8,
-    o => o.sortedIndices.backingStatic = true, o => o.sortedIndices.backing = o.inputNames.backing,
-    o => o.sortedIndices.slots = 9, o => o.sortedIndices = null]) {
+  for (const mutate of [o => delete (o.inputNames as Partial<ArrayObservation>).backing, o => delete o.snapshot, o => o.rowSources = null,
+    o => o.snapshot!.length = 1,
+    o => o.inputNames!.backingBytes = '24', o => o.sortedIndices!.elementBytes = 8,
+    o => o.sortedIndices!.backingStatic = true, o => o.sortedIndices!.backing = o.inputNames!.backing,
+    o => o.sortedIndices!.slots = 9, o => o.sortedIndices = null] satisfies ((observation: Partial<Record<ArrayName, ArrayObservation | null>>) => void)[]) {
     const observed = fixture(); mutate(observed);
     assert.throws(() => inspectNativeArrays(observed, capacities, ceilings));
   }

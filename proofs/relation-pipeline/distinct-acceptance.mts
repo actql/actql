@@ -1,6 +1,9 @@
-const atDistinct = (t, predicate) => t.expected.stages.some((s, i) => s.operation === 'distinct' && predicate(s, i));
-const tuple = r => JSON.stringify(Object.keys(r.values).sort().map(f => r.values[f]));
-export const distinctAcceptance = {
+import type {Registration, Trace} from './corpus.mjs';
+import type {Occurrence, Stage} from './engine.mjs';
+const atDistinct = (t: Trace, predicate: (stage: Stage<'distinct'>, index: number) => boolean) =>
+  t.expected.stages.some((s, i) => s.operation === 'distinct' && predicate(s as Stage<'distinct'>, i));
+const tuple = (r: Occurrence) => JSON.stringify(Object.keys(r.values).sort().map(f => r.values[f]));
+export const distinctAcceptance: Registration = {
   variant: 'whole-row distinct true; admitted input occurrence order', route: 'DistinctRows', obligations: [
     { id: 'equal first column but different complete row survives', holds: t => atDistinct(t, s => s.input.some((a, i) =>
       s.input.slice(i + 1).some(b => a.values[s.columns[0]] === b.values[s.columns[0]] && tuple(a) !== tuple(b) &&

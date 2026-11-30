@@ -34,6 +34,10 @@ export const scratchCompilerConfigs: readonly string[] = Object.freeze(['tsconfi
 export const resourceRuntime = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
 export const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runtime.cts';
 const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
+const sessionTypeScriptStems = [
+  'proofs/bounded-session/mutation-command',
+  'proofs/bounded-session/mutation-detection.test',
+];
 const pipelineTypeScriptStems = [
   'proof-parts', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
@@ -45,13 +49,27 @@ const pipelineTypeScriptStems = [
   'capacity.test', 'capacity/backing/observer-install.test', 'capacity/instrument',
   'capacity/parent-audit-order.test', 'capacity/restored-owner.test', 'driver-retirement-source-witness.test',
   'derive', 'distinct', 'filter', 'registry', 'rename', 'select', 'sort', 'take',
+  'corpus',
+  'derive-acceptance',
+  'distinct-acceptance',
+  'obligations',
+  'engine.test',
+  'derive.test',
+  'distinct.test',
   'capacity/instrument.test', 'sites',
+  'capacity/backing/native-array.test',
+  'capacity/backing/native-extent.test',
+  'capacity/backing/parent-layout.test',
+  'capacity/backing/model.test',
   'capacity/finish', 'fixed-js-scope',
 ];
 const pipelineStem = (name: string) => `proofs/relation-pipeline/${name}`;
 const snapshotTypeScriptStems = [
   ...pipelineTypeScriptStems.map(pipelineStem),
   'proofs/bounded-session/proof-check.test',
+  ...sessionTypeScriptStems,
+  'proofs/relation-chain/mutation-retirement.test',
+  'proofs/relation-chain/mutation-retirement',
   'proofs/relation-capacity/model',
   'proofs/relation-capacity/model.test',
   'proofs/relation-capacity/proof-check.test',
@@ -59,7 +77,9 @@ const snapshotTypeScriptStems = [
   'proofs/relation-chain/retirement-proof-check.test',
 ];
 function selectedPipelineTypeScript(has: AuthoredInputs['entries']['has'], scope: EmitScope = 'pipeline') {
-  const stems = scope === 'inventory' ? inventoryTypeScriptStems.map(pipelineStem) : snapshotTypeScriptStems;
+  const stems = scope === 'inventory'
+    ? [...inventoryTypeScriptStems.map(pipelineStem), ...sessionTypeScriptStems]
+    : snapshotTypeScriptStems;
   return stems.filter(stem => has(stem + '.mts')).map(stem => {
     const source = stem + '.mts', runtime = stem + '.mjs', declaration = stem + '.d.mts';
     assert(!has(runtime) && !has(declaration), `Ambiguous authored pipeline TypeScript input: ${source}`);

@@ -20,7 +20,7 @@ for (const [name, result] of [
   ['fractional exit', {...terminal, status: 1.5}],
   ['successful process', {...terminal, status: 0}],
   ['spawn error', {...terminal, error: new Error('SpawnFailed')}],
-]) test(`assertion text cannot admit ${name}`, () => {
+] as const) test(`assertion text cannot admit ${name}`, () => {
   assert.throws(() => requireMutationDetection(result, output));
 });
 
@@ -29,7 +29,7 @@ for (const [name, text] of [
   ['no test summary', 'assertion text without execution totals'],
   ['zero failing assertions', 'Total tests: 3, passed: 3, failed: 0.\n'],
   ['unsafe failure count', 'Total tests: 9007199254740992, passed: 0, failed: 9007199254740992.\n'],
-]) test(`completed child still refuses ${name}`, () => {
+] as const) test(`completed child still refuses ${name}`, () => {
   assert.throws(() => requireMutationDetection(terminal, text));
 });
 

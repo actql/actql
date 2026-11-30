@@ -32,6 +32,8 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     const root = process.argv[1];
     const runtime = await import(pathToFileURL(join(root,'proofs/ci-evidence/isolated-runtime.mjs')).href);
     assert.equal(typeof runtime.checkMutationCheckout,'function');
+    const mutation = await import(pathToFileURL(join(root,'proofs/bounded-session/mutation-command.mjs')).href);
+    assert.equal(typeof mutation.runRestoredMutation,'function');
     const load = createRequire(join(root,'_build/js/debug/test/query_integration/query_integration.whitebox_test.js'));
     const ordinary = load('../../../../../adapters/host-node/ordinary-node-resource-runtime.cjs');
     assert(Object.isFrozen(ordinary));
@@ -47,9 +49,18 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     assert(inputs.inputs.files.some(entry => entry.path === path && entry.digest === hash(tree.read(path))));
   }
   assert(!inputs.inputs.files.some(entry => entry.path === resourceRuntime));
+  const sessionStems = ['proofs/bounded-session/mutation-command', 'proofs/bounded-session/mutation-detection.test'];
+  const authoredSessionStems = sessionStems.filter(stem => tree.entries.has(stem + '.mts'));
+  for (const stem of authoredSessionStems) {
+    const path = stem + '.mts';
+    assert(inputs.inputs.files.some(entry => entry.path === path && entry.digest === hash(tree.read(path))));
+    assert(staged.files.some(entry => entry.path === 'source/' + path && entry.digest === hash(tree.read(path))));
+  }
   const inventoryOutputs = pipelineTypeScriptEmits(tree, 'inventory');
-  assert.deepEqual(inventoryOutputs.map(entry => entry.path),
-    inventoryBoundaries.flatMap(({path}) => [path, path.slice(0, -4) + '.d.mts']));
+  assert.deepEqual(inventoryOutputs.map(entry => entry.path), [
+    ...inventoryBoundaries.flatMap(({path}) => [path, path.slice(0, -4) + '.d.mts']),
+    ...authoredSessionStems.flatMap(stem => [stem + '.mjs', stem + '.d.mts']),
+  ]);
   for (const {path, bytes, mode} of inventoryOutputs) {
     assert(!inputs.inputs.files.some(entry => entry.path === path));
     assert(!tree.entries.has(path));
@@ -131,10 +142,14 @@ test('actual Git sources have the same keyed cohort, staged bytes/modes and orig
   const inputs = actionInputs({tree, revision, action,
     runtime: {profile: 'source-correspondence-only', unresolved: ['runtime not executed']}});
   const interruptionHelper = 'proofs/bounded-session/mutation-command.mjs';
-  assert(inputs.inputs.files.some(entry => entry.path === interruptionHelper &&
-    entry.digest === hash(tree.read(interruptionHelper))), 'Mutation helper must be a keyed input');
+  const authoredHelper = 'proofs/bounded-session/mutation-command.mts';
+  const helper = tree.entries.has(authoredHelper) ? authoredHelper : interruptionHelper;
+  assert(inputs.inputs.files.some(entry => entry.path === helper &&
+    entry.digest === hash(tree.read(helper))), 'Mutation helper must be a keyed authored input');
+  const helperBytes = helper === interruptionHelper ? tree.read(helper) :
+    pipelineTypeScriptEmits(tree, 'inventory').find(entry => entry.path === interruptionHelper).bytes;
   assert(staged.files.some(entry => entry.path === `source/${interruptionHelper}` &&
-    entry.digest === hash(tree.read(interruptionHelper))), 'Mutation helper must be physically staged');
+    entry.digest === hash(helperBytes)), 'Mutation helper must be physically staged');
   const keyedSources = inputs.inputs.files.filter(entry => entry.path.startsWith('src/')).map(entry => entry.path).sort();
   assert.deepEqual(staged.files.filter(entry => entry.path.startsWith('source/src/'))
     .map(entry => entry.path.slice('source/'.length)).sort(), keyedSources);
