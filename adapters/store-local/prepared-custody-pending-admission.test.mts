@@ -3,17 +3,24 @@
 import assert from 'node:assert/strict';
 import {constants} from 'node:fs';
 import fs from 'node:fs/promises';
+import type {FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {join} from 'node:path';
 import test from 'node:test';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
-const cid = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
-const isCustody = bytes => Buffer.isBuffer(bytes) && bytes.toString('utf8').startsWith(
+type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Writer = ReturnType<Store['createPreparedObjectWriter']>;
+type Stored = Awaited<ReturnType<Writer['seal']>>;
+type PendingFailure = Error & {code?: string; primaryFailure?: unknown;
+  cleanupHandle: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>}};
+
+const cid = (value: BinaryLike) => 'sha256:' + createHash('sha256').update(value).digest('hex');
+const isCustody = (bytes: unknown) => Buffer.isBuffer(bytes) && bytes.toString('utf8').startsWith(
   '{"version":"actql-local-prepared-custody/0.1"');
-async function fixture(maxObjects) {
+async function fixture(maxObjects: number) {
   const scratch = await createOwnedScratch({parent:new URL('../../_build/',import.meta.url).pathname,
     prefix:'custody-pending-admission-',label:'original metadata duty admission and healthy parallelism'});
   const store = await openLocalPublicationStore({directory:join(scratch.path,'store'),
@@ -25,23 +32,24 @@ async function fixture(maxObjects) {
 for (const mode of ['false','rejected']) {
   test(`pending ${mode}-close original metadata refuses another acquisition until the same FD retires`,async()=>{
     const {scratch,store}=await fixture(1);
-    const originalOpen=fs.open,metadataHandles=[],writers=[],stored=[];
+    const originalOpen=fs.open, metadataHandles: FileHandle[] = [], writers: Writer[] = [], stored: Stored[] = [];
     const primary=Object.freeze(new Error('original failed metadata close'));
-    let refusing=true,phase='idle',metadataWrites=0,metadataOpens=0,firstFailure;
+    let refusing=true,phase='idle',metadataWrites=0,metadataOpens=0,firstFailure: PendingFailure | undefined;
     fs.open=async(...args)=>{
       const handle=await originalOpen(...args),write=handle.write.bind(handle),close=handle.close.bind(handle);
       let metadata=false;
       if(phase==='seal' && typeof args[1]==='number' &&
           (args[1] & (constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY))===
           (constants.O_CREAT|constants.O_EXCL|constants.O_WRONLY)) metadataOpens++;
-      handle.write=async(...values)=>{
+      handle.write=async(...values: unknown[])=>{
         if(isCustody(values[0])){metadata=true;metadataWrites++;metadataHandles.push(handle);}
-        return write(...values);
+        return (write as (...args: unknown[]) => ReturnType<typeof write>)(...values);
       };
-      handle.close=async()=>{
+      // Exercise the actual original FileHandle with an intentionally invalid close result.
+      handle.close=(async()=>{
         if(metadata && refusing){if(mode==='false')return false;throw primary;}
         return close();
-      };
+      }) as unknown as FileHandle['close'];
       return handle;
     };
     syncBuiltinESMExports();
@@ -49,10 +57,10 @@ for (const mode of ['false','rejected']) {
       const first=store.createPreparedObjectWriter(5);writers.push(first);
       await first.append('first');phase='seal';
       await assert.rejects(first.seal(cid('first')),error=>{
-        firstFailure=error;return error.code==='PublicationStoreCleanupPending';
+        firstFailure=error as PendingFailure;return (error as PendingFailure).code==='PublicationStoreCleanupPending';
       });phase='idle';
-      if(mode==='rejected')assert.equal(firstFailure.primaryFailure,primary);
-      const snapshot=firstFailure.cleanupHandle.status();
+      if(mode==='rejected')assert.equal(firstFailure!.primaryFailure,primary);
+      const snapshot=firstFailure!.cleanupHandle.status();
       assert.equal(snapshot.pending,true);
       assert.equal(first.status().reservationHeld,false,
         'this counter keeps the original released payload reservation, not an invented FD quota');
@@ -67,13 +75,13 @@ for (const mode of ['false','rejected']) {
       assert.equal(metadataOpens,1,'the second metadata FD must not be opened');
       assert.equal(metadataWrites,1,'the pending original duty must not be followed by another metadata write');
       assert.equal(metadataHandles[0].fd,originalFd);
-      assert.equal(firstFailure.cleanupHandle.status().pending,true);
-      await assert.rejects(firstFailure.cleanupHandle.retry(),mode==='false'
+      assert.equal(firstFailure!.cleanupHandle.status().pending,true);
+      await assert.rejects(firstFailure!.cleanupHandle.retry(),mode==='false'
         ? {code:'PublicationStoreCleanupPending'} : error=>error===primary);
       assert.equal(metadataWrites,1);assert.equal(metadataOpens,1);
       refusing=false;
-      const retry=firstFailure.cleanupHandle.retry();
-      assert.equal(firstFailure.cleanupHandle.retry(),retry,'cleanup remains one flight on the same FD');
+      const retry=firstFailure!.cleanupHandle.retry();
+      assert.equal(firstFailure!.cleanupHandle.retry(),retry,'cleanup remains one flight on the same FD');
       assert.equal((await retry).pending,false);
       assert.equal(metadataHandles[0].fd,-1);
       assert.equal(snapshot.pending,true,'previous frozen status is not changed');
@@ -98,26 +106,26 @@ for (const mode of ['false','rejected']) {
 }
 
 test('healthy custody writers can acquire and write metadata while an independent healthy write is awaiting',async()=>{
-  const {scratch,store}=await fixture(2),originalOpen=fs.open,stored=[];
-  let enterFirst,enterSecond,continueFirst;
-  const firstEntered=new Promise(resolve=>{enterFirst=resolve;});
-  const secondEntered=new Promise(resolve=>{enterSecond=resolve;});
-  const firstContinues=new Promise(resolve=>{continueFirst=resolve;});
+  const {scratch,store}=await fixture(2),originalOpen=fs.open,stored: Stored[]=[];
+  let enterFirst!: () => void, enterSecond!: () => void, continueFirst!: () => void;
+  const firstEntered=new Promise<void>(resolve=>{enterFirst=resolve;});
+  const secondEntered=new Promise<void>(resolve=>{enterSecond=resolve;});
+  const firstContinues=new Promise<void>(resolve=>{continueFirst=resolve;});
   let metadataWrites=0;
   fs.open=async(...args)=>{
     const handle=await originalOpen(...args),write=handle.write.bind(handle);
-    handle.write=async(...values)=>{
+    handle.write=async(...values: unknown[])=>{
       if(isCustody(values[0])){
         metadataWrites++;
         if(metadataWrites===1){enterFirst();await firstContinues;}
         else if(metadataWrites===2)enterSecond();
       }
-      return write(...values);
+      return (write as (...args: unknown[]) => ReturnType<typeof write>)(...values);
     };
     return handle;
   };
   syncBuiltinESMExports();
-  let firstSeal,secondSeal;
+  let firstSeal: Promise<Stored> | undefined, secondSeal: Promise<Stored> | undefined;
   try {
     const first=store.createPreparedObjectWriter(5),second=store.createPreparedObjectWriter(6);
     await Promise.all([first.append('first'),second.append('second')]);

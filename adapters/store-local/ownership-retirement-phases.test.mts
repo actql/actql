@@ -6,11 +6,12 @@ import {syncBuiltinESMExports} from 'node:module';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import test from 'node:test';
+import type {TestContext} from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
-async function fixture(t, mode) {
+async function fixture(t: TestContext, mode: 'rmdir' | 'sync' | 'none') {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'ownership-retirement-phase-', label: 'same Store ownership retirement phase'});
   const directory = join(scratch.path, 'store'), owner = join(directory, 'owner');
@@ -21,19 +22,19 @@ async function fixture(t, mode) {
     capacityBytes: 65536, maxObjectBytes: 4096, maxObjects: 8,
     maxContractNodes: 256, maxContractDepth: 32};
   const from = Buffer.from;
-  let ownedKey;
-  Buffer.from = function(value, ...args) {
+  let ownedKey: Buffer | undefined;
+  Buffer.from = function(this: unknown, value: unknown, ...args: unknown[]) {
     const copy = Reflect.apply(from, this, [value, ...args]);
-    if (value === key) ownedKey = copy;
+    if (value === key) ownedKey = copy as Buffer;
     return copy;
-  };
+  } as typeof Buffer.from;
   let store;
   try { store = await openLocalPublicationStore(configuration, control); }
   finally { Buffer.from = from; }
-  const qualified = JSON.parse(await fs.readFile(record)).leaseAnchor !== undefined;
+  const qualified = JSON.parse(await fs.readFile(record, 'utf8')).leaseAnchor !== undefined;
   const originalOpen = fs.open, originalRmdir = fs.rmdir;
   const primary = Object.freeze(Object.assign(new Error('original directory retirement failed'), {code: 'EIO'}));
-  let armed = true, newStore, rootSyncs = 0, directoryCloses = 0;
+  let armed = true, newStore: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined, rootSyncs = 0, directoryCloses = 0;
   fs.rmdir = async (...args) => {
     if (armed && mode === 'rmdir' && args[0] === owner) {
       armed = false;
@@ -70,7 +71,7 @@ async function fixture(t, mode) {
     async successor() { newStore = await openLocalPublicationStore(configuration, control); return newStore; }};
 }
 
-for (const phase of ['rmdir', 'sync']) {
+for (const phase of ['rmdir', 'sync'] as const) {
   test(`same original ownership resumes after ${phase} failed beyond owner-record unlink`, async t => {
     const f = await fixture(t, phase);
     const close = f.store.close();
@@ -160,7 +161,7 @@ test('pending old root durability cannot retire against a replacement Store dire
   f.scratch.passed();
 });
 
-for (const target of ['owner', 'directory']) {
+for (const target of ['owner', 'directory'] as const) {
   test(`initially absent ${target} cannot acknowledge original ownership retirement`, async t => {
     const f = await fixture(t, 'none');
     const path = f[target], saved = join(f.scratch.path, 'same-original-directory');

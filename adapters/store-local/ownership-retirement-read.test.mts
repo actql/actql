@@ -22,10 +22,10 @@ async function fixture() {
 test('selected ownership retirement never returns to unbounded readFile', async () => {
   const f = await fixture(), readFile = fs.readFile;
   let unbounded = 0;
-  fs.readFile = async function(path, ...args) {
+  fs.readFile = async function(this: unknown, path: unknown, ...args: unknown[]) {
     if (path === f.path) { unbounded++; throw Error('UnboundedOwnerReadMustNotRun'); }
     return Reflect.apply(readFile, this, [path, ...args]);
-  };
+  } as typeof fs.readFile;
   syncBuiltinESMExports();
   try {
     assert.equal((await closePreparedLocalPublicationStoreOwnership(f.original)).pending, false);
@@ -39,7 +39,7 @@ test('selected ownership retirement never returns to unbounded readFile', async 
 
 test('oversized selected owner refuses before payload allocation and preserves exclusion', async () => {
   const f = await fixture();
-  await fs.writeFile(f.path, JSON.stringify({...JSON.parse(f.wire), padding: 'x'.repeat(8192)}));
+  await fs.writeFile(f.path, JSON.stringify({...JSON.parse(f.wire.toString('utf8')), padding: 'x'.repeat(8192)}));
   try {
     await assert.rejects(closePreparedLocalPublicationStoreOwnership(f.original),
       {code: 'InvalidPublicationStoreObject'});
@@ -50,7 +50,7 @@ test('oversized selected owner refuses before payload allocation and preserves e
     try {
       await fs.stat(f.path);
       await fs.writeFile(f.path, f.wire);
-    } catch (cause) { if (cause.code !== 'ENOENT') throw cause; }
+    } catch (cause) { if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause; }
     await closePreparedLocalPublicationStoreOwnership(f.original);
   }
   f.scratch.passed();
@@ -59,7 +59,7 @@ test('oversized selected owner refuses before payload allocation and preserves e
 test('retirement retains the same failed metadata close before another read or owner removal', async () => {
   const f = await fixture(), open = fs.open;
   const cause = new Error('OriginalRetirementReadClosePending');
-  let original, allowClose = false, opens = 0, closes = 0, replacements = 0;
+  let original: Awaited<ReturnType<typeof fs.open>> | undefined, allowClose = false, opens = 0, closes = 0, replacements = 0;
   fs.open = async function(path, ...args) {
     const handle = await Reflect.apply(open, this, [path, ...args]);
     if (path !== f.path) return handle;
@@ -78,14 +78,14 @@ test('retirement retains the same failed metadata close before another read or o
   try {
     await assert.rejects(closePreparedLocalPublicationStoreOwnership(f.original), error => error === cause);
     assert.equal(opens, 1); assert.equal(closes, 1);
-    await original.stat();
-    original.close = async () => { replacements++; };
+    await original!.stat();
+    original!.close = async () => { replacements++; };
     await assert.rejects(closePreparedLocalPublicationStoreOwnership(f.original), error => error === cause);
     assert.equal(opens, 1); assert.equal(closes, 2); assert.equal(replacements, 0);
     assert.deepEqual(await fs.readFile(f.path), f.wire);
     allowClose = true;
     assert.equal((await closePreparedLocalPublicationStoreOwnership(f.original)).pending, false);
-    await assert.rejects(original.stat(), {code: 'EBADF'});
+    await assert.rejects(original!.stat(), {code: 'EBADF'});
     assert.equal(opens, 2); assert.equal(closes, 3); assert.equal(replacements, 0);
   } finally {
     allowClose = true; fs.open = open; syncBuiltinESMExports();

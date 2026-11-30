@@ -108504,7 +108504,7 @@
                 "anchor": "test('original keyed activation commits before caller dispatch and cold duplicate cannot authorize another attempt'"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "test('lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen'"
               },
               {

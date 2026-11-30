@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 
-const cid = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
 test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot backings through original writes and restart', async t => {
   // Independently fixed selected extents, not numbers measured from output.
@@ -26,17 +26,19 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
     privateEvidenceKey: Buffer.alloc(32, 7), capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
   const control = createPublicationContractControlFixture();
-  const stores = [];
+  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+  const stores: Store[] = [];
   const store = await openLocalPublicationStore(configuration, control);
   stores.push(store);
   const binding = Object.freeze({semanticCid: cid('selected raw descriptor identity'),
     holdingCid: cid('selected original holding'), wire: descriptor,
     byteCount: 8192, contentCid: cid(original)});
   const alloc = Buffer.alloc, slow = Buffer.allocUnsafeSlow, open = fs.open;
-  const envelopes = [], snapshots = [], writes = [];
-  let enter, release, passed = false, prepared;
-  const entered = new Promise(resolve => { enter = resolve; });
-  const gate = new Promise(resolve => { release = resolve; });
+  const envelopes: Buffer[] = [], snapshots: Buffer[] = [], writes: unknown[] = [];
+  let enter!: () => void, release!: () => void, passed = false,
+    prepared: Awaited<ReturnType<Store['prepareModelRawEvidence']>> | undefined;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const gate = new Promise<void>(resolve => { release = resolve; });
   Buffer.alloc = function(size, ...args) {
     const bytes = Reflect.apply(alloc, Buffer, [size, ...args]);
     if (size === 11052 || size === 16384) envelopes.push(bytes);
@@ -51,10 +53,10 @@ test('selected raw8192 and descriptor12192 keep exact distinct envelope/snapshot
     const handle = await Reflect.apply(open, fs, args);
     if (!String(args[0]).startsWith(join(directory, 'staging', 'object-'))) return handle;
     return new Proxy(handle, {get(target, name) {
-      if (name === 'write') return async (...writeArgs) => {
+      if (name === 'write') return async (...writeArgs: unknown[]) => {
         writes.push(writeArgs[0]);
         if (writes.length === 1) { enter(); await gate; }
-        return await target.write(...writeArgs);
+        return await (target.write as (...args: unknown[]) => ReturnType<typeof target.write>)(...writeArgs);
       };
       const value = Reflect.get(target, name, target);
       return typeof value === 'function' ? value.bind(target) : value;

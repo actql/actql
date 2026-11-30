@@ -10,18 +10,19 @@ import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore} from './publication-store.mjs';
 
-const cid = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const cid = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 
-async function fixture(t) {
+async function fixture(t: test.TestContext) {
   const scratch = await createOwnedScratch({parent: new URL('../../_build/', import.meta.url).pathname,
     prefix: 'physical-holding-release-', label: 'physical holding prepared release'});
   const directory = join(scratch.path, 'store');
   const bytes = Buffer.from('exact original captured bytes\n');
-  let syncHook;
+  type SyncHook = () => void | Promise<void>;
+  let syncHook: SyncHook | undefined;
   const store = await openLocalPublicationStore({directory,
     storeAuthorityCid: cid('independent Store authority'), capacityBytes: 65536,
     maxObjectBytes: 4096, maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
-  createPublicationContractControlFixture(), {async syncDirectory(path) {
+  createPublicationContractControlFixture(), {async syncDirectory(path: string) {
     if (path === join(directory, 'physical-holdings')) await syncHook?.();
     const fd = await open(path, 'r');
     try { await fd.sync(); } finally { await fd.close(); }
@@ -45,10 +46,12 @@ async function fixture(t) {
       }
       if (physical.prepared.status().pending) await physical.prepared.release();
       if (!store.status().closed) await store.close();
-    } catch (error) { t.diagnostic(`Original diagnostic custody retained: ${error.code ?? error.message}`); }
+    } catch (error) {
+      t.diagnostic(`Original diagnostic custody retained: ${(error as NodeJS.ErrnoException).code ?? (error as Error).message}`);
+    }
   });
   return {scratch, bytes, store, physical, holding, objectPath, holdingPath,
-    setSyncHook(value) { syncHook = value; }};
+    setSyncHook(value: SyncHook | undefined) { syncHook = value; }};
 }
 
 test('lost physical holding commit reply cannot let prepared cleanup delete its original bytes', async t => {
@@ -58,7 +61,7 @@ test('lost physical holding commit reply cannot let prepared cleanup delete its 
   f.setSyncHook(() => { syncAttempts++; throw fault; });
   await assert.rejects(f.store.commitPhysicalHolding(f.holding, [f.physical.prepared]), error => error === fault);
   const originalHolding = await readFile(f.holdingPath);
-  assert.deepEqual(JSON.parse(originalHolding), f.holding);
+  assert.deepEqual(JSON.parse(originalHolding.toString('utf8')), f.holding);
   assert.equal(f.physical.prepared.status().pending, true);
   const firstRelease = await f.physical.prepared.release();
   const bytesStillPresent = await readFile(f.objectPath).then(value => value.equals(f.bytes),
@@ -78,7 +81,7 @@ test('lost physical holding commit reply cannot let prepared cleanup delete its 
   assert.equal(reconciled.created, false);
   assert.equal(f.physical.prepared.status().pending, false);
   assert.equal(await f.physical.prepared.release(), false, 'confirmed adoption already retires this handle');
-  const chunks = [];
+  const chunks: Buffer[] = [];
   await f.store.consumePhysicalHolding(f.holding.holding_cid, 0, chunk => chunks.push(Buffer.from(chunk)));
   assert.deepEqual(Buffer.concat(chunks), f.bytes);
   await f.store.retirePhysicalHolding(f.holding.holding_cid);
@@ -89,9 +92,9 @@ test('lost physical holding commit reply cannot let prepared cleanup delete its 
 
 test('prepared release serializes behind the same in-flight holding commit', async t => {
   const f = await fixture(t);
-  let enter, resume;
-  const entered = new Promise(resolve => { enter = resolve; });
-  const paused = new Promise(resolve => { resume = resolve; });
+  let enter!: () => void, resume!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const paused = new Promise<void>(resolve => { resume = resolve; });
   f.setSyncHook(async () => { enter(); await paused; });
   const commit = f.store.commitPhysicalHolding(f.holding, [f.physical.prepared]);
   let release;

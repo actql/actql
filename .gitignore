@@ -6121,3 +6121,17 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/private-evidence-preallocation.test.d.mts
 /adapters/store-local/private-evidence-writer-cleanup.test.mjs
 /adapters/store-local/private-evidence-writer-cleanup.test.d.mts
+/adapters/store-local/credential-raw-private.test.mjs
+/adapters/store-local/credential-raw-private.test.d.mts
+/adapters/store-local/lookup-raw-evidence.test.mjs
+/adapters/store-local/lookup-raw-evidence.test.d.mts
+/adapters/store-local/model-selected-envelope.test.mjs
+/adapters/store-local/model-selected-envelope.test.d.mts
+/adapters/store-local/ownership-retirement-phases.test.mjs
+/adapters/store-local/ownership-retirement-phases.test.d.mts
+/adapters/store-local/ownership-retirement-read.test.mjs
+/adapters/store-local/ownership-retirement-read.test.d.mts
+/adapters/store-local/physical-holding-prepared-release.test.mjs
+/adapters/store-local/physical-holding-prepared-release.test.d.mts
+/adapters/store-local/prepared-custody-pending-admission.test.mjs
+/adapters/store-local/prepared-custody-pending-admission.test.d.mts

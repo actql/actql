@@ -8377,7 +8377,7 @@
                 "anchor": "mandatory object verifier"
               },
               {
-                "path": "adapters/store-local/ownership-retirement-read.test.mjs",
+                "path": "adapters/store-local/ownership-retirement-read.test.mts",
                 "anchor": "test('retirement retains the same failed metadata close before another read or owner removal'"
               },
               {
@@ -17914,7 +17914,7 @@
                 "anchor": "an already corrupt final holding remains refused without deletion or repair"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {
@@ -20086,7 +20086,7 @@
                 "anchor": "same authenticated private read confirms without a second decrypt or wire construction"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {

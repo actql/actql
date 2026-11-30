@@ -10,14 +10,15 @@ import {createPublicationContractControlFixture} from
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
-const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const digest = (value: string | Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 // Physical Store adapter fixture only. A semantic typed raw factory/credential
 // claim must supply the real grant/use/request and prefunded reservation.
 test('raw physical role retains non2xx and rejected projection bytes after lost ACK and reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-credential-raw-role-'));
   let accepted = false;
-  let store, reopened;
+  type Store = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+  let store: Store | undefined, reopened: Store | undefined;
   t.after(async () => {
     await reopened?.close();
     await store?.close();
@@ -39,7 +40,7 @@ test('raw physical role retains non2xx and rejected projection bytes after lost 
     {status: 204, body: Buffer.alloc(0)},
   ];
   const bindings = originals.map(({status, body}, index) => ({
-    name: 'credential_raw_observation',
+    name: 'credential_raw_observation' as const,
     semanticCid: digest(`original-raw-use-${index}`),
     holdingCid: digest(`original-raw-slot-${index}`),
     wire: JSON.stringify(['original-raw-adapter-fixture', String(status),
@@ -47,11 +48,11 @@ test('raw physical role retains non2xx and rejected projection bytes after lost 
   }));
   for (const binding of bindings) {
     const owner = preparePrivatePublicationHolding({
-      confirmPrivateEvidence: value => store.confirmPrivateEvidence(value),
-      preparePrivateEvidence: (...args) => store.preparePrivateEvidence(...args),
+      confirmPrivateEvidence: value => store!.confirmPrivateEvidence(value),
+      preparePrivateEvidence: (...args) => store!.preparePrivateEvidence(...args),
       async commitPhysicalHolding(...args) {
         commits++;
-        await store.commitPhysicalHolding(...args);
+        await store!.commitPhysicalHolding(...args);
         throw new Error('LostOriginalRawCommitReply');
       },
     }, binding);

@@ -10,13 +10,14 @@ import {openLocalPublicationStore} from './publication-store.mjs';
 import {createPublicationContractControlFixture} from '../host-common/publication-contract-control.fixture.mjs';
 import {preparePrivatePublicationHolding} from '../host-common/private-publication-holding.mjs';
 
-const cid = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
-async function fixture(t) {
+const cid = (value: string | Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+async function fixture(t: test.TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-lookup-raw-'));
   const configuration = {directory, storeAuthorityCid: cid('lookup raw Store'),
     privateEvidenceKey: Buffer.alloc(32, 17), capacityBytes: 1048576,
     maxObjectBytes: 16384, maxObjects: 40, maxContractNodes: 1000, maxContractDepth: 30};
-  const control = createPublicationContractControlFixture(), stores = [];
+  const control = createPublicationContractControlFixture(),
+    stores: Awaited<ReturnType<typeof openLocalPublicationStore>>[] = [];
   const store = await openLocalPublicationStore(configuration, control); stores.push(store);
   let passed = false;
   t.after(async () => {
@@ -27,10 +28,10 @@ async function fixture(t) {
   return {store, directory, configuration, control, stores, pass() {passed = true;}};
 }
 const transport = Buffer.from('{"files":[{"id":"original","text":"raw transport, not projected ContentRef"}]}\r\n');
-const binding = () => ({name:'lookup_raw_response', semanticCid:cid('original raw metadata'),
+const binding = () => ({name:'lookup_raw_response' as const, semanticCid:cid('original raw metadata'),
   holdingCid:cid('original lookup holding'), wire:'{"version":"actql-lookup-raw-response/0.1"}',
   contentCid:cid(transport), byteCount:transport.byteLength});
-const readBinding = ({semanticCid, holdingCid, wire, contentCid, byteCount}) =>
+const readBinding = ({semanticCid, holdingCid, wire, contentCid, byteCount}: ReturnType<typeof binding>) =>
   ({semanticCid, holdingCid, wire, contentCid, byteCount});
 
 test('lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen', async t => {
@@ -52,7 +53,7 @@ test('lookup raw holding encrypts original bytes and restores the same descripto
   assert.equal(await f.store.close(), true);
   const cold = await openLocalPublicationStore(f.configuration, f.control); f.stores.push(cold);
   assert.deepEqual(await cold.readLookupRawEvidence(readBinding(original)), transport);
-  assert.equal((await cold.confirmLookupRawEvidence(readBinding(original))).record.holding_cid,
+  assert.equal((await cold.confirmLookupRawEvidence(readBinding(original)))!.record.holding_cid,
     original.holdingCid);
   await assert.rejects(cold.readModelRawEvidence(readBinding(original)),
     {code:'PublicationPrivateEvidenceCorrupt'});
