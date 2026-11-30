@@ -6,9 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {invocationIdentity,receiptBasename,receiptSuffixes} from './execution-names.mjs';
 import {mutations} from './capacity/instrument.mjs';
-// @ts-expect-error TS7016: The existing mutation registry is still authored in JavaScript.
 import {variants} from './mutation-registry.mjs';
-// @ts-expect-error TS7016: The existing archive reader and writer are still authored in JavaScript.
 import {packArchive,unpackArchive,fileDigest} from './ci-artifacts.mjs';
 import {minimalRepository,runDriver,successful} from './fixtures/execution-driver.mjs';
 const labels: string[]=[...mutations.flatMap((v: {name: string})=>['search','shrink','minimal','restored','post-restore'].map(phase=>`capacity-${v.name}-${phase}`)),

@@ -25,7 +25,7 @@ int main(int argc, char **argv) {
     '-I' + join(resolve(process.env.MOON_HOME), 'include'), fixture, '-o', executable],
     {encoding: 'utf8', timeout: 10000});
   assert.ifError(compiled.error); assert.equal(compiled.status, 0, compiled.stderr);
-  const inspect = (root, mode) => {
+  const inspect = (root: string, mode: number) => {
     const run = spawnSync(executable, [root, String(mode)], {encoding: 'utf8', timeout: 10000});
     assert.ifError(run.error); assert.equal(run.signal, null); return run.status;
   };

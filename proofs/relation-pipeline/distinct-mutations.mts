@@ -1,10 +1,16 @@
-import { oracle } from './engine.mjs';
-import { sites } from './sites.mjs';
-import { connectionAnchor, connectionMismatch } from './mismatch.mjs';
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const oneDistinct = c => c.steps.filter(s => s.op === 'distinct').length === 1;
-const firstEdge = c => c.steps.length >= 2 && c.steps.slice(0, 2).some(s => s.op === 'distinct');
-function semanticMismatch(c, observed, anchor, registry) {
+import {oracle, type Case, type Occurrence, type Oracle, type Registry} from './engine.mjs';
+import {sites, type MutationVariant} from './sites.mjs';
+import {connectionAnchor, connectionMismatch, type orderMismatch} from './mismatch.mjs';
+type DistinctKind = 'distinct compares only first column' | 'distinct reverses surviving row order';
+type DistinctAnchor = Readonly<{kind: DistinctKind; step: string; field: string; rows: readonly string[]}>;
+type DistinctObservation = Parameters<typeof orderMismatch>[1];
+type DistinctVariant = MutationVariant<DistinctAnchor, DistinctObservation>;
+type HandoffVariant = MutationVariant<ReturnType<typeof connectionAnchor>, Parameters<typeof connectionMismatch>[1]>;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const oneDistinct = (c: Case) => c.steps.filter(s => s.op === 'distinct').length === 1;
+const firstEdge = (c: Case) => c.steps.length >= 2 && c.steps.slice(0, 2).some(s => s.op === 'distinct');
+function semanticMismatch(c: Case, observed: DistinctObservation, anchor: DistinctAnchor, registry: Registry): boolean {
   if (!oneDistinct(c) || !observed?.checked || !observed.registered || observed.kind !== 'complete') return false;
   const step = c.steps.find(s => s.id === anchor.step && s.op === 'distinct');
   if (!step) return false;
@@ -13,12 +19,12 @@ function semanticMismatch(c, observed, anchor, registry) {
   if (rows.some(r => !r)) return false;
   const field = expected.states[index + 1].fields[0];
   if (anchor.kind === 'distinct compares only first column' && (field !== anchor.field ||
-    rows[0].values[field] !== rows[1].values[field] || same(rows[0].values, rows[1].values))) return false;
+    rows[0]!.values[field] !== rows[1]!.values[field] || same(rows[0]!.values, rows[1]!.values))) return false;
   // The defect must remain observable on the same two input occurrences. Do
   // not shrink it into another failure or an invisible duplicate identity.
   if (!expected.ids.includes(anchor.rows[0]) || !expected.ids.includes(anchor.rows[1])) return false;
-  const wrong = registry.map(d => d.name !== 'distinct' ? d : { ...d, oracle: input => {
-    const kept = [];
+  const wrong = registry.map(d => d.name !== 'distinct' ? d : { ...d, oracle: (input: Occurrence[]) => {
+    const kept: Occurrence[] = [];
     for (const row of input) {
       const fields = Object.keys(row.values).sort();
       if (!kept.some(prior => (anchor.kind === 'distinct compares only first column' ? [fields[0]] : fields)
@@ -32,9 +38,9 @@ function semanticMismatch(c, observed, anchor, registry) {
   const defect = oracle(c, wrong);
   const finalKeys = anchor.rows.map(id => {
     const row = expected.occurrences.find(r => r.id === id);
-    return JSON.stringify(expected.columns.map(f => row.values[f]));
+    return JSON.stringify(expected.columns.map(f => row!.values[f]));
   });
-  const keys = result => result.rows.map(row => JSON.stringify(row));
+  const keys = (result: Oracle) => result.rows.map(row => JSON.stringify(row));
   const good = keys(expected), bad = keys(defect);
   if (anchor.kind === 'distinct compares only first column') {
     if (!finalKeys.some(key => good.filter(k => k === key).length > bad.filter(k => k === key).length)) return false;
@@ -45,18 +51,19 @@ function semanticMismatch(c, observed, anchor, registry) {
   return same(observed.columns, expected.columns) && !same(expected.rows, defect.rows) && same(observed.rows, defect.rows);
 
 }
-function anchorFor(kind, c, observed, registry) {
+function anchorFor(kind: DistinctKind, c: Case, observed: DistinctObservation,
+  registry: Registry): DistinctAnchor | null {
   if (!oneDistinct(c)) return null;
-  const step = c.steps.find(s => s.op === 'distinct'), expected = oracle(c, registry);
+  const step = c.steps.find(s => s.op === 'distinct')!, expected = oracle(c, registry);
   const stage = expected.stages[c.steps.indexOf(step)];
   for (let i = 0; i < stage.input.length; i++) for (let j = i + 1; j < stage.input.length; j++) {
-    const anchor = { kind, step: step.id, field: expected.states[c.steps.indexOf(step) + 1].fields[0],
+    const anchor: DistinctAnchor = { kind, step: step.id, field: expected.states[c.steps.indexOf(step) + 1].fields[0],
       rows: [stage.input[i].id, stage.input[j].id] };
     if (semanticMismatch(c, observed, anchor, registry)) return anchor;
   }
   return null;
 }
-export const distinctMutations = [
+export const distinctMutations: [DistinctVariant, DistinctVariant, HandoffVariant] = [
   { name: 'distinct-first-column-only', path: 'src/execution_relation/bounded_binding_rows.mbt',
     before: 'PrepareDistinctTerms => {\n        if state.column == state.output_names.length()',
     after: 'PrepareDistinctTerms => {\n        if state.column == 1',

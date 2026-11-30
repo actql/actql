@@ -1,25 +1,52 @@
-import { oracle } from './engine.mjs';
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-export function connectionAnchor(testCase) {
+import {oracle, type Case, type Oracle, type Registry} from './engine.mjs';
+
+type ConnectionObservation = Readonly<{
+  kind: string;
+  checked: boolean;
+  registered: boolean;
+  faults?: readonly unknown[];
+}>;
+type ConnectionFault = Readonly<{
+  kind: string;
+  receiver: number;
+  expectedPort: number;
+  usedPort: number;
+}>;
+type ConnectionAnchor = Readonly<{producer: string; consumer: string}>;
+type ConnectionWitness = ConnectionAnchor & Readonly<{kind: 'wrong checked handoff port'}>;
+type OrderObservation = Readonly<{
+  kind: string;
+  checked: boolean;
+  registered: boolean;
+  columns: readonly string[];
+  rows: readonly (readonly unknown[])[];
+}>;
+type OrderAnchor = Readonly<{sort: string; field: string; rows: readonly string[]}>;
+type InvertedOrderWitness = OrderAnchor & Readonly<{kind: 'owned equal-key occurrence pair inverted'}>;
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export function connectionAnchor(testCase: Case): ConnectionWitness {
   return { kind: 'wrong checked handoff port', producer: testCase.steps[0].id, consumer: testCase.steps[1].id };
 }
-export function connectionMismatch(testCase, observed, anchor) {
-  const event = observed?.faults?.[0];
+export function connectionMismatch(testCase: Case, observed: ConnectionObservation | null | undefined,
+  anchor: ConnectionAnchor): boolean | undefined {
+  const event = observed?.faults?.[0] as ConnectionFault | undefined;
   return observed?.checked && observed.registered && observed.kind === 'failed' &&
     event?.kind === 'wrong checked handoff port' && event.expectedPort === 0 && event.usedPort === 1 &&
     testCase.steps[event.receiver - 1]?.id === anchor.producer &&
     testCase.steps[event.receiver]?.id === anchor.consumer;
 }
-function pairPositions(expected, observed, ids) {
+function pairPositions(expected: Oracle, observed: OrderObservation, ids: readonly string[]) {
   const values = ids.map(id => expected.occurrences.find(row => row.id === id));
   if (values.some(v => !v)) return null;
-  const keys = values.map(row => JSON.stringify(expected.columns.map(field => row.values[field])));
+  const keys = values.map(row => JSON.stringify(expected.columns.map(field => row!.values[field])));
   if (keys[0] === keys[1]) return null; // Indistinguishable rows cannot witness an order error.
   const observedKeys = observed.rows.map(row => JSON.stringify(row));
   if (keys.some(key => observedKeys.filter(k => k === key).length !== 1)) return null;
   return keys.map(key => observedKeys.indexOf(key));
 }
-export function orderAnchor(testCase, observed, registry) {
+export function orderAnchor(testCase: Case, observed: OrderObservation | null | undefined,
+  registry: Registry): InvertedOrderWitness | null {
   const sorts = testCase.steps.filter(step => step.op === 'sort');
   if (sorts.length !== 1 || observed?.kind !== 'complete') return null;
   const step = sorts[0];
@@ -28,13 +55,14 @@ export function orderAnchor(testCase, observed, registry) {
   const keyIndex = stage.columns.indexOf(step.args.field);
   for (let i = 0; i < stage.ids.length; i++) for (let j = i + 1; j < stage.ids.length; j++) {
     if (stage.rows[i][keyIndex] !== stage.rows[j][keyIndex]) continue;
-    const anchor = { kind: 'owned equal-key occurrence pair inverted', sort: step.id,
+    const anchor: InvertedOrderWitness = { kind: 'owned equal-key occurrence pair inverted', sort: step.id,
       field: step.args.field, rows: [stage.ids[i], stage.ids[j]] };
     if (orderMismatch(testCase, observed, anchor, registry)) return anchor;
   }
   return null;
 }
-export function orderMismatch(testCase, observed, anchor, registry) {
+export function orderMismatch(testCase: Case, observed: OrderObservation | null | undefined,
+  anchor: OrderAnchor, registry: Registry): boolean | null {
   if (!observed?.checked || !observed.registered || observed.kind !== 'complete') return false;
   const step = testCase.steps.find(s => s.id === anchor.sort);
   if (!step || step.op !== 'sort' || step.args.field !== anchor.field ||

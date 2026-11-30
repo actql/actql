@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+// @ts-expect-error TS7016: The signed Git input reader is still authored in JavaScript.
 import {hash} from './inputs.mjs';
 
 const names = ['checker_sound', 'checker_complete', 'scope_and_kind_preserved',
@@ -18,10 +19,10 @@ const requirementFields = ['action', 'candidate', 'kind', 'target', 'scope', 'pr
 const applicationFields = ['action', 'origin', 'kind', 'target', 'scope', 'premises', 'inputs', 'units',
   'authenticated', 'successful', 'reused', 'closed', 'mainOrigin'];
 
-function record(value, fields) {
+function record(value: unknown, fields: readonly string[]) {
   assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort(), 'Unknown/missing checker data');
   return `{ ${fields.map(key => {
-    const data = value[key];
+    const data = (value as Record<string, unknown>)[key];
     if (typeof data === 'boolean') return `${key} := ${data}`;
     if (typeof data === 'number') {
       assert(Number.isSafeInteger(data) && data >= 0, 'Invalid checker count');
@@ -34,7 +35,7 @@ function record(value, fields) {
   }).join(', ')} }`;
 }
 
-export function leanInput(required, applications) {
+export function leanInput(required: readonly unknown[], applications: readonly unknown[]): string {
   assert(Array.isArray(required) && Array.isArray(applications));
   assert(required.length > 0 && required.length <= 256 && applications.length <= 256, 'Unbounded/empty checker input');
   return `${model}\n${claims}\n${audit}\n` +
@@ -51,7 +52,11 @@ export function leanInput(required, applications) {
     '    · first | exact ⟨rfl, rfl⟩ | exact rfl\n';
 }
 
-export function checkPlan(required, applications, {lean = 'lean', timeout = 30000, onOutput = () => {}} = {}) {
+type CheckOptions = {lean?: string; timeout?: number; onOutput?: (stdout: string) => void};
+type CheckObservation = {accepted: true; inputDigest: string; outputDigest: string; theoremCount: number; toolchain: string};
+
+export function checkPlan(required: readonly unknown[], applications: readonly unknown[],
+  {lean = 'lean', timeout = 30000, onOutput = () => {}}: CheckOptions = {}): CheckObservation {
   const source = leanInput(required, applications);
   const version = spawnSync(lean, ['--short-version'], {cwd, encoding: 'utf8', timeout});
   assert.equal(version.status, 0, 'Lean runtime unavailable');

@@ -16,8 +16,13 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '2c5857eeb517becf79294cd11d0010aa0bf7ec27c060a5fba59169e1483920e4',
+  authoredDigest: '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
   previousAuthoredDigests: Object.freeze([
+    'e39f412d59f983ba637ed27eff307a06d49dbaf2e5a1efd661a646f0a85a9d16',
+    'fd761c32b7c8867f9239632f705013a0f4f2f6d41b6dff39911bdacae833c503',
+    '6223aaae0c1f23cde4d33a07de07f5af45347bf67f1efadf541c83a261a954d4',
+    'd844698ca50af4fc73a17dbbb7accf3781252e6f80d1d0c52df738deb34fc4e7',
+    '2c5857eeb517becf79294cd11d0010aa0bf7ec27c060a5fba59169e1483920e4',
     'ed6ad66c9b97a16f13649d5269b8243c2e8eadddfe4b229c513bec5bd6b1a774',
     '7901348b0f034f0245067ffa6ea365883c869b92776397154425cb8844307464',
     '97963eda62bd8157a3dc6813dd6de68e15387b31b86c0107a0e437d86279bcd6',
@@ -66,6 +71,8 @@ const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.t
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
 export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
+export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
+export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -75,7 +82,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/run.mjs',
   'proofs/ci-evidence/package-configurations.mjs',
   'proofs/ci-evidence/isolated-contract.mjs',
-  'proofs/ci-evidence/receipts.mjs', 'proofs/ci-evidence/check.mjs',
+  'proofs/ci-evidence/receipts.mjs', planCheckerRuntime,
   'proofs/ci-evidence/applications.mjs',
   'proofs/ci-evidence/acceptance.mjs', 'proofs/ci-evidence/acquisition.mjs',
   'proofs/ci-evidence/plan.mjs',
@@ -99,6 +106,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
+  [planCheckerRuntime, planCheckerOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],

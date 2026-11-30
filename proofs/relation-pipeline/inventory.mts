@@ -37,6 +37,7 @@ const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
+  'proofs/bounded-session/mutation-command.test',
   'proofs/bounded-session/native-command',
   'proofs/bounded-session/native-command.test',
 ];
@@ -62,6 +63,15 @@ const pipelineTypeScriptStems = [
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
   'capacity/regression-inputs',
+  'mismatch',
+  'distinct-mutations',
+  'rename-mutations',
+  'mutation-registry',
+  'mutation-source-sites.test',
+  'rename.test',
+  'evidence',
+  'evidence.test',
+  'ci-artifacts',
   'capacity/parent-control/native-code-disassembly',
   'capacity/parent-control/native-code-disassembly.test',
   'capacity/parent-control/native-code-inspection',

@@ -11,11 +11,78 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {hash, snapshot, checkCurrentSource} from './inventory.mjs';
 import {decision} from './exploration-impact.mjs';
-import {auditFixture, fixturePath} from './fixture.mjs';
+import {auditFixture, fixturePath, type ExecutionTarget} from './fixture.mjs';
+import type {PipelineReceipt} from './execute.mjs';
+
+type Producer = 'mutations' | 'capacity';
+type ArtifactContext = {
+  repository: string;
+  runId: string;
+  runAttempt: string;
+  testedSha: string;
+  prHeadSha: string | null;
+};
+type ContextInput = { [Key in keyof ArtifactContext]: ArtifactContext[Key] | undefined };
+type ArtifactSource = {digest: string};
+type ArtifactToolchain = {
+  moonbit: {moonc: string} & Record<string, unknown>;
+  lean: string;
+  setupDigest: string;
+  leanSetupDigest: string;
+  node: string;
+};
+type CampaignSource = {
+  context: ArtifactContext;
+  source: ArtifactSource;
+  exploration: ReturnType<typeof decision>;
+  toolchain: ArtifactToolchain;
+};
+type EvidenceFile = {path: string; kind: 'file'; size: number; sha256: string};
+type EvidenceReceipt = Pick<PipelineReceipt, 'target' | 'boundary' | 'buildIdentity'> & {path: string};
+type ExecutionReference = {path: string; receipt: PipelineReceipt; digest: string};
+type ProducerReport = {
+  revision: string;
+  source: ArtifactSource & {sources: Record<string, string>};
+  toolchain: ArtifactToolchain['moonbit'];
+  target: ExecutionTarget;
+  decision?: CampaignSource['exploration'];
+  results?: {executions: ExecutionReference[]; healthyExecutions: ExecutionReference[]}[];
+  executions?: ExecutionReference[];
+};
+type ArtifactEnvelope = CampaignSource & {
+  schema: string;
+  producer: Producer;
+  completedStages: string[];
+  restoration: {sourceRestored: boolean; fixtureClosed: boolean; workspacesClosed: boolean};
+  files: EvidenceFile[];
+  receipts: EvidenceReceipt[];
+};
+type ProducerInput = {
+  producer: Producer;
+  result: string;
+  artifactId: string;
+  artifactDigest: string;
+  archiveDigest: string;
+  manifestDigest: string;
+  directory: string;
+};
+type JoinEvidence = {
+  schema: string;
+  context: ArtifactContext;
+  producers: Omit<ProducerInput, 'directory' | 'result'>[];
+  source: ArtifactSource;
+  fileCount: number;
+  expandedBytes: number;
+  receiptCount: number;
+  observationCount: number;
+  manifests: ArtifactEnvelope[];
+  verificationMs?: number;
+};
+type JoinJob = {result: string; outputs: Record<string, string>};
 
 export const schema = 'actql-pipeline-ci-artifact/0.1';
-const producers = ['mutations', 'capacity'];
-const targets = ['js', 'wasm', 'native'];
+const producers: Producer[] = ['mutations', 'capacity'];
+const targets: ExecutionTarget[] = ['js', 'wasm', 'native'];
 const digestPattern = /^[0-9a-f]{64}$/u;
 const shaPattern = /^[0-9a-f]{40}$/u;
 const maxFiles = 50000, maxFileBytes = 4 * 1024 ** 3, maxTotalBytes = 16 * 1024 ** 3;
@@ -24,60 +91,60 @@ const maxManifestBytes = 32 * 1024 ** 2;
 // Only the named whole/part reports receive this allowance; manifests and
 // individual receipts keep the smaller cap. This is a transport bound, not a
 // product resource allowance.
-export const maxCapacityReportBytes = 512 * 1024 ** 2;
+export const maxCapacityReportBytes: number = 512 * 1024 ** 2;
 const manifestName = 'ci-seal.json';
 const prefix = '.artifacts/relation-pipeline/';
-export const requiredStages = Object.freeze({
+export const requiredStages: Readonly<Record<Producer, string[]>> = Object.freeze({
   mutations: ['source', 'focused', 'baseline', 'mutations'],
   capacity: ['source', 'capacity', 'capacity-audit', 'capacity-negative', 'final-normal'],
 });
-const encode = value => `${JSON.stringify(value, null, 2)}\n`;
-export function canonicalJson(path, limit = maxManifestBytes) {
-  return readCanonicalJson(path, limit, false);
+const encode = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
+export function canonicalJson<Value = unknown>(path: string, limit: number = maxManifestBytes): Value {
+  return readCanonicalJson<Value>(path, limit, false);
 }
 // Receipts retain all observations without indentation overhead. Their one
 // canonical encoding is distinct from reports; neither reader accepts both.
-export function canonicalExecutionReceipt(path) {
-  return readCanonicalJson(path, maxManifestBytes, true);
+export function canonicalExecutionReceipt(path: string): PipelineReceipt {
+  return readCanonicalJson<PipelineReceipt>(path, maxManifestBytes, true);
 }
-function readCanonicalJson(path, limit, compact) {
+function readCanonicalJson<Value>(path: string, limit: number, compact: boolean): Value {
   const info = regularFile(path);
   assert(info.size <= limit, 'Oversized JSON evidence');
-  const chunks = []; let size = 0;
+  const chunks: Buffer[] = []; let size = 0;
   streamFile(path, bytes => {size += bytes.length; assert(size <= limit, 'Oversized JSON evidence'); chunks.push(Buffer.from(bytes));});
-  const bytes = Buffer.concat(chunks), value = JSON.parse(bytes);
+  const bytes = Buffer.concat(chunks), value: Value = JSON.parse(bytes.toString('utf8'));
   const encoded = compact ? `${JSON.stringify(value)}\n` : encode(value);
   assert(bytes.equals(Buffer.from(encoded)), 'Noncanonical or ambiguous JSON evidence');
   return value;
 }
-export function safePath(path) {
+export function safePath(path: unknown): string {
   assert(typeof path === 'string' && path.length > 0 && path.length <= 255 &&
     /^[A-Za-z0-9_.+-]+(?:\/[A-Za-z0-9_.+-]+)*$/u.test(path) &&
     !path.split('/').some(part => part === '.' || part === '..'), 'Unsafe evidence path');
   assert(!path.split('/').some(part => ['_build', 'workspaces', 'node_modules'].includes(part)), 'Build/workspace payload is forbidden');
   return path;
 }
-export function noLinks(path) {
+export function noLinks(path: string): void {
   const full = resolve(path);
-  let current = sep;
+  let current: string = sep;
   for (const part of full.split(sep).filter(Boolean)) {
     current = join(current, part);
     assert(!lstatSync(current).isSymbolicLink(), `Linked evidence path: ${current}`);
   }
 }
-function regularFile(path) {
+function regularFile(path: string) {
   noLinks(path);
   const info = lstatSync(path);
   assert(info.isFile() && info.nlink === 1, 'Evidence must be an unlinked regular file');
   assert(Number.isSafeInteger(info.size) && info.size <= maxTotalBytes + maxFiles * 1024, 'Oversized evidence file');
   return info;
 }
-function streamFile(path, consume) {
+function streamFile(path: string, consume: (bytes: Buffer) => void): void {
   const expected = regularFile(path);
   const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const before = fstatSync(fd);
-    for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink']) assert.equal(before[key], expected[key], 'Evidence changed before opening');
+    for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink'] as const) assert.equal(before[key], expected[key], 'Evidence changed before opening');
     const buffer = Buffer.alloc(1024 * 1024);
     let count = 0, size;
     while ((size = readSync(fd, buffer, 0, buffer.length, null)) > 0) {
@@ -87,18 +154,18 @@ function streamFile(path, consume) {
     const after = fstatSync(fd);
     assert.equal(count, expected.size, 'Truncated evidence file');
     const named = regularFile(path);
-    for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink']) {
+    for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink'] as const) {
       assert.equal(after[key], before[key], 'Evidence changed while reading');
       assert.equal(named[key], before[key], 'Evidence path replaced while reading');
     }
   } finally { closeSync(fd); }
 }
-export function fileDigest(path) {
+export function fileDigest(path: string): string {
   const hash = createHash('sha256'); streamFile(path, bytes => hash.update(bytes)); return hash.digest('hex');
 }
-export function inventory(directory, {excludeManifest = false} = {}) {
+export function inventory(directory: string, {excludeManifest = false}: {excludeManifest?: boolean} = {}): EvidenceFile[] {
   noLinks(directory); assert(lstatSync(directory).isDirectory());
-  const result = []; let total = 0;
+  const result: EvidenceFile[] = []; let total = 0;
   function walk(relative = '') {
     for (const name of readdirSync(join(directory, relative)).sort()) {
       const path = relative ? `${relative}/${name}` : name;
@@ -121,36 +188,36 @@ export function inventory(directory, {excludeManifest = false} = {}) {
   }
   walk(); return result.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
-export function contextFromEnvironment(root, env = process.env) {
+export function contextFromEnvironment(root: string, env: NodeJS.ProcessEnv = process.env): ArtifactContext {
   const testedSha = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
   assert.equal(testedSha, env.GITHUB_SHA, 'Checkout is not the actual CI tested SHA');
-  let prHeadSha = null;
-  if (env.GITHUB_EVENT_PATH) prHeadSha = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH)).pull_request?.head?.sha ?? null;
+  let prHeadSha: string | null = null;
+  if (env.GITHUB_EVENT_PATH) prHeadSha = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).pull_request?.head?.sha ?? null;
   const context = {repository: env.GITHUB_REPOSITORY, runId: env.GITHUB_RUN_ID,
     runAttempt: env.GITHUB_RUN_ATTEMPT, testedSha, prHeadSha};
   validateContext(context); return context;
 }
-function validateContext(context) {
+function validateContext(context: ContextInput): asserts context is ArtifactContext {
   assert.deepEqual(Object.keys(context).sort(), ['repository', 'runId', 'runAttempt', 'testedSha', 'prHeadSha'].sort());
-  assert(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(context.repository));
-  for (const key of ['runId', 'runAttempt']) assert(/^[1-9][0-9]*$/u.test(context[key]), `Invalid ${key}`);
-  assert(shaPattern.test(context.testedSha));
-  assert(context.prHeadSha === null || shaPattern.test(context.prHeadSha));
+  assert(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(context.repository!));
+  for (const key of ['runId', 'runAttempt'] as const) assert(/^[1-9][0-9]*$/u.test(context[key]!), `Invalid ${key}`);
+  assert(shaPattern.test(context.testedSha!));
+  assert(context.prHeadSha === null || shaPattern.test(context.prHeadSha!));
 }
-export function sourceState(root) {
+export function sourceState(root: string): CampaignSource {
   checkCurrentSource(root);
   const source = snapshot(root);
   return {context: contextFromEnvironment(root), source: {digest: source.digest},
     exploration: decision(root),
-    toolchain: {moonbit: JSON.parse(readFileSync(join(root, 'toolchain.json'))),
+    toolchain: {moonbit: JSON.parse(readFileSync(join(root, 'toolchain.json'), 'utf8')),
       lean: readFileSync(join(root, 'proofs/bounded-session/lean-toolchain'), 'utf8').trim(),
       setupDigest: hash(readFileSync(join(root, '.github/actions/setup-toolchain/action.yml'))),
       leanSetupDigest: hash(readFileSync(join(root, 'proofs/bounded-session/setup-lean.mjs'))), node: '22.22.0'}};
 }
-export function inspectProducerEvidence(directory, producer, expected) {
-  const read = path => canonicalJson(join(directory, safePath(path)),
+export function inspectProducerEvidence(directory: string, producer: Producer, expected: CampaignSource): EvidenceReceipt[] {
+  const read = (path: string) => canonicalJson<ProducerReport>(join(directory, safePath(path)),
     path === 'capacity/all.json' ? maxCapacityReportBytes : maxManifestBytes);
-  const refs = [], reports = producer === 'mutations'
+  const refs: ExecutionReference[] = [], reports = producer === 'mutations'
     ? ['base-js.json', 'fixed-mutations.json', ...(expected.exploration.required ? ['mutations.json'] : [])]
     : ['capacity/all.json', ...targets.map(target => `${target}.json`)];
   if (producer === 'mutations') assert.deepEqual(read('exploration-decision.json'), expected.exploration);
@@ -165,9 +232,9 @@ export function inspectProducerEvidence(directory, producer, expected) {
     if (report.results) {
       assert.deepEqual(report.decision, expected.exploration);
       for (const result of report.results) refs.push(...result.executions, ...result.healthyExecutions);
-    } else refs.push(...report.executions);
+    } else refs.push(...report.executions!);
   }
-  const paths = new Set(), observations = new Set(), receipts = [];
+  const paths = new Set<string>(), observations = new Set<string>(), receipts: EvidenceReceipt[] = [];
   for (const execution of refs) {
     assert(execution.path.startsWith(prefix), 'Non-local receipt reference');
     const path = safePath(execution.path.slice(prefix.length));
@@ -177,7 +244,7 @@ export function inspectProducerEvidence(directory, producer, expected) {
     assert.equal(hash(JSON.stringify(receipt)), execution.digest, 'Receipt digest differs');
     assert(targets.includes(receipt.target));
     assert.equal(receipt.compiler, expected.toolchain.moonbit.moonc);
-    const local = path => {
+    const local = (path: string) => {
       assert(path.startsWith(prefix)); return join(directory, safePath(path.slice(prefix.length)));
     };
     auditFixture(receipt, readFileSync(local(receipt.fixturePath)), readFileSync(local(receipt.logPath), 'utf8'), receipt.target);
@@ -191,19 +258,19 @@ export function inspectProducerEvidence(directory, producer, expected) {
   assert(receipts.length, 'No execution receipts');
   return receipts.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 }
-function ownedPath(producer, path) {
+function ownedPath(producer: Producer, path: string): boolean {
   if (['session-model.log', 'chain-model.log'].includes(path) || /^sources\/[0-9a-f]{64}\.json$/u.test(path)) return true;
   if (/^[0-9]+-[0-9]+-[0-9]{4}-[A-Za-z0-9_-]+\.(?:json|inputs\.json|fixture\.mbt|log)$/u.test(path)) return true;
   return producer === 'mutations'
     ? ['base-js.json', 'fixed-mutations.json', 'mutations.json', 'exploration-decision.json'].includes(path)
     : ['js.json', 'wasm.json', 'native.json'].includes(path) || path.startsWith('capacity/') || /^final-artifacts\/(?:js|wasm|native)\//u.test(path);
 }
-export function validateEnvelope(manifest, expected) {
+export function validateEnvelope(manifest: ArtifactEnvelope, expected: CampaignSource & {producer: Producer}): ArtifactEnvelope {
   assert.deepEqual(Object.keys(manifest).sort(), ['schema', 'producer', 'context', 'source', 'exploration', 'toolchain', 'completedStages', 'restoration', 'files', 'receipts'].sort(), 'Unknown envelope fields');
   assert.equal(manifest.schema, schema); assert(producers.includes(manifest.producer));
   assert.equal(manifest.producer, expected.producer);
   validateContext(manifest.context); assert.deepEqual(manifest.context, expected.context, 'Different run, attempt or tested checkout');
-  for (const key of ['source', 'exploration', 'toolchain']) assert.deepEqual(manifest[key], expected[key], `Different ${key}`);
+  for (const key of ['source', 'exploration', 'toolchain'] as const) assert.deepEqual(manifest[key], expected[key], `Different ${key}`);
   assert(digestPattern.test(manifest.source.digest));
   assert.deepEqual(manifest.completedStages, requiredStages[manifest.producer], 'Incomplete producer stages');
   assert.deepEqual(manifest.restoration, {sourceRestored: true, fixtureClosed: true, workspacesClosed: true}, 'Unclosed producer');
@@ -229,7 +296,9 @@ export function validateEnvelope(manifest, expected) {
   }
   return manifest;
 }
-export function sealEvidence({root, directory, producer, context, stages, source, exploration, toolchain}) {
+export function sealEvidence({root, directory, producer, context, stages, source, exploration, toolchain}: CampaignSource & {
+  root: string; directory: string; producer: Producer; stages: string[];
+}): ArtifactEnvelope {
   assert(root, 'Producer checkout root is required');
   assert(!existsSync(join(root, fixturePath)), 'Executor fixture was not closed');
   assert.equal(snapshot(root).digest, source.digest, 'Producer source was not restored');
@@ -244,12 +313,12 @@ export function sealEvidence({root, directory, producer, context, stages, source
 }
 // Deliberately small USTAR reader/writer: no compression, links, PAX/GNU
 // extensions, sparse files, directories, devices, or extraction libraries.
-function writeAll(fd, bytes) {
+function writeAll(fd: number, bytes: Buffer): void {
   let offset = 0;
   while (offset < bytes.length) {const count = writeSync(fd, bytes, offset, bytes.length - offset); assert(count > 0, 'Incomplete archive write'); offset += count;}
 }
-function octal(value, length) { const text = value.toString(8); assert(text.length < length); return `${text.padStart(length - 1, '0')}\0`; }
-function header(path, size) {
+function octal(value: number, length: number): string { const text = value.toString(8); assert(text.length < length); return `${text.padStart(length - 1, '0')}\0`; }
+function header(path: string, size: number): Buffer {
   safePath(path); const out = Buffer.alloc(512); let name = path, prefix = '';
   if (Buffer.byteLength(name) > 100) {
     const split = [...path.matchAll(/\//gu)].map(match => match.index).reverse().find(index => index <= 155 && path.length - index - 1 <= 100);
@@ -261,7 +330,7 @@ function header(path, size) {
   out.write([...out].reduce((sum, byte) => sum + byte, 0).toString(8).padStart(6, '0') + '\0 ', 148);
   return out;
 }
-export function packArchive(directory, archive) {
+export function packArchive(directory: string, archive: string): string {
   const files = inventory(directory); assert(files.some(file => file.path === manifestName), 'Unsealed archive');
   assert(!resolve(archive).startsWith(resolve(directory) + sep), 'Archive must be outside its evidence tree');
   mkdirSync(dirname(archive), {recursive: true}); noLinks(dirname(archive));
@@ -277,22 +346,22 @@ export function packArchive(directory, archive) {
   } finally { closeSync(fd); }
   return fileDigest(archive);
 }
-export function unpackArchive(archive, destination, expectedDigest = null) {
+export function unpackArchive(archive: string, destination: string, expectedDigest: string | null = null): void {
   const info = regularFile(archive); assert(info.size <= maxTotalBytes + maxFiles * 1024 && info.size % 512 === 0, 'Invalid TAR size');
   assert(!existsSync(destination), 'Extraction destination already exists');
   mkdirSync(dirname(destination), {recursive: true}); noLinks(dirname(destination)); mkdirSync(destination);
   const fd = openSync(archive, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); let offset = 0, total = 0;
   const identity = fstatSync(fd), extractedHash = createHash('sha256');
-  for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink']) assert.equal(identity[key], info[key], 'Archive changed before extraction');
+  for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink'] as const) assert.equal(identity[key], info[key], 'Archive changed before extraction');
   const seen = new Set();
-  const exact = size => {const bytes = Buffer.alloc(size); assert.equal(readSync(fd, bytes, 0, size, offset), size, 'Truncated TAR'); offset += size; extractedHash.update(bytes); return bytes;};
-  const text = (bytes, start, end) => {
+  const exact = (size: number) => {const bytes = Buffer.alloc(size); assert.equal(readSync(fd, bytes, 0, size, offset), size, 'Truncated TAR'); offset += size; extractedHash.update(bytes); return bytes;};
+  const text = (bytes: Buffer, start: number, end: number) => {
     const part = bytes.subarray(start, end), zero = part.indexOf(0);
     assert(part.every(byte => byte < 128), 'Non-ASCII TAR field');
     if (zero >= 0) assert(part.subarray(zero).every(byte => byte === 0), 'Ambiguous TAR string');
     return part.subarray(0, zero < 0 ? part.length : zero).toString('ascii');
   };
-  const number = (bytes, start, end) => {const value = text(bytes, start, end).trim(); assert(/^[0-7]+$/u.test(value)); return parseInt(value, 8);};
+  const number = (bytes: Buffer, start: number, end: number) => {const value = text(bytes, start, end).trim(); assert(/^[0-7]+$/u.test(value)); return parseInt(value, 8);};
   try {
     while (offset < info.size) {
       const block = exact(512);
@@ -300,7 +369,7 @@ export function unpackArchive(archive, destination, expectedDigest = null) {
         assert(exact(512).every(byte => byte === 0), 'Missing TAR end marker');
         assert.equal(offset, info.size, 'Trailing TAR content'); assert(seen.size > 0);
         const after = fstatSync(fd), named = regularFile(archive);
-        for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink']) {
+        for (const key of ['dev', 'ino', 'mode', 'size', 'mtimeMs', 'ctimeMs', 'nlink'] as const) {
           assert.equal(after[key], identity[key], 'Archive changed during extraction');
           assert.equal(named[key], identity[key], 'Archive path changed during extraction');
         }
@@ -325,27 +394,30 @@ export function unpackArchive(archive, destination, expectedDigest = null) {
     assert.fail('Missing TAR end marker');
   } finally {closeSync(fd);}
 }
-export function verifyArchive(staging, destination, expectedDigest) {
+export function verifyArchive(staging: string, destination: string, expectedDigest: string): void {
   assert(digestPattern.test(expectedDigest), 'Missing inner archive digest');
   noLinks(staging); assert.deepEqual(readdirSync(staging), ['evidence.tar'], 'Unexpected transport payload');
   const archive = join(staging, 'evidence.tar');
   assert.equal(fileDigest(archive), expectedDigest, 'Inner archive digest differs');
   unpackArchive(archive, destination, expectedDigest);
 }
-export function joinEvidence({root, inputs, expected, destination}) {
+export function joinEvidence({root, inputs, expected, destination}: {
+  root: string; inputs: ProducerInput[]; expected: CampaignSource; destination: string;
+}): JoinEvidence {
   assert.deepEqual(inputs.map(input => input.producer), producers, 'Missing or duplicate producers');
   const ids = inputs.map(input => input.artifactId);
   assert(ids.every(id => /^[1-9][0-9]*$/u.test(id)), 'Missing exact producer artifact ID');
   assert.equal(new Set(ids).size, 2, 'Repeated producer artifact ID');
   assert(!existsSync(destination), 'Joined evidence destination already exists');
-  const merged = new Map(), receiptPaths = new Set(), observations = new Set(), manifests = [];
+  const merged = new Map<string, {file: EvidenceFile; directory: string}>(), receiptPaths = new Set<string>(),
+    observations = new Set<string>(), manifests: ArtifactEnvelope[] = [];
   const shared = new Set(['session-model.log', 'chain-model.log', `sources/${expected.source.digest}.json`]);
   for (const input of inputs) {
     assert.equal(input.result, 'success', 'Producer failed, cancelled or skipped');
     assert(digestPattern.test(input.manifestDigest)); assert(digestPattern.test(input.artifactDigest), 'Missing outer transport digest');
     const manifestPath = join(input.directory, manifestName);
     assert.equal(fileDigest(manifestPath), input.manifestDigest, 'Manifest digest differs');
-    const manifest = canonicalJson(manifestPath);
+    const manifest = canonicalJson<ArtifactEnvelope>(manifestPath);
     assert.equal(hash(encode(manifest)), input.manifestDigest, 'Parsed manifest digest differs');
     validateEnvelope(manifest, {...expected, producer: input.producer});
     assert.deepEqual(inventory(input.directory, {excludeManifest: true}), manifest.files, 'Transferred file inventory differs');
@@ -359,7 +431,7 @@ export function joinEvidence({root, inputs, expected, destination}) {
     for (const file of manifest.files) {
       if (merged.has(file.path)) {
         assert(shared.has(file.path), `Evidence path collision: ${file.path}`);
-        assert.deepEqual(merged.get(file.path).file, file, 'Shared artifact bytes differ');
+        assert.deepEqual(merged.get(file.path)!.file, file, 'Shared artifact bytes differ');
       } else merged.set(file.path, {file, directory: input.directory});
     }
     manifests.push(manifest);
@@ -377,7 +449,7 @@ export function joinEvidence({root, inputs, expected, destination}) {
     expandedBytes: [...merged.values()].reduce((sum, {file}) => sum + file.size, 0),
     receiptCount: receiptPaths.size, observationCount: observations.size, manifests};
 }
-export function outputs(values) {
+export function outputs(values: Readonly<Record<string, string | number>>): void {
   assert(process.env.GITHUB_OUTPUT, 'Missing Actions step output file');
   for (const [key, value] of Object.entries(values)) {
     assert(/^[a-z-]+$/u.test(key) && /^[A-Za-z0-9.-]+$/u.test(String(value)));
@@ -386,7 +458,7 @@ export function outputs(values) {
 }
 async function main() {
   const root = fileURLToPath(new URL('../../', import.meta.url));
-  const [command, producer] = process.argv.slice(2);
+  const [command, producer] = process.argv.slice(2) as [string, Producer];
   const stateRoot = join(root, '.artifacts/pipeline-ci'), directory = join(root, prefix);
   if (command === 'begin') {
     assert(producers.includes(producer));
@@ -397,19 +469,19 @@ async function main() {
     writeFileSync(join(output, 'stages.json'), encode(['source']), {flag: 'wx'});
   } else if (command === 'stage') {
     assert(producers.includes(producer)); const stage = process.argv[4];
-    const path = join(stateRoot, producer, 'stages.json'), stages = canonicalJson(path);
+    const path = join(stateRoot, producer, 'stages.json'), stages = canonicalJson<string[]>(path);
     assert.equal(stage, requiredStages[producer][stages.length], 'Wrong producer stage ordering');
     stages.push(stage); writeFileSync(path, encode(stages));
   } else if (command === 'seal') {
     assert(producers.includes(producer)); const out = join(stateRoot, producer);
-    const expected = canonicalJson(join(out, 'start.json'));
+    const expected = canonicalJson<CampaignSource>(join(out, 'start.json'));
     assert.deepEqual(sourceState(root), expected, 'Producer source/toolchain was not restored');
     assert(!existsSync(join(root, fixturePath)), 'Executor fixture was not closed');
-    sealEvidence({root, directory, producer, ...expected, stages: canonicalJson(join(out, 'stages.json'))});
+    sealEvidence({root, directory, producer, ...expected, stages: canonicalJson<string[]>(join(out, 'stages.json'))});
     const archiveDigest = packArchive(directory, join(out, 'evidence.tar'));
     outputs({'archive-digest': archiveDigest, 'manifest-digest': fileDigest(join(directory, manifestName))});
   } else if (command === 'join') {
-    const needs = JSON.parse(process.env.PIPELINE_NEEDS ?? '{}');
+    const needs: Record<string, JoinJob> = JSON.parse(process.env.PIPELINE_NEEDS ?? '{}');
     assert.deepEqual(Object.keys(needs).sort(), producers.map(value => `pipeline-${value}`).sort());
     const expected = sourceState(root), began = performance.now();
     const staging = process.env.PIPELINE_STAGING; assert(staging);

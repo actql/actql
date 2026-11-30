@@ -1,22 +1,109 @@
-import { coverage } from './corpus.mjs';
+import { coverage, type Registration } from './corpus.mjs';
 import assert from 'node:assert/strict';
-import { inspect, oracle, program } from './engine.mjs';
+import {inspect, oracle, program, type Case, type Oracle, type Registry, type State} from './engine.mjs';
 import { hash, checkBaseline } from './inventory.mjs';
-import { premises, modelExecution as chainModelExecution, modelObservationUnits } from '../relation-chain/evidence.mjs';
+// @ts-expect-error TS7016: The relation-chain evidence module is still authored in JavaScript.
+import {premises, modelExecution as chainModelExecution, modelObservationUnits} from '../relation-chain/evidence.mjs';
 import { baseRegistry, registry as reviewedRegistry } from './registry.mjs';
 import { registrations } from './obligations.mjs';
+type ModelExecution = Readonly<{target: 'model'; count: number; command: readonly string[]; summary: string}>;
+type ModelSummary = Pick<ModelExecution, 'command' | 'count'> & Readonly<{
+  target: string;
+  passed: boolean;
+  exit: number | null;
+  sourceDigest: string;
+}>;
+type LoggedModelObservation = ModelSummary & Readonly<{logPath: string; logDigest: string}>;
+type ModelReport<Observation extends ModelSummary = ModelSummary> =
+  Readonly<{models: Readonly<Partial<Record<string, Observation>>>}>;
+type Projection = readonly Readonly<{input: string; output: string}>[];
+type ProjectingRegistration = Registration & Readonly<{
+  projection?: (state: State, args: Case['steps'][number]['args']) => Projection;
+}>;
+type ExpectedContract = Readonly<{
+  index: number;
+  route: string;
+  checked: State['schema'];
+  kernel: State['schema'];
+  projection: Projection | null;
+}>;
+type OrderedRows = Readonly<{
+  columns: readonly string[];
+  schemaColumns: readonly string[];
+  wireRows: readonly Readonly<Record<string, unknown>>[];
+  tableRows: readonly (readonly unknown[])[];
+}>;
+type ConceptualObservation = OrderedRows & Readonly<{
+  kind: string;
+  contracts: unknown;
+  correspondence: boolean;
+  stageValues?: readonly OrderedRows[];
+  rows: readonly (readonly unknown[])[];
+}>;
+type RunObservation = ConceptualObservation & Readonly<{
+  id: string;
+  checked: boolean;
+  registered: boolean;
+  source: string;
+  steps: string;
+  stepCount: number;
+  orderOrigin: string;
+  work: unknown;
+  referenceWork: unknown;
+  cancelConfirmedChildren: number;
+  alreadyTerminalChildren: number;
+  faults: readonly unknown[];
+}>;
+type SourceSnapshot = Readonly<{sources: Readonly<Record<string, string>>; digest: string}>;
+type ExecutionRecord = Readonly<{
+  digest: string;
+  receipt: Readonly<{
+    sourceDigest: string;
+    compiler: string;
+    target: string;
+    correspondence: boolean;
+    exit: number;
+    command: readonly string[];
+    artifacts: Readonly<Record<string, string>>;
+    cases: readonly Readonly<{
+      id: string;
+      testCase: Case;
+      caseDigest: string;
+      program: ReturnType<typeof program>;
+      observation: RunObservation;
+    }>[];
+  }>;
+}>;
+type PipelineReport = ModelReport & Readonly<{
+  version: string;
+  profile: string;
+  source: SourceSnapshot;
+  inherited: readonly string[];
+  premises: readonly string[];
+  evidenceKinds: readonly string[];
+  residual: readonly string[];
+  registry: readonly string[];
+  target: string;
+  toolchain: Readonly<{moonc: string}>;
+  executions: readonly ExecutionRecord[];
+  obligations: Readonly<Record<string, readonly string[]>>;
+  caseCount: number;
+  requested: readonly string[];
+}>;
+type ReviewedPipeline = Readonly<{target: string; finiteCases: number; inherited: string[]; profile: string}>;
+
 // Independently reviewed model roots used by this family's actual producer/audit.
-export const modelExecutions = Object.freeze({
+export const modelExecutions: Readonly<Record<'session' | 'chain', ModelExecution>> = Object.freeze({
   session: Object.freeze({target: 'model', count: 14,
     command: Object.freeze([process.execPath, 'proofs/bounded-session/check.mjs']),
     summary: 'Checked 14 theorems, expected claim types and axiom dependencies'}),
   chain: chainModelExecution,
 });
-export function observeModel(id, output, exit) {
+export function observeModel(id: string, output: string, exit: number | null): number {
   assert(Object.hasOwn(modelExecutions, id), 'Unknown pipeline model');
-  return modelObservationUnits(output, exit, modelExecutions[id]);
+  return modelObservationUnits(output, exit, modelExecutions[id as keyof typeof modelExecutions]);
 }
-export function auditModelLogs(report, readArtifact) {
+export function auditModelLogs(report: ModelReport<LoggedModelObservation>, readArtifact: (path: string) => string): void {
   for (const [id, expected] of Object.entries(modelExecutions)) {
     const model = report.models[id];
     assert(model, 'Missing pipeline model');
@@ -29,28 +116,28 @@ export function auditModelLogs(report, readArtifact) {
     assert.equal(observeModel(id, log, model.exit), model.count, 'Model record differs from observation');
   }
 }
-export function expectedContracts(testCase, registry) {
+export function expectedContracts(testCase: Case, registry: Registry): ExpectedContract[] {
   const states = inspect(testCase, registry);
   return testCase.steps.map((step, index) => {
     const state = states[index + 1];
-    const projection = registrations[step.op].projection?.(states[index], step.args) ?? null;
+    const projection = (registrations[step.op] as ProjectingRegistration).projection?.(states[index], step.args) ?? null;
     return { index, route: registrations[step.op].route, checked: state.schema, kernel: state.schema, projection };
   });
 }
 export { premises };
 export const profile = 'finite successful numeric/NULL Relation pipelines; owned Values occurrence order; no candidate key assertion';
-export const inherited = ['reported work is child work plus attempted handoff charges',
+export const inherited: readonly string[] = ['reported work is child work plus attempted handoff charges',
   'remaining budget preserves consumed work across children',
   'started child cleanup responsibility survives failure and cancellation',
   'terminal and cleanup retry do not restart Compute'];
-export function compareSemantics(testCase, observation, registry) {
+export function compareSemantics(testCase: Case, observation: ConceptualObservation, registry: Registry): Oracle {
   const expected = oracle(testCase, registry);
   assert.equal(observation.kind, 'complete', 'Success domain reached failure');
   assert.deepEqual(observation.contracts, expectedContracts(testCase, registry), 'Independent checked/kernel contract or projection binding differs');
   if (observation.correspondence) {
     assert.equal(observation.stageValues?.length, expected.stages.length, 'Missing actual selected child values');
     for (const [index, stage] of expected.stages.entries()) {
-      const actual = observation.stageValues[index];
+      const actual: OrderedRows = observation.stageValues![index];
       assert.deepEqual(actual.columns, stage.columns, 'Selected child public projection differs');
       assert.deepEqual(actual.schemaColumns, [...stage.columns].sort(), 'Selected child canonical columns differ');
       for (const row of actual.wireRows) assert.deepEqual(Object.keys(row), stage.columns);
@@ -64,7 +151,7 @@ export function compareSemantics(testCase, observation, registry) {
   assert.deepEqual(observation.rows, expected.rows, 'Ordered row values differ');
   return expected;
 }
-export function validate(report, current, registry) {
+export function validate(report: PipelineReport, current: SourceSnapshot, registry: Registry): ReviewedPipeline {
   assert([baseRegistry, reviewedRegistry].some(approved => approved.length === registry.length &&
     registry.every((descriptor, i) => descriptor === approved[i])), 'Unreviewed operation/variant registry');
   assert.equal(report.version, 'actql-relation-pipeline-evidence/0.1');
@@ -86,7 +173,7 @@ export function validate(report, current, registry) {
   }
   assert(report.executions.length > 0);
   let count = 0;
-  const ids = new Set();
+  const ids = new Set<string>();
   for (const execution of report.executions) {
     const run = execution.receipt;
     assert.equal(execution.digest, hash(JSON.stringify(run)), 'Changed execution record');
@@ -113,7 +200,7 @@ export function validate(report, current, registry) {
       assert.equal(actual.id, entry.id);
       assert(actual.checked && actual.registered && actual.correspondence);
       assert.equal(actual.stepCount, entry.testCase.steps.length);
-      const origin = states.at(-1).order.origin;
+      const origin = states.at(-1)!.order.origin!;
       assert.equal(actual.orderOrigin, origin === 'prior' ? 'input:0' : `step:${origin.slice(1)}`);
       assert.equal(actual.work, actual.referenceWork);
       assert.equal(actual.cancelConfirmedChildren + actual.alreadyTerminalChildren, actual.stepCount);
@@ -132,7 +219,7 @@ export function validate(report, current, registry) {
   assert.deepEqual(report.requested, report.executions.flatMap(e => e.receipt.cases.map(c => c.caseDigest)), 'Requested/independently executed scope mismatch');
   return { target: report.target, finiteCases: count, inherited: [...inherited], profile };
 }
-export function reviewRoute(root) {
+export function reviewRoute(root: string): void {
   checkBaseline(root);
   // checkBaseline retains original laws and authenticates the integrated model
   // extension; production connection checking is
