@@ -39,7 +39,7 @@ for (const mutation of mutations) {
         writeFileSync(join(scratch, name), readFileSync(new URL(name, sourceRoot)));
       }
       const env = {...process.env}; delete env.NODE_TEST_CONTEXT;
-      const child = spawnSync(process.execPath, ['--test',
+      const child = spawnSync(process.execPath, ['--test', '--test-reporter=tap',
         `--test-name-pattern=${mutation.selected}`, mutation.test],
       {cwd: scratch, env, encoding: 'utf8', timeout: 10000, maxBuffer: 1024 * 1024});
       assert.equal(child.error, undefined);

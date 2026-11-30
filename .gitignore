@@ -3692,6 +3692,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/setup-moonbit.d.mts
 /scripts/moonbit-installation.mjs
 /scripts/moonbit-installation.d.mts
+/packages/client-wire/cancel-identity.test.mjs
+/packages/client-wire/cancel-identity.test.d.mts
+/scripts/check-duckdb-environment-contract.mjs
+/scripts/check-duckdb-environment-contract.d.mts
+/scripts/owner-fault-mutations.test.mjs
+/scripts/owner-fault-mutations.test.d.mts
 /scripts/moonbit-environment.test.mjs
 /scripts/moonbit-environment.test.d.mts
 /scripts/native-local-cleanup-order.test.mjs

@@ -15,7 +15,10 @@ const readbackUrl = new URL(
     'duckdb_environment_readback.generated_wbtest.mbt',
   import.meta.url,
 );
-const contract = JSON.parse(await readFile(contractUrl, 'utf8'));
+const contract = JSON.parse(await readFile(contractUrl, 'utf8')) as {
+  version: unknown;
+  settings: Record<string, unknown>;
+};
 assert.equal(contract.version, 'actql-duckdb-environment/0.1');
 assert.equal(typeof contract.settings, 'object');
 assert.ok(!Array.isArray(contract.settings));

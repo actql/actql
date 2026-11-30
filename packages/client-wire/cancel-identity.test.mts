@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as wire from './index.mjs';
 import {validCancellationAttemptShape} from './client-host.generated.js';
-const cid = value => `sha256:${value.repeat(64)}`;
+const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const ref = {namespaceId: 'namespace-a', authorityScopeCid: cid('a'), runDefinitionCid: cid('b')};
 const cancelRef = {...ref, cancelId: 'original-cancel', expectedRevision: 19};
 const cancellation = {ref, cancelRef, kind: 'accepted', revision: 20};
@@ -10,7 +10,7 @@ const connection = {mode: 'local', owner: 'local', consentRefs: [], runners: []}
 
 for (const [outer, inner] of [['accepted', 'already_terminal'], ['already_satisfied', 'accepted']]) {
   test(`generated cancellation contract refuses ${outer} over contradictory ${inner}`, () => {
-    const value = {kind: outer, attemptRef: {operation: 'cancel', attemptId: 'this-invocation'},
+    const value = {kind: outer, attemptRef: {operation: 'cancel', attemptId: 'this-invocation'} as const,
       cancellation: {...cancellation, kind: inner}};
     assert.equal(validCancellationAttemptShape(value), false);
     assert.equal(wire.validCancellationAttempt(value, cancelRef, value.attemptRef), false);
@@ -36,7 +36,7 @@ test('exact cancellation lookup admits only its original found or unknown observ
 
 test('cancel and lookup requests bind the target and original expected revision', () => {
   const body = {connection, ref, cancelId: 'original-cancel', expectedRevision: 19};
-  for (const operation of ['cancel', 'lookup-cancellation']) {
+  for (const operation of ['cancel', 'lookup-cancellation'] as const) {
     const request = operation === 'cancel' ? {...body,
       attemptRef: {operation: 'cancel', attemptId: 'first-invocation'}} : body;
     assert.equal(wire.validClientBody(operation, request), true);
