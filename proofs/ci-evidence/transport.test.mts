@@ -8,7 +8,7 @@ import {downloadArtifact} from './transport.mjs';
 test('GitHub token stays on the API; original blob bytes are stored privately without extraction', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-action-download-'));
   try {
-    const calls = [];
+    const calls: {url: Parameters<typeof fetch>[0]; options: RequestInit | undefined}[] = [];
     const archive = await downloadArtifact({repository: 'actql/actql', artifactId: 1, token: 'test-only-token', directory,
       fetchImpl: async (url, options) => {
         calls.push({url, options});
@@ -17,10 +17,10 @@ test('GitHub token stays on the API; original blob bytes are stored privately wi
           new Response(Buffer.from('original ZIP bytes'));
       }});
     assert.equal((await readFile(archive)).toString(), 'original ZIP bytes');
-    assert.equal(calls[0].options.headers.authorization, 'Bearer test-only-token');
-    assert.equal(calls[0].options.redirect, 'manual');
-    assert.equal(calls[1].options.headers, undefined);
-    assert.equal(calls[1].options.redirect, 'error');
+    assert.equal((calls[0].options!.headers as Record<string, string>).authorization, 'Bearer test-only-token');
+    assert.equal(calls[0].options!.redirect, 'manual');
+    assert.equal(calls[1].options!.headers, undefined);
+    assert.equal(calls[1].options!.redirect, 'error');
   } finally { await rm(directory, {recursive: true, force: true}); }
 });
 

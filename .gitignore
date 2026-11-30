@@ -6063,3 +6063,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-model-custody-observation.d.mts
 /scripts/native-model-custody-observation.test.mjs
 /scripts/native-model-custody-observation.test.d.mts
+/proofs/ci-evidence/transport.mjs
+/proofs/ci-evidence/transport.d.mts
+/proofs/ci-evidence/transport.test.mjs
+/proofs/ci-evidence/transport.test.d.mts

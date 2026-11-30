@@ -74,6 +74,8 @@ export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.m
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
 export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
 export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
+export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
+export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -91,7 +93,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
   mutationInventoryRuntime,
   'proofs/ci-evidence/mutation-observation.mjs',
-  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', 'proofs/ci-evidence/transport.mjs', 'proofs/ci-evidence/final.mjs',
+  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', proofOriginTransportRuntime, 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
   'proofs/ci-evidence/Reuse.lean', 'proofs/ci-evidence/Claims.lean',
   'package.json', 'package-lock.json',
@@ -108,6 +110,7 @@ const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [planCheckerRuntime, planCheckerOriginal],
+  [proofOriginTransportRuntime, proofOriginTransportOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
