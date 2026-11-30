@@ -4,7 +4,7 @@ import {readFile, realpath, writeFile} from 'node:fs/promises';
 import {basename, isAbsolute, join, posix} from 'node:path';
 import {clientHostOperations, type ClientHostOperation} from '../packages/client-wire/client-host.generated.js';
 import type {SourcePoint} from './fixtures/observe-node-sqlite.mjs';
-import {compareOrdinaryReportedRows} from './ordinary-parity-cases.mjs';
+import {compareLargeResultFile, compareOrdinaryReportedRows} from './ordinary-parity-cases.mjs';
 import {createOrdinaryParityState} from './ordinary-parity-state.mjs';
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {currentnessSelectOne, currentnessSelectOneRow, requireOrdinaryCheckRefusal,
@@ -188,7 +188,7 @@ export async function stageOrdinaryNodeObservations(root: string, selection: Nod
 }
 
 export async function observeProcessOrdinaryWorkload(workload: Workload, launch: Launch): Promise<WorkloadObservation> {
-  const {root, request, requestPath, requestSha256, reportedRows} = workload;
+  const {root, request, requestPath, requestSha256, reportedRows, largeResult} = workload;
   assert.notEqual(request.facade, 'native');
   if (request.facade.startsWith('python-') && request.profile === 'explicit_large') {
     return {kind: 'capability-unavailable', evidence: {requestedInputRows: request.inputRows, profileSupplied: false,
@@ -267,10 +267,11 @@ export async function observeProcessOrdinaryWorkload(workload: Workload, launch:
     const rowPath = node ? receipt.result?.named?.[0]?.rowsFile : receipt.result?.results?.[0]?.output;
     const rowHash = node ? receipt.result?.named?.[0]?.attempt?.hostReleaseReceipt?.delivered_sha256
       : receipt.result?.results?.[0]?.delivery?.hostReleaseReceipt?.delivered_sha256;
-    const comparison = reportedRows === undefined ? undefined : await compareOrdinaryReportedRows(reportedRows,
-      outputs?.length === 1 && rowPath === expectedPath && rowHash !== undefined && /^[a-f0-9]{64}$/u.test(rowHash)
-        ? {path: join(root, expectedPath), sha256: rowHash} : undefined);
-    return {receipt, ...identity, comparison, currentness, clientOperations,
+    const delivery = outputs?.length === 1 && rowPath === expectedPath && rowHash !== undefined && /^[a-f0-9]{64}$/u.test(rowHash)
+      ? {path: join(root, expectedPath), sha256: rowHash} : undefined;
+    const comparison = reportedRows === undefined ? undefined : await compareOrdinaryReportedRows(reportedRows, delivery);
+    const largeComparison = largeResult === undefined ? undefined : await compareLargeResultFile(largeResult, delivery);
+    return {receipt, ...identity, comparison, largeComparison, currentness, clientOperations,
       command: {path: basename(commandPath), sha256: sha(commandBytes)}};
   }
   function observed(evidence: unknown, ...captures: readonly (CurrentnessProcess | undefined)[]): WorkloadObservation {
@@ -281,6 +282,7 @@ export async function observeProcessOrdinaryWorkload(workload: Workload, launch:
   const fresh = await observe('fresh', freshPath);
   const originalEvidence = {path: fresh.path, sha256: fresh.sha256, pid: fresh.receipt.pid, command: fresh.command,
     ...(fresh.comparison === undefined ? {} : {reportedRows: fresh.comparison}),
+    ...(fresh.largeComparison === undefined ? {} : {largeResult: fresh.largeComparison}),
     ...(fresh.clientOperations === undefined ? {} : {clientOperations: fresh.clientOperations})};
   const original = fresh.receipt.result;
   if (request.expectedCheck === 'ordinary-array-refused') {
@@ -308,5 +310,6 @@ export async function observeProcessOrdinaryWorkload(workload: Workload, launch:
   return observed({fresh: originalEvidence, saved: {path: saved.path, sha256: saved.sha256,
     pid: saved.receipt.pid, command: saved.command,
     ...(saved.comparison === undefined ? {} : {reportedRows: saved.comparison}),
+    ...(saved.largeComparison === undefined ? {} : {largeResult: saved.largeComparison}),
     ...(saved.clientOperations === undefined ? {} : {clientOperations: saved.clientOperations})}}, fresh.currentness, saved.currentness);
 }
