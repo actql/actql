@@ -13,6 +13,7 @@ fn invocation_fixture_compiled(
   active : Execution,
   alternate_plan? : Bool = false,
   run_id? : String = "infer-run",
+  prepare_expires_at? : String = "2099-01-01T00:00:00.000Z",
 ) -> (@publication_host.ClientCompiledRun, @publication.PublicationContract) {
   let manifests = @publication_host.admit_client_compilation_manifests(
     @environment.compiler_grammar_manifest_wire(),
@@ -41,7 +42,7 @@ fn invocation_fixture_compiled(
     compilation,
     "sha256:" + "a".repeat(64),
     "sha256:" + "b".repeat(64),
-    "2099-01-01T00:00:00.000Z",
+    prepare_expires_at,
   ).unwrap()
   // Source-free Result retention uses an explicit Host policy original, not
   // the Model's egress contract. Keep unknown output provenance unchanged.

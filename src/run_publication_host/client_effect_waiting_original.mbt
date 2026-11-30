@@ -262,11 +262,26 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   self : ClientEffectWaitingOriginal,
   writer : @encode.Writer,
 ) -> Bool raise {
-  let artifact = self.checkpoint.artifact
+  write_client_run_checkpoint_summary(self.checkpoint.artifact, writer, None)
+}
+
+///|
+fn write_client_run_checkpoint_summary(
+  artifact : @checkpoint.SealedCheckpoint,
+  writer : @encode.Writer,
+  prepared_invocation_cid : String?,
+) -> Bool raise {
   let checkpoint = artifact.checkpoint
   guard checkpoint.subject
     is @checkpoint.RunUnit(run_id~, run_definition_cid~, ..) else {
     return false
+  }
+  let phase = match
+    (checkpoint.kind, checkpoint.phase, prepared_invocation_cid) {
+    (EffectSet, Commit, None) => "commit"
+    (ModelInvocation, Preflight, Some(cid)) if valid_client_request_cid(cid) =>
+      "preflight"
+    _ => return false
   }
   @encode.begin_object(writer)
   @encode.key(writer, "checkpointId")
@@ -274,9 +289,12 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.key(writer, "checkpointCid")
   @encode.string_value(writer, artifact.checkpoint_cid)
   @encode.key(writer, "kind")
-  @encode.string_value(writer, "effect_set")
+  @encode.string_value(
+    writer,
+    @checkpoint.checkpoint_kind_token(checkpoint.kind),
+  )
   @encode.key(writer, "phase")
-  @encode.string_value(writer, "commit")
+  @encode.string_value(writer, phase)
   @encode.key(writer, "subject")
   @encode.begin_object(writer)
   @encode.key(writer, "kind")
@@ -289,7 +307,10 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.key(writer, "requiredArtifact")
   @encode.begin_object(writer)
   @encode.key(writer, "type")
-  @encode.string_value(writer, "effect_set_preview")
+  @encode.string_value(
+    writer,
+    @checkpoint.checkpoint_artifact_type(checkpoint.kind),
+  )
   @encode.key(writer, "cid")
   @encode.string_value(writer, checkpoint.required_artifact_cid)
   @encode.end_object(writer)
@@ -310,6 +331,10 @@ pub fn ClientEffectWaitingOriginal::write_summary(
   @encode.string_value(writer, checkpoint.expires_at)
   @encode.key(writer, "humanSummary")
   @encode.string_value(writer, checkpoint.human_summary)
+  if prepared_invocation_cid is Some(cid) {
+    @encode.key(writer, "preparedInvocationCid")
+    @encode.string_value(writer, cid)
+  }
   @encode.end_object(writer)
   true
 }
