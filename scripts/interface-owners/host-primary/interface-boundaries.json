@@ -3479,6 +3479,13 @@
           "async": false
         },
         {
+          "name": "installNodeClientDispatchOwner/start/start/start/start/start",
+          "parameters": [
+            "receipt"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeClientDispatchOwner/start/start/start/start#10",
           "parameters": [
             "value"
@@ -3522,28 +3529,28 @@
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#16",
-          "parameters": [
-            "source"
-          ],
-          "async": false
+          "parameters": [],
+          "async": true
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#17",
           "parameters": [
-            "value"
+            "execution"
           ],
           "async": false
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#18",
           "parameters": [
-            "value"
+            "source"
           ],
           "async": false
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#19",
-          "parameters": [],
+          "parameters": [
+            "value"
+          ],
           "async": false
         },
         {
@@ -3555,21 +3562,19 @@
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#20",
-          "parameters": [],
+          "parameters": [
+            "value"
+          ],
           "async": false
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#21",
-          "parameters": [
-            "task"
-          ],
+          "parameters": [],
           "async": false
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#22",
-          "parameters": [
-            "task"
-          ],
+          "parameters": [],
           "async": false
         },
         {
@@ -3588,6 +3593,20 @@
         },
         {
           "name": "installNodeClientDispatchOwner/start/start/start/start#25",
+          "parameters": [
+            "task"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeClientDispatchOwner/start/start/start/start#26",
+          "parameters": [
+            "task"
+          ],
+          "async": false
+        },
+        {
+          "name": "installNodeClientDispatchOwner/start/start/start/start#27",
           "parameters": [
             "task"
           ],
@@ -3995,7 +4014,10 @@
             "installNodeClientDispatchOwner/start/start/start/start#8",
             "installNodeClientDispatchOwner/start/start/start/start#9",
             "installNodeClientDispatchOwner/step/step",
-            "retainDispatchPrimaryFailure"
+            "retainDispatchPrimaryFailure",
+            "installNodeClientDispatchOwner/start/start/start/start/start",
+            "installNodeClientDispatchOwner/start/start/start/start#26",
+            "installNodeClientDispatchOwner/start/start/start/start#27"
           ],
           "exports": [
             "cancelNodeRunContinuation",
@@ -4120,6 +4142,10 @@
               {
                 "path": "docs/design/source-input-acquisition.md",
                 "anchor": "## Mixed installed capture originals"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "const physical = valuesDispatch.claim();"
               }
             ],
             "synchronization": [
@@ -4138,6 +4164,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
                 "anchor": "function retire(entry: CleanupEntry<Ref>) {"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "entry.observeSettledExecution = receipt =>"
               }
             ],
             "failure": [
@@ -4174,6 +4204,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
                 "anchor": "function retire(entry: CleanupEntry<Ref>) {"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "const failureObserved = !entry.abort.signal.aborted"
               }
             ],
             "resources": [
@@ -5424,6 +5458,7 @@
         "./entry.mjs",
         "./infer-operation.mjs",
         "./installed-source.mjs",
+        "./local-source-free-plan.mjs",
         "./local-values-plan.mjs",
         "./logical-task-observation.mjs",
         "./ordinary-source-binding.mjs",
@@ -5433,7 +5468,7 @@
       "compilerFields": [],
       "unresolvedSyntax": [],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
-      "sha256": "7aebcc077e53504ab8f87671e50499b21d3f3f41bbb029761afc678afa7adb47",
+      "sha256": "fe0e6babe29b10b927bcfd460e15786fe59ad145d769e669ada4e20921d15ed1",
       "rationale": "The cleanup diagnostic is sampled only after the existing full-parent retirement predicate and preparation retirement complete. This changes observation timing, not cleanup acknowledgement, physical stop or reservation release authority."
     },
     {
@@ -5962,9 +5997,11 @@
         "closeDebugControl",
         "closeSampleAdoption",
         "createClientDispatchCleanup",
+        "matchesSettledDispatchExecution",
         "releaseDispatchPreparationHost",
         "retainDispatchPreparationHost",
-        "returnSampleProfileObservation"
+        "returnSampleProfileObservation",
+        "settleOriginalDispatchExecution"
       ],
       "operations": [
         {
@@ -6027,6 +6064,11 @@
           "async": true
         },
         {
+          "name": "createClientDispatchCleanup/settleCleanup/receipt/receipt",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "createClientDispatchCleanup/settleRetainedEntry",
           "parameters": [
             "entry"
@@ -6041,6 +6083,14 @@
         {
           "name": "createClientDispatchCleanup/settleRetainedEntry/settleRetainedEntry#2",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "matchesSettledDispatchExecution",
+          "parameters": [
+            "receipt",
+            "execution"
+          ],
           "async": false
         },
         {
@@ -6069,6 +6119,15 @@
             "moon"
           ],
           "async": false
+        },
+        {
+          "name": "settleOriginalDispatchExecution",
+          "parameters": [
+            "entry",
+            "execution",
+            "settleConsumers"
+          ],
+          "async": true
         }
       ],
       "role": "physical-io",
@@ -6085,10 +6144,15 @@
             "createClientDispatchCleanup/settleCleanup",
             "createClientDispatchCleanup/settleRetainedEntry",
             "createClientDispatchCleanup/settleRetainedEntry/settleRetainedEntry",
-            "createClientDispatchCleanup/settleRetainedEntry/settleRetainedEntry#2"
+            "createClientDispatchCleanup/settleRetainedEntry/settleRetainedEntry#2",
+            "createClientDispatchCleanup/settleCleanup/receipt/receipt",
+            "matchesSettledDispatchExecution",
+            "settleOriginalDispatchExecution"
           ],
           "exports": [
-            "createClientDispatchCleanup"
+            "createClientDispatchCleanup",
+            "matchesSettledDispatchExecution",
+            "settleOriginalDispatchExecution"
           ],
           "attributes": {
             "responsibility": [
@@ -6217,6 +6281,10 @@
               {
                 "path": "docs/design/source-input-acquisition.md",
                 "anchor": "## Mixed installed capture originals"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-cleanup.mts",
+                "anchor": "settledOriginalExecutions.get(receipt) === execution"
               }
             ],
             "synchronization": [
@@ -6239,6 +6307,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
                 "anchor": "function retire(entry: CleanupEntry<Ref>) {"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-cleanup.mts",
+                "anchor": "const recovered = await execution.cleanup();"
               }
             ],
             "failure": [
@@ -6261,6 +6333,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-cleanup.mts",
                 "anchor": "function retire(entry: CleanupEntry<Ref>) {"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-cleanup.mts",
+                "anchor": "ClientRunStopCleanupOriginalUnavailable"
               }
             ],
             "cancellation": [
@@ -6673,7 +6749,7 @@
       "compilerFields": [],
       "unresolvedSyntax": [],
       "referenceQualification": "Current emitted syntax and existing physical dispatch ownership with the original settlement and retry ports.",
-      "sha256": "db1cf509a48f886f3cae759705a1ad65067cb45071e5c109c63931c593793755"
+      "sha256": "0dd55c8d70dcc7b80b0228490275aa368e9a0e388f0fc6954894adfd409ad928"
     },
     {
       "module": "adapters/host-node/client-dispatch-stop.mjs",
@@ -11329,7 +11405,12 @@
             "readInstalledMockPreparation",
             "readSourceManagedRunRequirements",
             "retireEffectCaptureResourceFrame",
-            "sourceManagedSubmittedIntentCid"
+            "sourceManagedSubmittedIntentCid",
+            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
+            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
+            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
+            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+            "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState"
           ],
           "exports": [
             "admitOriginalHostRootFormat",
@@ -11511,6 +11592,10 @@
               {
                 "path": "adapters/host-node/installed-funded-environment.md",
                 "anchor": "## Ownership"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "closeSelectedValuesJournal = () => Reflect.apply(close, owner, []);"
               }
             ],
             "synchronization": [
@@ -11545,6 +11630,10 @@
               {
                 "path": "adapters/host-node/installed-funded-environment.md",
                 "anchor": "## Synchronization"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "publisher !== valuesPublisher.view"
               }
             ],
             "failure": [
@@ -11711,6 +11800,10 @@
               {
                 "path": "adapters/host-node/installed-funded-environment.md",
                 "anchor": "## Verification"
+              },
+              {
+                "path": "adapters/host-node/host-journal-writer-exclusion.test.mts",
+                "anchor": "Host close retries the original secondary ACK before returning the shared exclusion"
               }
             ]
           }
@@ -14116,10 +14209,11 @@
         {
           "operations": [
             "openInstalledHost/adoptStandardAccount/adoptStandardAccount",
-            "openInstalledHost/adoptStandardAccount/adoptStandardAccount#2",
-            "openInstalledHost/adoptStandardAccount/modelTasks/modelTasks",
-            "openInstalledHost/adoptStandardAccount/modelTasks/modelTasks#2",
-            "openPreparedInstalledHost/preparation/init:prepareStandardAccount/init:prepareStandardAccount"
+            "openPreparedInstalledHost/preparation/init:prepareStandardAccount/init:prepareStandardAccount",
+            "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks",
+            "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks#2",
+            "openInstalledHost/withStandardAccountSubjects/withStandardAccountSubjects",
+            "openInstalledHost/withStandardAccountSubjects/withStandardAccountSubjects#2"
           ],
           "exports": [],
           "attributes": {
@@ -14145,6 +14239,10 @@
               {
                 "path": "adapters/host-node/ordinary-local-account.mts",
                 "anchor": "const current = () => assertOriginalPreparedLocalPublicationStoreOwnership("
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "async function withStandardAccountSubjects<T>"
               }
             ],
             "synchronization": [
@@ -27390,29 +27488,7 @@
         {
           "name": "openInstalledHost/adoptStandardAccount/adoptStandardAccount",
           "parameters": [
-            "connection"
-          ],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/adoptStandardAccount/adoptStandardAccount#2",
-          "parameters": [
-            "connection"
-          ],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/adoptStandardAccount/modelTasks/modelTasks",
-          "parameters": [
-            "entry"
-          ],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/adoptStandardAccount/modelTasks/modelTasks#2",
-          "parameters": [
-            "left",
-            "right"
+            "subjects"
           ],
           "async": false
         },
@@ -29211,7 +29287,8 @@
           "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/submit/submit",
           "parameters": [
             "submission",
-            "replayRef"
+            "replayRef",
+            "heldIntent"
           ],
           "async": true
         },
@@ -29758,6 +29835,35 @@
         {
           "name": "openInstalledHost/retireModelRuntime",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks",
+          "parameters": [
+            "entry"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks#2",
+          "parameters": [
+            "left",
+            "right"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withStandardAccountSubjects/withStandardAccountSubjects",
+          "parameters": [
+            "connection"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withStandardAccountSubjects/withStandardAccountSubjects#2",
+          "parameters": [
+            "connection"
+          ],
           "async": false
         },
         {
@@ -30318,6 +30424,40 @@
             "root",
             "storeAuthorityCid",
             "control"
+          ],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
+          "parameters": [
+            "runtime",
+            "publisher",
+            "account",
+            "epochOptions"
+          ],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [
+            "args"
+          ],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState",
+          "parameters": [
+            "account"
           ],
           "async": false
         },
@@ -31621,6 +31761,7 @@
         }
       ],
       "imports": [
+        "../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js",
         "../../packages/client-wire/index.mjs",
         "../../packages/sdk/host-port.mjs",
         "../../packages/sdk/internal/private-source-preparation.mjs",
@@ -31635,6 +31776,7 @@
         "../host-common/run-state-access.mjs",
         "../host-common/run-state-observation.mjs",
         "../host-common/runtime-core.mjs",
+        "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
         "../local-node/declared-file-installation.mjs",
         "../local-node/installed-mock-row-effect.mjs",
@@ -31740,7 +31882,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "71c52fa0dc845d28b661e554e7aad3f49f5843a60ef1ae8d7c0deab14708c55b"
+      "sha256": "d9e293285012bffb46eab1cc9cb1278145ed6303ed5c87d797072668815ed2b9"
     },
     {
       "module": "adapters/host-node/initial-control-host-input.mjs",
@@ -35647,7 +35789,7 @@
     },
     {
       "module": "adapters/host-node/local-model-content-publication.mjs",
-      "sha256": "8895613005894bfab690fcf2509baa83bcdc3d2b01f872b8d5d86f2552d8d8c6",
+      "sha256": "9e4ab853ab2d260a1d6aef63243c6074ab80734b6d19171faf7b5c3eb94f158c",
       "exports": [
         "inferTaskPublicationPlan",
         "inferTaskRunAdmission",
@@ -35674,7 +35816,8 @@
             "storeAuthorityCid",
             "now",
             "managedPublication",
-            "assertCurrent"
+            "assertCurrent",
+            "acceptedRetention"
           ],
           "async": false
         },
@@ -35809,12 +35952,20 @@
               {
                 "path": "adapters/host-node/local-model-content-publication.mts",
                 "anchor": "originals.some((original, index) => original.graph !== graphs[index])"
+              },
+              {
+                "path": "adapters/host-node/local-model-content-publication.mts",
+                "anchor": "observation.data_policy_cid !== acceptedRetention.dataPolicyCid"
               }
             ],
             "ownership": [
               {
                 "path": "adapters/host-node/local-model-content-publication.mts",
                 "anchor": "control.checkRestoredClientInferRunOwner(restored, preparedProgram);"
+              },
+              {
+                "path": "adapters/host-node/local-model-content-publication.mts",
+                "anchor": "const originalRetention = acceptedRetention?.retention"
               }
             ],
             "synchronization": [
@@ -35859,6 +36010,10 @@
               {
                 "path": "adapters/host-node/original-retention-rebinding.test.mjs",
                 "anchor": "actual terminal Content and INFER publication borrow the same managed record"
+              },
+              {
+                "path": "adapters/host-node/infer-original-result-policy.test.mjs",
+                "anchor": "Model first Write receives its held compilation and funds its materials before staging"
               }
             ]
           }
@@ -36229,7 +36384,7 @@
     },
     {
       "module": "adapters/host-node/local-source-free-plan.mjs",
-      "sha256": "09ac1cca2553bce813ae00d9b111cc21dc691d33b38bd8eb28b87b035fe1de31",
+      "sha256": "b2e01f692b2ed19c4674bf499629f7572e1c6619a7291a32518080d49ee2012e",
       "exports": [
         "acquiredTaskRunAdmission",
         "checkedTaskRunAdmission",
@@ -36239,7 +36394,8 @@
         "sourceFreePlanOriginal",
         "sourceFreeTaskPlan",
         "sourceFreeValuesAdmissionEvidence",
-        "sourceFreeValuesPlan"
+        "sourceFreeValuesPlan",
+        "sourceFreeValuesPolicyOriginal"
       ],
       "operations": [
         {
@@ -36322,7 +36478,15 @@
             "compilationOriginal",
             "publicationPreparation",
             "invocationOriginal",
-            "originalExplanationPreparation"
+            "originalExplanationPreparation",
+            "installedValuesPolicy"
+          ],
+          "async": false
+        },
+        {
+          "name": "sourceFreeValuesPolicyOriginal",
+          "parameters": [
+            "plan"
           ],
           "async": false
         }
@@ -36339,7 +36503,8 @@
             "sourceFreePlanOriginal",
             "sourceFreeTaskPlan",
             "sourceFreeValuesAdmissionEvidence",
-            "sourceFreeValuesPlan"
+            "sourceFreeValuesPlan",
+            "sourceFreeValuesPolicyOriginal"
           ],
           "exports": [
             "acquiredTaskRunAdmission",
@@ -36348,7 +36513,8 @@
             "sourceFreePlanOriginal",
             "sourceFreeTaskPlan",
             "sourceFreeValuesAdmissionEvidence",
-            "sourceFreeValuesPlan"
+            "sourceFreeValuesPlan",
+            "sourceFreeValuesPolicyOriginal"
           ],
           "attributes": {
             "responsibility": [
@@ -36367,6 +36533,10 @@
               {
                 "path": "adapters/host-node/local-source-free-plan.mts",
                 "anchor": "executionOwner: Object.freeze({program: preparedProgram, compiled}),"
+              },
+              {
+                "path": "adapters/host-node/local-source-free-plan.mts",
+                "anchor": "originalPlans.get(plan)?.valuesPolicy;"
               }
             ],
             "ownership": [
@@ -36978,13 +37148,12 @@
     },
     {
       "module": "adapters/host-node/local-publication-plan.mjs",
-      "sha256": "465219919ffbc3685432c13963d95ec71bdfa6be5311d6cba73eab9e0b81a170",
+      "sha256": "e1f205df944c461dc692728199c30c09e28464c9ce53cd6052aacaa451547ffe",
       "exports": [
         "buildLocalPublicationPlan",
         "effectPublicationAdmission",
         "keyedInputRetentionSelection",
         "localPublicationPlan",
-        "localRetentionTimes",
         "managedProgramInitialRetention",
         "managedProgramPublicationCurrent",
         "retentionDependencies"
@@ -37072,14 +37241,6 @@
           "async": false
         },
         {
-          "name": "localRetentionTimes",
-          "parameters": [
-            "now",
-            "retainUntil"
-          ],
-          "async": false
-        },
-        {
           "name": "managedProgramInitialRetention",
           "parameters": [
             "moon",
@@ -37127,7 +37288,6 @@
             "effectPublicationAdmission/selectRetention/selectRetention",
             "keyedInputRetentionSelection",
             "localPublicationPlan",
-            "localRetentionTimes",
             "managedProgramInitialRetention",
             "managedProgramPublicationCurrent",
             "retentionDependencies/retentionDependencies"
@@ -37137,7 +37297,6 @@
             "effectPublicationAdmission",
             "keyedInputRetentionSelection",
             "localPublicationPlan",
-            "localRetentionTimes",
             "managedProgramInitialRetention",
             "managedProgramPublicationCurrent",
             "retentionDependencies"
@@ -37153,6 +37312,10 @@
               {
                 "path": "adapters/host-node/local-publication-plan.mts",
                 "anchor": "const plan = Object.freeze({admission, runDefinition, invocation, observation,"
+              },
+              {
+                "path": "adapters/host-node/local-publication-plan.mts",
+                "anchor": "selectLocalNodePublicationClock(observedAt: string, retainUntil?: string)"
               }
             ],
             "identity": [

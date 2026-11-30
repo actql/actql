@@ -29343,7 +29343,7 @@
     },
     {
       "module": "adapters/host-node/installed-composed-infer-run.mjs",
-      "sha256": "211b157e6bbcd9e29f830790e51e7b25e68c0db04cd81d0a96d8ed604cba20bd",
+      "sha256": "a25227e4f107bee1de9ce4dcbe33632d17c0bb4be8b31c756df16f96fc79d16b",
       "role": "physical-io",
       "exports": [
         "runInstalledComposedInfers"
@@ -29367,6 +29367,7 @@
             "submission",
             "existingModel",
             "modelClaim",
+            "selectModelJournal",
             "assertCurrent",
             "modelController",
             "inferEvidence",
@@ -29386,7 +29387,8 @@
             "ordered",
             "computeConfigurations",
             "originalPreparation",
-            "managedPublication"
+            "managedPublication",
+            "acceptedRetention"
           ],
           "async": true
         },
@@ -29766,6 +29768,10 @@
               {
                 "path": "docs/design/infer-physical-observation.md",
                 "anchor": "## Complete Model groups on one Request"
+              },
+              {
+                "path": "adapters/host-node/installed-composed-infer-run.mts",
+                "anchor": "originalPreparation, managedPublication, acceptedRetention}: Options)"
               }
             ],
             "identity": [
@@ -31151,7 +31157,7 @@
     },
     {
       "module": "adapters/host-node/installed-infer-run.mjs",
-      "sha256": "5709b7c3f7da348df5df6d30768ff7283c23950faca7ac2350552876ef3ff418",
+      "sha256": "d3f1abaab04958d747d810a23ac52f587e14ecc8a63a1f2d0df8fd33d43de269",
       "role": "physical-io",
       "exports": [
         "installNodeInferRun"
@@ -31305,6 +31311,7 @@
             "submission",
             "existingModel",
             "modelClaim",
+            "selectModelJournal",
             "assertCurrent",
             "originalPreparation",
             "preparationHolder"
@@ -31726,6 +31733,10 @@
               {
                 "path": "src/client_local_host/infer_retained_input_original.mbt",
                 "anchor": "pub fn prepare_original_client_infer_input_materialization("
+              },
+              {
+                "path": "adapters/host-node/installed-infer-run.mts",
+                "anchor": "if (selected === undefined || selected.graph !== plan.inferGraph)"
               }
             ],
             "ownership": [
@@ -31752,6 +31763,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Initial retention construction on existing Program and Effect owners"
+              },
+              {
+                "path": "adapters/host-node/installed-infer-run.mts",
+                "anchor": "borrowNodeModelFirstWriteRetention(plan, owner?.value, preparedProgram, owner?.request)"
               }
             ],
             "synchronization": [
@@ -32114,6 +32129,7 @@
         "../host-common/completed-run-publication.mjs",
         "../host-common/runtime-result.mjs",
         "./acquired-effect-continuation.mjs",
+        "./client-values-first-write.mjs",
         "./infer-capture-custody.mjs",
         "./infer-evaluation-evidence.mjs",
         "./infer-io-notification.mjs",
@@ -32129,7 +32145,7 @@
     },
     {
       "module": "adapters/host-node/installed-model-continuation.mjs",
-      "sha256": "6af7ddfe13cf9b69127244af57edb1e0e4ee92a0c8b57b5f0ff59de2c78af47c",
+      "sha256": "540acfca5ead0f1335edcb5f9facd69a71e59c9278b52c6e69d12a136e9f3ec4",
       "role": "physical-io",
       "exports": [
         "installNodeModelContinuation"
@@ -32453,13 +32469,6 @@
         {
           "name": "installNodeModelContinuation/openOwned/openOwned#2",
           "parameters": [
-            "wire"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodeModelContinuation/openOwned/openOwned#3",
-          "parameters": [
             "record"
           ],
           "async": false
@@ -32467,6 +32476,13 @@
         {
           "name": "installNodeModelContinuation/openOwned/originalJournalInstallation",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeModelContinuation/openOwned/originalSlots/originalSlots",
+          "parameters": [
+            "slot"
+          ],
           "async": false
         },
         {
@@ -32490,9 +32506,9 @@
           "async": false
         },
         {
-          "name": "installNodeModelContinuation/openOwned/review/review",
+          "name": "installNodeModelContinuation/openOwned/slotCids/slotCids",
           "parameters": [
-            "slot"
+            "wire"
           ],
           "async": false
         }
@@ -32549,12 +32565,12 @@
             "installNodeModelContinuation/openOwned/installed/installed",
             "installNodeModelContinuation/openOwned/openOwned",
             "installNodeModelContinuation/openOwned/openOwned#2",
-            "installNodeModelContinuation/openOwned/openOwned#3",
             "installNodeModelContinuation/openOwned/originalJournalInstallation",
             "installNodeModelContinuation/openOwned/owner/owner",
             "installNodeModelContinuation/openOwned/persistence/init:settled/init:settled",
             "installNodeModelContinuation/openOwned/receipt/init:consume/init:consume",
-            "installNodeModelContinuation/openOwned/review/review"
+            "installNodeModelContinuation/openOwned/originalSlots/originalSlots",
+            "installNodeModelContinuation/openOwned/slotCids/slotCids"
           ],
           "exports": [
             "installNodeModelContinuation"
@@ -32592,6 +32608,10 @@
               {
                 "path": "src/client_infer_host/pkg.generated.mbti",
                 "anchor": "pub fn acquire_capture(Execution) -> @model_execution.VerifiedModelCapture?"
+              },
+              {
+                "path": "adapters/host-node/installed-model-continuation.mts",
+                "anchor": "const originalSlots = inventory.slots.map(slot => slot.slotCid);"
               }
             ],
             "ownership": [
@@ -32606,6 +32626,10 @@
               {
                 "path": "src/model_execution/partial_restore.mbt",
                 "anchor": "  attachment_admission : @publication.RunEvidenceValue?"
+              },
+              {
+                "path": "adapters/host-node/installed-model-continuation.mts",
+                "anchor": "selectedOriginal = selectOriginalJournal(originalSlots);"
               }
             ],
             "synchronization": [
@@ -32893,6 +32917,7 @@
         "./installed-model-input-custody.mjs",
         "./installed-model-originals.mjs",
         "./local-account-config.mjs",
+        "./model-checkpoint-waiting-journal.mjs",
         "node:timers/promises"
       ],
       "compilerFields": [],

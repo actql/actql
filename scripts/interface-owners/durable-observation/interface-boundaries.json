@@ -2075,7 +2075,7 @@
     {
       "module": "adapters/host-common/sqlite-transaction.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "eb89c67ca7859c024e4ad4ea5716a3df2cf96287f75130f860b4d0e7a1af964a",
+      "sha256": "35a5053a9555c70b262c85bedb65028142f6bfd4666091689729d4d78055f049",
       "exports": [
         "createSqliteTransaction",
         "throwSqliteInitializationFailure"
@@ -2097,7 +2097,8 @@
         {
           "name": "createSqliteTransaction/createSqliteTransaction",
           "parameters": [
-            "body"
+            "body",
+            "observeRollback"
           ],
           "async": false
         },
@@ -2212,6 +2213,10 @@
               {
                 "path": "adapters/host-common/sqlite-transaction.mts",
                 "anchor": "errors: Object.freeze(first === latest ? [first] : [first, latest])"
+              },
+              {
+                "path": "adapters/host-common/sqlite-transaction.mts",
+                "anchor": "rollbackCause === undefined && state.stateCause === undefined"
               }
             ],
             "cancellation": [
@@ -3481,11 +3486,48 @@
     {
       "module": "adapters/host-node/infer-entry-persistence.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "8321e75513fb910b4b3e28aeeaf4072337dafe52add01d487356218a117ce99c",
+      "sha256": "8bb76aa65f567e2d13c047b52fddb79d902600fa0daf1fbb00206f9bc8e584da",
       "exports": [
+        "createInferEntryPersistenceGate",
         "createNodeInferEntryPersistence"
       ],
       "operations": [
+        {
+          "name": "createInferEntryPersistenceGate",
+          "parameters": [
+            "moon",
+            "preparedCallSet",
+            "ioNotification"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin",
+          "parameters": [
+            "entry",
+            "save",
+            "confirm",
+            "settled"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/begin",
+          "parameters": [
+            "receipt"
+          ],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/unknown/unknown",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "createInferEntryPersistenceGate/begin/view/view",
+          "parameters": [],
+          "async": false
+        },
         {
           "name": "createNodeInferEntryPersistence",
           "parameters": [
@@ -3499,27 +3541,17 @@
         },
         {
           "name": "createNodeInferEntryPersistence/begin/begin",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createNodeInferEntryPersistence/begin/finish/finish",
           "parameters": [
             "receipt"
           ],
           "async": false
         },
         {
-          "name": "createNodeInferEntryPersistence/begin/finish/finish/finish",
+          "name": "createNodeInferEntryPersistence/begin/begin/begin",
           "parameters": [
             "key",
             "value"
           ],
-          "async": false
-        },
-        {
-          "name": "createNodeInferEntryPersistence/begin/view/view",
-          "parameters": [],
           "async": false
         },
         {
@@ -3559,16 +3591,20 @@
           "operations": [
             "createNodeInferEntryPersistence",
             "createNodeInferEntryPersistence/begin/begin",
-            "createNodeInferEntryPersistence/begin/finish/finish",
-            "createNodeInferEntryPersistence/begin/finish/finish/finish",
-            "createNodeInferEntryPersistence/begin/view/view",
             "createNodeInferEntryPersistence/init:beginImmediate/init:beginImmediate",
             "createNodeInferEntryPersistence/init:beginImmediate/init:beginImmediate/init:beginImmediate",
             "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed",
-            "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed/init:beginResumed"
+            "createNodeInferEntryPersistence/init:beginResumed/init:beginResumed/init:beginResumed",
+            "createInferEntryPersistenceGate",
+            "createInferEntryPersistenceGate/begin",
+            "createInferEntryPersistenceGate/begin/begin",
+            "createInferEntryPersistenceGate/begin/unknown/unknown",
+            "createInferEntryPersistenceGate/begin/view/view",
+            "createNodeInferEntryPersistence/begin/begin/begin"
           ],
           "exports": [
-            "createNodeInferEntryPersistence"
+            "createNodeInferEntryPersistence",
+            "createInferEntryPersistenceGate"
           ],
           "attributes": {
             "responsibility": [
@@ -3593,12 +3629,20 @@
               {
                 "path": "adapters/host-node/infer-raw-capture.mts",
                 "anchor": "rawCustodyRetained"
+              },
+              {
+                "path": "adapters/host-node/infer-entry-persistence.mts",
+                "anchor": "The persistence view never starts another save for the same Entry."
               }
             ],
             "synchronization": [
               {
                 "path": "adapters/host-node/infer-entry-persistence.test.mjs",
                 "anchor": "one original ACK"
+              },
+              {
+                "path": "adapters/host-node/infer-entry-persistence.mts",
+                "anchor": "const gate = createInferEntryPersistenceGate"
               }
             ],
             "failure": [
