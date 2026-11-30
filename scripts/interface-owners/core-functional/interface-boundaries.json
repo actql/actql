@@ -121729,7 +121729,7 @@
     },
     {
       "module": "src/run_publication_host/client_native_local_runtime.mbt",
-      "sha256": "0081c77cbb542052e2c5fa76409dbb5d4696a7980d2b2ba3e8f23073ac434ae8",
+      "sha256": "fdb00c60bf88fe5f11078c6a124c0a707fb396a6b721ba50116a156201cf6bb4",
       "exports": [],
       "operations": [
         {
