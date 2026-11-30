@@ -26945,6 +26945,75 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+            "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+            "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "inspectNodeValuesResultDescriptionOriginals(original: unknown)"
+              },
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "function publicationControl("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const schemaWire = runtimeField(original, 5);"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "manifest: contract(runtimeField(original, 1), 'result_manifest'),"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>("
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "const originalDefinition = token(definition);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "throw new TypeError('Invalid Node Result description originals');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": {
+              "notApplicable": "This synchronous adapter lends existing Common handles; the selected original owner supplies the physical limits."
+            },
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-core.mts",
+                "anchor": "return checkNodePublicationCapacity(moon, ...input);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
@@ -27500,6 +27569,20 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals/init:inspectNodeValuesResultDescriptionOriginals",
+          "parameters": [
+            "binding"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:inspectNodeValuesSealedBinding/init:inspectNodeValuesSealedBinding",
           "parameters": [
             "original",
@@ -27984,6 +28067,13 @@
           "async": false
         },
         {
+          "name": "publicationControl/assembled/init:publicationCapacityFits/init:publicationCapacityFits",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
           "name": "publicationControl/assembled/init:readCheckedClientComposedInferSavedInputScope/init:readCheckedClientComposedInferSavedInputScope",
           "parameters": [
             "compiled",
@@ -28235,6 +28325,16 @@
           "name": "publicationControl/assembled/init:takeSourceEvidenceOriginal/init:takeSourceEvidenceOriginal",
           "parameters": [
             "capture"
+          ],
+          "async": false
+        },
+        {
+          "name": "publicationControl/assembled/init:withNodeResultPayloadOriginals/init:withNodeResultPayloadOriginals",
+          "parameters": [
+            "definition",
+            "invocation",
+            "retention",
+            "consume"
           ],
           "async": false
         },
@@ -41676,6 +41776,74 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "checkNodePublicationCapacity",
+            "checkNodePublicationCapacity/checkNodePublicationCapacity"
+          ],
+          "exports": [
+            "checkNodePublicationCapacity"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "export function checkNodePublicationCapacity("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "const values = [used.bytes, used.objects, reserved.bytes, reserved.objects,"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "clientPublicationCapacityFits(values: readonly bigint[])"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "publicationCapacitySupports(requirement: unknown)"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/ordinary-values-publication-owner.mts",
+                "anchor": "return original.store.read(rows => {"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "throw new TypeError('PublicationCapacityCommonUnavailable');"
+              }
+            ],
+            "cancellation": {
+              "notApplicable": "This adapter has no independent cancellation handle; the original caller or scoped loan retains cleanup."
+            },
+            "resources": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "values.every(value => BigInt.asIntN(64, value) === value)"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-common/runtime-result-delivery-control.mts",
+                "anchor": "runtime.clientPublicationCapacityFits(values) === true;"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_publisher_wbtest.mbt",
+                "anchor": "fn verify_node_values_publisher("
+              }
+            ]
+          }
         }
       ],
       "exports": [
@@ -41683,6 +41851,7 @@
         "bindDeliveryStorageRead",
         "bindNodeJournalFactStore",
         "bindNodeSavedRunOriginal",
+        "checkNodePublicationCapacity",
         "createResultDeliveryControls",
         "createSdkDeliveryStorageWrite",
         "decodeJournalWord64",
@@ -41843,6 +42012,24 @@
         {
           "name": "bindPreparedNodeJournalFactStore/init:write/init:write/result/result#2",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity",
+          "parameters": [
+            "moon",
+            "used",
+            "reserved",
+            "needed",
+            "limit"
+          ],
+          "async": false
+        },
+        {
+          "name": "checkNodePublicationCapacity/checkNodePublicationCapacity",
+          "parameters": [
+            "value"
+          ],
           "async": false
         },
         {
@@ -47786,6 +47973,7 @@
         "installNodeClientDispatchOwner",
         "installNodeRelationSampleDebugEntry",
         "installNodeRelationSampleStart",
+        "installNodeValuesClientDispatchOwner",
         "observeNodeRestoredLocalStop",
         "observeNodeRestoredModelStop",
         "observeNodeRunCancellation",
@@ -47798,55 +47986,21 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner",
+          "name": "installClientDispatchOwner/acquireSource/acquireSource",
           "parameters": [
-            "moon",
-            "control",
-            "journal",
-            "store",
-            "checkpoints",
-            "startRun",
-            "hostConnection",
-            "beforeDispatch",
-            "observed",
-            "prepareAcquisition",
-            "planFor",
-            "sourceProfile",
-            "registry",
-            "values",
-            "fragment",
-            "ordered",
-            "namespaceId",
-            "authorityScopeCid",
-            "storeAuthorityCid",
-            "now",
-            "faultInjection",
-            "runInfer",
-            "runContent",
-            "computeConfigurations",
-            "observation",
-            "preparationCustody",
-            "beforePublication",
-            "authorizeLogicalObservation",
-            "authorizeSampleCapture",
-            "prepareSampleStart",
-            "prepareDebugEntryResume",
-            "assertInstalledModelPreflight",
-            "managedComputeRequired",
-            "retainedRelationOutput",
-            "runPublished"
+            "args"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/cancel/cancel",
+          "name": "installClientDispatchOwner/cancel/cancel",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/checkSampleProfile",
+          "name": "installClientDispatchOwner/checkSampleProfile",
           "parameters": [
             "entry",
             "requested",
@@ -47860,7 +48014,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
+          "name": "installClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
           "parameters": [
             "bytes",
             "previousBytes"
@@ -47868,59 +48022,59 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/controlledDebugTask/allowed/allowed",
+          "name": "installClientDispatchOwner/controlledDebugTask/allowed/allowed",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
+          "name": "installClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/current/current",
+          "name": "installClientDispatchOwner/current/current",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/drain/drain",
+          "name": "installClientDispatchOwner/drain/drain",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/failureMessage/failureMessage",
+          "name": "installClientDispatchOwner/failureMessage/failureMessage",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/init:beforeDrain/init:beforeDrain",
+          "name": "installClientDispatchOwner/init:beforeDrain/init:beforeDrain",
           "parameters": [
             "entry"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/keyOf/keyOf",
+          "name": "installClientDispatchOwner/keyOf/keyOf",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/live/live",
+          "name": "installClientDispatchOwner/live/live",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume",
+          "name": "installClientDispatchOwner/lookupDebugResume/lookupDebugResume",
           "parameters": [
             "ref",
             "operationId",
@@ -47935,12 +48089,12 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
+          "name": "installClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect",
+          "name": "installClientDispatchOwner/observeDebugInspect/observeDebugInspect",
           "parameters": [
             "ref",
             "actor",
@@ -47949,7 +48103,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
+          "name": "installClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
           "parameters": [
             "owner",
             "allowed"
@@ -47957,7 +48111,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask",
+          "name": "installClientDispatchOwner/observeDebugTask/observeDebugTask",
           "parameters": [
             "ref",
             "actor"
@@ -47965,7 +48119,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
+          "name": "installClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
           "parameters": [
             "owner",
             "allowed"
@@ -47973,21 +48127,21 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/observeStop",
+          "name": "installClientDispatchOwner/observeStop",
           "parameters": [
             "entry"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/operation/operation",
+          "name": "installClientDispatchOwner/operation/operation",
           "parameters": [
             "ref"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample",
+          "name": "installClientDispatchOwner/readDebugNextSample/readDebugNextSample",
           "parameters": [
             "ref",
             "actor",
@@ -47998,7 +48152,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
+          "name": "installClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
           "parameters": [
             "owner",
             "allowed"
@@ -48006,14 +48160,14 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resourceUsage/resourceUsage",
+          "name": "installClientDispatchOwner/resourceUsage/resourceUsage",
           "parameters": [
             "ledger"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask",
+          "name": "installClientDispatchOwner/resumeDebugTask/resumeDebugTask",
           "parameters": [
             "ref",
             "actor",
@@ -48022,7 +48176,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
+          "name": "installClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
           "parameters": [
             "owner",
             "allowed"
@@ -48030,7 +48184,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start",
+          "name": "installClientDispatchOwner/start/start",
           "parameters": [
             "submission",
             "requested",
@@ -48042,71 +48196,71 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/physical/physical",
+          "name": "installClientDispatchOwner/start/start/physical/physical",
           "parameters": [
             "resolve"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/capacities/capacities",
+          "name": "installClientDispatchOwner/start/start/start/capacities/capacities",
           "parameters": [
             "source"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/current/current",
+          "name": "installClientDispatchOwner/start/start/start/current/current",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture",
+          "name": "installClientDispatchOwner/start/start/start/init:capture/init:capture",
           "parameters": [
             "witness"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture#2",
+          "name": "installClientDispatchOwner/start/start/start/init:capture/init:capture#2",
           "parameters": [
             "scope"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
+          "name": "installClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
           "parameters": [
             "revision"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:close/init:close",
+          "name": "installClientDispatchOwner/start/start/start/init:close/init:close",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
+          "name": "installClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published",
+          "name": "installClientDispatchOwner/start/start/start/published/published",
           "parameters": [
             "owner"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#2",
+          "name": "installClientDispatchOwner/start/start/start/published/published#2",
           "parameters": [
             "event",
             "task",
@@ -48115,7 +48269,7 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#3",
+          "name": "installClientDispatchOwner/start/start/start/published/published#3",
           "parameters": [
             "phase",
             "task"
@@ -48123,245 +48277,252 @@
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/published/published#4",
+          "name": "installClientDispatchOwner/start/start/start/published/published#4",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
+          "name": "installClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/result",
+          "name": "installClientDispatchOwner/start/start/start/result/result",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/result/result#2",
+          "name": "installClientDispatchOwner/start/start/start/result/result#2",
           "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start/start",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start/start",
+          "name": "installClientDispatchOwner/start/start/start/start/start",
           "parameters": [
             "receipt"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#10",
+          "name": "installClientDispatchOwner/start/start/start/start#10",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#11",
+          "name": "installClientDispatchOwner/start/start/start/start#11",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#12",
+          "name": "installClientDispatchOwner/start/start/start/start#12",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#13",
+          "name": "installClientDispatchOwner/start/start/start/start#13",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#14",
+          "name": "installClientDispatchOwner/start/start/start/start#14",
           "parameters": [
             "operation"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#15",
+          "name": "installClientDispatchOwner/start/start/start/start#15",
           "parameters": [
             "operation"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#16",
+          "name": "installClientDispatchOwner/start/start/start/start#16",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#17",
+          "name": "installClientDispatchOwner/start/start/start/start#17",
           "parameters": [
             "execution"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#18",
+          "name": "installClientDispatchOwner/start/start/start/start#18",
           "parameters": [
             "source"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#19",
+          "name": "installClientDispatchOwner/start/start/start/start#19",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#2",
+          "name": "installClientDispatchOwner/start/start/start/start#2",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#20",
+          "name": "installClientDispatchOwner/start/start/start/start#20",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#21",
+          "name": "installClientDispatchOwner/start/start/start/start#21",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#22",
+          "name": "installClientDispatchOwner/start/start/start/start#22",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#23",
+          "name": "installClientDispatchOwner/start/start/start/start#23",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#24",
+          "name": "installClientDispatchOwner/start/start/start/start#24",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#25",
+          "name": "installClientDispatchOwner/start/start/start/start#25",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#26",
+          "name": "installClientDispatchOwner/start/start/start/start#26",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#27",
+          "name": "installClientDispatchOwner/start/start/start/start#27",
           "parameters": [
             "task"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#3",
+          "name": "installClientDispatchOwner/start/start/start/start#3",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#4",
+          "name": "installClientDispatchOwner/start/start/start/start#4",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#5",
+          "name": "installClientDispatchOwner/start/start/start/start#5",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#6",
+          "name": "installClientDispatchOwner/start/start/start/start#6",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#7",
+          "name": "installClientDispatchOwner/start/start/start/start#7",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#8",
+          "name": "installClientDispatchOwner/start/start/start/start#8",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start/start#9",
+          "name": "installClientDispatchOwner/start/start/start/start#9",
           "parameters": [
             "value"
           ],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#2",
+          "name": "installClientDispatchOwner/start/start/start#2",
           "parameters": [],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#3",
+          "name": "installClientDispatchOwner/start/start/start#3",
           "parameters": [
             "cause"
           ],
           "async": true
         },
         {
-          "name": "installNodeClientDispatchOwner/start/start/start#4",
+          "name": "installClientDispatchOwner/start/start/start#4",
           "parameters": [],
           "async": false
         },
         {
-          "name": "installNodeClientDispatchOwner/step/step",
+          "name": "installClientDispatchOwner/step/step",
           "parameters": [
             "name",
             "detail"
           ],
           "async": true
+        },
+        {
+          "name": "installNodeClientDispatchOwner",
+          "parameters": [
+            "options"
+          ],
+          "async": false
         },
         {
           "name": "installNodeRelationSampleDebugEntry",
@@ -48562,6 +48723,13 @@
         {
           "name": "installNodeRelationSampleStart/installNodeRelationSampleStart/installNodeRelationSampleStart",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "installNodeValuesClientDispatchOwner",
+          "parameters": [
+            "options"
+          ],
           "async": false
         },
         {
@@ -49076,53 +49244,54 @@
         {
           "operations": [
             "installNodeClientDispatchOwner",
-            "installNodeClientDispatchOwner/cancel/cancel",
-            "installNodeClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
-            "installNodeClientDispatchOwner/current/current",
-            "installNodeClientDispatchOwner/keyOf/keyOf",
-            "installNodeClientDispatchOwner/live/live",
-            "installNodeClientDispatchOwner/observeStop",
-            "installNodeClientDispatchOwner/operation/operation",
-            "installNodeClientDispatchOwner/resourceUsage/resourceUsage",
-            "installNodeClientDispatchOwner/start/start",
-            "installNodeClientDispatchOwner/start/start/physical/physical",
-            "installNodeClientDispatchOwner/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start#2",
-            "installNodeClientDispatchOwner/start/start/start#3",
-            "installNodeClientDispatchOwner/start/start/start/capacities/capacities",
-            "installNodeClientDispatchOwner/start/start/start/init:close/init:close",
-            "installNodeClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
-            "installNodeClientDispatchOwner/start/start/start/published/published",
-            "installNodeClientDispatchOwner/start/start/start/published/published#2",
-            "installNodeClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
-            "installNodeClientDispatchOwner/start/start/start/result/result",
-            "installNodeClientDispatchOwner/start/start/start/result/result#2",
-            "installNodeClientDispatchOwner/start/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start/start#10",
-            "installNodeClientDispatchOwner/start/start/start/start#11",
-            "installNodeClientDispatchOwner/start/start/start/start#12",
-            "installNodeClientDispatchOwner/start/start/start/start#13",
-            "installNodeClientDispatchOwner/start/start/start/start#14",
-            "installNodeClientDispatchOwner/start/start/start/start#15",
-            "installNodeClientDispatchOwner/start/start/start/start#18",
-            "installNodeClientDispatchOwner/start/start/start/start#19",
-            "installNodeClientDispatchOwner/start/start/start/start#2",
-            "installNodeClientDispatchOwner/start/start/start/start#20",
-            "installNodeClientDispatchOwner/start/start/start/start#21",
-            "installNodeClientDispatchOwner/start/start/start/start#22",
-            "installNodeClientDispatchOwner/start/start/start/start#23",
-            "installNodeClientDispatchOwner/start/start/start/start#3",
-            "installNodeClientDispatchOwner/start/start/start/start#4",
-            "installNodeClientDispatchOwner/start/start/start/start#5",
-            "installNodeClientDispatchOwner/start/start/start/start#6",
-            "installNodeClientDispatchOwner/start/start/start/start#7",
-            "installNodeClientDispatchOwner/start/start/start/start#8",
-            "installNodeClientDispatchOwner/start/start/start/start#9",
-            "installNodeClientDispatchOwner/step/step",
             "retainDispatchPrimaryFailure",
-            "installNodeClientDispatchOwner/start/start/start/start/start",
-            "installNodeClientDispatchOwner/start/start/start/start#26",
-            "installNodeClientDispatchOwner/start/start/start/start#27"
+            "installClientDispatchOwner/acquireSource/acquireSource",
+            "installClientDispatchOwner/cancel/cancel",
+            "installClientDispatchOwner/credentialRefusalPending/credentialRefusalPending",
+            "installClientDispatchOwner/current/current",
+            "installClientDispatchOwner/keyOf/keyOf",
+            "installClientDispatchOwner/live/live",
+            "installClientDispatchOwner/observeStop",
+            "installClientDispatchOwner/operation/operation",
+            "installClientDispatchOwner/resourceUsage/resourceUsage",
+            "installClientDispatchOwner/start/start",
+            "installClientDispatchOwner/start/start/physical/physical",
+            "installClientDispatchOwner/start/start/start",
+            "installClientDispatchOwner/start/start/start/capacities/capacities",
+            "installClientDispatchOwner/start/start/start/init:close/init:close",
+            "installClientDispatchOwner/start/start/start/init:retainExecution/init:retainExecution",
+            "installClientDispatchOwner/start/start/start/published/published",
+            "installClientDispatchOwner/start/start/start/published/published#2",
+            "installClientDispatchOwner/start/start/start/result/init:retainExecution/init:retainExecution",
+            "installClientDispatchOwner/start/start/start/result/result",
+            "installClientDispatchOwner/start/start/start/result/result#2",
+            "installClientDispatchOwner/start/start/start/start",
+            "installClientDispatchOwner/start/start/start/start/start",
+            "installClientDispatchOwner/start/start/start/start#10",
+            "installClientDispatchOwner/start/start/start/start#11",
+            "installClientDispatchOwner/start/start/start/start#12",
+            "installClientDispatchOwner/start/start/start/start#13",
+            "installClientDispatchOwner/start/start/start/start#14",
+            "installClientDispatchOwner/start/start/start/start#15",
+            "installClientDispatchOwner/start/start/start/start#18",
+            "installClientDispatchOwner/start/start/start/start#19",
+            "installClientDispatchOwner/start/start/start/start#2",
+            "installClientDispatchOwner/start/start/start/start#20",
+            "installClientDispatchOwner/start/start/start/start#21",
+            "installClientDispatchOwner/start/start/start/start#22",
+            "installClientDispatchOwner/start/start/start/start#23",
+            "installClientDispatchOwner/start/start/start/start#26",
+            "installClientDispatchOwner/start/start/start/start#27",
+            "installClientDispatchOwner/start/start/start/start#3",
+            "installClientDispatchOwner/start/start/start/start#4",
+            "installClientDispatchOwner/start/start/start/start#5",
+            "installClientDispatchOwner/start/start/start/start#6",
+            "installClientDispatchOwner/start/start/start/start#7",
+            "installClientDispatchOwner/start/start/start/start#8",
+            "installClientDispatchOwner/start/start/start/start#9",
+            "installClientDispatchOwner/start/start/start#2",
+            "installClientDispatchOwner/start/start/start#3",
+            "installClientDispatchOwner/step/step"
           ],
           "exports": [
             "installNodeClientDispatchOwner"
@@ -49144,6 +49313,10 @@
               {
                 "path": "docs/design/source-input-acquisition.md",
                 "anchor": "## Mixed installed capture originals"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49364,7 +49537,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture"
+            "installClientDispatchOwner/start/start/start/init:capture/init:capture"
           ],
           "exports": [],
           "attributes": {
@@ -49372,6 +49545,10 @@
               {
                 "path": "docs/design/reference-host.md",
                 "anchor": "An installed provider operation may additionally retain its exact first"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49436,7 +49613,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/published/published#3"
+            "installClientDispatchOwner/start/start/start/published/published#3"
           ],
           "exports": [],
           "attributes": {
@@ -49448,6 +49625,10 @@
               {
                 "path": "docs/design/typed-publication-resource.md",
                 "anchor": "## JS representation"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49548,7 +49729,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/start#16"
+            "installClientDispatchOwner/start/start/start/start#16"
           ],
           "exports": [],
           "attributes": {
@@ -49556,6 +49737,10 @@
               {
                 "path": "docs/design/model-provider-registration.md",
                 "anchor": "###### Ordinary Host composition"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -49640,7 +49825,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start#4"
+            "installClientDispatchOwner/start/start/start#4"
           ],
           "exports": [],
           "attributes": {
@@ -49652,6 +49837,10 @@
               {
                 "path": "docs/design/local-capacity-plan.md",
                 "anchor": "## Preparation and capacity authority"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50166,7 +50355,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/start#17"
+            "installClientDispatchOwner/start/start/start/start#17"
           ],
           "exports": [],
           "attributes": {
@@ -50174,6 +50363,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original whole-Source caller connection"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50520,7 +50713,7 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/failureMessage/failureMessage"
+            "installClientDispatchOwner/failureMessage/failureMessage"
           ],
           "exports": [],
           "attributes": {
@@ -50528,6 +50721,10 @@
               {
                 "path": "packages/local-node/README.md",
                 "anchor": "When an accepted Compute exceeds a managed memory or runtime-work quota,"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50592,8 +50789,8 @@
         },
         {
           "operations": [
-            "installNodeClientDispatchOwner/start/start/start/published/published#4",
-            "installNodeClientDispatchOwner/start/start/start/start#24"
+            "installClientDispatchOwner/start/start/start/published/published#4",
+            "installClientDispatchOwner/start/start/start/start#24"
           ],
           "exports": [],
           "attributes": {
@@ -50601,6 +50798,10 @@
               {
                 "path": "docs/design/node-host-observability.md",
                 "anchor": "The installed source-free Compute consumer prepares its optional metadata loan"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50662,25 +50863,6 @@
         {
           "operations": [
             "DebugPauseHostClosing/constructor:constructor/constructor:constructor",
-            "installNodeClientDispatchOwner/checkSampleProfile",
-            "installNodeClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
-            "installNodeClientDispatchOwner/controlledDebugTask/allowed/allowed",
-            "installNodeClientDispatchOwner/drain/drain",
-            "installNodeClientDispatchOwner/init:beforeDrain/init:beforeDrain",
-            "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume",
-            "installNodeClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
-            "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect",
-            "installNodeClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
-            "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask",
-            "installNodeClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
-            "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample",
-            "installNodeClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
-            "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask",
-            "installNodeClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
-            "installNodeClientDispatchOwner/start/start/start/current/current",
-            "installNodeClientDispatchOwner/start/start/start/init:capture/init:capture#2",
-            "installNodeClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
-            "installNodeClientDispatchOwner/start/start/start/start#25",
             "installNodeRelationSampleDebugEntry",
             "installNodeRelationSampleDebugEntry/installNodeRelationSampleDebugEntry",
             "installNodeRelationSampleDebugEntry/installNodeRelationSampleDebugEntry/call/call",
@@ -50718,7 +50900,26 @@
             "selectedSampleAdoption/scope/init:arm/init:arm",
             "selectedSampleAdoption/scope/init:captureAdoption/init:captureAdoption",
             "selectedSampleAdoption/scope/init:close/init:close",
-            "selectedSampleAdoption/scope/init:requireWriter/init:requireWriter"
+            "selectedSampleAdoption/scope/init:requireWriter/init:requireWriter",
+            "installClientDispatchOwner/checkSampleProfile",
+            "installClientDispatchOwner/checkSampleProfile/original/init:reserveSampleRead/init:reserveSampleRead",
+            "installClientDispatchOwner/controlledDebugTask/allowed/allowed",
+            "installClientDispatchOwner/drain/drain",
+            "installClientDispatchOwner/init:beforeDrain/init:beforeDrain",
+            "installClientDispatchOwner/lookupDebugResume/lookupDebugResume",
+            "installClientDispatchOwner/lookupDebugResume/lookupDebugResume/current/current",
+            "installClientDispatchOwner/observeDebugInspect/observeDebugInspect",
+            "installClientDispatchOwner/observeDebugInspect/observeDebugInspect/observed/observed",
+            "installClientDispatchOwner/observeDebugTask/observeDebugTask",
+            "installClientDispatchOwner/observeDebugTask/observeDebugTask/observeDebugTask",
+            "installClientDispatchOwner/readDebugNextSample/readDebugNextSample",
+            "installClientDispatchOwner/readDebugNextSample/readDebugNextSample/readDebugNextSample",
+            "installClientDispatchOwner/resumeDebugTask/resumeDebugTask",
+            "installClientDispatchOwner/resumeDebugTask/resumeDebugTask/resumeDebugTask",
+            "installClientDispatchOwner/start/start/start/current/current",
+            "installClientDispatchOwner/start/start/start/init:capture/init:capture#2",
+            "installClientDispatchOwner/start/start/start/init:captureRevision/init:captureRevision",
+            "installClientDispatchOwner/start/start/start/start#25"
           ],
           "exports": [
             "installNodeRelationSampleDebugEntry",
@@ -50729,6 +50930,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-owner.mts",
                 "anchor": "function installNodeRelationSampleDebugEntry"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function installClientDispatchOwner("
               }
             ],
             "inputsOutputs": [
@@ -50859,6 +51064,112 @@
               {
                 "path": "adapters/host-node/client-interactive-read-public.test.mts",
                 "anchor": "a detached Local SDK process attaches and steps the retained unstarted Debug entry"
+              }
+            ]
+          }
+        },
+        {
+          "operations": [
+            "installNodeValuesClientDispatchOwner"
+          ],
+          "exports": [
+            "installNodeValuesClientDispatchOwner"
+          ],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "export function installNodeValuesClientDispatchOwner(options: ValuesDispatchOptions)"
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "export function installNodeValuesClientDispatchOwner("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "Options | ValuesDispatchOptions, installedJournal: Options | undefined"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/client-values-dispatch-reservation.mts",
+                "anchor": "runtimeField(selected, 4) !== ref.runDefinitionCid) throw denied();"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "function requireInstalledJournal()"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Synchronization"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "physical-close transaction compares that complete original row before its"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Failure"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "COMMIT failure retains the existing Unknown outcome. Copied, foreign-journal,"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/client-values-dispatch-reservation.mts",
+                "anchor": "const borrow = settledStops.get(stop);"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Resources"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "they do not cache Account decisions, issue a cleanup ACK or replay execution."
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/client-dispatch-stop.mts",
+                "anchor": "cancelNodeRunContinuation"
+              },
+              {
+                "path": "docs/development/js-compiler-bindings.md",
+                "anchor": "## Extension"
+              },
+              {
+                "path": "docs/design/interactive-run-control.md",
+                "anchor": "An unchanged complete row reuses its original request identity and"
+              }
+            ],
+            "verification": [
+              {
+                "path": "src/run_publication_host/client_local_node_values_start_wbtest.mbt",
+                "anchor": "assert_false(initial.physical_start_claimed)"
               }
             ]
           }
@@ -59508,9 +59819,7 @@
           "operations": [
             "assertInitialControlHostPreparation",
             "assertSourceManagedHostPreparation",
-            "openInstalledHost/closeHostPublicationOwnership",
             "openInstalledHost/closeHostRequestJournal",
-            "openInstalledHost/hostJournalExclusion",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/init:requestIdentityFor/init:requestIdentityFor",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/executeEffectComputation/executeEffectComputation/executeEffectComputation/executeEffectComputation/executeEffectComputation#5",
             "openInstalledHost/retireModelPreparationReferences",
@@ -59540,12 +59849,7 @@
             "readInstalledMockPreparation",
             "readSourceManagedRunRequirements",
             "retireEffectCaptureResourceFrame",
-            "sourceManagedSubmittedIntentCid",
-            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
-            "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
-            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
-            "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-            "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState"
+            "sourceManagedSubmittedIntentCid"
           ],
           "exports": [
             "admitOriginalHostRootFormat",
@@ -59768,7 +60072,7 @@
               },
               {
                 "path": "adapters/host-node/embedded-local.mts",
-                "anchor": "publisher !== valuesPublisher.view"
+                "anchor": "const original = await Reflect.apply(open, owner, args);"
               }
             ],
             "failure": [
@@ -59910,7 +60214,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('selected Journal uses the captured original factory and receiver exactly once',async()=>{"
+                "anchor": "test('a failed original request Journal open has no second constructor attempt'"
               },
               {
                 "path": "adapters/host-node/host-journal-root-custody.test.mts",
@@ -59918,7 +60222,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('actual root-format choice awaits the selected original and preserves the unprepared path'"
+                "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
               },
               {
                 "path": "adapters/host-node/request-model-caller-lifetime.test.mjs",
@@ -62262,11 +62566,9 @@
             "openInstalledHost/initializePublicationServices/initializePublicationServices/cancelHeldRun/cancelHeldRun",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/cancelRequest/cancelRequest",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/captureSubmission/captureSubmission/captureSubmission",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/check/check",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/checkpointOperations",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/checkpointOperations#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointOperations/init:resolve/init:resolve",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#3",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/effectRun#4",
@@ -62436,7 +62738,23 @@
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#2",
             "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#3",
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#6"
+            "openInstalledHost/initializePublicationServices/initializePublicationServices/sweepModelRuns/sweepModelRuns/runRestoredModel/runRestoredModel/runRestoredModel/runRestoredModel#6",
+            "openInstalledHost/init:prepareShutdown/init:prepareShutdown#2",
+            "openInstalledHost/local/local",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody#2",
+            "openInstalledHost/localPreparationCustody/localPreparationCustody#3",
+            "openInstalledHost/observeRun",
+            "openInstalledHost/openInstalledHost#13",
+            "openInstalledHost/prepareSubmit/prepareSubmit",
+            "openInstalledHost/readAuthority/init:admitResultDescription/init:admitResultDescription",
+            "openInstalledHost/readAuthority/init:admitResultRead/init:admitResultRead",
+            "openInstalledHost/staticEffectExplanation/init:authorizeEgress/init:authorizeEgress",
+            "openInstalledHost/staticEffectExplanation/init:withOriginal/init:withOriginal",
+            "openInstalledHost/withCancellation/withCancellation",
+            "openInstalledHost/withSubmissionWork/original/original",
+            "openInstalledHost/withSubmissionWork/releaseFunding/releaseFunding",
+            "openInstalledHost/withSubmissionWork/withSubmissionWork"
           ],
           "exports": [],
           "attributes": {
@@ -62552,6 +62870,10 @@
               {
                 "path": "adapters/host-node/local-result-authorization.mts",
                 "anchor": "debugEntryImmediate({principalId: actual}"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "async function openInstalledHost("
               }
             ],
             "inputsOutputs": [
@@ -64822,9 +65144,7 @@
           }
         },
         {
-          "operations": [
-            "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource#2"
-          ],
+          "operations": [],
           "exports": [],
           "attributes": {
             "responsibility": [
@@ -66107,7 +66427,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('selected Journal uses the captured original factory and receiver exactly once',async()=>{"
+                "anchor": "test('a failed original request Journal open has no second constructor attempt'"
               },
               {
                 "path": "adapters/host-node/host-journal-root-custody.test.mts",
@@ -66115,7 +66435,7 @@
               },
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
-                "anchor": "test('actual root-format choice awaits the selected original and preserves the unprepared path'"
+                "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
               },
               {
                 "path": "adapters/host-node/request-model-caller-lifetime.test.mjs",
@@ -75639,6 +75959,182 @@
               }
             ]
           }
+        },
+        {
+          "operations": [
+            "openInstalledHost/authorityCid/authorityCid",
+            "openInstalledHost/authorizedScope/authorizedScope#2",
+            "openInstalledHost/bindSubmissionRequest",
+            "openInstalledHost/cancellationCurrent/cancellationCurrent/cancellationCurrent",
+            "openInstalledHost/checkForConnection/checkForConnection/check/check",
+            "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource",
+            "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource#2",
+            "openInstalledHost/current/current",
+            "openInstalledHost/currentAccount/currentAccount",
+            "openInstalledHost/dispatch/dispatch",
+            "openInstalledHost/hostConnection/hostConnection#2",
+            "openInstalledHost/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress/ingress",
+            "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal",
+            "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal#2",
+            "openInstalledHost/ingress/ingress/ingress/observed/observed",
+            "openInstalledHost/ingress/ingress/ingress#2",
+            "openInstalledHost/ingress/ingress/ingress#3",
+            "openInstalledHost/ingress/ingress/ingress#4",
+            "openInstalledHost/ingress/ingress/ingress#5",
+            "openInstalledHost/ingress/ingress#10",
+            "openInstalledHost/ingress/ingress#11",
+            "openInstalledHost/ingress/ingress#2",
+            "openInstalledHost/ingress/ingress#3",
+            "openInstalledHost/ingress/ingress#4",
+            "openInstalledHost/ingress/ingress#5",
+            "openInstalledHost/ingress/ingress#6",
+            "openInstalledHost/ingress/ingress#7",
+            "openInstalledHost/ingress/ingress#8",
+            "openInstalledHost/ingress/ingress#9",
+            "openInstalledHost/ingress/init:attach/init:attach",
+            "openInstalledHost/ingress/init:attach/init:attach/attach/attach",
+            "openInstalledHost/ingress/init:attach/init:attach/attach/init:current/init:current",
+            "openInstalledHost/ingress/init:negotiate/init:negotiate",
+            "openInstalledHost/ingress/init:wait/init:wait",
+            "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation",
+            "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation/cancellation",
+            "openInstalledHost/observeSelectedRun/authorized/authorized",
+            "openInstalledHost/observeSelectedRun/cleanup/cleanup",
+            "openInstalledHost/observeSelectedRun/cleanup/cleanup/cleanup",
+            "openInstalledHost/observeSelectedRun/cleanup/init:retry/init:retry",
+            "openInstalledHost/observeSelectedRun/construction/construction",
+            "openInstalledHost/observeSelectedRun/fund/fund",
+            "openInstalledHost/observeSelectedRun/fund/init:state/init:state",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe/init:observe",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/child/child",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/prior/prior",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#2",
+            "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#3",
+            "openInstalledHost/observeSelectedRun/observeSelectedRun",
+            "openInstalledHost/plan/plan",
+            "openInstalledHost/plan/plan/plan",
+            "openInstalledHost/plan/plan/plan#2",
+            "openInstalledHost/submission/init:operation/init:operation",
+            "openInstalledHost/submission/init:operation/init:operation/init:operation",
+            "openInstalledHost/submission/init:operation/init:operation/init:operation#2",
+            "openInstalledHost/submission/submission",
+            "openInstalledHost/submission/submission#2",
+            "openInstalledHost/submission/submission#3",
+            "openInstalledHost/submission/submission#4",
+            "openInstalledHost/submit/init:authorizeStart/init:authorizeStart",
+            "openInstalledHost/submit/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication#2",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:retainPublisher/init:retainPublisher",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication#2",
+            "openInstalledHost/submit/init:completePublication/init:completePublication/requireCurrent/requireCurrent",
+            "openInstalledHost/submit/init:observePublication/init:observePublication",
+            "openInstalledHost/submit/init:prepare/init:prepare",
+            "openInstalledHost/submit/init:settle/init:settle",
+            "openInstalledHost/submit/init:start/init:start",
+            "openInstalledHost/submit/init:stopFacts/init:stopFacts",
+            "openInstalledHost/withRunMetadata/authorize/authorize",
+            "openInstalledHost/withRunMetadata/authorizedCurrent",
+            "openInstalledHost/withRunMetadata/current",
+            "openInstalledHost/withRunMetadata/current/current",
+            "openInstalledHost/withRunMetadata/current/current/current",
+            "openInstalledHost/withRunMetadata/init:read/init:read",
+            "openInstalledHost/withRunMetadata/load/load/load",
+            "openInstalledHost/withRunMetadata/load/load/load/load",
+            "openInstalledHost/withRunMetadata/load/load/load/load/saved/saved",
+            "openInstalledHost/withRunMetadata/observe/observe",
+            "openInstalledHost/withRunMetadata/observe/observe/init:readSnapshot/init:readSnapshot",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+            "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2"
+          ],
+          "exports": [],
+          "attributes": {
+            "responsibility": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "preparation.openCanonicalValuesInstallation({directory: join(root, 'publication'), ...hostResultStorePolicy},"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "async function openInstalledHost("
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "function openPreparedInstalledHost("
+              }
+            ],
+            "inputsOutputs": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const scope = Object.freeze({namespaceId: 'local', authorityScopeCid: local.authorityScopeCid});"
+              }
+            ],
+            "identity": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const authorityCid = () => observeOriginalLocalPublisherDatabase(local.publisher.view).authorityCid;"
+              }
+            ],
+            "ownership": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "bindNodeValuesPublicationInstallation(moon, local.journal, local.publisher.database,"
+              }
+            ],
+            "synchronization": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "hostJournalOpenAttempted = true;"
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const original = await Reflect.apply(open, owner, args);"
+              }
+            ],
+            "failure": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "throw clientOperationError('HostResultPublicationUnavailable');"
+              }
+            ],
+            "cancellation": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "if ((await closeSelectedValuesJournal()).pending !== false) {"
+              }
+            ],
+            "resources": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const resultReadLimits = localResourceResultReadLimits(moon, requestMemory);"
+              }
+            ],
+            "extension": [
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const currentAccount = () => observeInstalledAccount(moon, local.authorization, accountConstruction);"
+              }
+            ],
+            "verification": [
+              {
+                "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
+                "anchor": "test('the canonical Journal refuses an unrelated Publisher before acquiring SQLite'"
+              },
+              {
+                "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
+                "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
+              }
+            ]
+          }
         }
       ],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
@@ -75862,7 +76358,19 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/authorityCid/authorityCid",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/authorizedScope/authorizedScope",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/authorizedScope/authorizedScope#2",
           "parameters": [
             "actual"
           ],
@@ -75872,6 +76380,14 @@
           "name": "openInstalledHost/bindModelSdkStaticOriginals",
           "parameters": [
             "originals"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/bindSubmissionRequest",
+          "parameters": [
+            "parent",
+            "derived"
           ],
           "async": false
         },
@@ -75921,9 +76437,30 @@
           "async": true
         },
         {
-          "name": "openInstalledHost/closeHostPublicationOwnership",
+          "name": "openInstalledHost/cancellationCurrent/cancellationCurrent/cancellationCurrent",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/check/check",
+          "parameters": [
+            "actual",
+            "connection",
+            "request"
+          ],
           "async": true
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/checkForConnection/checkForConnection/checkSource/checkSource#2",
+          "parameters": [
+            "actual"
+          ],
+          "async": false
         },
         {
           "name": "openInstalledHost/closeHostRequestJournal",
@@ -75947,6 +76484,23 @@
           "async": true
         },
         {
+          "name": "openInstalledHost/current/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/currentAccount/currentAccount",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/dispatch/dispatch",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/hostConnection/hostConnection",
           "parameters": [
             "actual",
@@ -75956,7 +76510,192 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/hostJournalExclusion",
+          "name": "openInstalledHost/hostConnection/hostConnection#2",
+          "parameters": [
+            "actual",
+            "connection",
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress",
+          "parameters": [
+            "target",
+            "fund",
+            "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/ingress",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/init:lookupOriginal/init:lookupOriginal#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress/observed/observed",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#2",
+          "parameters": [
+            "target",
+            "fund",
+            "current"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#3",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#4",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress/ingress#5",
+          "parameters": [
+            "owner"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#10",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#11",
+          "parameters": [
+            "request",
+            "consume"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#2",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#3",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#4",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#5",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#6",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#7",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#8",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/ingress#9",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach/attach/attach",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:attach/init:attach/attach/init:current/init:current",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:negotiate/init:negotiate",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation",
+          "parameters": [
+            "_",
+            "reject"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/ingress/init:wait/init:wait/cancellation/cancellation/cancellation",
           "parameters": [],
           "async": false
         },
@@ -75967,6 +76706,11 @@
         },
         {
           "name": "openInstalledHost/init:prepareShutdown/init:prepareShutdown",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/init:prepareShutdown/init:prepareShutdown#2",
           "parameters": [],
           "async": true
         },
@@ -76130,15 +76874,6 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/check/check",
-          "parameters": [
-            "actual",
-            "connection",
-            "request"
-          ],
-          "async": true
-        },
-        {
           "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkpointConnection/checkpointConnection",
           "parameters": [
             "value"
@@ -76169,18 +76904,6 @@
             "items"
           ],
           "async": true
-        },
-        {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/checkSource/checkSource#2",
-          "parameters": [
-            "actual"
-          ],
-          "async": false
         },
         {
           "name": "openInstalledHost/initializePublicationServices/initializePublicationServices/effectRun/captureDefinitionExplanation",
@@ -77999,6 +78722,13 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/local/local",
+          "parameters": [
+            "subjects"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/localFileEffectResources/init:assertCurrent/init:assertCurrent",
           "parameters": [
             "original"
@@ -78023,6 +78753,28 @@
           "name": "openInstalledHost/localFileEffectResources/init:limits/init:limits",
           "parameters": [
             "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody#2",
+          "parameters": [
+            "prepared"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/localPreparationCustody/localPreparationCustody#3",
+          "parameters": [
+            "prepared",
+            "request"
           ],
           "async": false
         },
@@ -78069,12 +78821,156 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/observeRun",
+          "parameters": [
+            "request",
+            "settled",
+            "readOnly"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/authorized/authorized",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/cleanup",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/cleanup/cleanup",
+          "parameters": [
+            "child"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/cleanup/init:retry/init:retry",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/construction/construction",
+          "parameters": [
+            "low",
+            "high"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/fund/fund",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/fund/init:state/init:state",
+          "parameters": [
+            "_retainedLow",
+            "_retainedHigh",
+            "workingLow",
+            "workingHigh"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe",
+          "parameters": [
+            "savedOriginal"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe",
+          "parameters": [
+            "use"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/init:observe/init:observe/init:observe",
+          "parameters": [
+            "requireCurrent"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation",
+          "parameters": [
+            "owner",
+            "view",
+            "_index",
+            "read",
+            "current",
+            "saved"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value",
+          "parameters": [
+            "words"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/child/child",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value/prior/prior",
+          "parameters": [
+            "_key",
+            "_low",
+            "_high",
+            "body"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#2",
+          "parameters": [
+            "key"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/init:observe/init:observe/observation/observation/value/value#3",
+          "parameters": [
+            "directory",
+            "name",
+            "words"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/observeSelectedRun/observeSelectedRun",
+          "parameters": [],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/openInstalledHost",
           "parameters": [],
           "async": false
         },
         {
           "name": "openInstalledHost/openInstalledHost#10",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/openInstalledHost#11",
           "parameters": [
             "event",
             "detail"
@@ -78082,7 +78978,7 @@
           "async": false
         },
         {
-          "name": "openInstalledHost/openInstalledHost#11",
+          "name": "openInstalledHost/openInstalledHost#12",
           "parameters": [
             "key",
             "bytes",
@@ -78092,7 +78988,7 @@
           "async": true
         },
         {
-          "name": "openInstalledHost/openInstalledHost#12",
+          "name": "openInstalledHost/openInstalledHost#13",
           "parameters": [
             "ref"
           ],
@@ -78151,9 +79047,53 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/plan/plan",
+          "parameters": [
+            "request",
+            "retainEgress"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/plan/plan/plan",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/plan/plan/plan#2",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/prepareSubmit/prepareSubmit",
+          "parameters": [
+            "request",
+            "selected",
+            "verifier",
+            "signal"
+          ],
+          "async": false
+        },
+        {
           "name": "openInstalledHost/projectEffects/projectEffects",
           "parameters": [],
           "async": false
+        },
+        {
+          "name": "openInstalledHost/readAuthority/init:admitResultDescription/init:admitResultDescription",
+          "parameters": [
+            "facts",
+            "original"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/readAuthority/init:admitResultRead/init:admitResultRead",
+          "parameters": [
+            "facts",
+            "original"
+          ],
+          "async": true
         },
         {
           "name": "openInstalledHost/recoveredInstalledEffect/descriptors/descriptors",
@@ -78192,6 +79132,243 @@
           "async": false
         },
         {
+          "name": "openInstalledHost/staticEffectExplanation/init:authorizeEgress/init:authorizeEgress",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/staticEffectExplanation/init:withOriginal/init:withOriginal",
+          "parameters": [
+            "request",
+            "visit"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation",
+          "parameters": [
+            "request",
+            "selected"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation/init:operation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/init:operation/init:operation/init:operation#2",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#2",
+          "parameters": [
+            "input"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#3",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submission/submission#4",
+          "parameters": [
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:authorizeStart/init:authorizeStart",
+          "parameters": [
+            "submission"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication",
+          "parameters": [
+            "_submission",
+            "accepted",
+            "funds"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication",
+          "parameters": [
+            "execution",
+            "resource",
+            "signal"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication",
+          "parameters": [
+            "bytes"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:completePublication#2",
+          "parameters": [
+            "facts"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication/init:retainPublisher/init:retainPublisher",
+          "parameters": [
+            "original"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/init:completePublication#2",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:completePublication/init:completePublication/requireCurrent/requireCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:observePublication/init:observePublication",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:prepare/init:prepare",
+          "parameters": [
+            "submission",
+            "installedValuesPolicy"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:settle/init:settle",
+          "parameters": [
+            "submission",
+            "stopped"
+          ],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/submit/init:start/init:start",
+          "parameters": [
+            "submission",
+            "requested",
+            "admission",
+            "held"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/submit/init:stopFacts/init:stopFacts",
+          "parameters": [
+            "_ref",
+            "failureObserved"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withCancellation/withCancellation",
+          "parameters": [
+            "bytes",
+            "nodes",
+            "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/authorize/authorize",
+          "parameters": [],
+          "async": true
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/authorizedCurrent",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current/current",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/current/current/current",
+          "parameters": [
+            "point"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/init:read/init:read",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load",
+          "parameters": [
+            "rows"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load/load",
+          "parameters": [
+            "_",
+            "policy"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/load/load/load/load/saved/saved",
+          "parameters": [
+            "point"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/observe/observe",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withRunMetadata/observe/observe/init:readSnapshot/init:readSnapshot",
+          "parameters": [],
+          "async": true
+        },
+        {
           "name": "openInstalledHost/withStandardAccountSubjects/modelTasks/modelTasks",
           "parameters": [
             "entry"
@@ -78218,6 +79395,23 @@
           "parameters": [
             "connection"
           ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/original/original",
+          "parameters": [
+            "resolve"
+          ],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/releaseFunding/releaseFunding",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openInstalledHost/withSubmissionWork/withSubmissionWork",
+          "parameters": [],
           "async": false
         },
         {
@@ -78765,6 +79959,23 @@
           "async": false
         },
         {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [
+            "args"
+          ],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation",
+          "parameters": [],
+          "async": false
+        },
+        {
+          "name": "openPreparedInstalledHost/preparation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation/init:openCanonicalValuesInstallation#2",
+          "parameters": [],
+          "async": true
+        },
+        {
           "name": "openPreparedInstalledHost/preparation/init:openRequestJournal/init:openRequestJournal",
           "parameters": [
             "directory",
@@ -78778,40 +79989,6 @@
             "root",
             "storeAuthorityCid",
             "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal",
-          "parameters": [
-            "runtime",
-            "publisher",
-            "account",
-            "epochOptions"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesJournal/init:openValuesJournal/init:openValuesJournal",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher",
-          "parameters": [
-            "args"
-          ],
-          "async": false
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesPublisher/init:openValuesPublisher/init:openValuesPublisher",
-          "parameters": [],
-          "async": true
-        },
-        {
-          "name": "openPreparedInstalledHost/preparation/init:openValuesState/init:openValuesState",
-          "parameters": [
-            "account"
           ],
           "async": false
         },

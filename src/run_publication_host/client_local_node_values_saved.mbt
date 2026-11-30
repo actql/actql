@@ -6,6 +6,7 @@ struct ClientLocalNodeValuesSaved {
   policy : ClientLocalRunPolicyOriginal
   observation : ClientRunObservationOriginals
   publication_binding : String?
+  publication_policy_original : String?
 }
 
 ///|
@@ -53,6 +54,7 @@ pub fn[E] read_client_local_node_values_saved(
   let selected : Ref[ClientLocalRunPolicyOriginal?] = Ref(None)
   let retained : Ref[ClientRunObservationOriginals?] = Ref(None)
   let publication_binding : Ref[String?] = Ref(None)
+  let publication_policy_original : Ref[String?] = Ref(None)
   let snapshot = match
     read_client_saved_run_reference_for_original(
       namespace_id,
@@ -83,6 +85,7 @@ pub fn[E] read_client_local_node_values_saved(
           selected.val = Some(policy)
           retained.val = Some(observation)
           publication_binding.val = run.publication_binding
+          publication_policy_original.val = run.publication_policy_originals
           Ok(client_saved_source_free_run_inspection(value))
         })
       },
@@ -106,6 +109,7 @@ pub fn[E] read_client_local_node_values_saved(
         policy,
         observation,
         publication_binding: publication_binding.val,
+        publication_policy_original: publication_policy_original.val,
       })
     Ok(false) => Err(custody_lost)
     Err(issue) => Err(issue)
@@ -130,4 +134,12 @@ pub fn client_local_node_values_saved_publication_binding(
   value : ClientLocalNodeValuesSaved,
 ) -> String? {
   value.publication_binding
+}
+
+///|
+/// The retained Policy packet from the Run already decoded on this Saved Read.
+pub fn client_local_node_values_saved_publication_policy(
+  value : ClientLocalNodeValuesSaved,
+) -> String? {
+  value.publication_policy_original
 }

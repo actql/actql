@@ -60,6 +60,7 @@ pub fn prepare_client_local_node_values_admission(
     ClientJournalDecodingIssue,
   ],
   infer_materials? : ClientCapturedInferRunMaterials? = None,
+  compiled_plan_view? : String? = None,
 ) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue] {
   let matches_materials = match infer_materials {
     None =>
@@ -117,7 +118,18 @@ pub fn prepare_client_local_node_values_admission(
     return Err(InactiveSubmission)
   }
   let observation = match
-    capture_client_run_observation_originals(compiled, definition) {
+    capture_client_run_observation_originals(compiled, definition).bind(original => {
+      match compiled_plan_view {
+        None => Ok(original)
+        Some(view) =>
+          bind_client_run_observation_plan(
+            original,
+            { plan: client_compiled_run_plan(compiled), view, },
+            definition,
+            client_request_program_cid(request),
+          )
+      }
+    }) {
     Ok(value) => value
     Err(_) => return Err(ForeignValues)
   }

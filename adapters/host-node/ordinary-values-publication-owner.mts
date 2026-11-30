@@ -1,12 +1,9 @@
-import {lstatSync} from 'node:fs';
-import {readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
+import {checkNodePublicationCapacity} from '../host-common/runtime-result-delivery-control.mjs';
 import {retainOriginalLocalPublisherDatabase} from '../store-local/original-publication-database.mjs';
-import {admitExistingStoreFormat, createStoreContract, publicationStoreContract}
-  from '../store-local/publication-store-format.mjs';
-import {validateConfiguration} from '../store-local/publication-store-inputs.mjs';
-import {fail, readBounded, syncDirectoryPath} from '../store-local/publication-store-io.mjs';
+import {originalPublicationCapacity, validateConfiguration} from '../store-local/publication-store-inputs.mjs';
+import {fail} from '../store-local/publication-store-io.mjs';
 import {beginPreparedStoreAdoption, releasePreparedOwnership, retainPreparedStoreAdoptionFailure}
   from '../store-local/prepared-publication-store-ownership.mjs';
 import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
@@ -19,6 +16,7 @@ type Physical = ReturnType<State['openDatabase']>;
 export async function openOrdinaryValuesPublisher(
   state: State, owner: object, supplied: unknown, authorityCid: string,
   support: Parameters<State['openDatabase']>[0], assertHostCurrent: () => undefined,
+  moon: unknown,
 ) {
   const configuration = validateConfiguration(supplied);
   const directory = join(state.root, 'publication');
@@ -27,7 +25,7 @@ export async function openOrdinaryValuesPublisher(
   const prepared = beginPreparedStoreAdoption(owner)!;
   const current = () => {
     assertHostCurrent();
-    state.assertCurrent();
+    state.assertOriginalStore();
     if (prepared.root !== directory || prepared.phase !== 'adopting' || prepared.closing ||
         prepared.ownership === undefined) fail('PublicationStoreOwnershipLost');
   };
@@ -41,38 +39,27 @@ export async function openOrdinaryValuesPublisher(
   }
   try {
     current();
-    const contract = publicationStoreContract(authorityCid);
-    const marker = join(directory, 'store.json');
-    const bytes = Buffer.from(JSON.stringify(contract), 'utf8');
-    const readDirectory = prepared.directoryBootstrap?.readDirectory ?? readdir;
-    const readMarker = (path: string) => readBounded(path, bytes.byteLength);
     await prepared.ownership!.assertCurrent();
-    await admitExistingStoreFormat(directory, marker, contract, bytes, prepared, readDirectory, readMarker);
     current();
-    await createStoreContract(directory, marker, bytes, configuration, readMarker, syncDirectoryPath);
-    current();
-    const before = lstatSync(marker, {bigint: true, throwIfNoEntry: false});
-    if (before?.isFile() !== true) return fail('PublicationStoreAuthorityMismatch');
-    function assertMarkerCurrent() {
-      const latest = lstatSync(marker, {bigint: true, throwIfNoEntry: false});
-      if (latest?.isFile() !== true || latest.dev !== before!.dev || latest.ino !== before!.ino ||
-          latest.size !== before!.size || latest.ctimeNs !== before!.ctimeNs || latest.mtimeNs !== before!.mtimeNs) {
-        fail('PublicationStoreAuthorityMismatch');
-      }
-    }
-    if (!(await readMarker(marker)).equals(bytes)) fail('PublicationStoreAuthorityMismatch');
-    current();
-    assertMarkerCurrent();
     const original = state.openDatabase(support);
     physical = original;
     await prepared.ownership!.qualifyExecutionOwner();
     current();
-    assertMarkerCurrent();
     if (prepared.ownership!.executionReceipt() === undefined) fail('PublicationStoreOwnershipLost');
     let closing = false, closed = false, closingFlight: Promise<true> | undefined;
     const payloadChildren = new Set<() => Promise<boolean>>();
     const view = Object.freeze({
       storeAuthorityCid: authorityCid,
+      publicationCapacitySupports(requirement: unknown) {
+        assertOwnerCurrent();
+        const requested = originalPublicationCapacity(requirement);
+        return original.store.read(rows => {
+          const retained = rows.namespaceUsage('publication_payload');
+          return checkNodePublicationCapacity(moon, retained ?? {bytes: 0n, objects: 0n},
+            {bytes: 0n, objects: 0n}, requested, {bytes: BigInt(configuration.capacityBytes),
+              objects: BigInt(configuration.maxObjects), maxObjectBytes: configuration.maxObjectBytes});
+        });
+      },
       status: () => Object.freeze({closed, pending: !closed}),
       close(): Promise<true> {
         if (closed) return Promise.resolve(true);
@@ -94,38 +81,41 @@ export async function openOrdinaryValuesPublisher(
     function assertOwnerCurrent(): undefined {
       assertHostCurrent();
       if (closing || physical !== original || prepared.phase !== 'adopted') fail('PublicationStoreOwnershipLost');
+      state.assertOriginalStore();
       return undefined;
     }
-    retainOriginalLocalPublisherDatabase(view, prepared, authorityCid, assertOwnerCurrent, () => {
-      assertMarkerCurrent();
-      return original.observePhysical().database;
-    });
+    retainOriginalLocalPublisherDatabase(view, prepared, authorityCid, assertOwnerCurrent,
+      () => original.observePhysical().database);
     prepared.phase = 'adopted';
     const capacity = Object.freeze({maxBytes: BigInt(configuration.capacityBytes),
       maxObjects: BigInt(configuration.maxObjects), maxReservations: BigInt(localSqliteFormat.ordinaryReservationLimit)});
-    return Object.freeze({view, database: original,
+    return Object.freeze({view, database: original, owner,
       preparePayloadReader(requireCurrent: () => undefined) {
         assertOwnerCurrent();
         const child = state.preparePayloadReader(() => {
           requireCurrent();
           assertOwnerCurrent();
-          assertMarkerCurrent();
           return undefined;
         });
-        const close = async () => {
-          if ((await child.close()).pending !== false) return false;
-          payloadChildren.delete(close);
-          return true;
+        let closed = false;
+        let closingReader: Promise<boolean> | undefined;
+        const close = () => {
+          if (closed) return Promise.resolve(true);
+          return closingReader ??= child.close().then(observed => {
+            if (observed.pending) return false;
+            closed = true;
+            payloadChildren.delete(close);
+            return true;
+          }).finally(() => { closingReader = undefined; });
         };
         payloadChildren.add(close);
-        return Object.freeze({start: child.start, close});
+        return Object.freeze({start: child.start, observeGeneration: child.observeGeneration, close, status: () => Object.freeze({pending: !closed})});
       },
       bindPayloadStorage(moon: unknown, requireCurrent: () => undefined, fundBody: (bytes: bigint) => boolean) {
         assertOwnerCurrent();
         const publisherCurrent = (): undefined => {
           requireCurrent();
           assertOwnerCurrent();
-          assertMarkerCurrent();
           return undefined;
         };
         return bindNodeValuesPayloadStorage(moon, original, capacity, publisherCurrent, fundBody, name => {

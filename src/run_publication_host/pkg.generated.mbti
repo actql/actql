@@ -51,6 +51,8 @@ import {
 }
 
 // Values
+pub const CLIENT_CANCELLATION_JOURNAL_BODY_BYTES : Int = 262144
+
 pub const CLIENT_RUN_JOURNAL_BODY_BYTES : Int = 131072
 
 pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?
@@ -477,6 +479,8 @@ pub fn[R] client_cancellation_append_accepted_head(ClientCancellationJournalAppe
 
 pub fn[R] client_cancellation_append_original(ClientCancellationJournalAppend[R]) -> R
 
+pub fn client_cancellation_append_physical_mutations(ClientCancellationJournalAppend[ClientJournalPhysicalRow], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue]) -> Result[Array[ClientJournalPhysicalMutation], ClientJournalEncodingIssue]
+
 pub fn[R] client_cancellation_append_record(ClientCancellationJournalAppend[R]) -> ClientCancellationJournalEncoding
 
 pub fn[R] client_cancellation_append_rows(ClientCancellationJournalAppend[R]) -> (String, Bytes, Bytes, Int64, Bytes)?
@@ -490,6 +494,8 @@ pub fn client_cancellation_intent_cid(ClientCancellationIdentity) -> String
 pub fn client_cancellation_journal_index(String, String, String) -> String?
 
 pub fn client_cancellation_journal_row_body(ClientCancellationJournalEncoding) -> Bytes?
+
+pub fn client_cancellation_lookup_wire(ClientCancellationJournalEncoding) -> String?
 
 pub fn[E] client_cancellation_rejection_wire(ClientCancellationIdentity, String, ClientCancellationJournalOperationIssue[E]) -> String?
 
@@ -1397,6 +1403,10 @@ pub fn client_local_node_values_first_write_issued_point(Int) -> (ClientJournalP
 
 pub fn client_local_node_values_first_write_matches_reference(ClientLocalNodeValuesFirstWrite, ClientSubmissionReferenceRecord) -> Bool
 
+pub fn client_local_node_values_installed_control(ClientLocalNodeValuesInstalledPolicy) -> (String, String, Bool)
+
+pub fn client_local_node_values_installed_read_originals(ClientLocalNodeValuesInstalledPolicy) -> (@run_publication.LocalSDKResultReadSelection, @run_publication.CapturedEffectDependencyBody, String)
+
 pub fn client_local_node_values_installed_scope_cid(ClientLocalNodeValuesInstalledPolicy) -> String
 
 pub fn client_local_node_values_pending_start_originals(ClientLocalNodeValuesPendingStart) -> (ClientSubmissionReferenceRecord, ClientRequestIdentity, @run_publication.PublicationContract)
@@ -1416,6 +1426,8 @@ pub fn client_local_node_values_retention_parameters(ClientLocalNodeValuesInstal
 pub fn client_local_node_values_saved_originals(ClientLocalNodeValuesSaved) -> (ClientSavedSubmissionSnapshot, ClientLocalRunPolicyOriginal, ClientRunObservationOriginals)
 
 pub fn client_local_node_values_saved_publication_binding(ClientLocalNodeValuesSaved) -> String?
+
+pub fn client_local_node_values_saved_publication_policy(ClientLocalNodeValuesSaved) -> String?
 
 pub fn client_local_node_values_start_step_rows(ClientLocalNodeValuesStartStep) -> (Array[ClientJournalPhysicalExactRow], ClientJournalPhysicalRow, Bytes)
 
@@ -2066,6 +2078,8 @@ pub fn client_submitted_intent_wire(ClientSubmittedIntent) -> String
 pub fn client_submitted_journal_append_rows(ClientSubmittedJournalAppend) -> (String, Bytes, Int64, Bytes)
 
 pub fn client_submitted_journal_append_usage(ClientSubmittedJournalAppend) -> (Int64, Bytes)?
+
+pub fn client_submitted_journal_decode_construction(ClientSubmittedJournalConstruction) -> (Int64, Int64, Int)?
 
 pub fn client_submitted_journal_retained_inventory(Int, Int64) -> @execution_relation.PreparationRepresentationUnits
 
@@ -3037,7 +3051,7 @@ pub fn prepare_client_local_checkpoint_proof(String, String) -> Result[ClientLoc
 
 pub fn prepare_client_local_node_infer_first_write_materials(ClientCapturedInferRunMaterials, (Int64, Int64) -> Bool, () -> Bool) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue]
 
-pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
+pub fn prepare_client_local_node_values_admission(PreparedClientProgram, ClientCompiledRun, ClientRunCompilation, @run_publication.PublicationContract, ClientRequestIdentity, ClientSubmissionReferenceRecord, ClientSubmittedIntent, ClientJournalPhysicalRow, String, Double, (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], infer_materials? : ClientCapturedInferRunMaterials?, compiled_plan_view? : String?) -> Result[ClientLocalNodeValuesAdmission, ClientLocalNodeValuesAdmissionIssue]
 
 pub fn prepare_client_local_node_values_execution_owner_receipt(ClientLocalNodeValuesStartStep, ClientLocalExecutionOwnerOriginal) -> Result[ClientLocalNodeValuesExecutionOwnerReceipt, ClientLocalOriginalCodecIssue]
 
@@ -3365,6 +3379,8 @@ pub fn project_client_remote_effect_task_run(ClientRemoteEffectTaskProgress, Str
 
 pub fn project_client_remote_task_run(ClientRemoteTaskProgress, String, Bool, Array[String]) -> Result[ClientRemoteTaskRunProjection, ClientRemoteTaskRunProjectionIssue]
 
+pub fn publication_capacity_preflight_fits(Array[Int64]) -> Bool
+
 pub fn read_client_captured_effect_subject(ClientEffectAllowedRun, @run_publication.PublicationContract, @physical_strategy_host.CapturedEffectPreviewInputs, @checkpoint_runtime.SealedCheckpoint) -> Result[ClientCapturedEffectSubjectRead, ClientEffectCheckpointBindingIssue]
 
 pub fn read_client_effect_material_journal_packet(String) -> Result[ClientEffectMaterialJournalPacket, ClientJournalDecodingIssue]
@@ -3385,7 +3401,7 @@ pub fn[E] read_client_local_node_values_pending_start(ClientLocalNodeValuesFirst
 
 pub fn[E] read_client_local_node_values_saved(String, String, String, ClientLocalNodeValuesInstalledPolicy, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E, missing_locator? : E?) -> Result[ClientLocalNodeValuesSaved, E]
 
-pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E) -> Result[ClientLocalNodeValuesSettledOwner, E]
+pub fn[E] read_client_local_node_values_settled_owner(ClientLocalNodeValuesStartStep, ClientLocalNodeValuesExecutionOwnerReceipt, ClientSavedSubmissionSnapshot, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], E, fund_run? : ((ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue])?, fund_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])?) -> Result[ClientLocalNodeValuesSettledOwner, E]
 
 pub fn[E] read_client_local_node_values_submission(String, ClientSubmissionReferenceRecord, ClientNodeSubmissionEpochClock, ClientJournalPhysicalRow, (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E], (ClientSubmittedJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], (ClientRunJournalConstruction) -> Result[Unit, ClientJournalDecodingIssue], E) -> Result[ClientLocalNodeValuesSubmission?, E]
 
@@ -3605,7 +3621,7 @@ pub fn select_client_local_node_publication_clock(String, String?) -> ClientLoca
 
 pub fn select_client_local_node_read_clock(String) -> ClientLocalNodeReadClock?
 
-pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String, Bytes) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
+pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstallationOriginal, ClientLocalProductCommonOriginals, Bytes, Bytes, String, String?, Bytes) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue]
 
 pub fn select_client_local_node_values_publication_binding(@run_publication.PublicationContract, String, String, UInt64, UInt64) -> ClientLocalNodeValuesPublicationBinding?
 
@@ -7129,6 +7145,7 @@ pub(all) enum ClientRunStartIssue {
 } derive(Eq, @debug.Debug)
 
 type ClientRunStateOriginal
+pub fn ClientRunStateOriginal::is_unpublished_terminal(Self) -> Bool
 pub fn ClientRunStateOriginal::original_manifest(Self) -> @run_publication.PublicationContract?
 pub fn ClientRunStateOriginal::state_wire(Self) -> String
 pub fn ClientRunStateOriginal::wire(Self) -> String

@@ -11,6 +11,7 @@ struct LocalSDKPayloadEncoding {
   max_bytes : Int
   mut saved_read : (Int64, @host.ClientJournalOriginalDataStamp)?
   mut prefix : String?
+  mut chunk_pending : Bool
   mut issue : LocalSDKPayloadEncodingIssue?
   mut terminal : LocalSDKDeliveryTerminal?
 }
@@ -69,6 +70,7 @@ fn prepare_local_sdk_payload_encoding(
     max_bytes,
     saved_read: None,
     prefix: Some(prefix),
+    chunk_pending: false,
     issue: None,
     terminal: None,
   })
@@ -351,14 +353,13 @@ fn[E] observe_sdk_delivery_rows(
 }
 
 ///|
-fn local_sdk_payload_feed(
+fn local_sdk_payload_frame(
   value : LocalSDKPayloadEncoding,
   chunk : Bytes,
-  eof : Bool,
-) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
-  match value.sink.prepare_next() {
+) -> Result[Array[String], LocalSDKPayloadEncodingIssue] {
+  match value.prepare_input() {
     Ok(_) => ()
-    Err(issue) => return Err(Sink(issue))
+    Err(issue) => return Err(issue)
   }
   let rows = match
     @publication.feed_durable_result_row_frames(value.frames, chunk) {
@@ -368,6 +369,15 @@ fn local_sdk_payload_feed(
   @sha.update(value.source_hash, chunk) catch {
     _ => return Err(HashFailure)
   }
+  Ok(rows)
+}
+
+///|
+fn local_sdk_payload_encode(
+  value : LocalSDKPayloadEncoding,
+  rows : Array[String],
+  eof : Bool,
+) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
   let builder = StringBuilder()
   let mut bytes = 0
   if value.prefix is Some(prefix) {
@@ -441,8 +451,9 @@ pub fn LocalSDKPayloadEncoding::grow_input(
   if !fund(desired) {
     return Err(CapacityExceeded)
   }
-  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(
-    issue => Frames(issue),
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(issue => {
+      Frames(issue)
+    },
   )
 }
 
@@ -457,7 +468,63 @@ pub fn LocalSDKPayloadEncoding::feed(
   if self.issue is Some(issue) {
     return Err(issue)
   }
-  let result = local_sdk_payload_feed(self, chunk, eof)
+  let result = local_sdk_payload_frame(self, chunk).bind(rows => {
+    local_sdk_payload_encode(self, rows, eof)
+  })
+  self.mark_local_sdk_payload_failure(result)
+}
+
+///|
+struct LocalSDKPayloadChunk {
+  encoding : LocalSDKPayloadEncoding
+  rows : Array[String]
+  eof : Bool
+  mut used : Bool
+}
+
+///|
+/// Retain the same framed rows while the bounded READ preflights their actual
+/// geometry. Only that original chunk may then reach the serializer.
+pub fn LocalSDKPayloadEncoding::stage_chunk(
+  self : LocalSDKPayloadEncoding,
+  chunk : Bytes,
+  eof : Bool,
+) -> Result[LocalSDKPayloadChunk, LocalSDKPayloadEncodingIssue] {
+  self
+  .mark_local_sdk_payload_failure(local_sdk_payload_frame(self, chunk))
+  .map(rows => {
+    self.chunk_pending = true
+    { encoding: self, rows, eof, used: false, }
+  })
+}
+
+///|
+pub fn LocalSDKPayloadChunk::rows(self : LocalSDKPayloadChunk) -> Array[String] {
+  self.rows
+}
+
+///|
+pub fn LocalSDKPayloadChunk::encode(
+  self : LocalSDKPayloadChunk,
+) -> Result[Bytes, LocalSDKPayloadEncodingIssue] {
+  if self.used || !self.encoding.chunk_pending {
+    return Err(Sink(DeliverySinkChunkOutstanding))
+  }
+  self.used = true
+  self.encoding.chunk_pending = false
+  if self.encoding.issue is Some(issue) {
+    return Err(issue)
+  }
+  self.encoding.mark_local_sdk_payload_failure(
+    local_sdk_payload_encode(self.encoding, self.rows, self.eof),
+  )
+}
+
+///|
+fn[A] LocalSDKPayloadEncoding::mark_local_sdk_payload_failure(
+  self : LocalSDKPayloadEncoding,
+  result : Result[A, LocalSDKPayloadEncodingIssue],
+) -> Result[A, LocalSDKPayloadEncodingIssue] {
   match result {
     // These refusals precede all framing/hash advancement. Keep the existing
     // outstanding chunk confirmable; never turn a protocol refusal into lost
@@ -478,6 +545,9 @@ pub fn LocalSDKPayloadEncoding::prepare_input(
 ) -> Result[Unit, LocalSDKPayloadEncodingIssue] {
   if self.issue is Some(issue) {
     return Err(issue)
+  }
+  if self.chunk_pending {
+    return Err(Sink(DeliverySinkChunkOutstanding))
   }
   self.sink.prepare_next().map_err(issue => Sink(issue))
 }

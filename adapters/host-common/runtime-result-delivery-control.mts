@@ -30,6 +30,25 @@ export function selectLocalNodeReadClock(moon: unknown, authorizedAt: string) {
 type JournalWord64Domain = 'i64' | 'u64';
 type JournalWord64 = readonly [low: number, high: number];
 
+export type PublicationCapacity = Readonly<{requiredBytes: number; objectCount: number; maxObjectBytes: number}>;
+type Extent = Readonly<{bytes: bigint; objects: bigint}>;
+type PublicationCapacityLimit = Extent & Readonly<{maxObjectBytes: number}>;
+export type PublicationCapacityFits = (used: Extent, reserved: Extent,
+  needed: PublicationCapacity, limit: PublicationCapacityLimit) => boolean;
+
+export function checkNodePublicationCapacity(moon: unknown, ...[used, reserved, needed, limit]:
+  Parameters<PublicationCapacityFits>): boolean {
+  const runtime = moon as Readonly<{clientPublicationCapacityFits(values: readonly bigint[]): unknown}>;
+  if (typeof runtime?.clientPublicationCapacityFits !== 'function') {
+    throw new TypeError('PublicationCapacityCommonUnavailable');
+  }
+  const values = [used.bytes, used.objects, reserved.bytes, reserved.objects,
+    BigInt(needed.requiredBytes), BigInt(needed.objectCount), limit.bytes, limit.objects,
+    BigInt(needed.maxObjectBytes), BigInt(limit.maxObjectBytes)];
+  return values.every(value => BigInt.asIntN(64, value) === value) &&
+    runtime.clientPublicationCapacityFits(values) === true;
+}
+
 // The Common JS bridge exposes each word as an exact unsigned Number.
 // Keep the scalar as BigInt on the Node side, including at SQLite.
 export function decodeJournalWord64(low: number, high: number, domain: JournalWord64Domain): bigint {

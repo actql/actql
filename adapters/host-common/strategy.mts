@@ -38,7 +38,8 @@ import {bindExecutionSiteCandidate, classifyManagedExecutionSiteFallback,
   selectExecutionSiteCandidateIndex, startExecutionSiteOperation} from
   './execution-sites.mjs';
 import {createManagedSiteTransferCoordinator} from './managed-site-transfer.mjs';
-import {storeCompletedResultPublicationPayload} from './durable-result-payload.mjs';
+import {retainCompletedResultPublicationPayload, storeCompletedResultPublicationPayload,
+  type RetainPublicationPayload} from './durable-result-payload.mjs';
 import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
 import {prepareCompletedEffectFreeRunPublication} from './run-publication-preflight.mjs';
 import {ExecutionAuthorizationError, missingAuthorizationGate} from './authorization-gate.mjs';
@@ -280,6 +281,10 @@ type InstalledExecution = Readonly<{
   publishEffectFreeRun(store: unknown, publication: unknown, signal?: AbortSignal, resource?: unknown): Promise<unknown>;
   storePublicationResult(result: number, store: unknown, publication: ResultPublication, signal?: AbortSignal, resource?: unknown):
     Promise<PublicationPayload & Readonly<{occurrence: Readonly<{name: string; task: number; definition: unknown}>}>>;
+  retainPublicationResult<Retained extends object>(result: number, publication: ResultPublication,
+    retain: (host: object, ...args: Parameters<RetainPublicationPayload<Retained>>) =>
+      ReturnType<RetainPublicationPayload<Retained>>, signal?: AbortSignal, resource?: unknown):
+    ReturnType<typeof retainCompletedResultPublicationPayload<Retained>>;
   refreshCompletedScratch(): Promise<void>;
   usage(): object;
   cleanupPending(): boolean;
@@ -1429,6 +1434,75 @@ export async function runInstalledStrategy({
   const outcome = checkpointPause !== undefined && !failed ? undefined
     : strategyAction.outcome(executionSiteHostTaskRunOutcome(siteInstallation, failed, runFinished));
   if (outcome === 'HostTaskRunInvalid') throw new StrategyHostError('InvalidStrategyOutcome');
+  function publicationResultExport(result: number, publication: ResultPublication, signal?: AbortSignal) {
+    if (closed) throw new StrategyHostError('ReleasedStrategy');
+    if (!Number.isSafeInteger(result) || result < 0 ||
+        result >= resultInventory.length ||
+        publication === null || typeof publication !== 'object' ||
+        publication.outputLimits === undefined ||
+        publication.contractLimits === undefined ||
+        publication.runDefinition === undefined ||
+        publication.invocation === undefined ||
+        publication.retention === undefined ||
+        publication.evidenceContext === undefined ||
+        typeof core.outputExportControl?.beginResult !== 'function' ||
+        typeof core.publicationControl?.issueResultArtifact !== 'function') {
+      throw new StrategyHostError('InvalidResultPublicationExport');
+    }
+    const occurrence = resultInventory[result];
+    if (!publicationContract(occurrence.definitionContract)) {
+      throw new StrategyHostError('MissingResultDefinitionContract');
+    }
+    const managed = managedOutputs.get(occurrence.task);
+    const beginManagedResult = managed === undefined ||
+        typeof managed.withRows !== 'function'
+      ? undefined
+      : async (host: object, result: number, limits: unknown) => {
+        const importing = core.outputExportControl!.beginManagedResultImport(
+          host,
+          result,
+          managed.completed,
+          managed.material,
+          limits,
+        );
+        let finished = false;
+        try {
+          const exported = await managed.withRows!(
+            row => core.outputExportControl!.appendManagedResultImport(
+              importing, row, limits,
+            ),
+            signal,
+            () => publication.transformation === undefined
+              ? core.outputExportControl!.finishManagedResultImport(importing, signal,
+                publication.resultProgress)
+              : core.outputExportControl!.transformManagedResultImport(
+                importing, publication.transformation, signal, publication.resultProgress),
+          );
+          finished = true;
+          return exported;
+        } finally {
+          if (!finished) {
+            core.outputExportControl!.cancelManagedResultImport(importing);
+          }
+        }
+      };
+    const beginResult = beginManagedResult ?? ((host: object, result: number, limits: PayloadLimits) =>
+      core.outputExportControl!.beginResult(
+        host, result, limits, publicationOutputs.get(occurrence.task),
+        publication.transformation, signal, publication.resultProgress,
+      ));
+    return {occurrence, beginResult, control: core.outputExportControl,
+      limits: publication.outputLimits as PayloadLimits,
+      publication: {
+        control: core.publicationControl as PayloadPublication['control'],
+        runDefinition: publication.runDefinition as PayloadPublication['runDefinition'],
+        definition: occurrence.definitionContract,
+        invocation: publication.invocation,
+        retention: publication.retention,
+        evidenceContext: publication.evidenceContext,
+        limits: publication.contractLimits,
+      }};
+  }
   let execution: InstalledExecution;
   execution = Object.freeze({
     // Internal task records only, not Program/Run publication or partial success.
@@ -1472,81 +1546,11 @@ export async function runInstalledStrategy({
       } as unknown as Parameters<typeof publishCompletedEffectFreeRun>[0], publicationResource);
     },
     async storePublicationResult(result: number, store: unknown, publication: ResultPublication, signal?: AbortSignal, publicationResource?: unknown) {
-      if (closed) throw new StrategyHostError('ReleasedStrategy');
-      if (!Number.isSafeInteger(result) || result < 0 ||
-          result >= resultInventory.length ||
-          publication === null || typeof publication !== 'object' ||
-          publication.outputLimits === undefined ||
-          publication.contractLimits === undefined ||
-          publication.runDefinition === undefined ||
-          publication.invocation === undefined ||
-          publication.retention === undefined ||
-          publication.evidenceContext === undefined ||
-          typeof core.outputExportControl?.beginResult !== 'function' ||
-          typeof core.publicationControl?.issueResultArtifact !== 'function') {
-        throw new StrategyHostError('InvalidResultPublicationExport');
-      }
-      const occurrence = resultInventory[result];
-      if (!publicationContract(occurrence.definitionContract)) {
-        throw new StrategyHostError('MissingResultDefinitionContract');
-      }
-      const managed = managedOutputs.get(occurrence.task);
-      const beginManagedResult = managed === undefined ||
-          typeof managed.withRows !== 'function'
-        ? undefined
-        : async (host: object, result: number, limits: unknown) => {
-          const importing = core.outputExportControl!.beginManagedResultImport(
-            host,
-            result,
-            managed.completed,
-            managed.material,
-            limits,
-          );
-          let finished = false;
-          try {
-            const exported = await managed.withRows!(
-              row => core.outputExportControl!.appendManagedResultImport(
-                importing, row, limits,
-              ),
-              signal,
-              () => publication.transformation === undefined
-                ? core.outputExportControl!.finishManagedResultImport(importing, signal,
-                  publication.resultProgress)
-                : core.outputExportControl!.transformManagedResultImport(
-                  importing, publication.transformation, signal, publication.resultProgress),
-            );
-            finished = true;
-            return exported;
-          } finally {
-            if (!finished) {
-              core.outputExportControl!.cancelManagedResultImport(importing);
-            }
-          }
-        };
-      const beginResult = beginManagedResult ?? ((host: object, result: number, limits: PayloadLimits) =>
-        core.outputExportControl!.beginResult(
-          host, result, limits, publicationOutputs.get(occurrence.task),
-          publication.transformation, signal, publication.resultProgress,
-        ));
+      const selected = publicationResultExport(result, publication, signal);
+      const {occurrence} = selected;
       const stored = await storeCompletedResultPublicationPayload(
-        store as PublicationPayloadStore,
-        core.outputExportControl,
-        setup,
-        result,
-        publication.outputLimits as PayloadLimits,
-        {
-          control: core.publicationControl as PayloadPublication['control'],
-          runDefinition: publication.runDefinition as PayloadPublication['runDefinition'],
-          definition: occurrence.definitionContract,
-          invocation: publication.invocation,
-          retention: publication.retention,
-          evidenceContext: publication.evidenceContext,
-          limits: publication.contractLimits,
-        },
-        signal,
-        beginResult,
-        undefined,
-        publicationResource,
+        store as PublicationPayloadStore, selected.control, setup, result, selected.limits,
+        selected.publication, signal, selected.beginResult, undefined, publicationResource,
       );
       return Object.freeze({
         occurrence: Object.freeze({
@@ -1556,6 +1560,12 @@ export async function runInstalledStrategy({
         }),
         ...stored,
       });
+    },
+    retainPublicationResult(result, publication, retain, signal, publicationResource) {
+      const selected = publicationResultExport(result, publication, signal);
+      return retainCompletedResultPublicationPayload(selected.control, setup, result,
+        selected.limits, selected.publication, (original, identity) => retain(setup, original, identity),
+        signal, selected.beginResult, publicationResource);
     },
     async refreshCompletedScratch() {
       if (closed) throw new StrategyHostError('ReleasedStrategy');

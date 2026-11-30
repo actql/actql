@@ -75,6 +75,31 @@ pub fn[I] reserve_request_result_read_construction(
 }
 
 ///|
+/// Price the Journal row writer and its UTF-8 output on the original pending
+/// request. Each funded group can retain its outputs until the request returns.
+pub fn[I] reserve_request_journal_row_construction(
+  owner : ClientRequestPreparation[I],
+  input : I,
+  bytes : Int,
+  nodes : Int,
+  depth : Int,
+) -> Result[Unit, ClientRequestPreparationIssue] {
+  guard @encode.text_writer_construction_inventory(bytes, nodes, depth)
+    is Some(writer) &&
+    @execution.preparation_representation_cost({
+      record_headers: writer.record_headers + 1L,
+      reference_slots: writer.reference_slots,
+      scalar_words: writer.scalar_words,
+      owned_utf16_units: writer.owned_utf16_units,
+      owned_wire_bytes: bytes.to_int64(),
+    })
+    is Some(peak) else {
+    return Err(Policy)
+  }
+  reserve_request_result_read_metadata_peak(owner, input, peak)
+}
+
+///|
 fn[I] reserve_request_result_read_metadata_peak(
   owner : ClientRequestPreparation[I],
   input : I,
@@ -289,6 +314,7 @@ pub fn[I] release_request_result_metadata(
 pub fn[I] finish_request_result_metadata(
   owner : ClientRequestPreparation[I],
   input : I,
+  retain? : Bool = false,
 ) -> Result[Unit, ClientRequestPreparationIssue] {
   guard (owner.phase == Open || owner.phase == ResultRead) &&
     owner.result_read_metadata is Some(value) &&
@@ -297,6 +323,17 @@ pub fn[I] finish_request_result_metadata(
   }
   guard owner.input is Some(original) && physical_equal(original, input) else {
     return Err(ForeignOriginal)
+  }
+  // A canonical delivery can retain material assembled under this phase
+  // through its codec and sink. Those reservations stay on the same parent.
+  if retain {
+    if owner.result_read is Some(read) {
+      read.base_retention += value.peak
+      read.base_execution += value.peak
+    }
+    value.active = false
+    value.peak = 0L
+    return Ok(())
   }
   let delta = result_read_metadata_held(value) - value.before_held
   let phase = owner.phase
