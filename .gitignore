@@ -5735,3 +5735,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/ordinary-preparation-cut-retry.test.mjs
 /adapters/host-node/table-original-metadata.test.d.mts
 /adapters/host-node/table-original-metadata.test.mjs
+/packages/explorer-ui/checkpoint-review.test.d.mts
+/packages/explorer-ui/checkpoint-review.test.mjs
+/packages/explorer-ui/flow-layout.test.d.mts
+/packages/explorer-ui/flow-layout.test.mjs
+/packages/explorer-ui/run-observation.test.d.mts
+/packages/explorer-ui/run-observation.test.mjs

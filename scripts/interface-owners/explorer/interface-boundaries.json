@@ -912,7 +912,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/checkpoint-review.test.mjs",
+                "path": "packages/explorer-ui/checkpoint-review.test.mts",
                 "anchor": "foreign Checkpoint/artifact, wrong bytes type"
               }
             ]
@@ -1107,7 +1107,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/checkpoint-review.test.mjs",
+                "path": "packages/explorer-ui/checkpoint-review.test.mts",
                 "anchor": "foreign Checkpoint/artifact, wrong bytes type"
               }
             ]
@@ -1379,7 +1379,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "Worker input contains only bounded original IDs"
               }
             ]
@@ -1496,7 +1496,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "successful Worker response returns positions only"
               }
             ]
@@ -1693,7 +1693,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/flow-layout.test.mjs",
+                "path": "packages/explorer-ui/flow-layout.test.mts",
                 "anchor": "scope abort retires its Worker"
               }
             ]
@@ -5682,7 +5682,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-observation.test.mjs",
+                "path": "packages/explorer-ui/run-observation.test.mts",
                 "anchor": "cancellation acceptance is separate from physical stop"
               },
               {
@@ -5941,7 +5941,7 @@
             ],
             "verification": [
               {
-                "path": "packages/explorer-ui/run-observation.test.mjs",
+                "path": "packages/explorer-ui/run-observation.test.mts",
                 "anchor": "cancellation acceptance is separate from physical stop"
               },
               {
