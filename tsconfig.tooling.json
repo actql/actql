@@ -49,6 +49,8 @@
     "benchmarks/retained-results/node-observation-cost.mts",
     "benchmarks/retained-results/node-owner-acceptance.mts",
     "benchmarks/retained-results/node-owner-observations.mts",
+    "proofs/ci-evidence/archive-fixture.mts",
+    "proofs/ci-evidence/session-module-boundary.test.mts",
     "proofs/bounded-session/proof-check.test.mts",
     "proofs/relation-capacity/proof-check.test.mts",
     "proofs/relation-chain/proof-check.test.mts",

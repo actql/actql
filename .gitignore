@@ -5395,3 +5395,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/typed-subscript-input.test.mjs
 /scripts/fixtures/ci-artifact-zip.d.mts
 /scripts/fixtures/ci-artifact-zip.mjs
+/proofs/ci-evidence/archive-fixture.d.mts
+/proofs/ci-evidence/archive-fixture.mjs
+/proofs/ci-evidence/session-module-boundary.test.d.mts
+/proofs/ci-evidence/session-module-boundary.test.mjs

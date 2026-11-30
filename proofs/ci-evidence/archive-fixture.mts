@@ -1,10 +1,13 @@
 // Independent ZIP fixtures, not archive writers used by CI.
 import {deflateRawSync} from 'node:zlib';
 
-export const storedArchive = members => archive(members, false);
-export const deflatedArchive = members => archive(members, true);
+type ArchiveMember = readonly [path: string, bytes: Uint8Array];
+type ArchiveMembers = Iterable<ArchiveMember>;
 
-function archive(members, deflated) {
+export const storedArchive = (members: ArchiveMembers) => archive(members, false);
+export const deflatedArchive = (members: ArchiveMembers) => archive(members, true);
+
+function archive(members: ArchiveMembers, deflated: boolean) {
   const entries = [...members];
   let offset = 0; const local = [], central = [];
   for (const [path, bytes] of entries) {
