@@ -733,14 +733,15 @@ pub fn LocalSDKDeliveryStoragePlan::mutation_at(Self, Int) -> @run_publication_h
 pub fn LocalSDKDeliveryStoragePlan::visit_physical_words(Self, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 type LocalSDKDeliveryTerminal
+pub fn LocalSDKDeliveryTerminal::confirm_storage_write(Self) -> Bool
 pub fn[E] LocalSDKDeliveryTerminal::observe_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
 pub fn[E] LocalSDKDeliveryTerminal::observe_from_store(Self, LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
-pub fn LocalSDKDeliveryTerminal::original_streaming_head_row(Self) -> @run_publication_host.ClientJournalPhysicalRow
+pub fn[T, E] LocalSDKDeliveryTerminal::offer_storage_write(Self, () -> Result[T, E], E) -> Result[T, E]
 pub fn LocalSDKDeliveryTerminal::staged_successor_targets(Self) -> Array[(String, String, Int)]
-pub fn[E] LocalSDKDeliveryTerminal::storage_from_store(Self, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[String, LocalSDKDeliveryTerminalIssue[E]]
 pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(Self, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[Array[@run_publication_host.ClientJournalPhysicalMutation], LocalSDKDeliveryTerminalIssue[E]]
-pub fn LocalSDKDeliveryTerminal::storage_targets(Self) -> Array[(String, String, Int)]
-pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, Array[@run_publication_host.ClientJournalPhysicalStagedMutation], () -> Result[Unit, E]) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
+pub fn[E] LocalSDKDeliveryTerminal::storage_read(Self, Bool, @run_publication_host.ClientJournalPhysicalRow?, () -> Result[Unit, E], E) -> Result[LocalSDKTerminalStorageRead[E], E]
+pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, Int, Array[@run_publication_host.ClientJournalPhysicalStagedMutation], () -> Result[Unit, E]) -> Result[LocalSDKTerminalApplied, LocalSDKDeliveryTerminalIssue[E]]
+pub fn[E] LocalSDKDeliveryTerminal::validate_storage_write(Self, () -> Result[LocalSDKTerminalApplied, E], E) -> Result[Unit, E]
 
 pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
   Current(LocalSDKReadPayloadCodecIssue[E])
@@ -751,8 +752,6 @@ pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
   ChangedOriginal
   MissingOriginal
   UnresolvedOriginal
-  CapacityExceeded
-  EncodingFailure
 }
 
 pub(all) enum LocalSDKFirstDeliveryOutcome {
@@ -891,6 +890,13 @@ pub(all) struct LocalSDKSavedRead {
   journal : (Int64, @run_publication_host.ClientJournalOriginalDataStamp, Int64)
   publication : (Int64, @run_publication_host.ClientJournalOriginalDataStamp, Int64)
 }
+
+type LocalSDKTerminalApplied
+
+type LocalSDKTerminalStorageRead[E]
+pub fn[E] LocalSDKTerminalStorageRead::is_head_position(Self[E], Int) -> Bool
+pub fn[E] LocalSDKTerminalStorageRead::mutations(Self[E], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]) -> Result[Array[@run_publication_host.ClientJournalPhysicalMutation], LocalSDKDeliveryTerminalIssue[E]]
+pub fn[E] LocalSDKTerminalStorageRead::targets(Self[E]) -> Array[(String, String, Int)]
 
 pub(all) enum LocalSavedReadOperation {
   ReadResult

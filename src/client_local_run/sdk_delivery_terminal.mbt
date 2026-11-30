@@ -5,6 +5,15 @@ struct LocalSDKDeliveryTerminal {
   first : LocalSDKReadDeliveryPreparation
   disposition : SDKDeliveryTerminalDisposition
   proposal : @publication.PublicationStoreTerminalProposal
+  mut storage_phase : SDKTerminalStoragePhase
+}
+
+///|
+priv enum SDKTerminalStoragePhase {
+  Unoffered
+  Offered
+  Validated
+  Consumed
 }
 
 ///|
@@ -24,8 +33,6 @@ pub(all) enum LocalSDKDeliveryTerminalIssue[E] {
   ChangedOriginal
   MissingOriginal
   UnresolvedOriginal
-  CapacityExceeded
-  EncodingFailure
 }
 
 ///|
@@ -178,7 +185,54 @@ fn sdk_delivery_terminal(
       record,
       receipt,
     ),
+    storage_phase: Unoffered,
   }
+}
+
+///|
+/// Lend the original terminal CAS once. A refused physical offer leaves the
+/// proposal available for original observation, but never for a second offer.
+pub fn[T, E] LocalSDKDeliveryTerminal::offer_storage_write(
+  self : Self,
+  offer : () -> Result[T, E],
+  unavailable : E,
+) -> Result[T, E] {
+  match self.storage_phase {
+    Unoffered => ()
+    Offered | Validated | Consumed => return Err(unavailable)
+  }
+  self.storage_phase = Consumed
+  offer().map(original => {
+    self.storage_phase = Offered
+    original
+  })
+}
+
+///|
+/// Consume the staged result of that offer. Validation includes the original
+/// physical Write's currentness checks and return of the lent transport.
+pub fn[E] LocalSDKDeliveryTerminal::validate_storage_write(
+  self : Self,
+  validate : () -> Result[LocalSDKTerminalApplied, E],
+  unavailable : E,
+) -> Result[Unit, E] {
+  guard self.storage_phase is Offered else { return Err(unavailable) }
+  self.storage_phase = Consumed
+  validate().bind(applied => {
+    guard physical_equal(applied.terminal, self) else {
+      return Err(unavailable)
+    }
+    self.storage_phase = Validated
+    Ok(())
+  })
+}
+
+///|
+/// The original physical writer reports a known COMMIT and return once.
+pub fn LocalSDKDeliveryTerminal::confirm_storage_write(self : Self) -> Bool {
+  guard self.storage_phase is Validated else { return false }
+  self.storage_phase = Consumed
+  true
 }
 
 ///|
@@ -194,75 +248,105 @@ fn LocalSDKPayloadEncoding::retain_delivery_terminal(
 }
 
 ///|
-/// Exact original streaming data owned by this terminal candidate.
-pub fn LocalSDKDeliveryTerminal::original_streaming_head_row(
-  self : LocalSDKDeliveryTerminal,
-) -> @host.ClientJournalPhysicalRow {
-  let (key, revision, body) = self.proposal.streaming_head()
-  { key, revision, body, }
+/// The second synchronous borrow of one terminal Write. The Common proposal
+/// owns the expected head, so the earlier physical row need not be retained.
+struct LocalSDKTerminalStorageRead[E] {
+  terminal : LocalSDKDeliveryTerminal
+  head_confirmed : Bool
+  current : () -> Result[Unit, E]
 }
 
 ///|
-/// The exact ordered keys needed before submitting the original terminal CAS.
-/// The new contracts require absence. The current head requires its full body.
-pub fn LocalSDKDeliveryTerminal::storage_targets(
-  self : LocalSDKDeliveryTerminal,
+/// Compare the earlier observation while its original transfer is still lent.
+/// A closed reader must supply its exact head before the next window.
+pub fn[E] LocalSDKDeliveryTerminal::storage_read(
+  self : Self,
+  closed : Bool,
+  observed : @host.ClientJournalPhysicalRow?,
+  current : () -> Result[Unit, E],
+  unavailable : E,
+) -> Result[LocalSDKTerminalStorageRead[E], E] {
+  if closed {
+    guard observed is Some(row) &&
+      (row.key, row.revision, row.body) == self.proposal.streaming_head() else {
+      return Err(unavailable)
+    }
+  }
+  Ok({ terminal: self, head_confirmed: closed, current, })
+}
+
+///|
+/// The new contracts require absence. An unconfirmed head needs its full body.
+pub fn[E] LocalSDKTerminalStorageRead::targets(
+  self : Self[E],
 ) -> Array[(String, String, Int)] {
-  let targets = self.proposal
+  let proposal = self.terminal.proposal
+  let targets = proposal
     .contract_keys()
     .map(key => (@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key, 0))
-  targets.push(
-    (
-      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      self.proposal.head_key,
-      self.proposal.streaming_head_bytes(),
-    ),
-  )
+  if !self.head_confirmed {
+    targets.push(
+      (
+        @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+        proposal.head_key,
+        proposal.streaming_head_bytes(),
+      ),
+    )
+  }
   targets
 }
 
 ///|
-/// Typed proposal for one same-Store transaction. The trusted physical caller
-/// fences original scope/epoch/reader facts, applies these three CAS writes and
-/// treats an attempted COMMIT failure as Unknown. This packet is never ACK.
-pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
-  self : LocalSDKDeliveryTerminal,
+pub fn[E] LocalSDKTerminalStorageRead::is_head_position(
+  self : Self[E],
+  position : Int,
+) -> Bool {
+  !self.head_confirmed &&
+  position == self.terminal.proposal.contract_keys().length()
+}
+
+///|
+/// Consume the exact window inside that same original Write. This prepares
+/// mutation data before the physical storage acknowledgement.
+pub fn[E] LocalSDKTerminalStorageRead::mutations(
+  self : Self[E],
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
-  current : () -> Result[Unit, E],
 ) -> Result[
   Array[@host.ClientJournalPhysicalMutation],
   LocalSDKDeliveryTerminalIssue[E],
 ] {
-  match current() {
+  match (self.current)() {
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
-  for key in self.proposal.contract_keys() {
+  let proposal = self.terminal.proposal
+  for key in proposal.contract_keys() {
     match read(@publication.PUBLICATION_STORE_CONTRACT_NAMESPACE, key) {
       Err(issue) => return Err(Query(issue))
       Ok(Some(_)) => return Err(UnresolvedOriginal)
       Ok(None) => ()
     }
   }
-  let original = self.proposal.streaming_head()
-  match
-    read(
-      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
-      self.proposal.head_key,
-    ) {
-    Err(issue) => return Err(Query(issue))
-    Ok(None) => return Err(MissingOriginal)
-    Ok(Some(head)) =>
-      if (head.key, head.revision, head.body) != original {
-        return Err(ChangedOriginal)
-      }
+  if !self.head_confirmed {
+    match
+      read(
+        @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+        proposal.head_key,
+      ) {
+      Err(issue) => return Err(Query(issue))
+      Ok(None) => return Err(MissingOriginal)
+      Ok(Some(head)) =>
+        if (head.key, head.revision, head.body) != proposal.streaming_head() {
+          return Err(ChangedOriginal)
+        }
+    }
   }
-  match current() {
+  match (self.current)() {
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
   Ok(
-    self.proposal
+    proposal
     .mutations()
     .map(row => {
       let (namespace_name, key, expected_revision, body) = row
@@ -272,46 +356,21 @@ pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
 }
 
 ///|
-/// Retain the existing logical projection for callers still on this branch.
-pub fn[E] LocalSDKDeliveryTerminal::storage_from_store(
-  self : LocalSDKDeliveryTerminal,
+/// Direct callers observe the head with the absent contract keys.
+pub fn[E] LocalSDKDeliveryTerminal::storage_mutations_from_store(
+  self : Self,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
   current : () -> Result[Unit, E],
-) -> Result[String, LocalSDKDeliveryTerminalIssue[E]] {
-  let rows = match self.storage_mutations_from_store(read, current) {
-    Ok(rows) => rows
-    Err(issue) => return Err(issue)
+) -> Result[
+  Array[@host.ClientJournalPhysicalMutation],
+  LocalSDKDeliveryTerminalIssue[E],
+] {
+  let observation : LocalSDKTerminalStorageRead[E] = {
+    terminal: self,
+    head_confirmed: false,
+    current,
   }
-  try {
-    let writer = @encode.writer(1048576, 64, 6)
-    @encode.begin_array(writer)
-    for row in rows {
-      @encode.begin_object(writer)
-      @encode.key(writer, "body")
-      @encode.string_value(
-        writer,
-        @utf8.decode(row.body) catch {
-          _ => raise @encode.OutputLimit
-        },
-      )
-      @encode.key(writer, "key")
-      @encode.string_value(writer, row.target.key)
-      @encode.key(writer, "revision")
-      match row.expected_revision {
-        None => @encode.null_value(writer)
-        Some(revision) =>
-          @encode.decimal_number_value(writer, revision.to_string())
-      }
-      @encode.key(writer, "table")
-      @encode.string_value(writer, row.target.namespace_name)
-      @encode.end_object(writer)
-    }
-    @encode.end_array(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(EncodingFailure)
-  }
+  observation.mutations(read)
 }
 
 ///|
@@ -400,6 +459,13 @@ pub fn LocalSDKDeliveryTerminal::staged_successor_targets(
 }
 
 ///|
+/// Applied revisions checked against this nominal terminal proposal.
+/// The physical writer still owns the COMMIT and its reply.
+struct LocalSDKTerminalApplied {
+  terminal : LocalSDKDeliveryTerminal
+}
+
+///|
 /// Validate the ordered physical replies to this exact terminal proposal.
 /// The entered writer owns the original offer and admits no other writes
 /// between its prewrite observations and these staged revisions.
@@ -418,7 +484,7 @@ pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(
   max_results : Int,
   staged : Array[@host.ClientJournalPhysicalStagedMutation],
   current : () -> Result[Unit, E],
-) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]] {
+) -> Result[LocalSDKTerminalApplied, LocalSDKDeliveryTerminalIssue[E]] {
   match current() {
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
@@ -455,7 +521,7 @@ pub fn[E] LocalSDKDeliveryTerminal::validate_applied_for_source(
     Err(issue) => Err(Current(Store(Preparation(StoredChain(issue)))))
     Ok(actual) if @publication.publication_contract_identity(actual.index) ==
       @publication.publication_contract_identity(first.materials.index) =>
-      Ok(())
+      Ok({ terminal: self, })
     Ok(_) => Err(ChangedOriginal)
   }
 }

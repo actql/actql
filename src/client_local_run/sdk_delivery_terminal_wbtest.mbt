@@ -201,6 +201,65 @@ test "SDK terminal validates the staged revisions of its exact proposal" {
     ])
     is Err(ChangedOriginal),
   )
+  assert_false(terminal.confirm_storage_write())
+  current_count = 0
+  assert_true(
+    terminal.validate_storage_write(() => validate(applied), ChangedOriginal)
+    is Err(ChangedOriginal),
+  )
+  assert_eq(current_count, 0)
+  let mut confirmed_during_offer = false
+  let mut reentered = Ok(0)
+  let offered : Result[Int, String] = terminal.offer_storage_write(
+    () => {
+      confirmed_during_offer = terminal.confirm_storage_write()
+      reentered = terminal.offer_storage_write(() => Ok(8), "duplicate")
+      Ok(7)
+    },
+    "duplicate",
+  )
+  assert_eq(offered, Ok(7))
+  assert_false(confirmed_during_offer)
+  assert_eq(reentered, Err("duplicate"))
+  assert_false(terminal.confirm_storage_write())
+  let mut confirmed_during_validation = false
+  assert_true(
+    terminal.validate_storage_write(
+      () => {
+        confirmed_during_validation = terminal.confirm_storage_write()
+        validate(applied)
+      },
+      ChangedOriginal,
+    )
+    is Ok(_),
+  )
+  assert_false(confirmed_during_validation)
+  assert_true(terminal.confirm_storage_write())
+  assert_false(terminal.confirm_storage_write())
+  current_count = 0
+  assert_true(
+    terminal.validate_storage_write(() => validate(applied), ChangedOriginal)
+    is Err(ChangedOriginal),
+  )
+  assert_eq(current_count, 0)
+  let other = sdk_delivery_terminal(
+    terminal.first,
+    terminal.proposal.receipt,
+    terminal.proposal.record,
+    terminal.disposition,
+  )
+  assert_eq(other.offer_storage_write(() => Ok(7), "duplicate"), Ok(7))
+  assert_true(
+    other.validate_storage_write(() => validate(applied), ChangedOriginal)
+    is Err(ChangedOriginal),
+  )
+  assert_false(other.confirm_storage_write())
+  current_count = 0
+  assert_true(
+    other.validate_storage_write(() => validate(applied), ChangedOriginal)
+    is Err(ChangedOriginal),
+  )
+  assert_eq(current_count, 0)
 }
 
 ///|
@@ -275,11 +334,6 @@ test "SDK terminal proposal requires explicit sink completion and is not saved s
       ),
     ],
   )
-  let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
-  guard @json.parse(packet) is Array(entries) else {
-    fail("Expected terminal CAS array")
-  }
-  assert_eq(entries.length(), 3)
   assert_true(
     sdk_terminal_observe(fixture, terminal, read, () => Ok(()))
     is Err(UnresolvedOriginal),
@@ -395,7 +449,8 @@ test "SDK terminal observes actual saved receipt after lost ACK without proposin
   rows.set(head_key, original_head)
   rows.set(terminal_key, original_terminal)
   assert_true(
-    terminal.storage_from_store(read, () => Ok(())) is Err(UnresolvedOriginal),
+    terminal.storage_mutations_from_store(read, () => Ok(()))
+    is Err(UnresolvedOriginal),
   )
   assert_true(
     sdk_terminal_prepare(fixture, encoding, "2026-10-13T00:00:07.000Z", rows)
@@ -469,7 +524,7 @@ test "SDK terminal refuses absent head partial contracts and query or current fa
     fixture, encoding, "2026-10-13T00:00:06.000Z", rows,
   ).unwrap()
   assert_true(
-    terminal.storage_from_store((_, _) => Err("query-failed"), () => Ok(()))
+    terminal.storage_mutations_from_store((_, _) => Err("query-failed"), () => Ok(()))
     is Err(Query("query-failed")),
   )
   let absent : (String, String) -> Result[
@@ -477,14 +532,15 @@ test "SDK terminal refuses absent head partial contracts and query or current fa
     String,
   ] = (_, _) => Ok(None)
   assert_true(
-    terminal.storage_from_store(absent, () => Ok(())) is Err(MissingOriginal),
+    terminal.storage_mutations_from_store(absent, () => Ok(()))
+    is Err(MissingOriginal),
   )
   let read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, String] = (
     table,
     key,
   ) => Ok(rows.get(table + "|" + key))
   assert_true(
-    terminal.storage_from_store(read, () => Err("revoked"))
+    terminal.storage_mutations_from_store(read, () => Err("revoked"))
     is Err(Query("revoked")),
   )
   sdk_terminal_saved_rows(rows, terminal)
@@ -623,21 +679,27 @@ test "SDK cancelled terminal preserves only confirmed prefix and same original h
       ),
     ],
   )
-  let packet = terminal.storage_from_store(read, () => Ok(())).unwrap()
-  guard @json.parse(packet) is Array(entries) else {
-    fail("Expected cancelled original terminal array")
-  }
-  assert_eq(entries.length(), 2)
   assert_true(
     sdk_terminal_observe(fixture, terminal, read, () => Ok(()))
     is Err(UnresolvedOriginal),
   )
+  let refused : Result[Unit, String] = terminal.offer_storage_write(
+    () => Err("original return lost"),
+    "duplicate",
+  )
+  assert_eq(refused, Err("original return lost"))
+  assert_eq(
+    cached.offer_storage_write(() => Ok(()), "duplicate"),
+    Err("duplicate"),
+  )
+  assert_false(terminal.confirm_storage_write())
   sdk_terminal_saved_rows(rows, terminal)
   assert_true(
     sdk_terminal_observe(fixture, terminal, read, () => Ok(())) is Ok(_),
   )
   assert_true(
-    terminal.storage_from_store(read, () => Ok(())) is Err(UnresolvedOriginal),
+    terminal.storage_mutations_from_store(read, () => Ok(()))
+    is Err(UnresolvedOriginal),
   )
 }
 

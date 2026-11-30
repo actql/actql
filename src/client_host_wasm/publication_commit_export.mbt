@@ -9,15 +9,8 @@ priv enum PublicationCommitExportProjection {
   SDKReadDeliveryStorage(Int, Int)
   SDKReadDeliveryLookup(Int, Int)
   SDKPayloadChunk(Int, Int, Int)
-  SDKTerminalStorage(Int, Bool, SDKTerminalPhase)
+  SDKTerminalStorage(Int, Bool)
   InspectedDependencies
-} derive(Eq)
-
-///|
-priv enum SDKTerminalPhase {
-  Staged
-  Validated
-  Committed
 } derive(Eq)
 
 ///|

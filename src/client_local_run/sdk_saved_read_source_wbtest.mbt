@@ -748,11 +748,42 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
       @publication.publication_contract_identity(terminal.proposal.record),
       0,
     ),
-    ("delivery_record_head", terminal.proposal.head_key, terminal.original_streaming_head_row().body.length()),
+    ("delivery_record_head", terminal.proposal.head_key, terminal.proposal.streaming_head_bytes()),
   ]
-  assert_eq(terminal.storage_targets(), terminal_targets)
+  let current = () => Ok(())
+  let direct = terminal.storage_read(false, None, current, -41).unwrap()
+  assert_eq(direct.targets(), terminal_targets)
+  assert_true(direct.is_head_position(2))
+  let (key, revision, body) = terminal.proposal.streaming_head()
+  let head : @host.ClientJournalPhysicalRow = { key, revision, body, }
+  for candidate in [None, Some({ ..head, revision: revision + 1L, }),
+                    Some({ ..head, body: b"changed", }),
+                    Some({ ..head, key: "foreign", })] {
+    assert_true(terminal.storage_read(true, candidate, current, -41) is Err(-41))
+  }
+  let closed = terminal.storage_read(true, Some(head), current, -41).unwrap()
+  assert_eq(closed.targets(), [terminal_targets[0], terminal_targets[1]])
+  assert_false(closed.is_head_position(2))
+  let absent_contracts = []
+  let changes = closed.mutations((table, key) => {
+    absent_contracts.push((table, key))
+    if table == "delivery_record_head" { Err(-99) } else { Ok(None) }
+  }).unwrap()
+  assert_eq(absent_contracts, terminal_targets[:2].map(row => (row.0, row.1)))
+  assert_eq(changes.map(row => row.target.key), [
+    terminal_targets[0].1, terminal_targets[1].1, terminal_targets[2].1,
+  ])
+  assert_true(closed.mutations((_, key) => Ok(Some({ key, revision: 0L, body: b"existing", })))
+    is Err(UnresolvedOriginal))
+  let mut current_checks = 0
+  let retired = terminal.storage_read(true, Some(head), () => {
+    current_checks += 1
+    if current_checks == 1 { Ok(()) } else { Err(-71) }
+  }, -41).unwrap()
+  assert_true(retired.mutations((_, _) => Ok(None)) is Err(Query(-71)))
+  assert_eq(current_checks, 2)
   let terminal_reads = []
-  let proposal = terminal.storage_from_store(
+  let proposal = terminal.storage_mutations_from_store(
     (table, key) => {
       terminal_reads.push((table, key))
       read(table, key)
@@ -765,12 +796,12 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     terminal_targets.map(target => (target.0, target.1)),
   )
   terminal_reads.clear()
-  let conflicting : Result[String, LocalSDKDeliveryTerminalIssue[Unit]] = terminal.storage_from_store(
+  let conflicting = terminal.storage_mutations_from_store(
     (table, key) => {
       terminal_reads.push((table, key))
       Ok(Some({ key, revision: 0L, body: b"", }))
     },
-    () => Ok(()),
+    () => (Ok(()) : Result[Unit, Unit]),
   )
   assert_true(conflicting is Err(UnresolvedOriginal))
   assert_eq(terminal_reads, [(terminal_targets[0].0, terminal_targets[0].1)])
