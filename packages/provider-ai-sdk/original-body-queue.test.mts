@@ -5,39 +5,46 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:http';
+import type {Socket} from 'node:net';
+import type {Readable} from 'node:stream';
 import {createOriginalUndiciFetch, prepareOriginalUndiciFetch} from
   '@actql/local-node/_internal/model-http-transport';
 import {readBoundedInferResponse} from './_internal/bounded-response.mjs';
 
 // Observe Undici from the same Local transport, even with a second pinned copy in the test prefix.
 const require = createRequire(import.meta.resolve('@actql/local-node/_internal/model-http-transport'));
-const {Readable: BodyReadable} = require('undici/lib/api/readable.js');
+const BodyReadable: typeof Readable = require('undici/lib/api/readable.js').Readable;
 
-async function exercise(t, {maxBytes, overflow, chunked}) {
+async function exercise(t: test.TestContext, {maxBytes, overflow, chunked}:
+  {maxBytes: number; overflow: boolean; chunked: boolean}) {
   assert.equal(process.versions.node, '22.22.0');
   assert.equal(require('undici/package.json').version, '7.30.0');
   const maxChunkBytes = 1024;
   const first = Buffer.alloc(400, 65), second = Buffer.alloc(900, 66);
-  const pushed = [], concats = [], bodyErrors = [];
-  let observedBody, bodyReadDepth = 0, requests = 0, call;
-  let resolveFirst, resolveSecond, resolveBodyError;
-  const firstPushed = new Promise(resolve => { resolveFirst = resolve; });
-  const secondPushed = new Promise(resolve => { resolveSecond = resolve; });
-  const bodyFailed = new Promise(resolve => { resolveBodyError = resolve; });
+  const pushed: number[] = [];
+  const concats: {length: number; backingBytes: number}[] = [];
+  const bodyErrors: (string | undefined)[] = [];
+  let observedBody: Readable | undefined;
+  let bodyReadDepth = 0, requests = 0;
+  let call: ReturnType<typeof prepareOriginalUndiciFetch>;
+  let resolveFirst!: () => void, resolveSecond!: () => void, resolveBodyError!: () => void;
+  const firstPushed = new Promise<void>(resolve => { resolveFirst = resolve; });
+  const secondPushed = new Promise<void>(resolve => { resolveSecond = resolve; });
+  const bodyFailed = new Promise<void>(resolve => { resolveBodyError = resolve; });
   const push = BodyReadable.prototype.push, allocate = Buffer.allocUnsafe;
-  BodyReadable.prototype.push = function(chunk) {
+  BodyReadable.prototype.push = function(this: Readable, chunk: Buffer | null) {
     if (observedBody === undefined) {
       observedBody = this;
-      this.on('error', error => { bodyErrors.push(error.code); resolveBodyError(); });
+      this.on('error', (error: NodeJS.ErrnoException) => { bodyErrors.push(error.code); resolveBodyError(); });
       const read = this.read;
-      this.read = function(...args) {
+      this.read = function(this: Readable, ...args: Parameters<typeof read>) {
         bodyReadDepth++;
         try { return Reflect.apply(read, this, args); }
         finally { bodyReadDepth--; }
       };
     }
     assert.equal(this, observedBody, 'one original body, no other request');
-    const result = Reflect.apply(push, this, [chunk]);
+    const result = Reflect.apply(push, this, [chunk]) as boolean;
     if (chunk !== null) {
       pushed.push(chunk.byteLength);
       if (pushed.length === 1) resolveFirst();
@@ -45,14 +52,14 @@ async function exercise(t, {maxBytes, overflow, chunked}) {
     }
     return result;
   };
-  Buffer.allocUnsafe = function(length) {
-    const bytes = Reflect.apply(allocate, Buffer, [length]);
-    if (bodyReadDepth > 0 && new Error().stack.includes('fromList')) {
+  Buffer.allocUnsafe = function(length: number) {
+    const bytes = Reflect.apply(allocate, Buffer, [length]) as ReturnType<typeof allocate>;
+    if (bodyReadDepth > 0 && new Error().stack?.includes('fromList')) {
       concats.push({length, backingBytes: bytes.buffer.byteLength});
     }
     return bytes;
   };
-  const sockets = new Set();
+  const sockets = new Set<Socket>();
   const server = createServer(async (request, response) => {
     requests++;
     assert.equal(request.method, 'POST');
@@ -71,10 +78,12 @@ async function exercise(t, {maxBytes, overflow, chunked}) {
     sockets.add(socket); socket.once('close', () => sockets.delete(socket));
   });
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       server.once('error', reject); server.listen(0, '127.0.0.1', resolve);
     });
-    const endpoint = `http://127.0.0.1:${server.address().port}/chat/completions`;
+    const address = server.address();
+    assert.ok(address && typeof address !== 'string');
+    const endpoint = `http://127.0.0.1:${address.port}/chat/completions`;
     const limits = {maxBytes, maxChunkBytes, maxChunks: 32,
       maxHeaderBytes: 16384, observedHeaders: ['content-type']};
     const fetch = createOriginalUndiciFetch({endpoint,
@@ -83,11 +92,14 @@ async function exercise(t, {maxBytes, overflow, chunked}) {
         maxPlaintextBytes: 65536, maxBorrowedBackingBytes: 131072, maxReads: 64}});
     call = prepareOriginalUndiciFetch(fetch, endpoint, {method: 'POST', body: '{}',
       headers: [], redirect: 'error', signal: new AbortController().signal}, limits);
-    const response = await call.invoke();
+    assert.ok(call);
+    const admitted = call;
+    const response = await admitted.invoke();
     if (overflow) await bodyFailed;
     else await secondPushed;
     assert.equal(response.status, 200);
     assert.deepEqual(pushed, overflow ? [400] : [400, 900]);
+    assert.ok(observedBody);
     const queuedBeforeRead = observedBody.readableLength;
     if (!overflow) {
       assert.equal(queuedBeforeRead, 1300);
@@ -111,7 +123,7 @@ async function exercise(t, {maxBytes, overflow, chunked}) {
     assert.equal(await call.cleanup(), true);
     assert.equal(await call.cleanup(), true);
     assert.equal(requests, 1);
-    assert.throws(() => call.invoke(), {code: 'UndiciOriginalTransportRetired'});
+    assert.throws(() => admitted.invoke(), {code: 'UndiciOriginalTransportRetired'});
     t.diagnostic(JSON.stringify({scenario: overflow ? 'upstream-body-overflow' : 'rejected-body-concat',
       chunked, maxBytes, maxChunkBytes, pushed, queuedBeforeRead, concats, bodyErrors,
       requests, normalNumericProfile: null, publicE2E: 0}));
@@ -121,7 +133,7 @@ async function exercise(t, {maxBytes, overflow, chunked}) {
     } finally {
       BodyReadable.prototype.push = push; Buffer.allocUnsafe = allocate;
       for (const socket of sockets) socket.destroy();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<void>(resolve => server.close(() => resolve()));
     }
   }
 }

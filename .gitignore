@@ -5849,3 +5849,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/selected-service-retention.test.mjs
 /packages/provider-ai-sdk/unused-decoded-retirement.test.d.mts
 /packages/provider-ai-sdk/unused-decoded-retirement.test.mjs
+/packages/provider-ai-sdk/original-body-decode-boundary.test.d.mts
+/packages/provider-ai-sdk/original-body-decode-boundary.test.mjs
+/packages/provider-ai-sdk/original-body-queue.test.d.mts
+/packages/provider-ai-sdk/original-body-queue.test.mjs
+/packages/provider-ai-sdk/original-header-view-retention.test.d.mts
+/packages/provider-ai-sdk/original-header-view-retention.test.mjs
