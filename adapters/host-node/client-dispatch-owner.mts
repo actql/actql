@@ -40,6 +40,7 @@ import type {openLocalPublicationStore} from '../store-local/publication-store.m
 import type {openClientRequestJournal} from './client-request-journal.mjs';
 import type {bindNodeValuesDispatch} from './client-values-dispatch-reservation.mjs';
 import type {installClientRunSample} from './client-run-plan.mjs';
+import type {SelectNodeModelJournal} from './installed-model-continuation.mjs';
 
 type Awaitable<Value> = Value | PromiseLike<Value>;
 type Ref = WireRunRef;
@@ -147,6 +148,7 @@ type Held = {
   plan?: Plan; preparedSource?: Prepared; preparedSourceAccess?: SourceAccess;
   preparedSources?: readonly PreparedMember[]; managedRun?: unknown;
   valuesDispatch?: ReturnType<typeof bindNodeValuesDispatch>;
+  selectModelJournal?: SelectNodeModelJournal;
   sampleProfile?: string;
   prepareSampleStart?: ReturnType<typeof installNodeRelationSampleStart>;
   debugEntryExpiresAt?: number;
@@ -206,6 +208,7 @@ type PrepareLedger = (facts: Readonly<{preparedProgram: unknown; plan: Plan; sou
   capacity?: Capacity & Keyed['capacity']; capturedContent?: boolean}>) => unknown;
 type RunInfer = ((facts: PhysicalDispatch & Readonly<{preparationHolder?: unknown;
   acquiredInfer?: unknown; acquiredContent?: unknown; originalPreparation?: unknown;
+  selectModelJournal?: SelectNodeModelJournal;
   submission: Readonly<Record<string, unknown>>}>) => Awaitable<InferResult | undefined>) & {
   prepareKeyedLedger?: PrepareLedger; prepareAcquiredLedger?: PrepareLedger;
   sourceOccurrence?(prepared: unknown, index: number): Occurrence | undefined;
@@ -1830,6 +1833,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
       if (inferring) {
         const result = await runInfer!({preparedProgram, plan: held!.plan!, store,
           preparationHolder: entry.preparationHostBorrow,
+          ...(held!.selectModelJournal === undefined ? {} : {selectModelJournal: held!.selectModelJournal}),
           acquiredInfer, acquiredContent,
           ...(acquiredInfer?.sources === undefined ? {} : {
             originalPreparation: sourceProfile!.modelPreparation!(preparedProgram, held!.plan!)}),

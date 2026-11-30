@@ -14,7 +14,8 @@ import {createInstalledModelContinuationCustody, entryIdentity, fail, limits, sa
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
 import {createNodeInferEntryPersistence} from './infer-entry-persistence.mjs';
-import {bindNodeModelWaitingDecision, type bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
+import {bindNodeModelWaitingDecision, bindNodeModelWaitingCheckpointScope,
+  type bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {createInferPhysicalObservation} from './infer-physical-observation.mjs';
 import {snapshotModelRawCaptureSelection} from './infer-raw-selection.mjs';
 import {createModelRawTransportPersistenceFactory} from './infer-raw-capture.mjs';
@@ -99,13 +100,23 @@ type OriginalPreparation = Readonly<{
 }>;
 type InstalledModelCheckpoint = NonNullable<Awaited<ReturnType<typeof installHostRunAcceptance>>['checkpoints']>;
 type ModelJournalPort = NonNullable<Parameters<InstalledModelCheckpoint['modelAuthorization']>[0]['journalPort']>;
+type ModelContinuationJournalPort = ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
+  modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
+}>;
+export type SelectNodeModelJournal = (original: Readonly<{
+  installation: CheckpointInstallation;
+  plan: Plan;
+  preparedCallSet: object;
+  boundScope: object;
+  scope: ReturnType<Control['admitRunEvidence']>;
+  review: ReturnType<Control['admitRunEvidence']>;
+}>) => ModelContinuationJournalPort;
 type OpenOptions = Readonly<{
   operation: Operation; preparedCallSet: object; plan: Plan; selected: Selected; principalId: string;
   declaredResults: readonly string[]; submission: unknown; signal?: AbortSignal;
   existing?: SourceInventory; inputToken?: Token; claim?: Claim; parentResume?: ImmediateInput['parentResume'];
-  journalPort?: ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
-    modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
-  }>;
+  journalPort?: ModelContinuationJournalPort;
+  selectModelJournal?: SelectNodeModelJournal;
   sourceContinuation?: Snapshot['sourceContinuation']; retainEvidenceCopy?: PreparedEvidence['retainCopy'];
   originalPreparation?: OriginalPreparation; preserveEvidenceInputs?: boolean;
 }>;
@@ -199,8 +210,11 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     retireReceipt, checkpoints, installOriginalJournal, admittedInventory, readSettled, verifier, prime, observe} = custody;
 
   async function openOwned({operation, preparedCallSet, plan, selected, principalId,
-    declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort,
+    declaredResults, submission, signal, existing, inputToken, claim, parentResume, journalPort, selectModelJournal,
     sourceContinuation, retainEvidenceCopy, originalPreparation, preserveEvidenceInputs = true}: OpenOptions, ownership: OpenCustody) {
+    if (selectModelJournal !== undefined && journalPort !== undefined) {
+      fail('InstalledModelJournalSelectionConflict');
+    }
     let rawSelection = snapshotModelRawCaptureSelection(selected.rawCaptureSelection);
     const rawBinding: RawBinding | undefined = rawSelection === undefined ? undefined :
       {attempted: false, complete: false, issue: undefined,
@@ -476,6 +490,24 @@ export async function installNodeModelContinuation({moon, control, store, storeA
       expires_at: run.valid_until, displayed_scope: {model_invocation_scope_cid: scope.identity,
         model_call_slot_cids: inventory.slots.map(slot => slot.slotCid)}, displayed_authoring_context: [],
     }), limits);
+    const reviewWire = originals.reviewWire ?? review.wire;
+    let selectedJournal = journalPort;
+    if (selectModelJournal !== undefined) {
+      if (typeof bound !== 'object' || bound === null || checkpoints() !== cp) {
+        fail('InstalledModelJournalRequired');
+      }
+      selectedJournal = selectModelJournal(Object.freeze({installation: cp, plan, preparedCallSet,
+        boundScope: bound, scope,
+        review: reviewWire === review.wire ? review : control.admitRunEvidence('run_review_projection', reviewWire, limits)}));
+      if (typeof selectedJournal?.persistCheckpoint !== 'function' ||
+          typeof selectedJournal.submitResolution !== 'function' ||
+          typeof selectedJournal.admitResume !== 'function' ||
+          selectedJournal.modelWaitingCheckpoint === undefined ||
+          checkpoints() !== cp ||
+          !bindNodeModelWaitingCheckpointScope(selectedJournal.modelWaitingCheckpoint, bound)) {
+        fail('InstalledModelJournalRequired');
+      }
+    }
     let gate: ModelGate | undefined, gateOpening: Promise<void> | undefined;
     let gateCloseAttempted = false, gateReleased = false;
     function rawOriginalsCurrent() {
@@ -576,12 +608,12 @@ export async function installNodeModelContinuation({moon, control, store, storeA
     const gateOptions: GateOptions = {runId: run.run_id,
       runDefinitionCid: plan.runDefinition.identity, unitId: facts.unitId, scopeCid: scope.identity,
       tuple: {connection: facts.providerId, resource: facts.modelTaskCid, operation: 'infer'},
-      declaredResults, modelCallSet: originals as Originals, reviewWire: originals.reviewWire ?? review.wire,
+      declaredResults, modelCallSet: originals as Originals, reviewWire,
       continuationWire: canonicalJson({version: 'actql-installed-model-continuation/0.1',
         scopeCid: scope.identity, receipt: token.receipt, submission: token.snapshot!.submission}),
       beforeDefer: async () => { if (!token.available) fail('ModelFixedInputCustodyUnavailable'); },
       attachImmediate: view?.checkpointCid === null,
-      ...(journalPort === undefined ? {} : {journalPort})};
+      ...(selectedJournal === undefined ? {} : {journalPort: selectedJournal})};
     const continuationView = Object.freeze({originals: originals as Originals, inventory, token, scope, preparedCallSet,
       originalJournalInstallation,
       prepareOriginalResourcesForDispatch() {
@@ -965,7 +997,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           : await gate!.resume({signal, resumption: {claim: {checkpointCid: existing!.checkpointCid!, claim}}});
         checkpoints();
         if (decision.action === 'waiting') {
-          const waiting = journalPort?.modelWaitingCheckpoint;
+          const waiting = selectedJournal?.modelWaitingCheckpoint;
           if (waiting !== undefined) {
             if (decision.checkpoint === undefined) fail('InstalledInferWaitingNotCommitted');
             bindNodeModelWaitingDecision(decision.checkpoint, waiting);
@@ -979,7 +1011,7 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           operation.prepareModelCredentials(preparedCallSet, owner.entries, () => {
             assertAuthorizationAccountCurrent(decision);
             if (claim !== undefined) {
-              const current = (journalPort ?? cp.journal).admitResume(claim,
+              const current = (selectedJournal ?? cp.journal).admitResume(claim,
                 {checkpointCid: existing!.checkpointCid!});
               if (current.resolutionCid !== decision.admission!.resolutionCid ||
                   current.configurationCid !== gate!.configurationCid) {

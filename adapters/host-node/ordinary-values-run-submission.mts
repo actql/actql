@@ -4,6 +4,7 @@ import {bindNodeValuesDispatch, installNodeValuesDispatchReservation, installNod
   from './client-values-dispatch-reservation.mjs';
 import type {NodeValuesSettledStop} from './client-values-dispatch-reservation.mjs';
 import {sourceFreePlanExecutionOwner, type sourceFreeValuesPlan} from './local-source-free-plan.mjs';
+import {isBoundNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import type {NodeValuesSubmissionOriginal} from './client-submission.mjs';
 import type {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 import type {openNodeValuesJournal} from './client-values-journal-bootstrap.mjs';
@@ -21,7 +22,8 @@ type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesD
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
 type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
   | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined}>
-  | Readonly<{plan: ModelPlan; model: true}>
+  | Readonly<{plan: ModelPlan; model: true;
+      selectModelJournal: NonNullable<Parameters<Start>[3]['selectModelJournal']>}>
 );
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
 type PublisherSelection =
@@ -88,7 +90,8 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
     if (startOriginal === undefined) throw unavailable();
     let accepted: ReturnType<FirstWrite>;
     if (bound.model === true) {
-      if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
+      if (typeof originalProgram !== 'object' || originalProgram === null ||
+          typeof bound.selectModelJournal !== 'function') throw unavailable();
       accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
     } else {
       if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
@@ -102,8 +105,13 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
         settle: (stop: NodeValuesSettledStop) => original.settle!(submission, stop),
       }),
     }, failureObserved => stopFacts(ref, failureObserved));
+    const selectModelJournal: Parameters<Start>[3]['selectModelJournal'] = bound.model !== true ? undefined : input => {
+      const port = bound.selectModelJournal(input);
+      if (!isBoundNodeModelWaitingCheckpoint(port?.modelWaitingCheckpoint, journal.facts)) throw unavailable();
+      return port;
+    };
     void startOriginal(submission, requested, {ref, runDefinition: definition},
-      {plan, managedRun, valuesDispatch});
+      {plan, managedRun, valuesDispatch, ...(selectModelJournal === undefined ? {} : {selectModelJournal})});
     return Object.freeze({ref, durability: 'durable' as const, revision: 0});
   };
 }

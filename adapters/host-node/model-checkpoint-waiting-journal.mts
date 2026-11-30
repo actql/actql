@@ -28,18 +28,32 @@ type Waiting = Readonly<{checkpointCid: string; checkpointId: string; runId: str
 type Checkpoint = Pick<Waiting, 'checkpointCid'>;
 type Expected = Pick<Run, 'request' | 'definition'> & {facts: Facts};
 type ObserveCommitted = (checkpointCid: string, expected: Expected) => Waiting | undefined;
-const observers = new WeakMap<object, ObserveCommitted>();
+const observers = new WeakMap<object, {facts: Facts; observe: ObserveCommitted; scope?: object}>();
 const waitingDecisions = new WeakMap<Checkpoint, (expected: Expected) => Waiting | undefined>();
+
+export function isBoundNodeModelWaitingCheckpoint(
+  port: unknown, facts?: Facts,
+): port is ReturnType<typeof bindNodeModelWaitingCheckpoint> {
+  const original = typeof port === 'function' ? observers.get(port) : undefined;
+  return original !== undefined && (facts === undefined || facts === original.facts);
+}
+
+export function bindNodeModelWaitingCheckpointScope(port: object, scope: object): boolean {
+  const original = observers.get(port);
+  if (original === undefined || (original.scope !== undefined && original.scope !== scope)) return false;
+  original.scope = scope;
+  return true;
+}
 
 export function bindNodeModelWaitingDecision(
   checkpoint: Checkpoint, port: ReturnType<typeof bindNodeModelWaitingCheckpoint>,
 ): void {
-  const observe = observers.get(port);
-  if (observe === undefined || waitingDecisions.has(checkpoint)) {
+  const original = observers.get(port);
+  if (original === undefined || waitingDecisions.has(checkpoint)) {
     throw new Error('ModelWaitingCheckpointOriginalUnavailable');
   }
   const checkpointCid = checkpoint.checkpointCid;
-  waitingDecisions.set(checkpoint, expected => observe(checkpointCid, expected));
+  waitingDecisions.set(checkpoint, expected => original.observe(checkpointCid, expected));
 }
 
 export function observeNodeModelWaitingDecision(checkpoint: Checkpoint, expected: Expected): Waiting | undefined {
@@ -89,6 +103,10 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<Node
 
   let confirmed: Readonly<{checkpoint: Waiting; read: Observe}> | undefined;
   const persist = (gate: GateBody): Waiting => {
+    const scope = observers.get(port)?.scope;
+    if (scope !== undefined && gate.scope !== scope) {
+      throw new Error('ModelWaitingCheckpointOriginalUnavailable');
+    }
     let staged: Observe | undefined;
     let rolledBack = false;
     const observe = (rows: Rows, original: Observe) => {
@@ -161,6 +179,6 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<Node
     });
   };
   const port = Object.freeze(Object.assign(persist, {observeCommitted}));
-  observers.set(port, observeCommitted);
+  observers.set(port, {facts, observe: observeCommitted});
   return port;
 }
