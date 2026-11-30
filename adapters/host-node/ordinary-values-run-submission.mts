@@ -14,10 +14,15 @@ type Start = ReturnType<typeof installNodeClientDispatchOwner>['start'];
 type Submission = Parameters<Start>[0];
 type Reference = Parameters<Start>[2]['ref'];
 type DispatchDefinition = NonNullable<Parameters<Start>[2]['runDefinition']>;
-type Plan = ReturnType<typeof sourceFreeValuesPlan>;
+type ValuesPlan = ReturnType<typeof sourceFreeValuesPlan>;
+type FirstWrite = ReturnType<typeof installNodeValuesPlanFirstWrite>;
+type ModelPlan = Parameters<FirstWrite['model']>[0];
 type AuthorizeStart = Parameters<Parameters<ReturnType<typeof installNodeValuesDispatchReservation>>[0]['authorizeRunStart']>[0];
 type StopFacts = Parameters<typeof bindNodeValuesDispatch>[3];
-type BoundPlan = Readonly<{plan: Plan; requested: object; compilation: object; managedRun: object}>;
+type BoundPlan = Readonly<{requested: object; managedRun: object}> & (
+  | Readonly<{plan: ValuesPlan; compilation: object; model?: undefined}>
+  | Readonly<{plan: ModelPlan; model: true}>
+);
 type InstalledPolicy = NonNullable<Parameters<typeof sourceFreeValuesPlan>[0]['installedValuesPolicy']>;
 type PublisherSelection =
   | Readonly<{publisher: Pick<Awaited<ReturnType<typeof openLocalPublicationStore>>, 'confirmCommittedIndex'>;
@@ -38,7 +43,7 @@ type Installation = Readonly<{
   settle?(submission: Submission, stop: NodeValuesSettledStop): Promise<void>;
 }> & PublisherSelection;
 
-const isDispatchDefinition = (definition: Plan['runDefinition']): definition is DispatchDefinition =>
+const isDispatchDefinition = (definition: BoundPlan['plan']['runDefinition']): definition is DispatchDefinition =>
   'name' in definition && definition.name === 'run_definition';
 
 const unavailable = () => Object.assign(new Error('ClientNodeValuesSubmissionOriginalUnavailable'),
@@ -49,7 +54,7 @@ const unavailable = () => Object.assign(new Error('ClientNodeValuesSubmissionOri
 // Plan for the first write. The existing dispatch owner remains asynchronous.
 export function installOrdinaryValuesRunSubmission(original: Installation) {
   const {journal, moon, control, publisher, publicationOwner, namespaceId,
-    now, prepare, authorizeStart, stopFacts, start} = original;
+    prepare, authorizeStart, stopFacts, start} = original;
   const firstWrite = installNodeValuesPlanFirstWrite(moon, journal, control);
   const reserve = installNodeValuesDispatchReservation(moon, journal.store);
   const claim = original.observePublication === undefined
@@ -60,22 +65,32 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
   return (submission: Submission, prepared: NodeValuesSubmissionOriginal) => {
     if (prepared.request !== submission || prepared.journal !== journal || prepared.namespaceId !== namespaceId ||
         prepared.current() !== true) throw unavailable();
-    const {plan, requested, compilation, managedRun} = journal.withPublisherInstallation(moon, (_, policy) => {
+    const selected = journal.withPublisherInstallation(moon, (_, policy) => {
       if (policy === undefined || prepared.authorityScopeCid !== policy.authorityScopeCid) throw unavailable();
-      return prepare(submission, policy);
+      return {bound: prepare(submission, policy), policy};
     });
+    const {bound, policy} = selected;
+    const {plan, requested, managedRun} = bound;
     const definition = plan.runDefinition;
     if (!isDispatchDefinition(definition) ||
-        sourceFreePlanExecutionOwner(plan)?.program !== submission.preparedProgram ||
         prepared.current() !== true) throw unavailable();
     const {referenceWire, intent, authorityScopeCid, observedAt, maxRecords,
       current, fundBody, fundSubmission, fundRun, fundEncode} = prepared;
     const ref = Object.freeze({namespaceId, authorityScopeCid, runDefinitionCid: definition.identity});
-    const accepted = firstWrite(plan, {
-      request: requested, compilation, intent, referenceWire, scope: authorityScopeCid,
+    const admission = {
+      request: requested, intent, referenceWire, scope: authorityScopeCid,
       submissionObservedAt: observedAt, maxRecords, current,
       selectPublicationBinding, fundBody, fundDecode: fundRun, fundConstruction: fundEncode,
-    });
+    };
+    const originalProgram = submission.preparedProgram;
+    let accepted: ReturnType<FirstWrite>;
+    if (bound.model === true) {
+      if (typeof originalProgram !== 'object' || originalProgram === null) throw unavailable();
+      accepted = firstWrite.model(bound.plan, {...admission, prepared: originalProgram, installedPolicy: policy, managedRun});
+    } else {
+      if (sourceFreePlanExecutionOwner(bound.plan)?.program !== originalProgram) throw unavailable();
+      accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
+    }
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
       accepted, requested, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
