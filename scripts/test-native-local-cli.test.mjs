@@ -346,6 +346,7 @@ test('Native Local refuses an interrupted first adoption and preserves both stor
     assert.equal(result.stdout, '');
     const {native} = nativeLauncherEnvelope(result.stderr, 'required');
     const [diagnostic, ...rows] = native.trimEnd().split('\n');
+    assert.match(diagnostic, /Use a new, unused --state-dir\./u);
     assert.match(diagnostic, /^actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\b/u);
     assert.equal(nativeMockAcceptanceObservations(rows.join('\n') + '\n').length, 1);
     const prefix = 'ACTQL_NATIVE_COUNTER ';
