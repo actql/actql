@@ -36,7 +36,17 @@ type Runtime = Readonly<{
   clientProgramVisitInferEntryJournalWrite(plan: Opaque, limits: readonly number[],
     guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]): boolean;
   clientProgramObserveInferEntryJournalWrite(plan: Opaque, prepared: object, read: ReadBody): unknown;
+  clientProgramPrepareInferSettlementJournalWrite(active: object, prepared: object, entry: Opaque,
+    request: object, publisher: object, read: ReadBody, absent: (namespace: string, key: string) => boolean,
+    fundRun: FundDecode, fundIndex: (bytes: number) => boolean): unknown;
+  clientProgramVisitInferSettlementJournalWrite(plan: Opaque, limits: readonly number[],
+    guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]): boolean;
+  clientProgramObserveInferSettlementJournalWrite(plan: Opaque, read: ReadBody): unknown;
 }>;
+type PrepareWrite = (read: ReadBody, absent: (namespace: string, key: string) => boolean) => unknown;
+type VisitWrite = (plan: Opaque, limits: readonly number[],
+  guard: Parameters<Visit>[0], reserve: Reserve, mutation: Parameters<Visit>[1]) => boolean;
+type ObserveWrite = (plan: Opaque, read: ReadBody) => unknown;
 
 const unavailable = () => new Error('ModelCallEntryJournalOriginalUnavailable');
 
@@ -89,20 +99,19 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
     if (!rows.matchExact([]) || run.current() !== true) throw new Error('ModelCallEntryJournalRunChanged');
   };
 
-  return (entry: object, prepared: object) => {
+  function bindWrite(prepare: PrepareWrite, visit: VisitWrite, observeOriginal: ObserveWrite) {
     type Plan = Readonly<{original: Opaque; reservation: Reservation}>;
     let entered = false;
     let uncertain: Readonly<{plan: Plan; primary: unknown}> | undefined;
     const observe = (rows: ReadRows, {original, reservation}: Plan) => {
       assertCurrent(rows);
-      const exact = checked(runtime.clientProgramObserveInferEntryJournalWrite(
-        original, prepared, modelEntryPhysicalRead(rows, run.fundBody))) === true;
+      const exact = checked(observeOriginal(original, modelEntryPhysicalRead(rows, run.fundBody))) === true;
       const reserved = exact ? rows.reservation(reservation.target) : undefined;
       assertCurrent(rows);
       return reserved?.bytes === reservation.selected.bytes && reserved.objects === reservation.selected.objects;
     };
     return Object.freeze({
-      save(): undefined {
+      save(): Opaque {
         if (entered) throw unavailable();
         entered = true;
         let staged: Plan | undefined;
@@ -111,15 +120,14 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
         try {
           ({result: plan} = facts.write(rows => {
             assertCurrent(rows);
-            const original = runtimeUnboxedReferenceOption(checked(runtime.clientProgramPrepareInferEntryJournalWrite(
-              entry, prepared, run.compiled, run.request, run.definition, modelEntryPhysicalRead(rows, run.fundBody),
-              (namespace, key) => rows.observe({kind: 'key', key: {namespace, key}}) === undefined,
-              run.fundRun, run.fundEntry)));
+            const original = runtimeUnboxedReferenceOption(checked(prepare(
+              modelEntryPhysicalRead(rows, run.fundBody),
+              (namespace, key) => rows.observe({kind: 'key', key: {namespace, key}}) === undefined)));
             if (typeof original !== 'object' || original === null || Reflect.has(original, 'then')) throw unavailable();
             const selected = original as Opaque;
             let reservation: Reservation | undefined;
             stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
-              runtime.clientProgramVisitInferEntryJournalWrite(selected, maximums, guard, (namespace, key, successor) => {
+              visit(selected, maximums, guard, (namespace, key, successor) => {
                 assertCurrent(rows);
                 reservation = reserveScope(rows, namespace, key, successor);
                 return reservation !== undefined;
@@ -136,7 +144,7 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
           throw primary;
         }
         if (!facts.read(rows => observe(rows, plan))) throw unavailable();
-        return undefined;
+        return plan.original;
       },
       observeCommitted(): boolean {
         if (uncertain === undefined) return false;
@@ -150,6 +158,43 @@ export function bindNodeModelEntryJournal(moon: unknown, {facts}: Pick<NodeValue
           // Preserve the original physical error through a refused Read.
         }
         throw primary;
+      },
+    });
+  }
+
+  return (entry: object, prepared: object) => {
+    const entryWrite = bindWrite(
+      (read, absent) => runtime.clientProgramPrepareInferEntryJournalWrite(entry, prepared,
+        run.compiled, run.request, run.definition, read, absent, run.fundRun, run.fundEntry),
+      runtime.clientProgramVisitInferEntryJournalWrite,
+      (plan, read) => runtime.clientProgramObserveInferEntryJournalWrite(plan, prepared, read));
+    let confirmedEntry: Opaque | undefined;
+    let settlementSelected = false;
+    return Object.freeze({
+      save(): undefined {
+        confirmedEntry = entryWrite.save();
+        return undefined;
+      },
+      observeCommitted: entryWrite.observeCommitted,
+      settlement(active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
+        const originalEntry = confirmedEntry;
+        if (settlementSelected || originalEntry === undefined ||
+            typeof runtime.clientProgramPrepareInferSettlementJournalWrite !== 'function' ||
+            typeof runtime.clientProgramVisitInferSettlementJournalWrite !== 'function' ||
+            typeof runtime.clientProgramObserveInferSettlementJournalWrite !== 'function') throw unavailable();
+        settlementSelected = true;
+        const write = bindWrite(
+          (read, absent) => runtime.clientProgramPrepareInferSettlementJournalWrite(active, prepared, originalEntry,
+            run.request, publisher, read, absent, run.fundRun, fundIndex),
+          runtime.clientProgramVisitInferSettlementJournalWrite,
+          runtime.clientProgramObserveInferSettlementJournalWrite);
+        return Object.freeze({
+          save(): undefined {
+            write.save();
+            return undefined;
+          },
+          observeCommitted: write.observeCommitted,
+        });
       },
     });
   };
@@ -178,6 +223,11 @@ export function bindNodeModelEntryJournalPersistence<View, Observation>(
     },
     observeCommitted(entry: object): boolean {
       return entries.get(entry)?.observeCommitted() ?? false;
+    },
+    settlement(entry: object, active: object, publisher: object, fundIndex: (bytes: number) => boolean) {
+      const original = entries.get(entry);
+      if (original === undefined) throw unavailable();
+      return original.settlement(active, publisher, fundIndex);
     },
   });
 }
