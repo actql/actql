@@ -2767,6 +2767,14 @@ pub fn issue_source_free_client_effect_local_table_artifact(PreparedClientEffect
 
 pub fn issue_source_free_exported_client_effect_local_result_artifact(PreparedClientEffectComputation, @physical_strategy_host.CapturedEffectInputs, @physical_strategy_host.CapturedEffectLocalResultExport, ClientLocalUnitResultDefinition[PreparedClientEffectComputation], ClientLocalUnitInvocation[PreparedClientEffectComputation], @execution_relation.CompletedRelationExportReceipt, @run_publication.PublicationContract, @run_publication.RunPublicationAdmission, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.RunEvidenceValue, Int, Int, Int) -> Result[ClientLocalResultArtifact[PreparedClientEffectComputation, ClientEffectLocalRelationSource, ClientEffectLocalArtifactCustody], ClientEffectLocalResultArtifactIssue]
 
+pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
+
+pub fn local_sdk_delivery_deletion_fence_coordinates(String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
+
+pub fn local_sdk_delivery_deletion_fence_for_request_cancellation(ClientRequestCancellationRun, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
+
+pub fn local_sdk_delivery_deletion_fence_for_saved(ClientSavedSubmissionSnapshot, String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
+
 pub fn[R, E] lookup_client_cancellation_journal_original(ClientRequestIdentity, String, String, Int, () -> Result[(Int, Int64), E], () -> Result[R?, E], (R) -> ClientCancellationRunOperationFacts, (String) -> Result[ClientCancellationJournalEncoding?, E], () -> Bool) -> Result[ClientCancellationJournalLookup, ClientCancellationJournalOperationIssue[E]]
 
 pub fn lower_client_source_input_query(ClientSourceInput, @client_source_publication.PreparedPublishedQueryEnvironment, @program_check.CheckEnvironment, @query_syntax.Query, public_primary? : Bool, calls_out? : @ref.Ref[Int64]?, limits? : @query_program.Limits?) -> Result[(@source_frontend.Lowered, @program_check.PreparedSourceCatalog, @program_source_builder.Source), ClientSourcePreparationIssue]
@@ -8114,6 +8122,24 @@ type ClientWholeModelEgressOriginal
 type ClientWholeModelOutcomeRecorder
 
 type ClientWholeModelTerminalRecorder
+
+type LocalSDKDeliveryDeletionFence
+pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes
+pub fn[E] LocalSDKDeliveryDeletionFence::observe(Self, (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryDeletionObservation, LocalSDKDeliveryDeletionIssue[E]]
+pub fn[E] LocalSDKDeliveryDeletionFence::require_available(Self, (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E) -> Result[Unit, E]
+pub fn[E] LocalSDKDeliveryDeletionFence::require_available_with_original_read(Self, (ClientJournalPhysicalKey, Int) -> Result[ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E, E, active? : (Int64, ClientJournalOriginalDataStamp, Int64)?, predecessor? : (Int64, ClientJournalOriginalDataStamp, Int64)?, prior? : ClientJournalReadPoint?) -> Result[ClientJournalReadPoint?, E]
+pub fn LocalSDKDeliveryDeletionFence::target(Self) -> ClientJournalPhysicalKey
+
+pub(all) enum LocalSDKDeliveryDeletionIssue[E] {
+  Store(E)
+  ChangedOriginal
+}
+
+pub(all) enum LocalSDKDeliveryDeletionObservation {
+  Absent
+  Started
+  Retired
+} derive(Eq, @debug.Debug)
 
 pub struct PlanFactManifestIdentity {
   wire : String

@@ -214,13 +214,18 @@ fn Store::commit_first_delivery_metadata(
     Err(issue) => return Err(Database(issue.issue))
   }
   self.invalidate_publication_read_generation()
-  let applied = require_committed_publication(
-    self, index, max_wire_bytes, max_nodes, max_depth,
-  ).bind(_ => {
-    self.apply_first_delivery_metadata(
-      evidence, grant, attempt, streaming, max_wire_bytes, max_nodes, max_depth,
-    )
-  })
+  let applied = self
+    .require_indexed_delivery_available(index)
+    .bind(_ => {
+      require_committed_publication(
+        self, index, max_wire_bytes, max_nodes, max_depth,
+      )
+    })
+    .bind(_ => {
+      self.apply_first_delivery_metadata(
+        evidence, grant, attempt, streaming, max_wire_bytes, max_nodes, max_depth,
+      )
+    })
   let revision = match applied {
     Ok(value) => value
     Err(primary) =>

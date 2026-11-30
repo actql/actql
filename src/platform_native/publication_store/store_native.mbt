@@ -3298,6 +3298,55 @@ fn Store::inspect_committed_publication_in_scope(
 }
 
 ///|
+/// The original Publication transaction supplies the bounded point. Common
+/// owns the durable address and the meaning of either deletion generation.
+fn Store::require_publication_delivery_available(
+  self : Store,
+  namespace_id : String,
+  authority_scope_cid : String,
+  run_definition_cid : String,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  guard @run_host.local_sdk_delivery_deletion_fence_coordinates(
+      namespace_id, authority_scope_cid, run_definition_cid,
+    )
+    is Ok(fence) else {
+    return Err(StateCollision)
+  }
+  fence.require_available(
+    (key, limit) => {
+      match
+        self.database.read_with_body_limit(
+          key.namespace_name,
+          key.key,
+          limit.to_int64(),
+        ) {
+        Ok(row) =>
+          Ok(Some({ key: key.key, revision: row.revision, body: row.body, }))
+        Err(@sqlite.NotFound) => Ok(None)
+        Err(issue) => Err(Database(issue))
+      }
+    },
+    () => require_store_open(self),
+    DeliveryAttemptUnresolved,
+    StateCollision,
+  )
+}
+
+///|
+fn Store::require_indexed_delivery_available(
+  self : Store,
+  index : @publication.PublicationContract,
+) -> Result[Unit, NativePublicationStoreIssue] {
+  delivery_issuance(@publication.project_public_index_read(index)).bind(read => {
+    self.require_publication_delivery_available(
+      read.namespace_id,
+      read.authority_scope_cid,
+      read.run_definition_cid,
+    )
+  })
+}
+
+///|
 /// Resolve one authorized Result name through the durable public index. The
 /// portable publication owner selects and validates the exact binding; this
 /// adapter only retrieves the indexed bodies.
@@ -3312,10 +3361,17 @@ pub fn Store::resolve_committed_result(
   max_depth : Int,
 ) -> Result[NativeCommittedResult?, NativePublicationStoreIssue] {
   self.with_original_read(false, false, fn() {
-    self.resolve_committed_result_in_scope(
-      namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
-      max_nodes, max_depth,
-    )
+    let resolve = () => {
+      self.resolve_committed_result_in_scope(
+        namespace_id, authority_scope_cid, run_definition_cid, result_name, max_wire_bytes,
+        max_nodes, max_depth,
+      )
+    }
+    if self.canonical_publication {
+      self.with_canonical_publication_snapshot(resolve)
+    } else {
+      resolve()
+    }
   })
 }
 
@@ -3333,6 +3389,15 @@ fn Store::resolve_committed_result_in_scope(
   match require_store_open(self) {
     Ok(_) => ()
     Err(issue) => return Err(issue)
+  }
+  if self.canonical_publication {
+    match
+      self.require_publication_delivery_available(
+        namespace_id, authority_scope_cid, run_definition_cid,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(issue)
+    }
   }
   let index = match
     self.inspect_committed_publication_in_scope(

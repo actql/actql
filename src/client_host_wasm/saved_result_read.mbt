@@ -7,6 +7,7 @@ priv struct StoredSavedResultRead {
   journal_capacity : @resources.CapacityReservation?
   mut source_run_point : @host.ClientJournalReadPoint?
   mut source_index_point : @host.ClientJournalReadPoint?
+  mut source_deletion_point : @host.ClientJournalReadPoint?
   publication_binding : String
   request : @local_run.LocalSavedReadRequest
   fences : Array[(String, String, Int64, Bytes)]
@@ -191,6 +192,7 @@ fn begin_saved_result_read(
     journal_capacity: attachment.map(pair => pair.0.capacity),
     source_run_point: None,
     source_index_point: None,
+    source_deletion_point: None,
     publication_binding,
     request,
     fences: effect_fences,
@@ -315,14 +317,6 @@ fn begin_saved_result_read(
       }
     }
   }
-  if grouped {
-    // The physical response and its row copies coexist. Fund both before
-    // borrowing the closed Reader for this publication dependency phase.
-    match @resources.reserve_capacity(value.root, 0L, 2L * 524288L + 24576L) {
-      Ok(capacity) => retained.metadata_transfer_capacity = Some(capacity)
-      Err(_) => return Err(-4)
-    }
-  }
   let phase = if initial_phase.closed_points {
     initial_phase
   } else {
@@ -335,11 +329,27 @@ fn begin_saved_result_read(
     }
   }
   let check = phase.check
+  let deletion = match
+    observe_saved_delivery_availability(retained, configuration, current, check) {
+    Ok(point) => point
+    Err(code) => return Err(code)
+  }
+  if grouped {
+    // The physical response and its row copies coexist. Fund both before
+    // borrowing the closed Reader for this publication dependency phase.
+    match @resources.reserve_capacity(value.root, 0L, 2L * 524288L + 24576L) {
+      Ok(capacity) => retained.metadata_transfer_capacity = Some(capacity)
+      Err(_) => return Err(-4)
+    }
+  }
   let read = (table, key) => {
-    let observed = if grouped && phase.closed_points &&
+    let observed = if grouped &&
+      phase.closed_points &&
       current.publication_read is Some(_) {
       check()
-      .bind(_ => read_saved_publication_point(current.publication_ticket, table, key))
+      .bind(_ => {
+        read_saved_publication_point(current.publication_ticket, table, key)
+      })
       .bind(row => check().map(_ => row))
     } else {
       physical_journal_row(current.publication_ticket, check, 1, table, key)
@@ -429,6 +439,7 @@ fn begin_saved_result_read(
       { key, revision, body, },
     )
   }
+  retained.source_deletion_point = deletion
   retained.planning = Some(@local_run.local_saved_read_plan(owner, request))
   Ok(phase)
 }
@@ -742,6 +753,11 @@ fn reobserve_saved_result_read(
     Err(code) => return Err(code)
   }
   let check = phase.check
+  let deletion = match
+    observe_saved_delivery_availability(retained, configuration, current, check) {
+    Ok(point) => point
+    Err(code) => return Err(code)
+  }
   let catalog_status = physical_journal_schema(current.physical)
   let read = (table, key) => {
     physical_journal_row(current.physical, check, 1, table, key)
@@ -777,10 +793,11 @@ fn reobserve_saved_result_read(
     },
     target_cancellation=configuration.sdk is Some(_),
   )
-  match phase.finish {
+  let finished = match phase.finish {
     Some(finish) => rebound.bind(_ => finish())
     None => rebound
   }
+  finished.map(_ => retained.source_deletion_point = deletion)
 }
 
 ///|
@@ -1022,6 +1039,39 @@ fn saved_result_source_coordinates(
 }
 
 ///|
+fn observe_saved_delivery_availability(
+  retained : StoredSavedResultRead,
+  configuration : StoredRunConfiguration,
+  original : StoredHostCurrent,
+  current : () -> Result[Unit, Int],
+  predecessor? : InstalledJournalRead? = None,
+) -> Result[@host.ClientJournalReadPoint?, Int] {
+  guard @host.client_saved_submission_run_identity(retained.snapshot)
+    is Some((_, definition)) &&
+    @host.local_sdk_delivery_deletion_fence_for_saved(
+      retained.snapshot,
+      configuration.run_namespace,
+      configuration.authority_scope_cid,
+      @publication.publication_contract_identity(definition),
+    )
+    is Ok(fence) else {
+    return Err(-32)
+  }
+  fence.require_available_with_original_read(
+    (key, limit) => {
+      physical_journal_row(
+        original.publication_ticket, current, 1, key.namespace_name, key.key,
+        maximum_body_length=Some(limit),
+      )
+    },
+    current, -42, -32,
+    active=original.publication_read,
+    predecessor~,
+    prior=retained.source_deletion_point,
+  )
+}
+
+///|
 // Metadata preparation also checks these points before returning coordinates.
 fn observe_saved_result_source_points(
   value : Instance,
@@ -1061,6 +1111,14 @@ fn observe_saved_result_source_points(
     original.installed_read
   } else {
     original.journal_data_read
+  }
+  let deletion = match
+    observe_saved_delivery_availability(
+      retained, current, original, phase.check,
+      predecessor=phase.publication_predecessor,
+    ) {
+    Ok(point) => point
+    Err(code) => return Err(code)
   }
   let observed_run = match
     observe_saved_source_point(
@@ -1128,6 +1186,7 @@ fn observe_saved_result_source_points(
   phase.finish.unwrap_or(phase.check)().map(_ => {
     retained.source_run_point = observed_run
     retained.source_index_point = observed_index
+    retained.source_deletion_point = deletion
     if publication_predecessor is Some(out) {
       out.val = phase.publication_predecessor
     }

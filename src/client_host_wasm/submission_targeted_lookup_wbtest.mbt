@@ -130,6 +130,7 @@ test "saved continuation refuses an unsupported catalog before reading originals
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
+    source_deletion_point: None,
     request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [
       (
@@ -212,6 +213,7 @@ test "saved rebind keeps census and fences after ordered task reads" {
     journal_capacity: None,
     source_run_point: None,
     source_index_point: None,
+    source_deletion_point: None,
     request: { operation: ReadResult, result_name: "answer", format: "jsonl", attempt_id: "original", },
     fences: [("publication_attempt", "original", 0L, b"fence")],
     policy_capacity: Ref(None),

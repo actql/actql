@@ -67,7 +67,7 @@ pub fn client_with_node_values_stored_publication(
   let scope = @publication_host.client_request_authority_scope_cid(request)
   let definition_cid = @publication.publication_contract_identity(definition)
   let fence = match
-    @client_local_run.local_sdk_delivery_deletion_fence_for_saved(
+    @publication_host.local_sdk_delivery_deletion_fence_for_saved(
       snapshot, namespace_id, scope, definition_cid,
     ) {
     Ok(value) => value
@@ -102,7 +102,7 @@ pub fn client_observe_node_values_request_cancellation_publication(
       store, installation, namespace_id, binding, observed_authority_cid,
       coordinates,
     ) &&
-    @client_local_run.local_sdk_delivery_deletion_fence_for_request_cancellation(
+    @publication_host.local_sdk_delivery_deletion_fence_for_request_cancellation(
       run, namespace_id,
     )
     is Ok(fence) else {
@@ -120,7 +120,7 @@ fn with_node_values_stored_publication_original(
   request : @publication_host.ClientRequestIdentity,
   definition : @publication.PublicationContract,
   binding : String,
-  fence : @client_local_run.LocalSDKDeliveryDeletionFence,
+  fence : @publication_host.LocalSDKDeliveryDeletionFence,
   installation : ClientNodeLocalJournalInstallation,
   store : @publication_host.ClientLocalPublicationStoreOriginal,
   namespace_id : String,
@@ -149,9 +149,9 @@ fn with_node_values_stored_publication_original(
       },
       check,
     ) {
-    Ok(@client_local_run.Absent) => ()
+    Ok(@publication_host.LocalSDKDeliveryDeletionObservation::Absent) => ()
     Ok(_) => return Ok(2)
-    Err(@client_local_run.Store(cause)) => return Err(Storage(cause))
+    Err(@publication_host.LocalSDKDeliveryDeletionIssue::Store(cause)) => return Err(Storage(cause))
     Err(_) => return Err(OriginalChanged)
   }
   let selected = @publication.read_stored_effect_free_publication(

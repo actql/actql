@@ -162,7 +162,10 @@ fn ResultDelivery::commit_canonical_terminal_delivery(
     Ok(_) => ()
     Err(issue) => return Err(Database(issue.issue))
   }
-  match self.apply_canonical_terminal_delivery(original) {
+  let applied = store
+    .require_indexed_delivery_available(self.index)
+    .bind(_ => self.apply_canonical_terminal_delivery(original))
+  match applied {
     Ok(Applied(revision)) => {
       self.terminal_original = Some(original)
       match database.commit_journal_write() {

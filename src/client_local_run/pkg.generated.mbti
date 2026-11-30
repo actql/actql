@@ -205,12 +205,6 @@ pub fn local_saved_submission_revisions(LocalSavedSubmissionObservation, LocalSu
 
 pub fn local_saved_submission_snapshot(LocalSavedSubmissionObservation, LocalSubmittedRunRows, LocalRunPlan, @client_local_preparation.LocalSubmittedPreparation) -> Result[@run_publication_host.ClientSavedSubmissionSnapshot, LocalSubmittedRunRowsIssue]
 
-pub fn local_sdk_delivery_deletion_fence(@run_publication.PublicationContract) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
-pub fn local_sdk_delivery_deletion_fence_for_request_cancellation(@run_publication_host.ClientRequestCancellationRun, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
-pub fn local_sdk_delivery_deletion_fence_for_saved(@run_publication_host.ClientSavedSubmissionSnapshot, String, String, String) -> Result[LocalSDKDeliveryDeletionFence, @run_publication.PublicationPublisherIssue]
-
 pub fn[E] local_sdk_ordered_body_reader(Array[@run_publication_host.ClientJournalPhysicalBodyTarget], () -> Result[Array[Result[@run_publication_host.ClientJournalPhysicalRow?, E]], E], E, leading? : (String, (String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E])?) -> (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E]
 
 pub fn local_sdk_ordered_body_window(Array[(String, String, Int)]) -> (Array[@run_publication_host.ClientJournalPhysicalBodyTarget], Int, Int)?
@@ -313,7 +307,7 @@ pub fn[Store, E] prepare_local_saved_run_publication_binding(LocalRunPlan, @run_
 
 pub fn prepare_local_saved_sdk_read_source(@run_publication_host.ClientSavedSubmissionSnapshot, @run_publication_host.ClientLocalRunPolicyOriginal, (String, String), @execution_authorization.AdmittedAccountConfiguration, String, String, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, selection~ : @run_publication.LocalSDKResultReadSelection, fund_accepted_policy? : ((@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool)?) -> Result[LocalSDKReadSource, LocalSDKReadOriginalsIssue]
 
-pub fn[E] prepare_local_sdk_delivery_deletion_write(String, String, String, String, LocalSDKDeliveryDeletionWrite, (@run_publication_host.ClientJournalPhysicalKey, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryStoragePlan?, LocalSDKDeliveryDeletionIssue[E]]
+pub fn[E] prepare_local_sdk_delivery_deletion_write(String, String, String, String, LocalSDKDeliveryDeletionWrite, (@run_publication_host.ClientJournalPhysicalKey, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryStoragePlan?, @run_publication_host.LocalSDKDeliveryDeletionIssue[E]]
 
 pub fn[E] prepare_local_sdk_payload_encoding_for_source(LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, LocalSDKReadDeliveryPreparation, String, String, String, String, Int, Int, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], saved_read? : LocalSDKSavedRead?) -> Result[LocalSDKPayloadEncoding, LocalSDKPayloadPreparationIssue[E]]
 
@@ -724,22 +718,6 @@ pub enum LocalRunPublicationRows {
   Submitted(LocalSubmittedRunRows, @client_local_preparation.LocalSubmittedPreparation)
   Saved(@run_publication_host.ClientSavedSubmissionSnapshot)
 }
-
-type LocalSDKDeliveryDeletionFence
-pub fn LocalSDKDeliveryDeletionFence::body(Self, Bool) -> Bytes
-pub fn[E] LocalSDKDeliveryDeletionFence::observe(Self, (@run_publication_host.ClientJournalPhysicalKey, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E]) -> Result[LocalSDKDeliveryDeletionObservation, LocalSDKDeliveryDeletionIssue[E]]
-pub fn LocalSDKDeliveryDeletionFence::target(Self) -> @run_publication_host.ClientJournalPhysicalKey
-
-pub(all) enum LocalSDKDeliveryDeletionIssue[E] {
-  Store(E)
-  ChangedOriginal
-}
-
-pub(all) enum LocalSDKDeliveryDeletionObservation {
-  Absent
-  Started
-  Retired
-} derive(Eq, @debug.Debug)
 
 pub(all) enum LocalSDKDeliveryDeletionWrite {
   BeginDeletion

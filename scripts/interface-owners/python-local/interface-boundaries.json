@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "d4e298c8f22375beb1534cd9af1c21522bde1abd6d9718fba7e0c23b07fed1d8",
+  "syntaxProjectionSha256": "f06e97391c18c592073c8af468c5a7019e1a2572c4539ba762522395d6a39cb1",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -96201,7 +96201,7 @@
     },
     {
       "module": "src/client_host_wasm/saved_result_read.mbt",
-      "sha256": "ddab3b59a1641e2f0a7af066b8818aaabbca8014d42d9e4022f91e0fc80c5e9c",
+      "sha256": "cb681bca5bf51564e4d93babd362116af8903d01dfbed43db4aa76d58a1ccd1d",
       "exports": [],
       "operations": [
         {
@@ -96239,6 +96239,10 @@
         {
           "name": "observe_changed_saved_run",
           "declaration": "observe_changed_saved_run ( physical : Int , original : @ host . ClientJournalPhysicalRow , check : ( ) - > Result [ Unit , Int ] , ) - > Result [ Unit , Int ]"
+        },
+        {
+          "name": "observe_saved_delivery_availability",
+          "declaration": "observe_saved_delivery_availability ( retained : StoredSavedResultRead , configuration : StoredRunConfiguration , original : StoredHostCurrent , current : ( ) - > Result [ Unit , Int ] , predecessor ? : InstalledJournalRead ?"
         },
         {
           "name": "observe_saved_result_source_points",
@@ -96304,6 +96308,7 @@
             "match_saved_publication_group",
             "[T]with_saved_metadata_transfer",
             "validate_saved_delivery_source",
+            "observe_saved_delivery_availability",
             "observe_saved_result_source_points",
             "saved_result_source_coordinates",
             "observe_saved_source_point",
@@ -96457,6 +96462,10 @@
               {
                 "path": "packages/python-sdk/tests/test_local_storage_readonly_span.py",
                 "anchor": "def test_saved_source_compares_exact_points_inside_the_original_read("
+              },
+              {
+                "path": "src/run_publication_host/client_publication_deletion_fence_wbtest.mbt",
+                "anchor": "test \"delivery absence borrows only the exact returned Publication Read\""
               }
             ]
           }
