@@ -2,12 +2,12 @@
 // compiled Native fixtures and confer no execution or environment authority.
 import {nativeQueryCoverage} from '../native-query-coverage.mjs';
 
-export const declaredQueryCases = sources => Object.entries(sources)
+export const declaredQueryCases = (sources: Readonly<Record<string, string>>) => Object.entries(sources)
   .filter(([path]) => path.startsWith('src/query_integration/') ||
     path.startsWith('src/native_values_integration/'))
   .reduce((sum, [, source]) => sum + [...source.matchAll(/^test "([^"]+)"/gmu)].length, 0);
 
-export const ownedQueryCases = owner => Object.values(nativeQueryCoverage.files)
+export const ownedQueryCases = (owner: string) => Object.values(nativeQueryCoverage.files)
   .filter(entry => entry.owners.includes(owner))
   .reduce((sum, entry) => sum + entry.tests.length, 0);
 

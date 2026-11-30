@@ -6147,3 +6147,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/asof-search.test.d.mts
 /scripts/interval-search-wire.test.mjs
 /scripts/interval-search-wire.test.d.mts
+/scripts/native-query-coverage.mjs
+/scripts/native-query-coverage.d.mts
+/scripts/fixtures/native-query-source-fixture.mjs
+/scripts/fixtures/native-query-source-fixture.d.mts
