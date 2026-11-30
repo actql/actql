@@ -2,22 +2,31 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test, {mock} from 'node:test';
 import {connect, ClientError} from './index.mjs';
-import {connectInProcess} from './host-port.mjs';
+import {connectInProcess, type EmbeddedLocalOptions} from './host-port.mjs';
+import type {RuntimeHostPort} from './internal/transport.mjs';
+import type {ClientHostOperation} from '@actql/client-wire';
 import {resultDescriptionLimits, validResultDescription,
   withinResultDescriptionLimits} from '../client-wire/index.mjs';
 
-const canonical = value => Array.isArray(value)
+type DigestInput = string | number | boolean | null | DigestInput[] | {[key: string]: DigestInput};
+
+const canonical = (value: DigestInput): string => Array.isArray(value)
   ? `[${value.map(canonical).join(',')}]`
   : value !== null && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key =>
       `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
     : JSON.stringify(value);
-const cid = value => `sha256:${createHash('sha256')
+const cid = (value: DigestInput) => `sha256:${createHash('sha256')
   .update(canonical(value)).digest('hex')}`;
+// These fixtures supply synchronous Host values through the runtime port.
+const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
+  ReturnType<typeof connectInProcess> = (options, port) =>
+  Reflect.apply(connectInProcess, undefined, [options, port]);
+
 const ref = {namespaceId: 'description', authorityScopeCid: cid('authority'),
   runDefinitionCid: cid('run')};
 const admission = {ref, durability: 'durable', revision: 1};
-const profile = mode => ({version: 'actql-client-host/0.1', mode,
+const profile = (mode: 'local' | 'remote') => ({version: 'actql-client-host/0.1', mode,
   owner: mode, durability: 'durable', scopeRef: 'description',
   capabilities: ['result-jsonl'], limits: {maxReadWireBytes: 4096,
     maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
@@ -28,28 +37,34 @@ const schema = {z: {type: 'object', nullable: true,
   fields: {nested: {type: 'array', nullable: false, max_items: 2,
     items: {type: 'decimal', nullable: true, precision: 12, scale: 3}}}},
   a: {type: 'vector', nullable: false, element_type: 'f32', dimensions: 4}};
+function descriptionColumns(): [{name: string; contract: typeof schema.z}, {name: string; contract: typeof schema.a}] {
+  return [{name: 'z', contract: structuredClone(schema.z)}, {name: 'a', contract: structuredClone(schema.a)}];
+}
+
 const description = () => ({ref: {...ref}, resultName: 'answer',
   programDefinitionCid: cid('program'),
   resultDefinitionCid: cid({version: 'actql-result-definition/0.1',
     program_definition_cid: cid('program'), result_name: 'answer'}),
   resultArtifactCid: cid('artifact'), resultSchemaCid: cid(schema),
-  columns: ['z', 'a'].map(name => ({name, contract: structuredClone(schema[name])})),
+  columns: descriptionColumns(),
   serialization: {format: 'jsonl', version: 'actql-jsonl/0.1',
     // Independent wire-law vector in portability/corpus/typed-json-literals.json.
     contractCid: cid({json_value_wire_contract_cid:
       'sha256:8ce92036074141bdc4b39436fe2460c7d1460810af1c345b45c6fc102b36791b',
     version: 'actql-jsonl/0.1'})}});
-const expected = {ref, resultName: 'answer', format: 'jsonl'};
+const expected = {ref, resultName: 'answer', format: 'jsonl'} as const;
 
 test('describe hashes each dynamic identity once and never rehashes fixed serialization identities', async t => {
   let answer = description();
-  const calls = [], hashes = [], digest = crypto.subtle.digest;
-  mock.method(crypto.subtle, 'digest', function(algorithm, bytes) {
+  const calls: ClientHostOperation[] = [];
+  const hashes: string[] = [];
+  const digest = crypto.subtle.digest;
+  mock.method(crypto.subtle, 'digest', function(this: SubtleCrypto, algorithm: AlgorithmIdentifier, bytes: BufferSource) {
     hashes.push(new TextDecoder().decode(bytes));
     return Reflect.apply(digest, this, [algorithm, bytes]);
   });
   t.after(() => mock.restoreAll());
-  const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation) {
       calls.push(operation);
       if (operation === 'connect') return profile('local');
@@ -60,7 +75,7 @@ test('describe hashes each dynamic identity once and never rehashes fixed serial
   });
   t.after(() => client.close());
   const result = (await client.attach(ref)).result('answer');
-  for (const format of ['json', 'jsonl', 'csv']) {
+  for (const format of ['json', 'jsonl', 'csv'] as const) {
     answer = description();
     answer.serialization = {format, version: `actql-${format}/0.1`,
       contractCid: cid({json_value_wire_contract_cid:
@@ -89,8 +104,8 @@ test('Result description retains its captured Run across identity hashing awaits
     queueMicrotask(() => {answer.ref.runDefinitionCid = cid('foreign');});
     return columns;
   }});
-  const calls = [];
-  const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+  const calls: ClientHostOperation[] = [];
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation) {
       calls.push(operation);
       if (operation === 'connect') return profile('local');
@@ -107,13 +122,15 @@ test('Result description retains its captured Run across identity hashing awaits
   assert.equal(Object.isFrozen(answer), false);
   assert.equal(Object.isFrozen(captured), true);
   assert.equal(Object.isFrozen(captured.ref), true);
-  assert.equal(Object.isFrozen(captured.columns[0].contract.fields), true);
+  const column = captured.columns[0].contract;
+  assert.ok(column.type === 'object');
+  assert.equal(Object.isFrozen(column.fields), true);
   assert.deepEqual(calls, ['connect', 'attach', 'result-describe']);
 });
 
 test('Result description capture refuses unreadable data without retaining private errors', async t => {
   const privateFailure = new Error('private description getter');
-  const client = await connectInProcess({mode: 'local', owner: 'local'}, {
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation) {
       if (operation === 'connect') return profile('local');
       if (operation === 'attach') return admission;
@@ -123,6 +140,7 @@ test('Result description capture refuses unreadable data without retaining priva
   });
   t.after(() => client.close());
   await assert.rejects((await client.attach(ref)).result('answer').describe(), error => {
+    assert.ok(error instanceof ClientError);
     assert.equal(error.code, 'InvalidHostResultDescription');
     assert.equal(error.cause, undefined);
     return true;
@@ -131,19 +149,19 @@ test('Result description capture refuses unreadable data without retaining priva
 
 test('generated contracts validate full recursive types and exact bindings', () => {
   assert.equal(validResultDescription(description(), expected), true);
-  const changes = [
+  const changes: ((value: ReturnType<typeof description>) => void)[] = [
     value => { value.ref.namespaceId = 'foreign'; },
     value => { value.ref.authorityScopeCid = cid('foreign'); },
     value => { value.ref.runDefinitionCid = cid('foreign'); },
     value => { value.resultName = 'other'; },
     value => { value.serialization.version = 'actql-csv/0.1'; },
     value => { value.columns[1].name = 'z'; },
-    value => { value.columns = []; },
+    value => { Object.assign(value, {columns: []}); },
     value => { value.columns[0].contract.fields.nested.items.precision = 0; },
     value => { value.columns[0].contract.fields.nested.items.scale = 13; },
-    value => { delete value.columns[0].contract.fields.nested.items.nullable; },
+    value => { Reflect.deleteProperty(value.columns[0].contract.fields.nested.items, 'nullable'); },
     value => { value.columns[1].contract.dimensions = 0; },
-    value => { value.columns[1].contract.storageCodec = 'secret'; },
+    value => { Object.assign(value.columns[1].contract, {storageCodec: 'secret'}); },
   ];
   for (const change of changes) {
     const value = description(); change(value);
@@ -162,23 +180,23 @@ test('wire bounds cover UTF-8 bytes, complete structure and cycles', () => {
     assert.equal(withinResultDescriptionLimits(value,
       {...resultDescriptionLimits, ...limits}), false);
   }
-  value.columns[0].contract.fields.cycle = value;
+  Object.assign(value.columns[0].contract.fields, {cycle: value});
   assert.equal(validResultDescription(value, expected), false);
   assert.equal(withinResultDescriptionLimits(Array(10001).fill(null)), false);
 });
 
-for (const mode of ['local', 'remote']) {
+for (const mode of ['local', 'remote'] as const) {
   test(`${mode} describe verifies identities without reading or replaying`, async t => {
     let answer = description();
-    const calls = [];
-    const perform = async operation => {
+    const calls: (string | undefined)[] = [];
+    const perform = async (operation: string | undefined) => {
       calls.push(operation);
       if (operation === 'connect') return profile(mode);
       if (operation === 'attach') return admission;
       if (operation === 'result-describe') return answer;
       throw new Error(`Unexpected:${operation}`);
     };
-    mock.method(globalThis, 'fetch', async url => {
+    mock.method(globalThis, 'fetch', async (url: URL) => {
       if (mode === 'local') throw new Error('UnexpectedNetwork');
       return Response.json(await perform(url.pathname.split('/').at(-1)));
     });
@@ -190,7 +208,7 @@ for (const mode of ['local', 'remote']) {
     const result = (await client.attach(ref)).result('answer');
     assert.deepEqual(await result.describe(), description());
     for (const field of ['resultSchemaCid', 'resultDefinitionCid',
-      'programDefinitionCid']) {
+      'programDefinitionCid'] as const) {
       answer = description(); answer[field] = cid('foreign');
       await assert.rejects(result.describe(),
         {code: 'InvalidHostResultDescription'});
@@ -204,18 +222,18 @@ for (const mode of ['local', 'remote']) {
     const before = calls.length;
     for (const options of [{format: 'parquet'}, {maxWireBytes: 0},
       {maxNodes: 10001}, {maxDepth: 65}, {other: true}]) {
-      await assert.rejects(result.describe(options), ClientError);
+      await assert.rejects(Reflect.apply(result.describe, result, [options]), ClientError);
     }
     assert.equal(calls.length, before);
     assert.equal(calls.filter(value => value === 'attach').length, 1);
     assert.ok(calls.every(value =>
-      ['connect', 'attach', 'result-describe'].includes(value)));
+      value !== undefined && ['connect', 'attach', 'result-describe'].includes(value)));
   });
 }
 
 test('an oversized HTTP description cancels the body with a typed error', async t => {
   let cancelled = false;
-  mock.method(globalThis, 'fetch', async url => {
+  mock.method(globalThis, 'fetch', async (url: URL) => {
     const operation = url.pathname.split('/').at(-1);
     if (operation === 'connect') return Response.json(profile('remote'));
     if (operation === 'attach') return Response.json(admission);

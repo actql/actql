@@ -11827,7 +11827,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/response-capture.test.mjs",
+                "path": "packages/sdk/response-capture.test.mts",
                 "anchor": "test("
               }
             ]
@@ -11992,7 +11992,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/response-capture.test.mjs",
+                "path": "packages/sdk/response-capture.test.mts",
                 "anchor": "test("
               }
             ]
@@ -14523,7 +14523,7 @@
                 "anchor": "await assert.rejects(target[method](options), {code});"
               },
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test('describe hashes each dynamic identity once and never rehashes fixed serialization identities'"
               }
             ]
@@ -15004,7 +15004,7 @@
                 "anchor": "await assert.rejects(target[method](options), {code});"
               },
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test('describe hashes each dynamic identity once and never rehashes fixed serialization identities'"
               }
             ]
@@ -20274,7 +20274,7 @@
             ],
             "verification": [
               {
-                "path": "packages/sdk/result-description.test.mjs",
+                "path": "packages/sdk/result-description.test.mts",
                 "anchor": "test("
               }
             ]

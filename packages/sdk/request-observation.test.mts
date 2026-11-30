@@ -1,11 +1,17 @@
 import {submissionEpoch, originalSubmission, heldSubmissionAttempt} from './submission-fixture.mjs';
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {mock} from 'node:test';
+import test, {mock, type TestContext} from 'node:test';
+import type {ClientHostOperation} from '@actql/client-wire';
+import type {EmbeddedLocalOptions} from './host-port.mjs';
+import type {RuntimeHostPort} from './internal/transport.mjs';
 import {inspect} from 'node:util';
 import * as sdk from './index.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
+  ReturnType<typeof sdk.connectInProcess> = (options, port) =>
+  Reflect.apply(sdk.connectInProcess, undefined, [options, port]);
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const ref = {namespaceId: 'namespace', authorityScopeCid: cid('a'), runDefinitionCid: cid('b')};
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
   durability: 'durable', scopeRef: 'scope', capabilities: [], submissionEpoch,
@@ -13,13 +19,14 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 2, maxBatchRetainedValueBytes: 2048}};
 const checkpoint = {checkpointId: 'checkpoint', checkpointCid: cid('c'), kind: 'run_scope',
   expiresAt: '2099-01-01T00:00:00.000Z'};
-const held = state => ({kind: 'held', requestId: 'saved', prepareAttemptId: 'preparation',
+type HeldState = 'waiting_checkpoint' | 'resuming' | 'ended';
+const held = (state: HeldState) => ({kind: 'held' as const, requestId: 'saved', prepareAttemptId: 'preparation',
   state, durability: 'durable', lookupExpiresAt: '2099-01-01T00:00:00.000Z',
   ...(state === 'waiting_checkpoint' ? {checkpoint: {...checkpoint}} : {}),
   ...(state === 'ended' ? {endReason: 'private-provider-text', terminalErrorCode: 'private-terminal-code'} : {})});
-async function fixture(t, reply) {
-  const calls = [];
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {
+async function fixture(t: TestContext, reply: object) {
+  const calls: ClientHostOperation[] = [];
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation, body) {
       calls.push(operation);
       if (operation === 'connect') return profile;
@@ -31,6 +38,11 @@ async function fixture(t, reply) {
   t.after(() => client.close());
   return {client, calls};
 }
+function cancellationProblem(value: unknown) {
+  const explanation = sdk.explainRequestCancellation(value);
+  return explanation?.observation === 'outcome_unknown' ? explanation.problem : undefined;
+}
+
 const next = {operation: 'lookupRequest', requestId: 'saved',
   lookupContext: {endpoint: 'actql:embedded', scopeRef: 'scope'}};
 
@@ -44,12 +56,12 @@ for (const kind of ['found', 'held']) {
       reads++; throw new Error('private-lookup-original-getter');
     }});
     const f = await fixture(t, reply);
-    let failure;
+    let failure: unknown;
     try {await f.client.lookupRequest('saved');} catch (error) {failure = error;}
     assert.equal(reads, 1);
-    assert.equal(failure?.code, 'InvalidHostRequestLookup');
-    assert.equal(sdk.explainRequestLookup(failure).observation, 'lookup_uninterpretable');
-    assert.deepEqual(sdk.explainRequestLookup(failure).next, next);
+    assert.equal(failure instanceof sdk.ClientError ? failure.code : undefined, 'InvalidHostRequestLookup');
+    assert.equal(sdk.explainRequestLookup(failure)?.observation, 'lookup_uninterpretable');
+    assert.deepEqual(sdk.explainRequestLookup(failure)?.next, next);
     assert.deepEqual(f.calls, ['connect', 'lookup-request']);
     assert.doesNotMatch(inspect(failure, {showHidden: true, depth: 8}), /private-lookup-original-getter/u);
   });
@@ -69,16 +81,20 @@ for (const [label, reply, observation] of [
   ['unknown', {kind: 'unknown', reason: 'private-store-cause'}, 'lookup_unavailable'],
   ['found', {kind: 'found', requestId: 'saved', ref, durability: 'durable',
     lookupExpiresAt: '2099-01-01T00:00:00.000Z'}, 'run_reference_received'],
-  ...['waiting_checkpoint', 'resuming', 'ended'].map(state => [state, held(state), 'request_held']),
-]) {
+  ...(['waiting_checkpoint', 'resuming', 'ended'] as const).map(state => [state, held(state), 'request_held'] as const),
+] as const) {
   test(`request observation retains ${label} without inferring execution or resend permission`, async t => {
     const f = await fixture(t, reply), answer = await f.client.lookupRequest('saved');
     assert.equal(typeof sdk.explainRequestLookup, 'function', '[check-mutation:request-observation-classification]');
     const explanation = sdk.explainRequestLookup(answer);
-    assert.equal(explanation.observation, observation, '[check-mutation:request-observation-classification]');
-    assert.equal(explanation.summary, summaries[reply.state ?? observation]);
+    assert.equal(explanation?.observation, observation, '[check-mutation:request-observation-classification]');
+    assert.ok(explanation);
+    const summaryKind = 'state' in reply ? reply.state : observation;
+    assert.ok(summaryKind !== 'request_held');
+    assert.equal(explanation.summary, summaries[summaryKind]);
     assert.deepEqual(explanation.next, label === 'found' ? {operation: 'status', ref} : next);
-    if (reply.kind === 'held') {
+    if ('state' in reply) {
+      assert.ok(explanation.observation === 'request_held');
       assert.equal(explanation.preparationState, reply.state);
       assert.equal(explanation.prepareAttemptId, 'preparation');
       assert.equal(explanation.durability, 'durable');
@@ -89,7 +105,7 @@ for (const [label, reply, observation] of [
     assert.equal(sdk.explainRequestLookup(structuredClone(answer)), undefined, '[check-mutation:request-observation-custody]');
     assert.equal(sdk.getSubmissionInput(answer), undefined);
     const before = [...f.calls];
-    for (const locale of ['en', 'ja']) for (const format of ['text', 'html', 'json']) {
+    for (const locale of ['en', 'ja']) for (const format of ['text', 'html', 'json'] as const) {
       const text = sdk.formatRequestLookup(answer, {locale, format}); assert.ok(text);
       assert.doesNotMatch(text, /private-store-cause|private-provider-text|private-terminal-code/u);
       if (format === 'json') {
@@ -107,71 +123,84 @@ test('request lookup snapshots detach a reused held checkpoint', async t => {
   const reply = held('waiting_checkpoint'), f = await fixture(t, reply);
   const first = await f.client.lookupRequest('saved');
   assert.equal(Object.isFrozen(reply), false, '[check-mutation:request-lookup-detached]');
+  assert.ok(reply.checkpoint);
   reply.checkpoint.checkpointId = 'later';
+  assert.ok(first.kind === 'held' && first.checkpoint);
   assert.equal(first.checkpoint.checkpointId, 'checkpoint', '[check-mutation:request-lookup-snapshot]');
   reply.state = 'ended'; reply.endReason = 'cancelled';
   const second = await f.client.lookupRequest('saved');
   assert.equal(first.state, 'waiting_checkpoint');
   assert.equal(Object.isFrozen(first.checkpoint), true, '[check-mutation:request-lookup-freeze]');
+  assert.ok(second.kind === 'held');
   assert.equal(second.state, 'ended');
 });
 test('request lookup needs no verification clone after original capture', async t => {
   const f = await fixture(t, held('waiting_checkpoint'));
   const nativeClone = globalThis.structuredClone;
-  const clone = t.mock.method(globalThis, 'structuredClone', value => {
+  const clone = t.mock.method(globalThis, 'structuredClone', (value: object) => {
     if (Object.hasOwn(value, 'connection')) return nativeClone(value);
     assert.fail('Unexpected response verification clone');
   });
-  const observed = await f.client.lookupRequest('saved').then(answer => ({answer}), error => ({error}));
+  const observed = await f.client.lookupRequest('saved').then(answer => ({answer, error: undefined}), (error: unknown) => ({answer: undefined, error}));
   assert.equal(observed.error, undefined, '[check-mutation:request-lookup-admission]');
   const answer = observed.answer;
-  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !Object.hasOwn(value, 'connection')).length, 0);
+  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !(value !== null && typeof value === 'object' && Object.hasOwn(value, 'connection'))).length, 0);
+  assert.ok(answer?.kind === 'held' && answer.checkpoint);
   assert.equal(answer.requestId, 'saved');
   assert.equal(answer.checkpoint.checkpointId, 'checkpoint');
-  assert.equal(sdk.explainRequestLookup(answer).preparationState, 'waiting_checkpoint');
+  const explanation = sdk.explainRequestLookup(answer);
+  assert.ok(explanation?.observation === 'request_held');
+  assert.equal(explanation.preparationState, 'waiting_checkpoint');
   assert.deepEqual(f.calls, ['connect', 'lookup-request']);
 });
 test('held submit explanations retain the admitted preparation state', async t => {
   const reply = held('waiting_checkpoint'), f = await fixture(t, reply);
-  let failure;try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});} catch (error) {failure = error;}
+  let failure: unknown;try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});} catch (error) {failure = error;}
   assert.ok(failure instanceof sdk.RequestHeld);
   const explanation = sdk.explainSubmission(failure);
-  assert.equal(explanation.preparationState, 'waiting_checkpoint', '[check-mutation:request-held-state]');
+  assert.equal(explanation?.observation === 'request_held' ? explanation.preparationState : undefined,
+    'waiting_checkpoint', '[check-mutation:request-held-state]');
+  assert.ok(explanation);
   assert.equal(explanation.summary, summaries.waiting_checkpoint);
   assert.deepEqual(explanation.next, {operation: 'lookupSubmission',
     submissionRef: originalSubmission('saved'), lookupContext: next.lookupContext});
+  assert.ok(reply.checkpoint);
   reply.checkpoint.checkpointId = 'later';
-  assert.equal(failure.held.checkpoint.checkpointId, 'checkpoint');
+  assert.equal(failure.held.checkpoint?.checkpointId, 'checkpoint');
   assert.deepEqual(f.calls, ['connect', 'submit-intent']);
 });
 test('held submission reuses the captured nested outcome without a verification clone', async t => {
   const f = await fixture(t, held('waiting_checkpoint'));
   const nativeClone = globalThis.structuredClone;
-  const clone = t.mock.method(globalThis, 'structuredClone', value => {
+  const clone = t.mock.method(globalThis, 'structuredClone', (value: object) => {
     if (Object.hasOwn(value, 'connection')) return nativeClone(value);
     assert.fail('Unexpected response verification clone');
   });
-  let heldRequest;
+  let heldRequest: unknown;
   try {await f.client.start({params: {}, stages: []}, {submissionRef: originalSubmission('saved')});}
   catch (error) {heldRequest = error;}
   assert.ok(heldRequest instanceof sdk.RequestHeld);
-  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !Object.hasOwn(value, 'connection')).length, 0);
-  assert.equal(sdk.explainSubmission(heldRequest).preparationState, 'waiting_checkpoint');
-  assert.deepEqual(sdk.getSubmissionInput(heldRequest).submissionRef, originalSubmission('saved'));
+  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !(value !== null && typeof value === 'object' && Object.hasOwn(value, 'connection'))).length, 0);
+  const explanation = sdk.explainSubmission(heldRequest);
+  assert.ok(explanation?.observation === 'request_held');
+  assert.equal(explanation.preparationState, 'waiting_checkpoint');
+  assert.deepEqual(sdk.getSubmissionInput(heldRequest)?.submissionRef, originalSubmission('saved'));
   assert.deepEqual(f.calls, ['connect', 'submit-intent']);
 });
 for (const [label, reply] of [
   ['unknown branch', {kind: 'succeeded', requestId: 'saved', permission: 'submit'}],
   ['malformed held branch', {...held('waiting_checkpoint'), checkpoint: undefined}],
-]) {
+] as const) {
   test(`request lookup retains an uninterpretable ${label} without admitting its fields`, async t => {
     const f = await fixture(t, reply);
-    let failure;try {await f.client.lookupRequest('saved');} catch (error) {failure = error;}
-    assert.equal(failure?.code, 'InvalidHostRequestLookup');
+    let failure: unknown;try {await f.client.lookupRequest('saved');} catch (error) {failure = error;}
+    assert.equal(failure instanceof sdk.ClientError ? failure.code : undefined, 'InvalidHostRequestLookup');
     const explanation = sdk.explainRequestLookup(failure);
+    assert.ok(explanation);
     assert.equal(explanation.observation, 'lookup_uninterpretable');
     assert.deepEqual(explanation.next, next);
-    failure.code = 'Succeeded'; failure.message = 'success';
+    assert.ok(failure instanceof sdk.ClientError);
+    Object.assign(failure, {code: 'Succeeded', message: 'success'});
     assert.deepEqual(sdk.explainRequestLookup(failure), explanation);
     assert.equal(sdk.explainRequestLookup({...failure}), undefined);
     assert.equal(Object.hasOwn(explanation, 'prepareAttemptId'), false);
@@ -185,13 +214,17 @@ test('request lookup retains its original target after a primitive credential fa
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://example.test/',
     token() {if (credentials++ === 0) return 'fixture-token'; throw 'private-credential-cause';}});
   t.after(() => client.close());
-  let failure;try {await client.lookupRequest('saved');} catch (error) {failure = error;}
+  let failure: unknown;try {await client.lookupRequest('saved');} catch (error) {failure = error;}
+  assert.ok(failure instanceof sdk.ClientError);
   assert.equal(failure.code, 'ClientTransportUnknown');
   const explanation = sdk.explainRequestLookup(failure);
+  assert.ok(explanation);
   assert.equal(explanation.observation, 'lookup_unavailable');
   assert.deepEqual(explanation.next, {operation: 'lookupRequest', requestId: 'saved',
     lookupContext: {endpoint: 'https://example.test/', scopeRef: 'scope'}});
-  assert.doesNotMatch(sdk.formatRequestLookup(failure, {format: 'json'}), /private-credential-cause/u);
+  const formatted = sdk.formatRequestLookup(failure, {format: 'json'});
+  assert.ok(formatted);
+  assert.doesNotMatch(formatted, /private-credential-cause/u);
   assert.equal(calls, 1);
 });
 
@@ -203,22 +236,27 @@ test('request lookup failures detach a reused credential exception for each call
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://example.test/',
     token() {if (credentials++ === 0) return 'fixture-token'; throw shared;}});
   t.after(() => client.close());
-  let first, second;
+  let first: unknown, second: unknown;
   try {await client.lookupRequest('saved');} catch (error) {first = error;}
   try {await client.lookupRequest('later');} catch (error) {second = error;}
   assert.equal(first === shared, false, '[check-mutation:request-failure-custody]');
   assert.notEqual(first, second);
+  assert.ok(first instanceof sdk.ClientError && second instanceof sdk.ClientError);
   assert.equal(first.code, 'HostUnavailable');
   assert.equal(first.status, 503);
   assert.equal(first.cause, undefined);
-  assert.deepEqual(sdk.explainRequestLookup(first).next, {operation: 'lookupRequest', requestId: 'saved',
+  assert.deepEqual(sdk.explainRequestLookup(first)?.next, {operation: 'lookupRequest', requestId: 'saved',
     lookupContext: {endpoint: 'https://example.test/', scopeRef: 'scope'}});
-  assert.equal(sdk.explainRequestLookup(second).next.requestId, 'later');
-  assert.equal(sdk.explainRequestLookup(first).observation, 'lookup_unavailable');
+  const secondExplanation = sdk.explainRequestLookup(second);
+  assert.ok(secondExplanation?.next.operation === 'lookupRequest');
+  assert.equal(secondExplanation.next.requestId, 'later');
+  assert.equal(sdk.explainRequestLookup(first)?.observation, 'lookup_unavailable');
   assert.equal(sdk.explainRequestLookup(shared), undefined);
-  shared.code = 'Succeeded';
+  Object.assign(shared, {code: 'Succeeded'});
   assert.equal(first.code, 'HostUnavailable');
-  assert.doesNotMatch(sdk.formatRequestLookup(first, {format: 'json'}), /private-credential-cause/u);
+  const formatted = sdk.formatRequestLookup(first, {format: 'json'});
+  assert.ok(formatted);
+  assert.doesNotMatch(formatted, /private-credential-cause/u);
   assert.equal(calls, 1);
 });
 
@@ -228,18 +266,22 @@ const cancellationSummaries = {
   already_terminal: 'The Host reports that this request is already terminal. This response does not establish its execution outcome, physical stop or resource release.',
 };
 // Closed independent wire fixtures, separate from actual Owner acceptance.
-for (const kind of ['accepted', 'already_requested', 'already_terminal']) {
+for (const kind of ['accepted', 'already_requested', 'already_terminal'] as const) {
   for (const withRun of [false, true]) {
     test(`request cancellation retains ${kind} ${withRun ? 'with Run' : 'without Run'} without stop or release claims`, async t => {
       const reply = {kind, requestId: 'saved', ...(withRun ? {ref: {...ref}, revision: 7} : {})};
       const f = await fixture(t, reply), answer = await f.client.cancelRequest('saved');
       assert.equal(typeof sdk.explainRequestCancellation, 'function', '[check-mutation:request-cancel-classification]');
       const explanation = sdk.explainRequestCancellation(answer);
-      assert.equal(explanation.observation, kind, '[check-mutation:request-cancel-classification]');
+      assert.equal(explanation?.observation, kind, '[check-mutation:request-cancel-classification]');
+      assert.ok(explanation);
       assert.equal(explanation.requestId, 'saved');
       assert.equal(explanation.summary, cancellationSummaries[kind]);
       assert.deepEqual(explanation.next, withRun ? {operation: 'status', ref} : next);
-      if (withRun) assert.equal(explanation.revision, 7);
+      if (withRun) {
+        assert.ok('revision' in explanation);
+        assert.equal(explanation.revision, 7);
+      }
       else assert.equal(Object.hasOwn(explanation, 'revision'), false);
       for (const field of ['physicalStop', 'stopped', 'cleanupComplete', 'resourcesReleased', 'runStatus', 'effectOutcome', 'cancelRef', 'permission']) {
         assert.equal(Object.hasOwn(explanation, field), false);
@@ -247,7 +289,7 @@ for (const kind of ['accepted', 'already_requested', 'already_terminal']) {
       assert.equal(sdk.explainRequestCancellation(structuredClone(answer)), undefined, '[check-mutation:request-cancel-custody]');
       assert.equal(sdk.getSubmissionInput(answer), undefined);
       const before = [...f.calls];
-      for (const locale of ['en', 'ja']) for (const format of ['text', 'html', 'json']) {
+      for (const locale of ['en', 'ja']) for (const format of ['text', 'html', 'json'] as const) {
         const rendered = sdk.formatRequestCancellation(answer, {locale, format}); assert.ok(rendered);
         if (format === 'json') {
           const {summary, hint, ...facts} = JSON.parse(rendered).explanation;
@@ -267,39 +309,45 @@ test('request cancellation snapshots detach reused response and Run references',
   assert.equal(Object.isFrozen(reply.ref), false, '[check-mutation:request-cancel-detached]');
   reply.ref.runDefinitionCid = cid('d'); reply.revision = 9; reply.kind = 'already_terminal';
   const second = await f.client.cancelRequest('saved');
-  assert.equal(first.ref.runDefinitionCid, cid('b'), '[check-mutation:request-cancel-snapshot]');
+  assert.equal(first.ref?.runDefinitionCid, cid('b'), '[check-mutation:request-cancel-snapshot]');
   assert.equal(first.kind, 'accepted');
-  assert.equal(sdk.explainRequestCancellation(first).revision, 7);
-  assert.equal(sdk.explainRequestCancellation(second).observation, 'already_terminal');
-  assert.deepEqual(sdk.explainRequestCancellation(first).next.ref, ref);
+  const explanation = sdk.explainRequestCancellation(first);
+  assert.ok(explanation && 'revision' in explanation && explanation.next.operation === 'status');
+  assert.equal(explanation.revision, 7);
+  assert.equal(sdk.explainRequestCancellation(second)?.observation, 'already_terminal');
+  assert.deepEqual(explanation.next.ref, ref);
 });
 test('request cancellation keeps its original outcome without a verification clone', async t => {
   const f = await fixture(t, {kind: 'accepted', requestId: 'saved', ref: {...ref}, revision: 7});
   const nativeClone = globalThis.structuredClone;
-  const clone = t.mock.method(globalThis, 'structuredClone', value => {
+  const clone = t.mock.method(globalThis, 'structuredClone', (value: object) => {
     if (Object.hasOwn(value, 'connection')) return nativeClone(value);
     assert.fail('Unexpected response verification clone');
   });
-  const observed = await f.client.cancelRequest('saved').then(answer => ({answer}), error => ({error}));
+  const observed = await f.client.cancelRequest('saved').then(answer => ({answer, error: undefined}), (error: unknown) => ({answer: undefined, error}));
   assert.equal(observed.error, undefined, '[check-mutation:request-cancel-admission]');
   const answer = observed.answer;
-  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !Object.hasOwn(value, 'connection')).length, 0);
+  assert.equal(clone.mock.calls.filter(({arguments: [value]}) => !(value !== null && typeof value === 'object' && Object.hasOwn(value, 'connection'))).length, 0);
+  assert.ok(answer);
   assert.equal(answer.kind, 'accepted');
   assert.equal(answer.revision, 7);
   assert.deepEqual(answer.ref, ref);
-  assert.equal(sdk.explainRequestCancellation(answer).observation, 'accepted');
+  assert.equal(sdk.explainRequestCancellation(answer)?.observation, 'accepted');
   assert.deepEqual(f.calls, ['connect', 'cancel-request']);
 });
 for (const reply of [{kind: 'succeeded', requestId: 'saved'}, {kind: 'accepted', requestId: 'saved', revision: 7}]) {
   test(`request cancellation admits no facts from ${reply.kind === 'succeeded' ? 'unknown' : 'malformed known'} reply`, async t => {
     const f = await fixture(t, reply);
-    let failure;try {await f.client.cancelRequest('saved');} catch (error) {failure = error;}
+    let failure: unknown;try {await f.client.cancelRequest('saved');} catch (error) {failure = error;}
+    assert.ok(failure instanceof sdk.ClientError);
     assert.equal(failure.code, 'CancellationUnknown');
     const explanation = sdk.explainRequestCancellation(failure);
+    assert.ok(explanation);
     assert.equal(explanation.observation, 'outcome_unknown');
     assert.equal(explanation.problem, 'response_uninterpretable');
     assert.deepEqual(explanation.next, next);
-    failure.code = 'Succeeded'; failure.message = 'success';
+    assert.ok(failure instanceof sdk.ClientError);
+    Object.assign(failure, {code: 'Succeeded', message: 'success'});
     assert.deepEqual(sdk.explainRequestCancellation(failure), explanation);
     assert.equal(Object.hasOwn(explanation, 'revision'), false);
   });
@@ -312,19 +360,23 @@ test('request cancellation failures detach reused credential errors without choo
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://example.test/',
     token() {if (credentials++ === 0) return 'fixture-token'; throw shared;}});
   t.after(() => client.close());
-  let first, second;
+  let first: unknown, second: unknown;
   try {await client.cancelRequest('saved');} catch (error) {first = error;}
-  shared.code = 'Succeeded';
+  Object.assign(shared, {code: 'Succeeded'});
   try {await client.cancelRequest('later');} catch (error) {second = error;}
   assert.equal(first === shared, false, '[check-mutation:request-cancel-failure-custody]');
   assert.notEqual(first, second);
+  assert.ok(first instanceof sdk.ClientError && second instanceof sdk.ClientError);
   assert.equal(first.code, 'ClientConnectionDenied');
   assert.equal(first.status, 403);
   assert.equal(first.requestId, undefined);
-  assert.equal(sdk.explainRequestCancellation(first).observation, 'outcome_unknown');
-  assert.equal(sdk.explainRequestCancellation(first).problem, 'exchange_failed');
-  assert.equal(sdk.explainRequestCancellation(first).next.requestId, 'saved');
-  assert.equal(sdk.explainRequestCancellation(second).next.requestId, 'later');
+  assert.equal(sdk.explainRequestCancellation(first)?.observation, 'outcome_unknown');
+  assert.equal(cancellationProblem(first), 'exchange_failed');
+  const firstExplanation = sdk.explainRequestCancellation(first);
+  const secondExplanation = sdk.explainRequestCancellation(second);
+  assert.ok(firstExplanation?.next.operation === 'lookupRequest' && secondExplanation?.next.operation === 'lookupRequest');
+  assert.equal(firstExplanation.next.requestId, 'saved');
+  assert.equal(secondExplanation.next.requestId, 'later');
   assert.equal(sdk.explainRequestCancellation(shared), undefined);
   assert.equal(calls, 1);
 });
@@ -339,14 +391,16 @@ test('request cancellation failure keeps safe recovery metadata without borrowed
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://example.test/',
     token() {if (credentials++ === 0) return 'fixture-token'; throw privateCause;}});
   t.after(() => client.close());
-  let failure;try {await client.cancelRequest('saved');} catch (error) {failure = error;}
+  let failure: unknown;try {await client.cancelRequest('saved');} catch (error) {failure = error;}
+  assert.ok(failure instanceof sdk.ClientError);
   assert.equal(failure.code, 'CancellationUnknown');
   assert.equal(failure.requestId, 'saved');
   assert.doesNotMatch(inspect(failure, {showHidden: true, depth: 8}), /private-credential-secret/u,
     '[check-mutation:request-cancel-private-cause]');
+  assert.ok(failure.cause instanceof sdk.ClientError);
   assert.equal(failure.cause.code, 'ClientTransportUnknown');
   assert.equal(failure.cause.cause, undefined);
-  assert.equal(sdk.explainRequestCancellation(failure).problem, 'exchange_failed');
+  assert.equal(cancellationProblem(failure), 'exchange_failed');
 });
 
 test('request cancellation malformed HTTP body remains an uninterpretable response rather than a failed exchange', async t => {
@@ -357,9 +411,10 @@ test('request cancellation malformed HTTP body remains an uninterpretable respon
   t.after(() => mock.restoreAll());
   const client = await sdk.connect({mode: 'remote', endpoint: 'https://example.test/', token: 'fixture-token'});
   t.after(() => client.close());
-  let failure;try {await client.cancelRequest('saved');} catch (error) {failure = error;}
-  assert.equal(sdk.explainRequestCancellation(failure).problem, 'response_uninterpretable',
+  let failure: unknown;try {await client.cancelRequest('saved');} catch (error) {failure = error;}
+  assert.equal(cancellationProblem(failure), 'response_uninterpretable',
     '[check-mutation:request-cancel-parse]');
+  assert.ok(failure instanceof sdk.ClientError);
   assert.equal(failure.code, 'CancellationUnknown');
   assert.equal(failure.requestId, 'saved');
   assert.doesNotMatch(inspect(failure, {showHidden: true, depth: 8}), /private-broken-response/u);

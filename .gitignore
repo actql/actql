@@ -5307,3 +5307,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/window-scalar-source-input.mjs
 /scripts/graph-mean-source-input.test.d.mts
 /scripts/graph-mean-source-input.test.mjs
+/packages/sdk/owner-observations.test.d.mts
+/packages/sdk/owner-observations.test.mjs
+/packages/sdk/request-observation.test.d.mts
+/packages/sdk/request-observation.test.mjs
+/packages/sdk/response-capture.test.d.mts
+/packages/sdk/response-capture.test.mjs
+/packages/sdk/result-description.test.d.mts
+/packages/sdk/result-description.test.mjs
+/packages/sdk/structured-program-check-observations.test.d.mts
+/packages/sdk/structured-program-check-observations.test.mjs
