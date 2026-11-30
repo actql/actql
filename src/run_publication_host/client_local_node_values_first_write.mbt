@@ -45,8 +45,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     ClientJournalEncodingIssue,
   ],
   custody_lost : E,
-  fund_infer? : ((Int64, Int64) -> Bool)? = None,
-  current? : () -> Bool = () => true,
+  infer_materials? : ClientLocalNodeInferFirstWriteMaterials? = None,
 ) -> Result[ClientLocalNodeValuesFirstWrite, ClientRunJournalAppendIssue[E]] {
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
@@ -113,8 +112,8 @@ pub fn[E] prepare_client_local_node_values_first_write(
     _ => return Err(InvalidOriginal)
   }
   let (publication_policy, materials_cid, task_materials) = match
-    original.infer_materials {
-    None =>
+    (original.infer_materials, infer_materials) {
+    (None, None) =>
       match
         encode_client_source_free_policy_originals(
           selected_policy.result_policy,
@@ -126,8 +125,10 @@ pub fn[E] prepare_client_local_node_values_first_write(
         Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
         Err(_) => return Err(InvalidOriginal)
       }
-    Some(material) => {
-      guard fund_infer is Some(fund) else { return Err(CapacityExceeded) }
+    (Some(material), Some(selected)) if physical_equal(
+        material,
+        selected.original,
+      ) => {
       for chunk_key in client_task_material_read_keys(key) {
         match observe_header("client_task_run_materials", chunk_key) {
           Ok(None) => ()
@@ -135,13 +136,9 @@ pub fn[E] prepare_client_local_node_values_first_write(
           Err(issue) => return Err(Observation(issue))
         }
       }
-      match
-        prepare_node_infer_first_run_materials(material, key, fund, current) {
-        Ok((policy, cid, rows)) => (policy, Some(cid), rows)
-        Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
-        Err(_) => return Err(InvalidOriginal)
-      }
+      (selected.publication_policy, Some(selected.cid), selected.rows)
     }
+    _ => return Err(InvalidOriginal)
   }
   let run = match
     encode_client_run_journal_append_with_policy(

@@ -106,7 +106,10 @@ fn verify_node_infer_first_write(
   ).unwrap()
   let quotes : Array[(Int64, Int64)] = []
   let header_keys : Array[(String, String)] = []
-  fn select(refuse : Bool, orphan : Bool) {
+  fn select(
+    materials : ClientLocalNodeInferFirstWriteMaterials?,
+    orphan : Bool,
+  ) {
     prepare_client_local_node_values_first_write(
       admitted,
       installed,
@@ -133,18 +136,30 @@ fn verify_node_infer_first_write(
       },
       (_, _, _) => Ok(()),
       "custody lost",
-      fund_infer=Some((held, scratch) => {
-        quotes.push((held, scratch))
-        !refuse
-      }),
+      infer_materials=materials,
     )
   }
-  assert_true(select(false, true) is Err(Observation("custody lost")))
-  assert_eq(quotes.length(), 0)
-  assert_true(select(true, false) is Err(Encoding(CapacityExceeded)))
+  fn construct(refuse : Bool, original : ClientCapturedInferRunMaterials) {
+    prepare_client_local_node_infer_first_write_materials(
+      original,
+      (held, scratch) => {
+        quotes.push((held, scratch))
+        !refuse
+      },
+      () => true,
+    )
+  }
+  assert_true(construct(true, material) is Err(CapacityExceeded))
   assert_eq(quotes.length(), 1)
+  assert_eq(header_keys.length(), 0)
+  let paid = construct(false, material).unwrap()
+  let other = construct(false, { ..material, request: equivalent, }).unwrap()
+  let paid_quotes = quotes.length()
+  assert_true(select(Some(other), false) is Err(InvalidOriginal))
+  assert_true(select(Some(paid), true) is Err(Observation("custody lost")))
+  assert_eq(quotes.length(), paid_quotes)
   header_keys.clear()
-  let staged = select(false, false).unwrap()
+  let staged = select(Some(paid), false).unwrap()
   assert_eq(
     header_keys,
     [

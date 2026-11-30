@@ -1,16 +1,36 @@
 ///|
-/// Stage the original material chunks and policy packet on the funding of
-/// this first Write. The compiled Source closure is kept with source-backed
-/// runs. Source-free runs keep the original policy on their compilation.
-fn prepare_node_infer_first_run_materials(
+/// Paid material bodies that the same Request can use in its first Write.
+struct ClientLocalNodeInferFirstWriteMaterials {
+  original : ClientCapturedInferRunMaterials
+  publication_policy : String
+  cid : String
+  rows : Array[(String, Bytes)]
+}
+
+///|
+pub fn client_local_node_infer_first_write_matches_run(
   material : ClientCapturedInferRunMaterials,
-  key : String,
+  prepared : PreparedClientProgram,
+  request : ClientRequestIdentity,
+  compilation : ClientRunCompilation,
+) -> Bool {
+  physical_equal(material.request, request) &&
+  compilation is Tasks(_) &&
+  client_compiled_run_matches_pure_compilation(
+    material.compiled,
+    prepared,
+    compilation,
+  )
+}
+
+///|
+/// Construct paid bytes from the accepted compiler and material before
+/// opening the Write. Later storage observation joins the same original.
+pub fn prepare_client_local_node_infer_first_write_materials(
+  material : ClientCapturedInferRunMaterials,
   fund : (Int64, Int64) -> Bool,
   current : () -> Bool,
-) -> Result[
-  (String, String, Array[(String, Bytes)]),
-  ClientJournalEncodingIssue,
-] {
+) -> Result[ClientLocalNodeInferFirstWriteMaterials, ClientJournalEncodingIssue] {
   guard current() &&
     client_task_material_original_construction_capacity(material.wire)
     is Some((retained, scratch)) &&
@@ -49,7 +69,7 @@ fn prepare_node_infer_first_run_materials(
   let captured = match
     capture_client_task_materials_original(
       material,
-      key,
+      client_request_scope_cid(material.request),
       material.wire,
       () => {
         // Fund the source-free checked policy admission before packet encoding.
@@ -97,7 +117,7 @@ fn prepare_node_infer_first_run_materials(
   ).unwrap()
   guard @execution.preparation_representation_cost({
       record_headers: 2L + 2L * count,
-      reference_slots: 8L + 2L * count,
+      reference_slots: 9L + 2L * count,
       scalar_words: 0L,
       owned_utf16_units: 0L,
       owned_wire_bytes: bytes.to_int64(),
@@ -108,5 +128,10 @@ fn prepare_node_infer_first_run_materials(
     return Err(CapacityExceeded)
   }
   let rows = chunks.map(chunk => (chunk.0, @utf8.encode(chunk.1)))
-  Ok((captured.publication_policy_originals, captured.cid, rows))
+  Ok({
+    original: material,
+    publication_policy: captured.publication_policy_originals,
+    cid: captured.cid,
+    rows,
+  })
 }

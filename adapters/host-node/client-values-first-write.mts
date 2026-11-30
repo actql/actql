@@ -1,7 +1,7 @@
 import type {bindLocalSqliteStore} from '../store-local/local-sqlite-store.mjs';
 import {observeOriginalLocalPublisherDatabase} from '../store-local/publication-store.mjs';
 import {
-  bindDeliveryStorageRead, encodeJournalWord64, journalNonnegativeI64, stageSdkDeliveryStoragePlan,
+  bindDeliveryStorageRead, encodeJournalWord64, stageSdkDeliveryStoragePlan,
 } from '../host-common/runtime-result-delivery-control.mjs';
 import {checked, type SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import type {runtimeCore} from '../host-common/runtime-core.mjs';
@@ -45,10 +45,12 @@ type Runtime = Readonly<{
     runStartedAt: string, nowLow: number, nowHigh: number,
     withAuthority: (use: (custody: object, authenticate: Authenticate) => Result) => Result,
     read: ReadBody, fundDecode: FundDecode, current: () => boolean, inferMaterials?: object): unknown;
+  clientPrepareNodeModelFirstWriteMaterials?(managed: object, prepared: object, request: object,
+    material: object, current: () => boolean): unknown;
   clientPrepareNodeValuesFirstWrite(admitted: object, installedPolicy: object, retention: object,
     publication: NodeValuesPublicationBinding, maxRecords: number,
     read: ReadBody, header: ReadHeader, fundConstruction: FundConstruction, current: () => boolean,
-    fundInfer?: (retainedLow: number, retainedHigh: number, scratchLow: number, scratchHigh: number) => boolean): unknown;
+    inferMaterials?: object): unknown;
   clientVisitNodeValuesFirstWriteStorage(plan: object, ...callbacks: Parameters<VisitStorage>): boolean;
   clientConfirmNodeValuesFirstWrite(plan: object, referenceWire: string, scope: string,
     withAuthentication: (use: (authenticate: Authenticate) => Result) => Result,
@@ -75,7 +77,7 @@ type Admission = Originals & Readonly<{
   fundBody: FundBody;
   fundDecode: FundDecode;
   fundConstruction: FundConstruction;
-  infer?: Readonly<{original: object; fund(retained: bigint, scratch: bigint): boolean}>;
+  infer?: Readonly<{original: object; material: object}>;
 }>;
 
 function rawOriginal(outcome: unknown): object & {then?: never} {
@@ -147,8 +149,7 @@ export function installNodeValuesFirstWrite(moon: unknown, store: Store, epoch: 
           read, fundDecode, authorized, infer?.original));
         const plan = rawOriginal(runtime.clientPrepareNodeValuesFirstWrite(admitted, input.installedPolicy.original, input.retention,
           input.selectPublicationBinding(input.definition), maxRecords, read, currentHeader(rows), fundConstruction, authorized,
-          infer === undefined ? undefined : (retainedLow, retainedHigh, scratchLow, scratchHigh) =>
-            infer.fund(journalNonnegativeI64([retainedLow, retainedHigh]), journalNonnegativeI64([scratchLow, scratchHigh]))));
+          infer?.material));
         stageSdkDeliveryStoragePlan(rows, (guard, mutation) =>
           runtime.clientVisitNodeValuesFirstWriteStorage(plan, guard, mutation));
         if (!authorized()) throw new Error('ClientNodeValuesCurrentRefused');
@@ -194,6 +195,8 @@ type ModelRetentionOriginal = {
   journal: Pick<NodeValuesJournal, 'store' | 'epoch' | 'withPublisherInstallation'>;
   installedPolicy: NodeValuesInstalledPolicy; managedRun: object; prepared: object; request: object;
   policy: ModelRetention; accepted: boolean;
+  materials?: object;
+  materialsRefusal?: Readonly<{cause: unknown}>;
 };
 const modelRetentions = new WeakMap<object, ModelRetentionOriginal>();
 
@@ -219,7 +222,6 @@ type PlanAdmission = Omit<Admission,
 type ModelPlanAdmission = Omit<PlanAdmission, 'compilation'> &
   Pick<Admission, 'prepared' | 'installedPolicy'> & Readonly<{
     managedRun: object;
-    fundMaterials: NonNullable<Admission['infer']>['fund'];
   }>;
 
 // The same checked Plan used by the installed publisher supplies first-write
@@ -249,9 +251,11 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
   };
   return Object.assign(admitValues, {
     model(plan: ModelPlan, input: ModelPlanAdmission): AcceptedNodeValuesFirstWrite {
-      const {prepared, request, managedRun, installedPolicy, fundMaterials} = input;
+      const {prepared, request, managedRun, installedPolicy} = input;
+      const runtime = moon as Runtime;
+      const prepareMaterials = runtime.clientPrepareNodeModelFirstWriteMaterials;
       if (plan.kind !== 'infer' || plan.requestIdentity !== request ||
-          modelRetentions.get(plan)?.accepted === true || input.current() !== true) {
+          modelRetentions.get(plan)?.accepted === true || typeof prepareMaterials !== 'function' || input.current() !== true) {
         throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
       }
       const material = plan.originalInferRun;
@@ -278,9 +282,22 @@ export function installNodeValuesPlanFirstWrite(moon: unknown,
             policy: Object.freeze({dataPolicyCid: selectedPolicy.dataPolicyCid, retention})});
           return retention;
         }, (compiled, definition, originalRetention, compilation) => {
-            if (compilation === undefined) throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
-            return write({...input, compiled, compilation, definition, retention: originalRetention,
-              runStartedAt: plan.createdAt, infer: {original: material, fund: fundMaterials}});
+          const original = modelRetentions.get(plan);
+          if (compilation === undefined || original === undefined) {
+            throw new TypeError('ClientNodeModelFirstWritePlanUnavailable');
+          }
+          if (original.materialsRefusal !== undefined) throw original.materialsRefusal.cause;
+          if (original.materials === undefined) {
+            try {
+              original.materials = rawOriginal(Reflect.apply(prepareMaterials, runtime,
+                [managedRun, prepared, request, material, input.current]));
+            } catch (cause) {
+              original.materialsRefusal = {cause};
+              throw cause;
+            }
+          }
+          return write({...input, compiled, compilation, definition, retention: originalRetention,
+            runStartedAt: plan.createdAt, infer: {original: material, material: original.materials}});
         }, {material, prepared, request});
       });
       const retention = modelRetentions.get(plan);
