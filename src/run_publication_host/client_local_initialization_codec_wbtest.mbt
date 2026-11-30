@@ -38,6 +38,10 @@ test "original initialization chain preserves independently fixed Native preimag
     @sha.hex(init),
     "d7b077fa3a803302e5a5374ca5dc71ea879876760af126b7e1c0eaf16d9cf46b",
   )
+  assert_eq(
+    client_local_initialization_record_nonce(init).unwrap(),
+    initialization_fixture_physical().nonce,
+  )
   let custody = client_local_configuration_custody_body(init, (9UL, 10UL, 270L)).unwrap()
   assert_eq(
     custody, b"{\"device\":\"9\",\"inode\":\"10\",\"intent_cid\":\"sha256:d7b077fa3a803302e5a5374ca5dc71ea879876760af126b7e1c0eaf16d9cf46b\",\"size\":\"270\",\"version\":\"actql-native-local-configuration-custody/0.1\"}",
@@ -67,11 +71,19 @@ test "original record CID inputs preserve Native physical crypto issuance bounda
   ]).unwrap()
   assert_eq(fields[2], "sha256:" + "a".repeat(64))
   assert_true(
-    client_local_initialization_record_body([]) is Err(InvalidOriginal),
+    client_local_initialization_record_nonce(custody) is Err(InvalidOriginal),
   )
+  let keys = client_local_initialization_record_keys()
+  let fields = client_local_original_record_fields(
+    initialization_fixture_body(),
+    keys,
+  ).unwrap()
+  fields[3] = "G".repeat(64)
+  let malformed = client_local_original_record_body(
+    keys.mapi((i, key) => (key, fields[i])),
+  ).unwrap()
   assert_true(
-    client_local_initialization_record_body(Array::make(17, "x"))
-    is Err(InvalidOriginal),
+    client_local_initialization_record_nonce(malformed) is Err(InvalidOriginal),
   )
 }
 

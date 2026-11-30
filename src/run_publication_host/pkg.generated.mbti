@@ -1341,7 +1341,9 @@ pub fn client_local_initial_signing_payload_body(ClientLocalInitialSigningPayloa
 
 pub fn client_local_initialization_body(@execution_authorization.AdmittedAccountConfiguration, Bytes, Bytes, ClientLocalInitializationPhysical) -> Result[Bytes, ClientLocalOriginalCodecIssue]
 
-pub fn client_local_initialization_record_body(Array[String]) -> Result[Bytes, ClientLocalOriginalCodecIssue]
+pub fn client_local_initialization_record_body(@execution_authorization.AdmittedAccountConfiguration, ClientLocalInitializationPhysical, content_cid~ : String, settings_cid~ : String) -> Result[Bytes, ClientLocalOriginalCodecIssue]
+
+pub fn client_local_initialization_record_nonce(Bytes) -> Result[String, ClientLocalOriginalCodecIssue]
 
 pub fn client_local_journal_adoption_point() -> ClientJournalPhysicalBodyTarget
 

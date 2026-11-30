@@ -165,72 +165,62 @@ fn begin_native_local_host_adoption_original(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let keys = [
-    "account_id", "configuration_cid", "content_cid", "nonce", "parent_device", "parent_inode",
-    "root_device", "root_inode", "settings_cid", "source_device", "source_file",
-    "source_inode", "source_path", "source_root_device", "source_root_inode", "source_size",
-    "state_name", "version",
-  ]
-  let expected = [
-    account_id,
-    configuration.configuration_cid(),
-    content_cid,
-    "",
-    parent_ownership.device.to_string(),
-    parent_ownership.inode.to_string(),
-    created.device.to_string(),
-    created.inode.to_string(),
-    settings.manifest_cid,
-    source_generation.device.to_string(),
-    source_name,
-    source_generation.inode.to_string(),
-    source_path,
-    source_ownership.device.to_string(),
-    source_ownership.inode.to_string(),
-    source_generation.size.to_string(),
-    state_name,
-    "actql-native-local-host-initialization/0.1",
-  ]
-  let (intent_body, intent_generation, nonce) = match original {
-    None => {
-      let nonce = match crypto.random_bytes(32) {
+  let retained = match original {
+    None => None
+    Some(_) =>
+      match local_adoption_read(root, "initialization.json", 8192L) {
+        Ok(value) => Some(value)
+        Err(issue) => return Err(issue)
+      }
+  }
+  let nonce = match retained {
+    None =>
+      match crypto.random_bytes(32) {
         Ok(value) => epoch_hex(value)
         Err(issue) => return Err(Crypto(issue))
       }
-      expected[3] = nonce
-      let body = match
-        @host.client_local_initialization_record_body(expected).map_err(_ => {
-          NativeLocalAdoptionIssue::Encoding
-        }) {
+    Some((body, _)) =>
+      match @host.client_local_initialization_record_nonce(body) {
         Ok(value) => value
+        Err(@host.Encoding) => return Err(Encoding)
+        Err(_) => return Err(CustodyLost)
+      }
+  }
+  let physical : @host.ClientLocalInitializationPhysical = {
+    nonce,
+    parent: (parent_ownership.device, parent_ownership.inode),
+    root: (created.device, created.inode),
+    source_root: (source_ownership.device, source_ownership.inode),
+    source_file: source_name,
+    source_path,
+    source_generation: (
+      source_generation.device,
+      source_generation.inode,
+      source_generation.size,
+    ),
+    state_name,
+  }
+  let expected = match
+    @host.client_local_initialization_record_body(
+      configuration,
+      physical,
+      content_cid~,
+      settings_cid=settings.manifest_cid,
+    ) {
+    Ok(value) => value
+    Err(_) => return Err(Encoding)
+  }
+  let (intent_body, intent_generation) = match retained {
+    None =>
+      match local_adoption_write(root, "initialization.json", expected) {
+        Ok(generation) => (expected, generation)
         Err(issue) => return Err(issue)
       }
-      let generation = match
-        local_adoption_write(root, "initialization.json", body) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
+    Some((body, generation)) => {
+      if body != expected {
+        return Err(SourceChanged)
       }
-      (body, generation, nonce)
-    }
-    Some(_) => {
-      let (body, generation) = match
-        local_adoption_read(root, "initialization.json", 8192L) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      let fields = match local_adoption_fields(body, keys) {
-        Ok(value) => value
-        Err(issue) => return Err(issue)
-      }
-      if epoch_hex_bytes(fields[3]) is None {
-        return Err(CustodyLost)
-      }
-      for i in 0..<keys.length() {
-        if i != 3 && fields[i] != expected[i] {
-          return Err(SourceChanged)
-        }
-      }
-      (body, generation, fields[3])
+      (body, generation)
     }
   }
   let intent_cid = match local_adoption_digest(crypto, intent_body) {
@@ -238,20 +228,6 @@ fn begin_native_local_host_adoption_original(
     Err(issue) => return Err(issue)
   }
   let canonical_journal = if canonical_journal {
-    let physical : @host.ClientLocalInitializationPhysical = {
-      nonce,
-      parent: (parent_ownership.device, parent_ownership.inode),
-      root: (created.device, created.inode),
-      source_root: (source_ownership.device, source_ownership.inode),
-      source_file: source_name,
-      source_path,
-      source_generation: (
-        source_generation.device,
-        source_generation.inode,
-        source_generation.size,
-      ),
-      state_name,
-    }
     match
       @host.select_client_local_journal_installation(
         configuration,
