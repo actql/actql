@@ -6007,3 +6007,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/evidence.mjs
 /proofs/relation-pipeline/evidence.test.d.mts
 /proofs/relation-pipeline/evidence.test.mjs
+/proofs/relation-pipeline/ci-artifacts.d.mts
+/proofs/relation-pipeline/ci-artifacts.mjs

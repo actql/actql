@@ -187,6 +187,7 @@
     "proofs/relation-pipeline/rename.test.mts",
     "proofs/relation-pipeline/evidence.mts",
     "proofs/relation-pipeline/evidence.test.mts",
+    "proofs/relation-pipeline/ci-artifacts.mts",
     "proofs/relation-chain/mutation-retirement.test.mts",
     "proofs/bounded-session/mutation-command.mts",
     "proofs/bounded-session/native-command.mts",
