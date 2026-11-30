@@ -5839,3 +5839,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/duckdb/node/test/equivalent-admission.test.mjs
 /adapters/connectors/duckdb/node/test/equivalent-capacity.test.d.mts
 /adapters/connectors/duckdb/node/test/equivalent-capacity.test.mjs
+/packages/provider-ai-sdk/admitted-native-decision.test.d.mts
+/packages/provider-ai-sdk/admitted-native-decision.test.mjs
+/packages/provider-ai-sdk/projected-native-decision.test.d.mts
+/packages/provider-ai-sdk/projected-native-decision.test.mjs
+/packages/provider-ai-sdk/sdk-phase-alias.test.d.mts
+/packages/provider-ai-sdk/sdk-phase-alias.test.mjs
+/packages/provider-ai-sdk/selected-service-retention.test.d.mts
+/packages/provider-ai-sdk/selected-service-retention.test.mjs
+/packages/provider-ai-sdk/unused-decoded-retirement.test.d.mts
+/packages/provider-ai-sdk/unused-decoded-retirement.test.mjs

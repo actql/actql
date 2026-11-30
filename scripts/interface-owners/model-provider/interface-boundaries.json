@@ -217,7 +217,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -468,7 +468,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -869,7 +869,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -1053,7 +1053,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -1343,7 +1343,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -1633,7 +1633,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -2338,7 +2338,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -2504,7 +2504,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
@@ -2857,7 +2857,7 @@
                 "anchor": "if (pending || saving !== undefined || reconciliationPending)"
               },
               {
-                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mjs",
+                "path": "packages/provider-ai-sdk/admitted-native-decision.test.mts",
                 "anchor": "cancellation"
               }
             ],
