@@ -16,8 +16,9 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
+  authoredDigest: '8e979337bcd0942646a5197cceb6b3aeb8aa23f98322ebc6e2210192b83442f5',
   previousAuthoredDigests: Object.freeze([
+    '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
     'e39f412d59f983ba637ed27eff307a06d49dbaf2e5a1efd661a646f0a85a9d16',
     'fd761c32b7c8867f9239632f705013a0f4f2f6d41b6dff39911bdacae833c503',
     '6223aaae0c1f23cde4d33a07de07f5af45347bf67f1efadf541c83a261a954d4',
@@ -73,6 +74,8 @@ export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.m
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
 export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
 export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
+export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
+export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -90,7 +93,7 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
   mutationInventoryRuntime,
   'proofs/ci-evidence/mutation-observation.mjs',
-  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', 'proofs/ci-evidence/transport.mjs', 'proofs/ci-evidence/final.mjs',
+  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', proofOriginTransportRuntime, 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
   'proofs/ci-evidence/Reuse.lean', 'proofs/ci-evidence/Claims.lean',
   'package.json', 'package-lock.json',
@@ -107,6 +110,7 @@ const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [planCheckerRuntime, planCheckerOriginal],
+  [proofOriginTransportRuntime, proofOriginTransportOriginal],
   ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
   ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],

@@ -1,29 +1,42 @@
 import assert from 'node:assert/strict';
-import { lstatSync, readFileSync } from 'node:fs';
+import {lstatSync, readFileSync, type BigIntStats} from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { canonicalJson, fileDigest, maxCapacityReportBytes, noLinks, safePath } from './ci-artifacts.mjs';
 import { hash } from './inventory.mjs';
 import {capacityPartIds} from './proof-parts.mjs';
+type DigestWork = {requests: number; fullHashes: number; hashedBytes: number; reused: number};
+type EvidenceRead = ((path: string) => Buffer) & Readonly<{
+  resolveArtifact(path: string): string;
+  artifactDigest(path: string): string;
+  artifactDigestWork(): Readonly<DigestWork>;
+}>;
+type EvidenceReader = {local(path: string): string; read: EvidenceRead; report(path: string): unknown};
+type ArtifactIdentity = Pick<BigIntStats, 'dev' | 'ino' | 'mode' | 'size' | 'mtimeNs' | 'ctimeNs' | 'nlink'>;
+
 const prefix = '.artifacts/relation-pipeline/';
-export function pipelineEvidenceReader(directory, sourceRoot = fileURLToPath(new URL('../../', import.meta.url))) {
-  const local = path => {
+export function pipelineEvidenceReader(
+  directory: string, sourceRoot: string = fileURLToPath(new URL('../../', import.meta.url)),
+): EvidenceReader {
+  const local = (path: string) => {
     assert(path.startsWith(prefix), 'Non-local evidence reference');
     return join(directory, safePath(path.slice(prefix.length)));
   };
-  const read = path => readFileSync(path.startsWith(prefix) ? local(path) : join(sourceRoot,safePath(path)));
+  const read = ((path: string) => readFileSync(path.startsWith(prefix) ? local(path) : join(sourceRoot, safePath(path)))) as EvidenceRead;
   // Native inspection tools need the SAME verified physical input that this
   // reader opens, including before relocated parts have been joined.
   Object.defineProperty(read,'resolveArtifact',{value:local});
-  const digests = new Map(), work = { requests: 0, fullHashes: 0, hashedBytes: 0, reused: 0 };
-  const identity = stat => Object.fromEntries(['dev', 'ino', 'mode', 'size', 'mtimeNs', 'ctimeNs', 'nlink']
-    .map(key => [key, stat[key]]));
-  const fullDigest = path => {
+  const digests = new Map<string, {digest: string; identity: ArtifactIdentity}>(),
+    work: DigestWork = {requests: 0, fullHashes: 0, hashedBytes: 0, reused: 0};
+  const identity = (stat: BigIntStats) => Object.fromEntries(
+    (['dev', 'ino', 'mode', 'size', 'mtimeNs', 'ctimeNs', 'nlink'] as const)
+      .map(key => [key, stat[key]])) as ArtifactIdentity;
+  const fullDigest = (path: string) => {
     const bytes = read(path), digest = hash(bytes);
     work.fullHashes++; work.hashedBytes += Buffer.byteLength(bytes);
     return digest;
   };
-  Object.defineProperty(read, 'artifactDigest', { value(path) {
+  Object.defineProperty(read, 'artifactDigest', {value(path: string) {
     work.requests++;
     const file = local(path);
     // Only the original content-addressed capacity binaries use this scope.
@@ -47,7 +60,7 @@ export function pipelineEvidenceReader(directory, sourceRoot = fileURLToPath(new
     return digest;
   } });
   Object.defineProperty(read, 'artifactDigestWork', { value: () => Object.freeze({ ...work }) });
-  const report = path => canonicalJson(join(directory, safePath(path)),
+  const report = (path: string) => canonicalJson(join(directory, safePath(path)),
     capacityPartIds.some(id => path === `capacity/parts/${id}.json`) ? maxCapacityReportBytes : 32 * 1024 ** 2);
   return {local, read, report};
 }

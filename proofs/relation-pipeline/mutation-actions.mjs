@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import {lstatSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {gitTree, hash, planCheckerOriginal, planCheckerRuntime, proofToolingInputs} from '../ci-evidence/inputs.mjs';
+import {gitTree, hash, planCheckerOriginal, planCheckerRuntime, proofOriginTransportOriginal,
+  proofOriginTransportRuntime, proofToolingInputs} from '../ci-evidence/inputs.mjs';
 import {checkPlan} from '../ci-evidence/check.mjs';
 import {mutationNamesByPart, planDigest} from './proof-parts.mjs';
 import {inspectMutationPart, inspectArchivedMutationPart, mutationReportPath} from './mutation-parts.mjs';
@@ -19,7 +20,7 @@ const directories = ['src', 'vendor', 'proofs/bounded-session', 'proofs/relation
 const checkerFiles = [planCheckerRuntime, 'proofs/ci-evidence/Reuse.lean',
   'proofs/ci-evidence/Claims.lean', 'proofs/ci-evidence/inputs.mjs',
   'proofs/ci-evidence/package-configurations.mjs', 'proofs/ci-evidence/receipts.mjs',
-  'proofs/ci-evidence/transport.mjs', 'scripts/ci-artifact-reader.mjs', 'scripts/ci-main-base.mjs'];
+  proofOriginTransportRuntime, 'scripts/ci-artifact-reader.mjs', 'scripts/ci-main-base.mjs'];
 const residual = Object.freeze([
   'pipeline-runtime: inherited environment, OS/loader/libraries and external compiler tools are not closed',
   'pipeline-workspace: mutable build state and execution-time filesystem inputs need an isolated contract',
@@ -66,8 +67,10 @@ export function mutationSourceInputs({tree, source, root}) {
   assert.equal(source.digest, digest(source.sources), 'Pipeline snapshot digest differs');
   const tooling = proofToolingInputs(tree, checkerFiles);
   assert.equal(tooling.unresolved.length, 0, 'Ambiguous pipeline tooling source');
-  if (tree.entries.has(planCheckerOriginal))
-    emitted.set(planCheckerRuntime, runtimeEmit(tree, planCheckerOriginal, planCheckerRuntime));
+  for (const [authored, runtime] of [[planCheckerOriginal, planCheckerRuntime],
+    [proofOriginTransportOriginal, proofOriginTransportRuntime]]) {
+    if (tree.entries.has(authored)) emitted.set(runtime, runtimeEmit(tree, authored, runtime));
+  }
   const selected = [...new Set([...paths, ...tooling.paths])].sort();
   for (const path of selected) {
     const entry = tree.entries.get(path);

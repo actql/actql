@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {signatureRoleIdentityOracle} from './sga-signature-role-identity-oracle.mjs';
-export const nearestJoinIdentityOracle = (options = {}) => signatureRoleIdentityOracle({
+export const nearestJoinIdentityOracle = (options: Parameters<typeof signatureRoleIdentityOracle>[0] = {}) => signatureRoleIdentityOracle({
   beforePath:'scripts/fixtures/pre-nearest-join-values-identities.json',
   sourceRevision:'authored-nearest-join-continuation',...options,
 });

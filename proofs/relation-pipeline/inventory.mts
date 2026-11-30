@@ -71,7 +71,7 @@ const pipelineTypeScriptStems = [
   'rename.test',
   'evidence',
   'evidence.test',
-  'ci-artifacts',
+  'ci-artifacts', 'evidence-reader',
   'capacity/parent-control/native-code-disassembly',
   'capacity/parent-control/native-code-disassembly.test',
   'capacity/parent-control/native-code-inspection',

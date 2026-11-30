@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {signatureRoleIdentityOracle} from './sga-signature-role-identity-oracle.mjs';
-export const timeSeriesPrimaryIdentityOracle=(options={})=>signatureRoleIdentityOracle({
+export const timeSeriesPrimaryIdentityOracle=(options: Parameters<typeof signatureRoleIdentityOracle>[0] = {})=>signatureRoleIdentityOracle({
   beforePath:'scripts/fixtures/pre-time-series-primary-values-identities.json',
   sourceRevision:'authored-time-series-primary',...options,
 });

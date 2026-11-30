@@ -5,14 +5,21 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {test} from 'node:test';
+import type {TestContext} from 'node:test';
 import {canonicalText} from './check-canonical-json.mjs';
 import {inspectNativeModelCustody, withMissingNativeModelFixtureCell} from './fixtures/native-model-custody-observation.mjs';
 
-const knownCid = text => 'sha256:' + createHash('sha256').update(text).digest('hex');
+const knownCid = (text: string) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 const recordTable = 'CREATE TABLE actql_records (namespace TEXT, record_key TEXT, revision INTEGER, body BLOB,' +
   ' PRIMARY KEY(namespace,record_key))';
 
-async function writeControlledRecords(t, {terminal = false, dependent = null, singleEffect = false} = {}) {
+type FixtureOptions = {terminal?: boolean; dependent?: 'completed' | 'lost-reply' | 'rate-limited' | null;
+  singleEffect?: boolean};
+type CustodyReadback = Awaited<ReturnType<typeof inspectNativeModelCustody>>;
+type DependencyProducer = {slots: readonly {attempt_cid: string}[]};
+
+async function writeControlledRecords(t: TestContext,
+  {terminal = false, dependent = null, singleEffect = false}: FixtureOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'native-model-custody-test-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const journalPath = join(root, 'journal.sqlite3'), storePath = join(root, 'store.sqlite3');
@@ -43,7 +50,7 @@ async function writeControlledRecords(t, {terminal = false, dependent = null, si
   const publicationContracts = (terminal || dependent === 'lost-reply' ? [] : ['run receipt', 'result manifest', 'result artifact']).map(role => ({
     identity: knownCid(role), wire: JSON.stringify({fixture: role}),
   }));
-  const records = [];
+  const records: [namespace: string, key: string, body: Uint8Array][] = [];
   const store = new DatabaseSync(storePath);
   let rawKey;
   let storeBinding;
@@ -211,19 +218,20 @@ test('Model custody detects changed Raw bytes and refuses foreign holdings', asy
   const store = new DatabaseSync(query.storePath);
   try {
     const statement = store.prepare("SELECT body FROM actql_records WHERE namespace='model_evidence_custody' AND record_key=?");
-    const envelope = JSON.parse(Buffer.from(statement.get(rawKey).body).toString('utf8'));
+    const envelope = JSON.parse(Buffer.from(statement.get(rawKey!)!.body as Uint8Array).toString('utf8'));
     envelope.ciphertext = Buffer.from('other encrypted fixture bytes').toString('base64');
     assert.equal(store.prepare("UPDATE actql_records SET body=? WHERE namespace='model_evidence_custody' AND record_key=?")
-      .run(Buffer.from(JSON.stringify(envelope)), rawKey).changes, 1);
+      .run(Buffer.from(JSON.stringify(envelope)), rawKey!).changes, 1);
   } finally { store.close(); }
   const changed = await inspectNativeModelCustody(query);
-  const rawCid = snapshot => snapshot.observed.find(item => item.rawHolding === rawKey).encryptedRawCid;
+  const rawCid = (snapshot: CustodyReadback) =>
+    snapshot.observed.find(item => item.rawHolding === rawKey)!.encryptedRawCid;
   assert.notEqual(rawCid(changed), rawCid(before));
 
   const moved = new DatabaseSync(query.storePath);
   try {
     assert.equal(moved.prepare("UPDATE actql_records SET record_key=? WHERE namespace='model_evidence_custody' AND record_key=?")
-      .run(knownCid('wrong raw holding'), rawKey).changes, 1);
+      .run(knownCid('wrong raw holding'), rawKey!).changes, 1);
   } finally { moved.close(); }
   await assert.rejects(inspectNativeModelCustody(query), {message: 'Missing or repeated original Model Store holding'});
 });
@@ -251,12 +259,12 @@ test('strict terminal custody binds the exact Run, settled Raw and no Result', a
   const {query} = await writeControlledRecords(t, {terminal: true});
   const before = await inspectNativeModelCustody({...query, runId: undefined});
   assert.equal(before.runId, query.runId);
-  assert.equal(before.terminalRun.state.status, 'failed');
-  assert.equal(before.terminalRun.state.revision, 0);
-  assert.deepEqual(before.terminalRun.state.terminal_error, query.terminal.diagnostic);
+  assert.equal(before.terminalRun!.state.status, 'failed');
+  assert.equal(before.terminalRun!.state.revision, 0);
+  assert.deepEqual(before.terminalRun!.state.terminal_error, query.terminal!.diagnostic);
   assert.deepEqual(await inspectNativeModelCustody(query), before);
   await assert.rejects(inspectNativeModelCustody({...query,
-    terminal: {...query.terminal, submissionId: knownCid('foreign submission')}}), /original terminal Submission/u);
+    terminal: {...query.terminal!, submissionId: knownCid('foreign submission')}}), /original terminal Submission/u);
 
   const store = new DatabaseSync(query.storePath);
   try {
@@ -271,12 +279,12 @@ test('strict terminal custody refuses a different same-shape Raw locator', async
   const db = new DatabaseSync(query.journalPath);
   try {
     const get = db.prepare("SELECT body FROM actql_records WHERE namespace='client_submitted_intents' AND record_key=?");
-    const {body} = get.get(query.terminal.submissionId);
-    const row = JSON.parse(Buffer.from(body).toString('utf8'));
+    const {body} = get.get(query.terminal!.submissionId)!;
+    const row = JSON.parse(Buffer.from(body as Uint8Array).toString('utf8'));
     const saved = JSON.parse(row.run_state_original);
     row.run_state_original = canonicalText({...saved, model_failure_raw_cid: knownCid('foreign exact shape Raw')});
     db.prepare("UPDATE actql_records SET body=? WHERE namespace='client_submitted_intents' AND record_key=?")
-      .run(Buffer.from(canonicalText(row)), query.terminal.submissionId);
+      .run(Buffer.from(canonicalText(row)), query.terminal!.submissionId);
   } finally { db.close(); }
   await assert.rejects(inspectNativeModelCustody(query), /Expected values to be strictly equal/u);
 });
@@ -285,13 +293,13 @@ test('strict terminal custody refuses a different same-shape Raw locator', async
 test('dependent custody binds the original confirmed producer to the receiving Entry', async t => {
   const {query} = await writeControlledRecords(t, {dependent: 'completed'});
   const snapshot = await inspectNativeModelCustody(query);
-  assert.equal(snapshot.receiver.attempt, query.attempts[1]);
-  assert.equal(snapshot.receiver.provider, query.providerByTask.get(query.tasks[1]));
-  const swapped = new Map(query.tasks.map((task, i) => [task, query.providerByTask.get(query.tasks[1 - i])]));
+  assert.equal(snapshot.receiver!.attempt, query.attempts[1]);
+  assert.equal(snapshot.receiver!.provider, query.providerByTask!.get(query.tasks[1]));
+  const swapped = new Map(query.tasks.map((task, i) => [task, query.providerByTask!.get(query.tasks[1 - i])!]));
   await assert.rejects(inspectNativeModelCustody({...query, providerByTask: swapped}), {code: 'ERR_ASSERTION'});
   await assert.rejects(inspectNativeModelCustody({...query,
     providerByTask: new Map(query.tasks.map(task => [task, query.provider]))}), {code: 'ERR_ASSERTION'});
-  assert.equal(snapshot.receiver.dependency.producers[0].slots[0].attempt_cid, query.attempts[0]);
+  assert.equal((snapshot.receiver!.dependency!.producers as readonly DependencyProducer[])[0].slots[0].attempt_cid, query.attempts[0]);
   assert.equal(snapshot.observed.length, 2);
   assert.equal(snapshot.terminalRun, undefined);
 });
@@ -301,23 +309,23 @@ test('a complete dependent RateLimit retains both Attempts, but only A has a suc
   const snapshot = await inspectNativeModelCustody(query);
   const producer = snapshot.observed.find(({task}) => task === query.tasks[0]);
   const receiver = snapshot.observed.find(({task}) => task === query.tasks[1]);
-  assert.equal(producer.attempt, query.attempts[0]);
-  assert.equal(receiver.attempt, query.attempts[1]);
+  assert.equal(producer!.attempt, query.attempts[0]);
+  assert.equal(receiver!.attempt, query.attempts[1]);
   assert.equal(snapshot.terminalRun, undefined);
-  assert(producer.evidence.some(({role}) => role === 'model_invocation_evidence'));
-  assert(!receiver.evidence.some(({role}) => role === 'model_invocation_evidence'));
-  assert.equal(receiver.evidence.filter(({role}) => role === 'model_raw_response').length, 1);
-  await assert.rejects(inspectNativeModelCustody({...query, dependent: {...query.dependent,
+  assert(producer!.evidence.some(({role}) => role === 'model_invocation_evidence'));
+  assert(!receiver!.evidence.some(({role}) => role === 'model_invocation_evidence'));
+  assert.equal(receiver!.evidence.filter(({role}) => role === 'model_raw_response').length, 1);
+  await assert.rejects(inspectNativeModelCustody({...query, dependent: {...query.dependent!,
     receiverRateLimited: false}}), {code: 'ERR_ASSERTION'});
 });
 
 test('dependent loss retains only the original producer settlement and a receiving Unknown locator', async t => {
   const {query, rawKey} = await writeControlledRecords(t, {dependent: 'lost-reply'});
   const before = await inspectNativeModelCustody(query);
-  assert.equal(before.terminalRun.state.status, 'needs_reconciliation');
+  assert.equal(before.terminalRun!.state.status, 'needs_reconciliation');
   assert.deepEqual(before.observed.map(({attempt}) => attempt), [query.attempts[0]]);
-  assert.equal(before.receiver.attempt, query.attempts[1]);
-  await withMissingNativeModelFixtureCell(query.storePath, rawKey, async () => {
+  assert.equal(before.receiver!.attempt, query.attempts[1]);
+  await withMissingNativeModelFixtureCell(query.storePath, rawKey!, async () => {
     await assert.rejects(inspectNativeModelCustody(query), /Unexpected record count/u);
     const omitted = await inspectNativeModelCustody({...query, enteredRawAbsent: true});
     assert.deepEqual(omitted, {...before, observed: before.observed.map(row => ({...row, encryptedRawCid: null}))});
@@ -342,30 +350,30 @@ test('the live B reply boundary requires the already committed A originals and t
   await assert.rejects(inspectNativeModelCustody(warmQuery), /already published before the B reply/u);
 
   const db = new DatabaseSync(query.journalPath);
-  let committed;
+  let committed: Uint8Array;
   try {
     const published = db.prepare("SELECT body FROM actql_records WHERE namespace = 'client_submitted_intents' AND record_key = ?")
-      .get(dependent.submissionId);
-    committed = published.body;
+      .get(dependent!.submissionId);
+    committed = published!.body as Uint8Array;
     const {run_state_original: _wire, run_state_revision: _revision, run_state_key: _key, ...pending} =
       JSON.parse(Buffer.from(committed).toString('utf8'));
     db.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_submitted_intents' AND record_key = ?")
-      .run(Buffer.from(canonicalText(pending)), dependent.submissionId);
+      .run(Buffer.from(canonicalText(pending)), dependent!.submissionId);
   } finally { db.close(); }
 
   const {submissionBeforeReply, ...warmCustody} = await inspectNativeModelCustody(warmQuery);
-  assert.equal(submissionBeforeReply.id, dependent.submissionId);
+  assert.equal(submissionBeforeReply!.id, dependent!.submissionId);
   assert.deepEqual(warmCustody, confirmedCustody);
   await assert.rejects(inspectNativeModelCustody({...warmQuery,
     dependent: {...warmQuery.dependent, submissionReferenceWire: '{"nonce":"foreign"}'}}), {code: 'ERR_ASSERTION'});
-  await withMissingNativeModelFixtureCell(query.storePath, rawKey, async () => {
+  await withMissingNativeModelFixtureCell(query.storePath, rawKey!, async () => {
     await assert.rejects(inspectNativeModelCustody(warmQuery), /Unexpected record count/u);
   });
 
   const later = new DatabaseSync(query.journalPath);
   try {
     later.prepare("UPDATE actql_records SET body = ? WHERE namespace = 'client_submitted_intents' AND record_key = ?")
-      .run(committed, dependent.submissionId);
+      .run(committed, dependent!.submissionId);
   } finally { later.close(); }
   assert.deepEqual(await inspectNativeModelCustody(query), {...confirmedCustody, terminalRun});
 });

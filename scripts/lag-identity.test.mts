@@ -5,9 +5,10 @@ import {createHash} from 'node:crypto';
 import {lagIdentityOracle} from './lag-identity-oracle.mjs';
 import {signatureRoleCid} from './sga-signature-role-identity-oracle.mjs';
 import {valuesDependencyOracle, valuesProgramOracle} from './client-values-dependency-oracle.mjs';
-const read = path => JSON.parse(readFileSync(path, 'utf8'));
+type Identity = ReturnType<typeof lagIdentityOracle>;
+const read = <Value = unknown,>(path: string): Value => JSON.parse(readFileSync(path, 'utf8'));
 test('Lag independently reseals grammar identities and retains watermark preimages', () => {
-  const before = read('scripts/fixtures/pre-lag-values-identities.json');
+  const before = read<Identity>('scripts/fixtures/pre-lag-values-identities.json');
   assert.deepEqual(before, read('scripts/fixtures/submitted-row-watermark-values-identities.json'));
   const expected = lagIdentityOracle({grammarPath:'reviews/2026-10-12-frontend-nearest-carrier-roles/preimages/query-grammar.ebnf',rulesPath:'reviews/2026-10-12-frontend-nearest-carrier-roles/preimages/query-rules.md'});
   assert.deepEqual(expected, read('scripts/fixtures/submitted-lag-values-identities.json'));
@@ -20,7 +21,10 @@ test('Lag independently reseals grammar identities and retains watermark preimag
   const bytes = readFileSync('scripts/fixtures/submitted-lag-values-contracts.json');
   assert.equal(createHash('sha256').update(bytes).digest('hex'),
     '62a2a8c03c227035afb456163f9a5bbf93de752cb39cf45dc14df2305bfa9a50');
-  const catalog = JSON.parse(bytes);
+  const catalog = JSON.parse(bytes.toString('utf8')) as {
+    source_revision: string; normative_inputs: {role: string; source_mode: string; selected_body_cid: string}[];
+    contract_cids: Record<string, string>;
+  };
   assert.equal(catalog.source_revision,'9dfd3e8723b9dfa18f9463576b038db3a01d4183');
   assert.equal(catalog.normative_inputs.length,32);
   assert.deepEqual(catalog.normative_inputs.map(input=>input.role).sort(),
@@ -32,13 +36,13 @@ test('Lag independently reseals grammar identities and retains watermark preimag
   const historical = {retainedContractCids:catalog.contract_cids};
   assert.deepEqual(expected.values_dependencies, valuesDependencyOracle(historical));
   assert.deepEqual(expected.program_identity, valuesProgramOracle(historical));
-  for (const key of Object.keys(before.grammar)) {
+  for (const key of Object.keys(before.grammar) as (keyof Identity['grammar'])[]) {
     if (!['query_text_grammar_sha256','query_text_rules_sha256','grammar_manifest_cid'].includes(key))
       assert.deepEqual(expected.grammar[key], before.grammar[key], key);
   }
   for (const [name, field] of [['template','bound_invocation_template_cid'],
-    ['executable','executable_plan_cid'],['compiled','compiled_plan_cid'],['run','run_definition_cid']]) {
-    const {[field]: seal, ...body} = expected.run_preimages[name];
+    ['executable','executable_plan_cid'],['compiled','compiled_plan_cid'],['run','run_definition_cid']] as const) {
+    const {[field]: seal, ...body} = expected.run_preimages[name] as Record<string, unknown>;
     assert.equal(signatureRoleCid(body), seal, name);
   }
   assert.deepEqual(expected.run_preimages.executable.resolved_limits, before.run_preimages.executable.resolved_limits);
@@ -48,7 +52,7 @@ test('Lag independently reseals grammar identities and retains watermark preimag
 
 
 test('current Values inputs use current normative contracts separately from retained Lag history', () => {
-  const historical = read('scripts/fixtures/submitted-lag-values-identities.json');
+  const historical = read<Identity>('scripts/fixtures/submitted-lag-values-identities.json');
   const dependencies = valuesDependencyOracle();
   const program = valuesProgramOracle();
   const expressionCid = signatureRoleCid(read('spec/contracts/actql-expressions.json'));
@@ -63,7 +67,7 @@ test('current Values inputs use current normative contracts separately from reta
 });
 
 test('retained Values input Catalog rejects missing, extra and invalid roles without invoking getters', () => {
-  const input = read('scripts/fixtures/submitted-lag-values-contracts.json').contract_cids;
+  const input = read<{contract_cids: Record<string, string>}>('scripts/fixtures/submitted-lag-values-contracts.json').contract_cids;
   const [first] = Object.keys(input);
   const missing = {...input};delete missing[first];
   const invalid = {message:'InvalidRetainedValuesContractCids'};
