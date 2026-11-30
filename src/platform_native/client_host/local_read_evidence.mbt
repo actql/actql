@@ -398,7 +398,12 @@ fn NativeLocalHostConnection::validate_read_evidence(
         return Err(CustodyLost)
       }
       let (reference, saved) = match
-        policy.restore_read_original(record, reads~, capture~) {
+        policy.restore_read_original(
+          record,
+          reads~,
+          capture~,
+          stdout=selection.sink is Stdout,
+        ) {
         Ok(value) => value
         Err(issue) => return Err(issue)
       }

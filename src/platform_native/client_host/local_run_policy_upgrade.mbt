@@ -219,7 +219,7 @@ fn read_local_policy_upgrade_original_with_runtime_dependency(
     Err(_) => return Err(CustodyLost)
   }
   guard selection.expiry is Absolute(_) else { return Err(CustodyLost) }
-  let common = match
+  let (common, _) = match
     local_run_policy_common_originals(
       host.session.source_body,
       files[1].body,
@@ -599,7 +599,7 @@ fn NativeLocalHostConnection::upgrade_run_policy_with_operations(
       selection.connection == connection else {
       return Err(ChangedIntent)
     }
-    let common = match
+    let (common, _) = match
       local_run_policy_common_originals(
         self.session.source_body,
         files[1].body,
@@ -989,6 +989,7 @@ fn policy_binding_from_upgrade(
     store_file: upgrade.files[3],
     origin: Upgraded(upgrade.packet, wire),
     profile: upgrade.profile,
+    selected_result_policy_cid: None,
     read_selection_cid: cid,
   })
 }

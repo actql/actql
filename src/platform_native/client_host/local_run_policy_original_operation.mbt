@@ -242,6 +242,24 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_in_original_read(
   request : @host.ClientRequestIdentity,
   now : Double,
 ) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
+  self.lookup_run_policy_in_original_read_for_sink(
+    binding,
+    reference,
+    request,
+    now,
+    None,
+  )
+}
+
+///|
+fn NativeLocalJournalCapture::lookup_run_policy_in_original_read_for_sink(
+  self : NativeLocalJournalCapture,
+  binding : NativeLocalRunPolicyBinding,
+  reference : NativeClientSubmissionReference,
+  request : @host.ClientRequestIdentity,
+  now : Double,
+  sink : NativeLocalReadSink?,
+) -> Result[@host.ClientLocalRunPolicyOriginal, NativeLocalAdoptionIssue] {
   self.with_current_adoption_material_in_original_read((
     host,
     _material,
@@ -257,6 +275,7 @@ pub fn NativeLocalJournalCapture::lookup_run_policy_in_original_read(
       now,
       () => binding.current_in_original_read(self, Some(request), false),
       operations=Some(operations),
+      stdout_restore=if sink is Some(Stdout) { Some(self) } else { None },
     )
     .map_err(issue => Journal(issue))
   })

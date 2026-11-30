@@ -318,8 +318,12 @@ fn NativeLocalHostConnection::bind_result_read_policy_for_run_with_capture(
         return Err(SelectionMismatch)
       }
       match
-        original.lookup_run_policy_in_original_read(
-          policy, reference, request, now,
+        original.lookup_run_policy_in_original_read_for_sink(
+          policy,
+          reference,
+          request,
+          now,
+          Some(selection.sink),
         ) {
         Ok(value) => value
         Err(issue) => return Err(Adoption(issue))
