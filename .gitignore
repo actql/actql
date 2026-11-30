@@ -5961,3 +5961,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/regression-inputs.d.mts
 /proofs/ci-evidence/mutation-inventory.d.mts
 /proofs/ci-evidence/mutation-inventory.mjs
+/proofs/events-bridge/check.d.mts
+/proofs/events-bridge/check.mjs
+/proofs/events-bridge/observations.d.mts
+/proofs/events-bridge/observations.mjs

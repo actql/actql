@@ -8,12 +8,13 @@ export const bridgeCases = Object.freeze([
   {case: 'duplicate-payload-number', clock: 'number', rows: 2},
   {case: 'timestamp-original-text', clock: 'timestamp', rows: 1},
 ].map(Object.freeze));
+export type BridgeCase = Readonly<{case: string; clock: string; rows: number}>;
 const prefix = 'ACTQL_EVENTS_BRIDGE:';
 
-export function observeBridgeCases(output, status) {
+export function observeBridgeCases(output: string, status: number | null): readonly BridgeCase[] {
   assert.equal(status, 0, 'Failed Bridge observation');
   const observed = output.split(/\r?\n/u).filter(line => line.startsWith(prefix))
-    .map(line => JSON.parse(line.slice(prefix.length)));
+    .map((line): unknown => JSON.parse(line.slice(prefix.length)));
   assert.deepEqual(observed, bridgeCases, 'Incomplete or changed actual Bridge cases');
-  return observed;
+  return observed as BridgeCase[];
 }

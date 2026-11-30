@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
-const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 export function proofInput() {
   // Explicit local source closure; no external repository, package or imports.
@@ -15,7 +15,7 @@ export function proofInput() {
   return sources.join('\n');
 }
 
-export function runLean(input) {
+export function runLean(input: string) {
   return spawnSync('lean', ['-DwarningAsError=true', '--stdin'], {
     cwd: directory, input, encoding: 'utf8', timeout: 30000, maxBuffer: 4 * 1024 * 1024,
   });

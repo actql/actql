@@ -97,6 +97,8 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
   [mutationInventoryRuntime, mutationInventoryOriginal],
+  ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
+  ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],
   ['scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.mts'],
@@ -478,7 +480,10 @@ function buildActionInputs({tree, revision, action, runtime}) {
   function bridgeInputs() {
     listing('proofs/events-bridge', true);
     for (const file of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean',
-      'lean-toolchain', 'check.mjs']) add(`proofs/events-bridge/${file}`);
+      'lean-toolchain']) add(`proofs/events-bridge/${file}`);
+    const tooling = proofToolingInputs(tree, ['proofs/events-bridge/check.mjs']);
+    tooling.paths.forEach(add);
+    tooling.unresolved.forEach(reason => unresolved.add(reason));
   }
   // The descriptor is hashed separately, so adding a registered provider
   // cannot reuse evidence solely by copying an old requested scope.
