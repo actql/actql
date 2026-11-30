@@ -1,39 +1,47 @@
 import assert from 'node:assert/strict';
 
-export const retirementModelExecution = Object.freeze({target: 'model', count: 55,
+export const retirementModelExecution: Readonly<{
+  target: 'model'; count: 55; command: readonly string[]; summary: string;
+}> = Object.freeze({target: 'model', count: 55,
   command: Object.freeze([process.execPath, 'proofs/relation-chain/retirement-check.mjs']),
   summary: 'Checked 55 theorems, expected claim types and axiom dependencies'});
 export const retirementFixture = 'src/connectors/local/relation_chain_lifetime_wbtest.mbt';
-export const retirementPremises = Object.freeze([
+export const retirementPremises: readonly string[] = Object.freeze([
   'pending denotes an accepted completed and stopped intermediate child; not an arbitrary cancel request',
   'child cleanup true confirms execution reclamation; false or error keeps the same execution custody',
   'all chain steps satisfy the reviewed early-retirement eligibility predicate; no conservative family inheritance',
   'accepted output references and checked generations remain separate from execution scratch custody',
   'accepted child and metadata-control work preserves the original productive budget',
 ]);
-export const retirementGuarantees = Object.freeze([
+export const retirementGuarantees: readonly string[] = Object.freeze([
   'every started child retains execution responsibility or a recorded retirement; repeated confirmed retirement is idempotent',
   'cleanup false or error blocks successor creation and preserves accepted intermediate output references',
   'successful intermediate retirement removes execution custody once without removing accepted output references',
   'admitted serial traces have at most one owed child execution; retained output allocations are not included in that count',
   'pending cancellation and terminal cleanup cannot start a successor or reenter Compute',
 ]);
-export const retirementResidual = Object.freeze([
+export const retirementResidual: readonly string[] = Object.freeze([
   'finite existing built-in fixtures only; child semantics, identity binding and logical work remain local obligations',
   'one owed execution is not a physical live-allocation or RSS upper bound; retained output/cursor/closure sizing remains unproved',
   'active-child cancellation, delayed stop and arbitrary family callbacks require their own connection claims',
   'no GC completion, universal implementation refinement or all-provider liveness is derived',
 ]);
-const reviewed = Object.freeze({operation: 'builtin-chain/early-retirement', variant: 'accepted-intermediate-cleanup',
+type RetirementScope = Readonly<{
+  operation: string; variant: string; profile: string; length: readonly number[];
+  stopContract: string; entrypoint: string; provider: string; children: readonly string[];
+}>;
+const reviewed: RetirementScope = Object.freeze({operation: 'builtin-chain/early-retirement', variant: 'accepted-intermediate-cleanup',
   profile: 'eight existing lifetime cases; numeric binding/groups/JOIN/Append and authored Values/UNNEST; completed generations retained',
   length: Object.freeze([2, 3, 4, 6]), stopContract: 'cancel-between-completed-children-preserves-cleanup-custody',
   entrypoint: 'bounded_relation_chain_execution_state',
   provider: 'src/connectors/local/selected_relation_provider.mbt', children: Object.freeze([retirementFixture])});
-const clone = value => structuredClone(value);
-export const retirementBindings = () => [{...clone(reviewed), premises: [...retirementPremises], residual: [...retirementResidual]}];
-export const executedRetirementCoverage = () => ({fixture: retirementFixture, scopes: [clone(reviewed)]});
-export const isRetirement = binding => Object.keys(reviewed).every(key =>
-  JSON.stringify(binding?.[key]) === JSON.stringify(reviewed[key]));
+const clone = <T,>(value: T) => structuredClone(value);
+export const retirementBindings = (): (RetirementScope & {premises: string[]; residual: string[]})[] => [{...clone(reviewed), premises: [...retirementPremises], residual: [...retirementResidual]}];
+export const executedRetirementCoverage = (): {fixture: string; scopes: RetirementScope[]} => ({fixture: retirementFixture, scopes: [clone(reviewed)]});
+type RetirementField = keyof typeof reviewed;
+export const isRetirement = (binding: Partial<Record<RetirementField, unknown>> | null | undefined): boolean =>
+  (Object.keys(reviewed) as RetirementField[]).every(key =>
+    JSON.stringify(binding?.[key]) === JSON.stringify(reviewed[key]));
 const names = Object.freeze([
   'built-in chains reclaim each intermediate execution and preserve exact outputs',
   'chain cancellation between reclaimed children does not start the next child',
@@ -47,12 +55,12 @@ const names = Object.freeze([
 
 // Connection review is scoped to these existing functions and fixture cases.
 // Text guards plus executed finite tests are not a universal refinement proof.
-export function checkRetirementConnection(read) {
+export function checkRetirementConnection(read: (path: string) => string): void {
   const source = read(reviewed.provider);
   const begin = source.indexOf('fn reclaim_relation_chain_child(');
   const end = source.indexOf('fn bounded_relation_chain_execution_state(', begin);
   assert(begin >= 0 && end > begin, 'Missing reviewed retirement owner');
-  const compact = value => value.replace(/\/\/[^\n]*/gu, '').replace(/\s+/gu, '')
+  const compact = (value: string) => value.replace(/\/\/[^\n]*/gu, '').replace(/\s+/gu, '')
     .replace(/,\)/gu, ')');
   const reclaim = compact(source.slice(begin, end));
   assert(reclaim.includes('guardstate.currentisSome(active)&&managed_provider_stopped(active)else'),

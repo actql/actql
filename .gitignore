@@ -5965,3 +5965,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/events-bridge/check.mjs
 /proofs/events-bridge/observations.d.mts
 /proofs/events-bridge/observations.mjs
+/proofs/bounded-session/native-command.d.mts
+/proofs/bounded-session/native-command.mjs
+/proofs/bounded-session/native-command.test.d.mts
+/proofs/bounded-session/native-command.test.mjs
+/proofs/relation-chain/retirement-evidence.d.mts
+/proofs/relation-chain/retirement-evidence.mjs
