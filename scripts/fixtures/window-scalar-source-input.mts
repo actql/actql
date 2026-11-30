@@ -1,3 +1,23 @@
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
+
+type FixtureRow = Readonly<Record<string, unknown>>;
+type FixtureColumns = NonNullable<PublicQuerySuccess['columns']>;
+type Success = Omit<PublicQuerySuccess, 'expected' | 'columns' | 'results'> & {
+  expected: readonly FixtureRow[];
+  columns: FixtureColumns;
+  results?: Readonly<Record<string, {
+    rows: readonly FixtureRow[];
+    columns: FixtureColumns;
+    unordered?: boolean;
+  }>>;
+};
+type FieldExpression = {field: string};
+type NumericLiteral = {literal: number};
+type FieldArithmetic = {add: [FieldExpression, NumericLiteral]};
+type Aggregate = {fn: 'count'} | {fn: 'sum'; field: string};
+type WindowFunction = {fn: 'lag'; expr: FieldExpression} | {fn: 'sum'; field: string};
+type Frame = {start: 'unbounded_preceding'; end: 'current_row'};
+
 // Independent expectations: WHERE -> windows -> scalar projection ->
 // QUALIFY/DISTINCT -> final ORDER/LIMIT. No compiler output creates this control.
 const number = {type: 'number', nullable: false};
@@ -14,7 +34,7 @@ export const windowScalarProgram = {version: 'actql/0.1', id: 'fixture.window_sc
   params: declarations,
   stages: [{id: 'capture', inputs: {remote: {connector: 'crm/main', resource: 'r'}},
     steps: [{from: 'remote', filter: {gt: [{field: 'id'}, {literal: 0}]}},
-      {select: ['amount', 'id'], as: 'captured'}],
+      {select: ['amount', 'id'], as: 'captured'}] as const,
     results: {source: {from: 'captured', fields: ['amount', 'id']}}},
   {id: 'main', inputs: {records: {result: {stage: 'capture', result: 'source'}}},
     steps: [{from: 'records', analytic: {partition_by: [], order_by: [
@@ -22,12 +42,12 @@ export const windowScalarProgram = {version: 'actql/0.1', id: 'fixture.window_sc
       {field: 'id', dir: 'asc', nulls: 'first'}], functions: {position: {fn: 'row_number'}}}},
     {derive: {n: {add: [{field: 'position'}, {$param: 'increment'}]}}},
     {select: ['id', 'n']},
-    {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}],
-    results: {rows: {from: 'ordered', fields: ['id', 'n']}}}],
+    {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}] as const,
+    results: {rows: {from: 'ordered', fields: ['id', 'n']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 const window = 'ORDER BY amount DESC NULLS LAST, id';
 const sql = `SELECT id, ROW_NUMBER() OVER (${window}) + @increment AS n FROM records WHERE id > 0 ORDER BY id`;
-const success = (name, text, extra = {}) => ({name: 'window-scalar-' + name,
+const success = (name: string, text: string, extra: Partial<Success> = {}): Success => ({name: 'window-scalar-' + name,
   format: 'sql', text, sourceRows, expected, columns, sourceReadSessionCount: 1,
   ...extra});
 // Authored GROUP -> ANALYTIC controls. Source order is irrelevant to grouped
@@ -36,15 +56,15 @@ const groupOrder = [{field: 'amount', dir: 'asc', nulls: 'last'}];
 const groupedColumns = [{name: 'amount', contract: nullable}, {name: 'n', contract: nullable}];
 const lagRows = [{amount: 10, n: null}, {amount: 20, n: 1}, {amount: null, n: 2}];
 const sumRows = [{amount: 10, n: 3}, {amount: 20, n: 9}, {amount: null, n: 15}];
-function groupedOperandProgram(aggregate, windowFunction, frame) {
+function groupedOperandProgram(aggregate: Aggregate, windowFunction: WindowFunction, frame?: Frame) {
   return {version: 'actql/0.1', id: 'fixture.grouped_window_operand',
     stages: [structuredClone(windowScalarProgram.stages[0]),
       {id: 'main', inputs: {records: {result: {stage: 'capture', result: 'source'}}},
         steps: [{from: 'records', group: {by: ['amount'], aggregates: {measured: aggregate}}},
           {analytic: {partition_by: [], order_by: groupOrder, functions: {n: windowFunction},
             ...(frame ? {frame} : {})}},
-          {select: ['amount', 'n']}, {sort: groupOrder, as: 'ordered'}],
-        results: {rows: {from: 'ordered', fields: ['amount', 'n']}}}],
+          {select: ['amount', 'n']}, {sort: groupOrder, as: 'ordered'}] as const,
+        results: {rows: {from: 'ordered', fields: ['amount', 'n']}}}] as const,
     results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 }
 export const groupedLagOperandProgram = groupedOperandProgram({fn: 'count'},
@@ -131,26 +151,26 @@ export const windowScalarSuccesses = [
     {columns: [{name: 'original', contract: nullable}, {name: 'amount', contract: nullable}],
       expected: [{original: 20, amount: -20}, {original: null, amount: null}, {original: 10, amount: -10}]}),
 ];
-export const windowScalarRefusals = [
+export const windowScalarRefusals: FixtureRefusal[] = [
   {name: 'invalid-ranking-arity', expectedCode: 'ClientProgramInvalidInput',
     text: 'SELECT ROW_NUMBER(id) OVER (ORDER BY id) + 1 AS n FROM records'},
   {name: 'undeclared-parameter', text: 'SELECT ROW_NUMBER() OVER (ORDER BY id) + @missing AS n FROM records'},
   {name: 'unused-parameter', expectedCode: 'ClientProgramInvalidInput', ...parameterInput,
     text: 'SELECT ROW_NUMBER() OVER (ORDER BY id) + 1 AS n FROM records'},
   {name: 'sibling-window-input', text: 'SELECT amount AS invented, LAG(invented) OVER (ORDER BY id) + 1 AS n FROM records'},
-  {name: 'removed-range', format: 'aql-text', text: 'FROM records AS old |> AS current |> SELECT LAG(old.amount) OVER (ORDER BY id) + 1 AS n'},
+  {name: 'removed-range', format: 'aql-text' as const, text: 'FROM records AS old |> AS current |> SELECT LAG(old.amount) OVER (ORDER BY id) + 1 AS n'},
   {name: 'nested-window', text: 'SELECT LAG(ROW_NUMBER() OVER (ORDER BY id)) OVER (ORDER BY id) + 1 AS n FROM records'},
   {name: 'operand-type', text: "SELECT ROW_NUMBER() OVER (ORDER BY id) + 'x' AS n FROM records"},
   {name: 'ordinary-aggregate-nesting', expectedCode: 'ClientProgramInvalidInput',
     text: 'SELECT SUM(SUM(id)) AS n FROM records'},
   {name: 'aggregate-operand-sibling-alias', expectedCode: 'ClientProgramInvalidInput',
     text: 'SELECT amount AS invented, LAG(SUM(invented)) OVER (ORDER BY id) AS n FROM records GROUP BY id, amount'},
-  {name: 'aggregate-operand-pipe-implicit-group', format: 'aql-text', expectedCode: 'ClientProgramInvalidInput',
+  {name: 'aggregate-operand-pipe-implicit-group', format: 'aql-text' as const, expectedCode: 'ClientProgramInvalidInput',
     text: 'FROM records |> SELECT LAG(COUNT(*)) OVER (ORDER BY id) AS n'},
   {name: 'aggregate-operand-row-offset', expectedCode: 'ClientProgramInvalidInput',
     text: 'SELECT amount, LAG(COUNT(*), amount) OVER (ORDER BY amount) AS n FROM records GROUP BY amount'},
-].map(item => ({format: 'sql', ...item, name: 'window-scalar-refuse-' + item.name}));
-export const windowScalarExecutionFailures = [{name: 'window-scalar-demanded-error', format: 'sql',
+].map<FixtureRefusal>(item => ({format: 'sql', ...item, name: 'window-scalar-refuse-' + item.name}));
+export const windowScalarExecutionFailures = [{name: 'window-scalar-demanded-error', format: 'sql' as const,
   text: 'SELECT ROW_NUMBER() OVER (ORDER BY id) + 1 / (id - 1) AS n FROM records WHERE id > 0 ORDER BY n',
   resultNames: ['main'], sourceReadSessionCount: 1}];
 
@@ -158,11 +178,11 @@ export const windowScalarExecutionFailures = [{name: 'window-scalar-demanded-err
 // tokens. The public column value is deliberately unrelated to the rank.
 const selectPrivateField = 'aql_select_window_0';
 const selectPrivateUpper = 'AQL_SELECT_WINDOW_0';
-const selectPrivateDeclarations = field => ({items: {type: 'array', nullable: false,
+const selectPrivateDeclarations = (field: string) => ({items: {type: 'array', nullable: false,
   max_items: 3, items: {type: 'object', nullable: false,
     fields: {id: number, [field]: nullable}}}});
-const selectPrivateRows = field => [{id: 2, [field]: 10}, {id: 1, [field]: 90}];
-export const selectPrivateWindowProgram = field => ({version: 'actql/0.1',
+const selectPrivateRows = (field: string) => [{id: 2, [field]: 10}, {id: 1, [field]: 90}];
+export const selectPrivateWindowProgram = (field: string) => ({version: 'actql/0.1',
   id: 'fixture.select_private_window', params: selectPrivateDeclarations(field),
   stages: [{id: 'main', inputs: {}, steps: [
     {values: {schema: {unit: {type: 'boolean', nullable: false}}, rows: [{unit: true}]}, as: 'seed'},
@@ -175,13 +195,13 @@ export const selectPrivateWindowProgram = field => ({version: 'actql/0.1',
       {field: 'id', dir: 'asc', nulls: 'first'}], functions: {private_rank: {fn: 'row_number'}}}},
     {derive: {pos: {add: [{field: 'private_rank'}, {literal: 1}]}}},
     {select: [field, 'id', 'pos']},
-    {sort: [{field: 'id', dir: 'desc', nulls: 'last'}], as: 'out'}],
-    results: {rows: {from: 'out', fields: [field, 'id', 'pos']}}}],
+    {sort: [{field: 'id', dir: 'desc', nulls: 'last'}], as: 'out'}] as const,
+    results: {rows: {from: 'out', fields: [field, 'id', 'pos']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}});
 const selectPrivateSql = 'SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos FROM UNNEST(@items) e';
 const selectPrivatePipe = 'FROM UNNEST(@items) e |> AS r |> SELECT *, ROW_NUMBER() OVER (ORDER BY id) + 1 AS pos';
-const selectPrivateExpected = field => [{[field]: 10, id: 2, pos: 3}, {[field]: 90, id: 1, pos: 2}];
-const selectPrivateSuccess = (name, field, text, extra = {}) => success('schema-private-' + name, text, {
+const selectPrivateExpected = (field: string) => [{[field]: 10, id: 2, pos: 3}, {[field]: 90, id: 1, pos: 2}];
+const selectPrivateSuccess = (name: string, field: string, text: string, extra: Partial<Success> = {}) => success('schema-private-' + name, text, {
   parameterDeclarations: selectPrivateDeclarations(field), parameters: {items: selectPrivateRows(field)},
   expected: selectPrivateExpected(field), columns: [{name: field, contract: nullable},
     {name: 'id', contract: number}, {name: 'pos', contract: number}],
@@ -223,14 +243,16 @@ windowScalarRefusals.push({name: 'window-scalar-refuse-schema-private-slot', for
 
 // QUALIFY demands the same evaluated SELECT value that final projection uses.
 // The ordinary Program control computes that value once, then filters it.
-export const qualifyPrivateWindowProgram = field => {
+export const qualifyPrivateWindowProgram = (field: string) => {
   const program = selectPrivateWindowProgram(field);
-  program.id = 'fixture.qualify_private_window';
-  program.stages[0].steps.splice(7, 0, {filter: {gt: [{field: 'pos'}, {literal: 2}]}});
-  return program;
+  const stage = program.stages[0];
+  return {...program, id: 'fixture.qualify_private_window', stages: [{...stage,
+    steps: [...stage.steps.slice(0, 7), {filter: {gt: [{field: 'pos'}, {literal: 2}]}},
+      ...stage.steps.slice(7)],
+  }]};
 };
 const qualifyPrivateSql = selectPrivateSql + ' QUALIFY pos > 2 ORDER BY id DESC';
-const qualifyPrivateSuccess = (name, field = selectPrivateField, extra = {}) =>
+const qualifyPrivateSuccess = (name: string, field = selectPrivateField, extra: Partial<Success> = {}) =>
   selectPrivateSuccess('qualify-' + name, field, qualifyPrivateSql, {
     expected: [{[field]: 10, id: 2, pos: 3}], ...extra});
 windowScalarSuccesses.push(
@@ -272,20 +294,31 @@ for (const [name, text, expectedCode] of [
 // must survive; only the separate evaluated rank drives filtering/updates.
 const pipePrivateFields = {where: 'aql_pipe_where_window_0', extend: 'aql_select_window_0',
   set: 'aql_pipe_set_window_0'};
-export function pipePrivateWindowProgram(kind, field = pipePrivateFields[kind]) {
+type PipeKind = keyof typeof pipePrivateFields;
+type PipeWindowAction =
+  | {filter: {eq: [FieldExpression, NumericLiteral]}}
+  | {derive: {pos: FieldArithmetic}}
+  | {derive: {assigned_id: FieldArithmetic}};
+
+export function pipePrivateWindowProgram(kind: PipeKind, field = pipePrivateFields[kind]) {
   const base = selectPrivateWindowProgram(field);
-  const inputs = structuredClone(base.stages[0].steps.slice(0, 5));
-  const steps = [...inputs, {from: 'original', analytic: {partition_by: [], order_by: [
-    {field: 'id', dir: 'asc', nulls: 'first'}], functions: {private_rank: {fn: 'row_number'}}}}];
+  const [values, bind, unnest, project, original] = base.stages[0].steps;
+  const inputs = structuredClone([values, bind, unnest, project, original] as const);
+  const analytic = {from: 'original', analytic: {partition_by: [], order_by: [
+    {field: 'id', dir: 'asc', nulls: 'first'}], functions: {private_rank: {fn: 'row_number'}}}};
   let fields = [field, 'id'];
-  if (kind === 'where') steps.push({filter: {eq: [{field: 'private_rank'}, {literal: 1}]}});
+  let action: PipeWindowAction;
+  if (kind === 'where') action = {filter: {eq: [{field: 'private_rank'}, {literal: 1}]}};
   else if (kind === 'extend') {
-    steps.push({derive: {pos: {add: [{field: 'private_rank'}, {literal: 1}]}}});
+    action = {derive: {pos: {add: [{field: 'private_rank'}, {literal: 1}]}}};
     fields = [...fields, 'pos'];
-  } else if (kind === 'set') steps.push({derive: {assigned_id: {add: [{field: 'private_rank'}, {literal: 10}]}}});
-  else throw new Error('unknown independent Pipe window control');
-  steps.push({select: kind === 'set' ? [field, {id: 'assigned_id'}] : fields},
-    {sort: [{field: 'id', dir: 'desc', nulls: 'last'}], as: 'out'});
+  } else if (kind === 'set') {
+    action = {derive: {assigned_id: {add: [{field: 'private_rank'}, {literal: 10}]}}};
+  } else throw new Error('unknown independent Pipe window control');
+  const steps = [...inputs, analytic, action,
+    {select: kind === 'set' ? [field, {id: 'assigned_id'}] : fields},
+    {sort: [{field: 'id', dir: 'desc', nulls: 'last'}], as: 'out'},
+  ] as const;
   return {version: 'actql/0.1', id: 'fixture.pipe_private_window', params: selectPrivateDeclarations(field),
     stages: [{id: 'main', inputs: {}, steps, results: {rows: {from: 'out', fields}}}],
     results: {answer: {from: {stage: 'main', result: 'rows'}}}};
@@ -298,17 +331,18 @@ const pipePrivateOperations = {
 const pipePrivateHead = 'FROM UNNEST(@items) e |> AS r |> ';
 // SET edits ordinary columns, not implicit members of a value table.
 const pipePrivateSetHead = 'FROM UNNEST(@items) e |> SELECT * |> AS r |> ';
-const pipePrivateInput = kind => kind === 'set' ? pipePrivateSetHead : pipePrivateHead;
-const pipePrivateExpected = (kind, field) => kind === 'where' ? [{[field]: 90, id: 1}]
+const pipePrivateInput = (kind: PipeKind) => kind === 'set' ? pipePrivateSetHead : pipePrivateHead;
+const pipePrivateExpected = (kind: PipeKind, field: string) => kind === 'where' ? [{[field]: 90, id: 1}]
   : kind === 'extend' ? [{[field]: 10, id: 2, pos: 3}, {[field]: 90, id: 1, pos: 2}]
     : [{[field]: 10, id: 12}, {[field]: 90, id: 11}];
-const pipePrivateSuccess = (name, kind, field = pipePrivateFields[kind], extra = {}) =>
+const pipePrivateSuccess = (name: string, kind: PipeKind, field = pipePrivateFields[kind],
+  extra: Partial<Success> = {}) =>
   success('pipe-schema-private-' + name, pipePrivateInput(kind) + pipePrivateOperations[kind] + ' |> ORDER BY id DESC', {
     format: 'aql-text', parameterDeclarations: selectPrivateDeclarations(field), parameters: {items: selectPrivateRows(field)},
     expected: pipePrivateExpected(kind, field), columns: [{name: field, contract: nullable}, {name: 'id', contract: number},
       ...(kind === 'extend' ? [{name: 'pos', contract: number}] : [])],
     sourceReadCount: 0, sourceReadSessionCount: 0, ...extra});
-for (const kind of ['where', 'extend', 'set']) {
+for (const kind of ['where', 'extend', 'set'] as const) {
   const field = pipePrivateFields[kind];
   windowScalarSuccesses.push(
     pipePrivateSuccess(kind + '-json', kind, field, {format: 'json', parameterDeclarations: undefined,
@@ -344,8 +378,8 @@ export const pipeExtendWindowProgram = {version: 'actql/0.1', id: 'fixture.pipe_
         {field: 'amount', dir: 'desc', nulls: 'last'},
         {field: 'id', dir: 'asc', nulls: 'first'}], functions: {n: {fn: 'row_number'}}}},
         {select: ['amount', 'id', 'n']},
-        {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}],
-      results: {rows: {from: 'ordered', fields: ['amount', 'id', 'n']}}}],
+        {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}] as const,
+      results: {rows: {from: 'ordered', fields: ['amount', 'id', 'n']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 const extendedColumns = [{name: 'amount', contract: nullable},
   {name: 'id', contract: number}, {name: 'n', contract: number}];
@@ -393,7 +427,7 @@ windowScalarRefusals.push(...[
   ['extend-private-slot', 'FROM records |> EXTEND ROW_NUMBER() OVER (ORDER BY id) + aql_select_window_0 AS n'],
   ['extend-window-name-leak', 'FROM records |> EXTEND ROW_NUMBER() OVER w AS n WINDOW w AS (ORDER BY id) |> EXTEND RANK() OVER w AS next'],
   ['extend-dropped-range', 'FROM records AS before |> AS current |> EXTEND LAG(before.amount) OVER (ORDER BY id) AS n'],
-].map(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
+].map<FixtureRefusal>(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
   format: 'aql-text', expectedCode: 'ClientProgramInvalidInput'})));
 
 // Named Pipe SELECT uses the same independent ordinary Analytic Program.
@@ -403,8 +437,8 @@ export const pipeSelectNamedWindowProgram = {version: 'actql/0.1', id: 'fixture.
       steps: [{from: 'records', analytic: {partition_by: [], order_by: [
         {field: 'amount', dir: 'desc', nulls: 'last'},
         {field: 'id', dir: 'asc', nulls: 'first'}], functions: {n: {fn: 'row_number'}}}},
-        {select: ['id', 'n']}, {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}],
-      results: {rows: {from: 'ordered', fields: ['id', 'n']}}}],
+        {select: ['id', 'n']}, {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}] as const,
+      results: {rows: {from: 'ordered', fields: ['id', 'n']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 const namedRows = [{id: 1, n: 4}, {id: 2, n: 1}, {id: 3, n: 3}, {id: 4, n: 2}, {id: 5, n: 5}];
 const namedSelectHead = 'FROM records |> WHERE id > 0 |> SELECT ';
@@ -435,7 +469,7 @@ windowScalarRefusals.push(...[
   ['pipe-named-sibling-key', 'FROM records |> SELECT amount AS invented, ROW_NUMBER() OVER w AS n WINDOW w AS (ORDER BY invented)'],
   ['pipe-named-dropped-range', 'FROM records AS old |> AS current |> SELECT LAG(old.amount) OVER w AS n WINDOW w AS (ORDER BY id)'],
   ['pipe-named-private-slot', 'FROM records |> SELECT ROW_NUMBER() OVER w + aql_select_window_0 AS n WINDOW w AS (ORDER BY id)'],
-].map(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
+].map<FixtureRefusal>(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
   format: 'aql-text', expectedCode: 'ClientProgramInvalidInput'})));
 
 // Predicate-only windows retain the current row; no private column is exported.
@@ -446,8 +480,8 @@ export const pipeWhereWindowProgram = {version: 'actql/0.1', id: 'fixture.pipe_w
         {field: 'amount', dir: 'desc', nulls: 'last'},
         {field: 'id', dir: 'asc', nulls: 'first'}], functions: {position: {fn: 'row_number'}}}},
         {filter: {lte: [{field: 'position'}, {literal: 3}]}},
-        {select: ['amount', 'id']}, {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}],
-      results: {rows: {from: 'ordered', fields: ['amount', 'id']}}}],
+        {select: ['amount', 'id']}, {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}] as const,
+      results: {rows: {from: 'ordered', fields: ['amount', 'id']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 const whereColumns = [{name: 'amount', contract: nullable}, {name: 'id', contract: number}];
 const whereRows = [{amount: 20, id: 2}, {amount: 10, id: 3}, {amount: 20, id: 4}];
@@ -483,7 +517,7 @@ windowScalarRefusals.push(...[
   ['where-window-private-slot', 'FROM records |> WHERE ROW_NUMBER() OVER (ORDER BY id) = 1 |> SELECT aql_pipe_where_window_0'],
   ['where-window-dropped-range', 'FROM records AS old |> AS current |> WHERE LAG(old.amount) OVER (ORDER BY id) > 0'],
   ['where-window-declaration-leak', 'FROM records |> SELECT id, ROW_NUMBER() OVER w AS n WINDOW w AS (ORDER BY id) |> WHERE ROW_NUMBER() OVER w = 1'],
-].map(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
+].map<FixtureRefusal>(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
   format: 'aql-text', expectedCode: 'ClientProgramInvalidInput'})));
 
 // Independent SET control keeps the captured row and replaces only amount.
@@ -495,8 +529,8 @@ export const pipeSetWindowProgram = {version: 'actql/0.1', id: 'fixture.pipe_set
         {field: 'id', dir: 'asc', nulls: 'first'}], functions: {position: {fn: 'row_number'}}}},
         {derive: {next_amount: {field: 'position'}}},
         {select: [{amount: 'next_amount'}, 'id']},
-        {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}],
-      results: {rows: {from: 'ordered', fields: ['amount', 'id']}}}],
+        {sort: [{field: 'id', dir: 'asc', nulls: 'first'}], as: 'ordered'}] as const,
+      results: {rows: {from: 'ordered', fields: ['amount', 'id']}}}] as const,
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
 const setColumns = ['amount', 'id'].map(name => ({name, contract: number}));
 const setRows = [{amount: 4, id: 1}, {amount: 1, id: 2}, {amount: 3, id: 3},
@@ -541,7 +575,7 @@ windowScalarRefusals.push(...[
   ['set-window-dropped-range', 'FROM records AS old |> AS current |> SET amount = LAG(old.amount) OVER (ORDER BY id)'],
   ['set-window-private-slot', 'FROM records |> SET amount = ROW_NUMBER() OVER (ORDER BY id) |> SELECT aql_pipe_set_window_0'],
   ['set-window-declaration-leak', 'FROM records |> SELECT id, ROW_NUMBER() OVER w AS n WINDOW w AS (ORDER BY id) |> SET id = ROW_NUMBER() OVER w'],
-].map(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
+].map<FixtureRefusal>(([name, text]) => ({name: 'window-scalar-refuse-' + name, text,
   format: 'aql-text', expectedCode: 'ClientProgramInvalidInput'})));
 
 windowScalarRefusals.push({name: 'window-scalar-refuse-implicit-member-set', format: 'aql-text',

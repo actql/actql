@@ -5299,3 +5299,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/graph-relation-join-source-input.mjs
 /scripts/graph-argument-origin-literals.test.d.mts
 /scripts/graph-argument-origin-literals.test.mjs
+/scripts/fixtures/graph-mean-source-input.d.mts
+/scripts/fixtures/graph-mean-source-input.mjs
+/scripts/fixtures/graph-remaining-operation-inputs.d.mts
+/scripts/fixtures/graph-remaining-operation-inputs.mjs
+/scripts/fixtures/window-scalar-source-input.d.mts
+/scripts/fixtures/window-scalar-source-input.mjs
+/scripts/graph-mean-source-input.test.d.mts
+/scripts/graph-mean-source-input.test.mjs

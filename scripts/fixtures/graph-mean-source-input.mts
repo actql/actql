@@ -2,14 +2,16 @@ import {graphGraftProgram} from './graph-graft-source-input.mjs';
 
 // Only authored declarations are reused. No Graft, Mean, compiler, or Host
 // result supplies an expected value or determines the output schema.
-export const graphMeanProgram = structuredClone(graphGraftProgram);
-graphMeanProgram.id = 'fixture.graph_mean';
+const original = structuredClone(graphGraftProgram);
+const [stage] = original.stages;
+const [nodes, edges, graph, , ...steps] = stage.steps;
 const properties = {nodes: {p: {mean: {missing: 'exclude', nulls: 'exclude'}}},
   edges: {w: {mean: {missing: 'exclude', nulls: 'exclude'}}}};
-graphMeanProgram.stages[0].steps[3] = {
-  mean_graphs: {with: ['g', 'g', 'g'], weights: [1, 2, 0],
-    support: {nodes: 1, edges: 1}, properties}, as: 'combined',
-};
+const mean = {mean_graphs: {with: ['g', 'g', 'g'], weights: [1, 2, 0],
+  support: {nodes: 1, edges: 1}, properties}, as: 'combined'};
+export const graphMeanProgram = {...original, id: 'fixture.graph_mean', stages: [
+  {...stage, steps: [nodes, edges, graph, mean, ...steps] as const},
+] as const};
 const number = {type: 'number', nullable: false};
 const nullableNumber = {...number, nullable: true};
 const labels = {type: 'array', nullable: false,
@@ -36,17 +38,21 @@ const call = 'mean_graphs(with: [g, g, g], weights: [1, 2, 0], ' +
   "edges: {w: {mean: {missing: 'exclude', nulls: 'exclude'}}}})";
 const empty = structuredClone(graphMeanProgram);
 empty.id = 'fixture.graph_mean_empty';
-for (const step of empty.stages[0].steps.slice(0, 2)) step.values.rows = [];
+empty.stages[0].steps[0].values.rows = [];
+empty.stages[0].steps[1].values.rows = [];
 
 // Distinguishable samples share one admitted definition domain. The declared
 // number_sum union doubles complete properties, not keys or edge identities.
 // These expectations are arithmetic on authored inputs, never a union result.
-const asymmetric = structuredClone(graphMeanProgram);
-asymmetric.id = 'fixture.graph_mean_asymmetric';
-asymmetric.stages[0].steps.splice(3, 0, {from: 'g',
-  union_graphs: {with: ['g'], merge: {node_properties: {p: 'number_sum'},
-    edge_properties: {w: 'number_sum'}}}, as: 'doubled'});
-asymmetric.stages[0].steps[4].mean_graphs.with = ['doubled', 'g', 'doubled'];
+const inherited = structuredClone(graphMeanProgram);
+const [base] = inherited.stages;
+const [sampleNodes, sampleEdges, sampleGraph, sampleMean, ...sampleSteps] = base.steps;
+sampleMean.mean_graphs.with = ['doubled', 'g', 'doubled'];
+const asymmetric = {...inherited, id: 'fixture.graph_mean_asymmetric', stages: [
+  {...base, steps: [sampleNodes, sampleEdges, sampleGraph, {from: 'g',
+    union_graphs: {with: ['g'], merge: {node_properties: {p: 'number_sum'},
+      edge_properties: {w: 'number_sum'}}}, as: 'doubled'}, sampleMean, ...sampleSteps]},
+]};
 const asymmetricResults = {
   nodes: {...results.nodes, rows: [{p: 28 / 3, part: 7, node_key: 1, labels: ['Person']}]},
   edges: {...results.edges, rows: [{w: 8 / 3, part: 7, edge_key: 10, labels: ['R']},
@@ -59,14 +65,13 @@ export const graphMeanSourceOracles = [
   {name: 'graph-mean-json-explicit-repeated-samples-two-consumers', format: 'json',
     text: JSON.stringify(graphMeanProgram), results, sourceReadCount: 0},
   {name: 'graph-mean-json-empty-graphs', format: 'json', text: JSON.stringify(empty),
-    results: Object.fromEntries(Object.entries(results).map(([name, result]) =>
-      [name, {...result, rows: []}])), sourceReadCount: 0},
-  ...['nodes', 'edges'].map(kind => ({name: 'graph-mean-aql-generator-' + kind,
+    results: {nodes: {...results.nodes, rows: []}, edges: {...results.edges, rows: []}}, sourceReadCount: 0},
+  ...(['nodes', 'edges'] as const).map(kind => ({name: 'graph-mean-aql-generator-' + kind,
     format: 'aql-text', text: prefix + ', combined AS (' + call + ') ' +
       (kind === 'nodes'
         ? 'FROM combined |> node_rows() |> SELECT p, part, node_key, labels |> RESULT nodes'
         : 'FROM combined |> edge_rows() |> WHERE w > 0 |> SELECT w, part, edge_key, labels |> ORDER BY edge_key |> RESULT edges'),
-    results: {[kind]: results[kind]}, sourceReadCount: 0})),
+    results: kind === 'nodes' ? {nodes: results.nodes} : {edges: results.edges}, sourceReadCount: 0})),
   {name: 'graph-mean-json-asymmetric-ordered-samples', format: 'json',
     text: JSON.stringify(asymmetric), results: asymmetricResults, sourceReadCount: 0},
   {name: 'graph-mean-aql-asymmetric-ordered-samples', format: 'aql-text',

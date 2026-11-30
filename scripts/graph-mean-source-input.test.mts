@@ -11,6 +11,7 @@ test('Mean independent oracle preserves explicit sample occurrences and nullable
   assert.deepEqual(step.mean_graphs.weights, [1, 2, 0]);
   const sample = graphMeanSourceOracles[0];
   assert.deepEqual(Object.keys(sample.results).sort(), ['edges', 'nodes']);
+  assert.ok(sample.results.nodes && sample.results.edges);
   assert.deepEqual(sample.results.nodes.rows,
     [{p: 7, part: 7, node_key: 1, labels: ['Person']}]);
   assert.deepEqual(sample.results.edges.rows.map(row => [row.edge_key, row.w]),
@@ -19,9 +20,11 @@ test('Mean independent oracle preserves explicit sample occurrences and nullable
     {name: 'p', contract: {type: 'number', nullable: true}});
   assert.deepEqual(sample.results.edges.columns[0],
     {name: 'w', contract: {type: 'number', nullable: true}});
-  const empty = JSON.parse(graphMeanSourceOracles[1].text);
+  const empty = JSON.parse(graphMeanSourceOracles[1].text) as {
+    stages: [{steps: {values: {rows: unknown[]}}[]}];
+  };
   assert.deepEqual(empty.stages[0].steps.slice(0, 2).map(step => step.values.rows), [[], []]);
-  assert.deepEqual(Object.values(graphMeanSourceOracles[1].results).map(value => value.rows), [[], []]);
+  assert.deepEqual(Object.values(graphMeanSourceOracles[1].results).map(value => value?.rows), [[], []]);
 });
 
 test('Mean public acceptance reuses the existing fresh-process retained cohort reader', async () => {
@@ -31,8 +34,12 @@ test('Mean public acceptance reuses the existing fresh-process retained cohort r
   assert.ok(corpus.includes('graphMeanOnly ? {successes: graphMeanSourceOracles, refusals: graphMeanSourceRefusals}'));
   assert.ok(corpus.includes('scopeInputs.successes.push(...graphMeanSourceOracles)'));
   assert.ok(corpus.includes('scopeInputs.refusals.push(...graphMeanSourceRefusals)'));
-  const start = driver.indexOf("if (process.argv.includes('--graph-graft-only') ||");
+  const runner = driver.indexOf('async function exerciseRetainedQueryRestart(');
+  assert.ok(runner >= 0);
+  const start = driver.indexOf("if (process.argv.includes('--time-series-primary-only') ||", runner);
+  assert.ok(start > runner);
   const end = driver.indexOf('return;', start);
+  assert.ok(end > start);
   assert.ok(driver.slice(start, end).includes("process.argv.includes('--graph-mean-only')"));
   assert.ok(driver.slice(start, end).includes("exerciseRetainedQueryRestart({ACTQL_TEST_RETAINED_COHORT_ONLY: '1'})"));
 });
@@ -54,7 +61,11 @@ test('Mean asymmetric controls distinguish sample port order from producer order
   const samples = graphMeanSourceOracles.filter(sample => sample.name.includes('asymmetric-ordered'));
   assert.equal(samples.length, 2);
   const machine = samples.find(sample => sample.format === 'json');
-  const steps = JSON.parse(machine.text).stages[0].steps;
+  assert.ok(machine?.results.nodes && machine.results.edges);
+  const steps = (JSON.parse(machine.text) as {
+    stages: [{steps: {as?: string; mean_graphs?: {with: string[]; weights: number[]}}[]}];
+  }).stages[0].steps;
+  assert.ok(steps[4].mean_graphs);
   assert.equal(steps[2].as, 'g');
   assert.equal(steps[3].as, 'doubled');
   assert.deepEqual(steps[4].mean_graphs.with, ['doubled', 'g', 'doubled']);
@@ -63,6 +74,7 @@ test('Mean asymmetric controls distinguish sample port order from producer order
   assert.deepEqual(machine.results.edges.rows.map(row => [row.edge_key, row.w]),
     [[10, 8 / 3], [11, 20 / 3]]);
   const source = samples.find(sample => sample.format === 'aql-text');
+  assert.ok(source);
   assert.match(source.text, /with: \[doubled, g, doubled\], weights: \[1, 2, 0\]/u);
   assert.deepEqual(source.results.edges, machine.results.edges);
   assert.notEqual(28 / 3, 35 / 3, 'swapping distinct positive samples changes the independent result');

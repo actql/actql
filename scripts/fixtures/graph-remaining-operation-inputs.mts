@@ -22,11 +22,16 @@ export const graphRemainingOperationInputs = {
 // Keep the shared two-boundary restart reader and its budgets unchanged. Each
 // operation owns a finite cohort so none can disappear between generic corpus
 // boundaries. Preserve the authored fixtures and their per-kind order.
-export function graphRemainingOperationCohortInputs(inputs) {
+type CohortKind = 'successes' | 'executionFailures' | 'refusals';
+type NamedFixture = {readonly name: string};
+type CohortInputs = Partial<Record<CohortKind, readonly NamedFixture[]>>;
+
+export function graphRemainingOperationCohortInputs<Inputs extends CohortInputs>(inputs: Inputs) {
   const families = ['graft', 'reach', 'shortest', 'mean'];
-  const kinds = ['successes', 'executionFailures', 'refusals'];
+  const kinds = ['successes', 'executionFailures', 'refusals'] as const;
+  type Group = {[Kind in CohortKind]: NonNullable<Inputs[Kind]>[number][]};
   const groups = families.map(family => Object.fromEntries(kinds.map(kind =>
-    [kind, (inputs[kind] ?? []).filter(item => item.name.startsWith(`graph-${family}-`))])));
+    [kind, (inputs[kind] ?? []).filter(item => item.name.startsWith(`graph-${family}-`))])) as Group);
   for (const kind of kinds) {
     assert.deepEqual(groups.flatMap(group => group[kind]), inputs[kind] ?? [],
       `Graph operation cohorts must preserve every ${kind} fixture in order`);
