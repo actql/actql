@@ -1323,7 +1323,7 @@ pub fn client_keyed_source_response_encoding(ClientKeyedRequest) -> String?
 
 pub fn[Store, E] client_local_adopted_account_outcome(ClientLocalAdoptedHostMaterial[Store, E], Store, @execution_authorization.AccessTuple) -> Result[@execution_authorization.AccountOutcome, ClientLocalAdoptedCurrentIssue[E]]
 
-pub fn[Store, E] client_local_adopted_authority_scope_body(ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, retain? : Bool) -> Result[Bytes, ClientLocalAdoptedCurrentIssue[E]]
+pub fn[Store, E] client_local_adopted_authority_scope_cid(ClientLocalAdoptedHostMaterial[Store, E], Store, String, String, retain? : Bool) -> Result[String, ClientLocalAdoptedCurrentIssue[E]]
 
 pub fn[Store, E] client_local_adopted_current_account(ClientLocalAdoptedHostMaterial[Store, E], Store) -> Result[@execution_authorization.AdmittedAccountConfiguration, ClientLocalAdoptedCurrentIssue[E]]
 
@@ -5670,7 +5670,7 @@ pub struct ClientLocalAdoptedHostMaterial[Store, E] {
   adoption_cid : String
   generation : (UInt64, UInt64)
   current : () -> Result[ClientLocalAdoptionCurrentObservation[Store], E]
-  mut scope_cache : (String, String, Bytes)?
+  mut scope_cache : (String, String, String)?
 }
 
 pub(all) enum ClientLocalAdoptionCurrentObservation[Store] {
