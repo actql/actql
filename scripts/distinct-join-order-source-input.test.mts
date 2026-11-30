@@ -14,12 +14,16 @@ const groups = {
   executionFailures: ['demanded-sort-failure'],
   refusals: ['dropped-input-0', 'dropped-input-1', 'dropped-input-2'],
 };
-const names = values => values.map(value => value.name.replace('distinct-join-order-', ''));
+const names = (values: readonly {name: string}[]) => values.map(value => value.name.replace('distinct-join-order-', ''));
 
 test('original DISTINCT JOIN corpus retains authored bytes except implicit result metadata', async () => {
-  const source = await readFile(new URL('./fixtures/distinct-join-order-source-input.mjs', import.meta.url), 'utf8');
-  assert.equal(source.split("resultNames: ['main']").length - 1, 1);
-  const bytes = Buffer.from(source.replace("resultNames: ['main']", "resultNames: ['answer']"));
+  const source = await readFile(new URL('./fixtures/distinct-join-order-source-input.mts', import.meta.url), 'utf8');
+  const typedSuccess = 'const success = (name: string, text: string, extra = {})';
+  const originalSuccess = 'const success = (name, text, extra = {})';
+  assert.equal(source.split(typedSuccess).length - 1, 1);
+  const original = source.replace(typedSuccess, originalSuccess);
+  assert.equal(original.split("resultNames: ['main']").length - 1, 1);
+  const bytes = Buffer.from(original.replace("resultNames: ['main']", "resultNames: ['answer']"));
   const blob = createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
   assert.equal(blob, '7f4bebce4e3a8340b59661b1ad695c9b24021fdd',
     'original fixture at 57c5ce979025c57ac8d2dc65affaa9bedb83b0b7');
@@ -29,7 +33,7 @@ test('original DISTINCT JOIN corpus retains authored bytes except implicit resul
 });
 
 test('DISTINCT JOIN retains independent LIMIT rows, nullable schema and demanded failure input', () => {
-  const pipe = distinctJoinOrderSuccesses.find(value => value.name.endsWith('-pipe-limit-offset'));
+  const pipe = distinctJoinOrderSuccesses.find(value => value.name.endsWith('-pipe-limit-offset'))!;
   const rows = [{id: 3, amount: 2}, {id: 1, amount: 2}, {id: 2, amount: 1},
     {id: 4, amount: null}, {id: 0, amount: 99}];
   assert.equal(pipe.text, 'FROM records AS l |> JOIN records AS r ON l.id = r.id MAX_OUTPUT_ROWS 25'
@@ -43,7 +47,7 @@ test('DISTINCT JOIN retains independent LIMIT rows, nullable schema and demanded
   assert.equal(failed.sourceReadSessionCount, 1);
   assert.deepEqual(failed.resultNames, ['main']);
   assert.ok(failed.text.endsWith('WHERE l.id > 0 ORDER BY 1 / (amount + 2)'));
-  const empty = distinctJoinOrderSuccesses.find(value => value.name.endsWith('-typed-empty'));
+  const empty = distinctJoinOrderSuccesses.find(value => value.name.endsWith('-typed-empty'))!;
   assert.deepEqual(empty.sourceRows, []);
   assert.deepEqual(empty.expected, []);
   assert.deepEqual(empty.columns, pipe.columns);
@@ -92,7 +96,7 @@ test('selected transport gate requires the exact original eleven identities on b
     values => { values[0].complete = false; },
     values => { values[0].expectedRetainedCohorts = 2; },
     values => { values[1].completedInventory[0] = inventory[0].replace('a'.repeat(64), 'b'.repeat(64)); },
-  ]) {
+  ] satisfies ((values: ReturnType<typeof reports>) => unknown)[]) {
     const values = reports(); mutate(values);
     assert.throws(() => requireDistinctJoinOrderReports(values));
   }

@@ -1,8 +1,19 @@
+import type {PublicQuerySuccess} from './public-query-input.mjs';
+
+type DeltaCell = (typeof graphDifferenceSourceSuccesses)[number]['results']['changes']['rows'][number]['delta'];
+type OracleValue = number | boolean | DeltaCell;
+type OracleRow = Readonly<{value: OracleValue; tag: number}>;
+type Columns = NonNullable<PublicQuerySuccess['columns']>;
+type CaseOptions = Omit<Partial<PublicQuerySuccess>, 'expected' | 'columns'> & {
+  expected?: readonly OracleRow[];
+  columns?: Columns;
+};
+
 // Authored existing Graph operation/JOIN contracts, not compiler output.
 import {graphDifferenceSourceSuccesses} from './graph-difference-source-input.mjs';
 const number = {type: 'number', nullable: false};
-const columns = contract => [{name: 'value', contract}, {name: 'tag', contract: number}];
-const rows = value => [{value, tag: 10}, {value, tag: 20}];
+const columns = (contract: Readonly<Record<string, unknown>>) => [{name: 'value', contract}, {name: 'tag', contract: number}];
+const rows = (value: OracleValue) => [{value, tag: 10}, {value, tag: 20}];
 const property = [{name: 'Node', properties: {mode: 'columns', columns: [{from: 'p', to: 'p'}]}}];
 const mapping = {version: 'actql-graph-constructor/0.1',
   nodes: [{name: 'N', from: 'n', key: ['node_key'], labels: property}],
@@ -14,7 +25,7 @@ const source = 'WITH n AS (SELECT 1 AS node_key, 7 AS p) '
   + ', g AS (GRAPH (NODE TABLES (n AS N KEY (node_key) LABEL Node PROPERTIES (p)) '
   + 'EDGE TABLES (n AS E KEY (node_key) SOURCE KEY (node_key) REFERENCES N '
   + 'DESTINATION KEY (node_key) REFERENCES N LABEL R PROPERTIES (p)))) ';
-const tail = (field, bound = 10) => ' |> AS l |> CROSS JOIN r AS rr MAX_OUTPUT_ROWS ' + bound
+const tail = (field: string, bound = 10) => ' |> AS l |> CROSS JOIN r AS rr MAX_OUTPUT_ROWS ' + bound
   + ' |> SELECT l.' + field + ' AS value, rr.tag AS tag |> ORDER BY tag';
 const operations = [
   ['degree', {direction: 'out'}, "direction: 'out'", 'degree', 1, number],
@@ -24,8 +35,8 @@ const operations = [
   ['match_nodes', {definition: 'N', where: {literal: true}, fields: ['p']},
     "definition: 'N', where: {literal: true}, fields: [p]", 'p', 7, number],
   ['match_edges', {definition: 'E', fields: ['p']}, "definition: 'E', fields: [p]", 'p', 7, number],
-];
-function control(operation, arguments_, field) {
+] as const;
+function control(operation: string, arguments_: Readonly<Record<string, unknown>>, field: string) {
   return JSON.stringify({version: 'actql/0.1', id: 'fixture.graph_relation_join',
     stages: [{id: 'main', inputs: {}, steps: [
       {values: {schema: {node_key: number, p: number}, rows: [{node_key: 1, p: 7}]}, as: 'n'},
@@ -37,9 +48,9 @@ function control(operation, arguments_, field) {
     ], results: {out: {from: 'sorted', fields: ['value', 'tag']}}}],
     results: {answer: {from: {stage: 'main', result: 'out'}}}});
 }
-const success = (name, text, expected, contract = number, extra = {}) => ({
+const success = (name: string, text: string, expected: readonly OracleRow[], contract: Readonly<Record<string, unknown>> = number, extra: CaseOptions = {}) => ({
   name: 'graph-relation-join-' + name, format: 'aql-text', text, expected, columns: columns(contract),
-  sourceReadCount: 0, sourceReadSessionCount: 0, ...extra});
+  sourceReadCount: 0, sourceReadSessionCount: 0, ...extra} satisfies PublicQuerySuccess);
 export const graphRelationJoinSuccesses = operations.flatMap(([op, arguments_, text, field, value, contract]) => [
   success(op + '-json', control(op, arguments_, field), rows(value), contract, {format: 'json'}),
   success(op + '-text', source + 'FROM g |> ' + op + '(' + text + ')' + tail(field), rows(value), contract),
@@ -55,8 +66,8 @@ graphRelationJoinSuccesses.push(
 );
 // Reuse authored complete Delta oracles. JSON Values and text producers have
 // different definition domains; their distinct identities remain independent.
-for (const [name, format] of [['json-parallel-unchanged', 'json'], ['terminal-self', 'aql-text']]) {
-  const existing = graphDifferenceSourceSuccesses.find(item => item.name === 'graph-difference-' + name);
+for (const [name, format] of [['json-parallel-unchanged', 'json'], ['terminal-self', 'aql-text']] as const) {
+  const existing = graphDifferenceSourceSuccesses.find(item => item.name === 'graph-difference-' + name)!;
   let text;
   if (format === 'json') {
     const program = JSON.parse(existing.text);

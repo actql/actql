@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const {cases} = JSON.parse(readFileSync(
+type OriginVector = {
+  id: string;
+  source: string;
+  startByte: number;
+  endByte: number;
+  token: string;
+};
+const {cases}: {cases: readonly OriginVector[]} = JSON.parse(readFileSync(
   new URL('./fixtures/graph-argument-origin-literals.json', import.meta.url), 'utf8'));
 
 for (const fixture of cases) {
@@ -35,7 +42,7 @@ for (const [suffix, start, end, token] of [
   ['subgraph(nodes: [1]) |> node_rows() |> SELECT node_key', 146, 149, '[1]'],
   ['subgraph(nodes: {ids: []}) |> node_rows() |> SELECT node_key', 146, 155, '{ids: []}'],
   ['subgraph(nodes: {ids: [], unknown: true}) |> node_rows() |> SELECT node_key', 146, 170, '{ids: [], unknown: true}'],
-]) {
+] satisfies readonly [string, number, number, string][]) {
   test(`Graph public fixture independent UTF-8 vector: ${suffix}`, () => {
     const source = '/*😀*/\r\n' + publicPrefix + 'FROM g |> ' + suffix;
     assert.equal(Buffer.from(source).subarray(start, end).toString('utf8'), token);

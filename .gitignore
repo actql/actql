@@ -5293,3 +5293,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-python-cold-verifier.test.mjs
 /scripts/test-native-approval-cpu-diagnostic.d.mts
 /scripts/test-native-approval-cpu-diagnostic.mjs
+/scripts/distinct-join-order-source-input.test.d.mts
+/scripts/distinct-join-order-source-input.test.mjs
+/scripts/fixtures/graph-relation-join-source-input.d.mts
+/scripts/fixtures/graph-relation-join-source-input.mjs
+/scripts/graph-argument-origin-literals.test.d.mts
+/scripts/graph-argument-origin-literals.test.mjs
