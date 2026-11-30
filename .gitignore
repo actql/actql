@@ -5477,3 +5477,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/connection-string-client.test.mjs
 /packages/sdk/source-query.test.d.mts
 /packages/sdk/source-query.test.mjs
+/packages/sdk/operation-validation.test.d.mts
+/packages/sdk/operation-validation.test.mjs

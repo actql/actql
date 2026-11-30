@@ -1,18 +1,23 @@
 import assert from 'node:assert/strict';
-import test, {mock} from 'node:test';
+import test, {mock, type TestContext} from 'node:test';
 import {registerHooks} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import type {ClientHostOperation, WireClientBodyByOperation} from '@actql/client-wire';
+import type {Execution, CheckpointSummary, SignedCheckpointAnswer} from './index.mjs';
+import type {EmbeddedLocalOptions, InProcessHostRequest} from './host-port.mjs';
+import type {RuntimeHostPort} from './internal/transport.mjs';
 import {originalSubmission, readySubmissionAttempt, submissionEpoch} from './submission-fixture.mjs';
+
 
 // Count completed SDK wire-admission passes, not transport copies, cheap
 // identity comparisons, nested validator entries, or cache hits. The wrappers
 // always invoke the unchanged real validator and maintain no result cache.
-const admissions = new Map();
+const admissions = new Map<string, number>();
 const counterKey = Symbol.for('actql.sdk.operation-validation.test');
-globalThis[counterKey] = admissions;
-const answerPasses = new Map();
-globalThis[Symbol.for('actql.sdk.operation-validation.answer.test')] = answerPasses;
+(globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[counterKey] = admissions;
+const answerPasses = new Map<string, number>();
+(globalThis as typeof globalThis & Record<symbol, Map<string, number>>)[Symbol.for('actql.sdk.operation-validation.answer.test')] = answerPasses;
 const names = ['validClientAdmission', 'validSubmissionAttempt', 'validSubmissionLookup',
   'validRequestLookup', 'validRequestCancellation', 'validCancellationAttempt',
   'validCancellationLookup', 'validDeliveryAttemptLookup', 'validCheckOutcome',
@@ -65,7 +70,11 @@ const sdk = await import('./index.mjs');
 hook.deregister();
 const {signedAnswer} = await import('./checkpoints.mjs');
 
-const cid = value => `sha256:${value.repeat(64)}`;
+const connectSynchronous: (options: EmbeddedLocalOptions, port: RuntimeHostPort) =>
+  ReturnType<typeof sdk.connectInProcess> = (options, port) =>
+  Reflect.apply(sdk.connectInProcess, undefined, [options, port]);
+
+const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const ref = {namespaceId: 'namespace', authorityScopeCid: cid('a'), runDefinitionCid: cid('b')};
 const cancelRef = {...ref, cancelId: 'cancel', expectedRevision: 6};
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
@@ -73,30 +82,32 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024,
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 4096,
     maxRows: 10, maxBatchRows: 2, maxBatchRetainedValueBytes: 2048}};
-const admission = {ref, durability: 'durable', revision: 1};
+const admission = {ref, durability: 'durable', revision: 1} as const;
 const delivered = JSON.parse(readFileSync(new URL('../client-wire/fixtures/delivery-attempt.found.json', import.meta.url), 'utf8'));
 const checked = JSON.parse(readFileSync(new URL('../client-wire/fixtures/check-outcome-pins.verified.json', import.meta.url), 'utf8'));
 
-async function fixture(t, respond) {
-  const calls = [];
-  const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {
+async function fixture(t: TestContext,
+  respond?: (operation: ClientHostOperation, body: InProcessHostRequest) => unknown) {
+  const calls: ClientHostOperation[] = [];
+  const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
     perform(operation, body) {
       calls.push(operation);
       if (operation === 'connect') return profile;
       if (operation === 'attach') return admission;
-      return respond(operation, body);
+      return respond!(operation, body);
     },
   });
   t.after(() => client.close());
   return {client, calls};
 }
-const assertPasses = expected => assert.deepEqual(Object.fromEntries(admissions), expected);
+const assertPasses = (expected: Record<string, number>) => assert.deepEqual(Object.fromEntries(admissions), expected);
 
 for (const kind of ['effect_set', 'model_invocation']) {
-  for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
+  for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']] as const) {
     test(`${action} ${kind} constructs each signed CID once from the admitted Summary`, async t => {
-      const model = kind === 'model_invocation' ? JSON.parse(readFileSync(new URL(
-        '../../portability/corpus/model-invocation-scope.json', import.meta.url))) : undefined;
+      const model: {summary: CheckpointSummary; decided_at: string} | undefined =
+        kind === 'model_invocation' ? JSON.parse(readFileSync(new URL(
+          '../../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8')) : undefined;
       if (model) t.mock.timers.enable({apis: ['Date'], now: Date.parse(model.decided_at)});
       const summary = model?.summary ??
         {checkpointId: 'checkpoint', checkpointCid: cid('c'), kind,
@@ -106,20 +117,24 @@ for (const kind of ['effect_set', 'model_invocation']) {
           createdAt: '2026-10-18T00:00:00.000Z', expiresAt: '2027-01-01T00:00:00.000Z',
           humanSummary: 'Original Effect'};
       const keys = generateKeyPairSync('ed25519');
-      let signatures = 0, sent;
+      let signatures = 0;
+      let sent: SignedCheckpointAnswer | undefined;
       const signer = {keyId: 'key', reviewerId: 'reviewer', authorityScopeCid: cid('f'),
-        sign(bytes) {signatures++; return sign(null, bytes, keys.privateKey);}};
+        sign(bytes: Uint8Array) {signatures++; return sign(null, bytes, keys.privateKey);}};
       const f = await fixture(t, (operation, body) => {
         if (operation === 'checkpoints') return {items: [summary]};
         assert.equal(operation, 'resolve');
-        sent = body.items[0];
+        sent = (body as WireClientBodyByOperation['resolve']).items[0];
         return {results: [{checkpointCid: summary.checkpointCid, status: 'committed', decision,
           resolutionCid: JSON.parse(sent.resolutionWire).resolution_cid}]};
       });
-      const digests = [];
+      const digests: string[] = [];
       const digest = crypto.subtle.digest;
-      mock.method(crypto.subtle, 'digest', function (algorithm, bytes) {
-        digests.push(Buffer.from(bytes).toString('hex'));
+      mock.method(crypto.subtle, 'digest', function (this: SubtleCrypto,
+        algorithm: Parameters<SubtleCrypto['digest']>[0], bytes: Parameters<SubtleCrypto['digest']>[1]) {
+        const original = ArrayBuffer.isView(bytes)
+          ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+        digests.push(Buffer.from(original).toString('hex'));
         return Reflect.apply(digest, this, [algorithm, bytes]);
       });
       try {
@@ -139,7 +154,7 @@ for (const kind of ['effect_set', 'model_invocation']) {
         assert.deepEqual(answer.signed[0], sent,
           'the transport may copy the envelope, never change its signed bytes');
         assert.equal(Object.isFrozen(answer.signed[0]), true);
-        assert.equal(JSON.parse(sent.resolutionWire).decision, decision);
+        assert.equal(JSON.parse(sent!.resolutionWire).decision, decision);
         assert.deepEqual(f.calls, ['connect', 'checkpoints', 'resolve']);
       } finally {mock.restoreAll();}
     });
@@ -147,8 +162,9 @@ for (const kind of ['effect_set', 'model_invocation']) {
 }
 
 test('raw Model signing admits its copied Summary once and preserves the independent wires', async () => {
-  const value = JSON.parse(readFileSync(new URL(
-    '../../portability/corpus/model-invocation-scope.json', import.meta.url)));
+  const value: {summary: CheckpointSummary; decided_at: string; expected_resolution_wire: string;
+    expected_approval_evidence_wire: string} = JSON.parse(readFileSync(new URL(
+    '../../portability/corpus/model-invocation-scope.json', import.meta.url), 'utf8'));
   // This raw helper remains an intake boundary, unlike the lookup continuation.
   const {createPrivateKey} = await import('node:crypto');
   const key = createPrivateKey({format: 'der', type: 'pkcs8', key: Buffer.concat([
@@ -191,7 +207,7 @@ test('application signature output keeps the existing envelope limit before reso
   assert.deepEqual(f.calls, ['connect', 'checkpoints']);
 });
 
-for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']]) {
+for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected']] as const) {
   test(`${action} reuses one admitted signed answer through resolution`, async t => {
     const summary = {checkpointId: 'checkpoint', checkpointCid: cid('c'),
       kind: 'effect_set', phase: 'commit',
@@ -204,9 +220,9 @@ for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected'
     const original = await signedAnswer(summary, decision, {keyId: 'key', reviewerId: 'reviewer',
       authorityScopeCid: cid('f'), sign: bytes => sign(null, bytes, keys.privateKey)},
     '2026-10-18T00:01:00.000Z');
-    const calls = [];
+    const calls: ClientHostOperation[] = [];
     let originalAnswers = 0;
-    const client = await sdk.connectInProcess({mode: 'local', owner: 'local'}, {
+    const client = await connectSynchronous({mode: 'local', owner: 'local'}, {
       answerCheckpoint(observed, requested) {
         originalAnswers++;
         assert.deepEqual(observed, summary);
@@ -218,7 +234,7 @@ for (const [action, decision] of [['approve', 'approved'], ['reject', 'rejected'
         if (operation === 'connect') return profile;
         if (operation === 'checkpoints') return {items: [summary]};
         assert.equal(operation, 'resolve');
-        assert.deepEqual(body.items, [original]);
+        assert.deepEqual((body as WireClientBodyByOperation['resolve']).items, [original]);
         return {results: [{checkpointCid: summary.checkpointCid, status: 'committed',
           decision, resolutionCid: JSON.parse(original.resolutionWire).resolution_cid}]};
       },
@@ -260,11 +276,11 @@ test('Checkpoint page and exact lookup each admit one captured response', async 
 });
 
 test('Result description admits one captured response and pure access does no readmission', async t => {
-  const canonical = value => value !== null && typeof value === 'object'
+  const canonical = (value: unknown): string => value !== null && typeof value === 'object'
     ? `{${Object.keys(value).sort().map(key =>
-      `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`
+      `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(',')}}`
     : JSON.stringify(value);
-  const identity = value => `sha256:${createHash('sha256').update(canonical(value)).digest('hex')}`;
+  const identity = (value: unknown) => `sha256:${createHash('sha256').update(canonical(value)).digest('hex')}`;
   const schema = {n: {type: 'number', nullable: false}};
   const programDefinitionCid = cid('c');
   const answer = {ref, resultName: 'answer', programDefinitionCid,
@@ -289,7 +305,7 @@ test('Result description admits one captured response and pure access does no re
 });
 
 test('ready submit admits its envelope once and constructs a Run without readmission', async t => {
-  const f = await fixture(t, (_operation, body) => readySubmissionAttempt(body, admission));
+  const f = await fixture(t, (_operation, body) => readySubmissionAttempt(body as WireClientBodyByOperation['submit-intent'], admission));
   admissions.clear();
   const run = await f.client.start({}, {submissionRef: originalSubmission('original')});
   assert.deepEqual(run.ref, ref);
@@ -314,7 +330,9 @@ test('attach validates one admission and pure handle access performs no admissio
   assert.deepEqual(f.calls, ['connect', 'attach']);
 });
 
-for (const [name, validator, reply, invoke] of [
+type Actor = Awaited<ReturnType<typeof fixture>> & {run: Execution};
+type OperationCase = [name: string, validator: string, reply: unknown, invoke: (actor: Actor) => Promise<unknown>];
+const cases: readonly OperationCase[] = [
   ['request lookup', 'validRequestLookup', {kind: 'found', requestId: 'saved', ref,
     durability: 'durable', lookupExpiresAt: '2099-01-01T00:00:00.000Z'},
   f => f.client.lookupRequest('saved')],
@@ -334,10 +352,11 @@ for (const [name, validator, reply, invoke] of [
   f => f.run.result('answer').deliveryAttempt('read-a')],
   ['static check', 'validCheckOutcome', checked,
   f => f.client.check('SELECT 1 AS n', {kind: 'text', scope: 'bound_input', format: 'sql'})],
-]) {
+];
+for (const [name, validator, reply, invoke] of cases) {
   test(`${name} admits one captured reply and no repeated verification`, async t => {
-    const f = await fixture(t, () => reply);
-    f.run = await f.client.attach(ref);
+    const original = await fixture(t, () => reply);
+    const f = {...original, run: await original.client.attach(ref)};
     admissions.clear();
     const answer = await invoke(f);
     assertPasses({[validator]: 1});
