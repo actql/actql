@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mutationIds, mutationContracts} from './mutation-inventory.mjs';
+// @ts-expect-error TS7016: The scientific observation projection is maintained in JavaScript.
 import {mutationObservation} from './mutation-observation.mjs';
 
-const fixture = () => ({source: {digest: 'a'.repeat(64)}, revision: 'b'.repeat(40), sourceRestored: true,
+type ObservationFixture = {
+  source: {digest: string};
+  revision: string;
+  sourceRestored: boolean;
+  results: Array<{
+    id: (typeof mutationIds)[number];
+    path: string;
+    suite: string;
+    filter: string;
+    target: string;
+    killed: boolean;
+    failureCount: number;
+  }>;
+};
+
+const fixture = (): ObservationFixture => ({source: {digest: 'a'.repeat(64)}, revision: 'b'.repeat(40), sourceRestored: true,
   results: mutationIds.map(id => ({id, ...mutationContracts[id], target: 'js', killed: true, failureCount: 1}))});
 
 test('scientific observations preserve every registered location, selection and detection result', () => {
@@ -18,7 +34,7 @@ test('scientific observations preserve every registered location, selection and 
 });
 
 test('the same total cannot conceal wrong experiments or a non-assertion detection', () => {
-  for (const alter of [
+  for (const alter of ([
     result => result.results[0].path = result.results[4].path,
     result => result.results[0].suite = 'src/unrelated',
     result => result.results[0].filter = 'unrelated*',
@@ -27,7 +43,7 @@ test('the same total cannot conceal wrong experiments or a non-assertion detecti
     result => result.results[0].failureCount = 0,
     result => result.results[0].failureCount = 1.5,
     result => result.results[0].id = result.results[1].id,
-  ]) {
+  ] satisfies ReadonlyArray<(value: ReturnType<typeof fixture>) => unknown>)) {
     const result = fixture(); alter(result); assert.throws(() => mutationObservation(result));
   }
 });

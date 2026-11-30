@@ -6085,3 +6085,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/store-local/semantic-read-work.test.d.mts
 /adapters/store-local/shared-read.test.mjs
 /adapters/store-local/shared-read.test.d.mts
+/proofs/ci-evidence/git-inputs.test.mjs
+/proofs/ci-evidence/git-inputs.test.d.mts
+/proofs/ci-evidence/mutation-observation.test.mjs
+/proofs/ci-evidence/mutation-observation.test.d.mts
+/proofs/ci-evidence/execution-recipes.test.mjs
+/proofs/ci-evidence/execution-recipes.test.d.mts
+/proofs/ci-evidence/protected-registration.test.mjs
+/proofs/ci-evidence/protected-registration.test.d.mts

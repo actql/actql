@@ -5,10 +5,11 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, writeFileSync, chmodSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+// @ts-expect-error TS7016: The Git action inputs and blob parser are maintained in JavaScript.
 import {gitTree, readBlobBatch} from './inputs.mjs';
 
-const object = bytes => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-const record = bytes => Buffer.concat([Buffer.from(`${object(bytes)} blob ${bytes.length}\n`), bytes, Buffer.from('\n')]);
+const object = (bytes: Buffer) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
+const record = (bytes: Buffer) => Buffer.concat([Buffer.from(`${object(bytes)} blob ${bytes.length}\n`), bytes, Buffer.from('\n')]);
 
 test('Git batch parsing preserves binary, empty and embedded protocol-looking blob bytes', () => {
   const buffers = [Buffer.alloc(0), Buffer.from('line\n'), Buffer.from([0, 255, 10, 13]),
@@ -36,7 +37,7 @@ test('Git batch identity, type, length, content, ordering and complete response 
 
 test('batched reads use actual immutable Git blobs and modes, including shared bytes and dirty checkout', () => {
   const root = mkdtempSync(join(tmpdir(), 'actql-git-inputs-'));
-  const git = args => execFileSync('git', args, {cwd: root, encoding: 'utf8',
+  const git = (args: string[]) => execFileSync('git', args, {cwd: root, encoding: 'utf8',
     env: {...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1'}}).trim();
   try {
     git(['init', '--quiet']);
