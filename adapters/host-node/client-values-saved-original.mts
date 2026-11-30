@@ -15,6 +15,9 @@ type Funding = Readonly<{
   submission: FundDecode;
   run: FundDecode;
 }>;
+export type SavedReadPoint = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
+  (Readonly<{kind: 'absent'}> | Readonly<{kind: 'present'; revision: bigint; body: Uint8Array}>);
+type RetainPoint = (point: SavedReadPoint) => void;
 type ReadOriginal = (namespace: string, scope: string, definition: string, policy: object,
     read: (namespace: string, key: string, low: number, high: number,
       found: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
@@ -26,11 +29,16 @@ type Runtime = Readonly<{
 }>;
 
 function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
-  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy) {
+  current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, retainPoint?: RetainPoint) {
   const read = bindDeliveryStorageRead(rows, fund.body);
   return select(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original,
     (namespace, key, low, high, found, missing) => {
       const value = read(namespace, key, [low, high]);
+      if (retainPoint !== undefined) {
+        retainPoint(value === undefined ? {kind: 'absent', key: {namespace, key}} : {
+          kind: 'present', key: {namespace, key}, revision: journalNonnegativeI64(value.revision), body: value.body,
+        });
+      }
       return value === undefined ? missing : found(value.key, ...value.revision, value.body);
     }, fund.submission, fund.run, () => {
       rows.matchExact([]);
@@ -44,9 +52,10 @@ export function bindNodeValuesSavedRead(moon: unknown) {
     throw new TypeError('ClientNodeValuesSavedOriginalUnavailable');
   }
   return (ref: Reference, rows: ReadRows, current: () => boolean, fund: Funding,
-    installedPolicy: NodeValuesInstalledPolicy) => {
+    installedPolicy: NodeValuesInstalledPolicy, retainPoint?: RetainPoint) => {
     if (current() !== true) throw new Error('ClientNodeValuesCurrentRefused');
-    const result = checked(readOriginal(runtime.clientReadNodeValuesSavedOriginal, ref, rows, current, fund, installedPolicy));
+    const result = checked(readOriginal(runtime.clientReadNodeValuesSavedOriginal, ref, rows, current, fund,
+      installedPolicy, retainPoint));
     const snapshot = runtimeField(result, 0);
     const policy = runtimeField(result, 1);
     const observation = runtimeField(result, 2);

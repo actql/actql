@@ -14,7 +14,8 @@ import {createRuntimeExecutionControls} from './runtime-execution-control.mjs';
 import {createLocalSigningMetadata} from './local-signing-metadata.mjs';
 import {createInstallationPreparationMetadata} from './installation-preparation-metadata.mjs';
 import {publicationProgressControl} from './publication-progress-control.mjs';
-import {createResultDeliveryControls} from './runtime-result-delivery-control.mjs';
+import {checkNodePublicationCapacity, createResultDeliveryControls,
+  type PublicationCapacityFits} from './runtime-result-delivery-control.mjs';
 import {createRunStateControls} from './runtime-run-state-control.mjs';
 import {createPublicationContractControls} from './runtime-publication-contract-control.mjs';
 import {createQueryTimeControls} from './runtime-query-time-control.mjs';
@@ -1291,6 +1292,31 @@ function publicationControl(moon: RuntimeBindings) {
       if (selected.name !== 'durable_result_binding') throw new TypeError('Invalid Node Values sealed Result');
       return selected;
     },
+    inspectNodeValuesResultDescriptionOriginals(original: unknown) {
+      const contract = (value: unknown, name: string) => {
+        const selected = inspect(value);
+        if (selected.name !== name) throw new TypeError('Invalid Node Result description original');
+        return selected;
+      };
+      const bindings = runtimeField(original, 3);
+      const schemaWire = runtimeField(original, 5);
+      if (!Array.isArray(bindings) || typeof schemaWire !== 'string') {
+        throw new TypeError('Invalid Node Result description originals');
+      }
+      return Object.freeze({
+        index: contract(runtimeField(original, 0), 'public_index_entry'),
+        manifest: contract(runtimeField(original, 1), 'result_manifest'),
+        retention: contract(runtimeField(original, 2), 'result_retention_policy'),
+        evidence: Object.freeze({
+          bindings: Object.freeze(bindings.map(binding => contract(binding, 'durable_result_binding'))),
+          definition: contract(runtimeField(original, 4), 'result_definition'),
+          schemaWire,
+        }),
+      });
+    },
+    publicationCapacityFits(...input: Parameters<PublicationCapacityFits>) {
+      return checkNodePublicationCapacity(moon, ...input);
+    },
     withNodeValuesPublisherOriginals<Value extends SynchronousRuntimeData>(
       request: unknown, attempt: unknown, index: unknown,
       check: (request: object, attempt: object, index: object | undefined) => Value,
@@ -1304,6 +1330,20 @@ function publicationControl(moon: RuntimeBindings) {
         throw new TypeError('Foreign Node Values publication originals');
       }
       return check(requestOriginal, attemptOriginal, indexOriginal);
+    },
+    withNodeResultPayloadOriginals<Value extends SynchronousRuntimeData>(
+      definition: unknown, invocation: unknown, retention: unknown,
+      consume: (definition: object, invocation: object, retention: object) => Value,
+    ): Value {
+      const originalDefinition = token(definition);
+      const originalInvocation = token(invocation);
+      const originalRetention = token(retention);
+      if (typeof originalDefinition !== 'object' || originalDefinition === null ||
+          typeof originalInvocation !== 'object' || originalInvocation === null ||
+          typeof originalRetention !== 'object' || originalRetention === null) {
+        throw new TypeError('Foreign Client Result payload originals');
+      }
+      return consume(originalDefinition, originalInvocation, originalRetention);
     },
     withNodeValuesRunStateOriginals<Value extends SynchronousRuntimeData>(
       definition: unknown, manifest: unknown, consume: (definition: object, manifest: object) => Value,

@@ -16,6 +16,11 @@ pub fn[E] read_client_local_node_values_settled_owner(
   current : ClientSavedSubmissionSnapshot,
   read : (String, String, Int64) -> Result[ClientJournalPhysicalRow?, E],
   custody_lost : E,
+  fund_run? : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])? = None,
+  fund_encode? : ((Int, Int, Int) -> Result[Unit, ClientJournalEncodingIssue])? = None,
 ) -> Result[ClientLocalNodeValuesSettledOwner, E] {
   let original = step.pending.first.original
   guard step.physical &&
@@ -29,23 +34,62 @@ pub fn[E] read_client_local_node_values_settled_owner(
     client_submitted_intent_wire(current.record.intent) ==
     client_submitted_intent_wire(original.intent) &&
     run.key == step.before.key &&
-    run.body == step.body &&
     step.before.revision < 2147483647L else {
     return Err(custody_lost)
   }
   let claimed_revision = step.before.revision + 1L
-  let already_stopped = match client_run_state_storage_retained_control(current) {
+  let observed_revision = if run.body == step.body {
+    claimed_revision
+  } else {
+    guard current.inspection is Some(inspection) &&
+      inspection.cancellation_head is Some(head) &&
+      head.observed_revision == claimed_revision + 1L &&
+      fund_run is Some(decode) &&
+      fund_encode is Some(encode) &&
+      decode_client_run_journal_row_with_observation_originals(
+        step.body,
+        before_construction=Some(decode),
+      )
+      is Ok((prior, policy, observation)) &&
+      prior.cancellation_head is None &&
+      client_run_journal_row_body(
+        { ..prior, cancellation_head: Some(head), },
+        local_run_policy_originals=policy,
+        run_observation_originals=observation,
+        before_construction=Some(encode),
+      )
+      is Ok(successor) &&
+      successor == run.body else {
+      return Err(custody_lost)
+    }
+    let cancellation_read = (table, key) => {
+      let extent = if table == "client_cancellations" {
+        CLIENT_CANCELLATION_JOURNAL_BODY_BYTES.to_int64()
+      } else {
+        64L
+      }
+      read(table, key, extent)
+    }
+    match
+      confirm_client_saved_submission_cancellation(
+        current, cancellation_read, custody_lost,
+      ) {
+      Ok(true) => head.observed_revision
+      Ok(false) => return Err(custody_lost)
+      Err(issue) => return Err(issue)
+    }
+  }
+  let already_stopped = match
+    client_run_state_storage_retained_control(current) {
     Ok(value) => value == Some((run.revision, true))
     Err(_) => return Err(custody_lost)
   }
-  let advance = run.revision == claimed_revision && !already_stopped
-  if !advance && !(already_stopped && run.revision == claimed_revision + 1L) {
+  let advance = run.revision == observed_revision && !already_stopped
+  if !advance && !(already_stopped && run.revision == observed_revision + 1L) {
     return Err(custody_lost)
   }
   let (target, body) = client_local_node_values_execution_owner_row(receipt)
-  guard target.key == run.key else {
-    return Err(custody_lost)
-  }
+  guard target.key == run.key else { return Err(custody_lost) }
   match read(target.namespace_name, target.key, body.length().to_int64()) {
     Ok(Some(row)) if row.key == target.key &&
       row.revision == 0L &&

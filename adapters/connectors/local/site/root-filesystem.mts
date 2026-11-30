@@ -21,6 +21,10 @@ type ListingInput = Readonly<{contentVersion?: boolean; onFile(file: FileObserva
 type ReadInput = Readonly<{expectedVersion?: string; contentVersion?: boolean}>;
 type ContentOriginal = Readonly<{device: bigint; inode: bigint; size: bigint; digest: string}>;
 type ContentConsumer = Readonly<{windowBytes: number; currentWindow?: () => number; accept(chunk: Buffer): unknown}>;
+type PayloadGeneration = Readonly<{
+  directory: Readonly<{name: string; device: bigint; inode: bigint}>;
+  file: Readonly<{name: string; device: bigint; inode: bigint; bytes: bigint}>;
+}>;
 const fail: (code: string, cause?: unknown) => never = (code, cause) => {throw Object.assign(new Error(code, {cause}), {code});};
 const positive = (value: number) => Number.isSafeInteger(value) && value > 0;
 const methods = ['openFileRoot', 'openFileDirectory', 'openRootFile', 'fileRootCurrent',
@@ -248,6 +252,29 @@ export function openLocalFileRoot({native, path, assertCurrent}: RootInput) {
             if (expectedVersion !== undefined && expectedVersion !== observedVersion) fail('LocalFileVersionConflict');
             return Object.freeze({path, metadata, version: observedVersion, bytes: value.bytes});
           });
+        },
+        observePayloadGeneration({directory, file}: PayloadGeneration) {
+          check();
+          if (slots.length !== 0 || flight !== undefined || failure !== undefined ||
+              pathComponents(directory.name).length !== 1 || pathComponents(file.name).length !== 1 ||
+              file.bytes < 0n || file.bytes > BigInt(bounds.maxFileBytes)) fail('InvalidLocalFileReadLimits');
+          const allocation = acquire('openFileDirectory', root, directory.name, 1);
+          const opened = acquire('openRootFile', root, file.name);
+          const area = readMetadata(call('fileRootStat', allocation.original));
+          const generation = readMetadata(call('fileRootStat', opened.original));
+          if (area.dev !== directory.device || area.ino !== directory.inode ||
+              generation.dev !== file.device || generation.ino !== file.inode || generation.size !== file.bytes) {
+            fail('LocalFileOriginalChanged');
+          }
+          const assertCurrent = (): undefined => {
+            check();
+            if (!equalMetadata(area, readMetadata(call('fileRootStat', allocation.original))) ||
+                !equalMetadata(generation, readMetadata(call('fileRootStat', opened.original)))) {
+              fail('LocalFileOriginalChanged');
+            }
+          };
+          assertCurrent();
+          return Object.freeze({assertCurrent});
         },
         // Hold the exact named generation for a later synchronous Store fence.
         // The caller still owns the Reader's first close.

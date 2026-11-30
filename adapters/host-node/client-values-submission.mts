@@ -23,10 +23,22 @@ type FundDecode = (stage: string, bytes: number, retainedLow: number, retainedHi
   nodes: number, depth: number) => boolean;
 type FundEncode = (bytes: number, nodes: number, depth: number) => boolean;
 type VisitStorage = Parameters<typeof stageSdkDeliveryStoragePlan>[1];
+type ObserveNameHeader = (namespace: string, key: string, after: boolean,
+  present: (key: string, low: number, high: number) => Data, absent: Data) => Data;
+type Seal = (input: Uint8Array) => Uint8Array;
+type EpochOriginal = Parameters<Parameters<Journal['epoch']['withOriginal']>[2]>[0];
+type NameRuntime = Readonly<{
+  clientReadNodeSubmissionName(namespace: string, principal: string, name: string, scope: string,
+    intent: RuntimeObject, maxRecords: number, read: ReadBody, observe: ObserveNameHeader,
+    seal: Seal, fund: FundDecode, current: () => boolean): unknown;
+  clientPrepareNodeSubmissionNameAppend(vacancy: RuntimeObject, preparing: RuntimeObject, reference: string,
+    maxRecords: number, seal: Seal, fundSubmission: FundDecode, fund: FundEncode, current: () => boolean): unknown;
+  clientVisitNodeSubmissionNameAppend(plan: RuntimeObject, ...callbacks: Parameters<VisitStorage>): boolean;
+}>;
 type ReadSubmissionArguments = [namespace: string, scope: string, reference: string, nowLow: number,
   nowHigh: number, withAuthority: WithAuthority, read: ReadBody, fundSubmission: FundDecode, fundRun: FundDecode];
 type ReadSubmission = (...args: [...ReadSubmissionArguments, current: () => boolean]) => unknown;
-type Runtime = Readonly<{
+type Runtime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientReadNodeValuesSubmission: ReadSubmission;
   clientReadNodeValuesLookup: ReadSubmission;
@@ -63,7 +75,7 @@ type Ready = Observation & Readonly<{
   requestObservedAt?: string;
   fundEncode: FundEncode;
 }>;
-type PreparingRuntime = Readonly<{
+type PreparingRuntime = NameRuntime & Readonly<{
   clientSubmittedIntentCid(intent: RuntimeObject): string;
   clientPrepareNodeSubmissionPreparing(custody: object, clock: object, reference: string,
     intent: RuntimeObject, revisionLow: number, revisionHigh: number, body: Uint8Array,
@@ -79,6 +91,13 @@ type SubmissionPreflight = Omit<Observation, 'referenceWire'> & Readonly<{
   reference: WireSubmissionRef;
   intent: RuntimeObject;
 }>;
+type Name = Readonly<{principal: string; name: string}>;
+type NamedObservation = Name & Pick<SubmissionPreflight, 'namespaceId' | 'authorityScopeCid' | 'observedAt' |
+  'intent' | 'current' | 'fundBody' | 'fundSubmission'> &
+  Readonly<{maxRecords: number}>;
+type RetainedName = Readonly<{kind: 'retained-name'; reference: WireSubmissionRef}>;
+type NamedSelection = RetainedName | Readonly<{kind: 'missing'; vacancy: RuntimeObject}> |
+  Readonly<{kind: 'full' | 'conflict' | 'unresolvable'}>;
 type Preparing = SubmissionPreflight & Readonly<{
   maxRecords: number;
   maxRetainedIntentBytes: bigint;
@@ -154,6 +173,46 @@ function submissionPhysicalRead(rows: Rows, fundBody: FundBody): ReadBody {
   };
 }
 
+function sealName(authority: EpochOriginal): Seal {
+  const decoder = new TextDecoder('utf-8', {fatal: true});
+  return input => Buffer.from(authority.seal(decoder.decode(input)), 'hex');
+}
+
+function readName(runtime: NameRuntime, rows: Rows, input: NamedObservation, authority: EpochOriginal,
+  authorized: () => boolean): NamedSelection {
+  const {namespaceId, principal, name, authorityScopeCid, intent, maxRecords, fundBody, fundSubmission} = input;
+  if (typeof runtime.clientReadNodeSubmissionName !== 'function') throw issue('ClientSubmissionNameCustodyLost');
+  const raw = runtime.clientReadNodeSubmissionName(namespaceId, principal, name, authorityScopeCid,
+    intent, maxRecords, submissionPhysicalRead(rows, fundBody),
+    (namespace, key, after, present, absent) => {
+      const header = rows.observe({kind: after ? 'after' : 'key', key: {namespace, key}});
+      return header === undefined ? absent : present(header.key, ...encodeJournalWord64(header.revision, 'i64'));
+    },
+    sealName(authority), fundSubmission, authorized);
+  if (runtimeIsError(raw)) {
+    throw issue(runtimeField(raw, 0) === 1 ? 'ClientSubmissionEpochUnauthorized' : 'ClientSubmissionNameCustodyLost');
+  }
+  const result = checked(raw);
+  const kind = runtimeField(result, 0);
+  if (kind === 'retained') {
+    const wire = runtimeField(result, 1);
+    if (typeof wire !== 'string') throw issue('ClientSubmissionNameCustodyLost');
+    const reference: unknown = JSON.parse(wire);
+    if (!validSubmissionRef(reference)) throw issue('ClientSubmissionNameCustodyLost');
+    return Object.freeze({kind: 'retained-name', reference});
+  }
+  if (kind === 'missing') return Object.freeze({kind, vacancy: original(optional(runtimeField(result, 2)))});
+  if (kind === 'full' || kind === 'conflict' || kind === 'unresolvable') return Object.freeze({kind});
+  throw issue('ClientSubmissionNameCustodyLost');
+}
+
+function authenticateRetainedName(journal: Journal, authority: EpochOriginal, input: NamedObservation,
+  retained: RetainedName, authorized: () => boolean) {
+  journal.epoch.selectClock(authority, JSON.stringify(retained.reference.epoch), input.authorityScopeCid,
+    input.observedAt, undefined);
+  if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
+}
+
 const epochRefused = (validity: EpochRefusal) => issue(validity === 'expired'
   ? 'ClientSubmissionEpochExpired' : 'ClientSubmissionEpochNotYetValid');
 
@@ -167,22 +226,43 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
       typeof runtime.clientConfirmNodeSubmissionPreparing !== 'function') {
     throw issue('ClientNodeValuesPreparingUnavailable');
   }
-  const record = async (input: Preparing, certify?: CertifyAttempt): Promise<Preparation> => {
+  const record = async (input: Preparing, certify?: CertifyAttempt, name?: Name): Promise<Preparation | RetainedName> => {
     const {reference, intent, authorityScopeCid, observedAt, maxRecords, maxRetainedIntentBytes,
       current, reauthorize, fundBody, fundSubmission, fundRun, fundEncode} = input;
     if (!Number.isInteger(maxRecords) || maxRecords < 1 || maxRecords > 0x7fff_ffff ||
         maxRetainedIntentBytes < 0n) throw issue('ClientSubmittedIntentCapacity');
     const referenceWire = JSON.stringify(reference), epochWire = JSON.stringify(reference.epoch);
     const retainedLimit = encodeJournalWord64(maxRetainedIntentBytes, 'i64');
-    let staged: Readonly<{plan: RuntimeObject; refusal?: EpochRefusal}> | undefined;
+    let staged: Readonly<{plan: RuntimeObject; refusal?: EpochRefusal; name?: NamedObservation}> | undefined;
     let acknowledgedRollback = false;
     let semanticRefusal: Readonly<{error: Error; decision: AttemptDecision}> | undefined;
-    let result: Preparation;
+    let result: Preparation | RetainedName;
+    const namedInput = name === undefined ? undefined : {...input, ...name};
+    const refuse = (error: Error, decision: AttemptDecision): never => {
+      semanticRefusal = {error, decision};
+      throw error;
+    };
     try {
       ({result} = journal.facts.write(rows => {
         const authorized = currentLoan(rows, current);
         if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
         return journal.epoch.withOriginal(rows, fundBody, authority => {
+          let vacancy: RuntimeObject | undefined;
+          if (namedInput !== undefined) {
+            const selected = readName(runtime, rows, namedInput, authority, authorized);
+            if (selected.kind === 'retained-name') {
+              authenticateRetainedName(journal, authority, namedInput, selected, authorized);
+              return selected;
+            }
+            if (selected.kind === 'conflict') {
+              refuse(issue('ClientSubmittedIntentConflict'), {kind: 'conflict', reason: 'intent'});
+            }
+            if (selected.kind === 'full') {
+              refuse(issue('ClientSubmissionNameCapacity'), {kind: 'refused', reason: 'admission_capacity'});
+            }
+            if (selected.kind !== 'missing') throw issue('ClientSubmissionNameUnresolvable');
+            vacancy = selected.vacancy;
+          }
           const clock = journal.epoch.selectClock(authority, epochWire, authorityScopeCid, observedAt, undefined);
           const reply = runtime.clientPrepareNodeSubmissionPreparing(authority.custody, clock.original,
             referenceWire, intent, ...encodeJournalWord64(authority.revision, 'i64'), authority.body,
@@ -191,24 +271,42 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
           if (runtimeIsError(reply)) {
             const code = runtimeField(reply, 0);
             if (code === 'ClientSubmittedIntentConflict' || code === 'ClientSubmittedIntentCapacity') {
+              if (vacancy !== undefined && code === 'ClientSubmittedIntentConflict') {
+                throw issue('ClientSubmissionNameReferenceUsed');
+              }
               const error = issue(code);
-              semanticRefusal = {error, decision: code === 'ClientSubmittedIntentConflict'
+              refuse(error, code === 'ClientSubmittedIntentConflict'
                 ? {kind: 'conflict', reason: 'intent'}
-                : {kind: 'refused', reason: 'admission_capacity'}};
-              throw error;
+                : {kind: 'refused', reason: 'admission_capacity'});
             }
           }
           const selected = committedData(reply);
           const kind = runtimeField(selected, 0);
-          if (kind === 'retained') return {kind: 'retained'} as const;
+          if (kind === 'retained') {
+            if (vacancy !== undefined) throw issue('ClientSubmissionNameReferenceUsed');
+            return {kind: 'retained'} as const;
+          }
           if (kind !== 'preparing' && kind !== 'expired' && kind !== 'not_yet_valid') {
             throw issue('InvalidClientNodeValuesPreparingOriginal');
           }
           const plan = original(runtimeField(selected, 1));
-          stageSdkDeliveryStoragePlan(rows, (guard, mutate) =>
-            runtime.clientVisitNodeSubmissionPreparingStorage(plan, guard, mutate));
+          const preparing = (guard: Parameters<VisitStorage>[0], mutate: Parameters<VisitStorage>[1]) =>
+            runtime.clientVisitNodeSubmissionPreparingStorage(plan, guard, mutate);
+          if (vacancy !== undefined && kind === 'preparing') {
+            const reply = runtime.clientPrepareNodeSubmissionNameAppend(vacancy, plan, referenceWire,
+              maxRecords, sealName(authority), fundSubmission, fundEncode, authorized);
+            if (runtimeIsError(reply) && runtimeField(reply, 0) === 'ClientSubmissionNameCapacity') {
+              refuse(issue('ClientSubmissionNameCapacity'), {kind: 'refused', reason: 'admission_capacity'});
+            }
+            const namePlan = original(committedData(reply));
+            stageSdkDeliveryStoragePlan(rows, (guard, mutate) =>
+              runtime.clientVisitNodeSubmissionNameAppend(namePlan, guard, () => true) &&
+              preparing(guard, mutate) &&
+              runtime.clientVisitNodeSubmissionNameAppend(namePlan, () => true, mutate));
+          } else stageSdkDeliveryStoragePlan(rows, preparing);
           if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
-          staged = {plan, refusal: kind === 'preparing' ? undefined : kind};
+          staged = {plan, refusal: kind === 'preparing' ? undefined : kind,
+            name: kind === 'preparing' ? namedInput : undefined};
           return {kind: 'inserted'} as const;
         });
       }, () => {
@@ -224,14 +322,19 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
       try {
         if (await reauthorize() !== true) throw primary;
         const confirmed = journal.facts.recoverConfirmedWrite(primary, rows => {
-          const reply = runtime.clientConfirmNodeSubmissionPreparing(operation.plan, referenceWire,
-            authorityScopeCid,
-            use => journal.epoch.withOriginal(rows, fundBody, authority =>
-              use(...encodeJournalWord64(authority.revision, 'i64'), authority.body,
-                authority.authenticate)),
-            submissionPhysicalRead(rows, fundBody), currentLoan(rows, current));
-          const observed = optional(checked(reply));
-          return (observed === undefined) === (operation.refusal !== undefined);
+          const authorized = currentLoan(rows, current);
+          if (!authorized()) return false;
+          return journal.epoch.withOriginal(rows, fundBody, authority => {
+            const named = operation.name === undefined ? undefined : readName(runtime, rows, operation.name, authority, authorized);
+            if (named !== undefined && named.kind !== 'retained-name') return false;
+            const retainedWire = named === undefined ? referenceWire : JSON.stringify(named.reference);
+            const reply = runtime.clientConfirmNodeSubmissionPreparing(operation.plan, retainedWire,
+              authorityScopeCid, use => use(...encodeJournalWord64(authority.revision, 'i64'),
+                authority.body, authority.authenticate),
+              submissionPhysicalRead(rows, fundBody), authorized);
+            const observed = optional(checked(reply));
+            return (observed === undefined) === (operation.refusal !== undefined);
+          });
         });
         if (!confirmed) throw primary;
       } catch {
@@ -249,21 +352,35 @@ export function installNodeValuesPreparing(moon: unknown, journal: Journal) {
     }
     return Object.freeze(result);
   };
-  const recordAttempt = async (input: Preparing, attemptRef: WireOperationAttemptRef, intentCid: string):
-      Promise<Readonly<{kind: 'prepared'; attemptRef: WireOperationAttemptRef; preparation: Preparation}> | AttemptRejection> => {
+  const recordAttemptWithName = async (input: Preparing, attemptRef: WireOperationAttemptRef, intentCid: string, name?: Name):
+      Promise<Readonly<{kind: 'prepared'; attemptRef: WireOperationAttemptRef; preparation: Preparation | RetainedName}> | AttemptRejection> => {
     const original = originalSubmissionAttempt(input.reference, attemptRef, intentCid,
       () => runtime.clientSubmittedIntentCid(input.intent));
     let refusal: Readonly<{error: unknown; decision: AttemptDecision}> | undefined;
     try {
       const preparation = await record({...input, reference: original.submissionRef},
-        (error, decision) => {refusal = {error, decision};});
+        (error, decision) => {refusal = {error, decision};}, name);
       return Object.freeze({kind: 'prepared', attemptRef: original.attemptRef, preparation});
     } catch (error) {
       if (refusal === undefined || refusal.error !== error) throw error;
       return projectAttemptRejection(original, refusal.decision);
     }
   };
-  return Object.assign((input: Preparing) => record(input), {recordAttempt});
+  const bare = (result: Preparation | RetainedName): Preparation => {
+    if (result.kind === 'retained-name') throw issue('ClientSubmissionNameCustodyLost');
+    return result;
+  };
+  const recordAttempt = async (input: Preparing, attemptRef: WireOperationAttemptRef, intentCid: string) => {
+    const result = await recordAttemptWithName(input, attemptRef, intentCid);
+    return result.kind === 'prepared'
+      ? Object.freeze({...result, preparation: bare(result.preparation)})
+      : result;
+  };
+  return Object.assign(async (input: Preparing) => bare(await record(input)), {
+    recordAttempt,
+    recordNamedAttempt: (input: Preparing, attemptRef: WireOperationAttemptRef, intentCid: string, name: Name) =>
+      recordAttemptWithName(input, attemptRef, intentCid, name),
+  });
 }
 
 export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
@@ -282,6 +399,20 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
       typeof runtime.clientNodeValuesReadyAdmissionWire !== 'function' ||
       typeof runtime.clientReadRequestLookupDeadline !== 'function') {
     throw issue('ClientNodeValuesSubmissionUnavailable');
+  }
+  function observeName(input: NamedObservation) {
+    return journal.facts.read(rows => {
+      const authorized = currentLoan(rows, input.current);
+      if (!authorized()) throw issue('ClientSubmissionEpochUnauthorized');
+      return journal.epoch.withOriginal(rows, input.fundBody, authority => {
+        const selected = readName(runtime, rows, input, authority, authorized);
+        if (selected.kind === 'retained-name') {
+          authenticateRetainedName(journal, authority, input, selected, authorized);
+          return Object.freeze({kind: 'retained' as const, reference: selected.reference});
+        }
+        return Object.freeze({kind: selected.kind === 'full' ? 'missing' as const : selected.kind});
+      });
+    });
   }
   const current = (rows: Rows, input: Observation) => currentLoan(rows, () => input.current());
   const readArguments = (rows: Rows, input: Observation): ReadSubmissionArguments => [
@@ -319,6 +450,7 @@ export function installNodeValuesSubmission(moon: unknown, journal: Journal) {
         : Object.freeze({definitionCid: definitionCid as string, revision: revision(run, 1, 2)})});
   };
   return Object.freeze({
+    observeName,
     lookupRequest(input: Omit<Observation, 'referenceWire' | 'observedAt'> & {requestId: string}) {
       return journal.facts.read(rows => {
         const found = optional(committedData(runtime.clientReadRequestLookupDeadline(

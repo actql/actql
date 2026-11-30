@@ -248,6 +248,8 @@ pub fn local_submitted_run_task_materials(LocalSubmittedRunRows, LocalRunPlan, @
 
 pub fn measure_sdk_read_delivery_installation(LocalSDKReadDeliveryPreparation) -> Int raise @encode_core.EncodeFailure
 
+pub fn[E] observe_local_node_values_run_availability(@run_publication_host.ClientLocalNodeValuesSaved, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], (@run_publication_host.ClientTaskPolicyConstructionStage) -> Bool, (String) -> Bool, (String, @publication_payload.PublicationPayloadOwnership, String, @publication_payload.PublicationPayloadGeneration) -> Bool) -> Result[(String, @run_publication.PublicationContract), LocalSDKReadPayloadCodecIssue[E]]
+
 pub fn[E] observe_local_node_values_sdk_failure(LocalNodeValuesSDKDelivery, LocalSDKDeliveryTerminal, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
 
 pub fn[E] observe_local_node_values_sdk_terminal(LocalNodeValuesSDKDelivery, LocalNodeValuesSDKPayload, LocalSDKDeliveryTerminal, @run_publication_host.ClientLocalNodeValuesSaved, @execution_authorization.AdmittedAccountConfiguration, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int, (String, String, Int) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], E) -> Result[Unit, LocalSDKDeliveryTerminalIssue[E]]
@@ -777,6 +779,10 @@ pub(all) enum LocalSDKFirstDeliveryOutcome {
   FirstCommitUnknown
 }
 
+type LocalSDKPayloadChunk
+pub fn LocalSDKPayloadChunk::encode(Self) -> Result[Bytes, LocalSDKPayloadEncodingIssue]
+pub fn LocalSDKPayloadChunk::rows(Self) -> Array[String]
+
 type LocalSDKPayloadEncoding
 pub fn LocalSDKPayloadEncoding::cancel_frames(Self) -> Unit
 pub fn LocalSDKPayloadEncoding::confirm_chunk(Self) -> Result[Int64, LocalSDKPayloadEncodingIssue]
@@ -789,6 +795,7 @@ pub fn LocalSDKPayloadEncoding::original_payload_ordinals(Self, @run_publication
 pub fn LocalSDKPayloadEncoding::prepare_input(Self) -> Result[Unit, LocalSDKPayloadEncodingIssue]
 pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_for_source(Self, LocalSDKReadSource, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], cancelled? : Bool) -> Result[LocalSDKDeliveryTerminal, LocalSDKDeliveryTerminalIssue[E]]
 pub fn[E] LocalSDKPayloadEncoding::prepare_terminal_from_store(Self, LocalPublicationPreflight, @execution_authorization.AdmittedAccountConfiguration, @run_publication_host.ClientLocalRunPolicyOriginal, @run_publication.LocalSDKResultReadSelection, String, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, String, String, String, Int, (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], () -> Result[Unit, E], cancelled? : Bool) -> Result[LocalSDKDeliveryTerminal, LocalSDKDeliveryTerminalIssue[E]]
+pub fn LocalSDKPayloadEncoding::stage_chunk(Self, Bytes, Bool) -> Result[LocalSDKPayloadChunk, LocalSDKPayloadEncodingIssue]
 pub fn LocalSDKPayloadEncoding::stored_payload_ordinals(Self, @run_publication.PublicationCommitPreparation, @run_publication.PublicationCommitReadView, String, Int, Int) -> Result[(Int, Int), LocalSDKPayloadSelectionIssue]
 
 pub(all) enum LocalSDKPayloadEncodingIssue {

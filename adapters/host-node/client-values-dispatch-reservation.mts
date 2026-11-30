@@ -167,7 +167,8 @@ export function installNodeValuesDispatchReservation(moon: unknown, store: Store
 }
 
 type PhysicalClaimInput = Pick<Input, 'requested' | 'facts' | 'referenceWire' | 'current' |
-  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'>;
+  'selectPublicationBinding' | 'fundBody' | 'fundSubmission' | 'fundDecode' | 'fundEncode' | 'settle'> &
+  Readonly<{observePublication?: (ref: Ref) => boolean | Promise<boolean>}>;
 
 type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
   Readonly<{kind: 'not_entered'}>;
@@ -177,7 +178,7 @@ type PhysicalEntry<Output> = Readonly<{kind: 'entered'; output: Output}> |
 export function bindNodeValuesDispatch(
   reserve: ReturnType<typeof installNodeValuesDispatchReservation>,
   claim: ReturnType<typeof installNodeValuesPhysicalClaim>,
-  input: Input,
+  input: Input & Pick<PhysicalClaimInput, 'observePublication'>,
   stopCauses: (failureObserved: boolean) => Omit<StopCauses, 'failureObserved'>,
 ) {
   let reservation: Reserved | undefined;
@@ -292,11 +293,11 @@ export function installNodeValuesPhysicalClaim(moon: unknown, store: Store, publ
             return 'observed';
           }
           const {causes} = outcome;
-          const publicationCommitted = await confirmPublication(reservation.ref);
+          const publicationCommitted = await (input.observePublication ?? confirmPublication)(reservation.ref);
           observeOriginalLocalPublisherDatabase(publisher, publicationOwner);
-          // Completion of this successful Values route uses both the actual
-          // cleanup receipt and the committed result of this original Run.
-          if (!publicationCommitted && !causes.failureObserved && !causes.cancellationRequested) throw denied();
+          // A physical stop is settled independently of publication. The
+          // state observer still checks the actual committed Result or its
+          // absence before disclosing the corresponding outcome.
           if (input.settle === undefined) {
             observeClaim();
           } else {

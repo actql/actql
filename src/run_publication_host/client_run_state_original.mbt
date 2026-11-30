@@ -18,6 +18,14 @@ pub fn ClientRunStateOriginal::original_manifest(
 }
 
 ///|
+pub fn ClientRunStateOriginal::is_unpublished_terminal(
+  self : ClientRunStateOriginal,
+) -> Bool {
+  self.manifest is None &&
+  self.status is (@publication.Failed | @publication.Cancelled)
+}
+
+///|
 pub fn ClientRunStateOriginal::state_wire(
   self : ClientRunStateOriginal,
 ) -> String {
