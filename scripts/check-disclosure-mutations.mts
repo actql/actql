@@ -3,7 +3,7 @@
 // check acceptance must fail; the source is restored and the acceptance must
 // pass again. Host-owner (JavaScript) mutations run in the acceptance itself.
 // Run: node scripts/check-disclosure-mutations.mjs (needs `moon` on PATH).
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +11,7 @@ import {parseTestExecution} from './test-execution.mjs';
 
 const path = 'src/client_local_preparation/client_check.mbt';
 const acceptance = 'adapters/host-node/client-check.test.mjs';
-const mutations = [
+const mutations: readonly (readonly [name: string, from: string, to: string])[] = [
   ['an expression type rejection loses its owned required type',
     'return ExpressionTypeViolation(expected)', 'return Violation("program_invalid")'],
   ['an operation parameter loses its owned positive scalar domain',
@@ -305,9 +305,16 @@ const mutations = [
     'findings.push(QueryAliasAbsent("queries", @query_program.unresolved_relation_reference(reference).unwrap()))'],
 ];
 
-const strict = id => ({id, operator: 'strictEqual'});
-const deep = id => ({id, operator: 'deepStrictEqual'});
-const targets = [
+export type MutationCase = {name: string; assertions: readonly {id: string; operator: string}[]};
+type Target = readonly [name: string, assertions: MutationCase['assertions']];
+type ReportedCase = {
+  name: string; file?: unknown; passed?: unknown; skipped?: unknown; todo?: unknown;
+  failureType?: unknown; errorCode?: unknown; errorMessage?: unknown; operator?: unknown;
+};
+
+const strict = (id: string) => ({id, operator: 'strictEqual'});
+const deep = (id: string) => ({id, operator: 'deepStrictEqual'});
+const targets: readonly Target[] = [
   ['expression type rejections explain only owned expected domains',
     [deep('expression-type-reason')]],
   ['operation parameter violations explain owned domains and input origins', [deep('operation-parameter-facts')]],
@@ -338,14 +345,14 @@ const targets = [
     [strict('column-outcome'), strict('column-verdict'), deep('column-location')]],
   ['unresolved column expressions retain authored source positions',
     [strict('column-outcome'), strict('column-verdict'), deep('column-location')]],
-  ...Array.from({length: 3}, () =>
+  ...Array.from({length: 3}, (): Target =>
     ['typed lexical explanations retain the submitted token position',
       [strict('lexical-outcome'), strict('lexical-verdict'), deep('lexical-reason')]]),
   ['invalid declarations retain only their owned submitted locations',
     [strict('declaration-outcome'), deep('declaration-location')]],
   ['invalid declarations retain only their owned submitted locations',
     [strict('declaration-outcome'), deep('declaration-location')]],
-  ...Array.from({length: 2}, () =>
+  ...Array.from({length: 2}, (): Target =>
     ['source byte exhaustion is a limit of the original bound check',
       [strict('source-byte-outcome'), strict('source-byte-verdict'),
         deep('source-byte-reasons'), deep('source-byte-coverage')]]),
@@ -367,7 +374,7 @@ const targets = [
     [strict('expression-outcome'), strict('expression-verdict'), deep('expression-reason')]],
   ['typed expression explanations retain original source ranges', [deep('expression-protected')]],
   ['typed expression explanations retain original source ranges', [strict('expression-verdict')]],
-  ...Array.from({length: 4}, () =>
+  ...Array.from({length: 4}, (): Target =>
     ['Graph components expose typed argument violations',
       [strict('graph-argument-verdict'), deep('graph-argument-reason')]]),
   ['unsupported function lowering remains an implementation limit', [strict('function-limit-verdict')]],
@@ -380,18 +387,18 @@ const targets = [
   ["non-Boolean predicates retain the common checker's requirement", [deep('predicate-reason')]],
   ["non-Boolean predicates retain the common checker's requirement", [deep('predicate-disclosure')]],
   ["non-Boolean predicates retain the common checker's requirement", [deep('predicate-reason')]],
-  ...Array.from({length: 5}, () =>
+  ...Array.from({length: 5}, (): Target =>
     ['Subgraph selector violations preserve the common Owner reason',
       [strict('subgraph-verdict'), deep('subgraph-reason'), strict('subgraph-limit-verdict')]]),
   ['Subgraph selector violations preserve the common Owner reason', [deep('subgraph-protected')]],
-  ...Array.from({length: 4}, () =>
+  ...Array.from({length: 4}, (): Target =>
     ['default type violations retain declaration input and the owned leaf type',
       [strict('default-verdict'), deep('default-reason')]]),
-  ...Array.from({length: 4}, () =>
+  ...Array.from({length: 4}, (): Target =>
     ['unused Parameter explanations retain original custody without exposing values',
       [strict('unused-custody-verdict'), deep('unused-custody-reason'), strict('unused-disclosure')]]),
 
-  ...Array.from({length: 2}, () =>
+  ...Array.from({length: 2}, (): Target =>
     ['bare unresolved columns retain owned explanations without invented locations', [deep('bare-name-reason')]]),
   ['bare column explanations preserve protected Source equivalence and independent violations',
     [deep('bare-name-protected'), deep('bare-name-disclosure'), deep('bare-name-public-violation')]],
@@ -406,23 +413,23 @@ const targets = [
 
 // Reuse the common reporter and nonzero-execution evidence. A process failure
 // alone never establishes that an intended acceptance assertion detected a fault.
-export function mutationAcceptance(result, expected, file = acceptance) {
-  const fault = () => { throw new Error('Mutation verification infrastructure failure: ' +
-    `${result.error?.code ?? result.signal ?? result.status}\n${result.stdout ?? ''}\n${result.stderr ?? ''}`); };
-  if (result.error || result.signal || ![0, 1].includes(result.status)) fault();
+export function mutationAcceptance(result: SpawnSyncReturns<string>, expected: readonly MutationCase[], file = acceptance) {
+  const fault = (): never => { throw new Error('Mutation verification infrastructure failure: ' +
+    `${(result.error as NodeJS.ErrnoException | undefined)?.code ?? result.signal ?? result.status}\n${result.stdout ?? ''}\n${result.stderr ?? ''}`); };
+  if (result.error || result.signal || ![0, 1].includes(result.status ?? -1)) fault();
   if (!Array.isArray(expected) || expected.length === 0) fault();
   if (/Local check stopped:|evidence write failed/iu.test(result.stderr ?? '')) fault();
   // Selected acceptance cases have no diagnostic events. Reject any such
   // event, including asynchronous exceptions after an assertion has failed.
   if ((result.stdout ?? '').split(/\r?\n/u)
     .some(line => line.startsWith('ACTQL_TEST_DIAGNOSTIC '))) fault();
-  let evidence, cases;
+  let evidence: ReturnType<typeof parseTestExecution>, cases: ReportedCase[];
   try {
     evidence = parseTestExecution('node', result.stdout ?? '');
     cases = (result.stdout ?? '').split(/\r?\n/u)
       .filter(line => line.startsWith('ACTQL_TEST_CASE '))
       .map(line => JSON.parse(line.slice('ACTQL_TEST_CASE '.length)));
-  } catch { fault(); }
+  } catch { return fault(); }
   const counts = evidence.counts;
   if (counts.tests !== expected.length || counts.cancelled || counts.skipped || counts.todo ||
       cases.length !== expected.length || counts.passed + counts.failed !== expected.length) fault();
@@ -434,13 +441,14 @@ export function mutationAcceptance(result, expected, file = acceptance) {
     catch { /* Unavailable files cannot establish target execution. */ }
     if (!target || seen.has(entry.name) || typeof entry.file !== 'string' ||
         !sameFile || typeof entry.passed !== 'boolean' ||
-        entry.skipped || entry.todo) fault();
+        entry.skipped || entry.todo) return fault();
     seen.add(entry.name);
+    const message = entry.errorMessage;
     if (!entry.passed && (entry.failureType !== 'testCodeFailure' ||
         entry.errorCode !== 'ERR_ASSERTION' ||
-        typeof entry.errorMessage !== 'string' ||
+        typeof message !== 'string' ||
         !target.assertions.some(({id, operator}) => entry.operator === operator &&
-          entry.errorMessage.startsWith(`[check-mutation:${id}]`)))) fault();
+          message.startsWith(`[check-mutation:${id}]`)))) fault();
   }
   const failed = cases.filter(entry => !entry.passed).length;
   if (failed !== counts.failed || (result.status === 0
@@ -448,15 +456,15 @@ export function mutationAcceptance(result, expected, file = acceptance) {
   return result.status === 0;
 }
 
-const expectedCases = ([name, assertions]) => ['local', 'http'].map(entrance =>
+const expectedCases = ([name, assertions]: Target): MutationCase[] => ['local', 'http'].map(entrance =>
   ({name: `${entrance}: ${name}`, assertions}));
 
 const build = () => execFileSync(process.execPath, ['scripts/local-checks.mjs',
   'build', 'moon', '--', '--target', 'js', '--release',
   'src/connectors_builtin_node'], {stdio: 'inherit'});
-const accepted = target => {
+const accepted = (target: Target) => {
   const expected = expectedCases(target);
-  const escape = text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   const result = spawnSync(process.execPath, ['scripts/local-checks.mjs',
     'test', 'node', '--timeout-seconds', '120', '--', '--test-name-pattern',
     `^(?:${expected.map(value => escape(value.name)).join('|')})$`,
@@ -464,7 +472,7 @@ const accepted = target => {
   return mutationAcceptance(result, expected);
 };
 
-export function checkDisclosureMutations(match) {
+export function checkDisclosureMutations(match?: string) {
   const selected = mutations.map((mutation, index) => ({mutation, target: targets[index]}))
     .filter(({mutation: [name]}) => match === undefined || name.includes(match));
   if (selected.length === 0) throw new Error('No disclosure mutations selected');

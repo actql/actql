@@ -3,7 +3,7 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mutationAcceptance} from './check-disclosure-mutations.mjs';
 import {nodeTestArguments} from './test-execution.mjs';
 
@@ -18,11 +18,13 @@ test('an unmatched disclosure mutation selection refuses before changing source'
   assert.match(result.stderr, /No disclosure mutations selected/u);
   assert.equal(readFileSync(path, 'utf8'), before);
 });
-function fixture(t) {
+type FixtureOptions = {directTimeout?: boolean; pattern?: string; timeout?: number};
+
+function fixture(t: TestContext) {
   const directory = mkdtempSync(join(tmpdir(), 'actql-mutation-evidence-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   const file = join(directory, 'selected.test.mjs');
-  const run = (body, options = {}) => {
+  const run = (body: string, options: FixtureOptions = {}) => {
     writeFileSync(file, `import test from 'node:test';
       import assert from 'node:assert/strict';\n${body}\n`);
     const env = {...process.env};
@@ -73,7 +75,7 @@ for (const [name, body, options] of [
   ['duplicate names', "test('selected', () => {}); test('selected', () => {});", {}],
   ['post-test exception after expected assertion', "test('selected', () => assert.equal(1, 2, '[check-mutation:expected]')); setTimeout(() => { throw new Error('after test'); }, 20);", {}],
   ['post-test unhandled rejection after expected assertion', "test('selected', () => assert.equal(1, 2, '[check-mutation:expected]')); setTimeout(() => { Promise.reject(new Error('after test')); }, 20);", {}],
-]) {
+] as const satisfies readonly (readonly [string, string, FixtureOptions])[]) {
   test(`mutation infrastructure fails separately: ${name}`, t => {
     const {file, run} = fixture(t);
     const result = run(body, options);
