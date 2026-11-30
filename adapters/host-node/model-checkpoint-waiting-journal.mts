@@ -25,6 +25,27 @@ type GateBody = Readonly<{
   binding: Readonly<{authorizationContextCid: string; environmentBindingCid: string}>;
 }>;
 type Waiting = Readonly<{checkpointCid: string; checkpointId: string; runId: string; runState: string}>;
+type Checkpoint = Pick<Waiting, 'checkpointCid'>;
+type Expected = Pick<Run, 'request' | 'definition'> & {facts: Facts};
+type ObserveCommitted = (checkpointCid: string, expected: Expected) => Waiting | undefined;
+const observers = new WeakMap<object, ObserveCommitted>();
+const waitingDecisions = new WeakMap<Checkpoint, (expected: Expected) => Waiting | undefined>();
+
+export function bindNodeModelWaitingDecision(
+  checkpoint: Checkpoint, port: ReturnType<typeof bindNodeModelWaitingCheckpoint>,
+): void {
+  const observe = observers.get(port);
+  if (observe === undefined || waitingDecisions.has(checkpoint)) {
+    throw new Error('ModelWaitingCheckpointOriginalUnavailable');
+  }
+  const checkpointCid = checkpoint.checkpointCid;
+  waitingDecisions.set(checkpoint, expected => observe(checkpointCid, expected));
+}
+
+export function observeNodeModelWaitingDecision(checkpoint: Checkpoint, expected: Expected): Waiting | undefined {
+  return waitingDecisions.get(checkpoint)?.(expected);
+}
+
 type Runtime = Readonly<{
   clientPrepareNodeModelWaitingCheckpoint(compiled: object, request: object, definition: object,
     scope: object, review: object, bodyWire: string, authorizationContextCid: string,
@@ -125,21 +146,21 @@ export function bindNodeModelWaitingCheckpoint(moon: unknown, {facts}: Pick<Node
 
   // The gate projects its result into a new object after an await. A CID can
   // select only this Run's already confirmed write in this bound Journal.
-  return Object.freeze(Object.assign(persist, {
-    observeCommitted(checkpointCid: string, expected: Pick<Run, 'request' | 'definition'> & {facts: Facts}):
-      Waiting | undefined {
-      const saved = confirmed;
-      if (saved === undefined || saved.checkpoint.checkpointCid !== checkpointCid ||
-          expected.facts !== facts || expected.request !== run.request || expected.definition !== run.definition) {
-        return undefined;
-      }
-      return facts.read(rows => {
-        if (!current(rows)) return undefined;
-        const result = saved.read(readBody(rows), () => current(rows));
-        if (runtimeIsError(result) || !current(rows)) return undefined;
-        const observed = waitingOriginal(checked(result));
-        return observed.checkpointCid === checkpointCid ? observed : undefined;
-      });
-    },
-  }));
+  const observeCommitted: ObserveCommitted = (checkpointCid, expected) => {
+    const saved = confirmed;
+    if (saved === undefined || saved.checkpoint.checkpointCid !== checkpointCid ||
+        expected.facts !== facts || expected.request !== run.request || expected.definition !== run.definition) {
+      return undefined;
+    }
+    return facts.read(rows => {
+      if (!current(rows)) return undefined;
+      const result = saved.read(readBody(rows), () => current(rows));
+      if (runtimeIsError(result) || !current(rows)) return undefined;
+      const observed = waitingOriginal(checked(result));
+      return observed.checkpointCid === checkpointCid ? observed : undefined;
+    });
+  };
+  const port = Object.freeze(Object.assign(persist, {observeCommitted}));
+  observers.set(port, observeCommitted);
+  return port;
 }

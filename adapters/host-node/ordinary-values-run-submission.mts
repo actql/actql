@@ -95,7 +95,7 @@ export function installOrdinaryValuesRunSubmission(original: Installation) {
       accepted = firstWrite(bound.plan, {...admission, compilation: bound.compilation});
     }
     const valuesDispatch = bindNodeValuesDispatch(reserve, claim, {
-      accepted, requested, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
+      accepted, requested, facts: journal.facts, referenceWire, ref, current, selectPublicationBinding, fundBody, fundSubmission,
       fundDecode: fundRun, fundEncode,
       authorizeRunStart: selected => authorizeStart(submission, selected),
       ...(original.settle === undefined ? {} : {

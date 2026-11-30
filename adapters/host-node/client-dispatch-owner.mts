@@ -173,7 +173,7 @@ type Entry = FailureFields & Parameters<typeof releaseDispatchPreparationHost>[0
   promise?: Promise<unknown>; finished?: () => unknown; retirePreparation?: () => void;
   observeStopped?: (outcome: Terminal) => unknown; terminalOutcome?: Terminal;
   observeSettledExecution?: (receipt: object) => Promise<unknown>;
-  valuesStop?: {retainExecution?: (execution: Execution) => void};
+  valuesStop?: {retainExecution?: (execution: Execution) => void; checkpoint?: InferResult['checkpoint']};
   cleanupOwner?: Execution; cleanupHandle?: FailureHandle;
   acquisitionLedger?: unknown; pendingSetup?: unknown; sourceCapture?: Readonly<{close(): unknown}> | Capture;
   sampleProfileObservation?: unknown;
@@ -1541,7 +1541,7 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               const observe = physical.output(execution);
               entry.observeSettledExecution = receipt => {
                 const failureObserved = !entry.abort.signal.aborted && Object.hasOwn(entry, 'primaryFailure');
-                return observe(receipt, failureObserved);
+                return observe(receipt, failureObserved, valuesStop.checkpoint);
               };
               valuesStop.retainExecution = undefined;
             };
@@ -1848,8 +1848,20 @@ export function installNodeClientDispatchOwner({moon, control, journal,
               throw new TypeError('ClientDispatchCleanupOwnerInvalid');
             }
             entry.cleanupOwner = execution;
+            entry.valuesStop?.retainExecution?.(execution);
           }});
         if (result?.status === 'waiting_checkpoint') {
+          if (entry.valuesStop !== undefined) {
+            const checkpoint = result.checkpoint;
+            if (entry.cleanupOwner === undefined || checkpoint === undefined) {
+              throw new Error('InstalledInferWaitingNotCommitted');
+            }
+            entry.valuesStop.checkpoint = checkpoint;
+            await settleCleanup(entry);
+            await step('infer_waiting_checkpoint', {ref: accepted!.ref, checkpointCid: checkpoint.checkpointCid});
+            await finishRun(entry);
+            return;
+          }
           const checkpoint = checkpoints?.journal.inspect(result.checkpoint?.checkpointCid);
           if (entry.cleanupOwner === undefined || checkpoint?.kind !== 'model_invocation' ||
               checkpoint.prepareAttemptId !== null ||

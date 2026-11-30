@@ -14,6 +14,7 @@ import {createInstalledModelContinuationCustody, entryIdentity, fail, limits, sa
 import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {withPreparedInferEvidence} from './infer-evaluation-evidence.mjs';
 import {createNodeInferEntryPersistence} from './infer-entry-persistence.mjs';
+import {bindNodeModelWaitingDecision, type bindNodeModelWaitingCheckpoint} from './model-checkpoint-waiting-journal.mjs';
 import {createInferPhysicalObservation} from './infer-physical-observation.mjs';
 import {snapshotModelRawCaptureSelection} from './infer-raw-selection.mjs';
 import {createModelRawTransportPersistenceFactory} from './infer-raw-capture.mjs';
@@ -102,7 +103,9 @@ type OpenOptions = Readonly<{
   operation: Operation; preparedCallSet: object; plan: Plan; selected: Selected; principalId: string;
   declaredResults: readonly string[]; submission: unknown; signal?: AbortSignal;
   existing?: SourceInventory; inputToken?: Token; claim?: Claim; parentResume?: ImmediateInput['parentResume'];
-  journalPort?: ModelJournalPort & Pick<Journal, 'admitResume'>;
+  journalPort?: ModelJournalPort & Pick<Journal, 'admitResume'> & Readonly<{
+    modelWaitingCheckpoint?: ReturnType<typeof bindNodeModelWaitingCheckpoint>;
+  }>;
   sourceContinuation?: Snapshot['sourceContinuation']; retainEvidenceCopy?: PreparedEvidence['retainCopy'];
   originalPreparation?: OriginalPreparation; preserveEvidenceInputs?: boolean;
 }>;
@@ -961,7 +964,14 @@ export async function installNodeModelContinuation({moon, control, store, storeA
           ? await gate!.authorize({signal})
           : await gate!.resume({signal, resumption: {claim: {checkpointCid: existing!.checkpointCid!, claim}}});
         checkpoints();
-        if (decision.action === 'waiting') return {status: 'waiting_checkpoint', checkpoint: decision.checkpoint} as const;
+        if (decision.action === 'waiting') {
+          const waiting = journalPort?.modelWaitingCheckpoint;
+          if (waiting !== undefined) {
+            if (decision.checkpoint === undefined) fail('InstalledInferWaitingNotCommitted');
+            bindNodeModelWaitingDecision(decision.checkpoint, waiting);
+          }
+          return {status: 'waiting_checkpoint', checkpoint: decision.checkpoint} as const;
+        }
         if (decision.action !== 'dispatch') throw new ExecutionAuthorizationError(decision);
         if (!owner.available) fail('ModelContinuationClosed');
         signal?.throwIfAborted();
