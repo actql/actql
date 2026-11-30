@@ -56,6 +56,17 @@ pub fn client_local_initialization_record_nonce(
 }
 
 ///|
+// The closed marker owns the manifest identity before any role is selected.
+fn client_local_initialization_record_settings_cid(
+  body : Bytes,
+) -> Result[String, ClientLocalOriginalCodecIssue] {
+  client_local_original_record_fields(
+    body,
+    client_local_initialization_record_keys(),
+  ).map(fields => fields[8])
+}
+
+///|
 /// Encode the common preimage using the original owner's content digests.
 pub fn client_local_initialization_record_body(
   account : @authorization.AdmittedAccountConfiguration,

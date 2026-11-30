@@ -30,19 +30,15 @@ struct NativeLocalProductConfigurationCapture {
 
 ///|
 fn product_original_names(originals : Array[(String, Bytes)]) -> Bool {
-  // Account plus ten existing selections and the distinct initialized Host
-  // original. Per-file, wire, resource and execution allowances stay fixed.
-  if originals.is_empty() ||
-    originals.length() > 12 ||
-    (
-      originals.length() == 12 &&
-      !originals.any(original => original.0 == "host.json")
-    ) {
+  // Account and ten installation files. The operator Host is borrowed
+  // directly from its own physical original.
+  if originals.is_empty() || originals.length() > 11 {
     return false
   }
   for index, original in originals {
     let name = original.0
-    if !product_original_file_supported(name, original.1) ||
+    if name == "host.json" ||
+      !product_original_file_supported(name, original.1) ||
       (index > 0 && originals[index - 1].0.lexical_compare(name) >= 0) {
       return false
     }
@@ -222,6 +218,7 @@ fn NativeLocalStagedProduct::matches_selection(
   account : (String, Bytes, @filesystem.NativeFileGeneration),
   settings : NativeLocalConfigurationSelection,
 ) -> Bool {
+  let external_host = settings.operator_host is Some(_)
   guard parent_ownership == self.installation &&
     source_ownership == self.source &&
     parent.inspect_directory("source") is Ok(Some(current_source)) &&
@@ -231,19 +228,24 @@ fn NativeLocalStagedProduct::matches_selection(
     parent.inspect_directory(@host.client_local_publication_results_directory())
     is Ok(Some(current_results)) &&
     current_results == self.results &&
-    self.files.length() == settings.files.length() + 1 &&
+    self.files.length() ==
+    settings.files.length() + (if external_host { 0 } else { 1 }) &&
     self.files.contains(account) else {
     return false
   }
   let mut index = 0
-  for original in self.files {
-    if original.0 != account.0 {
-      let file = settings.files[index]
-      if original != (file.name, file.body, file.generation) {
-        return false
-      }
+  for file in settings.files {
+    if external_host && file.name == "host.json" {
+      continue
+    }
+    if self.files.get(index) is Some(staged) && staged.0 == account.0 {
       index += 1
     }
+    guard self.files.get(index) is Some(staged) &&
+      staged == (file.name, file.body, file.generation) else {
+      return false
+    }
+    index += 1
   }
   true
 }

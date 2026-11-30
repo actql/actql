@@ -81,7 +81,6 @@ fn LocalCommandResultOriginal::deliver(
     stop("ConflictingLocalResultDelivery")
   }
   let format = local_result_format(child)
-  let host = self.host
   let scope = self.scope
   let original = self.original
   guard self.owner.journal_read_open &&
@@ -129,7 +128,7 @@ fn LocalCommandResultOriginal::deliver(
   let names = self.result_names
   if !delivery.files.is_empty() {
     return local_result_file_deliveries(
-      host, settings, crypto, child, self, selected, names, delivery,
+      settings, crypto, child, self, selected, names, delivery,
     )
   }
   let result_name = local_result_name(names, optional(child, "result"))
@@ -154,14 +153,7 @@ fn LocalCommandResultOriginal::deliver(
     }
   } else {
     () => {
-      local_delivery_lookup_allowed(
-        host,
-        settings,
-        crypto,
-        scope,
-        result_name,
-        capture=Some(self.capture),
-      )
+      local_delivery_lookup_allowed(self.capture, settings, scope, result_name)
     }
   }
   if !current() {

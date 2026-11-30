@@ -93,14 +93,7 @@ fn local_result_stream(
     stop("InvalidLocalReadSelection")
   }
   let current = () => {
-    local_delivery_lookup_allowed(
-      host,
-      settings,
-      crypto,
-      scope,
-      result_name,
-      capture=Some(capture),
-    )
+    local_delivery_lookup_allowed(capture, settings, scope, result_name)
   }
   guard owner.business is Some(business) &&
     business.profile.kind == SavedResultRead &&

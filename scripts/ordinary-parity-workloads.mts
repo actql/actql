@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {mkdir, writeFile} from 'node:fs/promises';
 import {join, relative} from 'node:path';
-import {admittedReportedRows, ordinaryParityComparisonCases, readOrdinaryParityCorpus,
-  type OrdinaryParityProfile, type ReportedRowsOracle} from './ordinary-parity-cases.mjs';
+import {admittedLargeResult, admittedReportedRows, ordinaryParityComparisonCases, readOrdinaryParityCorpus,
+  type LargeResultOracle, type OrdinaryParityProfile, type ReportedRowsOracle} from './ordinary-parity-cases.mjs';
 import {summarizeCurrentness, type CurrentnessEvent} from './ordinary-currentness-observation.mjs';
 
 const facades = ['node', 'native', 'python-sync', 'python-async'] as const;
@@ -19,7 +19,7 @@ type Request = Readonly<{
   expectedCheck?: 'ordinary-array-refused';
 }>;
 export type Workload = Readonly<{root: string; requestPath: string; requestSha256: string; request: Request;
-  reportedRows?: ReportedRowsOracle}>;
+  reportedRows?: ReportedRowsOracle; largeResult?: LargeResultOracle}>;
 export type CurrentnessProcess = Readonly<{
   pid: number; operations: readonly string[]; completeCapture: boolean; tape: readonly CurrentnessEvent[];
   receipt?: Readonly<{mode: 'fresh' | 'saved'; path: string; sha256: string}>;
@@ -114,34 +114,57 @@ function currentnessRequests(source: string, manifests: ManifestDigests): readon
     facade, source, packageManifestSha256: packageManifest(facade, manifests), outputKind: 'result'}));
 }
 
-export async function observeOrdinaryWorkloads(root: string, source: string, manifests: ManifestDigests,
-  observers: Readonly<Record<Facade, Observe>>, selectedCase?: string) {
+export async function ordinaryWorkloadPlan(source: string, manifests: ManifestDigests, selectedCase?: string) {
   const corpus = selectedCase === currentnessSelectOne ? undefined :
     ordinaryParityComparisonCases(await readOrdinaryParityCorpus());
   const requests = corpus === undefined ? currentnessRequests(source, manifests) :
     ordinaryWorkloadRequests(corpus, source, manifests, selectedCase);
+  return {corpus, requests};
+}
+
+export async function observeOrdinaryWorkloads(root: string, source: string, manifests: ManifestDigests,
+  observers: Readonly<Record<Facade, Observe>>, selectedCase?: string) {
+  const {corpus, requests} = await ordinaryWorkloadPlan(source, manifests, selectedCase);
+  const largeResults = new Map<number, LargeResultOracle | undefined>();
   const records = [];
   for (const request of requests) {
     const scope = join(root, request.id, request.profile, request.facade);
     await mkdir(scope, {recursive: true, mode: 0o700});
     const requestPath = join(scope, 'request.json');
     const requestSha256 = await retain(requestPath, request);
-    let outcome: RetainedObservation | {kind: 'harness-failure'; error: {name: string; message: string}};
+    let outcome: RetainedObservation | {kind: 'harness-failure'; error: {name: string; message: string};
+      retainedPublicEvidence?: unknown; rejectedCurrentness?: {path: string; sha256: string}};
+    let pendingCurrentness: {evidence: unknown; capture: CurrentnessCapture} | undefined;
     try {
       const original = request.originalId === undefined ? undefined : corpus?.cases[request.originalId - 1];
       const reportedRows = original === undefined || request.expectedCheck !== undefined
         ? undefined : admittedReportedRows(original.oracle);
+      const id = original?.originalId;
+      if (id !== undefined && original && !largeResults.has(id)) largeResults.set(id, admittedLargeResult(original.oracle));
+      const largeResult = id === undefined ? undefined : largeResults.get(id);
       const observed = await observers[request.facade]({root: scope, requestPath, requestSha256, request,
-        ...(reportedRows === undefined ? {} : {reportedRows})});
+        ...(reportedRows === undefined ? {} : {reportedRows}),
+        ...(largeResult === undefined ? {} : {largeResult})});
       assert(observed.kind === 'observed' || observed.kind === 'capability-unavailable', 'Invalid workload observation');
       const {kind, evidence} = observed;
       if (kind === 'observed' && observed.currentness !== undefined) {
+        pendingCurrentness = {evidence, capture: observed.currentness};
         const currentness = await retainCurrentness(scope, requestSha256, observed.currentness);
         outcome = {kind, evidence, currentness};
       } else outcome = {kind, evidence};
     } catch (error) {
       outcome = {kind: 'harness-failure', error: {name: error instanceof Error ? error.name : 'Error',
         message: error instanceof Error ? error.message : String(error)}};
+      if (pendingCurrentness !== undefined) {
+        const path = 'rejected-currentness.json';
+        const sha256 = await retain(join(scope, path), {
+          kind: 'ordinary-workload-currentness-refused',
+          requestSha256,
+          capture: pendingCurrentness.capture,
+        });
+        outcome.retainedPublicEvidence = pendingCurrentness.evidence;
+        outcome.rejectedCurrentness = {path, sha256};
+      }
     }
     const reportPath = join(scope, 'observation.json');
     const reportSha256 = await retain(reportPath, {requestSha256, ...outcome});

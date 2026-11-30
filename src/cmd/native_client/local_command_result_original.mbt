@@ -3,7 +3,6 @@
 // issues no Account outcome, Run, grant, physical capacity or replacement Store.
 priv struct LocalCommandResultOriginal {
   owner : LocalCommandPreparationOriginal
-  host : @local_host.NativeLocalHostConnection
   capture : @local_host.NativeLocalJournalCapture
   original : @local_host.NativeClientOriginalRunSelection
   binding : @local_host.NativeLocalReadPolicyBinding
@@ -332,7 +331,6 @@ fn LocalCommandPreparationOriginal::prepare_original_result(
   }
   {
     owner: self,
-    host,
     capture,
     original,
     binding,
@@ -444,6 +442,7 @@ fn LocalCommandPreparationOriginal::prepare_sdk_product_journal(
         },
         initialize,
         retained_sdk_read=!initialize,
+        initialization=@local_host.SharedGenesis,
       ),
       stage=Some("adoption-open"),
     ),

@@ -41,19 +41,21 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_journal_namespace_usage(
   return 0;
 }
 
-/* The accounting statements are common to the catalogs. Publication access
- * is scoped to the current owned Write and its actual database role. Keep
- * the role observation only through that Write's physical transaction. */
+/* A scoped SQL operation can lend either canonical database. Check the
+ * catalog role on the same owned Write before using shared accounting. */
 static int32_t actql_canonical_capacity_usage_scope(actql_native_sqlite_database *database) {
   if (actql_native_sqlite_journal_reservation_limit(database) == 0) return 5;
   if (actql_local_journal_catalog_scope(database)) return 0;
   if (!actql_local_publication_catalog_scope(database) ||
       !database->journal_immediate_transaction) return 5;
-  if (!database->publication_capacity_role_current) {
+  if (!database->canonical_capacity_role_current) {
+    const actql_local_catalog_profile *profile = database->journal_catalog_observed
+      ? &actql_journal_catalog_profile : &actql_publication_catalog_profile;
     int code = actql_pragma_text_result(database, "PRAGMA main.application_id",
-        actql_publication_catalog_profile.application_id);
-    if (code != SQLITE_OK) return actql_catalog_result(database, code);
-    database->publication_capacity_role_current = true;
+        profile->application_id);
+    if (code != SQLITE_OK) return actql_catalog_profile_result(database, code,
+        !database->journal_catalog_observed);
+    database->canonical_capacity_role_current = true;
   }
   return 0;
 }

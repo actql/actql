@@ -174,7 +174,8 @@ typedef struct {
   void *journal_shared_wal;
   bool journal_catalog_initial_write, journal_immediate_transaction;
   bool publication_catalog_bootstrap;
-  bool journal_pin_close_unknown, publication_capacity_role_current;
+  bool journal_pin_close_unknown, canonical_capacity_role_current;
+  bool journal_catalog_observed;
   int journal_pin_descriptor;
 } actql_native_sqlite_database;
 
@@ -2365,7 +2366,7 @@ static int32_t actql_database_transaction_begin(
   int code = actql_exec(database, sql);
   if (code == SQLITE_OK) {
     database->journal_immediate_transaction = immediate;
-    database->publication_capacity_role_current = false;
+    database->canonical_capacity_role_current = false;
   }
   return code;
 }

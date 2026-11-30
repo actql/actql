@@ -997,27 +997,35 @@ fn NativeLocalJournalReadQueries::read_canonical_adoption(
       Err(issue) => return Err(Physical(issue))
       Ok(_) => ()
     }
-    let observation = self
-      .query(() => {
-        self.database.match_local_journal_singleton(
-          exact.namespace_name,
-          exact.row.key,
-          exact.row.revision,
-          exact.row.body,
-        )
-      })
-      .bind(value => value)
-    match observation {
-      Err(issue) => Err(Physical(issue))
-      Ok(false) => Err(CustodyLost)
-      Ok(true) =>
-        // The original Read observed complete equality in SQLite, so this
-        // reuses its exact physical body without copying an unauthenticated one.
-        Ok({
-          key: exact.row.key,
-          revision: exact.row.revision,
-          body: exact.row.body,
-        })
-    }
+    self.match_canonical_adoption(exact)
   })
+}
+
+///|
+fn NativeLocalJournalReadQueries::match_canonical_adoption(
+  self : NativeLocalJournalReadQueries,
+  exact : @host.ClientJournalPhysicalExactRow,
+) -> Result[@sqlite.NativeJournalEntry, NativeLocalAdoptionIssue] {
+  let observation = self
+    .query(() => {
+      self.database.match_local_journal_singleton(
+        exact.namespace_name,
+        exact.row.key,
+        exact.row.revision,
+        exact.row.body,
+      )
+    })
+    .bind(value => value)
+  match observation {
+    Err(issue) => Err(Physical(issue))
+    Ok(false) => Err(CustodyLost)
+    Ok(true) =>
+      // The original Read observed complete equality in SQLite and owns
+      // these exact bytes, including the namespace singleton check.
+      Ok({
+        key: exact.row.key,
+        revision: exact.row.revision,
+        body: exact.row.body,
+      })
+  }
 }

@@ -491,12 +491,8 @@ fn assemble_client_native_local_product_originals(
         )
       }
     }
-    if initial_host_signing is Some(_) {
-      // Preserve the supplied operator original, including its exact bytes.
-      // Pure assembly proves no path/custody/current or absent-file witness.
-      // The physical initializer must retain the actual selected Host input.
-      originals.push(("host.json", @utf8.encode(host_configuration.unwrap())))
-    }
+    // The separate physical operator selection supplies host.json, including
+    // its actual file generation, when the settings manifest is assembled.
     originals.push(("runtime.json", @utf8.encode(runtime.wire)))
     Ok(originals)
   } catch {

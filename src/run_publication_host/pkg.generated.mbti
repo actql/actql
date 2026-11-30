@@ -1373,6 +1373,8 @@ pub fn client_local_journal_database_filename() -> String
 
 pub fn client_local_journal_installation_state(ClientLocalJournalInstallationOriginal) -> (UInt64, UInt64)
 
+pub fn client_local_journal_settings_manifest_point() -> ClientJournalPhysicalBodyTarget
+
 pub fn client_local_journal_state_directory() -> String
 
 pub fn client_local_model_configuration_file_limit(Int) -> Int
@@ -3600,6 +3602,8 @@ pub fn select_client_local_node_values_installed_policy(ClientLocalJournalInstal
 pub fn select_client_local_node_values_publication_binding(@run_publication.PublicationContract, String, String, UInt64, UInt64) -> ClientLocalNodeValuesPublicationBinding?
 
 pub fn select_client_local_publication_store(ClientLocalJournalInstallationOriginal, String, String, String, ClientLocalPublicationStorePhysical) -> Result[ClientLocalPublicationStoreOriginal, ClientLocalPublicationStoreIssue]
+
+pub fn select_client_local_retained_product_settings(ClientLocalJournalInstallationOriginal, ClientLocalRetainedJournalMarkers, ClientJournalPhysicalRow?, ClientJournalPhysicalRow) -> Result[ClientLocalRetainedProductSettings, ClientLocalOriginalCodecIssue]
 
 pub fn select_client_node_submission_epoch_clock(ClientSubmissionEpochCustody, ClientSubmissionEpochToken, Int64, ClientNodeSubmissionEpochClock?) -> Result[ClientNodeSubmissionEpochClock, ClientNodeSubmissionEpochClockIssue]
 
@@ -5933,6 +5937,20 @@ pub(all) enum ClientLocalReadPreimageIssue {
 } derive(Eq, @debug.Debug)
 
 type ClientLocalResultArtifact[Owner, Source, Custody]
+
+pub(all) struct ClientLocalRetainedJournalMarkers {
+  state_identity : (UInt64, UInt64)
+  configuration_generation : (UInt64, UInt64, Int64)
+  database_generation : (UInt64, UInt64, Int64)
+  configuration : Bytes
+  journal : Bytes
+}
+
+pub(all) enum ClientLocalRetainedProductSettings {
+  SdkProduct
+  SdkEffectProduct(Array[String])
+  OperatorProduct(String)
+} derive(Eq, @debug.Debug)
 
 type ClientLocalRunPolicyOriginal
 
