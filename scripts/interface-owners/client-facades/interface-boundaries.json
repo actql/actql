@@ -5194,7 +5194,7 @@
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
-                "path": "scripts/generate-check-reason-catalog.test.mjs",
+                "path": "scripts/generate-check-reason-catalog.test.mts",
                 "anchor": "test('catalog generates current facts wire, SDK metadata and reference outputs with independently fixed current pins'"
               }
             ]

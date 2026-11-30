@@ -8386,7 +8386,7 @@
                 "anchor": "one dedicated backing"
               },
               {
-                "path": "adapters/store-local/streaming-object-read-bound.test.mjs",
+                "path": "adapters/store-local/streaming-object-read-bound.test.mts",
                 "anchor": "actual multi-piece short reads reuse one verifier backing"
               },
               {
@@ -16375,7 +16375,7 @@
                 "anchor": "Store close retains and drives the same failed verifier FD without another read"
               },
               {
-                "path": "adapters/store-local/streaming-object-read-bound.test.mjs",
+                "path": "adapters/store-local/streaming-object-read-bound.test.mts",
                 "anchor": "actual multi-piece short reads reuse one verifier backing"
               }
             ]
