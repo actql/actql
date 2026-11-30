@@ -3,34 +3,47 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runtimeCore} from './runtime-core.mjs';
-const ok=value=>({$tag:1,_0:value});
-const cid=i=>'sha256:'+i.toString(16).padStart(64,'0');
-function fixture({admissionFailure}={}){
-  const parent={},input={},request={},prepared={},calls=[];
+const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
+const cid=(i: number)=>'sha256:'+i.toString(16).padStart(64,'0');
+type RawContract = Readonly<{name: string; identity: string; wire: string}>;
+type OriginalSource = Readonly<{index: number}>;
+type RecoveredSources = (run: unknown, issued: RawContract, definitions: unknown, results: unknown,
+  manifest: unknown, receipt: unknown, actual: unknown, prepared: unknown,
+  preview: {originalPreview: boolean}, indices: readonly number[], artifacts: readonly unknown[],
+  store: string, ...bounds: number[]) => ReturnType<typeof ok<readonly OriginalSource[]>>;
+type SourcePorts = {
+  clientProgramRecoveredEffectCapturedRunSources?: RecoveredSources;
+  strategyCapturedEffectSourceHoldingCid?: (source: OriginalSource) => string;
+  strategyAdmitCapturedEffectSourceFromCapture?: () => never;
+  strategyCapturedEffectSourceInventoryFromCaptureValid?: () => never;
+};
+function fixture({admissionFailure}: {admissionFailure?: unknown}={}){
+  const parent={},input={},request={},prepared={},calls: string[]=[];
   const limits={maxWireBytes:1048576,maxNodes:65536,maxDepth:64};
   const original={name:'captured_run',wire:'opaque original wire',identity:cid(1)};
   const payloads=Array.from({length:4097},(_,i)=>cid(i+10));
-  const moon={
+  const capturePorts={
     strategyRemoteManagedOutputEvidenceKind:()=> 'fixture metadata',
-    strategyPublicationAdmit:(name,wire)=>ok({name,wire,identity:cid(2)}),
-    strategyPublicationContractName:v=>v.name,
+    strategyPublicationAdmit:(name: string,wire: string)=>ok({name,wire,identity:cid(2)}),
+    strategyPublicationContractName:(v: RawContract)=>v.name,
     strategyPublicationContractIdentityField:()=> 'cid',
-    strategyPublicationContractIdentity:v=>v.identity,
-    strategyPublicationContractJson:v=>v.wire,
-    strategyRunEvidenceAdmit:(name,wire)=>ok({name,wire,identity:cid(3)}),
-    strategyRunEvidenceName:v=>v.name,
-    strategyRunEvidenceIdentity:v=>v.identity,
-    strategyRunEvidenceJson:v=>v.wire,
+    strategyPublicationContractIdentity:(v: RawContract)=>v.identity,
+    strategyPublicationContractJson:(v: RawContract)=>v.wire,
+    strategyRunEvidenceAdmit:(name: string,wire: string)=>ok({name,wire,identity:cid(3)}),
+    strategyRunEvidenceName:(v: RawContract)=>v.name,
+    strategyRunEvidenceIdentity:(v: RawContract)=>v.identity,
+    strategyRunEvidenceJson:(v: RawContract)=>v.wire,
     strategyAdmitEffectComputationPreview:()=>ok({originalPreview:true}),
-    clientProgramAdmitRequestEffectCapturedRun(p,i,r,d,wire){
+    clientProgramAdmitRequestEffectCapturedRun(p: unknown,i: unknown,r: unknown,d: RawContract,wire: string){
       assert.equal(p,parent);assert.equal(i,input);assert.equal(r,request);assert.equal(d.name,'run_definition');
       assert.equal(wire,original.wire);calls.push('admit');if(admissionFailure!==undefined)throw admissionFailure;return ok(prepared);
     },
-    clientProgramRecoveredEffectCapturedRunContract(p){assert.equal(p,prepared);return original;},
-    clientProgramRecoveredEffectCapturedRunLimits(p){assert.equal(p,prepared);return {_0:2000000,_1:100000,_2:64};},
-    clientProgramRecoveredEffectCapturedRunSchemas(p){assert.equal(p,prepared);calls.push('schemas');return [{_0:cid(3),_1:'{"original":true}'}];},
-    clientProgramRecoveredEffectCapturedRunPayloads(p){assert.equal(p,prepared);calls.push('payloads');return payloads;},
+    clientProgramRecoveredEffectCapturedRunContract(p: unknown){assert.equal(p,prepared);return original;},
+    clientProgramRecoveredEffectCapturedRunLimits(p: unknown){assert.equal(p,prepared);return {_0:2000000,_1:100000,_2:64};},
+    clientProgramRecoveredEffectCapturedRunSchemas(p: unknown){assert.equal(p,prepared);calls.push('schemas');return [{_0:cid(3),_1:'{"original":true}'}];},
+    clientProgramRecoveredEffectCapturedRunPayloads(p: unknown){assert.equal(p,prepared);calls.push('payloads');return payloads;},
   };
+  const moon: typeof capturePorts & SourcePorts = capturePorts;
   const control=runtimeCore(moon).publicationControl;
   const definition=control.admit('run_definition','{}',limits);
   return {control,moon,parent,input,request,definition,original,prepared,payloads,calls,limits,
@@ -72,6 +85,7 @@ test('prepared Source adapter projects N original handles with one Core call and
     f.moon.strategyCapturedEffectSourceInventoryFromCaptureValid=assert.fail;
     assert.equal(f.control.hasPreparedCapturedEffectRun(captured),true);
     const projected=f.control.prepareCapturedEffectSourceInventory(chain,preview,sources,cid(4),f.limits);
+    assert(projected);
     assert.equal(projected.length,n);assert.equal(calls,1);
     projected.forEach((source,index)=>assert.equal(f.control.capturedEffectSourceHoldingCid(source),cid(index+100)));
     assert.throws(()=>f.control.prepareCapturedEffectSourceInventory({...chain,capturedRun:{...captured}},preview,sources,cid(4),f.limits),/Foreign publication contract/);

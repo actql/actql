@@ -2752,7 +2752,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2782,7 +2782,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2816,7 +2816,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2854,7 +2854,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               },
               {
@@ -2892,7 +2892,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2926,7 +2926,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2960,7 +2960,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -2994,7 +2994,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -3024,7 +3024,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               }
             ],
@@ -3078,7 +3078,7 @@
                 "anchor": "const preparedSources = preparedRoute ? control.prepareCapturedEffectSourceInventory("
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "test('prepared Source adapter projects N original handles with one Core call and no legacy member admissions'"
               },
               {
@@ -3607,7 +3607,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "recovered schema and4097 payload projections use exact prepared DATA without reparsing wire"
               }
             ]
@@ -151676,7 +151676,7 @@
                 "anchor": "installing capture task keeps its original backing until join and alias retirement"
               },
               {
-                "path": "adapters/host-common/recovered-effect-capture-control.test.mjs",
+                "path": "adapters/host-common/recovered-effect-capture-control.test.mts",
                 "anchor": "original cold admission refusal has no legacy parse fallback or prepared projection"
               }
             ]

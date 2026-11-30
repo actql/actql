@@ -4,17 +4,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {runtimeCore} from './runtime-core.mjs';
 import {preparePinnedEffectSourceSet} from '../host-node/effect-input-export.mjs';
-const ok=value=>({$tag:1,_0:value});
+type Wire = Readonly<{name: string; identity: string; wire: string}>;
+const ok=<Value,>(value: Value)=>({$tag:1,_0:value});
 function fixture() {
-  const issued={},source={},calls=[];
-  let refusal;
+  const issued={},source={},calls: string[]=[];
+  let refusal: unknown;
   const moon={
     strategyRemoteManagedOutputEvidenceKind:()=> 'fixture metadata',
-    strategyPublicationAdmit:(name,wire)=>ok({name,wire,identity:'sha256:'+'1'.repeat(64)}),
-    strategyPublicationContractName:v=>v.name,strategyPublicationContractIdentityField:()=> 'cid',
-    strategyPublicationContractIdentity:v=>v.identity,strategyPublicationContractJson:v=>v.wire,
-    strategyRunEvidenceAdmit:(name,wire)=>ok({name,wire,identity:'sha256:'+'2'.repeat(64)}),
-    strategyRunEvidenceName:v=>v.name,strategyRunEvidenceIdentity:v=>v.identity,strategyRunEvidenceJson:v=>v.wire,
+    strategyPublicationAdmit:(name: string,wire: string)=>ok({name,wire,identity:'sha256:'+'1'.repeat(64)}),
+    strategyPublicationContractName:(v: Wire)=>v.name,strategyPublicationContractIdentityField:()=> 'cid',
+    strategyPublicationContractIdentity:(v: Wire)=>v.identity,strategyPublicationContractJson:(v: Wire)=>v.wire,
+    strategyRunEvidenceAdmit:(name: string,wire: string)=>ok({name,wire,identity:'sha256:'+'2'.repeat(64)}),
+    strategyRunEvidenceName:(v: Wire)=>v.name,strategyRunEvidenceIdentity:(v: Wire)=>v.identity,strategyRunEvidenceJson:(v: Wire)=>v.wire,
     clientProgramIssueAcquiredEffectEvidence(){calls.push('issuer');return refusal===undefined?ok(issued):{$tag:0,_0:refusal};},
     clientProgramIssueInstalledWholeEffectSourceUnit(){calls.push('whole-issuer');return refusal===undefined?ok(issued):{$tag:0,_0:refusal};},
     clientProgramAcquiredEffectInvocation:()=>({}),clientProgramAcquiredEffectDependencyBodies:()=>[],
@@ -24,7 +25,7 @@ function fixture() {
   const limits={maxWireBytes:1000000,maxNodes:100000,maxDepth:64};
   const retention=control.admit('result_retention_policy','{}',limits);
   const observation=control.admitRunEvidence('source_evidence','{}',limits);
-  return {calls,refuse(value){refusal=value;},
+  return {calls,refuse(value: unknown){refusal=value;},
     query(defer=false){return control.issueCheckedAcquiredEffectEvidence({},source,{},{},{},observation,'scope','policy',retention,limits,0,retention,defer);},
     whole(defer=false){return control.issueCheckedWholeEffectSourceUnit({}, {}, {}, 0, source, {}, {}, {}, observation,'scope',retention,limits,defer);}};
 }
@@ -36,7 +37,7 @@ test('registered Query and Whole scheduling preserves typed issuers and defers o
   }
   assert.deepEqual(f.calls,['issuer','whole-issuer']);
   const primary=new Error('OriginalSourceRefused');f.refuse(primary);
-  assert.throws(()=>f.query(true),error=>error.code==='MoonBitHostFailure'&&error.cause===primary);
+  assert.throws(()=>f.query(true),error=>(error as {code?: string}).code==='MoonBitHostFailure'&&(error as Error).cause===primary);
   assert.deepEqual(f.calls,['issuer','whole-issuer','issuer']);
 });
 
@@ -49,7 +50,7 @@ test('unmanaged default still performs eager legacy Catalog lookup',()=>{
 test('deferred Catalog without an actual late provider refuses before inputs or export',async()=>{
   let inspected=0;
   await assert.rejects(preparePinnedEffectSourceSet({moon:{clientProgramEffectInputCount(){inspected++;}},
-    localEvidenceContext:{catalogDeferred:true}}),/MissingOriginalCatalogConstruction/);
+    localEvidenceContext:{catalogDeferred:true}} as unknown as Parameters<typeof preparePinnedEffectSourceSet>[0]),/MissingOriginalCatalogConstruction/);
   assert.equal(inspected,0);
 });
 
@@ -57,26 +58,27 @@ test('deferred Catalog without an actual late provider refuses before inputs or 
 // checks establish tuple routing and call counts, not Core Whole admission.
 function serializationCaptureFixture() {
   const compiledOriginal = {}, graphOriginal = {}, effect = {}, source = {},
-    identity = {}, capacity = {}, requirement = {}, logical = {}, proof = {}, calls = [];
+    identity = {}, capacity = {}, requirement = {}, logical = {}, proof = {};
+  const calls: {port: string; args: unknown[]}[] = [];
   const evidence = {name: 'fixture_evidence', identity: 'fixture_evidence', wire: '{}'};
   const contract = {name: 'fixture_contract', identity: 'fixture_contract', wire: '{}'};
-  let refusal, sourceReads = 0;
-  const issue = port => (...args) => {
+  let refusal: unknown, sourceReads = 0;
+  const issue = (port: string) => (...args: unknown[]) => {
     calls.push({port, args}); return refusal === undefined ? ok(proof) : {$tag: 0, _0: refusal};
   };
   const moon = {
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture metadata',
     strategyPublicationAdmit: () => ok(contract),
-    strategyPublicationContractName: value => value.name,
+    strategyPublicationContractName: (value: Wire) => value.name,
     strategyPublicationContractIdentityField: () => 'cid',
-    strategyPublicationContractIdentity: value => value.identity,
-    strategyPublicationContractJson: value => value.wire,
-    strategyRunEvidenceName: value => value.name,
-    strategyRunEvidenceIdentity: value => value.identity,
-    strategyRunEvidenceJson: value => value.wire,
+    strategyPublicationContractIdentity: (value: Wire) => value.identity,
+    strategyPublicationContractJson: (value: Wire) => value.wire,
+    strategyRunEvidenceName: (value: Wire) => value.name,
+    strategyRunEvidenceIdentity: (value: Wire) => value.identity,
+    strategyRunEvidenceJson: (value: Wire) => value.wire,
     clientProgramEffectAllowedSerializationRun: () => ok(compiledOriginal),
     clientProgramCheckCompiledRunDefinition: () => true,
-    clientProgramCompiledRunHasSerialization: value => value === compiledOriginal,
+    clientProgramCompiledRunHasSerialization: (value: unknown) => value === compiledOriginal,
     clientProgramCompiledRunTemplate: () => evidence,
     clientProgramCompiledRunPlan: () => contract,
     clientProgramCompiledRunPrepared: () => evidence,
@@ -100,7 +102,7 @@ function serializationCaptureFixture() {
     captureStartedAt: 'started', captureCompletedAt: 'completed'};
   return {control, compiled, compiledOriginal, graph, graphOriginal, effect, captured,
     source, identity, capacity, requirement, logical, proof, calls, observation,
-    reads: () => sourceReads, refuse(value) {refusal = value;}};
+    reads: () => sourceReads, refuse(value: unknown) {refusal = value;}};
 }
 
 test('Content Whole and Query captures retain their distinct originals with one Core call', () => {
@@ -143,7 +145,7 @@ test('Content refusal retains its primary cause without fallback or copied-origi
   f.refuse(primary);
   assert.throws(() => f.control.bindCheckedClientEffectSerializationCapture(
     f.compiled, f.effect, captured, f.observation),
-  error => error.code === 'RunHostEffectContentCaptureRejected' && error.cause === primary);
+  error => (error as {code?: string}).code === 'RunHostEffectContentCaptureRejected' && (error as Error).cause === primary);
   assert.deepEqual(f.calls.map(call => call.port), ['effect-whole']); assert.equal(f.reads(), 1);
   assert.throws(() => f.control.bindCheckedClientEffectSerializationCapture(
     {...f.compiled}, f.effect, captured, f.observation), TypeError);

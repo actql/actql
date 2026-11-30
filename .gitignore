@@ -5711,3 +5711,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/selection.mjs
 /benchmarks/retained-results/selection.test.d.mts
 /benchmarks/retained-results/selection.test.mjs
+/adapters/host-common/deferred-catalog-control.test.d.mts
+/adapters/host-common/deferred-catalog-control.test.mjs
+/adapters/host-common/keyed-effect-definition-original.test.d.mts
+/adapters/host-common/keyed-effect-definition-original.test.mjs
+/adapters/host-common/model-decision-probability.test.d.mts
+/adapters/host-common/model-decision-probability.test.mjs
+/adapters/host-common/model-original-pre-restore-control.test.d.mts
+/adapters/host-common/model-original-pre-restore-control.test.mjs
+/adapters/host-common/recovered-effect-capture-control.test.d.mts
+/adapters/host-common/recovered-effect-capture-control.test.mjs
