@@ -7568,7 +7568,7 @@
                 "anchor": "test(`public ${decision}(id) binds the original Checkpoint"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -7693,7 +7693,7 @@
                 "anchor": "test(`public ${decision}(id) binds the original Checkpoint"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -16853,7 +16853,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
@@ -17408,7 +17408,7 @@
                 "anchor": "submission uncertainty retains the same query receipt and never resends"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               }
             ]
@@ -17745,7 +17745,7 @@
                 "anchor": "Result callback retains its original receiver and does not acquire a replacement"
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
@@ -18503,7 +18503,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {
@@ -18730,7 +18730,7 @@
                 "anchor": "test("
               },
               {
-                "path": "packages/sdk/named-submission.test.mjs",
+                "path": "packages/sdk/named-submission.test.mts",
                 "anchor": "test("
               },
               {

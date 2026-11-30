@@ -5451,3 +5451,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/sdk/run-stop-before.test.mjs
 /packages/sdk/trace-context.test.d.mts
 /packages/sdk/trace-context.test.mjs
+/packages/sdk/check-fixes.test.d.mts
+/packages/sdk/check-fixes.test.mjs
+/packages/sdk/named-submission.test.d.mts
+/packages/sdk/named-submission.test.mjs
+/packages/sdk/run-observation-protocol.test.d.mts
+/packages/sdk/run-observation-protocol.test.mjs
+/packages/sdk/source-query-observation-failure.test.d.mts
+/packages/sdk/source-query-observation-failure.test.mjs
+/packages/sdk/submission-explanations.test.d.mts
+/packages/sdk/submission-explanations.test.mjs
