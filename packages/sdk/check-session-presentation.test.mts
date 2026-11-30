@@ -1,4 +1,6 @@
 import test, {mock} from 'node:test';
+import type {TestContext} from 'node:test';
+import type {CheckDocumentObservation, CheckFormatOptions, CheckPositionEncoding} from './index.mjs';
 import assert from 'node:assert/strict';
 import {checkReasonSchemaCid, checkOutcomeSchemaCid} from '@actql/client-wire';
 import {connect, createCheckDocumentSession, formatCheckOutcome} from './index.mjs';
@@ -8,7 +10,7 @@ const profile = {version: 'actql-client-host/0.1', mode: 'remote', owner: 'remot
   durability: 'durable', scopeRef: 'scope-a', capabilities: ['aql-document'],
   limits: {maxReadWireBytes: 4096, maxRowWireBytes: 1024, maxRowRetainedValueBytes: 1024,
     maxRetainedValueBytes: 4096, maxRows: 10, maxBatchRows: 3, maxBatchRetainedValueBytes: 1024}};
-const reply = text => ({version: 'actql-check-outcome/0.1',
+const reply = (text: string) => ({version: 'actql-check-outcome/0.1',
   reason_schema_cid: checkReasonSchemaCid, outcome_schema_cid: checkOutcomeSchemaCid,
   outcome: 'completed', report: {context_ref: 'ctx:session-presentation', scope: {kind: 'bound_input'},
     verdict: 'invalid', runnable: {verdict: 'no', reasons: [{code: 'query_syntax_invalid'}]},
@@ -17,13 +19,13 @@ const reply = text => ({version: 'actql-check-outcome/0.1',
     reasons: [{code: 'query_syntax_invalid', location: {kind: 'text', document_id: 'source', revision,
       start_byte: new TextEncoder().encode(text).length, end_byte: new TextEncoder().encode(text).length,
       precision: 'exact'}}], requirements: [], coverage: {limits: [], unresolved: []}}});
-async function fixture(t, pending) {
+async function fixture(t: TestContext, pending?: (() => void)[]) {
   let calls = 0;
-  mock.method(globalThis, 'fetch', async (url, request) => {
+  mock.method(globalThis, 'fetch', async (url: URL, request: RequestInit) => {
     if (url.pathname.endsWith('/connect')) return Response.json(profile);
     calls++;
-    const text = JSON.parse(request.body).input.text;
-    if (pending) return await new Promise(resolve => pending.push(() => resolve(Response.json(reply(text)))));
+    const text = JSON.parse(request.body as string).input.text as string;
+    if (pending) return await new Promise<Response>(resolve => pending.push(() => resolve(Response.json(reply(text)))));
     return Response.json(reply(text));
   });
   t.after(() => mock.restoreAll());
@@ -34,14 +36,14 @@ async function fixture(t, pending) {
 test('check display coordinates honor the selected position encoding', async t => {
   const {client} = await fixture(t);
   const outcome = await client.check('é😀', {kind: 'text', scope: 'bound_input', format: 'sql'});
-  for (const [positionEncoding, character] of [['utf-8', 6], ['utf-16', 3], ['utf-32', 2]]) {
-    const display = JSON.parse(formatCheckOutcome(outcome, {format: 'json', positionEncoding}));
+  for (const [positionEncoding, character] of [['utf-8', 6], ['utf-16', 3], ['utf-32', 2]] as const) {
+    const display = JSON.parse(formatCheckOutcome(outcome, {format: 'json', positionEncoding})!);
     assert.deepEqual(display.entries[0].location,
       {kind: 'text', documentId: 'source', revision, startByte: 6, endByte: 6, precision: 'exact',
         positionEncoding, range: {start: {line: 0, character}, end: {line: 0, character}}},
       '[check-mutation:format-position-encoding]');
   }
-  assert.equal(formatCheckOutcome(outcome, {positionEncoding: 'unknown'}), undefined,
+  assert.equal(formatCheckOutcome(outcome, {positionEncoding: 'unknown' as CheckPositionEncoding}), undefined,
     '[check-mutation:format-position-encoding-refusal]');
 });
 
@@ -49,16 +51,16 @@ test('session displays retain safe explanations but only current owned positions
   const {client, calls} = await fixture(t);
   const session = createCheckDocumentSession(client, {text: 'é😀', version: 1, positionEncoding: 'utf-8'});
   const observation = await session.check({scope: 'bound_input', format: 'sql'});
-  const display = value => JSON.parse(session.format(value, {format: 'json'}));
+  const display = (value: CheckDocumentObservation) => JSON.parse(session.format(value, {format: 'json'})!);
   const first = display(observation);
   assert.equal(first.entries[0].location.positionEncoding, 'utf-8');
   assert.equal(first.entries[0].location.range.start.character, 6);
   for (const currentInputs of [[], null, {}]) {
-    const restricted = JSON.parse(session.format(observation, {format: 'json', currentInputs}));
+    const restricted = JSON.parse(session.format(observation, {format: 'json', currentInputs: currentInputs as CheckFormatOptions['currentInputs']})!);
     assert.equal(Object.hasOwn(restricted.entries[0], 'location'), false,
       '[check-mutation:session-format-input-set]');
   }
-  const noPosition = value => {
+  const noPosition = (value: CheckDocumentObservation) => {
     const shown = display(value);
     assert.equal(shown.entries[0].code, 'query_syntax_invalid');
     assert.equal(shown.observation.report.verdict, 'invalid');
@@ -72,7 +74,7 @@ test('session displays retain safe explanations but only current owned positions
   const current = await session.check({scope: 'bound_input', format: 'sql'});
   assert.equal(display(current).entries[0].location.range.start.character, 6);
   const other = createCheckDocumentSession(client, {text: 'é😀', version: 2});
-  assert.equal(Object.hasOwn(JSON.parse(other.format(current, {format: 'json'})).entries[0], 'location'), false);
+  assert.equal(Object.hasOwn(JSON.parse(other.format(current, {format: 'json'})!).entries[0], 'location'), false);
   session.close();
   noPosition(current);
   assert.equal(calls(), 2);
@@ -84,7 +86,7 @@ test('session display drops positions if option callbacks edit the current buffe
   const observation = await session.check({scope: 'bound_input', format: 'sql'});
   const shown = JSON.parse(session.format(observation, {format: 'json', get locale() {
     session.update('edited', 2); return 'ja';
-  }}));
+  }})!);
   assert.equal(Object.hasOwn(shown.entries[0], 'location'), false,
     '[check-mutation:session-format-options]');
   assert.equal(shown.observation.report.contextRef, 'ctx:session-presentation');
@@ -97,11 +99,11 @@ test('session display rechecks its revision after current-input accessors run', 
   const session = createCheckDocumentSession(client, {text: 'é😀', version: 1});
   const observation = await session.check({scope: 'bound_input', format: 'sql'});
   let edited = false;
-  const current = {documentId: 'source', revision, kind: 'text', get text() {
+  const current = {documentId: 'source', revision, kind: 'text' as const, get text() {
     if (!edited) { edited = true; session.update('edited', 2); }
     return 'é😀';
   }};
-  const shown = JSON.parse(session.format(observation, {format: 'json', currentInputs: [current]}));
+  const shown = JSON.parse(session.format(observation, {format: 'json', currentInputs: [current]})!);
   assert.equal(Object.hasOwn(shown.entries[0], 'location'), false,
     '[check-mutation:session-format-recheck]');
   assert.equal(shown.observation.report.verdict, 'invalid');
@@ -109,19 +111,19 @@ test('session display rechecks its revision after current-input accessors run', 
 });
 
 test('session display refuses old and pending requests even when their text is equal', async t => {
-  const pending = [], {client} = await fixture(t, pending);
+  const pending: (() => void)[] = [], {client} = await fixture(t, pending);
   const session = createCheckDocumentSession(client, {text: 'é😀', version: 1});
   const first = session.check({scope: 'bound_input', format: 'sql'}), second = session.check({scope: 'bound_input', format: 'sql'});
-  await new Promise(resolve => setImmediate(resolve));
+  await new Promise<void>(resolve => setImmediate(resolve));
   assert.equal(pending.length, 2);
   pending[1](); const current = await second;
   pending[0](); const old = await first;
-  const shown = value => JSON.parse(session.format(value, {format: 'json'}));
+  const shown = (value: CheckDocumentObservation) => JSON.parse(session.format(value, {format: 'json'})!);
   assert.equal(Object.hasOwn(shown(old).entries[0], 'location'), false,
     '[check-mutation:session-format-order]');
   assert.equal(shown(current).entries[0].location.range.start.character, 3);
   const third = session.check({scope: 'bound_input', format: 'sql'});
   assert.equal(Object.hasOwn(shown(current).entries[0], 'location'), false,
     '[check-mutation:session-format-pending]');
-  await new Promise(resolve => setImmediate(resolve)); pending[2](); await third;
+  await new Promise<void>(resolve => setImmediate(resolve)); pending[2](); await third;
 });
