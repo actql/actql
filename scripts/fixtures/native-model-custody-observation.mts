@@ -4,9 +4,64 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {lstatSync} from 'node:fs';
 import {canonicalText} from '../check-canonical-json.mjs';
+import type {DatabaseSync, SQLOutputValue} from 'node:sqlite';
 
-const cid = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const requireCid = value => assert.match(value, /^sha256:[0-9a-f]{64}$/u);
+type Scope = {definition: string; authority: string; scope: string; slot: string; attempt: string};
+type RetainedRow = {revision?: SQLOutputValue | undefined; body: Uint8Array};
+type PublicationContract = {identity: string; wire: string};
+type DependentModel = {
+  beforeReply?: boolean; loss: boolean; receiverRateLimited?: boolean;
+  submissionId?: string; submissionReferenceWire?: string;
+};
+type TerminalModel = {submissionId: string; diagnostic?: unknown};
+type Dependency = {
+  ports: readonly {artifact_cid: string; manifest_cid: string}[]; producers: unknown; scope_cid: string;
+};
+type Receiver = {
+  attempt: string; task: string; provider: string; scope: string; entryBodyCid: string;
+  dependency: Dependency | undefined;
+};
+type ObservedAttempt = {
+  attempt: string; task: string; provider?: string; slot: string; scope: string;
+  entryBodyCid: string; settlementBodyCid: string; rawHolding: string; encryptedRawCid: string | null;
+  evidence: {role: string; evidenceCid: string; holding: string; encryptedBodyCid: string}[];
+};
+type Submission = {
+  version: unknown; run_state_original?: unknown; run_state_revision?: unknown;
+  run_state_key?: unknown; reference?: unknown; phase?: unknown; run_admission: string;
+};
+type Run = {run_definition: string; publication_binding: string; publication_policy_originals: unknown};
+type Definition = {run_id: string; run_definition_cid: string};
+type TerminalState = Record<string, unknown> & {revision: number; updated_at: string; result_availability: unknown};
+type CustodyOptions = {
+  journalPath: string; storePath: string; runId?: string; attempts?: readonly string[]; tasks: readonly string[];
+  authority: string; namespace: string; provider: string; expectedPolicyWire: string;
+  expectedResponseViews: ReadonlyMap<string, string>; publicationContracts: readonly PublicationContract[];
+  terminal?: TerminalModel | null; dependent?: DependentModel | null; enteredRawAbsent?: boolean;
+  providerByTask?: ReadonlyMap<string, string> | null; singleEffect?: boolean;
+};
+type EntryOwner = {run_definition_cid: string};
+type Entry = EntryOwner & {
+  version: unknown; slot: number; attempt: string; call: string; authority: string;
+  request_scope_cid: string; dependency?: Dependency;
+};
+type Attempt = EntryOwner & {
+  attempt: number; self_cid: string; model_task_cid: string; provider_id: string; slot_cid: string;
+  fixed_request_cid: string; authority_evidence_cid: string;
+};
+type Call = {model_call_slot_cid: string; fixed_request_cid: string; model_task_cid: string};
+type Authority = EntryOwner & {
+  connection: string; operation: string; model_invocation_scope_cid: string;
+  fixed_request_cid: string; self_cid: string; model_task_cid: string;
+};
+type Settlement = EntryOwner & {
+  version: unknown; entry_digest: string; attempt_cid: string; scope_cid: string; request_scope_cid: string;
+  store_binding: string; slot: number; evidence: {role: string; cid: string; holding_cid: string}[];
+};
+
+const cid = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+const requireCid: (value: unknown) => asserts value is string =
+  value => assert.match(value as string, /^sha256:[0-9a-f]{64}$/u);
 const journalRecordBytes = 8_388_608;
 const evidenceEnvelopeBytes = 1_398_272;
 const successRoles = [
@@ -14,7 +69,7 @@ const successRoles = [
   'model_dispatch_authority', 'model_invocation_evidence', 'model_slot_capture',
 ];
 
-function holdingCid({definition, authority, scope, slot, attempt}, phase, role) {
+function holdingCid({definition, authority, scope, slot, attempt}: Scope, phase: 'entered' | 'settled', role: string) {
   // The contract preimage uses canonical key order. Values here are CIDs and
   // fixed phase/role names from the Model private-holding contract.
   return cid(JSON.stringify({
@@ -24,7 +79,7 @@ function holdingCid({definition, authority, scope, slot, attempt}, phase, role) 
   }));
 }
 
-function readRecords(database, namespace, expectedCount, maximumBytes) {
+function readRecords(database: DatabaseSync, namespace: string, expectedCount: number, maximumBytes: number) {
   const rows = database.prepare(`
     SELECT record_key, revision,
       CASE WHEN typeof(body) = 'blob' AND length(body) BETWEEN 1 AND ? THEN body END AS body
@@ -35,14 +90,14 @@ function readRecords(database, namespace, expectedCount, maximumBytes) {
     requireCid(key);
     assert(body instanceof Uint8Array, `Invalid record extent in ${namespace}`);
   }
-  return new Map(rows.map(row => [row.record_key, row]));
+  return new Map(rows.map(row => [row.record_key as string, row as RetainedRow]));
 }
 
-function rowJson(row) {
-  return JSON.parse(Buffer.from(row.body).toString('utf8'));
+function rowJson<Value>(row: RetainedRow): Value {
+  return JSON.parse(Buffer.from(row.body).toString('utf8')) as Value;
 }
 
-function inspectRetainedResultContracts(database, contracts) {
+function inspectRetainedResultContracts(database: DatabaseSync, contracts: readonly PublicationContract[]) {
   const original = database.prepare(`
     SELECT revision, CASE WHEN typeof(body) = 'blob' AND length(body) = ? THEN body END AS body
     FROM actql_records WHERE namespace = 'publication_contract' AND record_key = ?
@@ -57,42 +112,48 @@ function inspectRetainedResultContracts(database, contracts) {
   });
 }
 
-function assertEncryptedEnvelope(row) {
+function assertEncryptedEnvelope(row: RetainedRow) {
   assert.equal(row.revision, 0);
-  const envelope = rowJson(row);
+  const envelope = rowJson<{version: string; nonce: string; tag: string; ciphertext: string}>(row);
   assert.deepEqual(Object.keys(envelope).sort(), ['ciphertext', 'nonce', 'tag', 'version']);
   assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
-  for (const [name, exact] of [['nonce', 12], ['tag', 16], ['ciphertext', null]]) {
+  for (const [name, exact] of [['nonce', 12], ['tag', 16], ['ciphertext', null]] as const) {
     const bytes = Buffer.from(envelope[name], 'base64');
     assert(bytes.length > 0 && (exact === null || bytes.length === exact), `Invalid encrypted ${name} extent`);
     assert(bytes.toString('base64') === envelope[name], `Invalid encrypted ${name} encoding`);
   }
 }
 
-function fileGeneration(path) {
+function fileGeneration(path: string) {
   const info = lstatSync(path, {bigint: true});
   assert(info.isFile(), 'Native custody path must be the original file');
   return {device: String(info.dev), inode: String(info.ino), size: info.size, mtime: info.mtimeNs, ctime: info.ctimeNs};
 }
 
-function inspectRetainedPolicy(wire, expectedWire, expectedResponseViews) {
+function inspectRetainedPolicy(wire: unknown, expectedWire: string, expectedResponseViews: ReadonlyMap<string, string>) {
   assert(typeof wire === 'string' && Buffer.byteLength(wire) <= 65_536,
     'Missing or out-of-bounds original Run policy packet');
-  const packet = JSON.parse(wire);
+  const packet = JSON.parse(wire) as {
+    root_policy_cid: string; bodies: readonly {cid: string; kind: string; body: string}[];
+  };
   assert.deepEqual(Object.keys(packet), ['bodies', 'root_policy_cid']);
   assert(Array.isArray(packet.bodies) && packet.bodies.length <= 64);
   const policyCid = cid(expectedWire);
   assert.equal(packet.root_policy_cid, policyCid);
   assert.deepEqual(packet.bodies[0], {body: expectedWire, cid: policyCid, kind: 'data_policy'});
-  const expected = JSON.parse(expectedWire);
+  const expected = JSON.parse(expectedWire) as {
+    source_response_policy_cids: readonly string[]; source_data_policy_cids: readonly string[];
+  };
   assert.deepEqual([...expectedResponseViews.keys()].sort(), expected.source_response_policy_cids);
   for (const [responseCid, viewCid] of expectedResponseViews) {
-    const responses = packet.bodies.filter(row => row.cid === responseCid);
+    const responses: {cid: string; kind: string; body: string}[] = packet.bodies.filter((row: {cid: string}) => row.cid === responseCid);
     assert.equal(responses.length, 1);
     const [response] = responses;
     assert.equal(response.kind, 'data_policy');
     assert.equal(cid(response.body), responseCid);
-    const source = JSON.parse(response.body);
+    const source = JSON.parse(response.body) as {
+      version: string; source_view_contract_cid: string; source_data_policy_cid: string;
+    };
     assert.equal(source.version, 'actql-source-response-policy/0.1');
     assert.equal(source.source_view_contract_cid, viewCid);
     assert(expected.source_data_policy_cids.includes(source.source_data_policy_cid));
@@ -100,15 +161,22 @@ function inspectRetainedPolicy(wire, expectedWire, expectedResponseViews) {
   return {policyCid, packetCid: cid(wire)};
 }
 
-function inspectTerminalRun(journal, store, {submissionId, diagnostic, unknown}, {runId, definition, record, observed}) {
+function inspectTerminalRun(journal: DatabaseSync, store: DatabaseSync,
+  {submissionId, diagnostic, unknown}: TerminalModel & {unknown?: Receiver | null},
+  {runId, definition, record, observed}: {
+    runId: string; definition: string; record: RetainedRow; observed: ObservedAttempt | undefined;
+  }) {
   const submissions = readRecords(journal, 'client_submitted_intents', 1, journalRecordBytes);
   const row = submissions.get(submissionId);
   assert(row, 'Missing the original terminal Submission');
-  const submission = rowJson(row);
+  const submission = rowJson<Submission>(row);
   assert.equal(submission.version, 'actql-native-client-submitted-intent-row/0.1');
   const wire = submission.run_state_original;
   assert(typeof wire === 'string' && Buffer.byteLength(wire) <= 131_072, 'Missing bounded original RunState');
-  const saved = JSON.parse(wire);
+  const saved = JSON.parse(wire) as {
+    manifest: unknown; model_unknown_attempt_cid?: unknown; model_unknown_entry_digest?: unknown;
+    model_failure_attempt_cid?: unknown; model_failure_raw_cid?: unknown; run_definition_cid: string; state: string;
+  };
   if (unknown) {
     assert.deepEqual(Object.keys(saved), ['manifest', 'model_unknown_attempt_cid', 'model_unknown_entry_digest',
       'run_definition_cid', 'state']);
@@ -117,13 +185,12 @@ function inspectTerminalRun(journal, store, {submissionId, diagnostic, unknown},
   } else {
     assert.deepEqual(Object.keys(saved), ['manifest', 'model_failure_attempt_cid', 'model_failure_raw_cid',
       'run_definition_cid', 'state']);
-    assert.equal(saved.model_failure_attempt_cid, observed.attempt);
-    assert.equal(saved.model_failure_raw_cid,
-      observed.evidence.find(({role}) => role === 'model_raw_response').evidenceCid);
+    assert.equal(saved.model_failure_attempt_cid, observed!.attempt);
+    assert.equal(saved.model_failure_raw_cid, observed!.evidence.find(({role}) => role === 'model_raw_response')!.evidenceCid);
   }
   assert.equal(saved.manifest, null);
   assert.equal(saved.run_definition_cid, definition);
-  const state = JSON.parse(saved.state);
+  const state = JSON.parse(saved.state) as TerminalState;
   assert.equal(state.version, 'actql-run-state/0.1');
   assert.equal(state.run_id, runId);
   assert.equal(state.status, unknown ? 'needs_reconciliation' : 'failed');
@@ -147,7 +214,7 @@ function inspectTerminalRun(journal, store, {submissionId, diagnostic, unknown},
   assert(contracts.length <= 32, 'Unexpected publication inventory in terminal fixture');
   for (const contract of contracts) {
     assert(contract.body instanceof Uint8Array, 'Invalid retained publication extent');
-    const {version} = rowJson(contract);
+    const {version} = rowJson<{version: string}>(contract as RetainedRow);
     assert.equal(typeof version, 'string');
     assert(!/^actql-(?:result-manifest|result-artifact|run-receipt)\//u.test(version),
       'Terminal failure published a Result or receipt');
@@ -159,20 +226,20 @@ function inspectTerminalRun(journal, store, {submissionId, diagnostic, unknown},
 export async function inspectNativeModelCustody({
   journalPath, storePath, runId, attempts, tasks, authority, namespace, provider, expectedPolicyWire, expectedResponseViews,
   publicationContracts, terminal = null, dependent = null, enteredRawAbsent = false, providerByTask = null, singleEffect = false,
-}) {
+}: CustodyOptions) {
   assert(!(terminal && dependent));
   assert(!singleEffect || (!terminal && !dependent));
   if (dependent) {
     assert.equal(providerByTask?.size, 2);
-    assert.equal(new Set(providerByTask.values()).size, 2);
-    assert(tasks.every(task => providerByTask.has(task)), 'Missing exact Provider selection for Task');
+    assert.equal(new Set(providerByTask!.values()).size, 2);
+    assert(tasks.every(task => providerByTask!.has(task)), 'Missing exact Provider selection for Task');
   }
   const beforeReply = dependent?.beforeReply === true;
   const receiverRateLimited = dependent?.receiverRateLimited === true;
-  assert(!receiverRateLimited || !dependent.loss);
+  assert(!receiverRateLimited || !dependent!.loss);
   const unpublished = terminal ?? (dependent?.loss ? {submissionId: dependent.submissionId} : null);
   if (beforeReply) {
-    assert(dependent.loss && unpublished && publicationContracts.length === 0);
+    assert(dependent!.loss && unpublished && publicationContracts.length === 0);
     assert(!enteredRawAbsent && attempts === undefined && runId === undefined);
     assert.equal(typeof dependent.submissionReferenceWire, 'string');
   } else if (unpublished === null) {
@@ -189,9 +256,9 @@ export async function inspectNativeModelCustody({
   assert(tasks.length > 0 && tasks.length <= count);
   for (const task of tasks) requireCid(task);
   if (!beforeReply) {
-    assert.equal(attempts.length, count);
+    assert.equal(attempts!.length, count);
     assert.equal(new Set(attempts).size, count);
-    for (const attempt of attempts) requireCid(attempt);
+    for (const attempt of attempts!) requireCid(attempt);
   }
   const originalJournal = fileGeneration(journalPath);
   const originalStore = fileGeneration(storePath);
@@ -200,8 +267,8 @@ export async function inspectNativeModelCustody({
   const journal = new DatabaseSync(journalPath, {readOnly: true});
   try {
     const [record] = readRecords(journal, 'client_runs', 1, journalRecordBytes).values();
-    const run = rowJson(record);
-    const definition = JSON.parse(run.run_definition);
+    const run = rowJson<Run>(record!);
+    const definition = JSON.parse(run.run_definition) as Definition;
     if (unpublished !== null && runId === undefined) runId = definition.run_id;
     requireCid(runId);
     assert.equal(definition.run_id, runId);
@@ -212,7 +279,7 @@ export async function inspectNativeModelCustody({
     const settlements = readRecords(journal, 'client_model_call_settlements', settledCount, journalRecordBytes);
     // At the peer's reply boundary the Native process still owns its exit
     // diagnostics. This fresh fixture has exactly two original Entry records.
-    const selectedAttempts = beforeReply ? [...entries.keys()] : attempts;
+    const selectedAttempts = (beforeReply ? [...entries.keys()] : attempts)!;
     const store = new DatabaseSync(storePath, {readOnly: true});
     try {
       const originalResultContracts = inspectRetainedResultContracts(store, publicationContracts);
@@ -222,23 +289,23 @@ export async function inspectNativeModelCustody({
       const claimedTasks = new Set();
       const scopes = new Set();
       const slots = new Set();
-      const takeCell = key => {
+      const takeCell = (key: string) => {
         const row = cells.get(key);
         assert(row, 'Missing or repeated original Model Store holding');
         assertEncryptedEnvelope(row);
         cells.delete(key);
         return cid(row.body);
       };
-      const observed = [];
-      let receiver = null;
+      const observed: ObservedAttempt[] = [];
+      let receiver: Receiver | null = null;
       for (const attempt of [...selectedAttempts].sort()) {
         const original = entries.get(attempt);
         assert(original, 'Missing original Model entry or settlement');
         assert.equal(original.revision, 0);
-        const entry = rowJson(original);
-        const declared = JSON.parse(entry.attempt);
-        const call = JSON.parse(entry.call);
-        const authorized = JSON.parse(entry.authority);
+        const entry = rowJson<Entry>(original);
+        const declared = JSON.parse(entry.attempt) as Attempt;
+        const call = JSON.parse(entry.call) as Call;
+        const authorized = JSON.parse(entry.authority) as Authority;
         const task = declared.model_task_cid;
         const receives = dependent !== null && task === tasks[1];
         assert.equal(entry.version, receives ?
@@ -281,7 +348,7 @@ export async function inspectNativeModelCustody({
         }
         assert(settled, 'Missing original Model settlement');
         assert.equal(settled.revision, 0);
-        const terminal = rowJson(settled);
+        const terminal = rowJson<Settlement>(settled);
         assert.equal(terminal.version, 'actql-native-model-call-settlement-original/0.1');
         assert.equal(terminal.entry_digest, cid(original.body));
         assert.equal(terminal.attempt_cid, attempt);
@@ -316,8 +383,8 @@ export async function inspectNativeModelCustody({
         assert(receiver);
         const producer = observed.find(({task}) => task === tasks[0]);
         assert(producer);
-        const evidenceCid = role => producer.evidence.find(value => value.role === role).evidenceCid;
-        const dependency = receiver.dependency;
+        const evidenceCid = (role: string) => producer.evidence.find(value => value.role === role)!.evidenceCid;
+        const dependency = receiver.dependency!;
         assert.deepEqual(Object.keys(dependency), ['ports', 'producers', 'scope_cid']);
         assert.equal(dependency.scope_cid, receiver.scope);
         assert.equal(dependency.ports.length, 1);
@@ -330,19 +397,19 @@ export async function inspectNativeModelCustody({
           raw_cid: evidenceCid('model_raw_response'), slot: 0,
         }]}]);
       }
-      let submissionBeforeReply;
+      let submissionBeforeReply: {id: string; revision: RetainedRow['revision']; bodyCid: string} | undefined;
       if (beforeReply) {
         const [[id, row]] = readRecords(journal, 'client_submitted_intents', 1, journalRecordBytes);
-        const submission = rowJson(row);
+        const submission = rowJson<Submission>(row);
         assert.equal(submission.version, 'actql-native-client-submitted-intent-row/0.1');
-        assert.equal(submission.reference, dependent.submissionReferenceWire);
+        assert.equal(submission.reference, dependent!.submissionReferenceWire);
         assert.equal(submission.phase, 'ready');
         assert.equal(JSON.parse(submission.run_admission).run_definition_cid, definition.run_definition_cid);
         assert.equal(submission.run_state_original, undefined, 'RunState was already published before the B reply');
         submissionBeforeReply = {id, revision: row.revision, bodyCid: cid(row.body)};
       }
       const terminalRun = beforeReply || unpublished === null ? null : inspectTerminalRun(journal, store, {
-        ...unpublished, ...(dependent?.loss ? {unknown: receiver} : {}),
+        ...unpublished as TerminalModel, ...(dependent?.loss ? {unknown: receiver} : {}),
       }, {runId, definition: definition.run_definition_cid, record, observed: observed[0]});
       assert.deepEqual(fileGeneration(journalPath), originalJournal);
       assert.deepEqual(fileGeneration(storePath), originalStore);
@@ -355,7 +422,8 @@ export async function inspectNativeModelCustody({
 
 // Control an isolated qualification fixture after the verified first close.
 // The selected original is restored byte for byte even if the probe fails.
-export async function withMissingNativeModelFixtureCell(storePath, holding, inspect) {
+export async function withMissingNativeModelFixtureCell<Value>(
+  storePath: string, holding: string, inspect: () => Value | Promise<Value>) {
   requireCid(holding);
   const {DatabaseSync} = await import('node:sqlite');
   const owner = fileGeneration(storePath);
@@ -367,7 +435,7 @@ export async function withMissingNativeModelFixtureCell(storePath, holding, insp
       WHERE namespace = ? AND record_key = ? AND typeof(body) = 'blob' AND length(body) BETWEEN 1 AND ?`)
       .get(namespace, holding, evidenceEnvelopeBytes);
     assert(original, 'Missing originally selected fixture cell');
-    assertEncryptedEnvelope(original);
+    assertEncryptedEnvelope(original as RetainedRow);
     assert.equal(omit.prepare('DELETE FROM actql_records WHERE namespace = ? AND record_key = ? AND revision = 0')
       .run(namespace, holding).changes, 1);
   } finally { omit.close(); }

@@ -6059,3 +6059,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/workers/phase-audit.d.mts
 /adapters/workers/phase-audit.test.mjs
 /adapters/workers/phase-audit.test.d.mts
+/scripts/fixtures/native-model-custody-observation.mjs
+/scripts/fixtures/native-model-custody-observation.d.mts
+/scripts/native-model-custody-observation.test.mjs
+/scripts/native-model-custody-observation.test.d.mts
