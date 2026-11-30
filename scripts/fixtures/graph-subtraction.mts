@@ -1,18 +1,23 @@
+import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {canonicalText} from '../check-canonical-json.mjs';
-import {graphPresenceOracle} from './graph-delta-application.mjs';
+import {graphPresenceOracle, type GraphFixtureSnapshot, type GraphPresenceProgram, type GraphProjection}
+  from './graph-delta-application.mjs';
 
-const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+const digest = (bytes: string) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
 // Fixed authored cases, not a second Graph implementation. No product checker,
 // subtraction kernel, serializer or actual output generates an expectation.
-export function subtractionScenario(fixture, kind, projection = 'node_rows') {
+export function subtractionScenario(fixture: GraphPresenceProgram, kind: string, projection: GraphProjection = 'node_rows') {
   if (!['node_rows', 'edge_rows'].includes(projection)) throw new Error('UnknownSubtractionProjection');
   const document = structuredClone(fixture);
   const oracle = graphPresenceOracle(fixture);
-  const base = JSON.parse(oracle.snapshot);
+  const base: GraphFixtureSnapshot = JSON.parse(oracle.snapshot);
   const nodes = base[3], edges = base[4];
   let rightNodes = structuredClone(nodes), rightEdges = structuredClone(edges);
-  let expectedNodes, expectedEdges, merge, failure;
+  let expectedNodes: GraphFixtureSnapshot[3] | undefined;
+  let expectedEdges: GraphFixtureSnapshot[4] | undefined;
+  let merge: {node_properties: {p: 'exact_equal' | 'number_sum'}} | undefined;
+  let failure: string | undefined;
   switch (kind) {
     case 'empty-right':
       rightNodes = []; rightEdges = [];
@@ -59,8 +64,9 @@ export function subtractionScenario(fixture, kind, projection = 'node_rows') {
     default: throw new Error('UnknownSubtractionCase');
   }
   const rightSnapshot = canonicalText([...base.slice(0,3), rightNodes, rightEdges]);
-  const sameIdentity = (left, right) => canonicalText(left) === canonicalText(right);
-  const actions = (before, after) => ({add:[],
+  type Identity = GraphFixtureSnapshot[3][number]['id'];
+  const sameIdentity = (left: Identity, right: Identity) => canonicalText(left) === canonicalText(right);
+  const actions = <T extends {id: Identity}>(before: T[], after: T[]) => ({add:[],
     remove:before.filter(record => !after.some(next => sameIdentity(record.id, next.id))),
     update:before.flatMap(record => {
       const next = after.find(value => sameIdentity(record.id, value.id));
@@ -68,7 +74,7 @@ export function subtractionScenario(fixture, kind, projection = 'node_rows') {
     })});
   // The existing Delta owner constructs the right input within the original
   // identity domain; editing inline VALUES would instead change the definition.
-  const delta = {version:'actql-graph-delta/0.1',graph_contract_cid:base[1],
+  const delta = {version:'actql-graph-delta/0.1' as const,graph_contract_cid:base[1],
     base_graph_cid:oracle.snapshotCid,target_graph_cid:digest(rightSnapshot),
     nodes:actions(nodes,rightNodes),edges:actions(edges,rightEdges)};
   document.id = `subtraction-${kind}-${projection}`;
@@ -82,9 +88,11 @@ export function subtractionScenario(fixture, kind, projection = 'node_rows') {
     {select:fields,as:'projected'});
   document.stages[0].results.out.fields = fields;
   if (failure) return {document,delta,rightSnapshot,failure,fields};
+  assert(expectedNodes && expectedEdges);
   const expectedSnapshot = canonicalText([...base.slice(0,3), expectedNodes, expectedEdges]);
   const expectedRows = (projection === 'node_rows' ? expectedNodes : expectedEdges).map(record => {
     const row = structuredClone(oracle.rows[projection].find(value => sameIdentity(record.id,value.id)));
+    assert(row);
     if (projection === 'node_rows') for (const [name,value] of Object.entries(record.props)) row[name] = value;
     return row;
   });

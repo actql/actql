@@ -6291,3 +6291,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/table-ctas-result-controls.test.d.mts
 /scripts/fixtures/model-control-observations.mjs
 /scripts/fixtures/model-control-observations.d.mts
+/scripts/fixtures/graph-delta-application.mjs
+/scripts/fixtures/graph-delta-application.d.mts
+/scripts/fixtures/graph-union.mjs
+/scripts/fixtures/graph-union.d.mts
+/scripts/fixtures/graph-subtraction.mjs
+/scripts/fixtures/graph-subtraction.d.mts
+/scripts/graph-union-fixture.test.mjs
+/scripts/graph-union-fixture.test.d.mts
+/scripts/graph-subtraction-fixture.test.mjs
+/scripts/graph-subtraction-fixture.test.d.mts
