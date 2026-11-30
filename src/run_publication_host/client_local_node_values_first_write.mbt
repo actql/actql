@@ -48,6 +48,11 @@ pub fn[E] prepare_client_local_node_values_first_write(
   if !physical_equal(publication.definition, original.definition) {
     return Err(InvalidOriginal)
   }
+  if original.result_policy is Some(compiled_policy) &&
+    @publication.captured_effect_dependency_body_cid(compiled_policy) !=
+    selected_policy.profile.result_policy_cid {
+    return Err(InvalidOriginal)
+  }
   guard client_local_node_values_first_write_issued_point(max_records)
     is Some((target, bound)) else {
     return Err(CapacityExceeded)
@@ -104,6 +109,17 @@ pub fn[E] prepare_client_local_node_values_first_write(
   let policy_wire = @utf8.decode(client_local_run_policy_original_body(policy)) catch {
     _ => return Err(InvalidOriginal)
   }
+  let publication_policy = match
+    encode_client_source_free_policy_originals(
+      selected_policy.result_policy,
+      before_wire=Some((bytes, nodes, depth) => {
+        before_construction(bytes, nodes, depth) is Ok(_)
+      }),
+    ) {
+    Ok(value) => value
+    Err(CapacityExceeded) => return Err(Encoding(CapacityExceeded))
+    Err(_) => return Err(InvalidOriginal)
+  }
   let run = match
     encode_client_run_journal_append_with_policy(
       original.request,
@@ -112,7 +128,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
       Some(policy_wire),
       Some(original.observation),
       None,
-      None,
+      Some(publication_policy),
       None,
       None,
       publication_binding=Some(publication.body),

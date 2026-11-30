@@ -2,6 +2,7 @@
 /// The finite profile and named SDK selection from one adopted configuration.
 struct ClientLocalNodeValuesInstalledPolicy {
   profile : ClientLocalRunPolicyProfile
+  result_policy : @publication.CapturedEffectDependencyBody
   read : @publication.LocalSDKResultReadSelection
   adoption_cid : String
   authority_scope_cid : String
@@ -28,7 +29,8 @@ pub fn select_client_local_node_values_installed_policy(
   let read_text = @utf8.decode(sdk_read_wire) catch {
     _ => return Err(InvalidOriginal)
   }
-  let profile = match admit_client_local_run_policy_profile(profile_text, originals) {
+  let (profile, result_policy) = match
+    admit_client_local_run_policy_profile_with_result(profile_text, originals) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -63,7 +65,7 @@ pub fn select_client_local_node_values_installed_policy(
   let authority_scope_cid = "sha256:" + @sha.hex(body)
   Ok(
     (
-      { profile, read, adoption_cid, authority_scope_cid, },
+      { profile, result_policy, read, adoption_cid, authority_scope_cid, },
       profile.result_policy_cid,
     ),
   )

@@ -2309,7 +2309,7 @@ pub fn encode_client_local_read_evidence_body(String, String, String, String) ->
 
 pub fn encode_client_local_read_preimage(Array[(String, ClientLocalReadEvidenceValue)]) -> Result[String, ClientLocalReadPreimageIssue]
 
-pub fn encode_client_source_free_policy_originals(@run_publication.CapturedEffectDependencyBody) -> Result[String, ClientRunPolicyOriginalsIssue]
+pub fn encode_client_source_free_policy_originals(@run_publication.CapturedEffectDependencyBody, before_wire? : ((Int, Int, Int) -> Bool)?) -> Result[String, ClientRunPolicyOriginalsIssue]
 
 pub fn encode_client_submission_epoch_custody(Bytes, Int64) -> Result[Bytes, ClientSubmissionEpochCustodyIssue]
 

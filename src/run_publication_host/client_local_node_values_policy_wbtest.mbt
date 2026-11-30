@@ -105,5 +105,9 @@ fn verify_node_values_original_finite_policy(
     )
     is Err(InvalidOriginal),
   )
-  verify_node_values_first_write(first, selected, retention)
+  let unrelated_dependency = client_local_run_policy_retention_bodies(
+    selected.profile,
+    configured.original.common.retention_dependencies,
+  ).unwrap()[0]
+  verify_node_values_first_write(first, selected, unrelated_dependency, retention)
 }

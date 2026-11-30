@@ -2,6 +2,7 @@
 fn verify_node_values_first_write(
   first : ClientLocalNodeValuesAdmission,
   installed : ClientLocalNodeValuesInstalledPolicy,
+  foreign_policy : @publication.CapturedEffectDependencyBody,
   policy : @publication.PublicationContract,
 ) -> Unit raise {
   let (preparing, reference, request, definition, _, _) = client_local_node_values_admission_originals(
@@ -46,9 +47,15 @@ fn verify_node_values_first_write(
     )
     is None,
   )
-  fn select(issued, occupied, fund, selected_binding) {
+  fn select(
+    issued,
+    occupied,
+    fund,
+    selected_binding,
+    original : ClientLocalNodeValuesAdmission,
+  ) {
     prepare_client_local_node_values_first_write(
-      first,
+      original,
       installed,
       policy,
       selected_binding,
@@ -102,10 +109,19 @@ fn verify_node_values_first_write(
     foreign_definition, publication_namespace, store_authority, 9007199254740993UL,
     18446744073709551615UL,
   ).unwrap()
-  assert_true(select(anchor, None, true, mismatched) is Err(InvalidOriginal))
+  assert_true(
+    select(anchor, None, true, mismatched, first) is Err(InvalidOriginal),
+  )
+  assert_true(
+    select(anchor, None, true, binding, {
+      ..first,
+      result_policy: Some(foreign_policy),
+    })
+    is Err(InvalidOriginal),
+  )
   assert_eq(caps.val, 0)
   assert_eq(observed.val, 0)
-  let selected = select(anchor, None, true, binding).unwrap()
+  let selected = select(anchor, None, true, binding, first).unwrap()
   assert_true(caps.val > 0)
   verify_node_values_publisher(selected, publication_namespace, store_authority)
   let guards = client_local_node_values_first_write_guards(selected)
@@ -136,6 +152,16 @@ fn verify_node_values_first_write(
     (locator_by_id.key.namespace_name, locator_by_id.key.key, None),
   ])
   assert_eq(visited[0].3, b"1")
+  let (first_run, _, _) = decode_client_run_journal_row_with_retained_identity(
+    visited[1].3,
+    request,
+    definition,
+    require_retained_identity=true,
+  ).unwrap()
+  assert_eq(
+    first_run.publication_policy_originals,
+    Some(source_free_policy_originals_wire),
+  )
   assert_eq(visited[2].3, locator_body)
   assert_eq(visited[3].3, locator_body)
   let original_rows = visited.map(item => {
@@ -204,15 +230,22 @@ fn verify_node_values_first_write(
   assert_true(confirm(original_rows) is Err("foreign"))
   let before_failure = caps.val
   assert_true(
-    select(anchor, Some({ key, revision: 0L, body_bytes: 20L, }), true, binding)
+    select(
+      anchor,
+      Some({ key, revision: 0L, body_bytes: 20L, }),
+      true,
+      binding,
+      first,
+    )
     is Err(ForeignRun),
   )
   assert_true(
-    select({ ..anchor, body: b"1024", }, None, true, binding)
+    select({ ..anchor, body: b"1024", }, None, true, binding, first)
     is Err(CapacityExceeded),
   )
   assert_eq(caps.val, before_failure)
   assert_true(
-    select(anchor, None, false, binding) is Err(Encoding(CapacityExceeded)),
+    select(anchor, None, false, binding, first)
+    is Err(Encoding(CapacityExceeded)),
   )
 }
