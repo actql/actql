@@ -175,7 +175,9 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_initialize_local_journal_catalog(
     actql_native_sqlite_database *database) {
   if (!actql_local_journal_catalog_scope(database) || !database->journal_catalog_initial_write ||
       !database->journal_immediate_transaction) return 5;
-  return actql_catalog_result(database, actql_initialize_local_catalog(database, &actql_journal_catalog_profile));
+  int code = actql_initialize_local_catalog(database, &actql_journal_catalog_profile);
+  if (code == SQLITE_OK) database->journal_catalog_observed = true;
+  return actql_catalog_result(database, code);
 }
 
 /* Observe only within the caller's selected Read, after its first SQLite
@@ -187,6 +189,7 @@ MOONBIT_FFI_EXPORT int32_t actql_native_sqlite_read_local_journal_catalog(
   if (code == SQLITE_OK && database->journal_inspection_observer != NULL &&
       database->journal_inspection_observer(database->database) != ACTQL_SQLITE_COMPONENT_OK)
     code = SQLITE_MISMATCH;
+  if (code == SQLITE_OK) database->journal_catalog_observed = true;
   return actql_catalog_result(database, code);
 }
 
