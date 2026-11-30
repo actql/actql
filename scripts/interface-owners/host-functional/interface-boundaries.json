@@ -119080,7 +119080,7 @@
     {
       "module": "packages/run-host-core/result-access.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "40d245450cc62ce3028e1d6c63fe333c52e5b0698ce14a57b3a47460b9260ed5",
+      "sha256": "ae5f359e82834c7cc0ebab0089d0119a6d2e88ec9331948c6c0efa9ef9642cdb",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -119089,7 +119089,8 @@
         "describeAuthorizedResult",
         "inspectAuthorizedDeliveryAttempt",
         "installResultAccessAuthority",
-        "installResultAccessService"
+        "installResultAccessService",
+        "installResultDescription"
       ],
       "operations": [
         {
@@ -119179,12 +119180,43 @@
         {
           "name": "describeAuthorizedResult/describeAuthorizedResult",
           "parameters": [
+            "clockContractCid"
+          ],
+          "async": false
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:consume/init:consume",
+          "parameters": [
+            "_original",
+            "grant",
+            "request"
+          ],
+          "async": false
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:current/init:current",
+          "parameters": [
+            "original",
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "describeAuthorizedResult/description/init:read/init:read",
+          "parameters": [
+            "request"
+          ],
+          "async": true
+        },
+        {
+          "name": "describeResultWithOriginal/describeResultWithOriginal",
+          "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "describeAuthorizedResult/describeAuthorizedResult#2",
+          "name": "describeResultWithOriginal/describeResultWithOriginal#2",
           "parameters": [
             "name"
           ],
@@ -119216,6 +119248,22 @@
           "name": "installResultAccessService/installResultAccessService",
           "parameters": [
             "args"
+          ],
+          "async": false
+        },
+        {
+          "name": "installResultDescription",
+          "parameters": [
+            "authority",
+            "installation"
+          ],
+          "async": false
+        },
+        {
+          "name": "installResultDescription/installResultDescription",
+          "parameters": [
+            "request",
+            "signal"
           ],
           "async": false
         },
@@ -119270,14 +119318,20 @@
             "deliverPreparedAuthorizedResult/authorize/authorize",
             "describeAuthorizedResult",
             "describeAuthorizedResult/describeAuthorizedResult",
-            "describeAuthorizedResult/describeAuthorizedResult#2",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
             "installResultAccessService",
             "observedAt",
             "positive/positive",
             "sampleTrustedClock",
-            "sampleTrustedClock/at/at"
+            "sampleTrustedClock/at/at",
+            "describeAuthorizedResult/description/init:consume/init:consume",
+            "describeAuthorizedResult/description/init:current/init:current",
+            "describeAuthorizedResult/description/init:read/init:read",
+            "describeResultWithOriginal/describeResultWithOriginal",
+            "describeResultWithOriginal/describeResultWithOriginal#2",
+            "installResultDescription",
+            "installResultDescription/installResultDescription"
           ],
           "exports": [
             "ResultAccessError",
@@ -119285,7 +119339,8 @@
             "describeAuthorizedResult",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
-            "installResultAccessService"
+            "installResultAccessService",
+            "installResultDescription"
           ],
           "attributes": {
             "responsibility": [
@@ -119304,6 +119359,18 @@
               {
                 "path": "docs/design/oss-host-authorization.md",
                 "anchor": "Result description and payload resolution consume the existing Store's selected"
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "export async function describeAuthorizedResult("
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "async function describeResultWithOriginal("
+              },
+              {
+                "path": "adapters/host-common/result-access.mts",
+                "anchor": "export function installResultDescription("
               }
             ],
             "inputsOutputs": [
