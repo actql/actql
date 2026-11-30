@@ -466,8 +466,9 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
 
             def add_member(reader):
                 inspect(reader)
-                store._connection.execute('INSERT INTO main.core_bytes VALUES (?, 0, ?)',
-                                          (unexpected, b'other'))
+                store._connection.execute(
+                    'INSERT INTO main.actql_records(namespace, record_key, revision, body) VALUES (?, ?, 0, ?)',
+                    ('client_local_settings', 'z', b'other'))
                 inspect(reader)
 
             with self.assertRaisesRegex(LocalStorageError, 'inventory membership is incomplete'):
@@ -480,6 +481,25 @@ class LocalJournalPhysicalPortTests(unittest.TestCase):
                 store.inspect_namespaces(fences, current=current, inspect=self.fail)
             separate.assert_called_once()
         self.assertFalse(store._connection.in_transaction)
+
+        # The selected manifest may lie beyond the bounded prefix when extra
+        # rows precede it. This fails completeness while exact equality and
+        # failure precedence still come from the original selected positions.
+        for member in ('aaa', 'bbb'):
+            key = store.namespaced_key('client_local_settings', member)
+            self.assertEqual(store.compare_exchange(key, None, b'extra'), 0)
+        adoption_range = ('namespace:21:client_local_adoption:', 'namespace:21:client_local_adoption;')
+        settings_range = ('namespace:21:client_local_settings:', 'namespace:21:client_local_settings;')
+        expected = ((adoption, 0, b'adopted'), (setting, 0, b'manifest'), (epoch, 1, b'other'))
+        physical.begin_read()
+        try:
+            self.assertEqual(physical.observe_installation_fences(
+                expected, 512, adoption_range, settings_range, 1), (None, False))
+            self.assertEqual(physical.observe_installation_fences(
+                ((adoption, 0, b'foreign'), *expected[1:]), 512, adoption_range, settings_range, 1),
+                ('changed', False))
+        finally:
+            physical.finish_read()
 
     def test_body_bundle_uses_the_original_cumulative_budget_and_refuses_duplicates(self):
         self.store.close()

@@ -1843,7 +1843,7 @@ def collect(args):
                                      if new_cold_run else 'One closed original seed, then Saved reads of that Run')
     if measure_process_wait:
         protocol['processClock'] = 'Immediately before process spawn through actual wait4 exit'
-    if read_cold_custody or release_warm:
+    if read_cold_custody or release_warm or release_preflight:
         protocol['resultName'] = SEEDED_COLD_RESULT_NAME
     environment = ordinary_process_environment()
     binding = dict(cohortSha256=cohort, fixtureSha256=digest(wire(fixture)) if fixture else digest(FIXTURE),
@@ -1895,7 +1895,7 @@ def collect(args):
             if read_cold_custody:
                 config.update(resultName=SEEDED_COLD_RESULT_NAME, seededCold=True)
             if release_preflight:
-                config['releasePreflight'] = True
+                config.update(releasePreflight=True, resultName=SEEDED_COLD_RESULT_NAME)
             if release_warm:
                 config['resultName'] = SEEDED_COLD_RESULT_NAME
                 config['warmStreamBinding'] = dict(**binding, operation=operation, mode=args.mode, sourceSha=args.source)
