@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cp, mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
+import {cp, lstat, mkdir, readFile, readdir, truncate, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {join, relative} from 'node:path';
+import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {createOwnedScratch} from './owned-scratch.mjs';
@@ -295,4 +296,72 @@ test('Native Local initial Read refuses an oversized Project and completes its f
   assert.equal(result.stderr.includes('CleanupPending'),false);
   assert.deepEqual((await readdir(rejected)).sort(),['actql.config.json','original.sql']);
   assert.deepEqual(await readFile(join(rejected,'actql.config.json')),configuration);
+});
+
+test('Native Local refuses an interrupted first adoption and preserves both stores', async () => {
+  const interrupted = join(scratch.path, 'interrupted-adoption');
+  const separate = join(scratch.path, 'separate-adoption');
+  const {storeLocation, publicationStore} = localSqliteFormat;
+  const journal = join(storeLocation.stateDirectory, storeLocation.journalDatabaseFile);
+  const publication = join(publicationStore.resultsDirectory, publicationStore.databaseFile);
+  const initializing = join(storeLocation.stateDirectory, 'journal-initializing.json');
+  const custody = join(storeLocation.stateDirectory, 'journal-custody.json');
+  const stateArgs = path => ['--mode', 'local', '--state-dir', path];
+  const adopt = path => {
+    const result = runNative([...stateArgs(path), 'adopt', '--json'], scratch.path);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).kind, 'local_host_adopted');
+  };
+  async function inventory(root) {
+    const entries = await readdir(root, {recursive: true, withFileTypes: true});
+    const files = new Map();
+    for (const entry of entries) {
+      const path = join(entry.parentPath, entry.name);
+      const {dev, ino, mode} = await lstat(path, {bigint: true});
+      assert(entry.isDirectory() || entry.isFile(), path);
+      files.set(relative(root, path), {dev, ino, mode,
+        bytes: entry.isFile() ? await readFile(path) : null});
+    }
+    return files;
+  }
+  adopt(interrupted);
+  const committed = await inventory(interrupted);
+  assert.equal(committed.get(journal).bytes.readUInt32BE(68), localSqliteFormat.applicationId);
+  assert.equal(committed.get(publication).bytes.readUInt32BE(68), publicationStore.applicationId);
+  assert.deepEqual(committed.get(initializing).bytes, committed.get(custody).bytes);
+  assert(![...committed.keys()].some(name => /-(?:wal|shm|journal)$/u.test(name)));
+
+  // Reproduce the durable state seen after Publication COMMIT and close, at
+  // the entry to the first Journal open. Keep both custody records and inodes.
+  await truncate(join(interrupted, journal), 0);
+  const before = await inventory(interrupted);
+  const expected = new Map(committed);
+  expected.set(journal, {...committed.get(journal), bytes: Buffer.alloc(0)});
+  assert.deepEqual(before, expected);
+
+  for (const args of [['sql', 'SELECT 1 AS n', '--format', 'jsonl'], ['adopt', '--json']]) {
+    const result = runNative([...stateArgs(interrupted), ...args], scratch.path,
+      {ACTQL_NATIVE_TIMINGS: '1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: '1'});
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    const {native} = nativeLauncherEnvelope(result.stderr, 'required');
+    const [diagnostic, ...rows] = native.trimEnd().split('\n');
+    assert.match(diagnostic, /^actql-native-client: LocalCommandPreparationUnavailable:retained-installation:adoption\b/u);
+    assert.equal(nativeMockAcceptanceObservations(rows.join('\n') + '\n').length, 1);
+    const prefix = 'ACTQL_NATIVE_COUNTER ';
+    const opens = rows.filter(line => line.startsWith(prefix))
+      .map(line => JSON.parse(line.slice(prefix.length))).filter(row => row.tag === 0);
+    assert.deepEqual(opens, [{tag: 0, name: 'sqlite_open_calls', count: 0}]);
+    assert.deepEqual(await inventory(interrupted), before);
+  }
+
+  adopt(separate);
+  const recovered = await inventory(separate);
+  for (const [path, applicationId] of [[journal, localSqliteFormat.applicationId],
+    [publication, publicationStore.applicationId]]) {
+    assert.equal(recovered.get(path).bytes.readUInt32BE(68), applicationId);
+    assert.notDeepEqual([recovered.get(path).dev, recovered.get(path).ino],
+      [before.get(path).dev, before.get(path).ino]);
+  }
+  assert.deepEqual(await inventory(interrupted), before);
 });
