@@ -5399,3 +5399,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/archive-fixture.mjs
 /proofs/ci-evidence/session-module-boundary.test.d.mts
 /proofs/ci-evidence/session-module-boundary.test.mjs
+/adapters/host-node/fixtures/effect-crash-evidence.d.mts
+/adapters/host-node/fixtures/effect-crash-evidence.mjs
+/adapters/host-node/installed-reader-binding-retirement.test.d.mts
+/adapters/host-node/installed-reader-binding-retirement.test.mjs

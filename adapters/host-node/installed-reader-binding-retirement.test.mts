@@ -6,9 +6,9 @@ import {createInstalledCredentialSourceReader} from './installed-credential-sour
 // transport close/retirement are explicit ports; no physical lease is opened.
 function fixture({malformed = false} = {}) {
   const originalAuthorization = {}, control=Object.freeze({kind:'installation-metadata'}),
-    credential={control},events=[];
+    credential={control},events: string[]=[];
   let retireReady = false, retireGetterCalls = 0;
-  const acquisition = {credential, close() {
+  const acquisition: {credential: typeof credential; close(): 'closed'; retire?: () => boolean} = {credential, close() {
     assert.equal(this, acquisition);events.push('socket-close');return 'closed';
   }};
   if (malformed) Object.defineProperty(acquisition, 'retire', {get() {
@@ -22,10 +22,10 @@ function fixture({malformed = false} = {}) {
     callResource() {assert.fail('No physical send in this component');},
     readChildCredential() {assert.fail('No physical child in this lifetime component');},
     referenceCurrent() {return true;},
-    authorizationPurpose(value) {
+    authorizationPurpose(value: unknown) {
       assert.equal(value, originalAuthorization);return {kind:'installation-metadata',control};
     },
-    bindRunAcquisition(value, callbacks) {
+    bindRunAcquisition(value: unknown, callbacks: {assertCurrent(): unknown}) {
       assert.equal(value, originalAuthorization);callbacks.assertCurrent();
       events.push('bind');return acquisition;
     },
@@ -37,7 +37,7 @@ function fixture({malformed = false} = {}) {
     };},
   });
   const reader = factory.prepare({originalAuthorization, columns: ['id'],
-    verifyRead() {},authorizeReadChild() {},chargePage() {},consumeObservation() {},authorizationFor(index) {
+    verifyRead() {},authorizeReadChild() {},chargePage() {},consumeObservation() {},authorizationFor(index: number) {
       assert.equal(index, 0);events.push('authorize');return {original: originalAuthorization};
     },
   });

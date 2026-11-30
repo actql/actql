@@ -3,7 +3,12 @@ import assert from 'node:assert/strict';
 // Node's outer runner exits 1 when the process-isolated fixture exits 77.
 // Require its structured file failure; warning text and PIDs are not exits.
 // The caller must separately inspect the original durable seed and row states.
-export function assertPartialEffectSeedExit(result, file) {
+type Result = Readonly<{error?: unknown; signal: NodeJS.Signals | null; status: number | null;
+  stdout?: string; stderr?: string}>;
+export type ReportedCase = Partial<Record<'name' | 'file' | 'passed' | 'skipped' | 'todo' |
+  'failureType' | 'errorCode' | 'exitCode' | 'signal', unknown>>;
+
+export function assertPartialEffectSeedExit(result: Result, file: string) {
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
   assert.equal(result.error, undefined, output);
   assert.equal(result.signal, null, output);
@@ -11,7 +16,7 @@ export function assertPartialEffectSeedExit(result, file) {
   const marker = 'ACTQL_TEST_CASE ';
   const cases = (result.stdout ?? '').split(/\r?\n/u)
     .filter(line => line.startsWith(marker))
-    .map(line => JSON.parse(line.slice(marker.length)));
+    .map(line => JSON.parse(line.slice(marker.length)) as ReportedCase);
   assert.equal(cases.length, 1, `Expected one crashed fixture file\n${output}`);
   const entry = cases[0];
   assert.deepEqual({name: entry.name, file: entry.file, passed: entry.passed,

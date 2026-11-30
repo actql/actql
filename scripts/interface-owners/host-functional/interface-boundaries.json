@@ -139102,7 +139102,7 @@
                 "anchor": "## Installed JSON Source service originals"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               },
               {
@@ -139289,7 +139289,7 @@
                 "anchor": "REST factory forwards the same managed CA bytes to its original Site service"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               },
               {
@@ -139415,7 +139415,7 @@
                 "anchor": "## Installed JSON Source service originals"
               },
               {
-                "path": "adapters/host-node/installed-reader-binding-retirement.test.mjs",
+                "path": "adapters/host-node/installed-reader-binding-retirement.test.mts",
                 "anchor": "invalid original binding retirement cannot become acknowledged socket cleanup"
               }
             ]
