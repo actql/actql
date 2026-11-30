@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { rename } from './rename.mjs';
-import { initialState, inspect, oracle, program, candidates, clone } from './engine.mjs';
+import { initialState, inspect, oracle, program, candidates, clone, type Arguments, type Case, type State } from './engine.mjs';
 import { registry } from './registry.mjs';
 
 test('rename uses canonical input expansion while preserving field contracts and logical order', () => {
-  const state = { ...initialState(), fields: ['tag', 'k', 'extra'],
+  const state: State = { ...initialState(), fields: ['tag', 'k', 'extra'],
     order: { origin: 's0', kind: 'sort', total: true,
       keys: [{ field: 'k', dir: 'asc', nulls: 'last' }], ties: [initialState().order] } };
   const before = clone(state);
@@ -38,7 +38,7 @@ test('simultaneous swap preserves unequal values, NULL and occurrence order', ()
 
 test('unknown sources, duplicate outputs and invalid field identifiers are outside the admitted rename variant', () => {
   const state = initialState();
-  for (const mapping of [{ missing: 'new' }, { extra: 'k' }, { k: '' }, { k: 'not a field' }]) {
+  for (const mapping of [{ missing: 'new' }, { extra: 'k' }, { k: '' }, { k: 'not a field' }] as Record<string, string>[]) {
     assert.equal(rename.admits(state, { mapping }), false);
   }
   assert.equal(rename.admits(state, { mapping: {} }), true);
@@ -47,7 +47,7 @@ test('unknown sources, duplicate outputs and invalid field identifiers are outsi
 
 test('downstream references use the renamed field and reductions preserve their premises', () => {
   const descriptors = registry;
-  const value = { id: 'new-field', rows: [
+  const value: Case = { id: 'new-field', rows: [
     { id: 'kept', values: { extra: 0, k: 1, tag: 2 } },
     { id: 'null', values: { extra: 0, k: null, tag: 1 } },
     { id: 'removed', values: { extra: 0, k: -1, tag: 0 } },
@@ -63,7 +63,7 @@ test('downstream references use the renamed field and reductions preserve their 
     { from: 's1', select: ['key', 'tag'], as: 's2' },
   ]);
   const wrong = clone(value);
-  wrong.steps[1].args.field = 'k';
+  (wrong.steps[1].args as Extract<Arguments['filter'], {mode: 'gt'}>).field = 'k';
   assert.throws(() => inspect(wrong, descriptors), /Unmet operation premise/);
   for (const reduction of candidates(value, descriptors)) {
     assert.doesNotThrow(() => inspect(reduction, descriptors));

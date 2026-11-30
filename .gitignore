@@ -5995,3 +5995,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/mismatch.mjs
 /proofs/relation-pipeline/distinct-mutations.d.mts
 /proofs/relation-pipeline/distinct-mutations.mjs
+/proofs/relation-pipeline/rename-mutations.d.mts
+/proofs/relation-pipeline/rename-mutations.mjs
+/proofs/relation-pipeline/mutation-registry.d.mts
+/proofs/relation-pipeline/mutation-registry.mjs
+/proofs/relation-pipeline/mutation-source-sites.test.d.mts
+/proofs/relation-pipeline/mutation-source-sites.test.mjs
+/proofs/relation-pipeline/rename.test.d.mts
+/proofs/relation-pipeline/rename.test.mjs
