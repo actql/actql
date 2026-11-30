@@ -44,6 +44,8 @@
     "scripts/native-initial-crypto-backing.test.mts",
     "scripts/native-journal-private-index.test.mts",
     "scripts/native-store-reopen-format.test.mts",
+    "scripts/fixtures/native-model-confirmation-observation.mts",
+    "scripts/native-model-confirmation-observation.test.mts",
     "scripts/**/*.mts",
     "scripts/fixtures/compiled-aql-text-bridge.d.ts",
     "scripts/fixtures/compiled-query-program-test-bridge.d.ts",
