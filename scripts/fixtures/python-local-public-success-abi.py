@@ -265,7 +265,8 @@ async def main():
                            'prepare_task_finalization', 'complete_task'):
                 driver_checks.enter_context(patch.object(core, method,
                     side_effect=AssertionError('Python reconstructed the original task lifecycle')))
-        store = host._installation._store
+        store = host._installation._publication_store
+        assert store is not None and store is not host._installation._store
         original_store = store.store_publication_projected_inspected
         atomic_observations = []
         publication_writes = []
@@ -360,9 +361,8 @@ async def main():
                     parent_observations.append(parent_trace.assert_returned(execution_index))
                     assert reference not in references
                     references.append(reference)
-        # Result delivery evidence uses this SAME physical primitive too.
-        # Every observed final validation must exclude another writer; an
-        # arbitrary private callback count is not a publication contract.
+        # Every observed Publication validation must exclude another writer
+        # on this same physical database.
         assert atomic_observations and commit_calls.call_count == len(atomic_observations)
         assert not prepared_publications
         if task_drive:
