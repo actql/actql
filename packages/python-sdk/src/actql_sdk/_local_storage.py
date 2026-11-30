@@ -134,6 +134,7 @@ class _SQLiteWriteObservation:
     predecessor: int
     stamp: _SQLiteReadStamp | None = None
     begin_sequence: int | None = None
+    begin_changes: int | None = None
     step: _SQLiteWriteStep | None = None
     reply_confirmed: bool = False
     returned: bool = False
@@ -921,6 +922,7 @@ class LocalByteStore:
         version = database.read_data_version()
         if database._snapshot_identity() != snapshot or self._observe_generation() != identity:
             raise LocalStorageError('Original Local write snapshot changed during sampling')
+        observation.begin_changes = snapshot[2]
         observation.stamp = (*identity, version)
 
     def _finish_sqlite_write(self, database: _PhysicalByteDatabase, step: _SQLiteWriteStep) -> None:
@@ -2126,7 +2128,7 @@ class LocalByteStore:
                     failure = error
                 raise failure
 
-        writer = self._write_observation if _first_delivery_prewrite else None
+        writer = self._write_observation if _first_delivery_prewrite or _terminal_prewrite else None
 
         def publication_predecessor(view: _NamespaceReader) -> tuple[_SQLiteReadStamp, int] | None:
             if (writer is None or writer.stamp is None or writer.predecessor < 0
@@ -2134,6 +2136,7 @@ class LocalByteStore:
                     or self._stamped_write_serial != writer.predecessor + 1
                     or writer.database is not database or writer.step is not None
                     or writer.begin_sequence != database._transaction_sequence
+                    or writer.begin_changes != self._connection.total_changes
                     or _projected_prewrite is None or not _projected_prewrite()):
                 return None
             check_unchanged(view)

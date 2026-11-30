@@ -424,10 +424,14 @@ class OriginalSDKDeliveryStore:
                                 take()
                             lend(reader, prepare)
 
-                        return observation._store.compare_exchange_projected_inspected(
-                            count, project, observation._originals, (), inspect=inspect,
-                            current=binding._current_observer, before_commit=before_commit,
-                            _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True)
+                        store = observation._store
+                        predecessor = (fact is not None and store._ordinary
+                                       and binding._returned_publication_reader > 0)
+                        with store._observe_sqlite_write() if predecessor else _nullcontext():
+                            return store.compare_exchange_projected_inspected(
+                                count, project, observation._originals, (), inspect=inspect,
+                                current=binding._current_observer, before_commit=before_commit,
+                                _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True)
 
                     generations = binding.with_publication_write(
                         apply, _lend_journal_facts=observation._saved_current is not None)

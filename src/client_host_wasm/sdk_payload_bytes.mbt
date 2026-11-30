@@ -115,7 +115,16 @@ fn sdk_payload_access_current(
       current_configuration,
       @local_run.sdk_read_delivery_phase_rows(original),
       TerminalDeliveryPayload,
-      (context, read) => validate(context, read, None),
+      (context, read) => {
+        let observed = if context.closed_saved_read &&
+          sdk_delivery_encoding(first) is Some(encoding) &&
+          saved_sdk_delivery_read(value, context.current) is Some(mark) {
+          Some((encoding, mark))
+        } else {
+          None
+        }
+        validate(context, read, observed)
+      },
       mode=ExactRead,
     )
   }

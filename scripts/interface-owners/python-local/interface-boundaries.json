@@ -8991,7 +8991,7 @@
           ]
         }
       ],
-      "sha256": "1c9d1555dd71cb5c4a15101f4101dab62cfcb1caf3a81cc3c30ffd36798b7190",
+      "sha256": "53dd394a849e4f87f411a03cb9dc52583661978500279c5344f4540a9ec1a6a6",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -70640,7 +70640,7 @@
           ]
         }
       ],
-      "sha256": "4cc2a0038c7a37dbbe1d920a3b307968822f67bd901269402d75da15e88298a0",
+      "sha256": "1c5dbe661fd13859b54601ec60cfb3130fcccd392498a755658499ebefe74de8",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -74092,7 +74092,7 @@
           "async": false
         }
       ],
-      "sha256": "11486bb85dd6a4b8d120681aaba16ec477837963d3896b5836208eb9baddc78c",
+      "sha256": "7a0c85bb6788b5b94053e0c0a17bcff9ceaac5098697e606878bc3b6de99937d",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -96201,7 +96201,7 @@
     },
     {
       "module": "src/client_host_wasm/saved_result_read.mbt",
-      "sha256": "cb681bca5bf51564e4d93babd362116af8903d01dfbed43db4aa76d58a1ccd1d",
+      "sha256": "864a919968246764e17a2fd02319fad1369c273f6e0a8042377b96f14e139755",
       "exports": [],
       "operations": [
         {

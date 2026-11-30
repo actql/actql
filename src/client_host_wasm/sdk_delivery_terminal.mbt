@@ -107,6 +107,7 @@ fn[T] with_sdk_terminal_read(
   run : Int,
   configuration : Int,
   targets : Array[(String, String, Int)],
+  encoding : @local_run.LocalSDKPayloadEncoding,
   consume : (
     OriginalSDKReadContext,
     (String, String) -> Result[@host.ClientJournalPhysicalRow?, Int],
@@ -120,7 +121,7 @@ fn[T] with_sdk_terminal_read(
       run,
       configuration,
       targets,
-      TerminalDeliveryPayload,
+      TerminalDeliveryWrite(encoding),
       consume,
       mode=BeforeDeliveryWrite,
     )
@@ -404,7 +405,7 @@ fn sdk_terminal_prepare_output(
   // issuing any mutation in this writer frame.
   let (context, terminal, head_checked) = match
     with_sdk_terminal_read(
-      value, output, first, run, configuration, targets, prepare,
+      value, output, first, run, configuration, targets, encoding, prepare,
     ) {
     Ok(prepared) => prepared
     Err(code) => return code

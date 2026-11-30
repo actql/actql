@@ -2144,7 +2144,9 @@ class LocalCore:
         if status <= 0:
             return status
         span.saved_read_phase = True
-        if span.wasm_export == 'actql_publication_commit_export_prepare_sdk_read_delivery_storage':
+        if span.wasm_export in (
+                'actql_publication_commit_export_prepare_sdk_read_delivery_storage',
+                'actql_publication_commit_export_produce_sdk_terminal_storage'):
             self._copy_saved_publication_predecessor(caller, offset, span)
         return 1
 

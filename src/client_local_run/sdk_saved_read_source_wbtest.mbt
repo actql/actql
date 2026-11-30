@@ -504,7 +504,7 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     @host.ClientJournalPhysicalRow?,
     String,
   ] = (_, _) => Err("physical read required")
-  let validate = (encoder, read, at) => {
+  let validate = (encoder, read_frame, at, observe) => {
     validate_local_sdk_payload_encoding_source_current(
       source,
       fixture.account,
@@ -519,12 +519,12 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
       "sdk-read-original",
       at,
       16,
-      refuse_read,
+      observe,
       () => Ok(()),
-      saved_read=Some((encoder, read)),
+      saved_read=Some((encoder, read_frame)),
     )
   }
-  let check = (read, at) => validate(encoding, read, at)
+  let check = (read, at) => validate(encoding, read, at, refuse_read)
   assert_true(check(next, current_at) is Ok(_))
   assert_true(
     check({ ..next, publication: (9L, publication_next, 0L) }, current_at)
@@ -580,18 +580,87 @@ test "saved SDK source reaches existing payload codecs and terminal observation"
     check(changed_publication, current_at)
     is Err(Original(Observation("physical read required"))),
   )
-  let prepared_after_publication_change = prepare(changed_publication)
-  let journal_changed = generation.admit_read_with_return(
-    connection.observe_read_stamp(database, 4U).unwrap(), 7L, 6L,
-  ).unwrap()
+  let mut reobserved = 0
+  let counted = (table, key) => {
+    reobserved += 1
+    read(table, key)
+  }
   assert_true(
-    validate(
-      prepared_after_publication_change,
-      { ..changed_publication, journal: (7L, journal_changed, 6L) },
-      current_at,
-    )
+    validate(encoding, changed_publication, current_at, (table, key) => {
+      read(table, key).map(row => {
+        row.map(actual => { ..actual, revision: actual.revision + 1L, })
+      })
+    })
+    is Err(ChangedOriginal),
+  )
+  assert_true(!encoding.matches_saved_read(changed_publication))
+  assert_true(
+    validate(encoding, changed_publication, current_at, counted) is Ok(_),
+  )
+  assert_eq(reobserved, 4)
+
+  let new_publication_mark = publication_connection
+    .observe_read_stamp(publication_database, 4U)
+    .unwrap()
+  let next_after_publication_change = {
+    ..changed_publication,
+    publication: (
+      12L,
+      publication_generation
+      .admit_read_with_return(new_publication_mark, 12L, 11L)
+      .unwrap(),
+      11L,
+    ),
+  }
+  assert_true(check(next_after_publication_change, current_at) is Ok(_))
+
+  let new_journal_mark = connection.observe_read_stamp(database, 4U).unwrap()
+  let journal_changed = generation
+    .admit_read_with_return(new_journal_mark, 7L, 6L)
+    .unwrap()
+  let changed_journal = {
+    ..next_after_publication_change,
+    journal: (7L, journal_changed, 6L),
+  }
+  assert_true(
+    check(changed_journal, current_at)
     is Err(Original(Observation("physical read required"))),
   )
+  let expires = @host.client_local_run_policy_original_read_expires_at(
+    fixture.original,
+  )
+  assert_true(
+    validate(encoding, changed_journal, expires, read)
+    is Err(Store(Preparation(Expired))),
+  )
+  assert_true(!encoding.matches_saved_read(changed_journal))
+  assert_true(validate(encoding, changed_journal, current_at, counted) is Ok(_))
+  assert_eq(reobserved, 8)
+  let lost_journal_return = {
+    ..changed_journal,
+    journal: (
+      8L,
+      generation.admit_read_with_return(new_journal_mark, 8L, 0L).unwrap(),
+      0L,
+    ),
+  }
+  assert_true(
+    check(lost_journal_return, current_at)
+    is Err(Original(Observation("physical read required"))),
+  )
+  assert_true(
+    validate(encoding, lost_journal_return, current_at, counted) is Ok(_),
+  )
+  assert_eq(reobserved, 12)
+  let next_after_return_loss = {
+    ..lost_journal_return,
+    journal: (
+      9L,
+      generation.admit_read_with_return(new_journal_mark, 9L, 8L).unwrap(),
+      8L,
+    ),
+  }
+  assert_true(check(next_after_return_loss, current_at) is Ok(_))
   let (ordinal, binding) = encoding
     .stored_payload_ordinals(fixture.owner, fixture.view, "answer", 16, 256)
     .unwrap()

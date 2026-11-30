@@ -361,6 +361,7 @@ priv enum SavedDeliveryBatchUse {
   FirstDeliveryPayload
   SelectedDeliveryPayload
   TerminalDeliveryPayload
+  TerminalDeliveryWrite(@local_run.LocalSDKPayloadEncoding)
   CodecDeliveryPayload((String, String, Int))
 }
 
@@ -474,6 +475,8 @@ fn[T] with_saved_sdk_delivery_body(
   let working = (2 * response_capacity + request_bytes + 4096).to_int64()
   with_sdk_export_transport_capacity(value, output, working, () => {
     let mut retained_rows = None
+    let mut borrowed_delivery_source = false
+    let mut window = (keys, request_bytes, response_capacity)
     let context = match
       saved_sdk_read_context(
         value,
@@ -498,10 +501,22 @@ fn[T] with_saved_sdk_delivery_body(
               current,
               saved,
               true,
-              publication_predecessor=if batch_use is FirstDeliveryPayload {
-                Some(predecessor)
-              } else {
-                None
+              publication_predecessor=match batch_use {
+                FirstDeliveryPayload | TerminalDeliveryWrite(_) =>
+                  Some(predecessor)
+                _ => None
+              },
+              borrow_delivery_source=match batch_use {
+                TerminalDeliveryWrite(encoding) =>
+                  Some((journal, publication) => {
+                    borrowed_delivery_source = match (journal, publication) {
+                      (Some(journal), Some(publication)) =>
+                        encoding.matches_saved_read({ journal, publication, })
+                      _ => false
+                    }
+                    borrowed_delivery_source
+                  })
+                _ => None
               },
             ) {
             Err(code) => return Err(code)
@@ -525,19 +540,28 @@ fn[T] with_saved_sdk_delivery_body(
             Ok(None) => ()
             Err(code) => return Err(code)
           }
+          if borrowed_delivery_source {
+            guard @local_run.local_sdk_ordered_body_window(targets)
+              is Some(delivery) else {
+              return Err(-4)
+            }
+            window = delivery
+          }
+          let (window_keys, window_request, window_response) = window
           match
             read_sdk_delivery_body_bundle(
               reader.publication_ticket,
               {
-                targets: keys,
-                max_response_bytes: response_capacity.to_int64(),
+                targets: window_keys,
+                max_response_bytes: window_response.to_int64(),
                 exact: [],
               },
-              request_bytes,
+              window_request,
               ordinal => {
                 if batch_use is CodecDeliveryPayload(_) && ordinal == 0 {
                   -32
-                } else if ordinal < 2 || mode is ExactRead {
+                } else if (!borrowed_delivery_source && ordinal < 2) ||
+                  mode is ExactRead {
                   -41
                 } else {
                   -32
@@ -558,14 +582,23 @@ fn[T] with_saved_sdk_delivery_body(
       Err(code) => return Err(code)
     }
     guard retained_rows is Some(rows) else { return Err(-41) }
+    let (window_keys, _, _) = window
     let read = @local_run.local_sdk_ordered_body_reader(
-      keys,
+      window_keys,
       () => Ok(rows),
       -41,
     )
     match batch_use {
       FirstDeliveryPayload | CodecDeliveryPayload(_) => ()
-      TerminalDeliveryPayload => {
+      TerminalDeliveryWrite(_) if borrowed_delivery_source => {
+        let code = sdk_stamped_saved_payload_binding(
+          value, first, context, configuration, handle,
+        )
+        if code != 0 {
+          return Err(code)
+        }
+      }
+      TerminalDeliveryPayload | TerminalDeliveryWrite(_) => {
         let code = sdk_payload_record_current(
           value,
           first,

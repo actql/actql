@@ -219,13 +219,16 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
     Ok(_) => ()
     Err(issue) => return Err(issue)
   }
-  let reuses = if saved_read is Some((encoding, read)) {
+  let eligible_read = if saved_read is Some((encoding, read)) &&
     source.origin is Saved(_) &&
     physical_equal(encoding.first, first) &&
-    encoding.matches_saved_read(read)
+    read.is_current() {
+    Some((encoding, read))
   } else {
-    false
+    None
   }
+  let reuses = eligible_read is Some((encoding, read)) &&
+    encoding.matches_saved_read(read)
   if !reuses {
     match observe_sdk_delivery_rows(first, read) {
       Err(issue) => return Err(issue)
@@ -269,13 +272,15 @@ pub fn[E] validate_local_sdk_payload_encoding_source_current(
   if !@publication.result_read_grant_valid_at(first.grant, observed_at) {
     return Err(Store(Preparation(Expired)))
   }
-  if reuses && saved_read is Some((encoding, read)) {
-    // A successful check rebinds the facts to the two active Read owners.
-    // The next caller still has to present their actual completed returns.
-    guard encoding.matches_saved_read(read) else {
+  if eligible_read is Some((encoding, read)) {
+    // An exact reobservation can establish facts under the new marks.
+    // Successive callers must prove the actual return of both active Reads.
+    if reuses && !encoding.matches_saved_read(read) {
       return Err(ChangedOriginal)
     }
-    encoding.saved_read = Some(read)
+    if read.is_current() {
+      encoding.saved_read = Some(read)
+    }
   }
   Ok(())
 }

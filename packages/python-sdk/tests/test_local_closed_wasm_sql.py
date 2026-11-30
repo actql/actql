@@ -35,7 +35,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 closed_phase=False, body_bundle=False, publication_batch=False,
                 mutation_packet=b'', stamped_store=False,
                 mutation_family='publication_commit_export', retain_installation=False,
-                body_point=('probe', 'row', 7)):
+                predecessor_probe=False, body_point=('probe', 'row', 7)):
         fixture = closed.ClosedInvocationTests()
         self.addCleanup(fixture.doCleanups)
         if stamped_store:
@@ -57,6 +57,8 @@ class ClosedWasmSqlTests(unittest.TestCase):
         physical = core._inputs[ticket]
         row_ticket = physical.publication_ticket if publication_batch else ticket
         selected = '$body_bundle' if body_bundle or publication_batch else '$census'
+        if predecessor_probe:
+            selected = '$saved_phase'
         if mutation_packet:
             selected = '$offer'
             core._journal_mutation_offer = None
@@ -239,6 +241,7 @@ class ClosedWasmSqlTests(unittest.TestCase):
                 i32.const {ticket} i32.const 2 local.get $offset call $saved i32.wrap_i64)
             (func $saved_phase (param i64) (param $effect i32) (result i32)
                 (local $admitted i32)
+                i32.const 8192 i32.const 0 i32.const 48 memory.fill
                 i32.const {ticket} i32.const 3 i32.const 8192 call $saved i32.wrap_i64 local.set $admitted
                 local.get $effect if call $effect drop end
                 local.get $admitted)
@@ -871,6 +874,85 @@ class ClosedWasmSqlTests(unittest.TestCase):
         self.assertFalse(journal._connection.in_transaction)
         self.assertFalse(publication._connection.in_transaction)
         self.assertEqual(core._call('probe', 'publication_frame'), 0)
+
+    def test_terminal_write_borrows_the_publication_mark_only_before_its_mutations(self):
+        export = 'produce_sdk_terminal_storage'
+        for lose_read_return in (False, True):
+            with self.subTest(lose_read_return=lose_read_return):
+                core, binding, journal, _ = self.fixture(
+                    census_export=export, stamped_store=True, predecessor_probe=True)
+                publication = binding._publication
+                namespace, key, body = 'publication_payload', 'original', b'payload'
+                address = publication.namespaced_key(namespace, key)
+                self.assertEqual(publication.compare_exchange(address, None, body), 0)
+                self.assertTrue(publication.reserve_capacity(namespace, key, len(body), 1, 32, 1))
+                reservation = publication.read_capacity(namespace, key)
+                self.assertIsNotNone(reservation)
+                originals = ((ByteFence(address, 0, body), reservation),)
+                scalar = core._call
+
+                def call(family, name, *args):
+                    if family == 'current' and name in ('enter_read', 'leave_read'):
+                        return LocalCore._call(core, family, name, *args)
+                    return scalar(family, name, *args)
+
+                core._call = call
+                last_read = []
+                def observe():
+                    binding.inspect_publication(lambda _, reader: last_read.append((
+                        core._call('probe', 'publication_frame'), reader.read_stamp(reader),
+                        reader.stamped_write_serial)), _sample_stamp=True, _closed_read=True)
+
+                if lose_read_return:
+                    read_stop = _SQLiteByteDatabase.finish_read
+                    failure = OSError('Original Publication Read return lost')
+                    def lost(owner):
+                        read_stop(owner)
+                        if owner is publication._physical:
+                            raise failure
+                    with patch.object(_SQLiteByteDatabase, 'finish_read', lost):
+                        with self.assertRaises(OSError) as caught:
+                            observe()
+                    self.assertIs(caught.exception, failure)
+                else:
+                    observe()
+
+                statement_log = []
+                publication._connection.set_trace_callback(statement_log.append)
+                written = (
+                    ByteWrite(publication.namespaced_key('terminal', 'contract'), None, b'terminal'),
+                    ByteWrite(publication.namespaced_key('terminal', 'head'), None, b'cancelled'),
+                )
+                packets = []
+                def probe():
+                    self.assertEqual(LocalCore._call(core, 'publication_commit_export', export, 0), 1)
+                    wire = core._instance.exports(core._store)['memory'].read(core._store, 8192, 8240)
+                    packets.append(unpack_from('<qQQqQq', wire))
+
+                def apply(_, lend):
+                    def inspect(reader, take):
+                        def prepare():
+                            probe()
+                            take()
+                        lend(reader, prepare)
+                    with publication._observe_sqlite_write():
+                        return publication.compare_exchange_projected_inspected(
+                            2, lambda ordinal, consume: consume(written[ordinal]), originals, (),
+                            inspect=inspect, current=binding._current_observer, before_commit=probe,
+                            _sdk_delivery_prewrite=True, _sdk_terminal_precommit=True)
+
+                self.assertEqual(binding.with_publication_write(apply, _lend_journal_facts=True), (0, 0))
+                before, after = packets
+                self.assertEqual(after, (0,) * 6)
+                if lose_read_return:
+                    self.assertEqual(before, (0,) * 6)
+                else:
+                    returned, (device, inode, version), writer = last_read[0]
+                    self.assertGreater(before[0], returned)
+                    self.assertEqual(before[1:], (device, inode, version, returned, writer))
+                self.assertEqual(sum(sql == 'PRAGMA main.data_version' for sql in statement_log), 1)
+                self.assertFalse(journal._connection.in_transaction)
+                self.assertFalse(publication._connection.in_transaction)
 
     def test_wasm_rejects_invalid_body_window_flags_and_unavailable_prepayment(self):
         # Bit 2 selects prepayment. Each valid use still requires its

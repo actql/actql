@@ -1080,6 +1080,7 @@ fn observe_saved_result_source_points(
   retained : StoredSavedResultRead,
   closed_read_phase : Bool,
   publication_predecessor? : Ref[InstalledJournalRead?]? = None,
+  borrow_delivery_source? : ((InstalledJournalRead?, InstalledJournalRead?) -> Bool)? = None,
   initial_phase? : SavedJournalReadPhase? = None,
 ) -> Result[Bool, Int] {
   guard current.host_current is Some(handle) &&
@@ -1119,6 +1120,16 @@ fn observe_saved_result_source_points(
     ) {
     Ok(point) => point
     Err(code) => return Err(code)
+  }
+  if borrow_delivery_source is Some(borrow) &&
+    phase.closed_points &&
+    phase.publication_predecessor is Some(_) &&
+    borrow(journal_read, phase.publication_predecessor) {
+    // The matching source covers the already-observed points in this Write.
+    return phase.finish.unwrap_or(phase.check)().map(_ => {
+      retained.source_deletion_point = deletion
+      true
+    })
   }
   let observed_run = match
     observe_saved_source_point(
