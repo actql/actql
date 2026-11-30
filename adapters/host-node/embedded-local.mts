@@ -294,6 +294,9 @@ type DiagnosticDelivery = ReturnType<typeof createDiagnosticObserver>;
 type DiagnosticCheckOutcome = Readonly<{report?: Readonly<{verdict?: string}>}>;
 type HostInitialControl = Awaited<ReturnType<typeof beginInitialControlInstallation>>;
 type SelectedHostJournal = Awaited<ReturnType<typeof prepareHostJournalInstallation>>;
+type OpenOrdinaryValuesPublisher = ReturnType<typeof ordinaryHostJournalInstallation>['openValuesPublisher'];
+type OrdinaryValuesPublisher = Awaited<ReturnType<OpenOrdinaryValuesPublisher>>;
+type OpenOrdinaryValuesJournal = ReturnType<typeof ordinaryHostJournalInstallation>['openValuesJournal'];
 type SelectedHostResult = Awaited<ReturnType<typeof prepareHostResultPublicationInstallation>> &
   Partial<Pick<ReturnType<typeof prepareOrdinaryHostResult>,
     'admitEffectRun' | 'assertContentCurrent' | 'modelPublicationCapacity'>>;
@@ -634,6 +637,9 @@ type EmbeddedHostPreparation = Readonly<{
   prepareHostJournal: () => Promise<SelectedHostJournal>;
   admitRootFormat: SelectedHostJournal['admitRootFormat'];
   openRequestJournal: SelectedHostJournal['openRequestJournal'];
+  openValuesState: NonNullable<SelectedHostJournal['openValuesState']>;
+  openValuesPublisher: OpenOrdinaryValuesPublisher;
+  openValuesJournal: OpenOrdinaryValuesJournal;
   prepareResultPublication: () => Promise<SelectedHostResult>;
   resultReadWorkspace: (runtime: BootstrapRuntime) => ReturnType<typeof createLocalResultReadWorkspace>;
   assertResultPublicationCurrent: () => undefined;
@@ -996,6 +1002,7 @@ import {installNodeResultAccessService,
 import {installRunStateAuthority, installRunStateService,
   inspectAuthorizedRunState, observeAuthorizedRunState} from '../host-common/run-state-access.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
+import {selectLocalNodeReadClock} from '../host-common/runtime-result-delivery-control.mjs';
 import {openLocalPublicationStore, prepareLocalPublicationStoreOwnership,
   assertOriginalPreparedLocalPublicationStoreOwnership,
   closePreparedLocalPublicationStoreOwnership} from '../store-local/publication-store.mjs';
@@ -1028,7 +1035,8 @@ import {canonicalJson, contentCid, createLocalAuthorizationGate,
 import {createLocalReadAuthorizations, createLocalReadConnectionAuthorization} from './local-result-authorization.mjs';
 import {prepareOrdinaryLocalAccount} from './ordinary-local-account.mjs';
 import {localContractLimits, localOutputLimits,
-  sourceFreeValuesPlan, sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal, sourceFreePlanExplanation, sourceFreeTaskPlan, prepareTimedClientInvocation,
+  sourceFreeValuesPlan, sourceFreeValuesAdmissionEvidence, sourceFreePlanOriginal, sourceFreePlanExplanation,
+  sourceFreePlanExecutionOwner, sourceFreeTaskPlan, prepareTimedClientInvocation,
   sourceFreeEffectPublicationPlanOriginal, acquiredEffectPublicationAdmission,
   openSourceFreeEffectComputation,
   acquiredTaskRunAdmission, inferTaskRunAdmission, restoreInferTaskRunAdmission, selectRestoredInferOccurrence, serializationTaskRunAdmission,
@@ -2579,8 +2587,10 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     : installedAccountConstruction(installationServices);
   const control = runtimeCore(moon).publicationControl;
   const storeAuthorityCid = localPublicationStoreAuthorityCid(root, principalId);
-  async function adoptStandardAccount(realizationKey: string,
-      projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
+  type StandardSubjects = Parameters<NonNullable<typeof standardAccountPreparation>['adopt']>[1];
+  async function withStandardAccountSubjects<T>(realizationKey: string,
+      projectSources: ReturnType<typeof readInstalledProjectSourcePreparation>['sources'] | undefined,
+      use: (subjects: StandardSubjects) => Promise<T>): Promise<T> {
     const subjectFrame = accountConstruction?.begin();
     try {
       const inventory = projectSources === undefined ? sourceCheckpointInventory?.connections : undefined;
@@ -2618,12 +2628,19 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         .sort((left, right) => left[0] < right[0] ? -1 : left[0] > right[0] ? 1
           : left[1] < right[1] ? -1 : left[1] > right[1] ? 1 : 0);
       const controlConnection = authorization?.siteKey ?? 'actql-remote-host';
-      authorization = await standardAccountPreparation!.adopt(moon, {
+      const selected = Object.freeze<StandardSubjects>({
         controlConnection, configuredConnections: configuredConnections as readonly string[], modelTasks,
         requestTarget: [controlConnection, realizationKey],
-      }, store!);
+      });
+      const result = await use(selected);
       subjectFrame?.hold(); subjectFrame?.finish(true);
+      return result;
     } catch (cause) {subjectFrame?.failure(cause); subjectFrame?.finish(false); throw cause;}
+  }
+  async function adoptStandardAccount(realizationKey: string,
+      projectSources?: ReturnType<typeof readInstalledProjectSourcePreparation>['sources']) {
+    authorization = await withStandardAccountSubjects(realizationKey, projectSources,
+      subjects => standardAccountPreparation!.adopt(moon, subjects, store!));
   }
   async function releaseLocalSigningRecovery(recovered: RecoveredEffect | undefined) {
     // Recovery acquired real prepared-schema owners. Signing only borrows the
@@ -3421,7 +3438,6 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     fragment = sequenceContracts.contracts.expression;
     ordered = sequenceContracts.contracts.ordered;
     registry = sequenceContracts.admission;
-    await mkdir(journalDirectory, {recursive: true, mode: 0o700});
     const snapshotDirectory = join(root, 'carrier-snapshots');
     // Installed physical wiring, never Program settings. Allocation occurs
     // only after the common driver has reserved work/capacity and captured
@@ -3459,9 +3475,8 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
       submissionEpochTtlMs: authorization?.faultInjection?.submissionEpochTtlMs,
       submissionEpochNow: authorization?.faultInjection?.submissionEpochNow,
     };
-    // Only the same selected writable facility may instantiate its Journal.
-    // Unselected Hosts retain the existing constructor. A directory or option
-    // object cannot select a native constructor or issue resource admission.
+    // The selected facility creates its own directory under the physical
+    // Journal owner. This Host has only admitted the installation root.
     journal = await openHostRequestJournal(journalOptions);
     // The distinct selected Compute purpose needs this SAME opened Journal
     // before it covers SDK request/attempt control. It is not Source credit.
@@ -3573,12 +3588,13 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         throw Object.assign(new Error('ResultAccessDenied'), {code: 'ResultAccessDenied'});
       }
       const {attemptId} = facts;
+      const {expiresAt} = selectLocalNodeReadClock(moon, now());
       return {
       authorizationContextCid: cid({version: 'actql-local-read/0.1',
         attemptId}),
       dataCeilingCid: cid({version: 'actql-local-read-ceiling/0.1'}),
       egressAdmissionCid: cid({version: 'actql-local-egress/0.1'}),
-      expiresAt: plus(now(), 60 * 60 * 1000),
+      expiresAt,
       maxBytes: resultReadLimits.maxReadWireBytes, maxUses: 1,
       };
     },
@@ -5056,8 +5072,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
             runDefinition: held.plan.runDefinition,
             ...(originalInferRun === undefined ? {} : {originalInferRun}),
             runAdmissionEvidence: {
-              prepared: held.plan.preparedEvidence.wire,
-              authorization: held.plan.authorization.wire,
+              ...control.captureCheckedClientRunObservation(held.plan.compiled, held.plan.runDefinition),
               modelOriginalRunWire: originalModelRunWire(held.plan.compiled,
                 held.plan.runDefinition),
               ...(modelPlanBindings === undefined ? {} : {modelPlanBindings}),
@@ -5067,28 +5082,30 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
         }
         if (held.plan.kind === 'serialization') return {
           runDefinition: held.plan.runDefinition,
-          runAdmissionEvidence: {prepared: held.plan.preparedEvidence.wire,
-            authorization: held.plan.authorization.wire,
+          runAdmissionEvidence: {
+            ...control.captureCheckedClientRunObservation(held.plan.compiled, held.plan.runDefinition),
             ...(held.preparedSources?.length === 2 || held.keyedSource !== undefined ? {
               sourceInventory: sourceInventory(held.preparedSources, held.preparedSource, held.keyedSource),
             } : {})}};
         if (held.preparedSources?.length === 2 || held.keyedSource !== undefined) {
+          const compiled = sourceFreePlanExecutionOwner(held.plan)?.compiled;
           const issued: IssuedAdmissionDraft = {
             runDefinition: held.plan.runDefinition,
-            runAdmissionEvidence: {prepared: held.plan.preparedEvidence.wire,
-              authorization: held.plan.authorization.wire,
+            runAdmissionEvidence: {
+              ...control.captureCheckedClientRunObservation(compiled, held.plan.runDefinition),
               sourceInventory: sourceInventory(held.preparedSources, held.preparedSource, held.keyedSource)},
             originalPlan: sourceFreePlanOriginal(held.plan)};
           const explanation = sourceFreePlanExplanation(held.plan);
           if (explanation !== undefined) issued.originalExplanation = explanation;
           return issued;
         }
-        const valuesEvidence = sourceFreeValuesAdmissionEvidence(held.plan);
-        if (valuesEvidence !== undefined) {
+        if (sourceFreeValuesAdmissionEvidence(held.plan) !== undefined) {
+          const compiled = sourceFreePlanExecutionOwner(held.plan)?.compiled;
+          const observation = control.captureCheckedClientRunObservation(compiled, held.plan.runDefinition);
           const issued: IssuedAdmissionDraft = {
             runDefinition: held.plan.runDefinition,
-            runAdmissionEvidence: held.sampleProfile === undefined ? valuesEvidence :
-              {...valuesEvidence, debugEntryProfileWire: held.sampleProfile},
+            runAdmissionEvidence: held.sampleProfile === undefined ? observation :
+              {...observation, debugEntryProfileWire: held.sampleProfile},
             originalPlan: sourceFreePlanOriginal(held.plan)};
           const explanation = sourceFreePlanExplanation(held.plan);
           if (explanation !== undefined) issued.originalExplanation = explanation;
@@ -5979,7 +5996,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     if (retained === undefined) throw clientOperationError('ClientSubmissionUnresolvable');
     return retained.runAdmissionEvidence?.modelOriginalRunWire !== undefined;
   };
-  const submit = async (submission: EmbeddedSubmission, replayRef?: WireRunRef) => {
+  const submit = async (submission: EmbeddedSubmission, replayRef?: WireRunRef, heldIntent?: unknown) => {
     const {requestId, principalId: actual, connection, kind, input,
       parameters} = submission;
     if (!hostConnection({principalId: actual, connection})) {
@@ -5988,7 +6005,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
     const hasExecutionProfile = Object.hasOwn(submission, 'executionProfile');
     let debug = false;
     if (Object.hasOwn(submission, 'readOnly') || hasExecutionProfile) {
-      const intent = moon.clientSubmittedIntent(canonicalValueJson({kind, input,
+      const intent = heldIntent ?? moon.clientSubmittedIntent(canonicalValueJson({kind, input,
         parameters,
         ...(Object.hasOwn(submission, 'readOnly') ? {readOnly: submission.readOnly} : {}),
         ...(hasExecutionProfile ? {executionProfile: submission.executionProfile} : {}),
@@ -7454,7 +7471,7 @@ async function openInstalledHost(originalInstallation: ReadyEmbeddedInstallation
               ? await observeNodeRunCancellation({ref, journal: journal!, store: store!, checkpoints,
                   moon, control, cleanupConfirmed: restorationReclaimed(),
                   physicalStopConfirmed: stopped.physicalCloseConfirmed}, stopped)
-              : {cancelled: false};
+              : {cancelled: false as const};
             if (cancellation.cancelled &&
                 restorationReclaimed() &&
                 journal!.lookupRunDefinition(ref, moon, control, cancellation.frame) === cancellation.frame) {
@@ -8162,10 +8179,28 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   let hostJournal: SelectedHostJournal | undefined;
   let hostJournalClose: SelectedHostJournal['close'] | undefined;
   let hostJournalOpen: SelectedHostJournal['openRequestJournal'] | undefined;
+  let hostJournalOpenValues: OpenOrdinaryValuesJournal | undefined;
+  let hostJournalOpenValuesState: SelectedHostJournal['openValuesState'];
+  let hostJournalOpenValuesPublisher: SelectedHostJournal['openValuesPublisher'];
+  let valuesPublisherFlight: Promise<OrdinaryValuesPublisher> | undefined;
+  let valuesPublisher: OrdinaryValuesPublisher | undefined;
+  let hostJournalCloseValues: SelectedHostJournal['closeValuesJournal'];
+  let closeSelectedValuesJournal: (() => Promise<Readonly<{pending: boolean}>>) | undefined;
   let hostJournalOwnership: SelectedHostJournal['publicationOwnership'] | undefined;
   let hostJournalFlight: Promise<SelectedHostJournal> | undefined;
   let hostJournalAdmitRootFormat: SelectedHostJournal['admitRootFormat'] | undefined;
   let hostJournalOpenAttempted = false;
+  function openSelectedHostJournal<Args extends unknown[], Journal>(
+      open: ((...args: Args) => Journal) | undefined, args: Args): Journal {
+    assertInitialControlHostPreparation(originals);
+    if (hostJournalOpenAttempted || hostJournal === undefined || typeof open !== 'function') {
+      throw clientOperationError('HostJournalPreparationUnavailable');
+    }
+    // Claim the original attempt before entering its factory. A partial open
+    // stays with this owner and cannot try another Journal format.
+    hostJournalOpenAttempted = true;
+    return Reflect.apply(open, hostJournal, args);
+  }
   let mockAnswers: InstalledMockAnswers | undefined;
   let mockModelProfile: unknown;
   let mockModelProfileRetire: BootstrapRuntime['clientProgramRetireMockProfile'];
@@ -8297,6 +8332,12 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       }
       resultReadWorkspace = undefined;
     }
+    if (closeSelectedValuesJournal !== undefined) {
+      if ((await closeSelectedValuesJournal()).pending !== false) {
+        throw clientOperationError('InstalledHostJournalCleanupPending');
+      }
+      closeSelectedValuesJournal = undefined;
+    }
     if (resultPublication !== undefined) {
       resultPublicationClose ??= resultPublication.close;
       if (typeof resultPublicationClose !== 'function') {
@@ -8326,7 +8367,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
         throw clientOperationError('HostJournalInstallationCleanupPending');
       }
       hostJournal = hostJournalClose = hostJournalOpen = hostJournalOwnership = undefined;
-      hostJournalAdmitRootFormat = undefined;
+      hostJournalAdmitRootFormat = hostJournalOpenValues = hostJournalCloseValues = undefined;
+      hostJournalOpenValuesState = hostJournalOpenValuesPublisher = undefined;
+      valuesPublisher = valuesPublisherFlight = undefined;
       hostJournalFlight = undefined;
       record.hostJournal = undefined;
     }
@@ -8523,6 +8566,10 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
           throw clientOperationError('HostJournalInstallationCleanupPending');
         }
         hostJournalOpen = original.openRequestJournal;
+        hostJournalOpenValues = original.openValuesJournal;
+        hostJournalOpenValuesState = original.openValuesState;
+        hostJournalOpenValuesPublisher = original.openValuesPublisher;
+        hostJournalCloseValues = original.closeValuesJournal;
         hostJournalOwnership = original.publicationOwnership;
         hostJournalAdmitRootFormat = original.admitRootFormat;
         const current = original.assertCurrent;
@@ -8543,15 +8590,51 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       return Reflect.apply(hostJournalAdmitRootFormat, hostJournal, [root]);
     },
     openRequestJournal(directory: string, options: Parameters<SelectedHostJournal['openRequestJournal']>[1]) {
+      if (valuesPublisherFlight !== undefined) throw clientOperationError('HostJournalPreparationUnavailable');
+      return openSelectedHostJournal(hostJournalOpen, [directory, options]);
+    },
+    openValuesState(account: Parameters<NonNullable<SelectedHostJournal['openValuesState']>>[0]) {
       assertInitialControlHostPreparation(originals);
-      if (hostJournalOpenAttempted || hostJournal === undefined ||
-          typeof hostJournalOpen !== 'function') {
+      if (hostJournal === undefined || typeof hostJournalOpenValuesState !== 'function' ||
+          hostJournalOpenAttempted) throw clientOperationError('HostJournalPreparationUnavailable');
+      return Reflect.apply(hostJournalOpenValuesState, hostJournal, [account]);
+    },
+    openValuesPublisher(...args: Parameters<OpenOrdinaryValuesPublisher>) {
+      assertInitialControlHostPreparation(originals);
+      const owner = hostJournal, open = hostJournalOpenValuesPublisher;
+      if (owner === undefined || typeof open !== 'function' || hostJournalOpenAttempted ||
+          resultPublicationFlight !== undefined || valuesPublisherFlight !== undefined) {
+        throw clientOperationError('HostResultPublicationUnavailable');
+      }
+      valuesPublisherFlight = Promise.resolve().then(async () => {
+        assertInitialControlHostPreparation(originals);
+        const original = await Reflect.apply(open, owner, args);
+        assertInitialControlHostPreparation(originals);
+        valuesPublisher = original;
+        return original;
+      });
+      return valuesPublisherFlight;
+    },
+    openValuesJournal(runtime: Parameters<OpenOrdinaryValuesJournal>[0],
+        publisher: Parameters<OpenOrdinaryValuesJournal>[1], account: Parameters<OpenOrdinaryValuesJournal>[2],
+        epochOptions?: Parameters<OpenOrdinaryValuesJournal>[3]) {
+      assertInitialControlHostPreparation(originals);
+      const owner = hostJournal, close = hostJournalCloseValues;
+      if (runtime !== moon || hostJournalOpenValues === undefined || owner === undefined ||
+          typeof close !== 'function' || hostJournalOpenAttempted) {
         throw clientOperationError('HostJournalPreparationUnavailable');
       }
-      // Mark the same physical attempt before invoking the captured receiver.
-      // A throw may retain a partial native child; no replacement is issued.
-      hostJournalOpenAttempted = true;
-      return Reflect.apply(hostJournalOpen, hostJournal, [directory, options]);
+      if (valuesPublisherFlight !== undefined) {
+        if (valuesPublisher === undefined || publisher !== valuesPublisher.view) {
+          throw clientOperationError('HostJournalPreparationUnavailable');
+        }
+      } else {
+        if (resultPublication === undefined) throw clientOperationError('HostJournalPreparationUnavailable');
+        resultPublication.assertCurrent();
+      }
+      // Keep access to the original cleanup even if no Journal is returned.
+      closeSelectedValuesJournal = () => Reflect.apply(close, owner, []);
+      return openSelectedHostJournal(hostJournalOpenValues, [runtime, publisher, account, epochOptions]);
     },
     publicationOwnership() {
       assertInitialControlHostPreparation(originals);
@@ -8562,6 +8645,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
     },
     prepareResultPublication() {
       assertInitialControlHostPreparation(originals);
+      if (valuesPublisherFlight !== undefined) throw clientOperationError('HostResultPublicationUnavailable');
       if (resultPublicationFlight !== undefined) return resultPublicationFlight;
       resultPublicationFlight = Promise.resolve().then(async () => {
         const original = await prepareHostResultPublicationInstallation(originals!);
@@ -10244,7 +10328,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
       ...(openFields.consentRefs === undefined ? {} : {consentRefs: openFields.consentRefs}),
       ...(openFields.profile === undefined ? {} : {profile: openFields.profile}),
       installation: Object.assign(Object.create(null), openFields.installation,
-        {directory: record.openStateDirectory})});
+        openFields.stateDir === undefined ? {} : {directory: record.openStateDirectory})});
     record.openOptions = options;
   }
   if (initialEntry === 'connect' && (options as LocalConnectInput).mode === 'local' &&
@@ -10296,7 +10380,7 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   }
   // Discover only on the Local installation side. The same module instance
   // admits and later consumes these originals; Remote clients do no such I/O.
-  const projectDirectory = process.cwd();
+  const projectDirectory = record.openWorkingDirectory ?? process.cwd();
   enableNodeCompileCache();
   moon = await import(runtimeUrl.href);
   assertInitialControlInstallationCurrent(control, originals);
@@ -10309,8 +10393,9 @@ async function openPreparedInstalledHost(options: unknown, initialEntry?: HostEn
   record.projectProfile = projectProfile;
   const selectedProfile = projectProfile.originalsForRuntime(moon);
   originalInstallation.initialControl = control;
-  const root = installation?.directory === undefined ? project?.stateDirectory ?? localStateRoot() :
-    resolve(installation.directory);
+  const root = installation?.directory === undefined
+    ? project?.stateDirectory ?? record.openStateDirectory ?? localStateRoot()
+    : resolve(installation.directory);
   Object.assign(originalInstallation, {root, project, projectProfile, projectRuntime: moon,
     authorization: installation?.authorization,
     connectorTable: installation?.connectorTable,

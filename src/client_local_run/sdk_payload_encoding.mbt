@@ -422,6 +422,31 @@ fn local_sdk_payload_feed(
 }
 
 ///|
+/// The installed READ Owner must empty its previous output and reserve the
+/// simultaneous row backing before this call can grow the original frame.
+pub fn LocalSDKPayloadEncoding::grow_input(
+  self : LocalSDKPayloadEncoding,
+  chunk_bytes : Int,
+  fund : (Int) -> Bool,
+) -> Result[Unit, LocalSDKPayloadEncodingIssue] {
+  match self.prepare_input() {
+    Err(issue) => return Err(issue)
+    Ok(_) => ()
+  }
+  let desired = match
+    @publication.durable_result_row_frame_growth(self.frames, chunk_bytes) {
+    Ok(value) => value
+    Err(issue) => return Err(Frames(issue))
+  }
+  if !fund(desired) {
+    return Err(CapacityExceeded)
+  }
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(
+    issue => Frames(issue),
+  )
+}
+
+///|
 /// Supply bounded physical bytes, never parse or serialize them in Python.
 /// The source digest/row count remain distinct from confirmed egress bytes.
 pub fn LocalSDKPayloadEncoding::feed(

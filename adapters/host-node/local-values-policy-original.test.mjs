@@ -1,4 +1,4 @@
-import './local-values-retention-original.test.mjs';
+import {selectLocalNodePublicationClock} from './local-values-retention-original.test.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -15,6 +15,7 @@ function publicationFixture(rows = 10) {
   const compiled = {kind: 'values', admission: {}, compiledPlan: {identity: 'compiled-original'},
     preparedEvidence: {wire: 'prepared-original'}, authorization: {wire: 'authorization-original'}};
   const control = {
+    selectLocalNodePublicationClock,
     prepareCheckedClientCompiledRun(actual, kind, policy) {
       assert.strictEqual(actual, prepared); assert.equal(kind, 'values'); calls.push(policy); return compiled;
     },

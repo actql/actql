@@ -17,7 +17,7 @@ import {validWireEffectfulStaticPlanViewShape, validWirePlanViewShape, validWire
   resumeControlOperationRef, validControlOperationLookup, withinResultDescriptionLimits} from '../../packages/client-wire/index.mjs';
 import {observeClientRunState} from './client-run-state.mjs';
 import {inspectAuthorizedDeliveryAttempt, describeAuthorizedResult} from './result-access.mjs';
-import {authorizedLocalResultFrames} from './in-process-result.mjs';
+import {authorizedLocalResultFrames, type NodeResultDelivery} from './in-process-result.mjs';
 import {publicClientErrorCode, publicClientErrorStatus} from './client-http.mjs';
 
 import type {ClientHostOperation, WireClientBody, WireClientBodyByOperation, WireRunRef,
@@ -62,6 +62,7 @@ type HandlerPorts = Readonly<{
   lookupCancellation?: Handler<'lookup-cancellation'>;
   cancelRequest?: Handler<'cancel-request'>;
   reconcile?: Handler<'reconcile'>;
+  deliveryAttempt?: Handler<'delivery-attempt'>;
   checkpoints?: Handler<'checkpoints'>;
   checkpointReview?: Handler<'checkpoint-review'>;
   resolve?: Handler<'resolve'>;
@@ -103,6 +104,7 @@ type HostInstallation = HandlerPorts & Readonly<{
   stateService?: RunState[1];
   runStateObservation?: RunState[0];
   resultService?: ResultService;
+  deliverResult?: NodeResultDelivery;
   maxRowBytes: number;
   observe?: unknown;
   performInstalledRequest?: InstalledRequest;
@@ -200,7 +202,7 @@ function publicResultRows(response: ResultRows, observeConsumed: ObserveConsumed
 export function createNodeInProcessClientHost({
   authenticate, authorizeConnection, workspaceForPrincipal, negotiate, prepareSubmit, submit, submitIntent, submitNamedIntent, lookupSubmission,
   bindOwnedRequest,
-  attach, lookupRequest, stateService, runStateObservation, resultService, observeRun, observeOwners, wait,
+  attach, lookupRequest, stateService, runStateObservation, resultService, deliverResult, observeRun, observeOwners, wait, deliveryAttempt,
   cancel, lookupCancellation, cancelRequest, reconcile, checkpoints, checkpointReview, resolve,
   resources, inspectResource, peekResource, check, plan, staticEffectExplanation,
   inspectRun, runPlan, runExplanation, runExplanationContext, runSample, lookupControlOperation, resumeRun, maxRowBytes, observe,
@@ -500,10 +502,12 @@ export function createNodeInProcessClientHost({
         return state;
       }
       if (operation === 'delivery-attempt') {
-        const found = await inspectAuthorizedDeliveryAttempt(resultService!, {
-          indexKey: ref!, principalId, purpose: 'download',
-          resultName: admittedBody.resultName, attemptId: admittedBody.attemptId,
-        });
+        const found = deliveryAttempt === undefined
+          ? await inspectAuthorizedDeliveryAttempt(resultService!, {
+              indexKey: ref!, principalId, purpose: 'download',
+              resultName: admittedBody.resultName, attemptId: admittedBody.attemptId,
+            })
+          : await invoke(deliveryAttempt);
         if (!validDeliveryAttemptLookup(found, {
           attemptId: admittedBody.attemptId,
           runDefinitionCid: ref!.runDefinitionCid,
@@ -517,10 +521,10 @@ export function createNodeInProcessClientHost({
         catch { /* An unavailable observation is not a Result permission or failure. */ }
         try {observation = captureResultOperation?.();}
         catch { /* Keep the same Result request even if observation is unavailable. */ }
-        return publicResultRows(authorizedLocalResultFrames(resultService!, {
+        return publicResultRows(authorizedLocalResultFrames(resultService, {
           indexKey: ref!, principalId, purpose: 'download',
           resultName: admittedBody.resultName, attemptId: admittedBody.attemptId,
-        }, signal, {maxRowBytes}), consumed, observation);
+        }, signal, {maxRowBytes}, deliverResult), consumed, observation);
       }
       fail('UnknownClientOperation');
     } catch (error) {

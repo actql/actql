@@ -15,18 +15,21 @@ type JournalAdoptionOriginal = Readonly<{
   body: Uint8Array;
 }>;
 
+export type LocalSqliteInstallationRow = Readonly<{namespace: string; key: string; body: Uint8Array}>;
+
 export type LocalSqliteStoreProfile = Readonly<{
   maxReservations: bigint;
   retained?: Readonly<{maxRecords: bigint; maxPayloadBytes: bigint}>;
   epochAuthority?: EpochAuthorityAdmission;
   journalAdoption?: JournalAdoptionOriginal;
+  installationRows?: readonly LocalSqliteInstallationRow[];
 }>;
 export type LocalSqliteStoreRole = 'journal' | 'publication';
 
 export type LocalSqliteStoreFormatSelection =
   | Readonly<{role?: 'journal'; profile: LocalSqliteStoreProfile}>
   | Readonly<{role: 'publication'; profile: Readonly<{maxReservations: bigint;
-      retained?: never; epochAuthority?: never; journalAdoption?: never}>}>;
+      retained?: never; epochAuthority?: never; journalAdoption?: never; installationRows?: never}>}>;
 
 type InspectionOptions = NonNullable<Parameters<typeof inspectSqliteSnapshot>[2]> &
   LocalSqliteStoreFormatSelection & Readonly<{maxSourceBytes: number; validateSource(): boolean}>;
@@ -58,7 +61,8 @@ export function captureLocalSqliteStoreFormat(
   if (role !== 'journal' && role !== 'publication') return fail();
   const original = captureLocalSqliteStoreProfile(profile, fail);
   if (role === 'publication' && (original.retained !== undefined ||
-      original.epochAuthority !== undefined || original.journalAdoption !== undefined)) return fail();
+      original.epochAuthority !== undefined || original.journalAdoption !== undefined ||
+      original.installationRows !== undefined)) return fail();
   return {catalog: role === 'publication' ? publicationCatalog : journalCatalog, profile: original};
 }
 
@@ -86,7 +90,7 @@ export function captureLocalSqliteStoreProfile(
   profile: LocalSqliteStoreProfile, fail: () => never,
 ): LocalSqliteStoreProfile {
   if (typeof profile !== 'object' || profile === null) return fail();
-  const {maxReservations, retained, epochAuthority, journalAdoption} = profile;
+  const {maxReservations, retained, epochAuthority, journalAdoption, installationRows} = profile;
   if (!isLimit(maxReservations)) return fail();
   let selectedRetained;
   if (retained !== undefined) {
@@ -111,8 +115,19 @@ export function captureLocalSqliteStoreProfile(
         BigInt(body.byteLength) > maxBodyBytes) return fail();
     selectedAdoption = Object.freeze({namespace, key, maxBodyBytes, body: Buffer.from(body)});
   }
+  let selectedRows;
+  if (installationRows !== undefined) {
+    if (!Array.isArray(installationRows) || installationRows.length === 0 || selectedAdoption === undefined)
+      return fail();
+    selectedRows = Object.freeze(installationRows.map(row => {
+      const {namespace, key, body} = row;
+      if (typeof namespace !== 'string' || namespace.length === 0 || typeof key !== 'string' ||
+          key.length === 0 || !(body instanceof Uint8Array) || body.byteLength === 0) return fail();
+      return Object.freeze({namespace, key, body: Buffer.from(body)});
+    }));
+  }
   return Object.freeze({maxReservations, retained: selectedRetained, epochAuthority: selectedEpoch,
-    journalAdoption: selectedAdoption});
+    journalAdoption: selectedAdoption, installationRows: selectedRows});
 }
 
 function readExactSingleton(
@@ -154,6 +169,12 @@ export function assertLocalSqliteStoreProfile(
     const body = readExactSingleton(database, namespace, key, maxBodyBytes,
       (revision, bytes) => revision === 0n && bytes === BigInt(expected.byteLength), fail);
     if (Buffer.compare(body, expected) !== 0) fail();
+  }
+  if (profile.installationRows !== undefined) {
+    const match = database.prepare(format.matchExactRecord);
+    for (const {namespace, key, body} of profile.installationRows) {
+      if (match.get(namespace, key, 0n, body) === undefined) fail();
+    }
   }
 }
 

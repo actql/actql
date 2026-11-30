@@ -41,6 +41,7 @@ pub fn client_local_journal_adoption_point() -> ClientJournalPhysicalBodyTarget 
 struct ClientLocalJournalInstallationOriginal {
   initialization : Bytes
   account_configuration_cid : String
+  account : @authorization.AdmittedAccountConfiguration
   installation_root : (UInt64, UInt64)
   state_identity : (UInt64, UInt64)
   configuration_bytes : Int64
@@ -73,6 +74,7 @@ pub fn select_client_local_journal_installation(
   Ok({
     initialization: initialization_original,
     account_configuration_cid: account.configuration_cid(),
+    account,
     installation_root: physical.parent,
     state_identity: physical.root,
     configuration_bytes: account_original.length().to_int64(),

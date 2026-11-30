@@ -1,4 +1,7 @@
 ///|
+const CLIENT_TASK_MATERIAL_SLOT_BYTES : Int = 131072
+
+///|
 /// Pure material codec original. The owner parameter is retained DATA only;
 /// it does not certify a Plan/wire relationship or authorize execution. The
 /// enclosing Local Run capture and its original-purpose checks own that join.
@@ -337,7 +340,7 @@ fn[Plan, E] read_task_material_original_slots(
           row.key != chunk_key ||
           row.revision != 0L ||
           row.body.length() == 0 ||
-          row.body.length() > 131072 {
+          row.body.length() > CLIENT_TASK_MATERIAL_SLOT_BYTES {
           return Err(custody_lost)
         }
         total += row.body.length()

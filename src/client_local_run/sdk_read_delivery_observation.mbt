@@ -25,6 +25,7 @@ fn[E] sdk_delivery_stored_contract(
   kind : String,
   key : String,
   read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_original? : Bool = false,
 ) -> Result[
   @publication.PublicationContract,
   LocalSDKReadDeliveryObservationIssue[E],
@@ -43,7 +44,14 @@ fn[E] sdk_delivery_stored_contract(
     Ok(contract) => contract
     Err(issue) => return Err(Contract(issue))
   }
-  if @publication.publication_contract_identity(contract) != key {
+  if @publication.publication_contract_identity(contract) != key ||
+    (
+      require_original &&
+      (
+        row.revision != 0L ||
+        wire != @publication.publication_contract_json(contract)
+      )
+    ) {
     return Err(ChangedOriginal)
   }
   Ok(contract)
@@ -183,8 +191,48 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     Ok(false) => return Err(ChangedOriginal)
     Ok(true) => ()
   }
+  let (record, receipt, action) = match
+    observe_sdk_delivery_continuation(attempt, grant, (table, key, _) => {
+      read(table, key)
+    }) {
+    Ok(value) => value
+    Err(issue) => return Err(issue)
+  }
+  // The physical readers may revoke authority or cancel the borrowed full
+  // chain. Recheck after the last read before exposing even private metadata.
+  let final_grant = match
+    issue_local_sdk_read_grant_for_source(
+      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
+      format, attempt_id, requested_at, max_results, read, current,
+    ) {
+    Ok(value) => value
+    Err(issue) => return Err(Store(issue))
+  }
+  if @publication.publication_contract_json(final_grant) !=
+    @publication.publication_contract_json(grant) {
+    return Err(ChangedOriginal)
+  }
+  Ok({ grant, attempt, record, receipt, action, })
+}
+
+///|
+fn[E] observe_sdk_delivery_continuation(
+  attempt : @publication.PublicationContract,
+  grant : @publication.PublicationContract,
+  read : (String, String, Int) -> Result[@host.ClientJournalPhysicalRow?, E],
+  require_streaming_original? : Bool = false,
+) -> Result[
+  (
+    @publication.PublicationContract?,
+    @publication.PublicationContract?,
+    @publication.ExistingDeliveryAttemptAction,
+  ),
+  LocalSDKReadDeliveryObservationIssue[E],
+] {
+  let attempt_cid = @publication.publication_contract_identity(attempt)
+  let grant_cid = @publication.publication_contract_identity(grant)
   let row = match
-    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid) {
+    read(@publication.PUBLICATION_STORE_GRANT_USAGE_NAMESPACE, grant_cid, 65536) {
     Err(issue) => return Err(Observation(issue))
     Ok(None) => return Err(MissingOriginal)
     Ok(Some(row)) => row
@@ -212,8 +260,13 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
     return Err(MissingOriginal)
   }
   let (record, receipt) = match
-    read(@publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE, attempt_cid) {
+    read(
+      @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE,
+      attempt_cid,
+      65536,
+    ) {
     Err(issue) => return Err(Observation(issue))
+    Ok(None) if require_streaming_original => return Err(MissingOriginal)
     Ok(None) => (None, None)
     Ok(Some(head)) =>
       match
@@ -223,7 +276,8 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
           65536,
           8192,
           64,
-          (namespace_name, key, _) => read(namespace_name, key),
+          read,
+          require_streaming_original~,
         ) {
         Ok((record, receipt)) => (Some(record), receipt)
         Err(Read(issue)) => return Err(Observation(issue))
@@ -237,21 +291,7 @@ pub fn[E] observe_local_sdk_read_delivery_for_source(
   if action == @publication.DeliveryConfirmSucceededRecord && receipt is None {
     return Err(MissingOriginal)
   }
-  // The physical readers may revoke authority or cancel the borrowed full
-  // chain. Recheck after the last read before exposing even private metadata.
-  let final_grant = match
-    issue_local_sdk_read_grant_for_source(
-      source, account, finite, selection, host_adoption_cid, owner, view, result_name,
-      format, attempt_id, requested_at, max_results, read, current,
-    ) {
-    Ok(value) => value
-    Err(issue) => return Err(Store(issue))
-  }
-  if @publication.publication_contract_json(final_grant) !=
-    @publication.publication_contract_json(grant) {
-    return Err(ChangedOriginal)
-  }
-  Ok({ grant, attempt, record, receipt, action, })
+  Ok((record, receipt, action))
 }
 
 ///|
@@ -312,6 +352,13 @@ pub fn[E] local_sdk_read_delivery_lookup_wire_for_source(
     Err(MissingAttempt) => return Ok("{\"kind\":\"not_found\"}")
     Err(issue) => return Err(issue)
   }
+  sdk_delivery_lookup_wire(observed)
+}
+
+///|
+fn[E] sdk_delivery_lookup_wire(
+  observed : LocalSDKReadDeliveryObservation,
+) -> Result[String, LocalSDKReadDeliveryObservationIssue[E]] {
   // These are already admitted canonical contract objects. No user text is
   // concatenated, interpreted as a contract or used to build an authority.
   let attempt = @publication.publication_contract_json(observed.attempt)

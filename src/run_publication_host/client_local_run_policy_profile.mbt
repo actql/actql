@@ -205,6 +205,20 @@ pub fn client_local_run_policy_profile_cid(
 }
 
 ///|
+/// Compute the deadlines of the existing finite profile at its Run clock.
+fn client_local_run_policy_retention_deadlines(
+  observed_at : String,
+) -> (String, String, String)? {
+  guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
+    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
+    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
+    @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
+    return None
+  }
+  Some((available, deletion, metadata))
+}
+
+///|
 /// Pure construction of a regular finite retention Policy. The existing
 /// authorized acceptance transaction must bind these exact bytes and this
 /// first observation to the new Submission before they may be used. Restore,
@@ -214,10 +228,8 @@ pub fn issue_client_local_run_retention_policy(
   profile : ClientLocalRunPolicyProfile,
   observed_at : String,
 ) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
-  guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
-    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
-    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
-    @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
+  guard client_local_run_policy_retention_deadlines(observed_at)
+    is Some((available, deletion, metadata)) else {
     return Err(InvalidObservationTime)
   }
   let wire = match

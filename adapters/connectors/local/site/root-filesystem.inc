@@ -21,7 +21,11 @@ typedef struct local_fs_original {
   napi_ref retained, parent_reference;
   int descriptor, failure, close_error;
   bool consumed, closed, stopping, directory, writable, published, unlinked;
-  bool write_active, write_lock, owner_lease, exclusive_directory;
+  bool write_active, write_lock, write_peer, owner_lease, exclusive_directory, payload_area, payload_file;
+  bool payload_stage_entered, payload_staged, payload_stop_prepared, payload_final_entered;
+  dev_t payload_root_device;
+  ino_t payload_root_inode;
+  struct stat payload_stop;
   char lease_identity[37];
   struct local_fs_original *write_root;
   uint32_t children, depth;
@@ -75,13 +79,16 @@ static bool local_fs_current(local_fs_original *original) {
   struct stat descriptor, named;
   if (fstat(original->descriptor, &descriptor) != 0 ||
       !local_fs_same(&original->identity, &descriptor) ||
-      (original->exclusive_directory && !local_fs_private_directory(&descriptor))) goto stale;
+      ((original->exclusive_directory || original->payload_area) && !local_fs_private_directory(&descriptor)) ||
+      (original->payload_file && (descriptor.st_uid != geteuid() || (descriptor.st_mode & 077) != 0 ||
+        descriptor.st_size < 0 || (uint64_t)descriptor.st_size > original->max_write_bytes))) goto stale;
   if (original->parent) {
     if (!local_fs_current(original->parent) ||
         fstatat(original->parent->descriptor, original->name[0] ? original->name : ".",
           &named, AT_SYMLINK_NOFOLLOW) != 0) goto stale;
   } else if (lstat(original->name, &named) != 0) goto stale;
-  if (!local_fs_same(&original->identity, &named)) goto stale;
+  if (!local_fs_same(&original->identity, &named) ||
+      (original->write_peer && !local_fs_current(original->write_root))) goto stale;
   return true;
 stale:
   original->failure = ESTALE; return false;
@@ -179,6 +186,58 @@ static napi_value local_fs_open_child(napi_env env, napi_callback_info info, boo
   if (parent->stopping) return unavailable(env, "LocalFileOriginalChanged");
   return local_fs_create(env, data, parent, args[0], name, directory, entries);
 }
+/* Acquire a new private child relative to the original results descriptor.
+ * Returning the retained handle preserves custody even when observation fails
+ * after mkdir. Sync is a separate operation on this same acquired directory. */
+static napi_value local_fs_create_payload_area(napi_env env, napi_callback_info info) {
+  napi_value args[2]; size_t count = 2; void *data = NULL;
+  char name[LOCAL_NAME_BYTES + 1];
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 2 || !data ||
+      !local_fs_text(env, args[1], name, LOCAL_NAME_BYTES, false, false))
+    return unavailable(env, "InvalidLocalFileChild");
+  local_fs_original *parent = local_fs_argument(env, args[0], data);
+  if (!parent || !parent->directory || parent->depth != 0 || parent->children == UINT32_MAX)
+    return unavailable(env, "ForeignLocalFileRoot");
+  if (!local_fs_current(parent)) return unavailable(env, "LocalFileOriginalChanged");
+  napi_value object = local_fs_allocate(env, data, parent, args[0], name, true, 0);
+  if (!object) return NULL;
+  local_fs_original *area = local_fs_argument(env, object, data);
+  if (!area || area->failure) return object;
+  if (mkdirat(parent->descriptor, name, 0700) != 0) {
+    area->failure = errno;
+    return object;
+  }
+  struct stat named;
+  if (fstatat(parent->descriptor, name, &named, AT_SYMLINK_NOFOLLOW) != 0) {
+    area->failure = errno;
+    return object;
+  }
+  if (!local_fs_private_directory(&named)) {area->failure = ESTALE; return object;}
+  area->descriptor = openat(parent->descriptor, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK | O_DIRECTORY);
+  if (area->descriptor < 0 || fstat(area->descriptor, &area->identity) != 0) {
+    area->failure = errno;
+    return object;
+  }
+  if (!local_fs_same(&named, &area->identity) || !local_fs_private_directory(&area->identity)) {
+    area->failure = ESTALE;
+    return object;
+  }
+  area->payload_area = true;
+  return object;
+}
+
+static napi_value local_fs_sync_payload_area(napi_env env, napi_callback_info info) {
+  napi_value args[1]; size_t count = 1; void *data = NULL;
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok || count != 1 || !data)
+    return unavailable(env, "ForeignLocalFileRoot");
+  local_fs_original *area = local_fs_argument(env, args[0], data);
+  if (!area || !area->payload_area || !local_fs_current(area))
+    return unavailable(env, "LocalFileOriginalChanged");
+  if (fsync(area->parent->descriptor) != 0) return unavailable(env, "LocalFilePublishDurabilityUnknown");
+  if (!local_fs_current(area)) return unavailable(env, "LocalFileOriginalChanged");
+  return undefined(env);
+}
+
 static napi_value local_fs_open_directory(napi_env env, napi_callback_info info) {
   return local_fs_open_child(env, info, true);
 }
@@ -464,7 +523,7 @@ static napi_value local_fs_close(napi_env env, napi_callback_info info) {
   if (!original) return unavailable(env, "ForeignLocalFileRoot");
   original->stopping = true;
   if (!original->consumed && !original->children) {
-    if (original->writable && !original->published && original->descriptor >= 0) {
+    if (original->writable && !original->payload_file && !original->published && original->descriptor >= 0) {
       struct stat descriptor, named, parent;
       /* Abort removes only this acquired temporary inode. A substituted name
        * or uncertain unlink is retained, never mistaken for cleanup ACK. */
@@ -498,6 +557,7 @@ static napi_value local_fs_close(napi_env env, napi_callback_info info) {
         original->closed = false; original->close_error = errno;
       } else {
         original->write_root->write_active = false;
+        if (original->write_peer) {original->write_root->children--; original->write_peer = false;}
         original->write_lock = false; original->write_root = NULL;
       }
     }
@@ -549,12 +609,14 @@ static bool initialize_local_files(napi_env env, napi_value exports) {
     "fileRootStat", "fileRootNext", "fileRootRead", "fileRootClose", "fileRootEntryKind",
     "openRootFileWriter", "fileRootWrite", "fileRootPublish", "openStoreOwnerLease", "storeOwnerLeaseReceipt",
     "localFileWriteConstructionProfile", "publishStoreOwnerDirectory", "replaceStoreOwnerMetadata",
-    "openLockedFileDirectory"};
+    "openLockedFileDirectory", "createPayloadArea", "syncPayloadArea", "openPayloadAreaFile", "syncPayloadAreaFile",
+    "stagePayloadAreaFile", "preparePayloadFileStop", "publishStoppedPayloadFile", "openStateSourceFileWriter"};
   napi_callback callbacks[] = {local_fs_open_root, local_fs_open_directory, local_fs_open_file,
     local_fs_check, local_fs_stat, local_fs_next, local_fs_read, local_fs_close, local_fs_entry_kind,
     local_fs_open_writer, local_fs_write, local_fs_publish, local_fs_open_lease, local_fs_lease_receipt,
     local_fs_write_construction_profile, local_fs_publish_store_owner, local_fs_replace_store_owner,
-    local_fs_open_locked_directory};
+    local_fs_open_locked_directory, local_fs_create_payload_area, local_fs_sync_payload_area, local_fs_open_payload_area_file, local_fs_sync_payload_area_file,
+    local_fs_stage_payload_area_file, local_fs_prepare_payload_file_stop, local_fs_publish_stopped_payload_file, local_fs_open_source_writer};
   for (size_t index = 0; index < sizeof(callbacks) / sizeof(callbacks[0]); index++) {
     napi_value function;
     if (napi_create_function(env, names[index], NAPI_AUTO_LENGTH, callbacks[index], owner, &function) != napi_ok ||

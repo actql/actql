@@ -1,0 +1,240 @@
+///|
+test "Node Preparing keeps the admitted clock floor and visits one guarded append group" {
+  let original = append_original_record()
+  let epoch = client_submission_reference_record_epoch(original.reference)
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("0"),
+    revision=5L,
+  )
+  let issued = inventory_row("issued", b"0", revision=7L)
+  let usage = inventory_row("retained", b"0:0", revision=7L)
+  let custody = admit_client_submission_epoch_custody(authority.body).unwrap()
+  let selected = select_client_node_submission_epoch_clock(
+    custody,
+    epoch,
+    1200L,
+    None,
+  ).unwrap()
+  let reads : Array[(String, String, Int64)] = []
+  fn plan(custody, clock, authority, retained) {
+    prepare_client_node_submission_preparing(
+      custody,
+      clock,
+      original.reference,
+      original.intent,
+      authority,
+      issued,
+      usage,
+      1024,
+      67108864L,
+      (namespace_name, key, bound) => {
+        reads.push((namespace_name, key, bound))
+        if namespace_name == "client_submitted_intents" &&
+          key == append_request_id {
+          Ok(retained)
+        } else {
+          Err("unexpected read")
+        }
+      },
+      _ => Ok(()),
+      _ => Err(CustodyLost),
+      (_, _, _) => Ok(()),
+      "foreign",
+    )
+  }
+  guard plan(custody, selected, authority, None) is Ok(InsertPreparing(group)) else {
+    fail("expected original first Preparing plan")
+  }
+  let encoded_reference = client_submission_reference_record_wire(
+    original.reference,
+  )
+  let reopened_reference = admit_client_submission_reference_record(
+    encoded_reference,
+  ).unwrap()
+  assert_true(
+    client_node_submission_preparing_matches_reference(
+      group, reopened_reference,
+    ),
+  )
+  let other_reference = prepare_client_submission_reference_record(
+    epoch, "same-epoch-foreign-nonce",
+  ).unwrap()
+  assert_false(
+    client_node_submission_preparing_matches_reference(group, other_reference),
+  )
+  let guards = client_node_submission_preparing_guards(group)
+  assert_eq(guards.map(row => (row.namespace_name, row.row.revision)), [
+    ("client_submission_epoch", 5L),
+    ("client_submitted_intent_custody", 7L),
+    ("client_submitted_intent_usage", 7L),
+  ])
+  let writes : Array[(String, String, Int64?, Bytes)] = []
+  assert_true(
+    visit_client_node_submission_preparing_writes(group, (
+      table,
+      key,
+      revision,
+      body,
+    ) => {
+      writes.push((table, key, revision, body))
+      true
+    }),
+  )
+  assert_eq(writes.map(row => (row.0, row.1, row.2)), [
+    ("client_submission_epoch", "authority", Some(5L)),
+    ("client_submitted_intent_custody", "issued", Some(7L)),
+    ("client_submitted_intent_usage", "retained", Some(7L)),
+    ("client_submitted_intents", append_request_id, None),
+  ])
+  assert_eq(writes[0].3, epoch_authority_fixture_body("1200"))
+  let accepted = writes[3].3
+  assert_eq(
+    accepted,
+    client_submitted_intent_journal_row_body(
+      client_submission_reference_record_wire(original.reference), original.intent,
+    ).unwrap(),
+  )
+  assert_eq(
+    client_node_submission_preparing_point_bounds(1024),
+    Some((4096L, 4L, 24L)),
+  )
+  assert_eq(reads, [("client_submitted_intents", append_request_id, 262144L)])
+  let successor = writes.map(item => {
+    let next_revision = item.2.map(revision => revision + 1L).unwrap_or(0L)
+    (item.0, inventory_row(item.1, item.3, revision=next_revision))
+  })
+  fn confirm(rows) {
+    confirm_client_node_submission_preparing(
+      group,
+      reopened_reference,
+      (namespace_name, key, _) => inventory_read(rows, namespace_name, key),
+      "foreign",
+    )
+  }
+  assert_true(
+    confirm_client_node_submission_preparing(
+      group,
+      other_reference,
+      (_, _, _) => Err("unexpected read"),
+      "foreign",
+    )
+    is Err("foreign"),
+  )
+  assert_eq(confirm(successor).unwrap().unwrap().body, accepted)
+  let original_authority = successor[0]
+  successor[0] = (
+    original_authority.0,
+    inventory_row(
+      "authority",
+      epoch_authority_fixture_body("1700"),
+      revision=7L,
+    ),
+  )
+  assert_eq(confirm(successor).unwrap().unwrap().body, accepted)
+  successor[0] = (
+    original_authority.0,
+    inventory_row(
+      "authority",
+      epoch_authority_fixture_body("1700"),
+      revision=6L,
+    ),
+  )
+  assert_true(confirm(successor) is Err("foreign"))
+  successor[0] = original_authority
+  let original_receipt = successor[3]
+  successor[3] = (
+    original_receipt.0,
+    inventory_row(append_request_id, Bytes::makei(accepted.length(), _ => 65)),
+  )
+  assert_true(confirm(successor) is Err("foreign"))
+  successor[3] = original_receipt
+  let counter = successor[1]
+  let original_usage = successor[2]
+  let used = client_submitted_journal_usage(original_usage.1, 1, 1024).unwrap()
+  successor[1] = (counter.0, inventory_row("issued", b"2", revision=9L))
+  successor[2] = (
+    original_usage.0,
+    inventory_row(
+      "retained",
+      client_submitted_journal_usage_body(2, used + 1L, 1024).unwrap(),
+      revision=9L,
+    ),
+  )
+  assert_eq(confirm(successor).unwrap().unwrap().body, accepted)
+
+  let reopened = inventory_row("authority", writes[0].3, revision=6L)
+  let reopened_custody = admit_client_submission_epoch_custody(reopened.body).unwrap()
+  let within = select_client_node_submission_epoch_clock(
+    reopened_custody,
+    epoch,
+    1500L,
+    Some(selected),
+  ).unwrap()
+  guard plan(reopened_custody, within, reopened, None)
+    is Ok(InsertPreparing(unchanged_floor)) else {
+    fail("the existing interval should still permit fresh admission")
+  }
+  writes.clear()
+  assert_true(
+    visit_client_node_submission_preparing_writes(unchanged_floor, (
+      table,
+      key,
+      revision,
+      body,
+    ) => {
+      writes.push((table, key, revision, body))
+      true
+    }),
+  )
+  assert_eq(writes.length(), 3)
+  assert_eq(writes[2].3, accepted)
+
+  let expired = select_client_node_submission_epoch_clock(
+    reopened_custody,
+    epoch,
+    2000L,
+    Some(within),
+  ).unwrap()
+  guard plan(reopened_custody, expired, reopened, None)
+    is Ok(RefuseEpoch(Expired, refused)) else {
+    fail("the new expired submission needs only the authority floor")
+  }
+  writes.clear()
+  assert_true(
+    visit_client_node_submission_preparing_writes(refused, (
+      table,
+      key,
+      revision,
+      body,
+    ) => {
+      writes.push((table, key, revision, body))
+      true
+    }),
+  )
+  assert_eq(writes, [
+    (
+      "client_submission_epoch",
+      "authority",
+      Some(6L),
+      epoch_authority_fixture_body("2000"),
+    ),
+  ])
+  let retained = inventory_row(append_request_id, accepted)
+  guard plan(reopened_custody, expired, reopened, Some(retained))
+    is Ok(RetainedSubmission(snapshot)) else {
+    fail("the same accepted Preparing must remain observable after expiry")
+  }
+  assert_eq(client_saved_submission_row(snapshot).body, accepted)
+  assert_true(
+    plan(custody, within, authority, None) is Err(Observation("foreign")),
+  )
+  let changed = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("1201"),
+    revision=6L,
+  )
+  assert_true(
+    plan(reopened_custody, within, changed, None) is Err(Observation("foreign")),
+  )
+}

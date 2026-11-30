@@ -202,3 +202,53 @@ pub fn client_local_configuration_selection_body(
     _ => Err(Encoding)
   }
 }
+
+///|
+/// Bind the ordinary selected source files to the manifest and initial rows.
+/// The same original installation transaction retains the three projections:
+/// physical source selection, settings manifest, and exact configuration bodies.
+pub fn client_local_configuration_storage_rows(
+  files : Array[(String, Bytes, UInt64, UInt64, Int64)],
+  managed : ClientLocalOriginalManagedRoot,
+) -> Result[(Bytes, Array[ClientJournalPhysicalMutation]), ClientLocalOriginalCodecIssue] {
+  guard files.length() == 8 else { return Err(ConfigurationLimit) }
+  let descriptions : Array[ClientLocalOriginalConfigurationFile] = []
+  let rows : Array[ClientJournalPhysicalMutation] = []
+  for index in 0..<files.length() {
+    let (name, body, device, inode, size) = files[index]
+    guard size == body.length().to_int64() &&
+      size > 0L &&
+      size <= 65536L &&
+      name != "account.json" &&
+      !name.contains("/") &&
+      (index == 0 || files[index - 1].0.lexical_compare(name) < 0) else {
+      return Err(InvalidOriginal)
+    }
+    descriptions.push({
+      name,
+      device,
+      inode,
+      size,
+      content_cid: "sha256:" + @sha.hex(body),
+    })
+    rows.push({
+      target: { namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE, key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name, },
+      expected_revision: None,
+      body,
+    })
+  }
+  let manifest = match
+    client_local_configuration_selection_body(descriptions, Some(managed)) {
+    Ok(manifest) => manifest
+    Err(issue) => return Err(issue)
+  }
+  let original : Array[ClientJournalPhysicalMutation] = [
+    {
+      target: { namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE, key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY, },
+      expected_revision: None,
+      body: manifest,
+    },
+  ]
+  for row in rows { original.push(row) }
+  Ok((manifest, original))
+}

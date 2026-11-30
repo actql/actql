@@ -336,8 +336,23 @@ pub fn[E] LocalSDKReadDeliveryPreparation::validate_first_applied_commit(
   staged : Array[@host.ClientJournalPhysicalStagedMutation],
   current : () -> Result[Unit, E],
 ) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
+  self.validate_first_applied_commit_from(() => Ok(staged), current)
+}
+
+///|
+/// Enter the first-delivery phase before calling the original Store writer.
+/// The writer's ordered CAS replies are checked before COMMIT.
+fn[E] LocalSDKReadDeliveryPreparation::validate_first_applied_commit_from(
+  self : LocalSDKReadDeliveryPreparation,
+  apply : () -> Result[Array[@host.ClientJournalPhysicalStagedMutation], E],
+  current : () -> Result[Unit, E],
+) -> Result[Unit, LocalSDKReadDeliveryIssue[E]] {
   self.validate_first_staged(
     () => {
+      let staged = match apply() {
+        Ok(staged) => staged
+        Err(issue) => return Err(Observation(issue))
+      }
       // Order of publication_store_first_delivery_rows. Evidence may have
       // been kept after an exact comparison. All other slots require real CAS.
       guard self.install_evidence && staged.length() == 7 else {

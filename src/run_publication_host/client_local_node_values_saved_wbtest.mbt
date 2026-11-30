@@ -1,0 +1,111 @@
+///|
+fn verify_node_values_saved_originals(
+  first : ClientLocalNodeValuesAdmission,
+  installed : ClientLocalNodeValuesInstalledPolicy,
+  first_rows : Array[(String, ClientJournalPhysicalRow)],
+) -> Unit raise {
+  let (preparing, reference, request, definition, intent, source) =
+    client_local_node_values_admission_originals(first)
+  let definition_cid = @publication.publication_contract_identity(definition)
+  let scope = client_request_authority_scope_cid(request)
+  let namespace_id = @publication.run_definition_namespace(definition).unwrap()
+  let points : Array[(String, Int64)] = []
+  fn observe(rows) {
+    points.clear()
+    read_client_local_node_values_saved(
+      namespace_id,
+      scope,
+      definition_cid,
+      installed,
+      (table, key, limit) => {
+        points.push((table, limit))
+        inventory_read(rows, table, key)
+      },
+      _ => Ok(()),
+      _ => Ok(()),
+      "foreign",
+    )
+  }
+
+  // The internal exact first group still has Preparing and cannot disclose a
+  // Saved snapshot before the independent outer owner settles the Submission.
+  assert_true(observe(first_rows) is Err("foreign"))
+  let ready = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((request, definition_cid, 0L)),
+  ).unwrap()
+  let settled = first_rows.copy()
+  settled[3] = (
+    "client_submitted_intents",
+    { ..preparing, revision: preparing.revision + 1L, body: ready },
+  )
+  let observed = observe(settled).unwrap()
+  assert_eq(points, [
+    ("client_run_reference_index", 4096L),
+    ("client_submitted_intents", 262144L),
+    ("client_runs", 131072L),
+  ])
+  let (snapshot, policy, observation) = client_local_node_values_saved_originals(observed)
+  assert_eq(client_saved_submission_run_row(snapshot).unwrap().body, first_rows[1].1.body)
+  assert_eq(source.wire().unwrap(), observation.wire().unwrap())
+  let original_retention = client_local_run_policy_original_retention(policy)
+  assert_eq(
+    @publication.result_retention_available_until(original_retention),
+    Ok("2026-10-13T00:00:00.000Z"),
+  )
+  let locator = settled[2]
+  settled[2] = (locator.0, { ..locator.1, revision: 1L })
+  assert_true(observe(settled) is Err("foreign"))
+  settled[2] = (
+    locator.0,
+    { ..locator.1, body: Bytes::makei(4097, _ => 65) },
+  )
+  assert_true(observe(settled) is Err("foreign"))
+  assert_eq(points, [("client_run_reference_index", 4096L)])
+  settled[2] = locator
+  let run = settled[1]
+  let (record, _, wire) =
+    decode_client_run_journal_row_with_observation_originals(run.1.body).unwrap()
+  let malformed = client_run_journal_row_body(
+    record, local_run_policy_originals=Some("invalid"), run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, body: malformed })
+  assert_true(observe(settled) is Err("foreign"))
+
+  let cancel_id = "values-cancel"
+  let cancellation_key = client_cancellation_journal_index(namespace_id, scope, cancel_id).unwrap()
+  let cancellation = client_cancellation_journal_row_body({
+    namespace_id,
+    cancel_id,
+    expected_revision: 0,
+    request,
+    definition,
+    identity: prepare_client_cancellation_identity(
+      namespace_id, scope, cancel_id, definition, 0,
+    ).unwrap(),
+    action: AcceptCancellation,
+    observed_revision: 1L,
+  }).unwrap()
+  let (record, policy, wire) =
+    decode_client_run_journal_row_with_observation_originals(run.1.body).unwrap()
+  let cancelled = client_run_journal_row_body(
+    { ..record, cancellation_head: Some({ record_key: cancellation_key, observed_revision: 1L }) },
+    local_run_policy_originals=policy,
+    run_observation_originals=wire,
+  ).unwrap()
+  settled[1] = (run.0, { ..run.1, revision: 1L, body: cancelled })
+  settled.push(("client_cancellations", inventory_row(cancellation_key, cancellation)))
+  settled.push((
+    "client_cancel_originals",
+    inventory_row(cancellation_key, @utf8.encode(@sha.hex(cancellation))),
+  ))
+  assert_true(observe(settled) is Ok(_))
+  assert_eq(points, [
+    ("client_run_reference_index", 4096L),
+    ("client_submitted_intents", 262144L),
+    ("client_runs", 131072L),
+    ("client_cancellations", 262144L),
+    ("client_cancel_originals", 64L),
+  ])
+}

@@ -63,7 +63,37 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     Err(issue) => return Err(Store(Preparation(issue)))
     Ok(_) => ()
   }
-  let original = first.materials.read
+  prepare_sdk_payload_codecs_with_current(
+    first.materials.read,
+    format,
+    max_row_bytes,
+    input_chunk_bytes,
+    read,
+    () => {
+      validate_local_sdk_payload_encoding_source_current(
+        source, account, finite, selection, host_adoption_cid, owner, view, first,
+        result_name, format, attempt_id, observed_at, max_results, read, current,
+      )
+    },
+  )
+}
+
+///|
+/// Read and validate the original schema, then check the selected delivery
+/// again before constructing either conversion owner.
+fn[E] prepare_sdk_payload_codecs_with_current(
+  original : @publication.CommittedResultRead,
+  format : String,
+  max_row_bytes : Int,
+  input_chunk_bytes : Int,
+  read : (String, String) -> Result[@host.ClientJournalPhysicalRow?, E],
+  check_current : () -> Result[Unit, LocalSDKReadPayloadCodecIssue[E]],
+  reserve? : ((Int, Int, String, Array[String]) -> Int?)? = None,
+  retain_serializer? : ((@publication.ResultDeliverySerializer) -> Bool)? = None,
+) -> Result[
+  (@publication.DurableResultRowFrames, @publication.ResultDeliverySerializer),
+  LocalSDKReadPayloadCodecIssue[E],
+] {
   if original.byte_count < 0L ||
     original.byte_count > 2147483647L ||
     original.row_count < 0L ||
@@ -101,14 +131,22 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
   }
   // Schema observation can change current authority or the streaming head.
   // Recheck the live phase once before allocating the connected codecs.
-  match
-    validate_local_sdk_payload_encoding_source_current(
-      source, account, finite, selection, host_adoption_cid, owner, view, first,
-      result_name, format, attempt_id, observed_at, max_results, read, current,
-    ) {
+  match check_current() {
     Ok(_) => ()
     Err(Original(Observation(issue))) => return Err(Store(Observation(issue)))
     Err(issue) => return Err(issue)
+  }
+  let window = match reserve {
+    Some(fund) =>
+      match
+        fund(
+          original.byte_count.to_int(), original.row_count.to_int(), schema,
+          original.result_fields,
+        ) {
+        Some(window) if window > 0 && window <= input_chunk_bytes => window
+        _ => return Err(InvalidLimits)
+      }
+    None => input_chunk_bytes
   }
   let serializer = match
     @publication.prepare_result_delivery_serializer(
@@ -122,13 +160,21 @@ pub fn[E] prepare_local_sdk_read_payload_codecs_for_source(
     Ok(value) => value
     Err(issue) => return Err(Serialization(issue))
   }
+  if retain_serializer is Some(retain) && !retain(serializer) {
+    return Err(InvalidLimits)
+  }
+  let build = if reserve is Some(_) {
+    @publication.prepare_growing_durable_result_row_frames
+  } else {
+    @publication.prepare_durable_result_row_frames
+  }
   let frames = match
-    @publication.prepare_durable_result_row_frames(
+    build(
       original.byte_count.to_int(),
       original.row_count.to_int(),
       max_row_bytes,
       64,
-      input_chunk_bytes,
+      window,
     ) {
     Ok(value) => value
     Err(issue) => return Err(Frames(issue))
