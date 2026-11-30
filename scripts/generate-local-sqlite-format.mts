@@ -237,6 +237,7 @@ generated('packages/python-sdk/src/actql_sdk/_local_sqlite_format_generated.py',
   `STATE_DIRECTORY = ${quoted(stateDirectory)}\nJOURNAL_DATABASE_FILE = ${quoted(journalDatabaseFile)}\n` +
   `JOURNAL_MODE = ${quoted(journalMode)}\nLOCKING_MODE = ${quoted(lockingMode)}\nSYNCHRONOUS = ${synchronous}\n` +
   `RUN_DEFINITION_NAMESPACE = ${quoted(runDefinition.namespace)}\n` +
+  `RUN_ID_LOCATOR_NAMESPACE = ${quoted(runIdLocator.namespace)}\n` +
   `RUN_DEFINITION_EXPRESSION = ${quoted(runDefinition.expression)}\n` +
   'CATALOG = (\n' + pythonRows(entries) + '\n)\n' +
   `READ_CATALOG = ${quoted(statements.readCatalog)}\n\n` +

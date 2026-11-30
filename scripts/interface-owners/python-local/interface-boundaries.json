@@ -59005,6 +59005,7 @@
         "._local_sdk_delivery_storage",
         "._local_sdk_payload_reader",
         "._local_sdk_response",
+        "._local_sqlite_format_generated",
         "._local_storage",
         "._local_store_reconciliation",
         "._local_work",
@@ -62009,7 +62010,7 @@
           ]
         }
       ],
-      "sha256": "4820059af0e3ee4c23e48c6f3f365878fc4c5de8300d6d6169758b5bb4ea95de",
+      "sha256": "ea07e381179f7c568c20d2dbe52c597bd8a22fbdde41458e2f1fcfca2344aed7",
       "role": "physical-io",
       "owner": "D / existing Local Core facade, original Root/Reader/Journal/custody and Native installation Owners",
       "contracts": [
@@ -62744,11 +62745,11 @@
               },
               {
                 "path": "packages/python-sdk/tests/test_local_finite_run.py",
-                "anchor": "def test_original_reference_locator_commits_with_same_ready_rows("
+                "anchor": "def test_original_locators_commit_with_same_ready_rows("
               },
               {
                 "path": "packages/python-sdk/tests/test_local_finite_run.py",
-                "anchor": "def test_original_reference_locator_refusal_rolls_back_and_unknown_never_replays("
+                "anchor": "def test_original_locators_refusal_rolls_back_and_unknown_never_replays("
               },
               {
                 "path": "docs/design/python-local-abi.md",
@@ -92105,7 +92106,7 @@
               },
               {
                 "path": "src/run_publication_host/client_journal_row_encoding.mbt",
-                "anchor": "@encode.writer(1048576, 24, 3)"
+                "anchor": "@encode.writer(1048576, 29, 3)"
               }
             ],
             "extension": [
@@ -92117,7 +92118,7 @@
             "verification": [
               {
                 "path": "packages/python-sdk/tests/test_local_finite_run.py",
-                "anchor": "def test_original_reference_locator_commits_with_same_ready_rows("
+                "anchor": "def test_original_locators_commit_with_same_ready_rows("
               },
               {
                 "path": "src/run_publication_host/client_saved_run_reference_locator_wbtest.mbt",
@@ -105350,7 +105351,7 @@
     },
     {
       "module": "src/run_publication_host/client_journal_row_encoding.mbt",
-      "sha256": "e507f7f99dc9de042b5ad3ac31eb519fcbdfc2cecdc8a01995d05b31423729ae",
+      "sha256": "27dbe36df71f7999c0f9d4d118e66045e35baf3b1a856005e6828022c38199d1",
       "exports": [],
       "operations": [
         {
@@ -105370,6 +105371,10 @@
           "declaration": "client_submitted_intent_journal_row_body ( reference_wire : String , intent : ClientSubmittedIntent , run_admission ? : ( ClientRequestIdentity , String , Int64 ) ?"
         },
         {
+          "name": "ClientRunJournalEncoding::cancellation_requested",
+          "declaration": "ClientRunJournalEncoding : : cancellation_requested ( self : ClientRunJournalEncoding , ) - > Bool"
+        },
+        {
           "name": "write_original_client_run_journal_row",
           "declaration": "write_original_client_run_journal_row ( writer : @ encode . Writer , record : ClientRunJournalEncoding , request : String , definition : String , local_run_policy_originals : String ? , run_observation_originals : String ? , legacy_cancellation : Bool ? , version : String , maximum : Int , construction_base : Int64 , before_construction : ( ( Int , Int , Int ) - > Result [ Unit , ClientJournalEncodingIssue , ] ) ? , ) - > Result [ Int , ClientJournalEncodingIssue ] raise @ encode . EncodeFailure"
         }
@@ -105385,7 +105390,8 @@
             "client_run_journal_row_body_from_wires",
             "client_submitted_intent_journal_row_body",
             "[Plan]client_submitted_run_candidate_wire",
-            "write_original_client_run_journal_row"
+            "write_original_client_run_journal_row",
+            "ClientRunJournalEncoding::cancellation_requested"
           ],
           "exports": [],
           "attributes": {

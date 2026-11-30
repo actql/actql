@@ -73,6 +73,7 @@ from ._local_sdk_payload_reader import OriginalSDKPayloadReader, SDKPayloadReade
 from ._local_work import OriginalLocalWork
 from ._local_saved_read import OriginalSavedResultRead
 from ._local_check import OriginalLocalCheck
+from ._local_sqlite_format_generated import RUN_ID_LOCATOR_NAMESPACE as _RUN_ID_LOCATOR_NAMESPACE
 from ._local_storage import (
     _PublicationWindowProject,
     ByteFence, ByteWrite, CapacityReservation, LocalStorageError, StoredBytes,
@@ -4239,7 +4240,7 @@ class InstalledLocalHost:
                     if not 0 < len(payload) <= 4096:
                         raise ValueError('Invalid bounded original Core Run ID locator body')
                     locator_writes.append(ByteWrite(
-                        store.namespaced_key('client_run_id_index', key), expected, payload))
+                        store.namespaced_key(_RUN_ID_LOCATOR_NAMESPACE, key), expected, payload))
             material_writes: list[ByteWrite] = []
             if 'task_materials' in candidate:
                 chunks = candidate['task_materials']

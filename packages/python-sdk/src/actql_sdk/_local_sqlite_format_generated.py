@@ -7,6 +7,7 @@ JOURNAL_MODE = "wal"
 LOCKING_MODE = "normal"
 SYNCHRONOUS = 2
 RUN_DEFINITION_NAMESPACE = "client_runs"
+RUN_ID_LOCATOR_NAMESPACE = "client_run_id_index"
 RUN_DEFINITION_EXPRESSION = "json_extract(json_extract(CAST(body AS TEXT),'$.run_definition'),'$.run_definition_cid')"
 CATALOG = (
     ("table", "actql_records", "actql_records", "CREATE TABLE actql_records(namespace TEXT NOT NULL,record_key TEXT NOT NULL,revision INTEGER NOT NULL CHECK(revision >= 0),body BLOB NOT NULL,PRIMARY KEY(namespace, record_key)) STRICT"),
