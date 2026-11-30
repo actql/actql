@@ -5881,3 +5881,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /packages/provider-ai-sdk/raw-header-phase-roots.test.mjs
 /packages/provider-ai-sdk/original-undici-transport.test.mjs
 /packages/provider-ai-sdk/original-undici-transport.test.d.mts
+/proofs/relation-pipeline/capacity.test.d.mts
+/proofs/relation-pipeline/capacity.test.mjs
+/proofs/relation-pipeline/capacity/backing/observer-install.test.d.mts
+/proofs/relation-pipeline/capacity/backing/observer-install.test.mjs
+/proofs/relation-pipeline/capacity/instrument.d.mts
+/proofs/relation-pipeline/capacity/instrument.mjs

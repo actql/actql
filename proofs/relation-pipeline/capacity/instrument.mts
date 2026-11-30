@@ -7,13 +7,15 @@ const sort = 'src/execution_relation/bounded_index_sort.mbt';
 const reads = 'src/execution_relation/producer_read_preparation.mbt';
 const providers = 'src/connectors/local/managed_provider.mbt';
 const packagePath = 'src/execution_relation/moon.pkg';
-export const generatedObservers = {
+type ObserverPath = 'src/execution_relation/capacity_map_probe_stub.c' |
+  'src/execution_relation/capacity_map_probe_native.mbt' | 'src/execution_relation/capacity_map_probe_portable.mbt';
+export const generatedObservers: Record<ObserverPath, string> = {
   'src/execution_relation/capacity_map_probe_stub.c': readFileSync(new URL('./backing/probe/layout_stub.c', import.meta.url), 'utf8'),
   'src/execution_relation/capacity_map_probe_native.mbt': readFileSync(new URL('./backing/observer_native.mbt.txt', import.meta.url), 'utf8'),
   'src/execution_relation/capacity_map_probe_portable.mbt': readFileSync(new URL('./backing/observer_portable.mbt.txt', import.meta.url), 'utf8'),
 };
-const ownedObservers = new Set();
-export function installGeneratedObservers(root) {
+const ownedObservers = new Set<string>();
+export function installGeneratedObservers(root: string): void {
   for (const [path, code] of Object.entries(generatedObservers)) {
     const full = join(root, path);
     if (ownedObservers.has(full)) {
@@ -24,7 +26,7 @@ export function installGeneratedObservers(root) {
     }
   }
 }
-export function restoreGeneratedObservers(root) {
+export function restoreGeneratedObservers(root: string): void {
   for (const [path, code] of Object.entries(generatedObservers)) {
     const full = join(root, path);
     if (!ownedObservers.has(full)) continue;
@@ -41,17 +43,21 @@ const observerStub = 'capacity_map_probe_stub.c';
 // Preserve the compiler's existing options and literal target DATA. This
 // overlay adds only its own filenames; it does not reinterpret target rules
 // or rewrite unrelated linker/compiler options.
-function instrumentPackage(original) {
-  const list = tokens(original, false, true);
-  const symbol = (token, value) => token?.kind === 'symbol' && token.value === value;
-  const matching = start => {
-    const pairs = {'(': ')', '[': ']', '{': '}'};
+type Token = ReturnType<typeof tokens>[number];
+type RangedToken = Required<Token>;
+
+function instrumentPackage(original: string) {
+  const list = tokens(original, false, true) as RangedToken[];
+  const symbol = (token: Token | undefined, value: string) => token?.kind === 'symbol' && token.value === value;
+  const matching = (start: number) => {
+    const pairs: Readonly<Partial<Record<string, string>>> = {'(': ')', '[': ']', '{': '}'};
     assert(pairs[list[start]?.value], 'Expected package option container');
-    const stack = [];
+    const stack: string[] = [];
     for (let index = start; index < list.length; index++) {
       const token = list[index];
       if (token.kind !== 'symbol') continue;
-      if (pairs[token.value]) stack.push(pairs[token.value]);
+      const closing = pairs[token.value];
+      if (closing) stack.push(closing);
       else if ([')', ']', '}'].includes(token.value)) {
         assert.equal(token.value, stack.pop(), 'Unbalanced package options');
         if (!stack.length) return index;
@@ -59,7 +65,7 @@ function instrumentPackage(original) {
     }
     assert.fail('Unclosed package options');
   };
-  let opening, ending;
+  let opening: number | undefined, ending: number | undefined;
   for (let index = 0; index < list.length; index++) {
     const token = list[index];
     if (token.kind === 'word' && token.value === 'options') {
@@ -70,15 +76,16 @@ function instrumentPackage(original) {
   }
   const targetEntries = observerTargets.map(([file, targets]) => `    ${JSON.stringify(file)}: ${JSON.stringify(targets)},`).join('\n');
   if (opening === undefined) return original + `\noptions(\n  "native-stub": [${JSON.stringify(observerStub)}],\n  targets: {\n${targetEntries}\n  },\n)\n`;
-  const options = new Map();
-  for (let index = opening + 1; index < ending;) {
+  const optionsEnd = ending!;
+  const options = new Map<string, {key: number; start: number; end: number}>();
+  for (let index = opening + 1; index < optionsEnd;) {
     const key = list[index];
     assert(key?.kind === 'word' || key?.kind === 'string', 'Malformed package option name');
     assert(!options.has(key.value), 'Duplicate package option');
     assert(symbol(list[index + 1], ':'), 'Malformed package option value');
     const start = index + 2;
     let end = start;
-    while (end < ending && !symbol(list[end], ',')) {
+    while (end < optionsEnd && !symbol(list[end], ',')) {
       if (list[end].kind === 'symbol' && ['(', '[', '{'].includes(list[end].value)) end = matching(end);
       end++;
     }
@@ -86,11 +93,11 @@ function instrumentPackage(original) {
     options.set(key.value, {key: index, start, end});
     index = end + 1;
   }
-  const edits = [], additions = [];
+  const edits: {begin: number; end: number; text: string}[] = [], additions: string[] = [];
   const targets = options.get('targets');
   if (targets === undefined) additions.push(`targets: {\n${targetEntries}\n  }`);
   else {
-    const input = [{kind: 'symbol', value: '('}, ...list.slice(targets.key, targets.end), {kind: 'symbol', value: ')'}];
+    const input: Token[] = [{kind: 'symbol', value: '('}, ...list.slice(targets.key, targets.end), {kind: 'symbol', value: ')'}];
     let index = 0;
     const entries = readPackageTargetOptions({
       take(kind, value) {
@@ -118,13 +125,13 @@ function instrumentPackage(original) {
       assert(index + 1 === values.length - 1 || symbol(values[index + 1], ','), 'Malformed native stub separator');
     }
     assert(!existing.includes(observerStub), 'Observer native stub already present');
-    edits.push({begin: values[0].begin, end: values.at(-1).end, text: JSON.stringify([...existing, observerStub])});
+    edits.push({begin: values[0].begin, end: values.at(-1)!.end, text: JSON.stringify([...existing, observerStub])});
   }
   if (additions.length) edits.push({begin: list[opening].end, end: list[opening].end, text: '\n  ' + additions.join(',\n  ') + (options.size ? ',' : '') + '\n'});
   return edits.sort((a, b) => b.begin - a.begin).reduce((text, edit) => text.slice(0, edit.begin) + edit.text + text.slice(edit.end), original);
 }
 
-export const replacements = {
+export const replacements: Readonly<Partial<Record<string, readonly (readonly [string, string])[]>>> = {
   [packagePath]: [['supported_targets = "+js+wasm+native"', 'supported_targets = "+js+wasm+native"']],
   [providers]: [
     ['  (provider.start)(\n    sequence,\n    inputs.map(input => RelationInput(input)),',
@@ -177,10 +184,10 @@ export const replacements = {
         return Ok(Some(observed))`],
   ],
 };
-export function instrument(path, original) {
+export function instrument(path: string, original: string): string {
   let changed = original;
   for (let [before, after] of replacements[path] ?? []) {
-    const copy = mutations.find(m => m.name === 'handoff-copy-without-accounting');
+    const copy = mutations.find(m => m.name === 'handoff-copy-without-accounting')!;
     if (path === reads && original.includes(copy.after)) {
       before = before.replace(copy.before, copy.after);
       after = after.replace('bound: cursor.bound,', `bound: ${copy.binding},`);
@@ -192,7 +199,9 @@ export function instrument(path, original) {
   if (path === rows) changed += '\n' + readFileSync(new URL('./observer.mbt.txt', import.meta.url), 'utf8');
   return changed;
 }
-export const mutations = [
+type CapacityMutation = {name: string; path: string; before: string; after: string;
+  fault: string; event: string; resource: string; binding?: string; edge?: boolean};
+export const mutations: CapacityMutation[] = [
   { name: 'missing-index-reservation', path: rows,
     before: '!reserve_slots(state.workspace, count * 2)',
     after: '!reserve_slots(state.workspace, 0)', fault: 'live DISTINCT scratch underreserved', event: 'index-admission', resource: 'index-buffer admission' },
@@ -212,8 +221,8 @@ export const mutations = [
     after: '  let input_ordinals : Map[String, Int] = Map([], capacity=16)',
     fault: 'Map buckets exceed the admitted constructor bound', event: 'start', resource: 'input ordinal Map table slots' },
 ];
-export function workspaceOverlay(original, offset) {
-  assert([-1, 0, 1].includes(offset), 'Unknown workspace boundary offset');
+export function workspaceOverlay(original: string, offset: unknown): string {
+  assert(([-1, 0, 1] as readonly unknown[]).includes(offset), 'Unknown workspace boundary offset');
   const before = '  let workspace = working_row_workspace(generated, max_entries)';
   assert.equal(original.split(before).length, 2, 'Ambiguous workspace boundary site');
   // Keep the original growth attachment. Passing the diagnostic limit into

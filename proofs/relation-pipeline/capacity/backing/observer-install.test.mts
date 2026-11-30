@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { generatedObservers, installGeneratedObservers, restoreGeneratedObservers } from '../instrument.mjs';
 test('temporary ABI observers preserve foreign files and remove only this invocation ownership', () => {
   const root = mkdtempSync(join(tmpdir(), 'actql-observer-ownership-'));
-  const paths = Object.keys(generatedObservers);
+  const paths = Object.keys(generatedObservers) as (keyof typeof generatedObservers)[];
   mkdirSync(join(root, 'src/execution_relation'), { recursive: true });
   try {
     writeFileSync(join(root, paths[1]), 'another task owns this file');
