@@ -1,6 +1,6 @@
 {
   "source": "a84580b5a0b383c6cc066d32ee5a9da64313239b",
-  "syntaxProjectionSha256": "f06e97391c18c592073c8af468c5a7019e1a2572c4539ba762522395d6a39cb1",
+  "syntaxProjectionSha256": "e83931ab04437fe393bac30a9803814584ca08d8f55f513094940f989cf23c74",
   "qualification": "Source-reference coverage only; original Native/FFI/Python executions retain their own source, artifact and target qualifications. No normal funding, VM or installed product admission.",
   "generated": [
     {
@@ -96201,7 +96201,7 @@
     },
     {
       "module": "src/client_host_wasm/saved_result_read.mbt",
-      "sha256": "864a919968246764e17a2fd02319fad1369c273f6e0a8042377b96f14e139755",
+      "sha256": "2bac9b69c173ffa54514f5a20a2f1284bbebc4a51c8bb655948554520916c1aa",
       "exports": [],
       "operations": [
         {
@@ -96231,10 +96231,6 @@
         {
           "name": "finish_saved_result_read",
           "declaration": "finish_saved_result_read ( value : Instance , record : StoredSubmissionProjection , configuration : StoredRunConfiguration , current_check : ( ) - > Result [ Unit , Int ] , ) - > Result [ @ local_run . LocalSDKReadSource , Int ]"
-        },
-        {
-          "name": "match_saved_publication_group",
-          "declaration": "match_saved_publication_group ( value : Instance , retained : StoredSavedResultRead , start : Int , ticket : Int , current : ( ) - > Result [ Unit , Int ] , ) - > Result [ Int , Int ]"
         },
         {
           "name": "observe_changed_saved_run",
@@ -96305,7 +96301,6 @@
             "reobserve_saved_result_read",
             "rebind_saved_result_originals",
             "observe_changed_saved_run",
-            "match_saved_publication_group",
             "[T]with_saved_metadata_transfer",
             "validate_saved_delivery_source",
             "observe_saved_delivery_availability",
@@ -96367,7 +96362,7 @@
               },
               {
                 "path": "src/client_host_wasm/saved_result_read.mbt",
-                "anchor": "let (table, key, revision, body) = retained.fences[index]"
+                "anchor": "journal_match_exact_rows(current.publication_ticket, borrow())"
               }
             ],
             "failure": [
@@ -96466,6 +96461,10 @@
               {
                 "path": "src/run_publication_host/client_publication_deletion_fence_wbtest.mbt",
                 "anchor": "test \"delivery absence borrows only the exact returned Publication Read\""
+              },
+              {
+                "path": "packages/python-sdk/tests/test_local_closed_wasm_sql.py",
+                "anchor": "def test_wasm_exact_publication_group_compares_pointer_and_contract_on_one_reader("
               }
             ]
           }

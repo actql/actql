@@ -807,6 +807,59 @@ class ClosedWasmSqlTests(unittest.TestCase):
         self.assertFalse(publication._connection.in_transaction)
         self.assertIsNone(binding._observed_reader)
 
+    def test_wasm_exact_publication_group_compares_pointer_and_contract_on_one_reader(self):
+        core, binding, journal, _ = self.fixture(stamped_store=True, publication_batch=True)
+        publication = binding._publication
+        index_key = 'sha256:' + 'a' * 64
+        contract_key = 'sha256:' + 'b' * 64
+        pointer = contract_key.encode('ascii')
+        contract = b'{"kind":"public_index_entry"}'
+        for table, key, body in (('public_index', index_key, pointer),
+                                 ('publication_contract', contract_key, contract)):
+            self.assertEqual(publication.compare_exchange(
+                publication.namespaced_key(table, key), None, body), 0)
+
+        def packet(namespace, key, body):
+            table, name = namespace.encode('ascii'), key.encode('ascii')
+            return pack('<IIqq', len(table), len(name), 0, len(body)) + table + name + body
+
+        expected = (packet('public_index', index_key, pointer),
+                    packet('publication_contract', contract_key, contract))
+        memory = core._exports['memory']
+        publication_sql, journal_sql = [], []
+        publication._connection.set_trace_callback(publication_sql.append)
+        journal._connection.set_trace_callback(journal_sql.append)
+
+        def compare(groups):
+            result = []
+
+            def inspect(*_):
+                for rows in groups:
+                    raw = b''.join(rows)
+                    self.assertEqual(memory.write(core._store, raw, 16384), len(raw))
+                    result.append(LocalCore._call(core, 'probe', 'match_exact_rows', len(raw), len(rows)))
+
+            publication_sql.clear()
+            binding.inspect_publication(inspect)
+            selects = [sql for sql in publication_sql if 'WITH expected(ordinal' in sql]
+            self.assertFalse(publication._connection.in_transaction)
+            self.assertFalse(journal._connection.in_transaction)
+            return result, selects
+
+        results, split = compare(((expected[0],), (expected[1],)))
+        self.assertEqual(results, [1, 1])
+        self.assertEqual(len(split), 2)
+        results, grouped = compare((expected,))
+        self.assertEqual(results, [1])
+        self.assertEqual(len(grouped), 1)
+        self.assertIn(index_key, grouped[0])
+        self.assertIn(contract_key, grouped[0])
+        changed = packet('public_index', index_key, b'sha256:' + b'c' * 64)
+        results, grouped = compare(((changed, expected[1]),))
+        self.assertEqual(results, [0])
+        self.assertEqual(len(grouped), 1)
+        self.assertFalse(any(index_key in sql or contract_key in sql for sql in journal_sql))
+
     def test_wasm_lends_two_independent_stamps_and_keeps_failed_return_unconfirmed(self):
         core, binding, journal, _ = self.fixture(stamped_store=True)
         publication = binding._publication

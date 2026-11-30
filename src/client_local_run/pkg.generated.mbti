@@ -49,6 +49,8 @@ pub fn check_local_publication_preflight(LocalPublicationIntent, LocalRunInvocat
 
 pub fn command_local_compute_task_control(LocalComputeHost, Int, @physical_strategy_host.CapturedTaskControlCommand, @execution_authorization.DispatchAuthorization, @execution_authorization.AdmittedAccountConfiguration, @execution_authorization.AccessTuple) -> Result[Unit, @physical_strategy_host.CapturedTaskControlIssue]
 
+pub fn[E] compare_local_sdk_saved_fence_rows(Array[(String, String, Int64, Bytes)], (String, String) -> Result[@run_publication_host.ClientJournalPhysicalRow?, E], ((Int, () -> Array[@run_publication_host.ClientJournalPhysicalExactRow]) -> Result[Bool, E])?, E) -> Result[Unit, E]
+
 pub fn configure_captured_source_local_compute(LocalRunPlan, @execution_query.CapturedInputSource, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]
 
 pub fn configure_captured_source_local_compute_on_ledger(LocalRunPlan, @execution_query.CapturedInputSource, @physical_resources.Ledger, @client_local_host.ClientInstalledSequenceContracts, String, String?, String?) -> Result[LocalComputeHost, LocalComputeIssue]

@@ -178,6 +178,27 @@ test "saved continuation refuses an unsupported catalog before reading originals
   )
   assert_true(physical_equal(retained.snapshot, snapshot))
   assert_true(retained.planning is None)
+  let index_key = "sha256:" + "a".repeat(64)
+  let contract_cid = "sha256:" + "b".repeat(64)
+  retained.fences.clear()
+  retained.fences.push(("public_index", index_key, 0L, @utf8.encode(contract_cid)))
+  retained.fences.push(("publication_contract", contract_cid, 0L, publication.body))
+  queries.clear()
+  let grouped = []
+  let result = rebind_saved_result_originals(
+    retained,
+    1,
+    scan,
+    read,
+    compare_publication=Some((_, borrow) => {
+      grouped.push((queries.length(), borrow().map(row => row.namespace_name)))
+      Ok(true)
+    }),
+  )
+  assert_eq(result, Ok(()))
+  assert_true(queries.length() > 0)
+  assert_true(queries.iter().all(item => item.0 != "public_index" && item.0 != "publication_contract"))
+  assert_eq(grouped, [(queries.length(), ["public_index", "publication_contract"])])
 }
 
 ///|

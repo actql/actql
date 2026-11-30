@@ -778,15 +778,14 @@ fn reobserve_saved_result_read(
       }
       physical_journal_row(ticket, check, 1, table, key)
     }),
-    match_group=if phase.finish is Some(_) {
-      Some(index => {
-        match_saved_publication_group(
-          value,
-          retained,
-          index,
-          current.publication_ticket,
-          check,
-        )
+    compare_publication=if phase.closed_points && current.publication_read is Some(_) {
+      Some((size, borrow) => {
+        check().bind(_ => {
+          with_saved_metadata_transfer(value, retained, size, () => {
+            journal_match_exact_rows(current.publication_ticket, borrow())
+            .bind(matches => check().map(_ => matches))
+          })
+        })
       })
     } else {
       None
@@ -798,51 +797,6 @@ fn reobserve_saved_result_read(
     None => rebound
   }
   finished.map(_ => retained.source_deletion_point = deletion)
-}
-
-///|
-fn match_saved_publication_group(
-  value : Instance,
-  retained : StoredSavedResultRead,
-  start : Int,
-  ticket : Int,
-  current : () -> Result[Unit, Int],
-) -> Result[Int, Int] {
-  let mut end = start
-  let mut size = 0
-  while end < retained.fences.length() && end - start < 16 {
-    let (table, key, revision, body) = retained.fences[end]
-    let header = 24 + "publication_contract".length() + 71
-    if table != "publication_contract" ||
-      key.length() != 71 ||
-      revision < 0L ||
-      body.length() > 16384 - size - header {
-      break
-    }
-    size += header + body.length()
-    end += 1
-  }
-  if end - start < 2 {
-    return Ok(0)
-  }
-  match current() {
-    Err(code) => return Err(code)
-    Ok(_) => ()
-  }
-  // The typed row/key descriptors may coexist with the bounded request copy.
-  // Keep the reservation on the original until the synchronous call returns.
-  with_saved_metadata_transfer(value, retained, size, () => {
-    let rows : Array[@host.ClientJournalPhysicalExactRow] = []
-    for index in start..<end {
-      let (table, key, revision, body) = retained.fences[index]
-      rows.push({ namespace_name: table, row: { key, revision, body, }, })
-    }
-    match journal_match_exact_rows(ticket, rows) {
-      Ok(true) => current().map(_ => rows.length())
-      Ok(false) => Err(-32)
-      Err(code) => Err(code)
-    }
-  })
 }
 
 ///|
@@ -887,7 +841,10 @@ fn rebind_saved_result_originals(
     Int,
   )? = None,
   census_ticket? : Int = 0,
-  match_group? : ((Int) -> Result[Int, Int])? = None,
+  compare_publication? : ((
+    Int,
+    () -> Array[@host.ClientJournalPhysicalExactRow],
+  ) -> Result[Bool, Int])? = None,
   census_current? : (Int) -> Int64 = _ => -41L,
   target_cancellation? : Bool = false,
   reuse_proven_task_material? : Bool = false,
@@ -980,32 +937,9 @@ fn rebind_saved_result_originals(
   // Cancellation was already checked above, including the original full check
   // when no prior census was available. The physical import separately admits
   // only its own uninterrupted read-only transaction before comparing bodies.
-  let mut grouped = true
-  let mut index = 0
-  while index < retained.fences.length() {
-    if grouped &&
-      retained.fences[index].0 == "publication_contract" &&
-      match_group is Some(compare) {
-      match compare(index) {
-        Err(code) => return Err(code)
-        Ok(count) if count > 0 => {
-          index += count
-          continue
-        }
-        _ => grouped = false
-      }
-    }
-    let (table, key, revision, body) = retained.fences[index]
-    index += 1
-    match read_fence.unwrap_or(read)(table, key) {
-      Ok(Some(row)) if row.key == key &&
-        row.revision == revision &&
-        row.body == body => ()
-      Err(code) => return Err(code)
-      _ => return Err(-32)
-    }
-  }
-  Ok(())
+  @local_run.compare_local_sdk_saved_fence_rows(
+    retained.fences, read_fence.unwrap_or(read), compare_publication, -32,
+  )
 }
 
 ///|
