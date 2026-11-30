@@ -1275,10 +1275,12 @@ function publicationControl(moon: RuntimeBindings) {
       const modelCompilation = model === undefined ? undefined :
         originalInferRunJournalCompilation(model.material, model.prepared, compiled, definition, model.request);
       const originalDefinition = token(definition);
-      const originalRetention = token(retention);
       if (typeof originalDefinition !== 'object' || originalDefinition === null ||
-          typeof originalRetention !== 'object' || originalRetention === null ||
           moon.clientProgramCheckCompiledRunDefinition(value, originalDefinition) !== true) {
+        throw new TypeError('Foreign Client Values publication original');
+      }
+      const originalRetention = token(model !== undefined && typeof retention === 'function' ? retention() : retention);
+      if (typeof originalRetention !== 'object' || originalRetention === null) {
         throw new TypeError('Foreign Client Values publication original');
       }
       return modelCompilation === undefined ? write(value, originalDefinition, originalRetention) :

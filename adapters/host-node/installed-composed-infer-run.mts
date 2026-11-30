@@ -162,6 +162,7 @@ type Options = Readonly<{
   registry: unknown; values: string; fragment: string; ordered: string;
   computeConfigurations: Readonly<Record<string, unknown>> & Readonly<{local?: object}>;
   originalPreparation?: Original; managedPublication?: PublicationInputs['managedPublication'];
+  acceptedRetention?: PublicationInputs['acceptedRetention'];
 }>;
 
 export async function runInstalledComposedInfers({moon, control, preparedProgram, plan, selected,
@@ -169,7 +170,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
   submission, existingModel, modelClaim, assertCurrent = () => {},
   modelController, inferEvidence, checkpoints, prepareAcquisition, prepareRetainedCaptureAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid,
   storeAuthorityCid, now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-  originalPreparation, managedPublication}: Options) {
+  originalPreparation, managedPublication, acceptedRetention}: Options) {
   if (modelController === undefined) {
     throw new Error('InstalledComposedInferInputUnavailable');
   }
@@ -689,7 +690,7 @@ export async function runInstalledComposedInfers({moon, control, preparedProgram
     throw new Error('InstalledComposedInferOriginalObservationUnavailable');
   }
   publication = inferTaskPublicationPlan<Retention, Issued>({moon, control, preparedProgram, admitted: plan,
-    managedPublication,
+    managedPublication, acceptedRetention,
     assertCurrent() {
       assertCurrent();
       // Every actual component keeps its own Scope. Equal profile or Graph

@@ -106,6 +106,30 @@ test "same Request source-free Model module needs its original bound QueryTime" 
   let scope = prepare_request_model_read_scope(parent, input, plan).unwrap()
   complete_request_model_preparation(parent, input, plan).unwrap()
   let run = begin_request_model_managed_run(parent, request, scope).unwrap()
+  let retention_cid = "sha256:" + "1".repeat(64)
+  let data_cid = "sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563"
+  let metadata_cid = "sha256:" + "2".repeat(64)
+  let clock_cid = "sha256:" + "3".repeat(64)
+  fn initial(subject) {
+    issue_program_initial_retention(
+      run, prepared, subject, retention_cid, data_cid, "2026-11-01T00:00:00.000Z",
+      "2026-11-02T00:00:00.000Z", "2026-11-02T00:00:00.000Z", metadata_cid, "2026-11-07T00:00:00.000Z",
+      clock_cid, 65536, 8192, 64,
+    )
+  }
+  assert_true(initial(copied_request) is Err(ForeignOriginal))
+  let retention = initial(request).unwrap()
+  assert_eq(
+    @publication.result_retention_capture_bounds(
+      retention, retention_cid, metadata_cid, clock_cid, data_cid,
+    ),
+    Some(
+      (
+        "2026-11-01T00:00:00.000Z", "2026-11-02T00:00:00.000Z", "2026-11-02T00:00:00.000Z",
+        "2026-11-07T00:00:00.000Z",
+      ),
+    ),
+  )
   assert_true(retire_installed_managed_run(run) is Err(CleanupPending))
   assert_true(
     @publication_host.finish_client_model_read_scope(

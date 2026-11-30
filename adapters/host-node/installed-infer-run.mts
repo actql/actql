@@ -6,6 +6,7 @@ import {checked} from '../host-common/runtime-result.mjs';
 import {publishCompletedEffectFreeRun} from '../host-common/completed-run-publication.mjs';
 import {openNodeInferOperation} from './infer-operation.mjs';
 import {inferTaskPublicationPlan} from './local-values-plan.mjs';
+import {borrowNodeModelFirstWriteRetention} from './client-values-first-write.mjs';
 import {inferPublicationExecution} from './infer-result-publication.mjs';
 import {openNodeInferCaptureCustody} from './infer-capture-custody.mjs';
 import {runInstalledComposedInfers} from './installed-composed-infer-run.mjs';
@@ -226,6 +227,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
     if (selected === undefined || selected.graph !== plan.inferGraph) {
       throw new Error('InstalledInferSelectionMissing');
     }
+    const borrowRetention = (owner: PublicationInputs['managedPublication']) =>
+      borrowNodeModelFirstWriteRetention(plan, owner?.value, preparedProgram, owner?.request);
     let computeSuffix = selected.computeSuffix;
     if (selected.restoredRun === undefined && selected.components !== undefined) {
       if (typeof prepareOriginalModelRun !== 'function') {
@@ -242,7 +245,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         existingModel, modelClaim, assertCurrent, modelController, inferEvidence, checkpoints,
         prepareAcquisition, sourceAccessFor, sourceAdapterFor, namespaceId, authorityScopeCid, storeAuthorityCid,
         now, faultInjection, registry, values, fragment, ordered, computeConfigurations,
-        originalPreparation: original, managedPublication: model.managed});
+        originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     let directRequestModel: PreparedModelView | undefined, restoredRequestModel: ModelRecovery | undefined,
       managedPublication: PublicationInputs['managedPublication'];
@@ -293,7 +296,8 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
           acquiredInfer, replay, beginPhysicalWork, submission, existingModel, modelClaim, assertCurrent,
           modelController, inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
           namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
-          registry, values, fragment, ordered, computeConfigurations, originalPreparation: originalPreparation as Original, managedPublication});
+          registry, values, fragment, ordered, computeConfigurations, originalPreparation: originalPreparation as Original,
+          managedPublication, acceptedRetention: borrowRetention(managedPublication)});
       }
     }
     if (selected.restoredRun !== undefined) {
@@ -902,7 +906,7 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
         assertCurrent: () => {assertCurrent?.(); assertOriginalRuntime();}, modelController,
         inferEvidence, checkpoints, prepareAcquisition, sourceAccessFor, sourceAdapterFor,
         namespaceId, authorityScopeCid, storeAuthorityCid, now, faultInjection,
-        registry, values, fragment, ordered, computeConfigurations, originalPreparation: original, managedPublication: model.managed});
+        registry, values, fragment, ordered, computeConfigurations, originalPreparation: original, managedPublication: model.managed, acceptedRetention: borrowRetention(model.managed)});
     }
     if (restoredInput?.capturedContent !== undefined) {
       if (typeof prepareKeyedRecovery !== 'function' || typeof runContent?.recoverKeyed !== 'function') {
@@ -986,13 +990,14 @@ export function installNodeInferRun({moon, core, registry, values, fragment, ord
       ioNotification: (composedInput === undefined || directRequestModel !== undefined || restoredRequestModel !== undefined) &&
         selected.entryPersistence === 'async' ? createInferIoNotification() : undefined,
       retainOperation(value) { operation = value; }});
+    const acceptedRetention = borrowRetention(managedPublication);
     captureOwner = openNodeInferCaptureCustody({moon, control, operation: operation!,
       plan, store, storeAuthorityCid, replay: false, durableCalls: true, faultInjection,
       sourceEvidence: sources,
       publicationFor: ({issuance, modelEvidence}) => inferTaskPublicationPlan({
         moon, control, preparedProgram, admitted: plan, operation: operation! as Operation & PublicationInputs['operation'], issuance,
         modelEvidence, namespaceId, sourceEvidence: sources,
-        authorityScopeCid, storeAuthorityCid, now, managedPublication,
+        authorityScopeCid, storeAuthorityCid, now, managedPublication, acceptedRetention,
         assertCurrent() {
           assertCurrent?.(); assertOriginalRuntime();
           if (directRequestModel !== undefined) {

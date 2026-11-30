@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {installNodeValuesPlanFirstWrite, matchesNodeValuesFirstWritePlan} from './client-values-first-write.mjs';
+import {borrowNodeModelFirstWriteRetention, installNodeValuesPlanFirstWrite, matchesNodeValuesFirstWritePlan}
+  from './client-values-first-write.mjs';
 
 function fixture({sourceFree = false, missing = false} = {}) {
   const prepared = {}, request = {}, environment = {}, graph = {}, raw = {}, definitionToken = {};
@@ -309,7 +310,7 @@ test('installed Infer capture requires the same Request material constructor wit
 // MoonBit and physical SQLite tests separately keep the actual row contracts.
 test('Model first Write receives its held compilation and funds its materials before staging', () => {
   const f = fixture(), parent = {}, inputReceipt = {};
-  const material = {}, compilation = {}, policy = {original: {}}, staged = {};
+  const material = {}, compilation = {}, policy = {original: {}, dataPolicyCid: f.policy.cid}, staged = {}, managedRun = {};
   const ok = value => ({$tag: 1, _0: value});
   f.moon.clientProgramIssueRequestInferRunMaterials = () => ok({_0: material, _1: 'original-materials'});
   f.moon.clientProgramRequestProgramCompilationOriginal = () => compilation;
@@ -318,7 +319,7 @@ test('Model first Write receives its held compilation and funds its materials be
   const startedAt = '2026-11-30T00:00:00.000Z';
   const plan = Object.freeze({kind: 'infer', compiled: f.compiled, runDefinition: f.definition,
     requestIdentity: f.request, createdAt: startedAt, originalInferRun: original});
-  let writes = 0, mutations = 0, permits = false, quotes = [];
+  let writes = 0, mutations = 0, permits = false, quotes = [], issues = 0, selectedRetention;
   const body = new Uint8Array([1]);
   const rows = {
     matchExact: () => true,
@@ -328,6 +329,15 @@ test('Model first Write receives its held compilation and funds its materials be
     },
   };
   Object.assign(f.moon, {
+    clientProgramIssueNodeValuesInstalledRetention(owner, prepared, request, installed, issuedAt) {
+      assert.strictEqual(owner, managedRun);
+      assert.strictEqual(prepared, f.prepared);
+      assert.strictEqual(request, f.request);
+      assert.strictEqual(installed, policy.original);
+      assert.equal(issuedAt, startedAt);
+      issues++;
+      return ok(f.definitionToken);
+    },
     clientAdmitNodeValuesOriginal(prepared, compile, artifact, definition, request, _, __, ___, started, ...rest) {
       assert.strictEqual(prepared, f.prepared);
       assert.strictEqual(compile, f.raw);
@@ -359,21 +369,38 @@ test('Model first Write receives its held compilation and funds its materials be
     epoch: {},
     withPublisherInstallation(_, consume) { return consume({}, policy); },
   };
-  const firstWrite = installNodeValuesPlanFirstWrite(f.moon, journal, f.control);
-  const admission = {prepared: f.prepared, request: f.request, retention: f.definition, installedPolicy: policy,
+  const control = {...f.control, issueNodeValuesInstalledRetention(...args) {
+    selectedRetention = f.control.issueNodeValuesInstalledRetention(...args);
+    return selectedRetention;
+  }};
+  const firstWrite = installNodeValuesPlanFirstWrite(f.moon, journal, control);
+  const admission = {prepared: f.prepared, request: f.request, managedRun, installedPolicy: policy,
     maxRecords: 4, submissionObservedAt: 1000n, current: () => true,
     selectPublicationBinding: () => ({}), fundBody: () => true, fundDecode: () => true,
     fundConstruction: () => true,
     fundMaterials(...quote) { quotes.push(quote); return permits; }};
   assert.throws(() => firstWrite.model({...plan, originalInferRun: {...material}}, admission), /Foreign/u);
   assert.throws(() => firstWrite.model(plan, {...admission, installedPolicy: {...policy}}), /PlanUnavailable/u);
-  assert.equal(writes, 0);
+  const actualPolicy = f.moon.clientProgramCompiledRunEvaluationPolicy;
+  f.moon.clientProgramCompiledRunEvaluationPolicy = () => ({_0: 'data_policy', _1: 'another-policy', _2: '{}'});
+  assert.throws(() => firstWrite.model(plan, admission), /FirstWritePolicyMismatch/u);
+  f.moon.clientProgramCompiledRunEvaluationPolicy = actualPolicy;
+  assert.deepEqual([writes, issues], [0, 0]);
   assert.throws(() => firstWrite.model(plan, admission), {code: 'MoonBitHostFailure'});
+  const borrow = (owner = managedRun, prepared = f.prepared, request = f.request) =>
+    borrowNodeModelFirstWriteRetention(plan, owner, prepared, request);
+  assert.throws(() => borrow(), /PlanUnavailable/u);
   assert.deepEqual([writes, mutations, quotes], [1, 0, [[12n, 34n]]]);
   permits = true;
   const accepted = firstWrite.model(plan, admission);
   assert.strictEqual(accepted, staged);
   assert.equal(matchesNodeValuesFirstWritePlan(accepted, plan, f.request), true);
   assert.equal(matchesNodeValuesFirstWritePlan(accepted, {...plan}, f.request), false);
-  assert.deepEqual([writes, mutations, quotes], [2, 1, [[12n, 34n], [12n, 34n]]]);
+  assert.strictEqual(borrow().retention, selectedRetention);
+  assert.equal(borrow().dataPolicyCid, f.policy.cid);
+  assert.throws(() => borrow({}, f.prepared, f.request), /PlanUnavailable/u);
+  assert.throws(() => borrow(managedRun, {}, f.request), /PlanUnavailable/u);
+  assert.throws(() => borrow(managedRun, f.prepared, {}), /PlanUnavailable/u);
+  assert.throws(() => firstWrite.model(plan, admission), /PlanUnavailable/u);
+  assert.deepEqual([writes, mutations, issues, quotes], [2, 1, 1, [[12n, 34n], [12n, 34n]]]);
 });
