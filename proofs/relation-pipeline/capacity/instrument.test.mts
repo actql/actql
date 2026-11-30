@@ -57,7 +57,7 @@ test('optional package token ranges preserve the existing token DATA and exact l
   const ranged = tokens(packageFixture, false, true);
   assert.deepEqual(ranged.map(({begin, end, ...token}) => token), tokens(packageFixture));
   for (const token of ranged) {
-    const raw = packageFixture.slice(token.begin, token.end);
+    const raw = packageFixture.slice(token.begin!, token.end!);
     assert.deepEqual(tokens(raw), [{kind: token.kind, value: token.value}]);
   }
 });
@@ -93,7 +93,7 @@ test('injected package remains discoverable with real split target files in all 
 
 const path = 'src/execution_relation/producer_read_preparation.mbt';
 const original = readFileSync(new URL('../../../' + path, import.meta.url), 'utf8');
-const copy = mutations.find(entry => entry.name === 'handoff-copy-without-accounting');
+const copy = mutations.find(entry => entry.name === 'handoff-copy-without-accounting')!;
 assert.equal(copy.path, path);
 
 test('the handoff copy observer replaces the complete original return without nesting statements in a record', () => {

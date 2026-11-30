@@ -12,7 +12,7 @@ test('immutable name totals remain in the existing structural census', () => {
   for (const name of ['Fields', 'Schema']) {
     const record = census.sourceFields.find(item => item.struct === name);
     assert(record, `missing ${name} metadata owner`);
-    assert.equal(record.fieldTypes.name_bytes, 'Int');
+    assert.equal(record.fieldTypes!.name_bytes, 'Int');
   }
   assert.match(census.selectedCompletionMetadataScope, /not treated as zero-byte/);
 });

@@ -14,7 +14,7 @@ test('current source/ABI requests include aggregated state and padded captures',
 });
 test('the old ten-Ref layout and a portable target cannot enter current arithmetic',()=>{
   for(const mutate of [f=>f.count=3,f=>f.environments[0].requestedBytes=120,
-    f=>f.state.requestedBytes=0,f=>f.callbacks[0].requestedBytes=104]) {
+    f=>f.state.requestedBytes=0,f=>f.callbacks[0].requestedBytes=104] satisfies ((value: ReturnType<typeof fact>) => void)[]) {
     const f=fact();mutate(f);assert.throws(()=>inspectParentStartup(f,'native'));
   }
   for(const target of ['js','wasm'])assert.throws(()=>inspectParentStartup(fact(),target));

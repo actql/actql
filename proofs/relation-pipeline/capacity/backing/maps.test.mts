@@ -5,10 +5,11 @@ import { fixedCorpus } from '../../corpus.mjs';
 // The restricted capacity proof retains the complete six-descriptor cohort.
 import { corpusBaseline as registry, registry as currentRegistry } from '../../registry.mjs';
 import { registrations } from '../../obligations.mjs';
+import type {Case} from '../../engine.mjs';
 import { inputs, violation } from '../model.mjs';
 import { nativeUnitFixture } from './native-unit-fixture.mjs';
 const cases = fixedCorpus(registry, registrations).filter(c => c.steps.filter(s => s.op === 'distinct').length === 1);
-function observation(c, target = 'js') {
+function observation(c: Case, target = 'js') {
   const b = mapBounds(c, registry);
   return { faults: [{ kind: 'capacity observation', event: 'start',
     mapCapacity: b.capacity, mapEntries: b.entries,
@@ -24,10 +25,10 @@ test('empty and nonempty DISTINCT inputs retain the constructor table bound', ()
       assert.equal(result.allocationBytes, false); assert.equal(result.physicalBackingIdentityVerified, target === 'native');
       if (target === 'native') {
         const width = b.entries.inputOrdinals;
-        assert.equal(result.conditionalNativeRequestedExtent.currentBound, String(360 + 96 * width));
-        assert.equal(result.conditionalNativeRequestedExtent.replacementBound, undefined);
-        assert.equal(result.conditionalNativeRequestedExtent.unconditionalAllocationBytes, false);
-        assert(result.conditionalNativeRequestedExtent.remainingPremises.length > 0);
+        assert.equal(result.conditionalNativeRequestedExtent!.currentBound, String(360 + 96 * width));
+        assert.equal((result.conditionalNativeRequestedExtent as {replacementBound?: unknown}).replacementBound, undefined);
+        assert.equal(result.conditionalNativeRequestedExtent!.unconditionalAllocationBytes, false);
+        assert(result.conditionalNativeRequestedExtent!.remainingPremises.length > 0);
       } else assert.equal(result.conditionalNativeRequestedExtent, undefined);
     }
   }
@@ -35,8 +36,9 @@ test('empty and nonempty DISTINCT inputs retain the constructor table bound', ()
 test('actual native descriptor admission refuses missing backing identity, aliasing and byte relabeling', () => {
   const c = cases[0];
   for (const change of [e => delete e.nativeMaps,
-    e => e.nativeMaps.inputOrdinals.table = e.nativeMaps.bindingOrdinals.table,
-    e => e.nativeMaps.bindingOrdinals.requestedBytes = '0']) {
+    e => e.nativeMaps!.inputOrdinals.table = e.nativeMaps!.bindingOrdinals.table,
+    e => e.nativeMaps!.bindingOrdinals.requestedBytes = '0'] satisfies
+    ((fault: ReturnType<typeof observation>['faults'][number]) => unknown)[]) {
     const o = observation(c, 'native'); change(o.faults[0]);
     assert.throws(() => inspectPipelineMaps(c, o, registry, 'native', 'native'));
   }
@@ -47,7 +49,7 @@ test('allocation expansion, forbidden contents and shared metadata owners fail a
   const expanded = observation(c); expanded.faults[0].mapCapacity.inputOrdinals = 16;
   assert.equal(violation(expanded.faults[0]), 'Map buckets exceed the admitted constructor bound');
   assert.throws(() => inspectPipelineMaps(c, expanded, registry, 'js', 'js'), /constructor bound/);
-  const wrong = observation(c); wrong.faults[0].mapEntries.snapshot = 1;
+  const wrong = observation(c); (wrong.faults[0].mapEntries as Record<string, number>).snapshot = 1;
   assert.throws(() => inspectPipelineMaps(c, wrong, registry, 'js', 'js'), /independent DISTINCT contract/);
   const shared = observation(c); shared.faults[0].mapAliases.inputProjection = true;
   assert.throws(() => inspectPipelineMaps(c, shared, registry, 'native', 'native'), /unexpectedly alias/);
@@ -55,7 +57,7 @@ test('allocation expansion, forbidden contents and shared metadata owners fail a
 test('whole foreign target observations and missing fields are not substitutes', () => {
   const c = cases[0], o = observation(c);
   assert.throws(() => inspectPipelineMaps(c, o, registry, 'wasm', 'native'), /another target/);
-  delete o.faults[0].mapCapacity;
+  delete (o.faults[0] as Partial<typeof o.faults[number]>).mapCapacity;
   assert.throws(() => inspectPipelineMaps(c, o, registry, 'native', 'native'));
 });
 

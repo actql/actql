@@ -1,10 +1,16 @@
 // One local finite campaign; it never changes the complete part's obligations.
 import assert from 'node:assert/strict';
 import {mutationNamesByPart, logicalMutationNamesByPart} from './proof-parts.mjs';
-export const fixedJsAction = Object.freeze({id: 'pipeline-l-m0-fixed-js-campaign',
+type CampaignScope = Readonly<{
+  profile: string; mode: string; partId: string | null; revision: string | null;
+  targets: readonly string[];
+}>;
+type CampaignOptions = Partial<Omit<CampaignScope, 'targets'>>;
+type FixedJsAction = Readonly<{id: string; part: 'L-M0'; mode: 'fixed'; target: 'js'; phases: readonly string[]}>;
+export const fixedJsAction: FixedJsAction = Object.freeze({id: 'pipeline-l-m0-fixed-js-campaign',
   part: 'L-M0', mode: 'fixed', target: 'js', phases: Object.freeze(['mutated', 'pristine', 'post-restore'])});
 
-export function mutationCampaignScope(options = {}) {
+export function mutationCampaignScope(options: CampaignOptions = {}): CampaignScope {
   assert(options && typeof options === 'object' && !Array.isArray(options));
   assert(Object.keys(options).every(key => ['profile', 'mode', 'partId', 'revision'].includes(key)), 'Unknown campaign option');
   const {profile = 'full', mode = 'explore', partId = null, revision = null} = options;

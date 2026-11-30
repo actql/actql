@@ -7,8 +7,8 @@ import '../bounded-session/mutation-command.test.mjs';
 import '../bounded-session/mutation-detection.test.mjs';
 import {retirementCases, selectCases, retirementWitness, requireRetirementDetection, requireNormalLifetime} from './mutation-retirement.mjs';
 const root = new URL('../../', import.meta.url);
-const read = path => readFileSync(new URL(path, root), 'utf8');
-const old = ['reset-consumed-budget','omit-handoff-accounting','fresh-budget-for-next-child','cleanup-reenters-advance','handoff-failure-drops-children','pending-cleanup-reported-complete','cancel-not-forwarded-to-session','row-adapter-cumulative-as-delta','premature-chain-terminal'].map(id => [id]);
+const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
+const old = ['reset-consumed-budget','omit-handoff-accounting','fresh-budget-for-next-child','cleanup-reenters-advance','handoff-failure-drops-children','pending-cleanup-reported-complete','cancel-not-forwarded-to-session','row-adapter-cumulative-as-delta','premature-chain-terminal'].map(id => [id] as const);
 const all = [...old, ...retirementCases];
 test('default mutation plan retains nine original and all three retirement obligations', () => {
   assert.deepEqual(selectCases(all, []), all);
@@ -38,7 +38,7 @@ for(const [label,result,text] of [
   ['unrelated assertion',{status:1},output.replace(`${witness.suite}:${witness.line}:`,`${witness.suite}:${witness.line+1}:`)],
   ['unwrap failure',{status:1},output.replace('FAILED:','panicked:')],
   ['successful process',{status:0},output],
-]) test(`controlled retirement observation refuses ${label}`,()=>assert.throws(()=>requireRetirementDetection(result,text,witness)));
+] as const) test(`controlled retirement observation refuses ${label}`,()=>assert.throws(()=>requireRetirementDetection(result,text,witness)));
 
 const normalFixture = read(retirementCases[0][4]);
 // Synthetic validator inputs only. The real caller executes the entire Moon
@@ -58,7 +58,7 @@ for (const [label, fixture] of [
   ['missing required test', normalFixture.replace(`test "${retirementCases[0][5]}" {`, 'fn missing_case() {')],
   ['duplicate required test', normalFixture + `\ntest "${retirementCases[0][5]}" {}\n`],
   ['missing intended assertion', normalFixture.replace(retirementCases[0][6], 'assert_eq(unrelated, 1)')],
-]) test(`normal lifetime refuses ${label}`, () => {
+] as const) test(`normal lifetime refuses ${label}`, () => {
   assert.throws(() => requireNormalLifetime({status: 0}, normalOutput, fixture));
 });
 for (const [label, result, output] of [
@@ -71,6 +71,6 @@ for (const [label, result, output] of [
   ['compile failure', {status: 0}, 'Error: [3001] invalid source\n' + normalOutput],
   ['process error', {status: 0, error: new Error('failed')}, normalOutput],
   ['signal', {status: 0, signal: 'SIGTERM'}, normalOutput],
-]) test(`normal lifetime refuses ${label}`, () => {
+] as const) test(`normal lifetime refuses ${label}`, () => {
   assert.throws(() => requireNormalLifetime(result, output, normalFixture));
 });

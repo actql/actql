@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-export const sites = [
+export type MutationSite = {
+  name: string;
+  path: string;
+  before: string;
+  after: string;
+} & ({instrument: string; trace: string} | {instrument?: never; trace?: never});
+
+export const sites: MutationSite[] = [
   { name: 'handoff-wrong-port', path: 'src/connectors/local/relation_chain_input_preparation.mbt',
     before: '            cursor.owner,\n            cursor.step,\n            cursor.port,\n            cursor.owner,\n            output,',
     after: '            cursor.owner,\n            cursor.step,\n            cursor.port + 1,\n            cursor.owner,\n            output,',
@@ -11,7 +18,7 @@ export const sites = [
   },
 ];
 
-export function applyMutation(original, site) {
+export function applyMutation(original: string, site: MutationSite): string {
   assert.equal(original.split(site.before).length, 2, 'Mutation site must be unique');
   let changed = original.replace(site.before, site.after);
   if (site.instrument) {

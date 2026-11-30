@@ -29,7 +29,7 @@ test('slot admission rejects whole-target substitution and unsupported byte inte
   assert.throws(() => admitObservation('native', 'native', c, { ...f, highWater: 100, capacity: 64 }));
 });
 test('source correspondence requires the installed core, not just a compiler version string', () => {
-  const pin = JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url)));
+  const pin: Parameters<typeof checkCore>[1] = JSON.parse(readFileSync(new URL('../../../../toolchain.json', import.meta.url), 'utf8'));
   const core = process.env.MOON_HOME && process.env.MOON_HOME + '/lib/core';
   assert(core, 'Use the repository-pinned MOON_HOME');
   checkCore(core, pin);
@@ -53,16 +53,18 @@ test('capacity audit requires the actual three native Map extent propositions', 
   const start = source.indexOf('    assert.deepEqual(report.backingModel.command,');
   const end = source.indexOf('\n  }\n  admitClaim(report.claim);', start);
   assert(start > 0 && end > start);
-  const consume = Function('assert', 'hash', 'read', 'report', 'current', source.slice(start, end));
+  const consume = Function('assert', 'hash', 'read', 'report', 'current', source.slice(start, end)) as
+    (assertions: typeof assert, hashValue: typeof hash, read: (path: string) => Buffer,
+      original: typeof report, source: typeof current) => unknown;
   const log = ['6 array backing model propositions checked',
     '4 restricted Map model propositions checked',
     '3 conditional native Map extent propositions checked',
     '3 selected native Array extent propositions checked'].join('\n');
-  const hash = value => String(value);
+  const hash = (value: unknown) => String(value);
   const current = {digest: 'original fixture Source digest'};
   const report = {backingModel: {command: ['node', 'proofs/relation-pipeline/capacity/backing/check.mjs'],
     exit: 0, sourceDigest: current.digest, logPath: 'same-model.log', logDigest: hash(log)}};
-  const verify = (value, original = report) => consume(assert, hash, path => {
+  const verify = (value: string, original = report) => consume(assert, hash, path => {
     assert.equal(path, 'same-model.log'); return Buffer.from(value);
   }, original, current);
   verify(log);
