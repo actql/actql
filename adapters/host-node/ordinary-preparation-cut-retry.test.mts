@@ -14,24 +14,24 @@ function fixture(body = method) {
   const prepared = Object.freeze({}), original = Object.freeze({}), holder = Object.freeze({});
   let cuts = 0, returns = 0;
   const consumed = Object.assign(new Error('injected consumed-token settlement pending'), {code: 'CleanupPending'});
-  const state = {adopting: true, prepared, holder, parent: Object.freeze({}), context: {runtime: {
-    clientProgramPreparationBorrowRead(token) {
+  const state = {adopting: true, prepared: prepared as object | undefined, holder: holder as object | undefined, parent: Object.freeze({}), context: {runtime: {
+    clientProgramPreparationBorrowRead(token: unknown) {
       if(token!==holder)return undefined;
       cuts++;return prepared;
     },
-    clientProgramPreparationBorrowRetirementStarted(token) {
+    clientProgramPreparationBorrowRetirementStarted(token: unknown) {
       assert.equal(token,holder);return true;
     },
-    clientProgramPreparationBorrowReturn(token) {
+    clientProgramPreparationBorrowReturn(token: unknown) {
       assert.equal(token, holder); returns++; return {error: consumed};
     },
   }}};
-  const producer = {preparation: state, body: Object.freeze({}), request: Object.freeze({}), snapshotPublication: Object.freeze({})};
-  const run = {original, prepared, request: producer.request, producer};
+  const producer = {preparation: state, body: Object.freeze({}) as object | undefined, request: Object.freeze({}) as object | undefined, snapshotPublication: Object.freeze({}) as object | undefined};
+  const run = {original, prepared: prepared as object | undefined, request: producer.request, producer};
   const runs = new WeakMap([[prepared, run]]);
-  const fail = code => {throw Object.assign(new Error(code), {code});};
-  const checked = result => {if (result.error) throw result.error; return result.value;};
-  const cut = Function('runs', 'fail', 'checked', `return ({${body}}).severPreparation;`)(runs, fail, checked);
+  const fail = (code: string) => {throw Object.assign(new Error(code), {code});};
+  const checked = (result: {error?: unknown; value?: unknown}) => {if (result.error) throw result.error; return result.value;};
+  const cut = Function('runs', 'fail', 'checked', `return ({${body}}).severPreparation;`)(runs, fail, checked) as (prepared: object, original: object) => void;
   return {cut, prepared, original, state, producer, run, consumed, counts: () => ({cuts, returns})};
 }
 

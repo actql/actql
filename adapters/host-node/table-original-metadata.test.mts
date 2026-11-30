@@ -20,7 +20,7 @@ exec(compile(ast.Module(body=[method], type_ignores=[]), str(source), 'exec'), n
 generation = namespace['generation']
 `;
 
-function run(body) {
+function run(body: string) {
   const result = spawnSync(process.env.ACTQL_TABLE_PYTHON ?? 'python3',
     ['-I', '-B', '-c', original + body, catalog],
     {encoding: 'utf8', timeout: 10000, maxBuffer: 65536});
