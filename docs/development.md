@@ -27,10 +27,6 @@ MoonBit formatter. Complete the MoonBit setup below before running `check:spec`.
 
 ### Tracked JavaScript exceptions for the TypeScript cutover
 
-- The `focused-tests` job installs the pinned MoonBit toolchain before
-  `npm ci`. Its checkout bootstrap runs `scripts/setup-moonbit.mjs` and
-  imports `scripts/moonbit-installation.mjs` using Node built-ins.
-  [CI workflow](../.github/workflows/ci.yml)
 - The compiler binding generator emits the six
   `compiler-binding.generated.mjs` copies in its target list. The copies let
   independently installed packages use the same binding without resolving
@@ -66,7 +62,7 @@ Ubuntu 24.04. Git, curl and tar are required. Install the exact stable toolchain
 and matching core from [toolchain.json](../toolchain.json):
 
 ```sh
-node scripts/setup-moonbit.mjs
+node --experimental-strip-types scripts/setup-moonbit.mts
 export MOON_HOME="$PWD/.toolchains/moonbit-$(node -p "require('./toolchain.json').version")"
 export PATH="$MOON_HOME/bin:$PATH"
 moon version --all

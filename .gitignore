@@ -3688,6 +3688,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/unaliased-column-origin.mjs
 /scripts/fixtures/union-budget-source-input.d.mts
 /scripts/fixtures/union-budget-source-input.mjs
+/scripts/setup-moonbit.mjs
+/scripts/setup-moonbit.d.mts
+/scripts/moonbit-installation.mjs
+/scripts/moonbit-installation.d.mts
 /scripts/moonbit-environment.test.mjs
 /scripts/moonbit-environment.test.d.mts
 /scripts/native-local-cleanup-order.test.mjs

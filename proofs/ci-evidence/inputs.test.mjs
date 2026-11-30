@@ -42,7 +42,7 @@ test('unrelated source and provenance changes preserve a closed Session input id
 test('migrated tooling binds Git-authored TypeScript, its compiler inputs and no emitted aliases', () => {
   const files = new Map(base);
   const moved = ['scripts/test-execution', 'scripts/packed-query-evidence', 'scripts/ci-artifact-reader',
-    'scripts/ci-main-base', 'scripts/ci-targets'];
+    'scripts/ci-main-base', 'scripts/ci-targets', 'scripts/setup-moonbit', 'scripts/moonbit-installation'];
   const extra = ['scripts/test-execution-reporter.mts', 'scripts/ci-core-partitions.mts',
     'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts'];
   for (const stem of moved) {
@@ -66,7 +66,8 @@ test('migrated tooling binds Git-authored TypeScript, its compiler inputs and no
     const missing = new Map(files); missing.delete(path);
     assert(inventory(missing).unresolved.includes(`missing source input: ${path}`));
   }
-  for (const path of ['scripts/ci-artifact-reader.mjs', 'scripts/ci-targets.mjs']) {
+  for (const path of ['scripts/ci-artifact-reader.mjs', 'scripts/ci-targets.mjs',
+    'scripts/setup-moonbit.mjs', 'scripts/moonbit-installation.mjs']) {
     const ambiguous = new Map(files); ambiguous.set(path, 'tracked duplicate');
     assert(inventory(ambiguous).unresolved.includes(`ambiguous authored tooling input: ${path}`));
     assert.equal(compareInputs(typed, inventory(ambiguous)).eligible, false);

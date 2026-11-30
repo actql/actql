@@ -88,6 +88,8 @@ const migratedTooling = new Map([
   ['scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.mts'],
   ['scripts/ci-main-base.mjs', 'scripts/ci-main-base.mts'],
   ['scripts/ci-targets.mjs', 'scripts/ci-targets.mts'],
+  ['scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts'],
+  ['scripts/moonbit-installation.mjs', 'scripts/moonbit-installation.mts'],
 ]);
 export const typescriptPreparationInputs = Object.freeze([
   'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts',

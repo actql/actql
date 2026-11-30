@@ -183,7 +183,7 @@ const pythonWheelInputs = new Set([
   'scripts/compile-python-local-image.py', 'scripts/python_release_cohort.py',
   'scripts/prepare-python-local-runtime.py', 'scripts/generate-local-wasm-abi.py',
   'scripts/python_interface_inventory.py', 'scripts/release-version.mjs', 'scripts/release-version.mts',
-  'scripts/setup-moonbit.mjs', 'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
+  'scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts', 'toolchain.json', 'moon.mod', 'package.json', 'package-lock.json',
 ]);
 const wheelPlatforms = Object.freeze([
   Object.freeze({platform: 'linux-x64', runner: 'ubuntu-24.04', system: 'Linux', architecture: 'x86_64'}),
@@ -191,7 +191,8 @@ const wheelPlatforms = Object.freeze([
 ]);
 const platformBuildInputs = new Set([
   '.github/actions/setup-toolchain/action.yml',
-  'scripts/setup-moonbit.mjs', 'scripts/moonbit-installation.mjs',
+  'scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts',
+  'scripts/moonbit-installation.mjs', 'scripts/moonbit-installation.mts',
   'toolchain.json', 'moon.mod', 'moon.lock',
 ]);
 const wheelBuildInputs = new Set([
