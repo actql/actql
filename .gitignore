@@ -7220,3 +7220,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/package-configurations.d.mts
 /proofs/bounded-session/action-inputs.mjs
 /proofs/bounded-session/action-inputs.d.mts
+
+/scripts/graph-refusal-classification-source-input.test.mjs
+/scripts/graph-refusal-classification-source-input.test.d.mts

@@ -1,10 +1,3 @@
-import {graphAnyDirectionRefusals as historicalgraphAnyDirectionRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-any-direction-source-input.mjs';
-import {graphAbbreviatedRefusals as historicalgraphAbbreviatedRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-abbreviated-edge-source-input.mjs';
-import {graphQuantifierFormsRefusals as historicalgraphQuantifierFormsRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-quantifier-forms-source-input.mjs';
-import {graphEdgePredicateRefusals as historicalgraphEdgePredicateRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-edge-predicate-source-input.mjs';
-import {graphHopNodePredicateRefusals as historicalgraphHopNodePredicateRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-hop-node-predicate-source-input.mjs';
-import {graphDifferenceSourceRefusals as historicalgraphDifferenceSourceRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-difference-source-input.mjs';
-import {graphEqualitySourceRefusals as historicalgraphEqualitySourceRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-refusal-inputs/graph-equality-source-input.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
@@ -12,7 +5,6 @@ import test from 'node:test';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 import {graphSourceRefusals} from './fixtures/graph-source-input.mjs';
 import {subgraphSourceRefusals} from './fixtures/subgraph-source-input.mjs';
-import {subgraphSourceRefusals as historicalSubgraphRefusals} from '../reviews/2026-10-11-with-carrier-cutover/pre-with-subgraph-source-input.mjs';
 import {graphAnyDirectionRefusals} from './fixtures/graph-any-direction-source-input.mjs';
 import {graphAbbreviatedRefusals} from './fixtures/graph-abbreviated-edge-source-input.mjs';
 import {graphQuantifierFormsRefusals} from './fixtures/graph-quantifier-forms-source-input.mjs';
@@ -52,27 +44,31 @@ const originals = [
   ['graph-equality-missing-argument', '8f2bb722afd70d2e45d0fdc7dc1397daee259e3838184ba7ffb3312781576d77', false],
   ['graph-equality-extra-argument', '1aec74bc5fd9a9ccee77380876878bfa64926d6600f1a9af43818461a73d85a7', false],
   ['graph-equality-graph-call-after-transition', '2460ffb2a2bab8d2a1a3345ec1efd8c162329f85999137cfa524eb93dff44f83', false],
-];
+] as const;
 // Retired authored sources remain immutable evidence, not accepted callers.
-const historicalCore = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-core-source-input.json', import.meta.url), 'utf8'));
-const historicalRows = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-row-source-input.json', import.meta.url), 'utf8'));
-const historicalOperations = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-operation-source-input.json', import.meta.url), 'utf8'));
+type Refusal = {name: string; text: string; expectedCode?: string};
+type HistoricalGroup = 'anyDirection' | 'abbreviatedEdge' | 'quantifierForms' | 'edgePredicate' | 'hopNodePredicate' | 'difference' | 'equality' | 'subgraph';
+const historicalRefusals: Record<HistoricalGroup, Refusal[]> = JSON.parse(readFileSync(
+  new URL('../reviews/2026-10-11-with-carrier-cutover/historical-graph-refusal-inputs.json', import.meta.url), 'utf8'));
+const historicalCore: {graph: {refusals: Refusal[]}} = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-core-source-input.json', import.meta.url), 'utf8'));
+const historicalRows: {refusals: Refusal[]} = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-row-source-input.json', import.meta.url), 'utf8'));
+const historicalOperations: {groups: {diagnostics: {refusals: Refusal[]}}} = JSON.parse(readFileSync(new URL('../reviews/2026-10-11-with-carrier-cutover/pre-with-graph-operation-source-input.json', import.meta.url), 'utf8'));
 const cases = new Map([
   ...historicalCore.graph.refusals,
-  ...historicalSubgraphRefusals.map(item => ({...item,
+  ...historicalRefusals.subgraph.map(item => ({...item,
     ...(item.name === 'subgraph-common-where-selector-gap' ? {expectedCode:'ClientProgramImplementationLimit'} : {})})),
-  ...historicalgraphAnyDirectionRefusals,
-  ...historicalgraphAbbreviatedRefusals,
-  ...historicalgraphQuantifierFormsRefusals,
-  ...historicalgraphEdgePredicateRefusals,
-  ...historicalgraphHopNodePredicateRefusals,
+  ...historicalRefusals.anyDirection,
+  ...historicalRefusals.abbreviatedEdge,
+  ...historicalRefusals.quantifierForms,
+  ...historicalRefusals.edgePredicate,
+  ...historicalRefusals.hopNodePredicate,
   ...historicalRows.refusals,
   ...historicalOperations.groups.diagnostics.refusals,
-  ...historicalgraphDifferenceSourceRefusals,
-  ...historicalgraphEqualitySourceRefusals,
+  ...historicalRefusals.difference,
+  ...historicalRefusals.equality,
 ].map(item => [item.name, item]));
 
-const currentCases = new Map([...graphSourceRefusals,...subgraphSourceRefusals,...graphAnyDirectionRefusals,...graphAbbreviatedRefusals,...graphQuantifierFormsRefusals,...graphEdgePredicateRefusals,...graphHopNodePredicateRefusals,...graphRowSourceRefusals,...graphDiagnosticSourceRefusals,...graphDifferenceSourceRefusals,...graphEqualitySourceRefusals].map(item=>[item.name,item]));
+const currentCases = new Map<string, Refusal>([...graphSourceRefusals,...subgraphSourceRefusals,...graphAnyDirectionRefusals,...graphAbbreviatedRefusals,...graphQuantifierFormsRefusals,...graphEdgePredicateRefusals,...graphHopNodePredicateRefusals,...graphRowSourceRefusals,...graphDiagnosticSourceRefusals,...graphDifferenceSourceRefusals,...graphEqualitySourceRefusals].map(item=>[item.name,item]));
 
 test('only independently proven Graph support gaps gain exact implementation-limit expectations', () => {
   assert.equal(originals.filter(([, , gap]) => gap).length, 10);
@@ -94,6 +90,7 @@ test('WITH Graph row refusals preserve their existing rejection policy', () => {
   assert.equal(graphRowSourceRefusals.length, historicalRows.refusals.length);
   for (const current of graphRowSourceRefusals) {
     const previous = historicalRows.refusals.find(input => input.name === current.name);
+    assert.ok(previous, current.name);
     const {text: oldText, ...oldPolicy} = previous;
     const {text, ...policy} = current;
     assert.deepEqual(policy, oldPolicy);
@@ -107,6 +104,7 @@ test('WITH Graph core refusals preserve independent rejection policy', () => {
   assert.equal(graphSourceRefusals.length, historicalCore.graph.refusals.length);
   for (const current of graphSourceRefusals) {
     const previous = historicalCore.graph.refusals.find(item => item.name === current.name);
+    assert.ok(previous, current.name);
     const {text: oldText, ...oldPolicy} = previous;
     const {text, ...policy} = current;
     assert.deepEqual(policy, oldPolicy, current.name);
@@ -126,7 +124,9 @@ test('WITH diagnostic refusals retain complete input policy', () => {
     // This new refusal enforces the adopted degree node_id contract; it has
     // no retired DATA caller whose policy could be compared here.
     if (current.name === 'graph-diagnostics-legacy-degree-column') continue;
-    const {text: oldText, ...oldPolicy} = historicalOperations.groups.diagnostics.refusals.find(item => item.name === current.name);
+    const previous = historicalOperations.groups.diagnostics.refusals.find(item => item.name === current.name);
+    assert.ok(previous, current.name);
+    const {text: oldText, ...oldPolicy} = previous;
     const {text, ...policy} = current;
     assert.deepEqual(policy, oldPolicy);
     assert.notEqual(text, oldText);
@@ -138,8 +138,8 @@ test('WITH diagnostic refusals retain complete input policy', () => {
 // The input grammar changes; the independent refusal policy does not.
 test('current subgraph callers retain the independently pinned refusal policy',()=>{
   for(const name of ['subgraph-common-where-selector-gap','subgraph-after-relation-transition']){
-    const current=subgraphSourceRefusals.find(item=>item.name===name);
-    const old=historicalSubgraphRefusals.find(item=>item.name===name);
+    const current: Refusal | undefined = subgraphSourceRefusals.find(item=>item.name===name);
+    const old=historicalRefusals.subgraph.find(item=>item.name===name);
     assert.ok(current&&old,name);
     assert.notEqual(current.text,old.text);
     assert.ok(current.text.startsWith('WITH '));
