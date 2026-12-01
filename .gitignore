@@ -7554,3 +7554,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/host-node/local-checkpoint-capability.test.mjs
 /adapters/host-node/local-checkpoint-capability.test.d.mts
+
+/scripts/ranking-fusion-identity.test.mjs
+/scripts/ranking-fusion-identity.test.d.mts
+/scripts/temporal-join-current-preimages-oracle.mjs
+/scripts/temporal-join-current-preimages-oracle.d.mts

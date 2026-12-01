@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {currentValuesPreimages} from './ranking-fusion-current-preimages-oracle.mjs';
+import {currentValuesPreimages} from './temporal-join-current-preimages-oracle.mjs';
 import {rankingFusionIdentityOracle} from './ranking-fusion-identity-oracle.mjs';
-const read=path=>JSON.parse(readFileSync(path,'utf8'));
+type StoredPreimages = ReturnType<typeof currentValuesPreimages>;
+const read = (path: string): StoredPreimages => JSON.parse(readFileSync(path, 'utf8')) as StoredPreimages;
 test('ranking syntax retains the complete current parent and changes grammar-bound Runs only',()=>{
  const before=read('scripts/fixtures/pre-ranking-fusion-values-identities.json');
  assert.equal(before.source_revision,'b3a0cfafffeee515fcceb8a5ae59f1b4f63ca617');

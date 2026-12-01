@@ -3,12 +3,20 @@
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {valuesDependencyOracle, valuesProgramOracle} from './client-values-dependency-oracle.mjs';
-const read=path=>JSON.parse(readFileSync(path,'utf8'));
-const canonical=value=>Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
-const cid=value=>'sha256:'+createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-const seal=(body,field)=>({...body,[field]:cid(body)});
-const pin=hex=>'sha256:'+hex;
-const fixed=read('scripts/fixtures/submitted-nearest-join-values-identities.json');
+const read = <Data = unknown,>(path: string): Data => JSON.parse(readFileSync(path, 'utf8')) as Data;
+const canonical = (value: unknown): unknown => Array.isArray(value)?value.map(canonical):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical((value as Record<string, unknown>)[key])])):value;
+const cid = (value: unknown) => 'sha256:'+createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
+const seal = <Body extends object, Key extends string>(body: Body, field: Key): Body & Record<Key, string> =>
+  ({...body, [field]: cid(body)} as Body & Record<Key, string>);
+const pin = (hex: string) => 'sha256:'+hex;
+type FixedValuesPreimages = {run_preimages: {
+  executable: {execution_material: {check_environment_cid: string; invocation_bindings_cid: string;
+    parameter_values_cid: string; program: unknown};
+    nodes: {pipeline: {steps: {params: {rows: unknown; schema: unknown}}[]}}[];
+    bound_witnesses: {role: string; source: {policy_cid: string}}[]};
+  compiled: {aoa_logical_cid: string};
+}};
+const fixed = read<FixedValuesPreimages>('scripts/fixtures/submitted-nearest-join-values-identities.json');
 const material=fixed.run_preimages.executable.execution_material;
 const environment=material.check_environment_cid;
 const bindings=material.invocation_bindings_cid;
@@ -16,11 +24,13 @@ const parameterValues=material.parameter_values_cid;
 const program=material.program;
 const logical=fixed.run_preimages.compiled.aoa_logical_cid;
 const {rows,schema}=fixed.run_preimages.executable.nodes[0].pipeline.steps[0].params;
-const policy=fixed.run_preimages.executable.bound_witnesses.find(w=>w.role==='host_ceiling').source.policy_cid;
-const ceiling=measure=>seal({version:'actql-bound-witness/0.1',dependencies:[policy],derivation:{op:'source'},law_id:`actql.host.artifact-${measure}`,role:'host_ceiling',source:{field:`max_artifact_${measure}`,kind:'host_policy',policy_cid:policy},unit:measure,value:1000},'witness_cid');
+const policy=fixed.run_preimages.executable.bound_witnesses.find(w=>w.role==='host_ceiling')!.source.policy_cid;
+type Measure = 'rows' | 'bytes';
+const ceiling = (measure: Measure) => seal({version:'actql-bound-witness/0.1',dependencies:[policy],derivation:{op:'source'},law_id:`actql.host.artifact-${measure}`,role:'host_ceiling',source:{field:`max_artifact_${measure}`,kind:'host_policy',policy_cid:policy},unit:measure,value:1000},'witness_cid');
 const rowCeiling=ceiling('rows'),byteCeiling=ceiling('bytes');
-const limit=(measure,candidates,maximum,unit)=>seal({version:'actql-resolved-limit/0.1',author_guard_binding:'absent',breach:'fail',candidates,effective_max:maximum,enforcement:'engine_atomic',subject_ref:`unit:${unit}#/results/rows/${measure}`,unit:measure},'resolved_limit_cid');
-function vector(grammar, aoa, dependencies, barrierCid, identity, {canonicalCandidates=true}={}) {
+const limit = (measure: Measure, candidates: readonly object[], maximum: number, unit: string) => seal({version:'actql-resolved-limit/0.1',author_guard_binding:'absent',breach:'fail',candidates,effective_max:maximum,enforcement:'engine_atomic',subject_ref:`unit:${unit}#/results/rows/${measure}`,unit:measure},'resolved_limit_cid');
+function vector(grammar: string, aoa: string, dependencies: ReturnType<typeof valuesDependencyOracle>,
+    barrierCid: string, identity: ReturnType<typeof valuesProgramOracle>, {canonicalCandidates=true}={}) {
   const {programCid, semanticsCid} = identity;
   const {unit,proof,resultPlan} = dependencies;
   const upper = seal({version: 'actql-bound-witness/0.1', dependencies: [proof],
@@ -76,11 +86,12 @@ function vector(grammar, aoa, dependencies, barrierCid, identity, {canonicalCand
   return {template, executable, compiled, run};
 }
 
-export function currentValuesPreimages(grammar,sourceRevision) {
+export function currentValuesPreimages<Grammar extends {grammar_manifest_cid: string}>(grammar: Grammar,
+    sourceRevision: string) {
   const values_dependencies=valuesDependencyOracle();
   const program_identity=valuesProgramOracle();
   const aoa_contract_cid=cid(read('spec/contracts/actql-aoa.json'));
-  const barrier_contract_manifest_cid=read('spec/manifests/actql-barrier-contracts-0.1.json').barrier_contract_manifest_cid;
+  const barrier_contract_manifest_cid=read<{barrier_contract_manifest_cid: string}>('spec/manifests/actql-barrier-contracts-0.1.json').barrier_contract_manifest_cid;
   return {source_revision:sourceRevision,prepared:false,grammar,values_dependencies,program_identity,
     aoa_contract_cid,barrier_contract_manifest_cid,
     run_preimages:vector(grammar.grammar_manifest_cid,aoa_contract_cid,values_dependencies,barrier_contract_manifest_cid,program_identity)};
