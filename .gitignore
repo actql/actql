@@ -8264,6 +8264,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/read-compute-effect.acceptance.test.d.mts
 /adapters/connectors/salesforce/test/update-effect.acceptance.test.mjs
 /adapters/connectors/salesforce/test/update-effect.acceptance.test.d.mts
+/adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.mjs
+/adapters/connectors/salesforce/test/installed-salesforce-effect.host.test.d.mts
 /adapters/connectors/salesforce/test/cross-version/generate-update-state.mjs
 /adapters/connectors/salesforce/test/cross-version/generate-update-state.d.mts
 /adapters/connectors/salesforce/test/cross-version/run-cross-version.mjs

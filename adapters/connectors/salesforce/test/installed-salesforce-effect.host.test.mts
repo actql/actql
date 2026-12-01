@@ -5,16 +5,17 @@ import assert from 'node:assert/strict';
 // The public update acceptance runs with the installed Effect's Host tests.
 import './update-effect.acceptance.test.mjs';
 import {execFileSync} from 'node:child_process';
-import {generateKeyPairSync, sign} from 'node:crypto';
+import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {mkdir, mkdtemp, readFile, readdir, rm} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {DatabaseSync} from 'node:sqlite';
 import {fileURLToPath} from 'node:url';
-import {connect, getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {connect, getSubmissionOutcome, type CheckpointSummary, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
 import {openInstalledRemoteHttpHost} from
   '../../../host-node/embedded-local.mjs';
@@ -26,10 +27,63 @@ import {effectProgram, installedEffect, moon, salesforceMoon} from
   './installed-salesforce-effect.fixture.mjs';
 import {installSalesforceAuthorization, installedSalesforceSiteBinding,
   loadInstalledSalesforceSite} from '../host/installed-salesforce-site.mjs';
+import type {createAuthorizationGate} from '../../../host-common/authorization-gate.mjs';
 import {recordCheckpointApproval} from '../../../host-common/checkpoint-approval.mjs';
 import {releaseCompletedRunPreparedPayloads, isCompletedEffectfulPublicationCleanupFailure} from
   '../../../host-common/completed-run-publication.mjs';
 import {completeInterruptedEffectRun} from '../../../host-node/effect-run-completion.mjs';
+
+type Installation = Awaited<ReturnType<typeof installedEffect>>;
+type FixtureOptions = NonNullable<Parameters<typeof installedEffect>[1]>;
+type HostOptions = Parameters<typeof openInstalledRemoteHttpHost>[0];
+type HostAuthorization = NonNullable<HostOptions['authorization']>;
+type EffectSite = ReturnType<typeof createInstalledEffectSite>;
+type EffectHooks = ReturnType<typeof salesforceEffectSiteHooks>;
+type ExecuteFacts = Parameters<EffectSite['execute']>[0];
+type ResumeFacts = Parameters<EffectSite['resume']>[0];
+type ExecutionResult = Awaited<ReturnType<EffectSite['execute']>>;
+type ExecutionCustody = Parameters<ExecuteFacts['retainExecution']>[0];
+type CapturedStage = NonNullable<Awaited<ReturnType<EffectHooks['prepareCaptured']>>>;
+type HookFacts = Parameters<EffectHooks['prepareCaptured']>[0];
+type RefreshInput = Parameters<CapturedStage['apply']['refreshPreflight']>[0];
+type StoredResultOwner = CapturedStage['storedResults']['results'][number]['prepared'];
+type PublicationExecution = NonNullable<CapturedStage['publication']['execution']>;
+type OpenComputation = ExecuteFacts['openComputation'];
+type StoreCapacity = {storedBytes: number | bigint; objectCount: number};
+type Store = ExecuteFacts['store'] & {status(): StoreCapacity};
+type FactSet = ExecuteFacts & ResumeFacts;
+type Editable<T> = {-readonly [Key in keyof T]: T[Key]};
+type EffectPath = 'execute' | 'resume';
+type CleanupOwner = {close(): unknown; cleanup?(): unknown; cleanupPending?(): boolean};
+type OwnerCalls = {name: string; close: number; cleanup: number; completed: boolean};
+type CaptureTrace = {failure?: CleanupFailure; prepared: StoredResultOwner[]; stage?: CapturedStage;
+  custody?: ExecutionCustody; result?: ExecutionResult; terminalRelease?: boolean; store?: Store};
+type Diagnostic = {name: string; detail: unknown};
+type GateResult = 'allow' | 'deny' | 'delegate';
+type Configuration = {commit?: GateResult; read?: GateResult; denied?: string[]};
+type SiteFault = {hooks?(hooks: EffectHooks): EffectHooks;
+  facts?<T extends object>(facts: T, path: 'execute' | 'resume'): T;
+  observeResult?(result: ExecutionResult): unknown; observeFailure?(error: unknown): unknown};
+type Decide = NonNullable<NonNullable<Parameters<typeof createAuthorizationGate>[0]>['decide']>;
+type DecisionCall = {view: Parameters<Decide>[0]; signal: AbortSignal; settle(value: unknown): void};
+type RemoteOptions = Partial<Pick<HostOptions, 'beforeDispatch'>> &
+  {decide?: Decide; resumeAfterAnswer?: boolean; configuration?: string; loseResolveReply?: boolean;
+    decisionOptions?: Partial<HostAuthorization>; instrument?: SiteFault};
+type Client = Awaited<ReturnType<typeof connect>>;
+type ReplyDecision = Extract<Parameters<Client['resolveCheckpoints']>[0][number], {decision: string}>['decision'];
+type SignedAnswers = Awaited<ReturnType<Client['resolveCheckpoints']>>['signed'];
+type Execution = Awaited<ReturnType<Client['startSource']>>;
+type RunCheckpointSubject = Extract<CheckpointSummary['subject'], {runId: string}>;
+type Site = Awaited<ReturnType<typeof loadInstalledSalesforceSite>>;
+type TargetParameters = Parameters<Site['admitCheckpointEffectTargetRead']>;
+type CleanupHandle = {status(): {pending: readonly string[]}; retry(): Promise<unknown>};
+type Setup = Awaited<ReturnType<typeof setup>>;
+type ObservedFailure = Error & {code?: string; authorization?: unknown; cleanupPending?: boolean;
+  primaryFailure?: ObservedFailure; cause?: ObservedFailure; completionFailure?: unknown; cleanupDiagnostic?: unknown;
+  cleanupHandle?: CleanupHandle; cleanupErrors?: (ObservedFailure & {owner: string; error?: ObservedFailure})[];
+  failures?: {cleanup?: ObservedFailure}[]};
+type CleanupFailure = ObservedFailure & {cleanupHandle: CleanupHandle};
+type LostResolution = ObservedFailure & {signed: SignedAnswers};
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-effect-host');
@@ -54,7 +108,7 @@ const owner = userInfo().username;
 const orgId = '00D000000000001EAA';
 const connection = `salesforce:${orgId}`;
 const resources = ['Other_Record__c', 'Test_Record__c'];
-function hostConfiguration({commit = 'delegate', read = 'allow', denied = []} = {}) {
+function hostConfiguration({commit = 'delegate', read = 'allow', denied = []}: Configuration = {}) {
   const entries = [
     ...resources.flatMap(resource => [
       {entry_id: `${resource.toLowerCase().replaceAll('_', '-')}-effect`,
@@ -81,19 +135,19 @@ function hostConfiguration({commit = 'delegate', read = 'allow', denied = []} = 
 
 const reviewerKeys = generateKeyPairSync('ed25519');
 const hostKeys = generateKeyPairSync('ed25519');
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
+const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
 const reviewers = [{keyId: 'reviewer-key', reviewerId: 'reviewer',
   principalId: 'reviewer-principal', publicKey: pem(reviewerKeys.publicKey)}];
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+  sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 const tokens = new Map([['owner-token', owner],
   ['reviewer-token', 'reviewer-principal']]);
 
 // One Host process over `directory` with the installed Effect as loaded now.
-async function remoteHost(t, installation, directory, {configuration,
+async function remoteHost(t: TestContext, installation: Installation, directory: string, {configuration,
   resumeAfterAnswer = true, beforeDispatch, decide, loseResolveReply = false,
-  decisionOptions = {}, instrument} = {}) {
+  decisionOptions = {}, instrument}: RemoteOptions = {}) {
   // The Host and its installed Site run under the same account text.
   const effect = await installation.load({
     accountConfigurationWire: configuration});
@@ -102,9 +156,9 @@ async function remoteHost(t, installation, directory, {configuration,
   // evidence across these restarts; an arbitrary fixture Buffer cannot
   // replace the Result constructor's independently selected original key.
   const site = createInstalledEffectSite({
-    ...(instrument?.hooks?.(hooks) ?? hooks)});
+    ...(instrument?.hooks?.(hooks) ?? hooks)} as unknown as Parameters<typeof createInstalledEffectSite>[0]);
   const effectInstallation = {...site,
-    async execute(facts) {
+    async execute(facts: ExecuteFacts) {
       try {
         const result = await site.execute(instrument?.facts?.(facts, 'execute') ?? facts);
         instrument?.observeResult?.(result);
@@ -112,34 +166,35 @@ async function remoteHost(t, installation, directory, {configuration,
       }
       catch (error) { instrument?.observeFailure?.(error); throw error; }
     },
-    async resume(facts) {
+    async resume(facts: ResumeFacts) {
     try { return await site.resume(instrument?.facts?.(facts, 'resume') ?? facts); }
     catch (error) {
-      diagnostics.push({name: 'resume_error', detail: {code: error.code,
-        authorization: error.authorization}});
+      diagnostics.push({name: 'resume_error', detail: {code: (error as ObservedFailure).code,
+        authorization: (error as ObservedFailure).authorization}});
       throw error;
     }
   }};
-  let host;
+  let host: Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
   try {
     host = await openInstalledRemoteHttpHost({
     directory: join(directory, 'state'),
-    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+    authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
     beforeDispatch, effectInstallation,
     authorization: {accountConfiguration: configuration, reviewers, decide,
       ...decisionOptions,
-      observe: (name, detail) => diagnostics.push({name,
-        detail: detail?.stack ?? detail?.code ?? detail}),
+      observe: (name: string, detail: unknown) => diagnostics.push({name,
+        detail: (detail as ObservedFailure | undefined)?.stack ?? (detail as ObservedFailure | undefined)?.code ?? detail}),
       reviewReaders: [], resumeAfterAnswer,
       hostKey: {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)}}});
   } catch (failure) {
+    const observed = failure as ObservedFailure | undefined;
     // Observe only this fresh fixture's original initializer refusal; no
     // retained input, credential, Store payload or previous state is read.
     t.diagnostic(JSON.stringify({fixture: 'Salesforce Remote Host original initialization',
-      code: failure?.code, primaryCode: failure?.primaryFailure?.code,
-      primaryStack: failure?.primaryFailure?.stack,
-      causeCode: failure?.cause?.code, cleanupPending: failure?.cleanupPending,
-      cleanup: failure?.cleanupErrors?.map(({owner, error}) => ({owner, code: error?.code}))}));
+      code: observed?.code, primaryCode: observed?.primaryFailure?.code,
+      primaryStack: observed?.primaryFailure?.stack,
+      causeCode: observed?.cause?.code, cleanupPending: observed?.cleanupPending,
+      cleanup: observed?.cleanupErrors?.map(({owner, error}) => ({owner, code: error?.code}))}));
     throw failure;
   }
   let dropped = false;
@@ -151,13 +206,13 @@ async function remoteHost(t, installation, directory, {configuration,
     }
     return host.handler(request, response);
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   let closed = false, serverClosed = false;
   const close = async () => {
     if (closed) return;
     if (!serverClosed) {
       server.closeAllConnections?.();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<Error | undefined>(resolve => server.close(resolve));
       serverClosed = true;
     }
     const remaining = await host.close();
@@ -166,13 +221,13 @@ async function remoteHost(t, installation, directory, {configuration,
     return remaining;
   };
   installation.onClose(close);
-  const endpoint = `https://127.0.0.1:${server.address().port}/`;
-  return {close, as: token => connect({mode: 'remote', endpoint, token,
+  const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  return {close, as: (token: string) => connect({mode: 'remote', endpoint, token,
     durability: 'durable'})};
 }
 
-export const diagnostics = [];
-async function waitFor(check) {
+export const diagnostics: Diagnostic[] = [];
+async function waitFor<T>(check: () => T | PromiseLike<T>) {
   for (let attempt = 0; attempt < 600; attempt++) {
     const value = await check();
     if (value) return value;
@@ -181,12 +236,13 @@ async function waitFor(check) {
   throw new Error(`Timeout ${JSON.stringify(diagnostics.slice(-12))}`);
 }
 
-const writesOf = org => org.seen.filter(item => item.method === 'PATCH' ||
+const writesOf = (org: Installation['org']) => org.seen.filter(item => item.method === 'PATCH' ||
   item.method === 'POST');
 const ids = ['a00000000000001', 'a00000000000002'];
 
 // `targets`: the Resources the Program updates, one Effect member each.
-async function setup(t, {targets = ['Test_Record__c'], org = {}, ...options} = {}) {
+async function setup(t: TestContext, {targets = ['Test_Record__c'], org = {}, ...options}:
+  Configuration & {targets?: string[]; org?: FixtureOptions['org']} = {}) {
   const configuration = hostConfiguration(options);
   const installation = await installedEffect(t, {
     writes: targets.map(resource => ({resource, kind: 'update',
@@ -210,7 +266,7 @@ async function setup(t, {targets = ['Test_Record__c'], org = {}, ...options} = {
 }
 
 // Submit and wait until the whole Set's commit Checkpoint is held.
-async function heldSet(t, x, requestId) {
+async function heldSet(t: TestContext, x: Setup, requestId: string) {
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration});
   const client = await host.as('owner-token');
@@ -220,12 +276,13 @@ async function heldSet(t, x, requestId) {
     'waiting_checkpoint');
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
-  assert.equal(checkpoint.kind, 'effect_set');
+  assert.equal(checkpoint!.kind, 'effect_set');
   await host.close();
-  return {execution, checkpoint};
+  return {execution, checkpoint: checkpoint!};
 }
 
-async function answer(t, x, checkpoint, decision, authorityScopeCid) {
+async function answer(t: TestContext, x: Setup, checkpoint: CheckpointSummary,
+  decision: ReplyDecision, authorityScopeCid: string) {
   const host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration, resumeAfterAnswer: false});
   const reviewer = await host.as('reviewer-token');
@@ -235,7 +292,7 @@ async function answer(t, x, checkpoint, decision, authorityScopeCid) {
   await host.close();
 }
 
-async function approvedSetResumes(t, targets) {
+async function approvedSetResumes(t: TestContext, targets: string[]) {
     const x = await setup(t, {targets});
     x.installation.org.setTargetName('observed-before');
     const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-a');
@@ -251,7 +308,7 @@ async function approvedSetResumes(t, targets) {
     await waitFor(async () => (await attached.status()).status ===
       'succeeded');
     assert.deepEqual(writesOf(x.installation.org).map(item =>
-      item.path.split('/').slice(-2).join('/')).sort(),
+      item.path!.split('/').slice(-2).join('/')).sort(),
     targets.flatMap(resource => ids.map(id => `${resource}/${id}`)).sort());
     assert.deepEqual(await attached.result('answer').all(),
       ids.map(id => ({id})));
@@ -285,7 +342,7 @@ test('target reads wait for both exact approvals before Preview and survive ever
   let run = await client.startSource(x.program, {format: 'json', submissionRef: client.newSubmission({nonce: 'target-reads-before-preview'})});
   const ref = run.ref;
   for (let index = 0; index < 2; index++) {
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     const reviewer = await host.as('reviewer-token');
     const checkpoints = (await reviewer.checkpoints()).items;
     const checkpoint = checkpoints.find(item => item.kind === 'read_access');
@@ -303,15 +360,15 @@ test('target reads wait for both exact approvals before Preview and survive ever
     client = await host.as('owner-token');
     run = await client.attach(ref);
   }
-  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+  await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
   const checkpoint = (await (await host.as('reviewer-token')).checkpoints()).items
     .find(item => item.kind === 'effect_set');
   assert.ok(checkpoint, 'read approvals are not Effect-commit approval');
   assert.equal(writesOf(x.installation.org).length, 0);
   assert.ok(x.installation.org.seen.length > before);
   const targetReads = () => x.installation.org.seen.slice(before).filter(item =>
-    item.method === 'GET' && /\/sobjects\/[^/]+\/[^/]+$/u.test(item.path) &&
-    !item.path.endsWith('/describe')).length;
+    item.method === 'GET' && /\/sobjects\/[^/]+\/[^/]+$/u.test(item.path!) &&
+    !item.path!.endsWith('/describe')).length;
   assert.equal(targetReads(), 8);
   await host.close();
   await answer(t, x, checkpoint, 'approved', ref.authorityScopeCid);
@@ -324,7 +381,7 @@ test('target reads wait for both exact approvals before Preview and survive ever
     [{name: 'id', contract: {type: 'string', nullable: false}}]);
   assert.equal(targetReads(), 12);
   assert.deepEqual(writesOf(x.installation.org).map(item =>
-    item.path.split('/').slice(-2).join('/')).sort(),
+    item.path!.split('/').slice(-2).join('/')).sort(),
   resources.flatMap(resource => ids.map(id => `${resource}/${id}`)).sort());
   await host.close();
   const readsAndWrites = x.installation.org.seen.length;
@@ -359,9 +416,9 @@ for (const outcome of ['rejected', 'current-denial']) {
     const client = await host.as('owner-token');
     const run = await client.startSource(x.program,
       {format: 'json', submissionRef: client.newSubmission({nonce: 'target-refusal-' + outcome})});
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     const checkpoint = (await (await host.as('reviewer-token')).checkpoints()).items[0];
-    assert.equal(checkpoint.kind, 'read_access');
+    assert.equal(checkpoint!.kind, 'read_access');
     await host.close();
     await answer(t, x, checkpoint, outcome === 'rejected' ? 'rejected' : 'approved',
       run.ref.authorityScopeCid);
@@ -373,8 +430,8 @@ for (const outcome of ['rejected', 'current-denial']) {
     assert.equal(x.installation.org.seen.length, before);
     assert.equal(writesOf(x.installation.org).length, 0);
     const remaining = await host.close();
-    assert.equal(remaining.storeCleanupPending, false);
-    assert.deepEqual(remaining.pendingRetention, []);
+    assert.equal(remaining!.storeCleanupPending, false);
+    assert.deepEqual(remaining!.pendingRetention, []);
     assert.deepEqual(await retained(x), {holdings: [], objects: []});
   });
 }
@@ -384,7 +441,7 @@ for (const resumedDecision of ['permit', 'reject', 'defer']) {
     const x = await setup(t, {targets: resources, read: 'delegate'});
     let readDecisions = 0;
     let readAnswer = 'permit';
-    const decide = view => {
+    const decide: Decide = view => {
       if (view.boundary === 'acquisition') readDecisions++;
       return {decision: view.boundary === 'acquisition' ? readAnswer : 'defer',
         subject: view.subject, authority: 'reviewer', claims: view.requiredClaims};
@@ -394,9 +451,9 @@ for (const resumedDecision of ['permit', 'reject', 'defer']) {
     const client = await host.as('owner-token');
     const run = await client.startSource(x.program,
       {format: 'json', submissionRef: client.newSubmission({nonce: 'immediate-read-' + resumedDecision})});
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     const [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint.kind, 'effect_set', 'an immediate permit does not create a read Checkpoint');
+    assert.equal(checkpoint!.kind, 'effect_set', 'an immediate permit does not create a read Checkpoint');
     assert.equal(readDecisions, 2);
     assert.equal(writesOf(x.installation.org).length, 0);
     await host.close();
@@ -413,8 +470,8 @@ for (const resumedDecision of ['permit', 'reject', 'defer']) {
       assert.deepEqual(await attached.result('answer').all(), ids.map(id => ({id})));
     }
     const remaining = await host.close();
-    assert.equal(remaining.storeCleanupPending, false);
-    assert.deepEqual(remaining.pendingRetention, []);
+    assert.equal(remaining!.storeCleanupPending, false);
+    assert.deepEqual(remaining!.pendingRetention, []);
     if (resumedDecision !== 'permit') {
       assert.deepEqual(await retained(x), {holdings: [], objects: []});
     }
@@ -435,14 +492,14 @@ test('the credential Site independently refuses a foreign target binding before 
   const before = installation.org.seen.length;
   const tuple = {connection: site.connection, resource: 'Test_Record__c', operation: 'read'};
   let fences = 0;
-  const decisionFor = binding => recordCheckpointApproval(Object.freeze({
+  const decisionFor = (binding: TargetParameters[1]) => recordCheckpointApproval(Object.freeze({
     action: 'dispatch', basis: 'resumed_approval', boundary: 'acquisition', tuple}), {
     kind: 'effect_target', principalId: 'principal-a',
     configurationCid: site.authorization.configurationCid, contextCid: site.context.contextCid,
     readTuple: tuple, physicalBindings: [binding],
     assertCurrent() { fences++; }, enter() { assert.fail('Admission alone must not start I/O'); },
-  });
-  const bindingFor = actual => ({version: 'actql-installed-salesforce-effect-target-read/0.1',
+  }) as unknown as TargetParameters[0];
+  const bindingFor = (actual: Parameters<typeof installedSalesforceSiteBinding>[0]) => ({version: 'actql-installed-salesforce-effect-target-read/0.1',
     resource: 'Test_Record__c', site_binding_cid:
       installedSalesforceSiteBinding(actual, 'fixture').bindingCid});
   for (const change of [{siteGeneration: site.siteGeneration + 1},
@@ -465,7 +522,7 @@ test('the credential Site independently refuses a foreign target binding before 
   assert.equal(fences, 1);
   for (const operation of ['salesforce:query:read', 'salesforce:record:update']) {
     assert.throws(() => site.issueGrant({operation, decision: approved,
-      resource: 'Test_Record__c', subjectCid: 'sha256:' + '1'.repeat(64)}),
+      resource: 'Test_Record__c', subjectCid: 'sha256:' + '1'.repeat(64)} as Parameters<Site['issueGrant']>[0]),
     {code: 'SalesforceCredentialGrantNotAuthorized'});
   }
   assert.equal(installation.org.seen.length, before);
@@ -482,27 +539,27 @@ test('a lost target approval response retries the exact signed answer after rest
   await waitFor(async () => (await execution.status()).status === 'waiting_checkpoint');
   let reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
-  assert.equal(checkpoint.kind, 'read_access');
-  let lost;
+  assert.equal(checkpoint!.kind, 'read_access');
+  let lost: LostResolution | undefined;
   try {
-    await reviewer.resolveCheckpoints([{checkpoint, decision: 'approved'}],
+    await reviewer.resolveCheckpoints([{checkpoint: checkpoint!, decision: 'approved'}],
       {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
-  } catch (error) { lost = error; }
+  } catch (error) { lost = error as LostResolution;}
   assert.equal(lost?.code, 'ResolutionUnknown');
-  assert.equal(lost.signed.length, 1);
+  assert.equal(lost!.signed.length, 1);
   assert.equal(x.installation.org.seen.length, before);
   await host.close();
   host = await remoteHost(t, x.installation, x.directory, {configuration: x.configuration});
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
   reviewer = await host.as('reviewer-token');
-  const retried = await reviewer.resolveCheckpoints(lost.signed);
-  assert.equal(retried.results[0].status, 'duplicate');
-  assert.deepEqual(retried.signed, lost.signed);
+  const retried = await reviewer.resolveCheckpoints(lost!.signed);
+  assert.equal(retried.results[0]!.status, 'duplicate');
+  assert.deepEqual(retried.signed, lost!.signed);
   const [second] = (await reviewer.checkpoints()).items;
-  assert.equal(second.kind, 'read_access');
-  assert.notEqual(second.checkpointCid, checkpoint.checkpointCid);
-  assert.equal(second.subject.runId, checkpoint.subject.runId);
+  assert.equal(second!.kind, 'read_access');
+  assert.notEqual(second!.checkpointCid, checkpoint!.checkpointCid);
+  assert.equal((second!.subject as RunCheckpointSubject).runId, (checkpoint!.subject as RunCheckpointSubject).runId);
   assert.equal(x.installation.org.seen.length, before);
   await attached.cancel();
   await waitFor(async () => (await attached.status()).status === 'cancelled');
@@ -512,20 +569,20 @@ test('a lost target approval response retries the exact signed answer after rest
 
 // Approved, then changed before the restarted Host resumes: nothing is sent.
 for (const [label, change] of [
-  ['the commit permission is revoked', x => ({
+  ['the commit permission is revoked', (x: Setup) => ({
     configuration: hostConfiguration({denied: ['Test_Record__c']})})],
-  ['the target record changed', x => {
+  ['the target record changed', (x: Setup) => {
     x.installation.org.setTargetName('changed-after-approval');
     return {};
   }],
-]) {
+] as const) {
   test(`an approved Set is not written when ${label}`, async t => {
     const x = await setup(t);
     x.installation.org.setTargetName('observed-before');
     const {execution, checkpoint} = await heldSet(t, x, 'salesforce-set-c');
     await answer(t, x, checkpoint, 'approved',
       execution.ref.authorityScopeCid);
-    const {configuration = x.configuration} = change(x);
+    const {configuration = x.configuration} = change(x) as {configuration?: string};
     const host = await remoteHost(t, x.installation, x.directory,
       {configuration});
     const attached = await (await host.as('owner-token'))
@@ -547,7 +604,7 @@ for (const [label, change] of [
 }
 
 // What a closed Host still holds of an unpublished capture.
-async function retained(x) {
+async function retained(x: Setup) {
   const publication = join(x.directory, 'state', 'publication');
   return {holdings: await readdir(join(publication, 'physical-holdings')),
     objects: await readdir(join(publication, 'objects'))};
@@ -558,15 +615,15 @@ async function retained(x) {
 // run, so the first tuple is not special. Nothing of the Set is written, the
 // same Run fails, and its capture and source holdings are retired.
 for (const order of [resources, [...resources].reverse()]) {
-  const later = order[1];
+  const later = order[1]!;
   for (const [label, change] of [
     [`${later}'s commit permission is revoked`, () => ({
       configuration: hostConfiguration({denied: [later]})})],
-    [`${later}'s target record changed`, x => {
+    [`${later}'s target record changed`, (x: Setup) => {
       x.installation.org.setTargetName('changed-after-approval', later);
       return {};
     }],
-  ]) {
+  ] as const) {
     test(`an approved two-Resource Set (${order.join(', ')}) writes nothing when ${label}`,
       async t => {
         const x = await setup(t, {targets: order});
@@ -575,7 +632,7 @@ for (const order of [resources, [...resources].reverse()]) {
           'salesforce-two-resource-refusal');
         await answer(t, x, checkpoint, 'approved',
           execution.ref.authorityScopeCid);
-        const {configuration = x.configuration} = change(x);
+        const {configuration = x.configuration} = change(x) as {configuration?: string};
         const host = await remoteHost(t, x.installation, x.directory,
           {configuration});
         const attached = await (await host.as('owner-token'))
@@ -588,8 +645,8 @@ for (const order of [resources, [...resources].reverse()]) {
         assert.equal(state.status, 'failed');
         assert.equal(writesOf(x.installation.org).length, 0);
         const remaining = await host.close();
-        assert.equal(remaining.storeCleanupPending, false);
-        assert.deepEqual(remaining.pendingRetention, []);
+        assert.equal(remaining!.storeCleanupPending, false);
+        assert.deepEqual(remaining!.pendingRetention, []);
         assert.deepEqual(await retained(x), {holdings: [], objects: []});
       });
   }
@@ -598,7 +655,7 @@ for (const order of [resources, [...resources].reverse()]) {
 // The write reply to the first row is lost after it was sent. The outcome
 // is unknown: the Run keeps reconciliation responsibility, and neither the
 // resuming Host nor a later restart sends that row, or anything, again.
-for (const targetRead of ['allow', 'delegate']) {
+for (const targetRead of ['allow', 'delegate'] as const) {
   test('a lost write reply keeps the approved Set unknown and is never resent' +
     (targetRead === 'allow' ? '' : ' after target-read approval'), async t => {
     const configuration = hostConfiguration({read: targetRead});
@@ -636,7 +693,7 @@ for (const targetRead of ['allow', 'delegate']) {
       const attached = await (await prepared.as('owner-token')).attach(execution.ref);
       await waitFor(async () => (await attached.status()).status === 'waiting_checkpoint');
       const checkpoint = (await (await prepared.as('reviewer-token')).checkpoints()).items[0];
-      assert.equal(checkpoint.kind, 'effect_set');
+      assert.equal(checkpoint!.kind, 'effect_set');
       await prepared.close();
       held = {execution, checkpoint};
     } else held = await heldSet(t, x, 'salesforce-lost');
@@ -686,7 +743,7 @@ test(`target and commit approvals retain original data through public Host resta
     : await client.startSource(x.program,
       {format: 'json', submissionRef});
   const ref = run.ref;
-  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+  await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
   const [read] = (await (await host.as('reviewer-token')).checkpoints()).items;
   assert.equal(read.kind, 'read_access');
   assert.equal(x.installation.org.seen.length, before);
@@ -695,7 +752,7 @@ test(`target and commit approvals retain original data through public Host resta
   host = await remoteHost(t, x.installation, x.directory,
     {configuration: x.configuration});
   run = await (await host.as('owner-token')).attach(ref);
-  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+  await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
   const [commit] = (await (await host.as('reviewer-token')).checkpoints()).items;
   assert.equal(commit.kind, 'effect_set');
   assert.equal(writesOf(x.installation.org).length, 0);
@@ -721,17 +778,18 @@ test(`target and commit approvals retain original data through public Host resta
 
 // These are consuming combinations over one public Run, rather than sums of
 // isolated gate tests. Every wrapped method delegates to the original owner.
-function integratedFault(t, selected) {
-  const state = {armed: true, phase: 'initial', injections: 0,
-    owners: [], captures: 0, recoveries: 0, computes: 0};
+function integratedFault(t: TestContext, selected: string) {
+  const state: {armed: boolean; phase: string; injections: number; owners: OwnerCalls[];
+    captures: number; recoveries: number; computes: number; custody?: ExecutionCustody} =
+    {armed: true, phase: 'initial', injections: 0, owners: [], captures: 0, recoveries: 0, computes: 0};
   t.after(() => { state.armed = false; });
-  const blocked = name => state.armed && name === selected;
-  const fail = name => {
+  const blocked = (name: string) => state.armed && name === selected;
+  const fail = (name: string) => {
     state.injections++;
     throw Object.assign(new Error(`Integrated${name}Unavailable`),
       {code: `Integrated${name}Unavailable`});
   };
-  const wrapOwner = (owner, name) => {
+  const wrapOwner = <O extends CleanupOwner,>(owner: O, name: string): O => {
     const calls = {name, close: 0, cleanup: 0, completed: false};
     let closeEntered = false;
     state.owners.push(calls);
@@ -754,20 +812,20 @@ function integratedFault(t, selected) {
         closeEntered = true;
         await owner.close();
       }
-      const result = await owner.cleanup();
+      const result = await owner.cleanup!();
       calls.completed = result !== false && owner.cleanupPending?.() !== true;
       return result;
     }, cleanupPending: () => !closeEntered ||
-      (owner.cleanupPending?.() ?? !calls.completed)};
+      (owner.cleanupPending?.() ?? !calls.completed)} as O;
   };
-  const stageOf = stage => ({...stage,
+  const stageOf = <T extends {releaseInputs?(): unknown; dispose?(): unknown},>(stage: T): T => ({...stage,
     ...(stage.releaseInputs === undefined ? {} : {releaseInputs() {
       if (blocked('inputs')) fail('inputs');
-      return stage.releaseInputs();
+      return stage.releaseInputs!();
     }}), dispose() {
       if (blocked('stage')) fail('stage');
       return stage.dispose?.();
-    }});
+    }}) as T;
   const prepare = DatabaseSync.prototype.prepare;
   const exec = DatabaseSync.prototype.exec;
   const close = DatabaseSync.prototype.close;
@@ -792,45 +850,46 @@ function integratedFault(t, selected) {
     DatabaseSync.prototype.exec = exec;
     DatabaseSync.prototype.close = close;
   });
-  return Object.assign(state, {hooks: hooks => ({...hooks,
-    async prepareCaptured(facts) {
+  return Object.assign(state, {hooks: (hooks: EffectHooks) => ({...hooks,
+    async prepareCaptured(facts: HookFacts) {
       state.phase = 'captured'; state.captures++;
-      return stageOf(await hooks.prepareCaptured(facts));
+      return stageOf((await hooks.prepareCaptured(facts))!);
     },
-    async prepareRecovered(facts) {
+    async prepareRecovered(facts: Parameters<EffectHooks['prepareRecovered']>[0]) {
       state.phase = 'recovered'; state.recoveries++;
-      return stageOf(await hooks.prepareRecovered(facts));
-    }}), facts(facts, path) {
+      return stageOf((await hooks.prepareRecovered(facts))!);
+    }}), facts<T extends object>(input: T, path: EffectPath): T {
+      const facts = input as unknown as FactSet;
       const result = {...facts,
-        retainExecution(owner) {
+        retainExecution(owner: ExecutionCustody) {
           state.custody = owner;
           facts.retainExecution(owner);
         },
-        effectAuthorization: async options => {
-          const gate = await facts.effectAuthorization(options);
-          return wrapOwner(gate, 'commitClose');
-        }};
+        effectAuthorization: async (options: Parameters<NonNullable<ExecuteFacts['effectAuthorization']>>[0]) => {
+          const gate = await facts.effectAuthorization!(options);
+          return wrapOwner(gate as unknown as CleanupOwner, 'commitClose');
+        }} as unknown as Editable<FactSet>;
       if (path === 'execute') {
         if (facts.targetReads !== undefined) {
-          result.targetReads = wrapOwner(facts.targetReads, 'targetClose');
+          result.targetReads = wrapOwner(facts.targetReads as unknown as CleanupOwner, 'targetClose') as unknown as FactSet['targetReads'];
         }
-        result.openComputation = async options => {
+        result.openComputation = async (options: Parameters<OpenComputation>[0]) => {
           state.computes++;
-          const opened = await facts.openComputation(options);
+          const opened = (await facts.openComputation(options))!;
           return {...opened,
-            cleanupOwner: wrapOwner(opened.cleanupOwner ?? opened.execution, 'computeClose')};
+            cleanupOwner: wrapOwner((opened!.cleanupOwner ?? opened!.execution)!, 'computeClose')};
         };
       } else if (facts.prepareTargetReads !== undefined) {
-        result.prepareTargetReads = async claimed => {
-          const gate = await facts.prepareTargetReads(claimed);
-          return gate === undefined ? undefined : wrapOwner(gate, 'targetClose');
+        result.prepareTargetReads = async (claimed: Parameters<NonNullable<ResumeFacts['prepareTargetReads']>>[0]) => {
+          const gate = await facts.prepareTargetReads!(claimed);
+          return gate === undefined ? undefined : wrapOwner(gate as unknown as CleanupOwner, 'targetClose') as unknown as FactSet['targetReads'];
         };
       }
-      return result;
+      return result as unknown as T;
     }});
 }
 
-function exactValueProgram(x) {
+function exactValueProgram(x: Setup) {
   const original = 'e\u0301\r\nline\rreturn\n' + JSON.stringify({nested: 'e\u0301'});
   const program = JSON.parse(x.program);
   const values = program.stages[0].steps[0].values;
@@ -852,7 +911,8 @@ test('the injected Compute close owner retries its unentered original close befo
       cleanupPending() {return false;}};
     const projected = fault.facts({openComputation: () =>
       ({execution: original})}, 'execute');
-    const {cleanupOwner} = await projected.openComputation({});
+    const {cleanupOwner} = await (projected.openComputation as (ports: object) => unknown)({}) as
+      {cleanupOwner: {close(): Promise<unknown>; cleanup(): Promise<boolean>}};
     await assert.rejects(cleanupOwner.close(), {code: 'IntegratedcomputeCloseUnavailable'});
     assert.equal(closes, 0);
     fault.armed = false;
@@ -877,24 +937,24 @@ for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
     let run = await client.startSource(x.program,
       {format: 'json', submissionRef: client.newSubmission({nonce: 'integrated-' + failed})});
     const ref = run.ref;
-    let recoveredFailure;
-    const closePhase = async shouldFail => {
+    let recoveredFailure: CleanupFailure | undefined;
+    const closePhase = async (shouldFail: boolean) => {
       const io = x.installation.org.seen.length;
       if (shouldFail) {
         await assert.rejects(host.close(), error => {
-          recoveredFailure = error;
-          assert.equal(error.cleanupPending, true);
-          assert.equal(typeof error.cleanupHandle?.retry, 'function');
-          assert.ok(error.cleanupHandle.status().pending.length > 0);
+          recoveredFailure = error as CleanupFailure;
+          assert.equal((error as CleanupFailure).cleanupPending, true);
+          assert.equal(typeof (error as CleanupFailure).cleanupHandle?.retry, 'function');
+          assert.ok((error as CleanupFailure).cleanupHandle.status().pending.length > 0);
           return true;
         });
         assert.ok(fault.injections > 0, 'the selected physical failure must actually fire');
         const completed = fault.owners.filter(value => value.completed)
-          .map(value => [value, value.close, value.cleanup]);
+          .map(value => [value, value.close, value.cleanup] as const);
         fault.armed = false;
-        await recoveredFailure.cleanupHandle.retry();
-        assert.deepEqual(recoveredFailure.cleanupHandle.status().pending, []);
-        await recoveredFailure.cleanupHandle.retry();
+        await recoveredFailure!.cleanupHandle.retry();
+        assert.deepEqual(recoveredFailure!.cleanupHandle.status().pending, []);
+        await recoveredFailure!.cleanupHandle.retry();
         for (const [value, closes, cleanups] of completed) {
           assert.equal(value.close, closes, 'completed children are not closed twice');
           assert.equal(value.cleanup, cleanups, 'retry only visits pending children');
@@ -902,23 +962,23 @@ for (const failed of ['targetClose', 'commitClose', 'inputs', 'computeClose',
       }
       const remaining = await host.close();
       if (remaining !== undefined) {
-        assert.equal(remaining.storeCleanupPending, false);
-        assert.deepEqual(remaining.pendingRetention, []);
+        assert.equal(remaining!.storeCleanupPending, false);
+        assert.deepEqual(remaining!.pendingRetention, []);
       }
       assert.equal(x.installation.org.seen.length, io,
         'cleanup cannot reacquire or dispatch provider work');
     };
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     let [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint.kind, 'read_access');
+    assert.equal(checkpoint!.kind, 'read_access');
     assert.equal(x.installation.org.seen.length, before);
     await closePhase(['targetClose', 'stopObservation'].includes(failed));
     await answer(t, x, checkpoint, 'approved', ref.authorityScopeCid);
     host = await remoteHost(t, x.installation, x.directory, options);
     run = await (await host.as('owner-token')).attach(ref);
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint.kind, 'effect_set');
+    assert.equal(checkpoint!.kind, 'effect_set');
     assert.deepEqual(run.ref, ref);
     assert.equal(writesOf(x.installation.org).length, 0);
     await closePhase(['commitClose', 'inputs', 'computeClose', 'stage'].includes(failed));
@@ -953,7 +1013,7 @@ for (const boundary of ['acquisition', 'effect_commit']) {
     {timeout: 20_000}, async t => {
     const x = await setup(t, {read: 'delegate'});
     exactValueProgram(x);
-    let host, run;
+    let host: Awaited<ReturnType<typeof remoteHost>>, run: Execution | undefined;
     const requestId = 'integrated-timeout-' + boundary;
     if (boundary === 'effect_commit') {
       host = await remoteHost(t, x.installation, x.directory,
@@ -961,14 +1021,14 @@ for (const boundary of ['acquisition', 'effect_commit']) {
       const client = await host.as('owner-token');
       run = await client.startSource(x.program,
         {format: 'json', submissionRef: client.newSubmission({nonce: requestId})});
-      await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+      await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
       const [read] = (await (await host.as('reviewer-token')).checkpoints()).items;
       assert.equal(read.kind, 'read_access');
       await host.close();
       await answer(t, x, read, 'approved', run.ref.authorityScopeCid);
     }
-    const calls = [];
-    const decide = (view, {signal}) => new Promise(settle => {
+    const calls: DecisionCall[] = [];
+    const decide: Decide = (view, {signal}) => new Promise<unknown>(settle => {
       calls.push({view, signal, settle});
     });
     t.after(async () => {
@@ -985,35 +1045,35 @@ for (const boundary of ['acquisition', 'effect_commit']) {
         {format: 'json', submissionRef: client.newSubmission({nonce: requestId})});
     } else run = await (await host.as('owner-token')).attach(run.ref);
     await waitFor(() => calls.length === 1);
-    assert.equal(calls[0].view.boundary, boundary);
-    await waitFor(() => calls[0].signal.aborted);
+    assert.equal(calls[0]!.view.boundary, boundary);
+    await waitFor(() => calls[0]!.signal.aborted);
     assert.equal(writesOf(x.installation.org).length, 0);
     assert.ok(!['succeeded', 'cancelled'].includes((await run.status()).status));
-    let failure;
+    let failure: CleanupFailure | undefined;
     await assert.rejects(host.close(), error => {
-      failure = error;
-      assert.equal(error.cleanupPending, true);
-      assert.equal(typeof error.cleanupHandle?.retry, 'function');
+      failure = error as CleanupFailure;
+      assert.equal((error as CleanupFailure).cleanupPending, true);
+      assert.equal(typeof (error as CleanupFailure).cleanupHandle?.retry, 'function');
       return true;
     });
     const io = x.installation.org.seen.length;
-    const handle = failure.cleanupHandle;
-    await assert.rejects(handle.retry(), error => error.cleanupPending === true);
+    const handle = failure!.cleanupHandle;
+    await assert.rejects(handle.retry(), error => (error as CleanupFailure).cleanupPending === true);
     assert.ok(handle.status().pending.length > 0,
       'deadline and repeated close cannot reclaim an unfinished callback');
     assert.equal(calls.length, 1);
-    calls[0].settle({decision: 'permit', subject: calls[0].view.subject,
+    calls[0]!.settle({decision: 'permit', subject: calls[0]!.view.subject,
       authority: 'reviewer'});
     await new Promise(setImmediate);
     try { await handle.retry(); }
     catch (error) {
-      const describe = failure => ({code: failure?.code, message: failure?.message,
+      const describe = (failure: ObservedFailure | undefined) => ({code: failure?.code, message: failure?.message,
         pending: failure?.cleanupHandle?.status?.(),
         errors: failure?.cleanupErrors?.map(item => ({owner: item.owner,
           code: item.error?.code, message: item.error?.message,
           status: item.error?.cleanupHandle?.status?.()}))});
       t.diagnostic(JSON.stringify({callbackBoundary: boundary,
-        retained: await retained(x), failure: describe(error)}));
+        retained: await retained(x), failure: describe(error as ObservedFailure)}));
       throw error;
     }
     assert.deepEqual(handle.status().pending, []);
@@ -1047,8 +1107,8 @@ test(`integrated Run shares one ${capacity} decision slot at target and commit a
   {timeout: 30_000}, async t => {
   const x = await setup(t, {read: 'delegate'});
   const expected = exactValueProgram(x);
-  const calls = [];
-  const decide = (view, {signal}) => new Promise(settle => {
+  const calls: DecisionCall[] = [];
+  const decide: Decide = (view, {signal}) => new Promise<unknown>(settle => {
     calls.push({view, signal, settle});
   });
   t.after(async () => {
@@ -1067,7 +1127,7 @@ test(`integrated Run shares one ${capacity} decision slot at target and commit a
   let configurationCid, primaryRunId;
   for (const [index, boundary] of ['acquisition', 'effect_commit'].entries()) {
     await waitFor(() => calls.length === index + 1);
-    const call = calls[index];
+    const call = calls[index]!;
     assert.equal(call.view.boundary, boundary);
     configurationCid ??= call.view.subject.configuration_cid;
     assert.equal(call.view.subject.configuration_cid, configurationCid,
@@ -1079,8 +1139,8 @@ test(`integrated Run shares one ${capacity} decision slot at target and commit a
       await assert.rejects(contenderClient.startSource(x.program,
         {format: 'json', submissionRef: contenderSubmissionRef}),
       error => {
-        assert.equal(error.code, 'SubmissionPreparationFailed');
-        assert.deepEqual(getSubmissionOutcome(error).problem,
+        assert.equal((error as ObservedFailure).code, 'SubmissionPreparationFailed');
+        assert.deepEqual((getSubmissionOutcome(error) as Extract<SubmissionOutcome, {kind: 'preparation_failed'}>).problem,
           {code: 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'});
         return true;
       });
@@ -1095,11 +1155,11 @@ test(`integrated Run shares one ${capacity} decision slot at target and commit a
     assert.equal(calls.length, index + 1, 'a second Run cannot acquire the owned slot');
     assert.equal(writesOf(x.installation.org).length, 0);
     call.settle({decision: 'defer', subject: call.view.subject});
-    await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+    await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
     const [checkpoint] = (await (await host.as('reviewer-token')).checkpoints()).items;
-    assert.equal(checkpoint.kind, index === 0 ? 'read_access' : 'effect_set');
-    primaryRunId ??= checkpoint.subject.runId;
-    assert.equal(checkpoint.subject.runId, primaryRunId);
+    assert.equal(checkpoint!.kind, index === 0 ? 'read_access' : 'effect_set');
+    primaryRunId ??= (checkpoint!.subject as RunCheckpointSubject).runId;
+    assert.equal((checkpoint!.subject as RunCheckpointSubject).runId, primaryRunId);
     await host.close();
     await answer(t, x, checkpoint, 'approved', ref.authorityScopeCid);
     host = await remoteHost(t, x.installation, x.directory, options);
@@ -1128,49 +1188,54 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
       const abort = new AbortController();
       const primary = new Error(`Injected captured ${boundary}`);
       const cleanupFailure = new Error('Injected prepared payload release');
-      const state = {blocked: blockedCleanup, prepared: [], releases: 0,
-        inputs: 0, disposals: 0, captures: 0, refusals: 0, refreshes: 0, publications: 0};
+      const state: CaptureTrace & {blocked: boolean; releases: number; inputs: number; disposals: number;
+        captures: number; refusals: number; refreshes: number; publications: number} =
+        {blocked: blockedCleanup, prepared: [], releases: 0, inputs: 0, disposals: 0, captures: 0,
+          refusals: 0, refreshes: 0, publications: 0};
       t.after(() => { state.blocked = false; });
-      const instrument = {
-        observeFailure(error) { state.failure = error; },
+      const instrument: SiteFault = {
+        observeFailure(error) { state.failure = error as CleanupFailure; },
         observeResult(result) { state.result = result; },
-        hooks: hooks => ({...hooks, async prepareCaptured(facts) {
-          const stage = await hooks.prepareCaptured(facts);
+        hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
+          const stage = (await hooks.prepareCaptured(facts))!;
           state.captures++;
           state.stage = stage;
           assert.ok(state.prepared.length > 0);
-          assert.ok(state.prepared.some(owner => owner.status().pending));
-          state.store = facts.store;
+          assert.ok(state.prepared.some(owner => owner!.status().pending));
+          state.store = facts.store as Store;
           if (boundary === 'pre-send-abort') abort.abort(primary);
           return {...stage,
-            apply: {...stage.apply, async refreshPreflight(...args) {
+            apply: {...stage.apply, async refreshPreflight<Preflight extends RefreshInput['preflight']>(
+              ...args: [Omit<RefreshInput, 'preflight'> & {preflight: Preflight}]) {
               state.refreshes++;
               if (boundary === 'refresh-io') throw primary;
               return stage.apply.refreshPreflight(...args);
             }},
-            releaseInputs() { state.inputs++; return stage.releaseInputs(); },
+            releaseInputs() { state.inputs++; return stage.releaseInputs!(); },
             dispose() { state.disposals++; return stage.dispose(); }};
         }}),
-        facts: facts => ({...facts, signal: abort.signal,
+        facts: <T extends object,>(input: T) => {
+          const facts = input as unknown as ExecuteFacts;
+          return ({...facts, signal: abort.signal,
           ...(boundary !== 'published' ? {} : {store: {...facts.store,
-            async commitEffectfulIndex(...args) {
+            async commitEffectfulIndex(...args: Parameters<NonNullable<Store['commitEffectfulIndex']>>) {
               state.publications++;
-              await facts.store.commitEffectfulIndex(...args);
+              await facts.store.commitEffectfulIndex!(...args);
               // The second real Store call observes the committed index.
-              const result = await facts.store.commitEffectfulIndex(...args);
+              const result = await facts.store.commitEffectfulIndex!(...args);
               assert.equal(result.idempotent, true);
               state.terminalRelease = true;
               return result;
             }}}),
-          retainExecution(owner) { state.custody = owner; facts.retainExecution(owner); },
+          retainExecution(owner: ExecutionCustody) { state.custody = owner; facts.retainExecution(owner); },
           observePreEffectFailure() { state.refusals++; facts.observePreEffectFailure?.(); },
-          async openComputation(options) {
-            const opened = await facts.openComputation(options);
-            const original = opened.execution;
+          async openComputation(options: Parameters<OpenComputation>[0]) {
+            const opened = (await facts.openComputation(options))!;
+            const original = opened.execution as unknown as PublicationExecution;
             return {...opened, cleanupOwner: opened.cleanupOwner ?? original,
-              execution: {...original, async storePublicationResult(...args) {
-                const stored = await original.storePublicationResult(...args);
-                const prepared = stored.prepared;
+              execution: {...original, async storePublicationResult(...args: Parameters<NonNullable<PublicationExecution['storePublicationResult']>>) {
+                const stored = await original.storePublicationResult!(...args);
+                const prepared = stored.prepared!;
                 state.prepared.push(prepared);
                 const release = async () => {
                   state.releases++;
@@ -1185,7 +1250,8 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
                 }, release,
                   async retry() { await release(); return prepared.status(); }}};
               }}};
-          }}),
+          }}) as unknown as T;
+        },
       };
       const host = await remoteHost(t, x.installation, x.directory,
         {configuration: x.configuration, instrument,
@@ -1196,14 +1262,14 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
       if (boundary === 'published') {
         if (blockedCleanup) {
           await waitFor(() => state.failure !== undefined);
-          assert.equal(state.failure.cleanupPending, true);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage.publication, state.failure), true);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage.publication,
+          assert.equal(state.failure!.cleanupPending, true);
+          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage!.publication, state.failure), true);
+          assert.equal(isCompletedEffectfulPublicationCleanupFailure(state.stage!.publication,
             Object.assign(new Error('Foreign provider cleanup'), {cleanupPending: true})), false);
-          assert.equal(isCompletedEffectfulPublicationCleanupFailure({...state.stage.publication,
-            computation: {}}, state.failure), false);
-          assert.equal(typeof state.failure.cleanupHandle?.retry, 'function');
-          assert.ok(state.failure.cleanupErrors.includes(cleanupFailure),
+          assert.equal(isCompletedEffectfulPublicationCleanupFailure({...state.stage!.publication,
+            computation: {}} as unknown as Parameters<typeof isCompletedEffectfulPublicationCleanupFailure>[0], state.failure), false);
+          assert.equal(typeof state.failure!.cleanupHandle?.retry, 'function');
+          assert.ok((state.failure!.cleanupErrors! as readonly unknown[]).includes(cleanupFailure),
             'the common cleanup owner retains the original injected exception');
         }
         if (!blockedCleanup) await waitFor(() => state.result?.status === 'published');
@@ -1219,50 +1285,50 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
       assert.equal(state.refreshes, boundary === 'pre-send-abort' ? 0 : 1);
       assert.equal(writesOf(x.installation.org).length, boundary === 'published' ? 2 : 0);
       const io = x.installation.org.seen.length;
-      const capacity = state.store.status();
+      const capacity = state.store!.status();
       if (blockedCleanup) {
-        let failure;
+        let failure: CleanupFailure | undefined;
         await assert.rejects(host.close(), error => {
-          failure = error;
-          assert.equal(error.cleanupPending, true);
-          assert.equal(typeof error.cleanupHandle?.retry, 'function');
+          failure = error as CleanupFailure;
+          assert.equal((error as CleanupFailure).cleanupPending, true);
+          assert.equal(typeof (error as CleanupFailure).cleanupHandle?.retry, 'function');
           return true;
         });
         assert.ok(state.releases > 0, 'captured payload cleanup was attempted');
-        assert.equal(state.custody.cleanupPending(), true);
+        assert.equal(state.custody!.cleanupPending(), true);
         assert.equal(state.disposals, 0, 'ledger stays owned until payload cleanup finishes');
-        await assert.rejects(failure.cleanupHandle.retry());
+        await assert.rejects(failure!.cleanupHandle.retry());
         const releases = state.releases;
         state.blocked = false;
-        try { await failure.cleanupHandle.retry(); }
+        try { await failure!.cleanupHandle.retry(); }
         catch (error) {
-          t.diagnostic(JSON.stringify({code: error.code,
-            cleanup: error.failures?.map(item => item.cleanup?.code)}));
+          t.diagnostic(JSON.stringify({code: (error as ObservedFailure).code,
+            cleanup: (error as ObservedFailure).failures?.map(item => item.cleanup?.code)}));
           throw error;
         }
-        assert.deepEqual(failure.cleanupHandle.status().pending, []);
+        assert.deepEqual(failure!.cleanupHandle.status().pending, []);
         if (boundary !== 'published') assert.ok(state.releases > releases);
         const completed = state.releases;
-        await failure.cleanupHandle.retry();
+        await failure!.cleanupHandle.retry();
         assert.equal(state.releases, completed, 'completed payloads are not released twice');
       }
       let remaining;
       try { remaining = await host.close(); }
       catch (error) {
         t.diagnostic(JSON.stringify({boundary, blockedCleanup,
-          code: error.code, pending: error.cleanupHandle?.status(),
-          failures: error.cleanupErrors?.map(item => ({owner: item.owner,
+          code: (error as ObservedFailure).code, pending: (error as ObservedFailure).cleanupHandle?.status(),
+          failures: (error as ObservedFailure).cleanupErrors?.map(item => ({owner: item.owner,
             code: item.error?.code, message: item.error?.message,
             stack: item.error?.stack, cleanupDiagnostic: item.error?.cleanupDiagnostic}))}));
         throw error;
       }
       if (remaining !== undefined) {
-        assert.equal(remaining.storeCleanupPending, false);
-        assert.deepEqual(remaining.pendingRetention, []);
+        assert.equal(remaining!.storeCleanupPending, false);
+        assert.deepEqual(remaining!.pendingRetention, []);
       }
-      assert.ok(state.prepared.every(owner => owner.status().pending === false),
+      assert.ok(state.prepared!.every(owner => owner!.status().pending === false),
         'no process-local prepared Result owner survives Host cleanup');
-      assert.equal(state.custody.cleanupPending(), false);
+      assert.equal(state.custody!.cleanupPending(), false);
       assert.equal(state.publications, boundary === 'published' ? 1 : 0,
         'cleanup retries never repeat completed publication');
       assert.equal(state.inputs, 1, 'consumer pins are released once');
@@ -1276,9 +1342,9 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
         assert.deepEqual(kept, {holdings: [], objects: []},
           'the existing Host owner retires an unheld capture after physical stop');
       }
-      assert.ok(state.store.status().storedBytes <= capacity.storedBytes,
+      assert.ok(state.store!.status().storedBytes <= capacity.storedBytes,
         'cleanup never duplicates Store capacity');
-      assert.ok(state.store.status().objectCount <= capacity.objectCount);
+      assert.ok(state.store!.status().objectCount <= capacity.objectCount);
       const restarted = await remoteHost(t, x.installation, x.directory,
         {configuration: x.configuration});
       const attached = await (await restarted.as('owner-token')).attach(run.ref);
@@ -1299,8 +1365,8 @@ for (const boundary of ['pre-send-abort', 'refresh-io', 'published']) {
 test('a captured Checkpoint cannot switch an already retained payload owner to retirement',
   async t => {
   const x = await setup(t);
-  let captured;
-  const instrument = {hooks: hooks => ({...hooks, async prepareCaptured(facts) {
+  let captured: {stage: CapturedStage | undefined; control: HookFacts['control']} | undefined;
+  const instrument: SiteFault = {hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
     captured = {stage: await hooks.prepareCaptured(facts), control: facts.control};
     return captured.stage;
   }})};
@@ -1309,9 +1375,9 @@ test('a captured Checkpoint cannot switch an already retained payload owner to r
   const client = await host.as('owner-token');
   const run = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'captured-release-mode-conflict'})});
-  await waitFor(async () => (await run.status()).status === 'waiting_checkpoint');
+  await waitFor(async () => (await run!.status()).status === 'waiting_checkpoint');
   assert.throws(() => releaseCompletedRunPreparedPayloads(
-    captured.stage.storedResults, captured.control),
+    captured!.stage!.storedResults, captured!.control as Parameters<typeof releaseCompletedRunPreparedPayloads>[1]),
   {code: 'CompletedRunResultSetReleaseModeConflict'});
   await host.close();
   const kept = await retained(x);
@@ -1324,26 +1390,30 @@ test('an interrupted captured Run keeps transferred custody after repeated recei
   async t => {
   const x = await setup(t, {commit: 'allow', org: {loseWriteReplyOnce: true}});
   const primary = new Error('Injected receipt evidence I/O');
-  const state = {blocked: true, reads: 0, refusals: 0};
+  const state: Omit<CaptureTrace, 'prepared'> & {blocked: boolean; reads: number; refusals: number; prepared?: StoredResultOwner[]} =
+    {blocked: true, reads: 0, refusals: 0};
   t.after(() => { state.blocked = false; });
-  const instrument = {
-    observeFailure(error) { state.failure = error; },
-    facts: facts => ({...facts,
-      retainExecution(owner) { state.custody = owner; facts.retainExecution(owner); },
+  const instrument: SiteFault = {
+    observeFailure(error) { state.failure = error as CleanupFailure; },
+    facts: <T extends object,>(input: T) => {
+      const facts = input as unknown as ExecuteFacts;
+      return ({...facts,
+      retainExecution(owner: ExecutionCustody) { state.custody = owner; facts.retainExecution(owner); },
       observePreEffectFailure() { state.refusals++; facts.observePreEffectFailure?.(); },
-      async openComputation(options) {
-        const opened = await facts.openComputation(options);
-        const owner = opened.cleanupOwner ?? opened.execution;
+      async openComputation(options: Parameters<OpenComputation>[0]) {
+        const opened = (await facts.openComputation(options))!;
+        const owner = (opened.cleanupOwner ?? opened.execution)!;
         return {...opened, cleanupOwner: {...owner,
           cleanup: () => state.blocked ? false : owner.cleanup()}};
-      }}),
-    hooks: hooks => ({...hooks, async prepareCaptured(facts) {
-      const stage = await hooks.prepareCaptured(facts);
+      }}) as unknown as T;
+    },
+    hooks: hooks => ({...hooks, async prepareCaptured(facts: HookFacts) {
+      const stage = (await hooks.prepareCaptured(facts))!;
       state.prepared = stage.storedResults.results.map(result => result.prepared);
       state.stage = {...stage,
         releaseInputs() {
           if (state.blocked) throw new Error('Injected input pin release');
-          return stage.releaseInputs();
+          return stage.releaseInputs!();
         },
         receipt: {...stage.receipt,
           async authorizeEvidenceRead() { state.reads++; throw primary; }}};
@@ -1356,22 +1426,22 @@ test('an interrupted captured Run keeps transferred custody after repeated recei
   const run = await client.startSource(x.program,
     {format: 'json', submissionRef: client.newSubmission({nonce: 'captured-interrupted-receipt'})});
   await waitFor(() => state.failure !== undefined);
-  assert.equal(state.failure.primaryFailure.code, 'ECONNRESET');
-  assert.equal(state.failure.cause, state.failure.primaryFailure);
-  assert.equal(state.failure.completionFailure, primary);
+  assert.equal(state.failure!.primaryFailure!.code, 'ECONNRESET');
+  assert.equal(state.failure!.cause, state.failure!.primaryFailure);
+  assert.equal(state.failure!.completionFailure, primary);
   assert.equal(state.refusals, 0);
   assert.equal(state.reads, 1);
-  assert.equal(state.custody.cleanupPending(), true);
-  const {apply, receipt, publication} = state.stage;
-  await assert.rejects(completeInterruptedEffectRun({apply, receipt, publication}, false),
+  assert.equal(state.custody!.cleanupPending(), true);
+  const {apply, receipt, publication} = state.stage!;
+  await assert.rejects(completeInterruptedEffectRun({apply, receipt, publication} as unknown as Parameters<typeof completeInterruptedEffectRun>[0], false),
     error => error === primary);
   assert.equal(state.reads, 2);
   assert.equal(writesOf(x.installation.org).length, 1);
   const io = x.installation.org.seen.length;
   state.blocked = false;
   await host.close();
-  assert.ok(state.prepared.every(owner => owner.status().pending === false));
-  assert.equal(state.custody.cleanupPending(), false);
+  assert.ok(state.prepared!.every(owner => owner!.status().pending === false));
+  assert.equal(state.custody!.cleanupPending(), false);
   const kept = await retained(x);
   assert.ok(kept.holdings.length > 0 && kept.objects.length > 0,
     'physical dispatch has transferred durable capture custody');
