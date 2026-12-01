@@ -99,3 +99,14 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
 
   export function clientRenderStaticExplanationNarrative(wire: string, locale: string): unknown;
 }
+
+declare module '*_build/js/release/build/connectors/slack/host_node/host_node.js' {
+  type Provider = Parameters<typeof import('../../adapters/connectors/slack/site/user-list-read.mjs').createSlackUserListReader>[0]['moon'];
+  export const slackProjectUserList: Provider['slackProjectUserList'];
+  export const slackUserListIds: Provider['slackUserListIds'];
+  export const slackUserListRowsWire: Provider['slackUserListRowsWire'];
+  export const slackUserListMetadataJson: Provider['slackUserListMetadataJson'];
+  export const slackUserListColumnNames: Provider['slackUserListColumnNames'];
+  export function slackUserListRelationFactsWire(): string;
+  export function slackUserListSchemaWire(maxBytes: number, maxNodes: number, maxDepth: number): unknown;
+}
