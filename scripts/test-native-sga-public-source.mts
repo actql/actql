@@ -8,6 +8,17 @@ import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {pathToFileURL} from 'node:url';
+import type {AddressInfo} from 'node:net';
+import type {Client} from '@actql/node';
+import type {openInstalledRemoteHttpHost as OpenInstalledRemote} from '../adapters/host-node/embedded-local.mjs';
+
+type NativeStatement = {stream(...args: unknown[]): unknown};
+type HostCapacityPolicy = Parameters<typeof OpenInstalledRemote>[0]['hostCapacityPolicy'];
+type ExpectedResult = {rows: readonly unknown[]; columns: readonly unknown[]; unordered?: boolean};
+type AcceptedCase = {name: string; format: string; text: string;
+  results: Partial<Record<string, ExpectedResult>>};
+type RefusedCase = {name: string; format: string; text: string; expectedCode?: string};
+type CommandObservation = {args: string[]; code: number | string; stdout: string; stderr: string};
 
 const installation = process.argv[2];
 const executable = process.argv[3];
@@ -17,9 +28,13 @@ if (!installation || !executable) {
     '<packed-installation> <native-client-executable>');
 }
 const requireInstalled = createRequire(join(installation, 'package.json'));
-const {graphSourceSuccesses, graphSourceRefusals} =
-  await import(pathToFileURL(join(installation, 'graph-source-input.mjs')));
-const {connect} = await import(pathToFileURL(requireInstalled.resolve('@actql/node')));
+const {graphSourceSuccesses, graphSourceRefusals}: {
+  graphSourceSuccesses: readonly AcceptedCase[]; graphSourceRefusals: readonly RefusedCase[];
+} =
+  await import(pathToFileURL(join(installation, 'graph-source-input.mjs')).href) as
+  typeof import('./fixtures/graph-source-input.mjs');
+const {connect} = await import(pathToFileURL(requireInstalled.resolve('@actql/node')).href) as
+  typeof import('@actql/node');
 const controls = process.argv.slice(5);
 const sourceOnly = controls.includes('--authored-source-only');
 const binaryControl = controls.find(argument => argument.startsWith('--installed-binary='));
@@ -27,27 +42,28 @@ const installedBinary = binaryControl?.slice('--installed-binary='.length);
 assert(binaryControl === undefined || installedBinary, 'Installed Native binary path is required');
 // Reuse independently authored public sources/expectations, without converting
 // them to machine Programs before submission. Keep the JSON control separate.
-const cases = sourceOnly ? graphSourceSuccesses
+const cases: readonly AcceptedCase[] = sourceOnly ? graphSourceSuccesses
   : [{name: 'graph-parallel', format: 'json',
     text: await readFile(join(installation, 'fixtures/graph-parallel.program.json'), 'utf8'),
     results: {answer: {rows: [{key: 10}, {key: 11}], columns: [
       {name: 'key', contract: {type: 'number', nullable: false}},
     ]}}}, ...graphSourceSuccesses];
 let providerIo = 0, dispatches = 0;
-const {DuckDBPreparedStatement} = createRequire(
+const {DuckDBPreparedStatement}: {DuckDBPreparedStatement: {prototype: NativeStatement}} = createRequire(
   requireInstalled.resolve('@actql/local-node'))('@duckdb/node-api');
 const stream = DuckDBPreparedStatement.prototype.stream;
-DuckDBPreparedStatement.prototype.stream = function(...args) {
+DuckDBPreparedStatement.prototype.stream = function(this: NativeStatement, ...args: unknown[]) {
   providerIo++;
   return Reflect.apply(stream, this, args);
 };
 const {openInstalledRemoteHttpHost} = await import(pathToFileURL(
-  requireInstalled.resolve('@actql/local-node/http-host')));
+  requireInstalled.resolve('@actql/local-node/http-host')).href) as
+  {openInstalledRemoteHttpHost: typeof OpenInstalledRemote};
 const sourceProfilePath = sourceOnly ? undefined : join(installation, 'source-profile.json');
 const sourceProfile = sourceOnly ? undefined :
-  JSON.parse(await readFile(sourceProfilePath, 'utf8'));
-const hostCapacityPolicy = sourceOnly ? undefined :
-  JSON.parse(sourceProfile.checkEnvironmentWire).host_policy_profile.capacity;
+  JSON.parse(await readFile(sourceProfilePath!, 'utf8')) as {checkEnvironmentWire: string};
+const hostCapacityPolicy: HostCapacityPolicy = sourceOnly ? undefined :
+  JSON.parse(sourceProfile!.checkEnvironmentWire).host_policy_profile.capacity;
 // Source input permission is separate from public Run/Result observation.
 // Match the current packed Host fixture's original principal, Site and targets.
 const authorization = {accountConfiguration: JSON.stringify({
@@ -78,15 +94,15 @@ const server = createServer({
   key: await readFile(join(installation, 'remote.key')),
   cert: await readFile(join(installation, 'remote.crt')),
 }, host.handler);
-await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const endpoint = `https://127.0.0.1:${server.address().port}/`;
-let client;
+await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+let client: Client | undefined;
 const observe = () => {
   const journal = new DatabaseSync(join(installation, 'sga-native-state',
     'requests/client-requests.sqlite3'), {readOnly: true});
   try {
     return {providerIo, dispatches, acceptedRuns: journal.prepare(
-      'SELECT COUNT(*) AS count FROM client_requests').get().count};
+      'SELECT COUNT(*) AS count FROM client_requests').get()!.count as number};
   } finally { journal.close(); }
 };
 const executableCid = 'sha256:' + createHash('sha256')
@@ -104,24 +120,24 @@ const common = ['--endpoint', endpoint,
   '--ca', join(installation, 'remote.crt'),
   '--cert', join(installation, 'remote.crt'),
   '--key', join(installation, 'remote.key')];
-const log = [];
-const submissions = new Map();
-const run = async (...args) => {
+const log: CommandObservation[] = [];
+const submissions = new Map<string, {filename: string; attemptId: string}>();
+const run = async (...args: string[]) => {
   if (['aql', 'start', 'lookup-submission'].includes(args[0])) {
     const nonce = args[args.indexOf('--request-id') + 1];
     if (!submissions.has(nonce)) {
       assert.notEqual(args[0], 'lookup-submission', 'lookup requires saved original');
       const filename = `submission-${nonce}.json`;
       await writeFile(join(installation, filename),
-        JSON.stringify(client.newSubmission({nonce})), {mode: 0o600});
+        JSON.stringify(client!.newSubmission({nonce})), {mode: 0o600});
       submissions.set(nonce, {filename, attemptId: `native-submit-${randomUUID()}`});
     }
-    const original = submissions.get(nonce);
+    const original = submissions.get(nonce)!;
     args.push('--submission-ref-file', original.filename);
     if (args[0] === 'lookup-submission') args.splice(args.indexOf('--request-id'), 2);
     else args.push('--operation-attempt-id', original.attemptId);
   }
-  return new Promise((resolve, reject) => {
+  return new Promise<string>((resolve, reject) => {
   execFile(executable, [...common, ...args], {cwd: installation,
     timeout: 60000, maxBuffer: 1024 * 1024}, (error, stdout, stderr) => {
     log.push({args, code: error?.code ?? 0, stdout, stderr});
@@ -149,15 +165,15 @@ try {
     const beforeRead = observe();
     assert.equal(beforeRead.acceptedRuns - beforeSubmit.acceptedRuns, 1, name);
     const attached = await client.attach(accepted.ref);
-    for (const [resultName, result] of Object.entries(results)) {
+    for (const [resultName, result] of Object.entries(results as Record<string, ExpectedResult>)) {
       const payload = (await run('read', '--ref-file', refFile,
         '--result-name', resultName,
         '--attempt-id', `sga-native-read-${randomUUID()}`)).trimEnd();
       const rows = payload === '' ? []
         : payload.split('\n').map(line => JSON.parse(line));
-      const canonical = value => Array.isArray(value) ? value.map(canonical)
+      const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
         : value !== null && typeof value === 'object'
-          ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+          ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string, unknown>)[key])])) : value;
       if (result.unordered) assert.deepEqual(rows.map(row => JSON.stringify(canonical(row))).sort(),
         result.rows.map(row => JSON.stringify(canonical(row))).sort(), `${name}.${resultName}`);
       else assert.deepEqual(rows, result.rows, `${name}.${resultName}`);
@@ -170,7 +186,7 @@ try {
     assert.deepEqual(observe(), beforeRead, 'read/describe/identical resubmit must not start execution again');
     console.log(`native ${name} ${format === 'json' ? 'machine Program' : 'authored source'} and Named Results passed`);
   }
-  const inputCodes = new Set(['ClientProgramInvalidInput', 'ClientParametersInvalid',
+  const inputCodes = new Set<string | undefined>(['ClientProgramInvalidInput', 'ClientParametersInvalid',
     'ClientParametersTooLarge', 'ClientProgramUnsupported', 'ClientProgramNeedsInputs', 'ClientProgramRejected']);
   for (const {name, text, format, expectedCode} of graphSourceRefusals) {
     const sourceFile = `${name}.native-source`;
@@ -179,7 +195,7 @@ try {
     const before = observe();
     await assert.rejects(run('aql', '--program-file', sourceFile, '--format', format,
       '--request-id', requestId), error => {
-      const code = /^aql: actql-native-client: (\w+)\s*$/u.exec(String(error.message))?.[1];
+      const code = /^aql: actql-native-client: (\w+)\s*$/u.exec(String((error as Error).message))?.[1];
       assert.ok(expectedCode === undefined ? inputCodes.has(code) : code === expectedCode,
         `confirmed typed preparation refusal: ${code}`);
       return true;
@@ -197,7 +213,7 @@ try {
       refusals: graphSourceRefusals.map(({name, format}) => ({name, format})), log}, null, 2));
   client?.close();
   server.closeAllConnections();
-  await new Promise(resolve => server.close(resolve));
+  await new Promise<Error | undefined>(resolve => server.close(resolve));
   await host.close();
   DuckDBPreparedStatement.prototype.stream = stream;
 }

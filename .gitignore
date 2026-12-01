@@ -8010,6 +8010,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-source-free-shape-diagnostic.test.d.mts
 /scripts/test-native-source-free-shape-diagnostic.mjs
 /scripts/test-native-source-free-shape-diagnostic.d.mts
+/scripts/test-native-sga-public-source.mjs
+/scripts/test-native-sga-public-source.d.mts
 /scripts/native-stub-header-inputs.test.mjs
 /scripts/native-stub-header-inputs.test.d.mts
 /scripts/ci-native-cli-installed.mjs
