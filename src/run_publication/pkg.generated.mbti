@@ -1243,7 +1243,7 @@ pub fn read_model_raw_response_store_plaintext(BoundModelRawResponse, Bytes, Int
 
 pub fn read_profile_uses_installed_rows(PublicationContract) -> Bool
 
-pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
+pub fn[E] read_stored_effect_free_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?, read_captured_run? : ((String, Int) -> Result[Bytes?, E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
 pub fn[E] read_stored_effect_publication(String, String, String, (String, String) -> Result[Bytes?, E], () -> Result[Unit, E], Int, Int, Int, Int, Int, Int, String, read_group? : ((Array[String]) -> Result[Array[Result[Bytes?, E]], E])?) -> Result[PublicationCommitPreparation?, StoredPublicationReadIssue[E]]
 
