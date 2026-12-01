@@ -57,6 +57,7 @@ type NodeCommonDeliveryImportReview = {
   directories: {
     directory: string; count: number; sha256: string; manifest: ReviewedGitInput; localImports: string[]
   }[];
+  currentMembers: {revision: string; inputs: ReviewedGitInput[]}[];
   calls: {input: ReviewedGitInput; uses: string[]}[];
 };
 const nodeCommonDeliveryReview: NodeCommonDeliveryImportReview = readReview(new URL(
@@ -520,10 +521,19 @@ test('current Node foreign library binds the two Common delivery imports and ori
   const authored = gitTree(root, review.source);
   const previous = gitTree(root, review.previousRevision);
   checkReviewedGitInput(previous, review.previousConfiguration);
+  const currentMembers = new Map<string, ReviewedGitInput>();
+  for (const {revision, inputs} of review.currentMembers) {
+    execFileSync('git', ['merge-base', '--is-ancestor', revision, 'HEAD'], {cwd: root});
+    const reviewed = gitTree(root, revision);
+    for (const input of inputs) {
+      checkReviewedGitInput(reviewed, input);
+      currentMembers.set(input.path, input);
+    }
+  }
   for (const input of [review.configuration, review.toolchain, ...review.directories.map(row => row.manifest),
     ...review.calls.map(row => row.input)]) {
     checkReviewedGitInput(authored, input);
-    checkReviewedGitInput(currentTree, input);
+    checkReviewedGitInput(currentTree, currentMembers.get(input.path) ?? input);
   }
   assert.equal(review.target, 'js');
   assert.equal(review.toolchain.sha256, toolchainDigest);
@@ -555,10 +565,13 @@ test('current Node foreign library binds the two Common delivery imports and ori
       const entry = currentTree.entries.get(member);
       assert.equal(entry?.kind, 'blob');
       assert(entry?.mode === '100644' || entry?.mode === '100755', member);
-      assert.equal(entry.object, authored.entries.get(member)?.object, member);
-      assert.equal(entry.mode, authored.entries.get(member)?.mode, member);
+      const original = authored.entries.get(member);
+      assert(original, member);
+      const expected = currentMembers.get(member) ?? original;
+      assert.equal(entry.object, expected.object, member);
+      assert.equal(entry.mode, expected.mode, member);
       assert(selected.paths.includes(member), member);
-      return [member, entry.mode, entry.object];
+      return [member, original.mode, original.object];
     });
     assert.equal(hash(JSON.stringify(identities)), sha256);
     assert.deepEqual(packageImports(currentTree.read(manifest.path).toString()).imports
