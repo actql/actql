@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {parse} from 'acorn';
 import {runtimeField, runtimeIsBoxedSome} from './compiler-binding.generated.mjs';
+import {publishCompletedEffectFreeRun} from './completed-run-publication.mjs';
 import {tuplePair} from './runtime-tuple.mjs';
 import {publishEffectFreeRun} from './run-publication.mjs';
 import {retainFirstAndLatestCleanupError} from './managed-failure.mjs';
@@ -732,38 +733,57 @@ test('publication computation lifetime latches retry before synchronous original
 });
 
 test('publication computation lifetime retires capture cancelled before publication entry without replacing payload cleanup', async () => {
-  const text = readFileSync(new URL('./completed-run-publication.mjs', import.meta.url), 'utf8');
-  const declaration = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(node => node.type === 'ExportNamedDeclaration' &&
-      node.declaration?.id?.name === 'publishCompletedEffectFreeRun').declaration;
-  const failureClass = parse(text, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(node => node.type === 'ExportNamedDeclaration' &&
-      node.declaration?.id?.name === 'CompletedRunPublicationError').declaration;
+  const original = Object.freeze({name: 'contract', identity: 'fixture', wire: '{}'});
+  const occurrence = {name: 'result', task: 1, definitionContract: original};
+  const captured = Object.freeze({original: 'captured'});
   for (const retirementFailure of [undefined, new Error('original capture cancellation refused')]) {
-  const controller = new AbortController(), reason = new Error('original stop after capture');
-  const captured = Object.freeze({original: 'captured'}), original = Object.freeze({original: 'contract'});
-  let retired = 0, released = 0;
-  const control = {issueResultManifest: () => original, issueEffectFreeRunReceipt: () => original,
-    async issueEffectFreeCapturedRun() {controller.abort(reason); return captured;},
-    retireCapturedComputation(value) {
-      assert.strictEqual(this, control); assert.strictEqual(value, captured); retired++;
-      if (retirementFailure !== undefined) throw retirementFailure;
-    }};
-  const entry = new Function('validateOptions', 'exportCompletedRunResultSet', 'uniqueContracts',
-    'publishEffectFreeRun', 'releasePreparedResults', 'member', text.slice(failureClass.start, failureClass.end) +
-    '\n' + text.slice(declaration.start, declaration.end) +
-    '\nreturn publishCompletedEffectFreeRun;')(() => {}, async (_options, exported) => {
-      exported.push({publication: {artifact: original, derivation: original,
-        ordering: original, durableBinding: original}});
-    }, values => values, () => assert.fail('cancelled capture entered publication'),
-    async (_exported, primary) => {released++; throw primary;}, publicationLifetimeLoops().member);
-  await assert.rejects(entry({control, signal: controller.signal,
-    execution: {publicationInventory: {occurrences: [{definitionContract: original}]}},
-    results: [{retention: original}], captureEvidence: {}, receiptEvidence: {}}), error =>
-    retirementFailure === undefined ? error === reason :
+    const controller = new AbortController(), reason = new Error('original stop after capture');
+    let retired = 0, released = 0;
+    const prepared = {
+      status: () => ({pending: released === 0}),
+      async release() {assert.equal(retired, 1); released++;},
+    };
+    const execution = {
+      status: 'host-tasks-completed',
+      resultInventory: [occurrence],
+      publicationInventory: {occurrences: [occurrence]},
+      async storePublicationResult() {
+        return {occurrence: {...occurrence, definition: original}, prepared,
+          publication: {artifact: original, derivation: original, ordering: original,
+            durableBinding: original, snapshot: original}};
+      },
+    };
+    const control = {
+      issueResultManifest: () => original,
+      issueEffectFreeRunReceipt: () => original,
+      async issueEffectFreeCapturedRun() {controller.abort(reason); return captured;},
+      retireCapturedComputation(value) {
+        assert.strictEqual(this, control);
+        assert.strictEqual(value, captured);
+        retired++;
+        if (retirementFailure !== undefined) throw retirementFailure;
+      },
+      publicationPreparedReleaseAction(index, count, checked, pending, attempted) {
+        assert.equal(count, 1);
+        if (index < 0) return 'finished';
+        if (!checked) return 'inspect';
+        return pending && !attempted ? 'release' : 'advance';
+      },
+      publicationCleanupOwnerAction() {assert.fail('released payload has no pending cleanup');},
+    };
+    await assert.rejects(publishCompletedEffectFreeRun({
+      execution, store: {}, control, admission: original, runDefinition: original,
+      invocation: original, observation: original, normalizationJournal: original,
+      authoringContext: original, results: [{retention: original, evidenceContext: {}}],
+      captureEvidence: {pendingSourceStateAdvances: [], modelEvidence: []},
+      receiptEvidence: {bindings: [], sourceEvidence: [], modelEvidence: [], barrierAttemptReceiptCids: []},
+      request: {}, attempt: {}, outputLimits: {}, contractLimits: {},
+      now: () => assert.fail('cancelled capture entered publication'), signal: controller.signal,
+    }), error => retirementFailure === undefined ? error === reason :
       error.code === 'CompletedRunCaptureRetirementFailed' &&
       error.primaryFailure === reason && error.cleanupError === retirementFailure);
-  assert.equal(retired, 1); assert.equal(released, 1);
+    assert.equal(retired, 1);
+    assert.equal(released, 1);
   }
 });
 
