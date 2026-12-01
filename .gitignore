@@ -7890,3 +7890,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-promotion-review.test.d.mts
 /scripts/operation-performance-transition-ci.test.mjs
 /scripts/operation-performance-transition-ci.test.d.mts
+/scripts/operation-performance-priority-transition.test.mjs
+/scripts/operation-performance-priority-transition.test.d.mts

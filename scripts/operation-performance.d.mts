@@ -43,3 +43,15 @@ export function assessNativeSqliteDiagnostic(control: unknown, protocolText: str
 export function assessPerformanceEvidence(report: AssessmentInput): Gate & {
   diagnostics?: {nativeSqlite: NativeDiagnostic};
 };
+
+type PriorityOperation = 'warm-select' | 'warm-result';
+type PriorityCheck = {checks: Partial<Record<`${PriorityOperation} latency`, Pick<ReturnType<typeof assessLatencyTarget>, 'summary'>> &
+  Record<`${PriorityOperation} workload`, {firstQueryMs?: number | null}>>};
+type PriorityTransitionInput = {sourceSha: string;
+  platforms?: Partial<Record<'node' | 'python', readonly AssessmentInput[]>>; collectorAttempt?: unknown};
+export const priorityTransitionTarget: Readonly<{samples: 100; medianMs: 250; p95Ms: 500}>;
+export function assessPriorityTransition(input: PriorityTransitionInput, ordinaryOriginalsVerified?: boolean): Gate & {
+  purpose: 'priority-transition-only'; target: typeof priorityTransitionTarget;
+  gates: Partial<Record<'node' | 'python', Gate & PriorityCheck>>;
+  releaseAccepted: false; fullPerformanceAccepted: false;
+};
