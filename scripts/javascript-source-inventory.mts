@@ -9,10 +9,16 @@ const typedExtension = /\.(?:ts|cts|mts|tsx)$/iu;
 const javascriptShebang = /^#![ \t]*(?:\S*\/)?(?:env[ \t]+(?:(?:-S|--split-string)[ \t]+)?)?(?:node|nodejs|bun|deno)(?:[ \t]|\r?$)/u;
 const oid = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/u;
 const roles = ['generated', 'third-party', 'consumer', 'negative-fixture'] as const;
+const legacyNodeRole = 'legacy-node-local';
+const legacyNodeOwner = 'adapters/host-node/embedded-local.mts';
+const legacyNodeUntil = 'node-local-host-cutover';
 const decoder = new TextDecoder('utf-8', {fatal: true, ignoreBOM: true});
 
 type Entry = {path: string; mode: string; object: string};
-type Exception = Entry & {role: typeof roles[number]; owner: string; reason: string};
+type Exception = Entry & {owner: string; reason: string} & (
+  {role: typeof roles[number]} |
+  {role: typeof legacyNodeRole; owner: typeof legacyNodeOwner; until: typeof legacyNodeUntil}
+);
 
 function git(root: string, args: string[], permittedStatus = 0) {
   const result = spawnSync('git', args, {cwd: root, timeout: 20_000, maxBuffer: 16 * 1024 * 1024});
@@ -78,10 +84,17 @@ function readExemptions(root: string, tracked: ReadonlyMap<string, Entry>) {
   const paths = new Map<string, Exception>();
   let previous = '';
   for (const value of exemptions) {
-    assert(value && typeof value === 'object' && Object.keys(value).length === 6 && repositoryPath(value.path) &&
-      regular(value.mode) && typeof value.object === 'string' && oid.test(value.object) && roles.includes(value.role) &&
+    assert(value && typeof value === 'object' && repositoryPath(value.path) &&
+      regular(value.mode) && typeof value.object === 'string' && oid.test(value.object) &&
       repositoryPath(value.owner) && value.owner !== value.path && typeof value.reason === 'string' &&
       value.reason.trim().length > 0, 'JavaScript exceptions must name one exact tracked file, its owner and reason');
+    if (value.role === legacyNodeRole) {
+      assert(Object.keys(value).length === 7 && value.path.startsWith('adapters/host-node/') &&
+        value.owner === legacyNodeOwner && value.until === legacyNodeUntil,
+      'Legacy Node JavaScript exceptions require the original Host owner and Local Host cutover deadline');
+    } else {
+      assert(Object.keys(value).length === 6 && roles.includes(value.role), 'Invalid JavaScript exception role');
+    }
     assert(previous < value.path, `Unsorted or duplicate JavaScript source exception: ${value.path}`);
     assert(regular(tracked.get(value.owner)?.mode), `Missing tracked exception owner: ${value.owner}`);
     previous = value.path;

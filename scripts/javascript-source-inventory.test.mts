@@ -94,6 +94,36 @@ test('retaining JavaScript needs the exact tracked file, owner, bytes and mode',
   assert.match(f.run([]).stderr, /Missing tracked exception owner/u);
 });
 
+test('a temporary Node exception keeps its exact source and expires with the original owner', t => {
+  const f = fixture(t);
+  const owner = 'adapters/host-node/embedded-local.mts';
+  const path = 'adapters/host-node/original.test.mjs';
+  const adjacent = 'adapters/host-node/adjacent.test.mjs';
+  f.put(owner, 'export function openHost() {}\n');
+  f.put(path, 'export const original = 1;\n');
+  f.git('add', '--', owner, path);
+  const reviewed = {...f.owned(path, owner), role: 'legacy-node-local', until: 'node-local-host-cutover'};
+  f.review([reviewed]);
+  assert.equal(f.run([]).status, 0);
+
+  f.put(adjacent, 'export const original = 1;\n');
+  f.git('add', '--', adjacent);
+  assert.match(f.run([]).stderr, /Unclassified JavaScript source: adapters\/host-node\/adjacent\.test\.mjs/u);
+  f.git('rm', '-f', '--', adjacent);
+  f.put(path, 'export const changed = 2;\n');
+  f.git('add', '--', path);
+  assert.match(f.run([]).stderr, /Changed bytes or mode for retained JavaScript/u);
+
+  for (const value of [{...reviewed, until: 'other-cutover'}, {...reviewed, owner: 'scripts/build.mts'},
+    {...reviewed, path: 'adapters/host-common/original.test.mjs'}]) {
+    f.review([value]);
+    assert.match(f.run([]).stderr, /require the original Host owner and Local Host cutover deadline/u);
+  }
+  f.review([reviewed]);
+  f.git('rm', '-f', '--', owner);
+  assert.match(f.run([]).stderr, /Missing tracked exception owner/u);
+});
+
 test('glob and symlink exceptions cannot admit sources', t => {
   const f = fixture(t);
   const owner = 'scripts/generator.mts';
