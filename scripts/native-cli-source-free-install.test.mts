@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import localSqliteFormat from './local-sqlite-format.json' with {type: 'json'};
-import {test} from 'node:test';
-import {spawnSync} from 'node:child_process';
+import {test, type TestContext} from 'node:test';
+import {spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {nativeFileSourceQueries, nativeReadonlyMockQueries, nativeInstalledSourceQueries, observeNativeFileSourceQuery,
   nativeFileSourceQueryEnvironment, retainNativeFileCapacityStderr} from './fixtures/native-file-source-queries.mjs';
 import {nativeLocalDefaultAssets} from './native-cli-default-assets.mjs';
@@ -15,6 +15,31 @@ import {observeFreshSubmissionFailureDiagnostic, preserveOrdinaryFailureWithDiag
   observeNativeNumericOperatorScale, nativeResourceShapeFixtures, verifyNativeResourceRows,
   observeNativeResourceOperatorShapes, requireNativeSourceFreeWorkCounts, observeNativeSourceFreeCommand}
   from './test-native-cli-source-free-install.mjs';
+
+type CommandArgs = readonly string[];
+type CommandCall = {args: CommandArgs; cwd: string; code?: number};
+type Cli = Parameters<typeof observeNativeNumericScale>[0]['cli'];
+type FixtureReply = Omit<Partial<Awaited<ReturnType<Cli>>>, 'sourceFreeWork'> &
+  {sourceFreeWork?: {pid: number}};
+type FixtureCommand = (args: CommandArgs, cwd: string, expectedCode?: number) => Promise<FixtureReply | void>;
+type WithFixturePort<Run extends (options: never) => unknown> =
+  (options: Omit<Parameters<Run>[0], 'cli'> & {cli: FixtureCommand}) => ReturnType<Run>;
+type SourceFreeTestPort = (options: Omit<Parameters<typeof observeNativeSourceFreeCommand>[0], 'cwd'> &
+  {cwd?: string}) => ReturnType<typeof observeNativeSourceFreeCommand>;
+type FileQueryPort = (options: Omit<Parameters<typeof observeNativeFileSourceQuery>[0], 'cli'> & {
+  cli: (args: string[], cwd: string) => Promise<
+    Pick<SpawnSyncReturns<string>, 'status' | 'signal' | 'stdout'> & {stderr?: string}>;
+}) => ReturnType<typeof observeNativeFileSourceQuery>;
+type FileQueryOptions = {name?: string; rows?: readonly unknown[]; stop?: string;
+  changeInput?: boolean; throwOriginal?: boolean; runnable?: boolean};
+type ResourceFixture = ReturnType<typeof nativeResourceShapeFixtures>[number];
+type ResourcePlanStep = {
+  values: {rows: {text: {literal: string}}[]};
+  cross_join: object;
+};
+type TestError = NodeJS.ErrnoException & {errors: readonly unknown[]};
+type AccountEntry = {entry_id: string; outcome: string; connection: {any_of: string[]};
+  resource: {any_of: string[]}; operation: {any_of: string[]}};
 
 test('Native requirements construction stays inside the original business scope with its typed failure', async () => {
   const source = await readFile(new URL('../src/cmd/native_client/local_command_business_preparation.mbt', import.meta.url), 'utf8');
@@ -38,7 +63,7 @@ test('Native requirements construction stays inside the original business scope 
       }
     },
   )`.replace(/\s+/gu, ' ');
-  const verify = body => {
+  const verify = (body: string) => {
     assert.equal(body.split('@local_values.prepare_source_free_runtime_requirements_result(').length, 2);
     // Source-enclosure regression only. The installed Native case must still
     // prove actual scope entry, original close and cold Saved independently.
@@ -61,7 +86,7 @@ test('Native Mock borrows installed Query contracts before suspending the origin
   assert(preparation);
   const entry = 'self.original.with_business_request(self.capture, () => {';
   const getter = 'runtime.query_contract_assets()';
-  const verify = method => {
+  const verify = (method: string) => {
     const [read, request, extra] = method.split(entry);
     assert(request && extra === undefined);
     assert.equal(read.split(getter).length, 2);
@@ -114,7 +139,7 @@ test('source-free existing work counters restore diagnostic flags and never retr
   for (const environment of [{}, {ACTQL_NATIVE_TIMINGS: '0', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS: 'prior'}]) {
     const before = {...environment}, failure = new Error('original command failure');
     let calls = 0;
-    await assert.rejects(observeNativeSourceFreeCommand({args: ['run', 'query.sql'], cwd: '/selected', environment,
+    await assert.rejects((observeNativeSourceFreeCommand as SourceFreeTestPort)({args: ['run', 'query.sql'], cwd: '/selected', environment,
       cli: async (args, cwd) => {
         calls++; assert.deepEqual(args, ['run', 'query.sql']); assert.equal(cwd, '/selected');
         assert.equal(environment.ACTQL_NATIVE_TIMINGS, '1');
@@ -126,8 +151,8 @@ test('source-free existing work counters restore diagnostic flags and never retr
 });
 
 test('source-free existing work counters refuse stdout success without complete Native observations', async () => {
-  const environment = {}, calls = [];
-  await assert.rejects(observeNativeSourceFreeCommand({args: ['sql', 'SELECT 1 AS id'], environment,
+  const environment = {}, calls: CommandArgs[] = [];
+  await assert.rejects((observeNativeSourceFreeCommand as SourceFreeTestPort)({args: ['sql', 'SELECT 1 AS id'], environment,
     cli: async args => {calls.push(args); return {code: 0, signal: null, stdout: '{"id":1}\n', stderr: ''};}}),
   /launcher timing trailer missing/u);
   assert.equal(calls.length, 1); assert.deepEqual(environment, {});
@@ -135,9 +160,9 @@ test('source-free existing work counters refuse stdout success without complete 
 
 test('source-free existing work counters refuse failed exits and inapplicable operations without inventing counts', async () => {
   const environment = {};
-  await assert.rejects(observeNativeSourceFreeCommand({args: ['result', 'original-run'], environment,
+  await assert.rejects((observeNativeSourceFreeCommand as SourceFreeTestPort)({args: ['result', 'original-run'], environment,
     cli: async () => ({code: 1, signal: null, stdout: '{"id":1}\n', stderr: ''})}), {code: 'ERR_ASSERTION'});
-  await assert.rejects(observeNativeSourceFreeCommand({args: ['approve', 'original-run'], environment,
+  await assert.rejects((observeNativeSourceFreeCommand as SourceFreeTestPort)({args: ['approve', 'original-run'], environment,
     cli: async () => assert.fail('Approval is not this source-free measurement')}), {code: 'ERR_ASSERTION'});
   assert.deepEqual(environment, {});
 });
@@ -145,9 +170,9 @@ test('source-free existing work counters refuse failed exits and inapplicable op
 test('fresh submission diagnostic uses one independent project and restores its environment', async t => {
   const parent = await mkdtemp(join(tmpdir(), 'actql-submission-diagnostic-test-'));
   t.after(() => rm(parent, {recursive: true, force: true}));
-  const root = join(parent, 'fresh'), environment = {HOME: 'original-home', TMPDIR: 'original-tmp'};
-  const original = {...environment}, calls = [];
-  const result = await observeFreshSubmissionFailureDiagnostic({root, environment,
+  const root = join(parent, 'fresh'), environment: NodeJS.ProcessEnv = {HOME: 'original-home', TMPDIR: 'original-tmp'};
+  const original = {...environment}, calls: CommandArgs[] = [];
+  const result = await (observeFreshSubmissionFailureDiagnostic as WithFixturePort<typeof observeFreshSubmissionFailureDiagnostic>)({root, environment,
     cli: async (args, cwd) => {
       calls.push(args);
       assert.equal(cwd, root); assert.equal(environment.HOME, join(root, 'home'));
@@ -167,7 +192,7 @@ test('fresh submission diagnostic failures restore the original environment with
     const environment = {HOME: 'original', TMPDIR: 'original-tmp', ACTQL_NATIVE_TIMINGS: 'original-flag'};
     const original = {...environment}, failure = new Error('original diagnostic failure');
     let calls = 0;
-    await assert.rejects(observeFreshSubmissionFailureDiagnostic({
+    await assert.rejects((observeFreshSubmissionFailureDiagnostic as WithFixturePort<typeof observeFreshSubmissionFailureDiagnostic>)({
       root: join(parent, 'fresh-'+failingStep), environment,
       cli: async () => {if (++calls === failingStep) throw failure; return {stdout: ''};},
     }), error => error === failure);
@@ -179,9 +204,9 @@ test('fresh submission diagnostic refuses an existing directory before any comma
   const root = await mkdtemp(join(tmpdir(), 'actql-submission-existing-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const environment = {HOME: 'unchanged'};
-  await assert.rejects(observeFreshSubmissionFailureDiagnostic({root, environment,
+  await assert.rejects((observeFreshSubmissionFailureDiagnostic as WithFixturePort<typeof observeFreshSubmissionFailureDiagnostic>)({root, environment,
     cli: async () => assert.fail('Existing state cannot become a diagnostic actor'),
-  }), error => error.code === 'EEXIST');
+  }), error => (error as TestError).code === 'EEXIST');
   assert.deepEqual(environment, {HOME: 'unchanged'}); assert.deepEqual(await readdir(root), []);
 });
 
@@ -190,20 +215,20 @@ test('ordinary failure remains failed after diagnostic success, failure and late
   const success = await preserveOrdinaryFailureWithDiagnostic(primary, async () => ({ordinaryAcceptance: false}));
   assert.equal(success.failure, primary); assert.equal(success.diagnostic.status, 'observed');
   const failed = await preserveOrdinaryFailureWithDiagnostic(primary, async () => {throw diagnostic;});
-  assert.deepEqual(failed.failure.errors, [primary, diagnostic]);
+  assert.deepEqual((failed.failure as AggregateError).errors, [primary, diagnostic]);
   assert.equal(failed.diagnostic.status, 'failed');
   const cleanup = new Error('registry close failed');
   await assert.rejects(finishSourceFreeObservations(undefined, failed.failure, {
     close: async () => {throw cleanup;},
     saveObserved: async () => assert.fail('Diagnostics cannot publish ordinary success'),
-    saveFailed: async error => assert.deepEqual(error.errors, [failed.failure, cleanup]),
-  }), error => error.errors[0] === failed.failure && error.errors[1] === cleanup);
+    saveFailed: async error => assert.deepEqual((error as AggregateError).errors, [failed.failure, cleanup]),
+  }), error => (error as AggregateError).errors[0] === failed.failure && (error as AggregateError).errors[1] === cleanup);
 });
 
 test('source-free provisional observations require successful registry close', async () => {
-  const events = [], receipt = {scope: 'synthetic-orchestration-only'};
-  let release;
-  const pending = new Promise(resolve => { release = resolve; });
+  const events: string[] = [], receipt = {scope: 'synthetic-orchestration-only'};
+  let release: (() => void) | undefined;
+  const pending = new Promise<void>(resolve => { release = resolve; });
   const completed = finishSourceFreeObservations(receipt, undefined, {
     close: async () => { events.push('closing'); await pending; events.push('closed'); },
     saveObserved: async value => {
@@ -215,25 +240,25 @@ test('source-free provisional observations require successful registry close', a
   });
   await Promise.resolve();
   assert.deepEqual(events, ['closing']);
-  release(); await completed;
+  release!(); await completed;
   assert.deepEqual(events, ['closing', 'closed', 'passed']);
 });
 
 test('primary and cleanup failures remain distinguishable and never publish success', async () => {
   for (const [primary, cleanup] of [[true, false], [false, true], [true, true]]) {
     const original = new Error('original runtime failure'), close = new Error('registry close failure');
-    const events = [];
+    const events: string[] = [];
     await assert.rejects(finishSourceFreeObservations({scope: 'synthetic-only'}, primary ? original : undefined, {
       close: async () => { events.push('close'); if (cleanup) throw close; },
       saveObserved: async () => assert.fail('Failure cannot publish a passing receipt'),
       saveFailed: async error => {
         assert.deepEqual(events, ['close']);
-        if (primary && cleanup) assert.deepEqual(error.errors, [original, close]);
+        if (primary && cleanup) assert.deepEqual((error as AggregateError).errors, [original, close]);
         else assert.equal(error, primary ? original : close);
         events.push('failed');
       },
     }), error => primary && cleanup ? error instanceof AggregateError
-      && error.errors[0] === original && error.errors[1] === close : error === (primary ? original : close));
+      && (error as AggregateError).errors[0] === original && (error as AggregateError).errors[1] === close : error === (primary ? original : close));
     assert.deepEqual(events, ['close', 'failed']);
   }
 });
@@ -244,7 +269,7 @@ test('failure evidence write errors do not erase the runtime or cleanup failure'
     close: async () => {},
     saveObserved: async () => assert.fail('Failure cannot publish success'),
     saveFailed: async () => { throw saving; },
-  }), error => error instanceof AggregateError && error.errors[0] === original && error.errors[1] === saving);
+  }), error => error instanceof AggregateError && (error as AggregateError).errors[0] === original && (error as AggregateError).errors[1] === saving);
 });
 
 test('missing observations and passing-receipt write failures are not success', async () => {
@@ -306,11 +331,11 @@ test('Native numeric oracle checks every row including the tail and rejects inco
 
 // These replies exercise the acceptance harness, never claim Native/runtime
 // success. The normal Linux installation below executes the real entry.
-async function numericHarness(t, {corruptSaved = false, failRun = false} = {}) {
+async function numericHarness(t: TestContext, {corruptSaved = false, failRun = false} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-native-numeric-harness-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const calls = [], original = {version: 'actql-run-state/0.1', run_id: 'same-original', status: 'succeeded'};
-  const cli = async (args, cwd) => {
+  const calls: CommandArgs[] = [], original = {version: 'actql-run-state/0.1', run_id: 'same-original', status: 'succeeded'};
+  const cli = async (args: CommandArgs, cwd: string) => {
     assert.equal(cwd, root); calls.push(args);
     if (args[0] === 'run') {
       assert.deepEqual(args, ['run', 'numeric-scale.json', '--format', 'json', '--json']);
@@ -328,7 +353,7 @@ async function numericHarness(t, {corruptSaved = false, failRun = false} = {}) {
         assert.equal(existsSync(join(root, 'numeric-scale.json')), !saved);
         const rows = Array.from({length: 100000}, (_, index) => JSON.stringify({
           v0: corruptSaved && saved && index === 99999 ? 0 : index})).join('\n') + '\n';
-        await writeFile(args.at(-1), rows, {flag: 'wx'});
+        await writeFile(args.at(-1)!, rows, {flag: 'wx'});
       }
     }
     return {code: 0, signal: null, stdout: JSON.stringify(original), stderr: ''};
@@ -357,7 +382,7 @@ test('Native numeric original failure is not retried or reclassified as Saved su
   assert.equal(existsSync(join(actor.root, 'numeric-scale.json')), true);
 });
 
-async function ownedConsumer(t, mode) {
+async function ownedConsumer(t: TestContext, mode: string) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-source-free-cleanup-test-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const observationPath = join(directory, 'observed.json'), receiptPath = join(directory, 'passed.json'),
@@ -390,18 +415,18 @@ test('only a real child exit zero with its owned scratch removed publishes final
   assert.equal(receipt.status, 'passed'); assert.equal(receipt.scratchRemoved, true);
   assert.equal(receipt.consumerProcess.code, 0); assert.equal(receipt.consumerProcess.signal, null);
   assert.match(receipt.consumerProcess.stdout, /removed .*consumer-/u);
-  assert.equal(existsSync(receipt.consumer), false);
+  assert.equal(existsSync(receipt.consumer!), false);
   assert.equal(existsSync(fixture.observationPath), false);
-  assert.deepEqual(JSON.parse(await readFile(fixture.receiptPath)), receipt);
+  assert.deepEqual(JSON.parse(await readFile(fixture.receiptPath, 'utf8')), receipt);
   assert.deepEqual(await readdir(fixture.directory), ['passed.json']);
 });
 
-for (const [mode, code] of [['cleanup-failure', 2], ['unconfirmed', 1], ['primary-failure', 1], ['preserve', 0], ['signal', null]]) {
+for (const [mode, code] of [['cleanup-failure', 2], ['unconfirmed', 1], ['primary-failure', 1], ['preserve', 0], ['signal', null]] as const) {
   test(`real child ${mode} never publishes a passed receipt`, async t => {
     const fixture = await ownedConsumer(t, mode);
     await assert.rejects(fixture.run());
     assert.equal(existsSync(fixture.receiptPath), false);
-    const failed = JSON.parse(await readFile(fixture.failurePath));
+    const failed = JSON.parse(await readFile(fixture.failurePath, 'utf8'));
     assert.equal(failed.status, 'failed'); assert.equal(failed.child.code, code);
     assert.equal(existsSync(failed.consumer), true);
     assert.equal(existsSync(fixture.observationPath), true);
@@ -414,13 +439,13 @@ for (const [mode, code] of [['cleanup-failure', 2], ['unconfirmed', 1], ['primar
 test('real registry callback failure cannot produce even provisional observations', async () => {
   const registry = await openReleaseTestRegistry([]);
   await registry.close();
-  let failure;
+  let failure: TestError | undefined;
   await assert.rejects(finishSourceFreeObservations({scope: 'synthetic-orchestration-only'}, undefined, {
     close: () => registry.close(),
     saveObserved: async () => assert.fail('A failed close cannot produce observations'),
-    saveFailed: async error => { failure = error; },
+    saveFailed: async error => { failure = error as TestError; },
   }), {code: 'ERR_SERVER_NOT_RUNNING'});
-  assert.equal(failure.code, 'ERR_SERVER_NOT_RUNNING');
+  assert.equal(failure!.code, 'ERR_SERVER_NOT_RUNNING');
 });
 
 import {chmod, mkdir, utimes, writeFile} from 'node:fs/promises';
@@ -435,7 +460,7 @@ const timingReply = {code: 0, signal: null,
   stdout: `Local Host adopted; no Run has been admitted.\nAccount: local-cli\nAdoption: sha256:${'a'.repeat(64)}\n`,
   stderr: 'ACTQL_NATIVE_TIMINGS {"pid":123,"origin":"first_hook","child_process_counters":false}\n' +
     'ACTQL_NATIVE_LAUNCHER_TIMINGS {"units":"nanoseconds","preparation":1,"child":2,"total":3}\n'};
-async function initRoot(t) {
+async function initRoot(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'actql-init-harness-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   return root;
@@ -446,10 +471,10 @@ test('named Result harness distinguishes original stdout reads from unknown and 
   const project = join(root, 'named-results'), foreignProject = join(root, 'foreign-named-results');
   const input = join(project, 'named-results.aql');
   const fixture = JSON.parse(await readFile(new URL('./fixtures/named-result-publication.json', import.meta.url), 'utf8'));
-  const calls = [];
+  const calls: [string, string, number][] = [];
   const state = {version: 'actql-run-state/0.1', status: 'succeeded', run_id: 'original-run',
     result_availability: {before_change: 'available', after_change: 'available'}};
-  const report = await observeNativeNamedResults({root, cli: async (args, cwd, code = 0) => {
+  const report = await (observeNativeNamedResults as WithFixturePort<typeof observeNativeNamedResults>)({root, cli: async (args, cwd, code = 0) => {
     calls.push([args[0], cwd, code]);
     if (args[0] === 'init') return mkdir(args[1]);
     if (args[0] === 'run') {
@@ -468,11 +493,11 @@ test('named Result harness distinguishes original stdout reads from unknown and 
       return {stdout: '', stderr: name === 'undeclared' ? 'LocalResultNotDeclared' : 'LocalOriginalRunStateUnavailable'};
     }
     assert.equal(cwd, project);
-    const body = fixture.results[name].map(row => JSON.stringify(row)).join('\n') + '\n';
+    const body = fixture.results[name].map((row: unknown) => JSON.stringify(row)).join('\n') + '\n';
     if (args.includes('--output')) {
       assert(!existsSync(input));
       assert.equal(name, 'before_change');
-      await writeFile(join(project, args.at(-1)), body, {flag: 'wx'});
+      await writeFile(join(project, args.at(-1)!), body, {flag: 'wx'});
     }
     return {stdout: args.includes('--output') ? '' : body, sourceFreeWork: {pid: calls.length}};
   }});
@@ -485,7 +510,7 @@ test('named Result harness distinguishes original stdout reads from unknown and 
 });
 
 test('init harness independently requires both templates, both target states and repeated no-write refusals', async t => {
-  const root = await initRoot(t), calls = [];
+  const root = await initRoot(t), calls: CommandCall[] = [];
   // Synthetic replies test harness assertions only, never Native acceptance.
   const report = await observeNativeInitializationSupport({root, cli: async (args, cwd, code = 0) => {
     calls.push({args, cwd, code}); return args.at(-1) === 'project-init-support' ? supportReply : refusalReply;
@@ -505,7 +530,7 @@ test('init harness independently requires both templates, both target states and
   for (const value of report.cases) {
     assert.deepEqual(value.parentBefore, value.parentAfter);
     assert.deepEqual(value.emptyBefore, value.emptyAfter);
-    for (const key of ['dev', 'ino', 'mode', 'mtimeNs', 'ctimeNs']) assert.equal(typeof value.emptyAfter[key], 'string');
+    for (const key of ['dev', 'ino', 'mode', 'mtimeNs', 'ctimeNs']) assert.equal(typeof (value.emptyAfter as Record<string, unknown>)[key], 'string');
   }
 });
 
@@ -535,13 +560,13 @@ test('malformed or unavailable Native capability cannot silently skip refusal co
 });
 
 test('available Native Mock implementation stays unmeasured in the source-free consumer', async t => {
-  const root = await initRoot(t), calls = [];
+  const root = await initRoot(t), calls: CommandCall[] = [];
   const report = await observeNativeInitializationSupport({root, cli: async (args, cwd) => {
     calls.push({args, cwd});
     return {...supportReply, stdout: '{"version":"actql-project-init-support/0.1","sourceFree":true,"mock":true}\n'};
   }});
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].args.at(-1), 'project-init-support');
+  assert.equal(calls[0].args.at(-1)!, 'project-init-support');
   assert.equal(report.scope, 'mock-implementation-available-execution-unmeasured');
   assert.equal(report.support.mock, true);
   assert.deepEqual(report.cases, []);
@@ -584,7 +609,7 @@ test('query no-write harness rejects config or state creation before any init at
     let calls = 0;
     await assert.rejects(observeNativeInitializationSupport({root, cli: async args => {
       calls++;
-      assert.equal(args.at(-1), 'project-init-support');
+      assert.equal(args.at(-1)!, 'project-init-support');
       if (target === 'configuration') await writeFile(args[1], '{}\n');
       else await mkdir(args[3]);
       return supportReply;
@@ -597,7 +622,7 @@ const catalogRefusalReply = {code: 1, signal: null, stdout: '',
   stderr: 'actql-native-client: LocalProjectBindingsUnavailable\n'};
 
 test('catalog-only control requires its original Native refusal without state or input creation', async t => {
-  const root = await initRoot(t), calls = [];
+  const root = await initRoot(t), calls: CommandCall[] = [];
   // Synthetic replies prove harness assertions only, not Native execution.
   const report = await observeCatalogOnlyMockRefusal({root, cli: async (args, cwd, code) => {
     calls.push({args, cwd, code});
@@ -632,7 +657,7 @@ for (const change of ['success', 'foreign-error', 'output', 'created-state', 'cr
 
 function numericOperatorInputs() {
   return {assets: Object.fromEntries([...nativeLocalDefaultAssets()]
-    .map(([name, bytes]) => [name, bytes.toString('utf8')])),
+    .map(([name, bytes]) => [name, bytes.toString('utf8')])) as Parameters<typeof prepareNativeNumericOperator>[0]['assets'],
     libraries: {sqlite: '/original/installed/sqlite.so', crypto: '/original/installed/crypto.so'},
     runtimeWire: '{"originalManifest":true}\n'};
 }
@@ -649,7 +674,7 @@ test('Protected File Model Effect installs the selected Task, policies and signe
       token: 'synthetic-test-token'},
     prepareProject: path => prepareNativeNumericOperator({...inputs, project: path, maxRows: 100}),
   });
-  const read = async file => JSON.parse(await readFile(join(project, file), 'utf8'));
+  const read = async (file: string) => JSON.parse(await readFile(join(project, file), 'utf8'));
   assert.deepEqual(selected.configuration, ['--mode', 'local', '--config-root', project,
     '--config-file', 'operator.json', '--host-config', join(project, 'host.json')]);
   assert.deepEqual(await read('host.json'), {version: 'actql-host/0.1'});
@@ -668,10 +693,10 @@ test('Protected File Model Effect installs the selected Task, policies and signe
   assert.equal(local.state_name, localSqliteFormat.storeLocation.stateDirectory);
   const {principal, connection} = local;
   assert.deepEqual(local.initial_host_signing, {principal, connection, resource: 'key/initial-host-attestation'});
-  assert.equal(local.installation_files.filter(name => name === 'host.json').length, 1);
+  assert.equal(local.installation_files.filter((name: string) => name === 'host.json').length, 1);
   const account = await read('account.json');
   assert.equal(Object.hasOwn(account, 'bootstrap'), false);
-  assert.deepEqual(account.entries.map(entry => [
+  assert.deepEqual(account.entries.map((entry: AccountEntry) => [
     entry.entry_id, entry.outcome, entry.connection.any_of[0], entry.resource.any_of[0], entry.operation.any_of,
   ]), [
     ['bounded-effect-file', 'allow', 'drive', 'files', ['read']],
@@ -708,8 +733,8 @@ test('Native numeric operator retains low defaults and authors an explicit finit
   assert.deepEqual(selected.configuration, ['--mode', 'local', '--config-root', project,
     '--config-file', 'operator.json']);
   const account = JSON.parse(await readFile(join(project, 'account.json'), 'utf8'));
-  assert.deepEqual(account.entries.map(entry => entry.entry_id), ['numeric-result', 'numeric-run']);
-  assert.deepEqual(account.entries.map(entry => [entry.resource.any_of, entry.operation.any_of]),
+  assert.deepEqual(account.entries.map((entry: AccountEntry) => entry.entry_id), ['numeric-result', 'numeric-run']);
+  assert.deepEqual(account.entries.map((entry: AccountEntry) => [entry.resource.any_of, entry.operation.any_of]),
     [[['result/answer0'], ['read']], [['run'], ['cancel', 'publish', 'read', 'submit']]]);
   const configuration = JSON.parse(await readFile(join(project, 'operator.json'), 'utf8'));
   assert.deepEqual(configuration.native.check_environment,
@@ -761,12 +786,12 @@ test('Native SQL row-policy fixture declares the exact result before adoption wi
   assert.equal(environment.host_policy_profile.capacity.max_relation_output_rows, 1);
   assert.equal(environment.host_policy_profile.capacity.max_artifact_rows, 1);
   const account = JSON.parse(await readFile(join(project, 'account.json'), 'utf8'));
-  assert.deepEqual(account.entries.map(entry => entry.entry_id),
+  assert.deepEqual(account.entries.map((entry: AccountEntry) => entry.entry_id),
     ['numeric-result', 'numeric-run', 'numeric-sql-result'],
     'The actual Account wire requires canonical entry-id order before adoption');
-  assert.deepEqual(account.entries.filter(entry => entry.operation.any_of.includes('read') &&
-    entry.resource.any_of.some(resource => resource.startsWith('result/')))
-    .map(entry => [entry.resource.any_of, entry.operation.any_of]),
+  assert.deepEqual(account.entries.filter((entry: AccountEntry) => entry.operation.any_of.includes('read') &&
+    entry.resource.any_of.some((resource: string) => resource.startsWith('result/')))
+    .map((entry: AccountEntry) => [entry.resource.any_of, entry.operation.any_of]),
   [[['result/answer0'], ['read']], [['result/answer'], ['read']]]);
   for (const file of ['read.json', 'file-read.json']) {
     const selected = JSON.parse(await readFile(join(project, file), 'utf8')).native.result_read;
@@ -782,7 +807,7 @@ test('Native terminal Content fixture emits its exact Account grant in canonical
   await prepareNativeNumericOperator({project, ...numericOperatorInputs(), maxRows: 16,
     additionalResultNames: ['file']});
   const account = JSON.parse(await readFile(join(project, 'account.json'), 'utf8'));
-  assert.deepEqual(account.entries.map(entry => entry.entry_id),
+  assert.deepEqual(account.entries.map((entry: AccountEntry) => entry.entry_id),
     ['numeric-result', 'numeric-result-file', 'numeric-run']);
   const content = account.entries[1];
   assert.deepEqual([content.resource.any_of, content.operation.any_of], [['result/file'], ['read']]);
@@ -799,7 +824,7 @@ test('Native numeric operator harness uses one selected install and preserves di
   const project = join(parent, 'operator');
   let unionAttempts = 0;
   const original = {version: 'actql-run-state/0.1', run_id: 'one-original', status: 'succeeded'};
-  const report = await observeNativeNumericOperatorScale({project, ...numericOperatorInputs(),
+  const report = await (observeNativeNumericOperatorScale as WithFixturePort<typeof observeNativeNumericOperatorScale>)({project, ...numericOperatorInputs(),
     cli: async (all, cwd, expected = 0) => {
       assert.deepEqual(all.slice(0, 3), ['--mode', 'local', '--config-root']);
       assert.equal(all[3], cwd); assert.deepEqual(all.slice(4, 6), ['--config-file', 'operator.json']);
@@ -845,9 +870,9 @@ test('Native numeric operator harness uses one selected install and preserves di
       }
       if (args[0] === 'result') {
         assert.equal(args[1], original.run_id);
-        assert.equal(dirname(args.at(-1)), project + '-output');
+        assert.equal(dirname(args.at(-1)!), project + '-output');
         assert.equal(cwd, project, 'Output placement cannot change the selected Host');
-        await writeFile(args.at(-1), Array.from({length: 100000}, (_, v0) => JSON.stringify({v0})).join('\n') + '\n');
+        await writeFile(args.at(-1)!, Array.from({length: 100000}, (_, v0) => JSON.stringify({v0})).join('\n') + '\n');
       } else if (args[0] === 'status') {
         assert.equal(args[1], original.run_id);
         assert.equal(existsSync(join(project, 'numeric-scale.json')), false);
@@ -870,7 +895,7 @@ test('Native resource fixtures separate long scalars, Unicode escapes and small-
   assert.deepEqual([long.id, unicode.id, expanded.id],
     ['few-long-strings', 'unicode-escapes', 'small-input-large-output']);
   assert.deepEqual(long.expectedRows, [{id: 0, text: 'a'.repeat(524288)}, {id: 1, text: 'b'.repeat(524288)}]);
-  assert.equal(long.program.stages[0].steps[0].values.rows.length, 2);
+  assert.equal((long.program.stages[0].steps[0] as ResourcePlanStep).values.rows.length, 2);
   assert(Buffer.byteLength(JSON.stringify(long.program)) > 1048576,
     'Few long scalars must cross the old wire-byte frontier without many nodes');
   assert.equal(unicode.expectedRows[0].text, '日本語😀'.repeat(128));
@@ -880,11 +905,11 @@ test('Native resource fixtures separate long scalars, Unicode escapes and small-
   assert.equal(unicode.expectedRows[4].text, '\u2028\u2029'.repeat(128));
   for (const fixture of [long, unicode, expanded]) {
     if (fixture !== long) assert(Buffer.byteLength(JSON.stringify(fixture.program)) < 65536);
-    assert.equal(fixture.program.stages[0].steps[0].values.rows[0].text.literal, fixture.expectedRows[0].text);
+    assert.equal((fixture.program.stages[0].steps[0] as ResourcePlanStep).values.rows[0].text.literal, fixture.expectedRows[0].text);
   }
-  assert.equal(expanded.program.stages[0].steps[0].values.rows.length, 1);
-  assert.equal(expanded.program.stages[0].steps[1].values.rows.length, 512);
-  assert.deepEqual(expanded.program.stages[0].steps[2].cross_join,
+  assert.equal((expanded.program.stages[0].steps[0] as ResourcePlanStep).values.rows.length, 1);
+  assert.equal((expanded.program.stages[0].steps[1] as ResourcePlanStep).values.rows.length, 512);
+  assert.deepEqual((expanded.program.stages[0].steps[2] as ResourcePlanStep).cross_join,
     {with: 'right_rows', select: {text: 'left.text', copy: 'right.copy'}});
   assert.equal(expanded.expectedRows.length, 512);
   assert.deepEqual(expanded.expectedRows.at(-1), {text: 'expand:'.repeat(585), copy: 511});
@@ -898,7 +923,7 @@ test('Native resource oracle reads full scalars and rejects truncation, normaliz
   t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'rows.jsonl');
   const expected = [{id: 0, text: 'e\u0301日本語😀"\\\n\u0000'}, {id: 1, text: 'z'.repeat(16384)}];
-  const writeRows = rows => writeFile(path, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  const writeRows = (rows: readonly unknown[]) => writeFile(path, rows.map((row: unknown) => JSON.stringify(row)).join('\n') + '\n');
   await writeRows(expected);
   const complete = await verifyNativeResourceRows(path, expected);
   assert.equal(complete.rows, 2); assert.match(complete.contentSha256, /^[0-9a-f]{64}$/u);
@@ -922,14 +947,14 @@ test('Native resource JSONL preserves Unicode separators across stream chunks an
     {id: 1, text: 'before\u2028middle\u2029after\n\r'}];
   for (const separator of ['\n', '\r\n']) {
     for (const terminated of [true, false]) {
-      const wire = expected.map(row => JSON.stringify(row)).join(separator) + (terminated ? separator : '');
+      const wire = expected.map((row: unknown) => JSON.stringify(row)).join(separator) + (terminated ? separator : '');
       await writeFile(path, wire);
       const complete = await verifyNativeResourceRows(path, expected);
       assert.equal(complete.rows, 2);
       assert.equal(complete.wireBytes, Buffer.byteLength(wire));
     }
   }
-  await writeFile(path, expected.map(row => JSON.stringify(row)).join('\u2028'));
+  await writeFile(path, expected.map((row: unknown) => JSON.stringify(row)).join('\u2028'));
   await assert.rejects(verifyNativeResourceRows(path, expected));
 });
 
@@ -938,7 +963,7 @@ test('Native resource keyed oracle accepts permutations and rejects duplicate or
   t.after(() => rm(root, {recursive: true, force: true}));
   const path = join(root, 'rows.jsonl');
   const expected = [{id: 0, text: 'e\u0301'}, {id: 1, text: '日本語😀'}, {id: 2, text: '"\\\n\u0000'}];
-  const writeRows = rows => writeFile(path, rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+  const writeRows = (rows: readonly unknown[]) => writeFile(path, rows.map((row: unknown) => JSON.stringify(row)).join('\n') + '\n');
   await writeRows(expected);
   const original = await verifyNativeResourceRows(path, expected, 'id');
   await writeRows([expected[2], expected[0], expected[1]]);
@@ -952,14 +977,14 @@ test('Native resource keyed oracle accepts permutations and rejects duplicate or
 
 // Synthetic replies qualify only this consumer/oracle orchestration. The
 // normal Linux job executes these same fixtures through the installed entry.
-async function resourceHarness(t, failure) {
+async function resourceHarness(t: TestContext, failure?: string) {
   const parent = await mkdtemp(join(tmpdir(), 'actql-native-resource-harness-'));
   t.after(() => rm(parent, {recursive: true, force: true}));
-  const project = join(parent, 'operator'), calls = [];
+  const project = join(parent, 'operator'), calls: CommandArgs[] = [];
   const fixtures = nativeResourceShapeFixtures(), inputs = numericOperatorInputs();
   const originalInputs = structuredClone(inputs);
-  let fixture;
-  const cli = async (all, cwd) => {
+  let fixture: ResourceFixture;
+  const cli = async (all: CommandArgs, cwd: string) => {
     assert.equal(cwd, project);
     assert.deepEqual(all.slice(0, 6), ['--mode', 'local', '--config-root', project, '--config-file', 'operator.json']);
     const args = all.slice(6); calls.push(args);
@@ -969,20 +994,20 @@ async function resourceHarness(t, failure) {
     assert.deepEqual(inputs, originalInputs);
     if (args[0] === 'adopt') return {code: 0, signal: null, stdout: '{"kind":"local_host_adopted"}'};
     if (args[0] === 'run') {
-      fixture = fixtures.find(value => args[1] === value.id + '.json');
+      fixture = fixtures.find(value => args[1] === value.id + '.json')!;
       assert(fixture);
       assert.deepEqual(JSON.parse(await readFile(join(project, args[1]), 'utf8')), fixture.program);
       if (failure === 'run') throw new Error('OriginalResourceRunFailure');
     } else {
       assert.equal(args[1], fixture.id + '-original');
-      const saved = args[0] === 'status' || args.at(-1).endsWith('-saved.jsonl');
+      const saved = args[0] === 'status' || args.at(-1)!.endsWith('-saved.jsonl');
       assert.equal(existsSync(join(project, fixture.id + '.json')), !saved);
       if (args[0] === 'result') {
-        assert.equal(dirname(args.at(-1)), project + '-output');
+        assert.equal(dirname(args.at(-1)!), project + '-output');
         const rows = structuredClone(fixture.expectedRows);
-        if (saved && failure === 'saved-content') rows.at(-1).text += '!';
+        if (saved && failure === 'saved-content') rows.at(-1)!.text += '!';
         if (saved && failure === undefined) rows.reverse();
-        await writeFile(args.at(-1), rows.map(row => JSON.stringify(row)).join('\n') + '\n', {flag: 'wx'});
+        await writeFile(args.at(-1)!, rows.map((row: unknown) => JSON.stringify(row)).join('\n') + '\n', {flag: 'wx'});
         if (saved && failure === 'saved-cleanup') return {code: 1, signal: null, stdout: '', stderr: 'OriginalCleanupFailure'};
       }
       if (args[0] === 'status' && failure === 'foreign-run') {
@@ -991,9 +1016,9 @@ async function resourceHarness(t, failure) {
       }
     }
     return {code: 0, signal: failure === 'signal' ? 'SIGTERM' : null, stdout: JSON.stringify({
-      version: 'actql-run-state/0.1', run_id: fixture.id + '-original', status: 'succeeded'})};
+      version: 'actql-run-state/0.1', run_id: fixture!.id + '-original', status: 'succeeded'})};
   };
-  return {calls, project, observe: () => observeNativeResourceOperatorShapes({project, cli, ...inputs})};
+  return {calls, project, observe: () => observeNativeResourceOperatorShapes({project, cli: cli as Cli, ...inputs})};
 }
 
 test('Native resource consumer submits each shape once then reads full SAME Saved after input removal', async t => {
@@ -1025,16 +1050,16 @@ test(`Native resource ${failure} cannot become acceptance or trigger another sub
 
 // Explicit CLI ports exercise only this harness. Real Native queries are
 // selected separately by the installed consumer on the matching artifact.
-async function fileQueryHarness(t, {name='projection', rows=[{trend:'flat'},{trend:'down'}],
-  stop, changeInput=false, throwOriginal=false, runnable=true}={}) {
+async function fileQueryHarness(t: TestContext, {name='projection', rows=[{trend:'flat'},{trend:'down'}],
+  stop, changeInput=false, throwOriginal=false, runnable=true}: FileQueryOptions={}) {
   const parent=await mkdtemp(join(tmpdir(),'actql-file-query-harness-'));
   t.after(()=>rm(parent,{recursive:true,force:true}));
-  const fixture=nativeInstalledSourceQueries.find(value=>value.name===name),calls=[];
+  const fixture=nativeInstalledSourceQueries.find(value=>value.name===name)!,calls: CommandCall[]=[];
   const originalError=new Error('original CLI port failure');
   const data=JSON.stringify({snowflake:{usage_30d:{rows:[
     {account_id:'001Acme',active_users:4,trend:'down'},
     {account_id:'001Globex',active_users:12,trend:'flat'}]}}});
-  const cli=async(args,cwd)=>{
+  const cli=async(args: CommandArgs,cwd: string)=>{
     calls.push({args,cwd});
     if(args[0]==='init') {
       assert.deepEqual(args,['init','--template','churn-risk-mock',join(parent,name)]);
@@ -1053,7 +1078,8 @@ async function fileQueryHarness(t, {name='projection', rows=[{trend:'flat'},{tre
     return {status:0,signal:null,stdout:args[0]==='check'?JSON.stringify({report:{verdict:'verified',runnable:{verdict:runnable?'yes':'no'}}})
       :args[0]==='sql'?rows.map(row=>JSON.stringify(row)).join('\n')+'\n':''};
   };
-  return {parent,fixture,calls,originalError,observe:()=>observeNativeFileSourceQuery({parent,fixture,cli})};
+  return {parent,fixture,calls,originalError,
+    observe:()=>(observeNativeFileSourceQuery as FileQueryPort)({parent,fixture,cli})};
 }
 
 test('original File query harness uses fresh template input and full unordered rows with the control oracle',async t=>{
@@ -1082,7 +1108,7 @@ test('original File query harness preserves int64 wire strings and distinct Numb
       {account_id:'001Acme',active_users:'4',trend:'down'},
       {account_id:'001Globex',active_users:'12',trend:'flat'}]],
     ['projection-literal',[{trend:'down',n:1},{trend:'flat',n:1}]],
-  ]) {
+  ] as const) {
     const actor=await fileQueryHarness(t,{name,rows});
     assert.deepEqual((await actor.observe()).rows,rows);
     assert.deepEqual(actor.calls.map(value=>value.args[0]),['init','check','sql']);
@@ -1108,7 +1134,7 @@ test('original File query harness keeps refusal Unknown and unrunnable checks fa
 test('original File query failure and changed input retain the same primary separately',async t=>{
   const actor=await fileQueryHarness(t,{stop:'sql',throwOriginal:true,changeInput:true});
   await assert.rejects(actor.observe(),error=>error instanceof AggregateError&&
-    error.errors[0]===actor.originalError&&error.errors.length===2);
+    (error as AggregateError).errors[0]===actor.originalError&&(error as AggregateError).errors.length===2);
   assert.equal(actor.calls.filter(value=>value.args[0]==='sql').length,1);
 });
 
@@ -1152,7 +1178,7 @@ test('installed File capacity raw forwarding excludes private text and unselecte
       home:base.HOME, environment:original});
     const selected = fixture.name === 'readonly-filter' && args[0] === 'sql';
     assert.deepEqual(environment, selected ? {...base, ACTQL_NATIVE_TIMINGS:'1', ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS:'1'} : base);
-    const retained=[];
+    const retained: string[]=[];
     retainNativeFileCapacityStderr(environment, raw, body => retained.push(body));
     assert.deepEqual(retained, selected ? [numeric] : []);
     assert.doesNotThrow(() => retainNativeFileCapacityStderr(environment, raw, () => {throw new Error('closed diagnostic writer');}));
@@ -1165,21 +1191,21 @@ test('installed File capacity raw forwarding excludes private text and unselecte
   assert.ifError(observed.error);assert.equal(observed.signal,null);assert.equal(observed.status,0);
   assert.equal(observed.stdout,'');assert.equal(observed.stderr,numeric);
   for(const unmeasured of [numeric.slice(0,-1),numeric+numeric,numeric.replace('\"phase\":12','\"privatePayload\":12')]) {
-    const retained=[];retainNativeFileCapacityStderr(diagnostic,unmeasured,body=>retained.push(body));
+    const retained: string[]=[];retainNativeFileCapacityStderr(diagnostic,unmeasured,body=>retained.push(body));
     assert.deepEqual(retained,[]);
   }
   const foreign = numeric.replace('"scope_ledger_match":true','"scope_ledger_match":false')
     .replace('"task_capacity":50','"task_capacity":-1')
     .replace('"entry_singleton_execution":100','"entry_singleton_execution":-1')
     .replace('"row_execution":180','"row_execution":-1');
-  const retained=[];retainNativeFileCapacityStderr(diagnostic,foreign,body=>retained.push(body));
+  const retained: string[]=[];retainNativeFileCapacityStderr(diagnostic,foreign,body=>retained.push(body));
   assert.deepEqual(retained,[foreign]);
   for(const invalid of [numeric.replace('"scope_ledger_match":true,',''),
     numeric.replace('"scope_ledger_match":true','"scope_ledger_match":false'),
     foreign.replace('"row_execution":-1','"row_execution":0')]) {
-    const rejected=[];retainNativeFileCapacityStderr(diagnostic,invalid,body=>rejected.push(body));assert.deepEqual(rejected,[]);
+    const rejected: string[]=[];retainNativeFileCapacityStderr(diagnostic,invalid,body=>rejected.push(body));assert.deepEqual(rejected,[]);
   }
-  const fixture = nativeReadonlyMockQueries.find(value => value.name === 'readonly-filter');
+  const fixture = nativeReadonlyMockQueries.find(value => value.name === 'readonly-filter')!;
   for (const environment of [{}, {ACTQL_NATIVE_TIMINGS:'1'}, {ACTQL_NATIVE_TIMINGS:'1',ACTQL_NATIVE_ACCEPTANCE_OBSERVATIONS:'true'}])
     assert.deepEqual(nativeFileSourceQueryEnvironment({fixture,args:['sql'],emptyPath:base.PATH,home:base.HOME,environment}),base);
 });

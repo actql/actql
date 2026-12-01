@@ -8180,3 +8180,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-cli-default-numeric.test.d.mts
 /scripts/native-cli-model-scenario.test.mjs
 /scripts/native-cli-model-scenario.test.d.mts
+/scripts/native-cli-source-free-install.test.mjs
+/scripts/native-cli-source-free-install.test.d.mts
