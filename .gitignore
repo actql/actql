@@ -7659,3 +7659,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/external-rest/conformance.d.mts
 /scripts/fixtures/external-rest/timed-inputs.fixture.mjs
 /scripts/fixtures/external-rest/timed-inputs.fixture.d.mts
+
+/scripts/gcs-files-content-environment.mjs
+/scripts/gcs-files-content-environment.d.mts
+/scripts/gcs-files-content-environment.test.mjs
+/scripts/gcs-files-content-environment.test.d.mts

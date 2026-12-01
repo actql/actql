@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {checkGcsAcceptanceEnvironment, gcsAcceptancePrograms} from './gcs-files-content-environment.mjs';
 
+type Manifest = ReturnType<typeof gcsAcceptanceManifestFixture>;
+type MutatedManifest = Manifest & {credential: Manifest['credential'] & {token?: string}};
+
 export const gcsAcceptanceManifestFixture = () => ({
   version: 'actql-gcs-files-content-acceptance/0.1', project: 'fixture-project',
   bucket: 'actql-fixture', prefix: 'test/e\u0301/',
@@ -30,7 +33,7 @@ test('explicit read-only scope and credential reference are preserved without pr
       'size_bytes', 'modified_at'], as: 'listing_capture'});
   assert.deepEqual(programs.capture.stages[0].steps[2].join.on,
     [{left: 'resource', right: 'resource'}, {left: 'version', right: 'version'}]);
-  assert.equal(programs.capture.stages[0].inputs.contents.request, undefined);
+  assert.equal((programs.capture.stages[0].inputs.contents as {request?: unknown; view: string}).request, undefined);
   assert.equal(programs.capture.stages[0].inputs.files.view, 'records');
   assert.equal(programs.capture.stages[0].inputs.contents.view, 'records');
   assert.equal(programs.capture.stages[0].steps[2].join.left, 'listing_capture');
@@ -51,9 +54,10 @@ for (const [reason, mutate] of [
   ['limits', x => { x.limits.maxRequests = 201; }],
   ['limits', x => { x.limits.maxResponseBytes = 10485761; }],
   ['insufficient_total_budget', x => { x.limits.maxRequests = 7; }],
-]) test(`GCS acceptance rejects ${reason} before credential acquisition: ${mutate.toString()}`, () => {
+] satisfies [string, (value: MutatedManifest) => void][]) test(`GCS acceptance rejects ${reason} before credential acquisition: ${mutate.toString()}`, () => {
   const manifest = gcsAcceptanceManifestFixture();
   mutate(manifest);
   assert.throws(() => checkGcsAcceptanceEnvironment(manifest), error =>
-    error.code === 'InvalidGcsAcceptanceEnvironment' && error.reason === reason);
+    (error as {code?: unknown; reason?: unknown}).code === 'InvalidGcsAcceptanceEnvironment' &&
+    (error as {reason?: unknown}).reason === reason);
 });
