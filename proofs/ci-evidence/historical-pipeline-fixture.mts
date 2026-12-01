@@ -7,6 +7,27 @@ import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gitTree} from './inputs.mjs';
+import type {HistoricalRuntime} from './historical-isolated-fixture.mjs';
+
+type HistoricalTree = ReturnType<typeof gitTree>;
+type Snapshot = ReturnType<HistoricalRuntime['snapshotFromGit']>;
+type ReportFiles = Readonly<Record<string, unknown>>;
+type IsolatedResult = Readonly<{payload: unknown; manifest: unknown; before: Snapshot; tree?: HistoricalTree}>;
+type Execution = Readonly<{
+  validatePipelinePristineOriginal(report: unknown, source: Snapshot, files: ReportFiles): unknown;
+  checkPipelinePristineResult(input: IsolatedResult): unknown;
+  checkPipelineFixedJsResult(input: IsolatedResult): unknown;
+}>;
+type Pristine = Readonly<{validatePristineReport(report: unknown, source: Snapshot, files: ReportFiles): unknown}>;
+type Fixed = Readonly<{validateFixedJsReport(input: Readonly<Record<string, unknown>>): unknown}>;
+type Acceptance = Readonly<{
+  verifyPristineTamperRefusals(original: unknown): readonly string[];
+  verifyFixedJsTamperRefusals(original: unknown, context: Readonly<Record<string, unknown>>): readonly string[];
+}>;
+type Isolation = Readonly<{
+  pipelinePristineSourcePaths(tree: HistoricalTree): string[];
+  pipelineFixedJsSourcePaths(tree: HistoricalTree): string[];
+}>;
 
 const revisions = Object.freeze([
   '346f9274cccb5d617d48c99ad1efc4576cad29e2',
@@ -65,7 +86,7 @@ const paths = Object.freeze([
   "proofs/relation-pipeline/harness.mbt",
   "proofs/relation-pipeline/regressions.json"
 ]);
-export async function historicalPipelineFixture(root, revision) {
+export async function historicalPipelineFixture(root: string, revision: string) {
   assert(revisions.includes(revision), 'Unregistered historical pipeline revision');
   // The first pristine record preceded the strengthened original consumer.
   // Its later pinned consumer preserves these scientific inputs and adds exact
@@ -89,20 +110,20 @@ export async function historicalPipelineFixture(root, revision) {
     const selected = paths.filter(path => tree.entries.has(path));
     tree.prefetch(selected);
     for (const path of selected) {
-      assert.equal(tree.entries.get(path).mode, '100644', 'Unexpected historical module/resource mode');
+      assert.equal(tree.entries.get(path)!.mode, '100644', 'Unexpected historical module/resource mode');
       const file = join(directory, path);
       mkdirSync(dirname(file), {recursive: true});
       writeFileSync(file, tree.read(path), {flag: 'wx'});
     }
-    const load = path => import(pathToFileURL(join(directory, path)).href);
+    const load = <Module,>(path: string) => import(pathToFileURL(join(directory, path)).href) as Promise<Module>;
     const [execution, pristine, acceptance, runtime, isolation] = await Promise.all([
-      load('proofs/ci-evidence/isolated-execution.mjs'),
-      load('proofs/relation-pipeline/pristine-replay.mjs'),
-      load('proofs/ci-evidence/local-isolated-acceptance.mjs'),
-      load('proofs/ci-evidence/isolated-runtime.mjs'),
-      load('proofs/ci-evidence/isolation.mjs'),
+      load<Execution>('proofs/ci-evidence/isolated-execution.mjs'),
+      load<Pristine>('proofs/relation-pipeline/pristine-replay.mjs'),
+      load<Acceptance>('proofs/ci-evidence/local-isolated-acceptance.mjs'),
+      load<HistoricalRuntime>('proofs/ci-evidence/isolated-runtime.mjs'),
+      load<Isolation>('proofs/ci-evidence/isolation.mjs'),
     ]);
-    const fixed = revision === revisions[2] ? await load('proofs/relation-pipeline/fixed-js-replay.mjs') : null;
+    const fixed = revision === revisions[2] ? await load<Fixed>('proofs/relation-pipeline/fixed-js-replay.mjs') : null;
     // Return only pure replay consumers. Execution/image builder entry points
     // are never exposed or called; imports alone do not acquire any authority.
     after(() => rmSync(directory, {recursive: true, force: true}));

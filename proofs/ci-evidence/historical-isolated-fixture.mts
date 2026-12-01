@@ -14,7 +14,17 @@ const modules = ['inputs', 'package-configurations', 'isolation', 'isolated-runt
   'runtime', 'isolated-contract', 'mutation-inventory', 'mutation-observation']
   .map(name => `proofs/ci-evidence/${name}.mjs`).concat('proofs/bounded-session/action-inputs.mjs');
 
-export async function historicalIsolatedFixture(root, revision) {
+type HistoricalTree = ReturnType<typeof gitTree>;
+type SourceSnapshot = Readonly<{digest: string; sources: Readonly<Record<string, string>>}>;
+type RuntimeOptions = Readonly<{local?: boolean; profile?: string}>;
+export type HistoricalRuntime = Readonly<{
+  snapshotFromGit(tree: HistoricalTree, profile?: string): SourceSnapshot;
+  imageRuntime(manifest: unknown, options?: RuntimeOptions): unknown;
+  checkIsolatedInputs(input: RuntimeOptions & {runtime: unknown; manifest: unknown; tree: HistoricalTree}): unknown;
+  checkIsolatedResult(input: {payload: unknown; manifest: unknown; before: SourceSnapshot}): unknown;
+}>;
+
+export async function historicalIsolatedFixture(root: string, revision: string): Promise<HistoricalRuntime> {
   assert(revisions.includes(revision), 'Only independently pinned historical local originals');
   const tree = gitTree(root, revision), directory = mkdtempSync(join(tmpdir(), 'actql-historical-isolated-fixture-'));
   try {
@@ -25,7 +35,7 @@ export async function historicalIsolatedFixture(root, revision) {
       // Exact Git bytes, no current-policy overlay or archive-supplied code.
       writeFileSync(file, tree.read(path), {flag: 'wx'});
     }
-    return await import(pathToFileURL(join(directory, 'proofs/ci-evidence/isolated-runtime.mjs')).href);
+    return await import(pathToFileURL(join(directory, 'proofs/ci-evidence/isolated-runtime.mjs')).href) as HistoricalRuntime;
   } finally {
     rmSync(directory, {recursive: true, force: true});
   }

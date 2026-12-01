@@ -7832,3 +7832,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/native-cli-linux-local-recipe.test.mjs
 /scripts/native-cli-linux-local-recipe.test.d.mts
+
+/proofs/ci-evidence/historical-isolated-fixture.mjs
+/proofs/ci-evidence/historical-isolated-fixture.d.mts
+/proofs/ci-evidence/historical-pipeline-fixture.mjs
+/proofs/ci-evidence/historical-pipeline-fixture.d.mts

@@ -146,6 +146,8 @@
     "benchmarks/retained-results/release-artifacts.mts",
     "benchmarks/retained-results/release-artifacts.test.mts",
     "proofs/ci-evidence/archive-fixture.mts",
+    "proofs/ci-evidence/historical-isolated-fixture.mts",
+    "proofs/ci-evidence/historical-pipeline-fixture.mts",
     "proofs/ci-evidence/session-module-boundary.test.mts",
     "proofs/bounded-session/proof-check.test.mts",
     "proofs/managed-retained/check.mts",
