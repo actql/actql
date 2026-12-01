@@ -36,12 +36,9 @@ type Installation = Provider & Readonly<{
   effectProfilePath: string; publicationPath: string; connection: string;
 }> & {mapping?: Mapping};
 type WaitingStatus = Readonly<{status: string; control?: Readonly<{physical_stop?: string}>}>;
-type Phase = 'original' | 'restarted';
 type Close = () => unknown;
 type AcceptanceHost = {endpoint: string; as(token?: string): Promise<Client>; close(): Promise<void>};
 type HostOptions = Readonly<{singular?: boolean; directory?: string}>;
-type ReviewRead = Readonly<{client: Client; phase: Phase; original: SavedRun;
-  expectedRows: readonly CapturedRow[]; expectedRunId: string}>;
 type CheckpointSummary = Awaited<ReturnType<Client['checkpoints']>>['items'][number];
 type CliHandoff = Readonly<{
   sign(summary: CheckpointSummary, signer: {keyId: string; reviewerId: string;
@@ -52,9 +49,8 @@ type CliHandoff = Readonly<{
     operation: 'status' | 'read'}): Promise<unknown>;
 }>;
 type AcceptancePorts = Readonly<{connect: Connect; openInstalledRemoteHttpHost: OpenHost;
-  publishEffect: PublishEffect; profile?: 'inventory' | 'observability' | 'checkpoint-review' | 'cli-handoff';
-  cliHandoff?: CliHandoff;
-  observeWaitingCheckpoint?: (request: ReviewRead) => unknown}>;
+  publishEffect: PublishEffect; profile?: 'inventory' | 'observability' | 'cli-handoff';
+  cliHandoff?: CliHandoff}>;
 type SecretScope = Readonly<{siteKey: string; resourceOrigin: string;
   namespaceId: string; connectorRegistration: string}>;
 
@@ -180,12 +176,8 @@ function program(mappings: readonly Mapping[], rows: readonly CapturedRow[]) {
 }
 
 export async function runInstalledEffectInventoryAcceptance({connect,
-  openInstalledRemoteHttpHost, publishEffect, profile = 'inventory',
-  observeWaitingCheckpoint, cliHandoff}: AcceptancePorts) {
-  assert.ok(['inventory', 'observability', 'checkpoint-review', 'cli-handoff'].includes(profile));
-  if (profile === 'checkpoint-review') {
-    assert.equal(typeof observeWaitingCheckpoint, 'function');
-  } else assert.equal(observeWaitingCheckpoint, undefined);
+  openInstalledRemoteHttpHost, publishEffect, profile = 'inventory', cliHandoff}: AcceptancePorts) {
+  assert.ok(['inventory', 'observability', 'cli-handoff'].includes(profile));
   assert.equal(cliHandoff !== undefined, profile === 'cli-handoff');
   // Telemetry acceptance reuses the real lifecycle without repeating the
   // independent provider-position matrix or legacy installation control.
@@ -386,44 +378,6 @@ export async function runInstalledEffectInventoryAcceptance({connect,
       const path = await submit(first, expected.nonce, program([selected.mapping!], expected.rows));
       assert.ok(counts.dispatch > dispatchBefore, 'the successful control reaches dispatch');
       assert.equal(commentSends(selected.api).length, sentBefore);
-      if (profile === 'checkpoint-review') {
-        // Observe a real waiting Set through the public Client and installed
-        // Explorer. No answer or resume is needed to read its original review.
-        const saved = JSON.parse(await readFile(path, 'utf8'));
-        const before = installations.map((_, index) => observation(index));
-        const observations: unknown[] = [];
-        const observe = async (host: AcceptanceHost, phase: Phase) => {
-          const execution = await original(await host.as(), saved);
-          const state = await waitForInstalledCheckpointPhysicalStop(execution);
-          assert.equal(state.status, 'waiting_checkpoint');
-          const dispatchBeforeReview = counts.dispatch;
-          const result = await observeWaitingCheckpoint!({
-            client: await host.as('synthetic-reviewer-token'),
-            phase, original: saved, expectedRows: expected.rows,
-            expectedRunId: state.run_id,
-          });
-          assert.equal(counts.dispatch, dispatchBeforeReview,
-            'review reads cannot start another Run or redispatch the original');
-          const after = await execution.status();
-          assert.equal(after.status, 'waiting_checkpoint');
-          assert.equal(after.run_id, state.run_id);
-          assert.equal(after.control!.revision, state.control!.revision);
-          assert.deepEqual(installations.map((_, index) => observation(index)), before,
-            'review reads cannot reacquire a provider, issue a credential or send an Effect');
-          observations.push(result);
-        };
-        await observe(first, 'original');
-        await first.close();
-        const reopened = await openHost([...expected.order].reverse());
-        await observe(reopened, 'restarted');
-        await reopened.close();
-        // Keep the original pending Set, captures and test installation for
-        // audit. Physical Hosts close; no cancel, resolution, replay or reset.
-        return {profile, retainedRoot: root, original: saved, observations,
-          waitingRuns: 1, answers: 0, resumes: 0,
-          callbackCounts: {dispatch: counts.dispatch, secrets: [...counts.secrets]},
-          providerSends: installations.map(item => commentSends(item.api).length)};
-      }
       if (cliHandoff !== undefined) {
         const saved = JSON.parse(await readFile(path, 'utf8')) as SavedRun;
         const execution = await original(await first.as(), saved);
@@ -624,8 +578,7 @@ export async function runInstalledEffectInventoryAcceptance({connect,
       try { await close(); } catch (error) { errors.push(error); }
     }
     setDefaultCACertificates(originalCAs);
-    if (failure === undefined && errors.length === 0 && profile !== 'checkpoint-review'
-      && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
+    if (failure === undefined && errors.length === 0 && process.env.ACTQL_TEST_PRESERVE_SCRATCH !== '1') {
       try { await rm(root, {recursive: true, force: true}); }
       catch (error) { errors.push(error); }
     } else {

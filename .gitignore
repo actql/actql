@@ -4197,8 +4197,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/effectful-static-plan-contract.test.mjs
 /scripts/explanation-facts-contract.d.mts
 /scripts/explanation-facts-contract.mjs
-/scripts/fixtures/packed-explorer-effectful-static-plan.d.mts
-/scripts/fixtures/packed-explorer-effectful-static-plan.mjs
 /scripts/fixtures/packed-explorer-saved-context.d.mts
 /scripts/fixtures/packed-explorer-saved-context.mjs
 /scripts/fixtures/packed-explorer-stop.d.mts
