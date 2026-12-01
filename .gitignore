@@ -8539,3 +8539,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/shared-host-source-cancel.mjs
 /scripts/fixtures/shared-host-source-cancel.d.mts
+/scripts/fixtures/packed-result-collection.mjs
+/scripts/fixtures/packed-result-collection.d.mts
