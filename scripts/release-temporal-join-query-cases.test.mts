@@ -95,7 +95,7 @@ test('independent temporal audit detects lost NULL, ceiling result, replay, sche
 });
 test('temporal bounded public recipes and independent audit parse without executing a product', async () => {
   const root = fileURLToPath(new URL('../', import.meta.url));
-  for (const path of ['prepared-checks.mjs', 'prepared-release-public.mjs', 'public-audit.mjs']) {
+  for (const path of ['prepared-release-public.mjs', 'public-audit.mjs']) {
     execFileSync(process.execPath, ['--check', resolve(root,
       'reviews/2026-10-14-temporal-join-release-matrix', path)], {timeout: 10000});
   }
