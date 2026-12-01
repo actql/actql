@@ -158878,12 +158878,13 @@
     },
     {
       "module": "adapters/host-node/client-values-delivery-write.mjs",
-      "sha256": "e3ad436e6921c84a52a9a57ddb0cb9e7d58d17fc697c60aac48fbd20e93a28b9",
+      "sha256": "b6b39ebea0ad9231ce0dde6e2c13087b5b1cba3d5675fb8c256ace2182068933",
       "exports": [
         "bindNodeValuesDeliveryRuntime",
         "bindNodeValuesDeliveryWrite"
       ],
       "imports": [
+        "../host-common/compiler-binding.generated.mjs",
         "../host-common/runtime-result-delivery-control.mjs",
         "../host-common/runtime-result.mjs",
         "../store-local/local-sqlite-format.generated.mjs"
@@ -158916,7 +158917,7 @@
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged",
           "parameters": [
             "namespace",
             "key",
@@ -158928,14 +158929,14 @@
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result/result",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged/staged",
           "parameters": [
             "prior"
           ],
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result/result#2",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged/staged#2",
           "parameters": [
             "namespace",
             "key",
@@ -158947,7 +158948,7 @@
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#2",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#2",
           "parameters": [
             "scope",
             "limits",
@@ -158956,7 +158957,7 @@
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#3",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#3",
           "parameters": [
             "namespace",
             "key",
@@ -158967,7 +158968,7 @@
           "async": false
         },
         {
-          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#4",
+          "name": "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#4",
           "parameters": [
             "offer"
           ],
@@ -159033,12 +159034,12 @@
             "bindNodeValuesDeliveryRuntime",
             "bindNodeValuesDeliveryRuntime/init:acknowledge/init:acknowledge",
             "bindNodeValuesDeliveryRuntime/init:stage/init:stage",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result/result",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result/result#2",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#2",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#3",
-            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/result/result#4",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged/staged",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged/staged#2",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#2",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#3",
+            "bindNodeValuesDeliveryRuntime/init:stage/init:stage/staged/staged#4",
             "bindNodeValuesDeliveryWrite",
             "bindNodeValuesDeliveryWrite/current/current",
             "bindNodeValuesDeliveryWrite/observeEvidenceUsage",
