@@ -86,6 +86,9 @@ type NativePackageInputReview = {
 const sqliteJournalBatchReview: NativePackageInputReview = readReview(new URL(
   '../../docs/reviews/2026-12-01-session-sqlite-journal-batch-configuration-review.json', import.meta.url));
 
+const publicationStoreReview: NativePackageInputReview = readReview(new URL(
+  '../../docs/reviews/2026-12-01-session-native-publication-store-configuration-review.json', import.meta.url));
+
 function reviewNativePackageInputs(review: NativePackageInputReview, authored: SourceTree) {
   const {path, sha256: digest} = review.configuration;
   const previous = gitTree(root, review.previousRevision);
@@ -216,8 +219,8 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       }
     }
     if (path === 'src/platform_native/publication_store/moon.pkg') {
-      const storeDescriptor = selectedTree.read(path).toString();
-      assert.equal(entry.revision, generatedContentReview.source);
+      const storeDescriptor = reviewNativePackageInputs(publicationStoreReview, selectedTree);
+      assert.equal(publicationStoreReview.previousRevision, generatedContentReview.source);
       assert.equal(hash(storeDescriptor), generatedContentReview.sha256);
       assert.equal(Buffer.byteLength(storeDescriptor), generatedContentReview.bytes);
       assert.equal(generatedContentReview.previousRevision, nativeEffectfulPublicationReview.source);
@@ -311,7 +314,6 @@ for (const [path, entry] of Object.entries(currentPackageConfigurations)) {
       }
       assert.equal(reconstructed, prior, 'only the three reviewed Native custody selectors changed');
       assert.deepEqual(packageImports(introduced).imports, packageImports(prior).imports);
-      assert.equal(currentTree.read(path).toString(), storeDescriptor);
       assert.equal(currentPackageConfigurationReviewFor(request(path, hash(prior))), null);
       const selected = packageSourceInputs({tree: currentTree, packages: ['src/platform_native/publication_store'], target: 'js'});
       for (const fixture of generatedContentReview.fixtures) {
@@ -1185,7 +1187,8 @@ test('historical Store scalar successor preserves the exact delivery selector an
 });
 
 test('current Store publication preparation selector keeps mutation inputs closed and every source bound', () => {
-  const review = nativeEffectfulPublicationReview, currentReview = generatedContentReview;
+  const review = nativeEffectfulPublicationReview;
+  const currentReview = publicationStoreReview;
   const directory = 'src/platform_native/publication_store', path = review.path;
   const authored = gitTree(root, review.source);
   const body = authored.read(path).toString();
@@ -1200,8 +1203,7 @@ test('current Store publication preparation selector keeps mutation inputs close
   assert.equal(execFileSync('git', ['show', '-s', '--format=%P', review.source],
     {cwd: root, encoding: 'utf8'}).trim(), review.parent);
   assert.equal(gitTree(root, review.parent).read(path).toString(), previous);
-  assert.deepEqual(currentPackageConfigurations[path], {revision: currentReview.source,
-    digest: currentReview.sha256, rule: currentReview.rule});
+  assert.equal(currentReview.configuration.path, path);
   assert.equal(authored.entries.get(path)?.mode, review.mode);
   assert.equal(currentTree.entries.get(path)?.mode, review.mode);
   assert.equal(Buffer.byteLength(body), review.bytes);
@@ -1214,15 +1216,28 @@ test('current Store publication preparation selector keeps mutation inputs close
   assert.deepEqual(packageImports(body).imports, packageImports(previous).imports);
   execFileSync('git', ['merge-base', '--is-ancestor', review.source, 'HEAD'], {cwd: root});
   const current = currentTree.read(path).toString();
-  assert.equal(hash(current), currentReview.sha256);
+  assert.equal(hash(current), currentReview.configuration.sha256);
   assert.equal(currentPackageConfigurationReviewFor(request(path, review.sha256)), null);
-  assert.deepEqual(currentPackageConfigurationReviewFor(request(path, currentReview.sha256)), {
+  assert.deepEqual(currentPackageConfigurationReviewFor(request(path, currentReview.configuration.sha256)), {
     revision: currentReview.source, target: 'js', toolchainDigest, moonRevision: packageConfigurationReview.moonRevision,
     rule: currentReview.rule,
   });
   const selected = packageSourceInputs({tree: currentTree, packages: [directory], target: 'js'});
   assert.deepEqual(selected.unresolved, []);
   assert.equal(selected.packageConfigurations.find(entry => entry.path === path)?.review.revision, currentReview.source);
+  for (const input of currentReview.retainedInputs) assert(selected.paths.includes(input.path), input.path);
+  for (const imported of Object.keys(currentReview.addedImports)) {
+    const child = `src/${imported.slice('actql/actql/'.length)}`;
+    const childMembers = [...currentTree.entries.keys()].filter(member =>
+      member.startsWith(child + '/') && !member.slice(child.length + 1).includes('/')).sort();
+    assert(childMembers.includes(child + '/moon.pkg'));
+    assert.deepEqual(selected.directories.find(entry => entry.path === child + '/*')?.members, childMembers);
+    for (const member of childMembers) {
+      assert(selected.paths.includes(member), member);
+      assert.equal(currentTree.entries.get(member)?.kind, 'blob', member);
+      assert.equal(currentTree.entries.get(member)?.mode, '100644', member);
+    }
+  }
   const members = [...currentTree.entries.keys()].filter(member => member.startsWith(directory + '/') &&
     !member.slice(directory.length + 1).includes('/')).sort();
   const implementation = directory + '/' + review.addedSelector.file;
@@ -1259,9 +1274,19 @@ test('current Store publication preparation selector keeps mutation inputs close
   assert(!mutation.directories.some(entry => entry.path === 'src/**'), 'No unresolved fallback masks an open boundary');
   for (const member of members) assert(mutation.paths.includes(member));
 
+  const connector = 'src/connectors_builtin_node/moon.pkg';
+  const foreignConnector = {...currentTree, read: (member: string) =>
+    member === connector ? Buffer.concat([currentTree.read(member), Buffer.from('\n')]) : currentTree.read(member)};
+  const refused = packageSourceInputs({tree: foreignConnector, packages: [directory], target: 'js'});
+  const unresolved = [`Unreviewed package configuration: ${connector}`];
+  assert.deepEqual(refused.unresolved, unresolved);
+  const wideMutation = mutationSourceInputs(foreignConnector);
+  assert.deepEqual(wideMutation.unresolved, unresolved);
+  assert(wideMutation.directories.some(entry => entry.path === 'src/**'));
+
   const scalarImport = '  "actql/actql/decode_scalar" @scalar,\n';
   const constructorSelector = '    "publication_construction_native.mbt": [ "native" ],\n';
-  for (const changed of [previous, body,
+  for (const changed of [previous, body, gitTree(root, currentReview.previousRevision).read(path).toString(),
     current.replace(selector, selector.replace('"native"', '"js"')),
     current.replace(selector, selector.replace('"native"', '"wasm"')),
     current.replace(constructorSelector, constructorSelector.replace('"native"', '"js"')),
@@ -1281,7 +1306,7 @@ test('current Store publication preparation selector keeps mutation inputs close
   }
   for (const delta of [{target: 'native'}, {target: 'wasm'}, {toolchainDigest: '0'.repeat(64)},
     {path: './' + path}, {path: 'src/unreviewed/moon.pkg'}, {digest: review.sha256}, {digest: review.previousSha256}])
-    assert.equal(currentPackageConfigurationReviewFor({...request(path, currentReview.sha256), ...delta}), null);
+    assert.equal(currentPackageConfigurationReviewFor({...request(path, currentReview.configuration.sha256), ...delta}), null);
 });
 
 

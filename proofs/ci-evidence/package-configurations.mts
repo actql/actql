@@ -175,7 +175,8 @@ export const currentPackageConfigurations: Readonly<Record<string, ReviewedConfi
   // See docs/reviews/2026-11-24-session-native-effectful-publication-selector-review.json.
   // Exact white-box inputs for shared generated Content and Native-only custody.
   // See docs/reviews/2026-11-25-session-generated-content-test-import-review.json.
-  'src/platform_native/publication_store/moon.pkg': Object.freeze({digest: '17dacd486d2805531f33f08c17a65e34d224b508031b323375a5c19c9268a99f', rule: 'literal-native-options-with-bound-source-membership', revision: 'db07e2ae81067b7b43a796865406c3a191c03c70'}),
+  // See docs/reviews/2026-12-01-session-native-publication-store-configuration-review.json.
+  'src/platform_native/publication_store/moon.pkg': Object.freeze({digest: '3a030ebee980806f69023da4cdb83f25905db13b57193ac9bd855f2d7e65c4c7', rule: 'literal-native-options-with-bound-source-membership', revision: '48bfe98346f300b974e69977eec776b9b5288d06'}),
   'src/platform_native/remote_client/moon.pkg': Object.freeze({digest: '2d564b643659ca806c35da2414f432b52292fa8c79a94cffc0706191ae156832', rule: 'literal-native-options-with-bound-source-membership', revision: 'deea413fba8b255cf5be7300d94eccd883b5b5eb'}),
   'src/platform_native/remote_journal/moon.pkg': Object.freeze({digest: '89432a0cc007a76c3af8f2311c98f1838e13e74976bb7d28240a9704830aa60b', rule: 'literal-native-options-with-bound-source-membership'}),
   'src/platform_native/remote_standard_host/moon.pkg': Object.freeze({digest: '01ae0816929d7ae3037f46906d63f999bca640fa20d12433e478c41475229886', rule: 'literal-target-selectors-with-bound-source-membership', revision: '14050e0d50b79a01dc07e52024b8ada85ab14203'}),
