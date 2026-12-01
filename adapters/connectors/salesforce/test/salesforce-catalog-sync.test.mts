@@ -5,10 +5,11 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {AddressInfo} from 'node:net';
 import * as commonMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import * as salesforceConformance from
   '../../../../_build/js/release/build/connectors/salesforce/site_test/site_test.js';
@@ -46,11 +47,65 @@ import {observeSalesforceSingleTarget, observeSalesforceTargetSet} from
 import {writeSalesforceContinueCollection} from
   '../site/salesforce-collection-write.mjs';
 
-const control = runtimeCore(commonMoon).remoteCredentialControl;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type CatalogRequest = Parameters<typeof syncSalesforceCatalog>[0];
+type QueryRequest = Parameters<typeof readSalesforceQuery>[0];
+type ManagedRequest = Parameters<typeof readSalesforceManagedQuery>[0];
+type QueryFixtureRequest = {-readonly [Key in keyof QueryRequest]: QueryRequest[Key]} & {refreshCatalog: CatalogRequest};
+type Scope = Parameters<typeof control.prepare>[0];
+type CatalogEntry = {outcome: string; use_cid: string | null};
+type ResourceScope = CatalogRequest['listAuthorization']['scope'];
+type CredentialOperations = ReadonlyMap<string, {path: string}>;
+type RetainedCatalog = Parameters<typeof recoverRetainedSalesforceCatalog>[0]['retained'];
+type SingleResult = {result: readonly [unknown, unknown]};
+type CollectionResult = Extract<Awaited<ReturnType<typeof writeSalesforceContinueCollection>>, {result: unknown}>;
+type WriteObservation = Awaited<ReturnType<typeof sendRawSalesforceSingleRecord>>['observation'];
+type Setup = Awaited<ReturnType<typeof fixture>>;
+type Exchange = {method?: string; path?: string; authorization?: string; body?: string};
+type FixtureOptions = {
+  customStatus?: number; customResponse?: string; orgId?: string; listStatus?: number;
+  listResponse?: string; accountRefreshResponse?: string; querySecondStatus?: number;
+  queryFirstResponse?: string; writeStatus?: number; writeResponse?: string;
+  collectionStatus?: number; collectionResponse?: string; targetStatus?: number; targetResponse?: string;
+};
+type GeneratedRuntime = CatalogRequest['moon'] & QueryRequest['moon'] & ManagedRequest['moon'] &
+  Parameters<typeof resolveSalesforceResource>[0]['moon'] &
+  Parameters<typeof installSalesforceResourceDiscovery>[0]['moon'] &
+  Parameters<typeof recoverRetainedSalesforceCatalog>[0]['moon'] &
+  Parameters<typeof writeSalesforceSingleRecord>[0]['moon'] &
+  Parameters<typeof writeSalesforceContinueCollection>[0]['moon'] &
+  Parameters<typeof observeSalesforceTargetSet>[0]['moon'] & Readonly<{
+    salesforceCatalogResourceState(sync: unknown, name: string): number;
+    salesforceReadProjectionSoql(plan: unknown): string;
+    salesforceReadProjectionObservationCid(plan: unknown): string;
+    salesforceRecheckWriteProjection(projection: unknown, observation: unknown): unknown;
+    salesforceSingleWriteRequestCid(request: unknown, origin: string, maxWireBytes: number): unknown;
+    salesforceSingleWriteRequestTargetIdentity(request: unknown, maxIdentityBytes: number): unknown;
+    salesforcePrepareWriteTargetIdentity(projection: unknown, code: number, text: string,
+      integer: number, maxTargetBytes: number, maxIdentityBytes: number): unknown;
+    salesforceWriteTargetBoundaryCid(identity: unknown): string;
+    salesforceWriteTargetSchemeCid(identity: unknown): string;
+    salesforceWriteTargetObjectCid(identity: unknown): string;
+    salesforcePrepareContinueWriteCollection(rowPreviewCids: readonly string[], bodies: readonly unknown[],
+      targetCodes: readonly number[], targetTexts: readonly string[], targetInts: readonly number[],
+      apiVersion: string, maxPathBytes: number, maxTargetBytes: number, maxBodyBytes: number,
+      maxNodes: number, maxDepth: number, maxRows: number): unknown;
+    salesforceCollectionWriteRequestRowCid(request: unknown, index: number): string | undefined;
+    salesforceCollectionWriteRequestCid(request: unknown, origin: string, maxWireBytes: number): unknown;
+    salesforceCollectionWriteResponseRowApplied(response: unknown, index: number): unknown;
+    salesforceCollectionWriteResponseRowCid(response: unknown, index: number): unknown;
+    salesforceCollectionWriteRequestTargetIdentity(request: unknown, index: number, maxIdentityBytes: number): unknown;
+    salesforceCollectionWriteRequestMatchesPreviewFootprint(preview: unknown, member: number,
+      firstRow: number, request: unknown, maxIdentityBytes: number, maxBindingWork: number): unknown;
+    salesforceSingleWriteRequestMatchesPreviewFootprint(preview: unknown, member: number,
+      row: number, request: unknown, maxIdentityBytes: number): unknown;
+  }>;
 
-function independentPreviewRowCid(operation, target, guard, intended,
-  before, after) {
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & GeneratedRuntime;
+const control = runtimeCore(commonMoon).remoteCredentialControl;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+
+function independentPreviewRowCid(operation: string, target: unknown, guard: unknown, intended: unknown,
+  before: unknown, after: unknown) {
   const body = {
     version: 'actql-effect-preview-row/0.1',
     program_definition_cid: cid('a'), invocation_cid: cid('a'),
@@ -79,11 +134,11 @@ const customBody = JSON.stringify({name: 'Test_Record__c', queryable: true,
     defaultedOnCreate: false,
     createable: true, updateable: true}]});
 
-function openssl(root, ...arguments_) {
+function openssl(root: string, ...arguments_: string[]) {
   execFileSync('openssl', arguments_, {cwd: root, stdio: 'ignore'});
 }
 
-async function fixture(t, {customStatus = 200, customResponse = customBody,
+async function fixture(t: TestContext, {customStatus = 200, customResponse = customBody,
   orgId = '00D000000000001EAA',
   listStatus = 200, listResponse = listBody,
   accountRefreshResponse, querySecondStatus = 200,
@@ -97,7 +152,7 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
       message: 'Rejected field', fields: ['External_Key__c']}]},
   ]), targetStatus = 200,
   targetResponse = JSON.stringify({Id: 'a00123456789012',
-    External_Key__c: 'key-1'})} = {}) {
+    External_Key__c: 'key-1'})}: FixtureOptions = {}) {
   const root = await mkdtemp(join(tmpdir(), 'actql-salesforce-catalog-'));
   openssl(root, 'genrsa', '-out', 'ca.key', '2048');
   openssl(root, 'req', '-x509', '-new', '-key', 'ca.key', '-out',
@@ -115,10 +170,10 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
     readFile(join(root, 'resource.crt')),
     readFile(join(root, 'resource.key')),
   ]);
-  const seen = [];
+  const seen: Exchange[] = [];
   let accountDescribeCount = 0;
   const server = createServer({cert, key}, (request, response) => {
-    const observed = {method: request.method, path: request.url,
+    const observed: Exchange = {method: request.method, path: request.url,
       authorization: request.headers.authorization};
     seen.push(observed);
     if (request.headers.authorization !== 'Bearer test-only-secret') {
@@ -141,30 +196,30 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
       response.end(targetResponse);
     } else if (request.method === 'POST' && request.url ===
       '/services/data/v62.0/sobjects/Test_Record__c/') {
-      const chunks = [];
-      request.on('data', chunk => chunks.push(chunk));
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
         response.writeHead(writeStatus, {'content-type': 'application/json'});
         response.end(writeResponse);
       });
-    } else if (['POST', 'PATCH'].includes(request.method) && [
+    } else if (['POST', 'PATCH'].includes(request.method!) && [
       '/services/data/v62.0/composite/sobjects',
       '/services/data/v62.0/composite/sobjects/' +
         'Test_Record__c/External_Key__c',
-    ].includes(request.url)) {
-      const chunks = [];
-      request.on('data', chunk => chunks.push(chunk));
+    ].includes(request.url!)) {
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
         response.writeHead(collectionStatus,
           {'content-type': 'application/json'});
         response.end(collectionResponse);
       });
-    } else if (request.method === 'PATCH' && request.url.startsWith(
+    } else if (request.method === 'PATCH' && request.url!.startsWith(
       '/services/data/v62.0/sobjects/Test_Record__c/External_Key__c/')) {
-      const chunks = [];
-      request.on('data', chunk => chunks.push(chunk));
+      const chunks: Buffer[] = [];
+      request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
         observed.body = Buffer.concat(chunks).toString('utf8');
         response.writeHead(404, {'content-type': 'application/json'});
@@ -188,11 +243,11 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
       response.writeHead(404).end();
     }
   });
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
-  const origin = `https://127.0.0.1:${server.address().port}`;
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const authority = generateKeyPairSync('ed25519');
   const journal = openSqliteCredentialJournal(join(root, 'journal'), {
     credentialAuthorities: new Map([[
@@ -202,14 +257,14 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
   });
   t.after(async () => {
     journal.close();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<Error | undefined>(resolve => server.close(resolve));
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
       t.diagnostic(`Retained Salesforce Catalog fixture: ${root}`);
     } else {
       await rm(root, {recursive: true, force: true});
     }
   });
-  const scope = operation => Object.freeze({
+  const scope = (operation: string): Scope => Object.freeze({
     issuerAuthority: 'credential-authority-a',
     principal: 'principal-a', namespaceId: 'namespace-a',
     environment: 'test', siteKey: 'site-a', siteGeneration: 4,
@@ -220,7 +275,7 @@ async function fixture(t, {customStatus = 200, customResponse = customBody,
     expiresUnixMilliseconds: 2_000_000_000_000n,
     maxUses: 5,
   });
-  const authorize = operation => {
+  const authorize = (operation: string) => {
     const value = scope(operation);
     const grant = control.prepare(value);
     journal.acceptGrant(signRemoteCredentialGrant(grant, control, {
@@ -254,7 +309,7 @@ const listLimits = Object.freeze({maxBytes: 10000, maxNodes: 1000,
 const describeLimits = Object.freeze({maxBytes: 10000, maxNodes: 1000,
   maxDepth: 20, maxFields: 20, maxNameUnits: 1000});
 
-function request(setup, overrides = {}) {
+function request(setup: Setup, overrides: Partial<CatalogRequest> & {describeAuthorization?: () => unknown} = {}): CatalogRequest {
   return {
     moon: salesforceMoon,
     apiVersion: 'v62.0',
@@ -283,7 +338,7 @@ test('Catalog owns the original binding across the HTTPS response',
         scope: mutableScope},
       callResource: async call => {
         const response = await callHttpsCredentialResource(call);
-        if (call.scope.operation === 'salesforce:catalog:list') {
+        if ((call.scope as ResourceScope).operation === 'salesforce:catalog:list') {
           mutableScope.namespaceId = 'namespace-b';
           mutableScope.principal = 'principal-b';
           mutableScope.siteGeneration = 5;
@@ -317,14 +372,14 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
     assert.equal(JSON.parse(result.observationJson).binding.connection_revision,
       'connection-revision-a');
     assert.deepEqual(JSON.parse(result.observationJson).listed_resources.map(
-      entry => entry.outcome), ['described', 'described']);
+      (entry: CatalogEntry) => entry.outcome), ['described', 'described']);
     assert.equal(result.describeUseCids.length, 2);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Account'), 1);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
       result.sync, 'Test_Record__c'), 1);
     const scope = setup.list.scope;
-    const observedState = (name, generation = scope.siteGeneration) =>
+    const observedState = (name: string, generation = scope.siteGeneration) =>
       checked(salesforceMoon.salesforceCatalogObservedResourceState(
         result.observation, scope.namespaceId, scope.principal, scope.environment,
         'connection-revision-a', setup.orgId, scope.siteKey, generation,
@@ -342,7 +397,7 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
     ]);
     assert.ok(setup.seen.every(entry =>
       entry.authorization === 'Bearer test-only-secret'));
-    assert.equal(setup.journal.inspect(result.listUseCid).outcome,
+    assert.equal(setup.journal.inspect(result.listUseCid)!.outcome,
       'succeeded');
     const binding = setup.list.scope;
     const projection = checked(salesforceMoon.salesforcePrepareReadProjection(
@@ -359,7 +414,7 @@ test('Site HTTPS catalog sync completes with scoped credential uses',
       projection), result.observationCid);
     assert.throws(() => checked(salesforceMoon.salesforcePrepareReadProjection(
       result.observation,
-      binding.namespace_id, binding.principal, binding.environment,
+      (binding as typeof binding & {namespace_id: string}).namespace_id, binding.principal, binding.environment,
       'connection-revision-b', '00D000000000001EAA', binding.siteKey, binding.siteGeneration,
       binding.connectorRegistration, binding.connectorRevision,
       binding.resourceOrigin, binding.runInvocationCid,
@@ -378,7 +433,7 @@ test('Resource resolution uses only the supplied authorized Catalog snapshot',
       accountEntry('record-read', 'deny', {resource: 'Test_Record__c',
         operation: 'read'}),
     ], {context: {principal: binding.principal, contextCid: cid('d')}});
-    const resolve = (resource, overrides = {}) => resolveSalesforceResource({
+    const resolve = (resource: string, overrides: Partial<Parameters<typeof resolveSalesforceResource>[0]> = {}) => resolveSalesforceResource({
       moon: salesforceMoon, catalog, binding, authorization,
       connection: `salesforce:${setup.orgId}`, resource, operation: 'read',
       fieldNames: ['Id'], ...overrides,
@@ -393,7 +448,7 @@ test('Resource resolution uses only the supplied authorized Catalog snapshot',
     const mutableBinding = {...binding};
     const mutatingAuthorization = {
       principal: authorization.principal,
-      async authorize(...args) {
+      async authorize(...args: Parameters<typeof authorization.authorize>) {
         const decision = await authorization.authorize(...args);
         mutableBinding.namespace_id = 'foreign-namespace';
         mutableBinding.site_generation++;
@@ -459,9 +514,9 @@ test('installed Resource discovery filters current disclosure without provider I
     const inspected = await discovery.inspect({resource: 'Account'});
     assert.equal(inspected.status, 'ready');
     assert.equal(inspected.observationCid, catalog.observationCid);
-    assert.deepEqual(inspected.summary.fields.map(field => field.name),
+    assert.deepEqual((inspected.summary as {fields: {name: string; nullable: boolean}[]}).fields.map(field => field.name),
       ['Id']);
-    assert.equal(inspected.summary.fields[0].nullable, false);
+    assert.equal((inspected.summary as {fields: {name: string; nullable: boolean}[]}).fields[0]!.nullable, false);
     await assert.rejects(discovery.inspect({resource: 'Test_Record__c'}),
       {code: 'ExecutionAuthorizationDenied'});
     assert.equal((await discovery.resolve({resource: 'Account',
@@ -523,9 +578,9 @@ test('a retained catalog with a not_found describe is recovered exactly',
       retainResponses: true, maxRetainedBytes: 20000,
     }));
     assert.ok(JSON.parse(observed.observationJson).listed_resources
-      .some(entry => entry.outcome === 'not_found'));
+      .some((entry: CatalogEntry) => entry.outcome === 'not_found'));
     const recovered = recoverRetainedSalesforceCatalog({
-      moon: salesforceMoon, retained: observed.retainedResponses,
+      moon: salesforceMoon, retained: observed.retainedResponses! as RetainedCatalog,
       expectedObservationCid: observed.observationCid,
       maxRetainedBytes: 20000,
     });
@@ -540,7 +595,7 @@ test('recovered Resource discovery keeps partial metadata and current authority'
       retainResponses: true, maxRetainedBytes: 20000,
     }));
     const recovered = recoverRetainedSalesforceCatalog({
-      moon: salesforceMoon, retained: observed.retainedResponses,
+      moon: salesforceMoon, retained: observed.retainedResponses! as RetainedCatalog,
       expectedObservationCid: observed.observationCid,
       maxRetainedBytes: 20000,
     });
@@ -678,7 +733,7 @@ test('Salesforce write bridge binds a checked Catalog to one REST request',
     assert.equal(salesforceMoon.salesforceSingleWriteRequestBody(outbound),
       '{"External_Key__c":"key-1"}');
     const requestCid = checked(salesforceMoon.salesforceSingleWriteRequestCid(
-      outbound, binding.resourceOrigin, 2048));
+      outbound, binding.resourceOrigin, 2048)) as string;
     assert.match(requestCid, /^sha256:[0-9a-f]{64}$/);
     assert.notEqual(requestCid, checked(
       salesforceMoon.salesforceSingleWriteRequestCid(
@@ -688,7 +743,7 @@ test('Salesforce write bridge binds a checked Catalog to one REST request',
         id: 'a00123456789012', success: true, errors: [],
       })), 1024, 32, 5));
     const projectionResult = checked(
-      salesforceMoon.salesforceSingleWriteSuccessProjection(response));
+      salesforceMoon.salesforceSingleWriteSuccessProjection(response)) as [string, string, string];
     assert.deepEqual([projectionResult[0], projectionResult[1]],
       ['a00123456789012', 'created']);
     assert.match(projectionResult[2], /^[0-9a-f]{64}$/);
@@ -697,7 +752,8 @@ test('Salesforce write bridge binds a checked Catalog to one REST request',
         outbound, 200, Buffer.from(JSON.stringify({
           id: 'a00123456789012', success: true, errors: [],
         })), 1024, 32, 5)), {code: 'MoonBitHostFailure'});
-    assert.throws(() => checked(salesforceMoon.salesforcePrepareWriteProjection(
+    assert.throws(() => checked((salesforceMoon.salesforcePrepareWriteProjection as
+      (...args: unknown[]) => unknown)(
       result.observation,
       binding.namespaceId, binding.principal, binding.environment,
       'foreign-connection', binding.siteKey, binding.siteGeneration,
@@ -744,10 +800,10 @@ test('Site sends one scoped Salesforce write and keeps response as observation',
     assert.equal(setup.seen.filter(item => item.method === 'POST').length, 0);
     const result = await writeSalesforceSingleRecord(options);
     assert.equal(result.kind, 'typed-success-response');
-    assert.deepEqual([result.result[0], result.result[1]],
+    assert.deepEqual([(result as unknown as SingleResult).result[0], (result as unknown as SingleResult).result[1]],
       ['a00123456789012', 'created']);
     assert.equal(result.observation.statusCode, 201);
-    assert.equal(setup.journal.inspect(result.observation.useCid).outcome,
+    assert.equal(setup.journal.inspect((result.observation as WriteObservation).useCid)!.outcome,
       'succeeded');
     assert.deepEqual(setup.seen.filter(item => item.method === 'POST').map(
       item => [item.path, item.body]), [[
@@ -796,10 +852,10 @@ test('Site reads the exact prospective target with separate read authority',
       '/a00123456789012')).length, 0);
     const observed = await observeSalesforceSingleTarget(options);
     assert.equal(observed.statusCode, 200);
-    assert.deepEqual(JSON.parse(observed.body), {
+    assert.deepEqual(JSON.parse(observed.body as unknown as string), {
       Id: 'a00123456789012', External_Key__c: 'key-1',
     });
-    assert.match(observed.versionCid, /^sha256:[0-9a-f]{64}$/);
+    assert.match(observed.versionCid!, /^sha256:[0-9a-f]{64}$/);
     assert.equal(observed.beforeWire,
       '{"External_Key__c":"key-1"}');
     assert.equal(observed.versionCid,
@@ -815,7 +871,7 @@ test('Site reads the exact prospective target with separate read authority',
           .digest('hex'),
         version: 'actql-salesforce-target-observation/0.1',
       })).digest('hex')}`);
-    assert.equal(setup.journal.inspect(observed.useCid).outcome, 'succeeded');
+    assert.equal(setup.journal.inspect(observed.useCid)!.outcome, 'succeeded');
     assert.deepEqual(setup.seen.filter(item => item.path?.endsWith(
       '/a00123456789012')).map(item => [item.method, item.path]), [[
       'GET', '/services/data/v62.0/sobjects/Test_Record__c/a00123456789012',
@@ -1031,13 +1087,13 @@ test('Salesforce request CID binds the exact HTTPS upsert request-target',
           }),
           projectStored: stored => projectSalesforceSingleObservation({
             moon: salesforceMoon, request: outbound,
-            observation: Object.freeze({useCid: stored.credentialUseCid,
-              statusCode: stored.statusCode, body: stored.responseBytes}),
-            limits: {maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5},
+            observation: Object.freeze({useCid: stored!.credentialUseCid,
+              statusCode: stored!.statusCode, body: stored!.responseBytes}),
+            limits: {maxResponseBytes: 1024, maxNodes: 32, maxDepth: 5} as Parameters<typeof projectSalesforceSingleObservation>[0]['limits'],
           }),
         });
         assert.equal(result.claimed, true);
-        assert.equal(result.physical.kind, 'provider-response');
+        assert.equal((result.physical as {kind: string}).kind, 'provider-response');
         assert.ok(ledger.current(effect.logicalItemLocatorCid(locator)));
         assert.deepEqual(setup.seen.filter(item => item.method === 'PATCH')
           .map(item => ({method: item.method, path: item.path,
@@ -1210,19 +1266,19 @@ test('Site Collections preserve exact row order and partial outcomes',
       '/composite/sobjects')).length, 0);
     const result = await writeSalesforceContinueCollection(options);
     assert.equal(result.kind, 'typed-row-response');
-    assert.equal(result.rowCount, 2);
+    assert.equal((result as CollectionResult).rowCount, 2);
     assert.equal(checked(salesforceMoon.salesforceCollectionWriteResponseRowApplied(
-      result.result, 0)), true);
+      (result as CollectionResult).result, 0)), true);
     assert.equal(checked(salesforceMoon.salesforceCollectionWriteResponseRowApplied(
-      result.result, 1)), false);
+      (result as CollectionResult).result, 1)), false);
     assert.equal(checked(salesforceMoon.salesforceCollectionWriteResponseRowCid(
-      result.result, 0)), cid('1'));
+      (result as CollectionResult).result, 0)), cid('1'));
     assert.equal(checked(salesforceMoon.salesforceCollectionWriteResponseRowCid(
-      result.result, 1)), cid('2'));
+      (result as CollectionResult).result, 1)), cid('2'));
     assert.throws(() => checked(
       salesforceMoon.salesforceCollectionWriteResponseRowCid(
-        result.result, 2)));
-    assert.equal(setup.journal.inspect(result.observation.useCid).outcome,
+        (result as CollectionResult).result, 2)));
+    assert.equal(setup.journal.inspect((result.observation as WriteObservation).useCid)!.outcome,
       'succeeded');
     assert.deepEqual(setup.seen.filter(item => item.path?.endsWith(
       '/composite/sobjects')).map(item => [item.method, item.body]), [[
@@ -1418,10 +1474,10 @@ test('Site Collections do not turn malformed or rejected HTTP into success',
         });
         assert.equal(result.kind, scenario.expected);
         if (scenario.failedRows !== undefined) {
-          assert.equal(result.rowCount, scenario.failedRows);
+          assert.equal((result as CollectionResult).rowCount, scenario.failedRows);
           assert.equal(checked(
             salesforceMoon.salesforceCollectionWriteResponseRowApplied(
-              result.result, 0)), false);
+              (result as CollectionResult).result, 0)), false);
         }
         assert.equal(setup.seen.filter(item => item.path?.endsWith(
           '/composite/sobjects')).length, 1);
@@ -1491,7 +1547,7 @@ test('Site Collections use exact update and external-ID upsert authority',
         const result = await writeSalesforceContinueCollection({
           moon: salesforceMoon, request: outbound,
           currentObservation: catalog.observation,
-          authorization: {...setup[scenario.authorization],
+          authorization: {...setup[scenario.authorization as 'writeUpdate' | 'writeUpsert'],
             useId: `collection-${scenario.name}`},
           credential: setup.credential,
           limits: {maxRequestBytes: 1024, maxResponseBytes: 1024,
@@ -1499,15 +1555,15 @@ test('Site Collections use exact update and external-ID upsert authority',
         });
         assert.equal(result.kind, 'typed-row-response');
         assert.equal(checked(salesforceMoon.salesforceCollectionWriteResponseRowApplied(
-          result.result, 0)), true);
+          (result as CollectionResult).result, 0)), true);
         const writes = setup.seen.filter(item => item.method === 'PATCH');
         assert.deepEqual(writes.map(item => [item.method, item.path]), [[
           scenario.method, scenario.path,
         ]]);
-        assert.equal(JSON.parse(writes[0].body).allOrNone, false);
-        assert.equal(JSON.parse(writes[0].body).records[0]
+        assert.equal(JSON.parse(writes[0]!.body!).allOrNone, false);
+        assert.equal(JSON.parse(writes[0]!.body!).records[0]
           [scenario.targetField], scenario.target);
-        assert.equal(setup.journal.inspect(result.observation.useCid).outcome,
+        assert.equal(setup.journal.inspect((result.observation as WriteObservation).useCid)!.outcome,
           'succeeded');
       });
     }
@@ -1545,13 +1601,13 @@ test('Salesforce target identities feed the common Effect Set preflight',
     const setup = await fixture(t);
     const secondConnection = await fixture(t);
     const foreignOrg = await fixture(t, {orgId: '00D000000000002EAA'});
-    const catalogs = new Map();
-    const target = async (connection, operation, value) => {
+    const catalogs = new Map<Setup, Awaited<ReturnType<typeof syncSalesforceCatalog>>>();
+    const target = async (connection: Setup, operation: 'record' | 'external', value: string) => {
       if (!catalogs.has(connection)) {
         catalogs.set(connection, await syncSalesforceCatalog(
           request(connection)));
       }
-      const catalog = catalogs.get(connection);
+      const catalog = catalogs.get(connection)!;
       const binding = connection.list.scope;
       const projection = checked(
         salesforceMoon.salesforcePrepareWriteProjection(
@@ -1584,7 +1640,7 @@ test('Salesforce target identities feed the common Effect Set preflight',
       '001000000000001AAA');
     const boundary = salesforceMoon.salesforceWriteTargetBoundaryCid(first);
     const scheme = salesforceMoon.salesforceWriteTargetSchemeCid(first);
-    const preflight = second => runtimeCore(commonMoon)
+    const preflight = (second: unknown) => runtimeCore(commonMoon)
       .effectApplicationControl.checkSetFootprintConflicts(
         ['first', 'second'], [0, 0], ['salesforce', 'salesforce'],
         [boundary, salesforceMoon.salesforceWriteTargetBoundaryCid(second)],
@@ -1610,7 +1666,7 @@ test('Effect Set preflight uses observed external-ID matching rules',
     upsertMetadata.fields.push({name: 'Value__c', type: 'string',
       nillable: true, defaultedOnCreate: false,
       createable: true, updateable: true});
-    const prepare = async (caseSensitive, firstValue, secondValue) => {
+    const prepare = async (caseSensitive: boolean, firstValue: string, secondValue: string) => {
       const setup = await fixture(t, {customResponse: JSON.stringify(
         upsertMetadata).replace(
         '"caseSensitive":true',
@@ -1630,7 +1686,7 @@ test('Effect Set preflight uses observed external-ID matching rules',
       const body = checked(salesforceMoon.salesforcePrepareWriteBody(
         projection, Buffer.from('{"Value__c":"changed"}'),
         1024, 32, 5));
-      const target = value => {
+      const target = (value: string) => {
         const outbound = checked(
           salesforceMoon.salesforcePrepareSingleWriteRequest(
             body, 'v62.0', 2, value, 0, 256, 128, 1024));
@@ -1737,7 +1793,7 @@ test('rate-limited describe remains partial with its physical use failed',
     const result = await syncSalesforceCatalog(request(setup));
     assert.equal(result.status, 'partial');
     assert.deepEqual(JSON.parse(result.observationJson).listed_resources.map(
-      entry => entry.outcome), ['described', 'rate_limited']);
+      (entry: CatalogEntry) => entry.outcome), ['described', 'rate_limited']);
     assert.equal(JSON.parse(result.observationJson).listed_resources[1]
       .response_sha256, createHash('sha256')
       .update('[{"errorCode":"REQUEST_LIMIT_EXCEEDED"}]')
@@ -1753,7 +1809,7 @@ test('rate-limited describe remains partial with its physical use failed',
       scope.siteGeneration, scope.connectorRegistration,
       scope.connectorRevision, scope.resourceOrigin, scope.runInvocationCid,
       scope.dispatchRequestCid, 'catalog-sync-a', 'Test_Record__c')), 3);
-    assert.equal(setup.journal.inspect(result.describeUseCids[1]).outcome,
+    assert.equal(setup.journal.inspect(result.describeUseCids[1]!)!.outcome,
       'failed');
     assert.equal(setup.seen.length, 3);
   });
@@ -1770,7 +1826,7 @@ test('foreign Site generation is rejected before a describe request',
     }));
     assert.equal(result.status, 'interrupted');
     assert.deepEqual(JSON.parse(result.observationJson).listed_resources.map(
-      entry => entry.use_cid === null), [true, true]);
+      (entry: CatalogEntry) => entry.use_cid === null), [true, true]);
     assert.equal(result.interruptionCode, 'ForeignSalesforceCatalogBinding');
     assert.equal(setup.seen.length, 1);
     assert.equal(salesforceMoon.salesforceCatalogResourceState(
@@ -1839,7 +1895,7 @@ test('list rejection keeps the provider reason without starting describes',
     assert.equal(setup.seen.length, 1);
   });
 
-async function queryProjection(setup) {
+async function queryProjection(setup: Setup) {
   const catalog = await syncSalesforceCatalog(request(setup));
   const binding = setup.list.scope;
   return checked(salesforceMoon.salesforcePrepareReadProjection(
@@ -1855,7 +1911,11 @@ const queryLimits = Object.freeze({maxBytes: 4096, maxNodes: 100,
   maxDepth: 10, maxRows: 2, maxLocatorUnits: 128,
   maxPages: 3, maxTotalRows: 4});
 
-function queryRequest(setup, plan, overrides = {}) {
+function queryRequest(setup: Setup, plan: unknown, overrides: Partial<QueryFixtureRequest> &
+  {values: unknown; moon: GeneratedRuntime}): ManagedRequest;
+function queryRequest(setup: Setup, plan: unknown, overrides?: Partial<QueryFixtureRequest>): QueryFixtureRequest;
+function queryRequest(setup: Setup, plan: unknown,
+  overrides: Partial<QueryFixtureRequest> & {values?: unknown} = {}): QueryFixtureRequest | ManagedRequest {
   return {
     moon: salesforceMoon,
     plan,
@@ -1888,7 +1948,7 @@ test('Query continuation compares against its owned initial binding',
         scope: mutableScope},
       callResource: async call => {
         const response = await callHttpsCredentialResource(call);
-        if (call.scope.operation === 'salesforce:query:read' &&
+        if ((call.scope as ResourceScope).operation === 'salesforce:query:read' &&
             call.useId === 'mutable-query-initial') {
           mutableScope.namespaceId = 'namespace-b';
           mutableScope.siteGeneration = 5;
@@ -1899,7 +1959,7 @@ test('Query continuation compares against its owned initial binding',
     }));
     assert.equal(result.rowCount, 2n);
     assert.equal(result.pages.length, 2);
-    assert.equal(setup.journal.inspect(result.pages[1].useCid).outcome,
+    assert.equal(setup.journal.inspect(result.pages[1]!.useCid)!.outcome,
       'succeeded');
     assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
       '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
@@ -1913,7 +1973,7 @@ test('Site HTTPS query follows the exact locator with bounded page delivery',
     const plan = await queryProjection(setup);
     assert.notEqual(setup.query.scope.dispatchRequestCid,
       setup.list.scope.dispatchRequestCid);
-    const delivered = [];
+    const delivered: {index: number; rows: number}[] = [];
     const result = await readSalesforceQuery(queryRequest(setup, plan, {
       consumePage: async (page, context) => {
         delivered.push({index: context.pageIndex,
@@ -1930,9 +1990,9 @@ test('Site HTTPS query follows the exact locator with bounded page delivery',
       '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
       '/services/data/v62.0/query/01gABC-2000',
     ]);
-    assert.equal(setup.journal.inspect(result.pages[0].useCid).outcome,
+    assert.equal(setup.journal.inspect(result.pages[0]!.useCid)!.outcome,
       'succeeded');
-    assert.equal(setup.journal.inspect(result.pages[1].useCid).outcome,
+    assert.equal(setup.journal.inspect(result.pages[1]!.useCid)!.outcome,
       'succeeded');
     assert.ok(result.pages.every(entry => entry.responseSha256.length === 64));
   });
@@ -1941,10 +2001,10 @@ test('neutral query page charges are owned before decoding and handed off exactl
   async t => {
     const setup = await fixture(t);
     const plan = await queryProjection(setup);
-    const events = [], bodies = [], paths = [], charges = [];
+    const events: string[] = [], bodies: Uint8Array[] = [], paths: string[] = [], charges: {index: number}[] = [];
     let decoded = 0;
     const moon = {...salesforceMoon,
-      salesforceQueryReadAcceptPage(read, path, body) {
+      salesforceQueryReadAcceptPage(read: unknown, path: string, body: Uint8Array) {
         const index = decoded++;
         assert.equal(body, bodies[index]);
         assert.equal(path, paths[index]);
@@ -1958,10 +2018,10 @@ test('neutral query page charges are owned before decoding and handed off exactl
       moon,
       callResource: async call => {
         const response = await callHttpsCredentialResource(call);
-        if (call.scope.operation === 'salesforce:query:read') {
+        if ((call.scope as ResourceScope).operation === 'salesforce:query:read') {
           events.push(`received:${bodies.length}`);
           bodies.push(response.body);
-          paths.push(call.operations.get(call.scope.operation).path);
+          paths.push((call.operations as CredentialOperations).get((call.scope as ResourceScope).operation)!.path);
         }
         return response;
       },
@@ -2020,11 +2080,11 @@ test('refused neutral page charge interrupts before provider decoding or deliver
       {code: 'PageChargeRefused'});
     let charged = 0, decoded = 0, delivered = 0, interrupted = 0;
     const moon = {...salesforceMoon,
-      salesforceQueryReadAcceptPage(...args) {
+      salesforceQueryReadAcceptPage(...args: Parameters<GeneratedRuntime['salesforceQueryReadAcceptPage']>) {
         decoded++;
         return salesforceMoon.salesforceQueryReadAcceptPage(...args);
       },
-      salesforceQueryReadInterrupt(...args) {
+      salesforceQueryReadInterrupt(...args: Parameters<GeneratedRuntime['salesforceQueryReadInterrupt']>) {
         interrupted++;
         return salesforceMoon.salesforceQueryReadInterrupt(...args);
       },
@@ -2164,7 +2224,7 @@ test('failed locator cannot be replaced by a fresh query in one observation',
   async t => {
     const setup = await fixture(t, {querySecondStatus: 503});
     const plan = await queryProjection(setup);
-    const delivered = [];
+    const delivered: number[] = [];
     await assert.rejects(readSalesforceQuery(queryRequest(setup, plan, {
       consumePage: async page => delivered.push(
         salesforceMoon.salesforceQueryPageRowCount(page)),
@@ -2282,7 +2342,7 @@ test('managed physical driver fills the real MoonBit output owner',
     assert.equal(result.rowCount, 2n);
     assert.equal(result.pages.length, 2);
     assert.ok(result.pages.every(page =>
-      setup.journal.inspect(page.useCid).outcome === 'succeeded'));
+      setup.journal.inspect(page.useCid)!.outcome === 'succeeded'));
     assert.deepEqual(setup.seen.slice(-2).map(entry => entry.path), [
       '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account',
       '/services/data/v62.0/query/01gABC-2000',
@@ -2366,7 +2426,7 @@ test('invalid physical caller is rejected before a query owner or HTTP use',
     const requests = setup.seen.length;
     for (const callbacks of [{callResource: null}, {chargePage: null}]) {
       await assert.rejects(readSalesforceQuery(queryRequest(setup, plan,
-        callbacks)), {code: 'InvalidSalesforceQueryRead'});
+        callbacks as unknown as Partial<QueryFixtureRequest>)), {code: 'InvalidSalesforceQueryRead'});
       assert.equal(setup.seen.length, requests);
     }
     assert.equal(setup.seen.filter(entry => entry.path?.includes('/query'))

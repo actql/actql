@@ -27,3 +27,9 @@ declare module '*/host-node/fixtures/bound-construction-actual.fixture.mjs' {
     close(): Promise<void>;
   }>;
 }
+
+// Test-only output owner exported by the Salesforce conformance package.
+declare module '*_build/js/release/build/connectors/salesforce/site_test/site_test.js' {
+  export function salesforceSiteTestOutputValues(): unknown;
+  export function salesforceSiteTestReceiptRows(receipt: unknown): number;
+}

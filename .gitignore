@@ -8250,6 +8250,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/salesforce-execution-mapping.test.d.mts
 /adapters/connectors/salesforce/test/salesforce-resource-service.test.mjs
 /adapters/connectors/salesforce/test/salesforce-resource-service.test.d.mts
+/adapters/connectors/salesforce/test/salesforce-catalog-sync.test.mjs
+/adapters/connectors/salesforce/test/salesforce-catalog-sync.test.d.mts
 /adapters/connectors/salesforce/test/account-target-original.test.mjs
 /adapters/connectors/salesforce/test/account-target-original.test.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-effect.fixture.mjs
