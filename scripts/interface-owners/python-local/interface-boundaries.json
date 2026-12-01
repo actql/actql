@@ -8197,7 +8197,8 @@
             "kind",
             "cleanup",
             "task_locators",
-            "review_bytes"
+            "review_bytes",
+            "first_journal_bytes"
           ]
         },
         {
@@ -30524,6 +30525,7 @@
             "_sample_stamp",
             "_closed_read",
             "_lend_journal_facts",
+            "_retain_task_points",
             "_additional_fences"
           ]
         },
@@ -30618,7 +30620,8 @@
             "journal_fences",
             "_sample_stamp",
             "_closed_read",
-            "_lend_journal_facts"
+            "_lend_journal_facts",
+            "_retain_task_points"
           ]
         },
         {
@@ -34505,7 +34508,8 @@
           "parameters": [
             "self",
             "kind",
-            "payload"
+            "payload",
+            "first_journal_bytes"
           ]
         },
         {
@@ -73040,7 +73044,6 @@
             "fences",
             "physical_current",
             "row_current",
-            "_retain_task_points",
             "_effect_points"
           ],
           "async": false
@@ -73726,6 +73729,7 @@
             "current",
             "_sample_stamp",
             "_installation_read",
+            "_retain_task_points",
             "_read_fence"
           ],
           "async": false
@@ -73758,7 +73762,6 @@
             "current",
             "before_lookup",
             "_before_row",
-            "_retain_task_points",
             "_effect_points"
           ],
           "async": false
@@ -74080,7 +74083,8 @@
           "parameters": [
             "packet",
             "start",
-            "first_evidence"
+            "first_evidence",
+            "first_journal"
           ],
           "async": false
         },
