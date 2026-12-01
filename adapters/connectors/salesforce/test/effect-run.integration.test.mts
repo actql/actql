@@ -38,6 +38,7 @@ import {canonicalJson} from
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 
 type EffectRuntime = Parameters<typeof installNodeClientEffectRun>[0]['moon'];
+export type EffectMilliseconds = Parameters<typeof generatedMoon.clientProgramOpenSourceFreeLocalEffectHost>[3];
 type PreparationRuntime = Parameters<typeof fundedClientPreparation>[1]['moon'];
 type Journal = ReturnType<typeof openClientRequestJournal>;
 type JournalControl = Parameters<Journal['lookupRunDefinition']>[1];
@@ -389,7 +390,8 @@ test('shared Effect Client admission and physical claim survive races and restar
         compilation)).root_refs.some((root: {role: string}) => root.role === 'effect_result'));
       starts++;
       const setup = moon.clientProgramOpenSourceFreeLocalEffectHost(
-        owner, installedContracts, values, 1n, 0n, 0n, 0n, undefined, undefined);
+        owner, installedContracts, values, 1n as EffectMilliseconds,
+        0n as EffectMilliseconds, 0n as EffectMilliseconds, 0n as EffectMilliseconds, undefined, undefined);
       assert.ok(setup);
       const execution = await runCapturedEffectComputation(setup);
       await execution.close();

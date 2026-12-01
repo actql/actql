@@ -1425,12 +1425,17 @@ test('a publication of another connection or Site generation is refused',
     assert.equal(setup.queries().length, 0);
   });
 
+type InstalledAdapterRuntime = InstalledSourceRuntime & Parameters<typeof openHostInitializationPreparation>[1] &
+  Pick<typeof commonMoon, 'clientProgramCheckEnvironment' | 'clientProgramPreparationReady' |
+    'clientProgramPrepareEffectFreeWithParameters' | 'clientPrepareInstalledSequenceContracts' |
+    'clientProgramPrepareMultiCapturedLocalInstalledLedger'>;
+
 // A Run whose acquisition ended without a capture: the Run fails, nothing is
 // retried, and the Host still closes (its dispatch owner holds nothing).
 // The installed source adapter the standard Host loads, and the prepared
 // `source` Program's acquisition inputs, for asserting how an acquisition
 // ended.
-async function installedAdapter(setup: Setup, source: string, runtime = commonMoon) {
+async function installedAdapter(setup: Setup, source: string, runtime: InstalledAdapterRuntime = commonMoon) {
   const {loadInstalledSource} = await import(
     '../../../host-node/installed-source.mjs');
   const spec = (name: string) => readFile(join(repository, name), 'utf8');

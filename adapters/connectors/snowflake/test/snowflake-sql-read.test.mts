@@ -10,6 +10,7 @@ import {createInstalledRowSource} from '../../../host-node/installed-row-source.
 import {snowflakeFixture, pending, resultBody, decimal38} from './snowflake-read.fixture.mjs';
 
 type Fixture = Awaited<ReturnType<typeof snowflakeFixture>>;
+type AcquisitionBytes = Parameters<Fixture['moon']['clientProgramAcquisitionLedger']>[2];
 type GenericSource = Parameters<typeof createInstalledRowSource>[0];
 type ReadFailure = AcquisitionOpenError & {cause: {code: string};
   originalStatement: {requestId: string; statementHandle?: string};
@@ -327,7 +328,8 @@ for (const method of ['open', 'openCapture'] as const) test(
         declaration, requirement, queryContract, evidenceContract));
       return expectedAcquisition;
     });
-    const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 8192n, 100000000n, 100000000n, 0));
+    const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 8192n as AcquisitionBytes,
+      100000000n as AcquisitionBytes, 100000000n as AcquisitionBytes, 0));
     let failure: ReadFailure | undefined;
     await assert.rejects(h.adapter[method]!({...h.preparation, ledger}), error => {
       failure = error as ReadFailure;

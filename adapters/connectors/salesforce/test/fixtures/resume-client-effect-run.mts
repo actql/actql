@@ -7,7 +7,7 @@ import {installNodeClientEffectRun, openClientRequestJournal} from
 import {runCapturedEffectComputation} from '../../../../host-node/entry.mjs';
 import {checked} from '../../../../host-common/runtime-result.mjs';
 
-import type {ResumeEffectInput} from '../effect-run.integration.test.mjs';
+import type {EffectMilliseconds, ResumeEffectInput} from '../effect-run.integration.test.mjs';
 
 type EffectRuntime = Parameters<typeof installNodeClientEffectRun>[0]['moon'];
 const moon = generatedMoon as typeof generatedMoon & EffectRuntime;
@@ -34,7 +34,8 @@ try {
     async execute({owner}) {
       captures++;
       const setup = moon.clientProgramOpenSourceFreeLocalEffectHost(
-        owner, installedContracts, input.values, 1n, 0n, 0n, 0n, undefined, undefined);
+        owner, installedContracts, input.values, 1n as EffectMilliseconds,
+        0n as EffectMilliseconds, 0n as EffectMilliseconds, 0n as EffectMilliseconds, undefined, undefined);
       assert.ok(setup);
       const execution = await runCapturedEffectComputation(setup);
       await execution.close();
