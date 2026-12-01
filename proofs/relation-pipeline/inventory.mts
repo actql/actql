@@ -72,6 +72,7 @@ const pipelineTypeScriptStems = [
   'capacity/instrument.test', 'sites',
   'capacity/regression-workers', 'capacity/regression-workers.test',
   'capacity/regression-inputs',
+  'capacity/regression-fixtures', 'capacity/regression-fixtures.test',
   'mismatch',
   'distinct-mutations',
   'rename-mutations',

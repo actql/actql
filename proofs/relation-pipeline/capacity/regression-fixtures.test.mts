@@ -4,17 +4,17 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { capacityRegressionDescriptor, readCapacityRegressionText, retainCapacityRegressionFixture,
   retainCapacityRegressionText } from './regression-fixtures.mjs';
 
 // Small transport/lifetime controls only. Real target, source/digest, byte,
 // edge, shrink and compiler validation still run in the original audit.
-const fixture = t => {
+const fixture = (t: TestContext) => {
   const directory = mkdtempSync(join(tmpdir(), 'actql-capacity-regression-fixture-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
-  return name => join(directory, `${name}.json`);
+  return (name: string) => join(directory, `${name}.json`);
 };
 
 test('every archived substitution retains exact complete bytes without accumulated plain reports', async t => {
@@ -22,7 +22,7 @@ test('every archived substitution retains exact complete bytes without accumulat
   const source = { dictionary: 'original Source bytes\n'.repeat(4096) };
   const original = { source, unicode: '😀'.repeat(40000), targets: ['js', 'wasm', 'native'], negative: null };
   const before = structuredClone(original);
-  const archives = [];
+  const archives: Awaited<ReturnType<typeof retainCapacityRegressionFixture>>[] = [];
   for (const negative of ['healthy', 'js', 'wasm', 'bytes', 'edge', 'history', 'compiler',
     'core-js', 'core-wasm', 'custody-js', 'custody-wasm']) {
     const report = { ...original, negative };

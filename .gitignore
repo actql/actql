@@ -7878,3 +7878,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-native-local-source-result.test.d.mts
 /adapters/connectors/duckdb/node/bench/import-probe.mjs
 /adapters/connectors/duckdb/node/bench/import-probe.d.mts
+/proofs/relation-pipeline/capacity/regression-fixtures.mjs
+/proofs/relation-pipeline/capacity/regression-fixtures.d.mts
+/proofs/relation-pipeline/capacity/regression-fixtures.test.mjs
+/proofs/relation-pipeline/capacity/regression-fixtures.test.d.mts

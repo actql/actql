@@ -222,6 +222,8 @@
     "proofs/relation-pipeline/capacity/census.mts",
     "proofs/relation-pipeline/capacity/regression-inputs.mts",
     "proofs/relation-pipeline/capacity/regression-workers.mts",
+    "proofs/relation-pipeline/capacity/regression-fixtures.mts",
+    "proofs/relation-pipeline/capacity/regression-fixtures.test.mts",
     "proofs/relation-pipeline/capacity/regression-workers.test.mts",
     "proofs/relation-pipeline/capacity/metadata-source.test.mts",
     "proofs/relation-pipeline/capacity/backing/maps.test.mts",
