@@ -1,13 +1,21 @@
 import assert from 'node:assert/strict';
 import {codeSymbols} from './provider-callback-code.mjs';
+import type {NativeCodeSymbols} from './parent-reference-arm64.mjs';
 
-export const referenceHelpers=['_M0MPC13ref3Ref3RefGlE','_M0MPC13ref3Ref3RefGbE','_M0MPC13ref3Ref3RefGiE'];
+export type X64Instruction = {address: bigint; op: string; relocation?: {address: bigint; kind: string; symbol: string}};
+export type X64Function = {start: bigint; instructions: X64Instruction[]};
+type ReferenceSite = {role: string; helper: string; slot: string; callOffset: string};
+type ReferenceExtent = {helper: string; payloadBytes: number; headerBytes: number; requestedBytes: number};
+type ReferenceFact = ReferenceSite & ReferenceExtent & {identity: string};
+type ReferenceObservation = {roots: Record<string,string | null>};
+
+export const referenceHelpers: string[]=['_M0MPC13ref3Ref3RefGlE','_M0MPC13ref3Ref3RefGbE','_M0MPC13ref3Ref3RefGiE'];
 export const referenceResultMap='_M0MPC16result6Result3mapGRP45actql5actql10connectors5local24ManagedProviderExecutionRP35actql5actql14connector__sdk17FixedComputeIssueURP45actql5actql10connectors5local24ManagedProviderExecutionRP45actql5actql10connectors5local27RelationChainExecutionStateEE';
 const observer='actql_proof_current_chain_start';
 const roles=['used','cancelled','terminal','reclaimed','cleanupIndex'];
 const helperRoles=[referenceHelpers[0],referenceHelpers[1],referenceHelpers[1],referenceHelpers[1],referenceHelpers[2]];
 const initializers=['movabs rdi,0x0','mov edi,0x0','mov edi,0x0','mov edi,0x0','mov edi,0xffffffff'];
-const parentName=name=>/connectors5local[0-9]+bounded__relation__chain__execution__state$/.test(name);
+const parentName=(name: string)=>/connectors5local[0-9]+bounded__relation__chain__execution__state$/.test(name);
 // Partial register writes also change the full x64 frame address. Include
 // frame aliases and frame registers used as an index in an escaped address.
 const frameRegisters='(?:rbp|ebp|bp|bpl|rsp|esp|sp|spl)';
@@ -15,8 +23,8 @@ const frameDestination=new RegExp('^(?:mov|movabs|lea) '+frameRegisters+',');
 const frameSource=new RegExp('^(?:mov|movabs) .+,'+frameRegisters+'$');
 const frameLea=new RegExp('^lea .*\\[[^\\]]*\\b'+frameRegisters+'\\b');
 
-function functions(text) {
-  const functions=new Map(); let current;
+function functions(text: string): Map<string,X64Function> {
+  const functions=new Map<string,X64Function>(); let current: X64Function | undefined;
   for(const line of text.split('\n')) {
     const fn=line.match(/^([0-9a-f]+) <([^>]+)>:$/);
     if(fn) {
@@ -42,7 +50,7 @@ function functions(text) {
   for(const f of functions.values()) assert(!f.instructions.at(-1)?.relocation,'Incomplete Ref relocation instruction');
   return functions;
 }
-function target(ins,symbols) {
+function target(ins: X64Instruction,symbols?: NativeCodeSymbols): string | undefined {
   if(!ins.op.startsWith('call ')) return;
   if(ins.relocation) {assert.equal(ins.relocation.kind,'PLT32','Wrong Ref call relocation');return ins.relocation.symbol;}
   const m=ins.op.match(/^call ([0-9a-f]+)$/);
@@ -51,7 +59,7 @@ function target(ins,symbols) {
     assert(names.length<=1,'Ambiguous executed Ref call target');return names[0];
   }
 }
-function helperExtent(name,fn,symbols) {
+function helperExtent(name: string,fn: X64Function | undefined,symbols: NativeCodeSymbols): ReferenceExtent {
   assert(fn,'Missing executed primitive Ref constructor');
   const wide=name===referenceHelpers[0],payload=wide?8:4;
   const expected=['push rbp','mov rbp,rsp','sub rsp,0x10','mov QWORD PTR [rbp-0x8],rbx',
@@ -65,14 +73,14 @@ function helperExtent(name,fn,symbols) {
 }
 // The direct observer's existing Result match introduces this one typed
 // Ok/pair branch. Recognize it as a whole; no generic bit-op/jump allowance.
-function resultObserverBranch(ins,begin,end,sites,symbols) {
+function resultObserverBranch(ins: readonly X64Instruction[],begin: number,end: number,sites: readonly Pick<ReferenceSite,'slot'>[],symbols?: NativeCodeSymbols): Set<number> {
   const masks=ins.flatMap((i,k)=>k>=begin&&k<end&&i.op==='and edi,0xff'?[k]:[]);
-  if(!masks.length)return new Set();
+  if(!masks.length)return new Set<number>();
   assert.equal(masks.length,1,'Repeated Result observer discriminator');
   const k=masks[0]-1;
-  const equal=(at,op)=>assert.equal(ins[at]?.op,op,'Unreviewed Result observer branch');
-  const call=(at,name)=>assert.equal(target(ins[at],symbols),name,'Unreviewed Result observer call');
-  const jump=(at,name,destination)=>equal(at,`${name} ${ins[destination].address.toString(16)}`);
+  const equal=(at: number,op: string)=>assert.equal(ins[at]?.op,op,'Unreviewed Result observer branch');
+  const call=(at: number,name: string)=>assert.equal(target(ins[at],symbols),name,'Unreviewed Result observer call');
+  const jump=(at: number,name: string,destination: number)=>equal(at,`${name} ${ins[destination].address.toString(16)}`);
   assert(k>=begin+6&&k+24<end,'Detached Result observer branch');
   call(k-6,referenceResultMap);equal(k-5,'mov r13,rax');equal(k-4,'mov rdi,rbx');call(k-3,'moonbit_decref');
   equal(k-2,'mov rdi,r12');call(k-1,'moonbit_decref');
@@ -96,9 +104,9 @@ function resultObserverBranch(ins,begin,end,sites,symbols) {
   equal(end-6,'mov rdi,rbx');equal(end-5,'mov rsi,r12');
   return new Set([k+1,k+3,k+4,k+12,k+23]);
 }
-function callerSites(fn,symbols) {
+function callerSites(fn: X64Function,symbols?: NativeCodeSymbols): ReferenceSite[] {
   const ins=fn.instructions;
-  const indices=ins.flatMap((i,k)=>referenceHelpers.includes(target(i,symbols))?[k]:[]);
+  const indices=ins.flatMap((i,k)=>referenceHelpers.includes(target(i,symbols)!)?[k]:[]);
   assert.equal(indices.length,5,'Changed primitive Ref call count');
   const sites=indices.map((k,r)=>{
     assert.equal(target(ins[k],symbols),helperRoles[r],'Changed primitive Ref type/order');
@@ -112,7 +120,7 @@ function callerSites(fn,symbols) {
   assert.equal(new Set(sites.map(s=>s.slot)).size,5,'Primitive Ref custody slots alias');
   const probes=ins.flatMap((i,k)=>target(i,symbols)===observer?[k]:[]);
   assert.equal(probes.length,1,'Missing or repeated actual Ref observer call');const end=probes[0],begin=indices[0]-1;
-  assert(end>indices.at(-1),'Observer precedes primitive Ref construction');
+  assert(end>indices.at(-1)!,'Observer precedes primitive Ref construction');
   for(const i of ins.slice(0,begin)) assert(!frameLea.test(i.op) &&
     !((frameSource.test(i.op) || frameDestination.test(i.op)) &&
       i.op!=='mov rbp,rsp'),'Ref caller frame escaped before construction');
@@ -130,7 +138,7 @@ function callerSites(fn,symbols) {
     const write=op.match(/^mov (BYTE|WORD|DWORD|QWORD) PTR \[rbp-(0x[0-9a-f]+)\],/);
     if(/^mov [A-Z]+ PTR \[rbp/.test(op)) assert(write,'Unknown Ref frame write');
     if(write) {
-      const address=-BigInt(write[2]),limit=address+widths[write[1]];
+      const address=-BigInt(write[2]),limit=address+widths[write[1] as keyof typeof widths];
       for(const slot of slotWrites) if(address<slot.start+8n && limit>slot.start)
         assert(k===slot.storeIndex && address===slot.start && write[1]==='QWORD','Primitive Ref custody overwritten');
     }
@@ -150,7 +158,7 @@ function callerSites(fn,symbols) {
   }
   for(const [n,register] of ['rdx','rcx','r8','r9'].entries())
     assert.equal(ins[end-4+n].op,`mov ${register},QWORD PTR ${sites[n].slot}`,'Ref observer register substitution');
-  const stackStores=ins.slice(indices.at(-1)+4,end).flatMap((i,k)=>i.op==='mov QWORD PTR [rsp],rax'?[k+indices.at(-1)+4]:[]);
+  const stackStores=ins.slice(indices.at(-1)!+4,end).flatMap((i,k)=>i.op==='mov QWORD PTR [rsp],rax'?[k+indices.at(-1)!+4]:[]);
   assert.equal(stackStores.length,1,'Missing or overwritten Ref observer stack argument');
   assert.equal(ins[stackStores[0]-1].op,`mov rax,QWORD PTR ${sites[4].slot}`,'Ref observer stack substitution');
   for(const i of ins.slice(stackStores[0]+1,end)) {
@@ -160,18 +168,22 @@ function callerSites(fn,symbols) {
   }
   return sites.map(({storeIndex,...s})=>s);
 }
-export function inspectParentReferenceCode(start,symbolText,objectText,linkedText) {
+export function inspectParentReferenceCode(start: ReferenceObservation,symbolText: string,objectText: string,linkedText: string): {
+  scope: string; constructor: string; structuralReferenceCount: number; references: ReferenceFact[];
+  pointRequestedBytes: number; payloadBytesMeasured: false; allocationRequestsEstablished: true;
+  completePhysicalLifetimeUpper: false;
+} {
   const symbols=codeSymbols(symbolText),objects=functions(objectText),linked=functions(linkedText);
   const names=[...objects.keys()].filter(parentName);assert.equal(names.length,1,'Missing unique parent constructor');
   const fn=names[0];assert(linked.has(fn),'Missing executed parent constructor');
-  const objectSites=callerSites(objects.get(fn)),linkedSites=callerSites(linked.get(fn),symbols);
+  const objectSites=callerSites(objects.get(fn)!),linkedSites=callerSites(linked.get(fn)!,symbols);
   assert.deepEqual(linkedSites,objectSites,'Object/executed Ref argument correspondence differs');
   const extents=new Map(referenceHelpers.map(name=>[name,helperExtent(name,linked.get(name),symbols)]));
   const identities=new Set();
   const references=objectSites.map(s=>{
-    const identity=start.roots[s.role];assert.match(identity,/^[1-9][0-9]*$/);
+    const identity=start.roots[s.role]!;assert.match(identity,/^[1-9][0-9]*$/);
     assert(!identities.has(identity),'Live primitive Ref identities alias');identities.add(identity);
-    return {identity,...s,...extents.get(s.helper)};
+    return {identity,...s,...extents.get(s.helper)!};
   });
   return {scope:'five primitive Refs passed to the actual Linux x64 parent constructor observer',constructor:fn,
     structuralReferenceCount:5,references,pointRequestedBytes:references.reduce((n,s)=>n+s.requestedBytes,0),

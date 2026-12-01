@@ -7972,3 +7972,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-arm64.d.mts
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-arm64.test.mjs
 /proofs/relation-pipeline/capacity/parent-control/parent-reference-arm64.test.d.mts
+
+/proofs/relation-pipeline/capacity/parent-control/parent-capture-sites.mjs
+/proofs/relation-pipeline/capacity/parent-control/parent-capture-sites.d.mts
+/proofs/relation-pipeline/capacity/parent-control/parent-capture-sites.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/parent-capture-sites.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-code.mjs
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-code.d.mts
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.mjs
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.d.mts
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/parent-reference-sites.test.d.mts
