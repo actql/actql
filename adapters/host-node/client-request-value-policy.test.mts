@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installNodeClientProgramPreparation} from './client-program-preparation.mjs';
 
+type Installation = Parameters<typeof installNodeClientProgramPreparation>[0];
+
+// These two controls deliberately supply legacy ports excluded by the public types.
+const testUncheckedInstallation = (input: unknown) => installNodeClientProgramPreparation(input as Installation);
+
 test('legacy compiled-policy exports cannot replace the original Request verifier owner', () => {
   let legacyCalls = 0;
   const legacy = () => {legacyCalls++;};
@@ -14,7 +19,7 @@ test('legacy compiled-policy exports cannot replace the original Request verifie
     clientProgramBindHostVerifiedRequestValuePolicy: legacy,
     clientProgramCheckEnvironmentWithRequestValuePolicies: legacy,
   };
-  assert.throws(() => installNodeClientProgramPreparation({moon, environment: {},
+  assert.throws(() => testUncheckedInstallation({moon, environment: {},
     verifyRequestValuePolicy() {}}), {message: 'InvalidClientProgramPreparationInstallation'});
   assert.equal(legacyCalls, 0);
 });
@@ -47,7 +52,7 @@ test('funded policy preparation forwards the original verifier without compiled-
 test('funded policy owner failure keeps its original cause without public checking or legacy preparation', async () => {
   const cause = Object.assign(new Error('Original verifier failure'), {code: 'ClientProgramRejected'});
   let attempts = 0, checks = 0;
-  const prepare = installNodeClientProgramPreparation({moon: {}, environment: {},
+  const prepare = testUncheckedInstallation({moon: {}, environment: {},
     verifyRequestValuePolicy() {assert.fail('Only the original Request may invoke this verifier');},
     getFundedPreparation() {attempts++; throw cause;},
     check() {checks++; assert.fail('A failed original must not be checked again');}});

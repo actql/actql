@@ -4,10 +4,10 @@ import {runtimeCore} from '../host-common/runtime-core.mjs';
 
 // Actual runtimeCore consumer with explicit Core ports. The selected compiled
 // export returns a boxed Option<Array<Body>>; this is not an installed Run.
-function fixture({cached, currentFailure} = {}) {
+function fixture({cached, currentFailure}: {cached?: unknown; currentFailure?: object} = {}) {
   const original = {}, lookup = {}, retention = {}, issued = {}, invocation = {};
   const parent = {}, prepared = {}, request = {}, plan = {}, host = {};
-  const body = {}, calls = [];
+  const body = {}, calls: string[] = [];
   const core = runtimeCore({
     strategyRemoteManagedOutputEvidenceKind: () => 'component metadata',
     strategyPublicationSeal: () => ({$tag: 1, _0: retention}),
@@ -15,20 +15,20 @@ function fixture({cached, currentFailure} = {}) {
     strategyPublicationContractIdentityField: () => 'policy_cid',
     strategyPublicationContractIdentity: () => 'retention',
     strategyPublicationContractJson: () => '{}',
-    clientProgramPrepareInstalledEffectKeyedSourceUnit(...args) {
+    clientProgramPrepareInstalledEffectKeyedSourceUnit(...args: unknown[]) {
       assert.deepEqual(args.slice(0, 7), [parent, prepared, request, plan, host, lookup, retention]);
       calls.push('current-original');
       return currentFailure ? {$tag: 0, _0: currentFailure} : {$tag: 1, _0: issued};
     },
-    clientProgramEffectKeyedCachedDependencyBodies(...args) {
+    clientProgramEffectKeyedCachedDependencyBodies(...args: unknown[]) {
       assert.deepEqual(args, [original, lookup, retention]); calls.push('borrow');
       return cached === undefined ? {$tag: 1, _0: [body]} : cached;
     },
-    clientProgramEffectDependencyBodyKind(value) {assert.strictEqual(value, body); calls.push('project'); return 'source_contract';},
-    clientProgramEffectDependencyBodyCid(value) {assert.strictEqual(value, body); return 'source';},
-    clientProgramEffectDependencyBodyJson(value) {assert.strictEqual(value, body); return '{"same":true}';},
-    clientProgramEffectKeyedSourceUnitMetadataBodies(value) {assert.strictEqual(value, issued); return [];},
-    clientProgramEffectKeyedSourceUnitInvocation(value) {assert.strictEqual(value, issued); return invocation;},
+    clientProgramEffectDependencyBodyKind(value: unknown) {assert.strictEqual(value, body); calls.push('project'); return 'source_contract';},
+    clientProgramEffectDependencyBodyCid(value: unknown) {assert.strictEqual(value, body); return 'source';},
+    clientProgramEffectDependencyBodyJson(value: unknown) {assert.strictEqual(value, body); return '{"same":true}';},
+    clientProgramEffectKeyedSourceUnitMetadataBodies(value: unknown) {assert.strictEqual(value, issued); return [];},
+    clientProgramEffectKeyedSourceUnitInvocation(value: unknown) {assert.strictEqual(value, issued); return invocation;},
   }).publicationControl;
   const limits = {maxWireBytes: 4096, maxNodes: 1024, maxDepth: 64};
   const view = core.seal('result_retention_policy', '{}', limits);
@@ -55,6 +55,6 @@ test('keyed Source rejects None malformed Some and an unqualified unboxed invent
 
 test('keyed Source preserves original Core refusal before borrowing or projecting inventory', () => {
   const currentFailure = {}, f = fixture({currentFailure});
-  assert.throws(f.run, error => error.cause === currentFailure);
+  assert.throws(f.run, error => error instanceof Error && error.cause === currentFailure);
   assert.deepEqual(f.calls, ['current-original']);
 });

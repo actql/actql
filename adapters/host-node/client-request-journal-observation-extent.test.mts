@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type StatementSync} from 'node:sqlite';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {openClientRequestJournal, observeOriginalClientRequestJournalCustody}
   from './client-request-journal.mjs';
+
+function selectedNumber(database: DatabaseSync, sql: string, field: string) {
+  const value = database.prepare(sql).get()?.[field];
+  assert(typeof value === 'number');
+  return value;
+}
 
 test('the separate original observation connection enforces the selected database extent', async () => {
   const scratch = await createOwnedScratch({
@@ -18,8 +24,8 @@ test('the separate original observation connection enforces the selected databas
   // This test observes the actual second native wrapper, not a product getter
   // or facility issuer. Primary and observation own separate native closes.
   const originalOpen = DatabaseSync.prototype.open;
-  let database;
-  DatabaseSync.prototype.open = function (...args) {
+  let database: DatabaseSync | undefined;
+  DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
     database = this;
     return Reflect.apply(originalOpen, this, args);
   };
@@ -29,18 +35,21 @@ test('the separate original observation connection enforces the selected databas
     DatabaseSync.prototype.open = originalOpen;
   }
   try {
-    const page = database.prepare('PRAGMA page_size').get().page_size;
-    const pages = database.prepare('PRAGMA max_page_count').get().max_page_count;
+    assert(database);
+    const page = selectedNumber(database, 'PRAGMA page_size', 'page_size');
+    const pages = selectedNumber(database, 'PRAGMA max_page_count', 'max_page_count');
     assert.ok(pages * page <= bytes,
       `The same selected secondary limit is required: ${pages} pages of ${page} bytes`);
-    assert.equal(database.prepare('PRAGMA temp_store').get().temp_store, 0,
+    assert.equal(database.prepare('PRAGMA temp_store').get()?.temp_store, 0,
       'An unselected connection retains its original temporary-storage choice');
     database.exec('CREATE TABLE observation_extent_fixture(value BLOB) STRICT');
-    assert.throws(() => database.prepare('INSERT INTO observation_extent_fixture VALUES (zeroblob(?))')
-      .run(bytes * 2), cause => cause.code === 'ERR_SQLITE_ERROR' && cause.errcode === 13);
+    const observed = database;
+    assert.throws(() => observed.prepare('INSERT INTO observation_extent_fixture VALUES (zeroblob(?))')
+      .run(bytes * 2), cause => cause instanceof Error && 'code' in cause && cause.code === 'ERR_SQLITE_ERROR' &&
+        'errcode' in cause && cause.errcode === 13);
     assert.equal(database.isTransaction, false);
-    assert.ok(database.prepare('PRAGMA page_count').get().page_count * page <= bytes);
-    assert.equal(database.prepare('SELECT count(*) AS n FROM observation_extent_fixture').get().n, 0);
+    assert.ok(selectedNumber(database, 'PRAGMA page_count', 'page_count') * page <= bytes);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM observation_extent_fixture').get()?.n, 0);
   } finally {
     journal.close();
   }
@@ -57,12 +66,12 @@ test('both execution-bounded Journal connections select original in-memory tempo
     prefix: 'journal-temporary-storage-', label: 'same Journal temporary Btree selection',
   });
   const originalOpen = DatabaseSync.prototype.open;
-  const databases = [];
-  DatabaseSync.prototype.open = function (...args) {
+  const databases: DatabaseSync[] = [];
+  DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
     databases.push(this);
     return Reflect.apply(originalOpen, this, args);
   };
-  let journal;
+  let journal: ReturnType<typeof openClientRequestJournal> | undefined;
   try {
     journal = openClientRequestJournal(join(scratch.path, 'requests'), {
       maxDatabaseBytes: 1024 * 1024,
@@ -74,7 +83,7 @@ test('both execution-bounded Journal connections select original in-memory tempo
     journal.observationStorage();
     assert.equal(databases.length, 2);
     for (const database of databases) {
-      assert.equal(database.prepare('PRAGMA temp_store').get().temp_store, 2);
+      assert.equal(database.prepare('PRAGMA temp_store').get()?.temp_store, 2);
     }
   } finally {
     DatabaseSync.prototype.open = originalOpen;
@@ -93,23 +102,25 @@ test(`temporary-store ${refusal} refuses before Journal DDL and closes the origi
   const originalOpen = DatabaseSync.prototype.open;
   const originalPrepare = DatabaseSync.prototype.prepare;
   const originalExec = DatabaseSync.prototype.exec;
-  let database, ddl = 0;
-  DatabaseSync.prototype.open = function (...args) {
+  let database: DatabaseSync | undefined;
+  let ddl = 0;
+  DatabaseSync.prototype.open = function (this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
     database = this;
     return Reflect.apply(originalOpen, this, args);
   };
-  DatabaseSync.prototype.prepare = function (sql) {
+  DatabaseSync.prototype.prepare = function (this: DatabaseSync, sql: string) {
     const unsupported = refusal === 'unsupported compilation' &&
       sql === "SELECT sqlite_compileoption_used('TEMP_STORE=1') AS supported";
     const ineffective = refusal === 'ineffective selection' && sql === 'PRAGMA temp_store';
     if (unsupported || ineffective) {
-      return {get() {return unsupported ? {supported: 0} : {temp_store: 0};},
+      const refusedProbe: Pick<StatementSync, 'get' | 'run' | 'iterate'> = {get(): Record<string, number> {return unsupported ? {supported: 0} : {temp_store: 0};},
         run() {assert.fail('Unsupported compile probe must not run');},
         iterate() {assert.fail('Unsupported compile probe must not iterate');}};
+      return refusedProbe as StatementSync;
     }
     return Reflect.apply(originalPrepare, this, [sql]);
   };
-  DatabaseSync.prototype.exec = function (sql) {
+  DatabaseSync.prototype.exec = function (this: DatabaseSync, sql: string) {
     if (/CREATE TABLE/u.test(sql)) ddl++;
     return Reflect.apply(originalExec, this, [sql]);
   };
@@ -122,6 +133,7 @@ test(`temporary-store ${refusal} refuses before Journal DDL and closes the origi
         maxParameterBytes: 65536, maxResultRows: 1000},
     }), {code: 'ClientRequestJournalTemporaryUnavailable'});
     assert.equal(ddl, 0);
+    assert(database);
     assert.equal(database.isOpen, false);
   } finally {
     DatabaseSync.prototype.open = originalOpen;

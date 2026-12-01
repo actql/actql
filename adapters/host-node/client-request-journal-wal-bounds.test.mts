@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type SQLInputValue, type StatementSync} from 'node:sqlite';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
@@ -11,7 +11,7 @@ const primarySqlLimits = {maxPreparedStatements: 10000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 16 * 1024 * 1024};
 const primaryExecutionLimits = {maxParameters: 32,
   maxParameterBytes: 262144, maxResultRows: 128};
-const options = maxWalFrames => ({maxDatabaseBytes: 1024 * 1024,
+const options = (maxWalFrames: number) => ({maxDatabaseBytes: 1024 * 1024,
   primarySqlLimits, primaryExecutionLimits, maxWalFrames});
 const ref = {namespaceId: 'missing', authorityScopeCid: `sha256:${'a'.repeat(64)}`,
   runDefinitionCid: `sha256:${'b'.repeat(64)}`};
@@ -21,20 +21,29 @@ const fixture = () => createOwnedScratch({
 
 // Explicit native observations, never a physical facility issuer or authority.
 // Keep every acquired database and original receiver observable through close.
-function instrument(action) {
+type Observation = {
+  databases: DatabaseSync[];
+  calls: number;
+  fault?: Error;
+  closePending: boolean;
+  checkpoints: number;
+};
+type Journal = ReturnType<typeof openClientRequestJournal>;
+
+function instrument(action: (state: Observation) => void) {
   const open = DatabaseSync.prototype.open, prepare = DatabaseSync.prototype.prepare;
   const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
-  const state = {databases: [], calls: 0, fault: undefined, closePending: false, checkpoints: 0};
-  DatabaseSync.prototype.open = function(...args) {
+  const state: Observation = {databases: [], calls: 0, closePending: false, checkpoints: 0};
+  DatabaseSync.prototype.open = function(this: DatabaseSync, ...args: Parameters<DatabaseSync['open']>) {
     state.databases.push(this);
     return Reflect.apply(open, this, args);
   };
-  DatabaseSync.prototype.prepare = function(sql) {
+  DatabaseSync.prototype.prepare = function(this: DatabaseSync, sql: string) {
     state.calls++;
-    const statement = Reflect.apply(prepare, this, [sql]);
-    for (const name of ['get', 'run', 'iterate']) {
+    const statement: StatementSync = Reflect.apply(prepare, this, [sql]);
+    for (const name of ['get', 'run', 'iterate'] as const) {
       const original = statement[name];
-      statement[name] = function(...values) {
+      statement[name] = function(this: StatementSync, ...values: (SQLInputValue | Record<string, SQLInputValue>)[]) {
         state.calls++;
         if (state.fault !== undefined) {
           const cause = state.fault;
@@ -51,11 +60,11 @@ function instrument(action) {
     }
     return statement;
   };
-  DatabaseSync.prototype.exec = function(sql) {
+  DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
     state.calls++;
     return Reflect.apply(exec, this, [sql]);
   };
-  DatabaseSync.prototype.close = function(...args) {
+  DatabaseSync.prototype.close = function(this: DatabaseSync, ...args: Parameters<DatabaseSync['close']>) {
     if (state.closePending) return false;
     return Reflect.apply(close, this, args);
   };
@@ -69,7 +78,7 @@ function instrument(action) {
 test('unsupported WAL support refuses before native open instead of treating a later file bound as backing', async () => {
   const scratch = await fixture();
   instrument(state => {
-    let journal;
+    let journal: Journal | undefined;
     try {
       assert.throws(() => {journal = openClientRequestJournal(join(scratch.path, 'requests'), options(1));},
         {code: 'ClientRequestJournalWalUnavailable'});
@@ -84,8 +93,8 @@ test('WAL support requires the original finite SQL, operand and database boundar
   const scratch = await fixture();
   instrument(state => {
     const complete = options(200000);
-    for (const name of ['maxDatabaseBytes', 'primarySqlLimits', 'primaryExecutionLimits']) {
-      const selected = {...complete};
+    for (const name of ['maxDatabaseBytes', 'primarySqlLimits', 'primaryExecutionLimits'] as const) {
+      const selected: Partial<ReturnType<typeof options>> = {...complete};
       delete selected[name];
       assert.throws(() => openClientRequestJournal(join(scratch.path, name), selected),
         {code: 'InvalidClientRequestJournalConfiguration'});
@@ -130,7 +139,7 @@ test('both original writable connections reuse finite WAL support only after act
 
 test('failed metadata reads do not debit writable WAL and reused writers retain original pending close', async () => {
   const scratch = await fixture();
-  const remaining = [];
+  const remaining: number[] = [];
   for (const [index, fault] of [undefined, new Error('OriginalNativeReadFailure')].entries()) {
     instrument(state => {
       const journal = openClientRequestJournal(join(scratch.path, String(index)), options(200000));
@@ -169,7 +178,7 @@ test('later integer conversion replacement cannot erase the original finite WAL 
     const observations = journal.observationStorage();
     const original = globalThis.BigInt;
     try {
-      globalThis.BigInt = () => 0n;
+      assert(Reflect.set(globalThis, 'BigInt', () => 0n));
       for (let accepted = 0; accepted < 1000; accepted++) {
         observations.consume({ref, scope: 'test', revision: 'one',
           bytes: 1, maxRecords: 1, maxBytes: 1});

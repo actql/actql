@@ -4,21 +4,27 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {installNodeModelContinuation} from './installed-model-continuation.mjs';
 
+type Controller = Awaited<ReturnType<typeof installNodeModelContinuation>>;
+type Open = Parameters<Controller['open']>[0];
+type Installation = Parameters<typeof installNodeModelContinuation>[0];
+type Checkpoint = {journal: object};
+
 async function fixture() {
-  let selected, reads = 0;
+  let selected: Checkpoint | undefined, reads = 0;
   const control = {}, scope = {}, compiled = {}, runDefinition = {};
   const probe = new Error('PreparedFactsDiagnosticBoundary');
   let factsCalls = 0;
   const operation = {originalResourceScope: () => scope,
     preparedFacts() {factsCalls++; throw probe;}};
-  const controller = await installNodeModelContinuation({control,
-    getCheckpoints() {reads++; return selected;}});
+  // The diagnostic ports stop before evaluating the missing implementation fields.
+  const installation = {control, getCheckpoints() {reads++; return selected;}};
+  const controller = await installNodeModelContinuation(installation as unknown as Installation);
   const originalPreparation = {scope, control, compiled, runDefinition};
   return {controller, probe, operation, originalPreparation,
     reads: () => reads, factsCalls: () => factsCalls,
-    select: value => {selected = value;},
+    select: (value: Checkpoint) => {selected = value;},
     open: () => controller.open({operation, originalPreparation,
-      preparedCallSet: {}, plan: {compiled, runDefinition}, selected: {}})};
+      preparedCallSet: {}, plan: {compiled, runDefinition}, selected: {}} as unknown as Open)};
 }
 
 test('original journal installation never treats initial undefined as a successful selection', async () => {
@@ -33,7 +39,7 @@ test('original journal installation never treats initial undefined as a successf
 });
 
 test('original journal installation rejects replacement checkpoints and journal identity before preparation', async () => {
-  for (const replace of [cp => ({...cp}), cp => {cp.journal = {}; return cp;}]) {
+  for (const replace of [(cp: Checkpoint) => ({...cp}), (cp: Checkpoint) => {cp.journal = {}; return cp;}]) {
     const f = await fixture();
     const cp = {journal: {}};
     f.select(cp);
@@ -56,14 +62,14 @@ test('original journal installation uses the scope retained by the original oper
 test('missing installed raw Store refuses before Approval, original journal or Entry creation',async()=>{
   let prepared=0,journals=0;
   const controller=await installNodeModelContinuation({control:{},store:{},
-    getCheckpoints(){journals++;assert.fail('No raw Store installation');}});
+    getCheckpoints(){journals++;assert.fail('No raw Store installation');}} as unknown as Installation);
   const rawCaptureSelection={profile:{},installation:{sdk:undefined},probability:undefined,
     retention:{},metadata:{},clock:{},data:{},selectedAt:'selected',availableUntil:'until',
     deleteBy:'delete',extensionCeilingAt:'ceiling',metadataDeleteBy:'metadata',
     selectionAvailable:()=>true};
   await assert.rejects(controller.open({operation:{ioNotification:{notify(){}},
     preparedFacts(){prepared++;assert.fail('Before original preparation');}},
-    selected:{rawCaptureSelection},plan:{},preparedCallSet:{}}),
+    selected:{rawCaptureSelection},plan:{},preparedCallSet:{}} as unknown as Open),
   {code:'InstalledModelRawStoreUnavailable'});
   assert.equal(prepared,0);assert.equal(journals,0);
 });

@@ -18,9 +18,9 @@ test('failed original Site initialization retains original authorization until i
 });
 
 test('same factory then Site then Account and initial parent retain original methods across initialization await', async () => {
-  let finishInitialization, initialized = false, readerReady = false, accountReady = false;
+  let initialized = false, readerReady = false, accountReady = false;
   let readerCloses = 0, accountCloses = 0, siteCloses = 0, initialCloses = 0;
-  const initialization = new Promise(resolve => {finishInitialization = resolve;});
+  const {promise: initialization, resolve: finishInitialization} = Promise.withResolvers<void>();
   const primary = Object.assign(new Error('original constructor child'), {cleanupHandle: {
     retry: () => initialization, status: () => ({pending: !initialized, errors: []}),
   }});
@@ -66,7 +66,8 @@ test('non-Unit Promise retirement is joined without acknowledging factory or Acc
 
 test('pending original Site blocks Account close and missing Account method remains retryable on that original', async () => {
   let siteReady = false, siteCloses = 0, accountCloses = 0;
-  const authorization = {}, primary = new Error('original Site setup');
+  const authorization: {close?: () => boolean} = {};
+  const primary = new Error('original Site setup');
   const failure = await retainInstalledHostInitializationFailure(primary, {
     sourceProfile: {close() {siteCloses++;if (!siteReady) throw new Error('same Site close pending');}},
     authorization,

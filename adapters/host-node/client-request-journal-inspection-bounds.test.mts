@@ -8,6 +8,21 @@ import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
 
+type Journal = ReturnType<typeof openClientRequestJournal>;
+type PendingStatus = Readonly<{pending: boolean}>;
+type InspectionCleanup = Readonly<{status(): PendingStatus; retry(): PendingStatus}>;
+
+function originalInspectionCleanup(failure: unknown): InspectionCleanup {
+  assert(failure instanceof Error && 'code' in failure && 'cleanupPending' in failure &&
+    'cleanupHandle' in failure);
+  assert.equal(failure.code, 'ClientRequestJournalInspectionCleanupPending');
+  assert.equal(failure.cleanupPending, true);
+  const handle = failure.cleanupHandle;
+  assert(handle && typeof handle === 'object' && 'status' in handle && 'retry' in handle &&
+    typeof handle.status === 'function' && typeof handle.retry === 'function');
+  return handle as InspectionCleanup;
+}
+
 const root=fileURLToPath(new URL('../../_build/',import.meta.url));
 async function fixture(){
   const scratch=await createOwnedScratch({parent:root,prefix:'journal-directory-bound-',
@@ -21,8 +36,8 @@ async function fixture(){
 // funding is supplied by the constructor's inspection-work ceiling.
 test('directory acquisition refuses during the bounded scan without reclassifying current bytes as corruption',async()=>{
   const{directory,scratch}=await fixture();
-  let journal=openClientRequestJournal(directory);
-  journal.close();journal=undefined;
+  openClientRequestJournal(directory).close();
+  let journal: Journal | undefined;
   const before=await readdir(directory);
   const database=await readFile(join(directory,'client-requests.sqlite3'));
   try{
@@ -36,7 +51,7 @@ test('directory acquisition refuses during the bounded scan without reclassifyin
 
 test('an exact directory ceiling preserves full-name currentness and unknown retained entries',async()=>{
   const{directory,scratch}=await fixture();
-  let journal=openClientRequestJournal(directory);journal.close();journal=undefined;
+  let journal: Journal | undefined = openClientRequestJournal(directory);journal.close();journal=undefined;
   await writeFile(join(directory,'retained-unrelated-original'),'preserve-original');
   const entries=await readdir(directory);
   try{
@@ -55,7 +70,7 @@ test('invalid inspection-work ceilings refuse before creating a journal',async()
   const{directory,scratch}=await fixture();
   await mkdir(directory,{recursive:true});
   for(const maxInspectionEntries of[0,-1,NaN,Infinity,1.5]){
-    let journal;
+    let journal: Journal | undefined;
     try{assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionEntries});},
       {code:'InvalidClientRequestJournalConfiguration'});}
     finally{journal?.close();}
@@ -68,18 +83,19 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
   const{directory,scratch}=await fixture();
   const first=openClientRequestJournal(directory);first.close();
   const originalOpen=fs.opendirSync;
-  let pending,allowClose=false,reads=0,closes=0,journal;
+  let pending: InspectionCleanup | undefined, journal: Journal | undefined;
+  let allowClose=false,reads=0,closes=0;
   const cause=Object.freeze(new Error('OriginalDirectoryCloseRefusal'));
-  fs.opendirSync=function(path,options){
+  fs.opendirSync=function(path: Parameters<typeof fs.opendirSync>[0],options?: fs.OpenDirOptions){
     assert.equal(path,directory);assert.deepEqual(options,{bufferSize:1});
-    const original=Reflect.apply(originalOpen,fs,[path,options]);
+    const original: fs.Dir = Reflect.apply(originalOpen,fs,[path,options]);
     const read=original.readSync,close=original.closeSync;
-    original.closeSync=function(){
+    original.closeSync=function(this: fs.Dir){
       assert.equal(this,original);closes++;
       if(!allowClose){if(mode==='throw')throw cause;return false;}
       return Reflect.apply(close,original,[]);
     };
-    original.readSync=function(){
+    original.readSync=function(this: fs.Dir){
       reads++;
       original.closeSync=()=>undefined;
       return Reflect.apply(read,original,[]);
@@ -89,9 +105,9 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
   syncBuiltinESMExports();
   try{
     assert.throws(()=>{journal=openClientRequestJournal(directory);},failure=>{
-      assert.equal(failure.code,'ClientRequestJournalInspectionCleanupPending');
-      pending=failure.cleanupHandle;return failure.cleanupPending===true;
+      pending=originalInspectionCleanup(failure);return true;
     });
+    assert(pending);
     assert.equal(pending.status().pending,true);assert.equal(closes,1);
     const capturedReads=reads;
     assert.equal(pending.retry().pending,true);assert.equal(closes,2);
@@ -103,6 +119,7 @@ for(const mode of['false','throw'])test('real Dir '+mode+' close retains the sam
     fs.opendirSync=originalOpen;syncBuiltinESMExports();
     allowClose=true;if(pending?.status().pending)pending.retry();journal?.close();
   }
+  assert(pending);
   assert.equal(pending.status().pending,false);
   scratch.passed();
 });
@@ -111,8 +128,9 @@ test('a full-name snapshot still refuses a new unrelated entry added during SQLi
   const{directory,scratch}=await fixture();
   const first=openClientRequestJournal(directory);first.close();
   const originalWrite=fs.writeSync;
-  let changed=false,journal;
-  fs.writeSync=function(...args){
+  let changed=false;
+  let journal: Journal | undefined;
+  fs.writeSync=function(...args: [number, ...unknown[]]){
     const result=Reflect.apply(originalWrite,fs,args);
     if(!changed){changed=true;fs.writeFileSync(join(directory,'concurrent-original'),'preserve-new-original');}
     return result;
@@ -146,8 +164,9 @@ test('fixed journal markers use no whole-file materialization during admission o
   const{directory,scratch}=await fixture();
   const first=openClientRequestJournal(directory);first.close();
   const originalRead=fs.readFileSync;
-  let materializations=0,journal;
-  fs.readFileSync=function(path,...args){
+  let materializations=0;
+  let journal: Journal | undefined;
+  fs.readFileSync=function(path: fs.PathOrFileDescriptor, ...args: unknown[]){
     if(typeof path==='string'&&path.startsWith(directory+'/')&&path.endsWith('.json')){
       materializations++;throw new Error('WholeMarkerReadForbidden');
     }
@@ -166,14 +185,15 @@ test('consumed marker close Unknown cannot close a reused descriptor during clea
   const sentinel=join(scratch.path,'separate-original');
   await writeFile(sentinel,'separate original must stay open');
   const originalOpen=fs.openSync,originalClose=fs.closeSync;
-  let marker,reused,pending,closes=0,injected=false;
+  let marker: number | undefined, reused: number | undefined, pending: InspectionCleanup | undefined;
+  let closes=0,injected=false;
   const cause=Object.freeze(new Error('OriginalCloseOutcomeLost'));
-  fs.openSync=function(path,...args){
+  fs.openSync=function(path: fs.PathLike, ...args: Parameters<typeof fs.openSync> extends [unknown, ...infer Rest] ? Rest : never){
     const fd=Reflect.apply(originalOpen,fs,[path,...args]);
     if(path===join(directory,'journal-format.json'))marker=fd;
     return fd;
   };
-  fs.closeSync=function(fd){
+  fs.closeSync=function(fd: number){
     if(fd===marker){
       closes++;
       if(!injected){
@@ -189,15 +209,17 @@ test('consumed marker close Unknown cannot close a reused descriptor during clea
   syncBuiltinESMExports();
   try{
     assert.throws(()=>openClientRequestJournal(directory),failure=>{
-      assert.equal(failure.code,'ClientRequestJournalInspectionCleanupPending');
+      pending=originalInspectionCleanup(failure);
+      assert(failure instanceof Error && 'primaryFailure' in failure);
       assert.strictEqual(failure.primaryFailure,cause);
-      pending=failure.cleanupHandle;return failure.cleanupPending===true;
+      return true;
     });
     assert.equal(injected,true);
+    assert(reused !== undefined && pending);
     const identity=fs.statSync(sentinel,{bigint:true});
     for(let attempt=0;attempt<2;attempt++){
       assert.equal(pending.retry().pending,true);
-      const actual=fs.fstatSync(reused,{bigint:true});
+      const actual: fs.BigIntStats = fs.fstatSync(reused,{bigint:true});
       assert.equal(actual.dev,identity.dev);assert.equal(actual.ino,identity.ino);
     }
     assert.equal(closes,1);
@@ -206,7 +228,7 @@ test('consumed marker close Unknown cannot close a reused descriptor during clea
     // Only the counter owns this separate fresh descriptor. This is not an
     // ACK of the product's unknown original or a cleanup retry for its number.
     if(reused!==undefined){try{fs.fstatSync(reused);Reflect.apply(originalClose,fs,[reused]);}
-      catch(error){if(error.code!=='EBADF')throw error;}}
+      catch(error){if(!(error instanceof Error) || !('code' in error) || error.code!=='EBADF')throw error;}}
   }
   scratch.passed();
 });
@@ -215,28 +237,29 @@ for(const mode of['false','throw'])test('real marker FD '+mode+' close retains c
   const{directory,scratch}=await fixture();
   const first=openClientRequestJournal(directory);first.close();
   const originalOpen=fs.openSync,originalRead=fs.readSync,originalClose=fs.closeSync;
-  let fd,pending,allow=false,reads=0,closes=0,journal;
+  let fd: number | undefined, pending: InspectionCleanup | undefined, journal: Journal | undefined;
+  let allow=false,reads=0,closes=0;
   const cause=Object.freeze(new Error('OriginalMarkerCloseRefusal'));
-  fs.openSync=function(path,...args){
+  fs.openSync=function(path: fs.PathLike, ...args: Parameters<typeof fs.openSync> extends [unknown, ...infer Rest] ? Rest : never){
     const opened=Reflect.apply(originalOpen,fs,[path,...args]);
     if(path===join(directory,'journal-format.json'))fd=opened;
     return opened;
   };
-  fs.closeSync=function(value){
+  fs.closeSync=function(value: number){
     if(value===fd){closes++;if(!allow){if(mode==='throw')throw cause;return false;}}
     return Reflect.apply(originalClose,fs,[value]);
   };
-  fs.readSync=function(value,...args){
+  fs.readSync=function(value: number, ...args: unknown[]){
     if(value===fd){reads++;fs.closeSync=()=>undefined;syncBuiltinESMExports();}
     return Reflect.apply(originalRead,fs,[value,...args]);
   };
   syncBuiltinESMExports();
   try{
     assert.throws(()=>{journal=openClientRequestJournal(directory);},failure=>{
-      assert.equal(failure.code,'ClientRequestJournalInspectionCleanupPending');
-      pending=failure.cleanupHandle;return failure.cleanupPending===true;
+      pending=originalInspectionCleanup(failure);return true;
     });
     const capturedReads=reads;
+    assert(pending);
     assert.equal(pending.status().pending,true);assert.equal(closes,1);
     assert.equal(pending.retry().pending,true);assert.equal(closes,1);
     assert.equal(reads,capturedReads);
@@ -257,7 +280,7 @@ test('retained journal copy extent is an inspection Unavailable, not corrupt or 
   const{directory,scratch}=await fixture();
   const first=openClientRequestJournal(directory);first.close();
   const before=await readFile(join(directory,'client-requests.sqlite3'));
-  let journal;
+  let journal: Journal | undefined;
   try{
     assert.throws(()=>{journal=openClientRequestJournal(directory,{maxInspectionBytes:1});},
       {code:'ClientRequestJournalInspectionUnavailable'});

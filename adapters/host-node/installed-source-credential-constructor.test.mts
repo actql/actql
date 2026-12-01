@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -12,13 +12,13 @@ const runtimeUrl = process.env.ACTQL_SOURCE_CREDENTIAL_RUNTIME_URL ??
   new URL('../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href;
 const moon = await import(runtimeUrl);
 const control = runtimeCore(moon).remoteCredentialControl;
-const cid = digit => 'sha256:' + digit.repeat(64);
+const cid = (digit: string) => 'sha256:' + digit.repeat(64);
 
-async function originalSourceSigner(t) {
+async function originalSourceSigner(t: TestContext) {
   const root = await mkdtemp(join(process.env.ACTQL_SOURCE_CREDENTIAL_SCRATCH ?? tmpdir(), 'source-original-grant-'));
   const keys = generateKeyPairSync('ed25519');
   const profile = Object.freeze({credentialAuthorityId: 'source-authority', credentialKeyId: 'source-key',
-    journalRoot: root, namespaceId: 'source-constructor-test', environment: 'test', siteKey: 'source-site',
+    credentialPrivateKeyPath: join(root, 'source-key.pem'), journalRoot: root, namespaceId: 'source-constructor-test', environment: 'test', siteKey: 'source-site',
     siteGeneration: 1, resourceOrigin: 'https://resource.example'});
   const custody = openRowSourceCredentialCustody({profile, principalId: 'source-principal',
     runtimeBundleCid: cid('a'), connectorRegistration: 'rest-acme', connectorRevision: 'acme/0.1',
@@ -27,7 +27,7 @@ async function originalSourceSigner(t) {
     resolveSecret() {assert.fail('Signing cannot resolve a provider secret');},
     openCredentialJournal(path, options) {
       assert.equal(path, root);
-      assert.deepEqual(options.credentialAuthorities.get(profile.credentialAuthorityId).get(profile.credentialKeyId),
+      assert.deepEqual(options?.credentialAuthorities?.get(profile.credentialAuthorityId)?.get(profile.credentialKeyId),
         keys.publicKey);
       return openSqliteCredentialJournal(path, options);
     }});
@@ -44,7 +44,7 @@ async function originalSourceSigner(t) {
 
 test('Source signer uses the original existing native grant constructor and signed scope', async t => {
   const f = await originalSourceSigner(t);
-  assert.equal(control.issue, undefined, 'The selected original control has no second issue API');
+  assert.equal(Reflect.has(control, 'issue'), false, 'The selected original control has no second issue API');
   const authorization = f.sign(f.input);
   assert(Object.isFrozen(authorization));assert(Object.isFrozen(authorization.scope));
   assert.strictEqual(f.custody.authorizationPurpose(authorization), f.purpose);

@@ -5,8 +5,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import fs from 'node:fs';
-import crypto from 'node:crypto';
-import facilityFields from './host-journal-facility-fields.cjs';
+import {nativeBindings} from './client-request-journal-facility-current.fixture.mjs';
 import {spawnSync} from 'node:child_process';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {inspectSqliteSnapshot} from '../host-common/sqlite-format-inspection.mjs';
@@ -18,12 +17,8 @@ const limits = Object.freeze({maxDatabaseBytes: 1048576,
     maxSqlBytes: 8192, maxTotalSqlBytes: 262144},
   primaryExecutionLimits: {maxParameters: 32,
     maxParameterBytes: 262144, maxResultRows: 128}});
-const nativeBindings = () => Object.freeze(Object.fromEntries(
-  [['fs',fs],['promises',fs.promises],['crypto',crypto],['constants',fs.constants],['directory',fs.Dir.prototype],
-    ['hash',crypto.Hash.prototype],['hmac',crypto.Hmac.prototype],['realpath',fs.realpathSync],
-    ['iteratorGlobal',globalThis],['iteratorConstructor',globalThis.Iterator]].map(([group,receiver]) =>
-    [group,Object.freeze(Object.fromEntries(facilityFields[group].map(name =>
-      [name,Object.getOwnPropertyDescriptor(receiver,name).value])))])));
+const mutationChild = fileURLToPath(new URL('./client-request-journal-facility-current.fixture.mjs', import.meta.url));
+
 async function fixture() {
   const scratch = await createOwnedScratch({
     parent: fileURLToPath(new URL('../../_build/', import.meta.url)),
@@ -75,64 +70,14 @@ test('same startup async filesystem originals cannot be replaced by an equal-sha
 });
 
 test('selected async filesystem replacement is rejected and restoration does not revive it', () => {
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `
-    import assert from 'node:assert/strict';
-    import fs from 'node:fs'; import crypto from 'node:crypto';
-    import {syncBuiltinESMExports} from 'node:module';
-    import {DatabaseSync,StatementSync} from 'node:sqlite';
-    import fields from ${JSON.stringify(new URL('./host-journal-facility-fields.cjs',import.meta.url).href)};
-    import {assertOriginalClientRequestJournalFacilityCurrent as current}
-      from ${JSON.stringify(new URL('./client-request-journal.mjs',import.meta.url).href)};
-    const held=Object.freeze(Object.fromEntries([
-      ['fs',fs],['crypto',crypto],['constants',fs.constants],['directory',fs.Dir.prototype],
-      ['hash',crypto.Hash.prototype],['hmac',crypto.Hmac.prototype],['realpath',fs.realpathSync],
-      ['iteratorGlobal',globalThis],['iteratorConstructor',globalThis.Iterator]
-    ].map(([group,receiver])=>[group,Object.freeze(Object.fromEntries(fields[group].map(name=>
-      [name,Object.getOwnPropertyDescriptor(receiver,name).value])))])));
-    const selected=Object.freeze({...held,promises:Object.freeze({...fs.promises})});
-    current(DatabaseSync,StatementSync,selected);
-    const original=Object.getOwnPropertyDescriptor(fs.promises,'open');
-    try {
-      Object.defineProperty(fs.promises,'open',{...original,
-        value(){throw Error('MustNotDispatchReplacement');}});
-      syncBuiltinESMExports();
-      assert.throws(()=>current(DatabaseSync,StatementSync,selected),
-        {code:'ClientRequestJournalFacilityUnavailable'});
-    } finally {Object.defineProperty(fs.promises,'open',original);syncBuiltinESMExports();}
-    assert.throws(()=>current(DatabaseSync,StatementSync,selected),
-      {code:'ClientRequestJournalFacilityUnavailable'});
-  `], {encoding:'utf8',timeout:15000});
+  const result = spawnSync(process.execPath, [mutationChild, 'promises'], {encoding: 'utf8', timeout: 15000});
   assert.equal(result.error,undefined);
   assert.equal(result.status,0,result.stderr);
 });
 
 for (const selected of ['crypto','directory','realpath']) {
   test(`selected ${selected} operation replacement remains refused after restoration`, () => {
-    const result = spawnSync(process.execPath,['--input-type=module','-e',`
-      import assert from 'node:assert/strict';
-      import fs from 'node:fs'; import crypto from 'node:crypto';
-      import {syncBuiltinESMExports} from 'node:module';
-      import {DatabaseSync,StatementSync} from 'node:sqlite';
-      import fields from ${JSON.stringify(new URL('./host-journal-facility-fields.cjs',import.meta.url).href)};
-      import {assertOriginalClientRequestJournalFacilityCurrent as current}
-        from ${JSON.stringify(new URL('./client-request-journal.mjs',import.meta.url).href)};
-      const held=Object.freeze(Object.fromEntries([
-        ['fs',fs],['promises',fs.promises],['crypto',crypto],['constants',fs.constants],['directory',fs.Dir.prototype],
-        ['hash',crypto.Hash.prototype],['hmac',crypto.Hmac.prototype],['realpath',fs.realpathSync],
-        ['iteratorGlobal',globalThis],['iteratorConstructor',globalThis.Iterator]
-      ].map(([group,receiver])=>[group,Object.freeze(Object.fromEntries(fields[group].map(name=>
-        [name,Object.getOwnPropertyDescriptor(receiver,name).value])))])));
-      current(DatabaseSync,StatementSync,held);
-      const receiver=${selected==='crypto'?'crypto':selected==='directory'?'fs.Dir.prototype':'fs.realpathSync'};
-      const name=${JSON.stringify(selected==='crypto'?'randomBytes':selected==='directory'?'readSync':'native')};
-      const original=Object.getOwnPropertyDescriptor(receiver,name);
-      try {
-        Object.defineProperty(receiver,name,{...original,value(){throw Error('MustNotDispatchReplacement');}});
-        syncBuiltinESMExports();
-        assert.throws(()=>current(DatabaseSync,StatementSync,held),{code:'ClientRequestJournalFacilityUnavailable'});
-      } finally {Object.defineProperty(receiver,name,original);syncBuiltinESMExports();}
-      assert.throws(()=>current(DatabaseSync,StatementSync,held),{code:'ClientRequestJournalFacilityUnavailable'});
-    `],{encoding:'utf8',timeout:15000});
+    const result = spawnSync(process.execPath, [mutationChild, selected], {encoding: 'utf8', timeout: 15000});
     assert.equal(result.error,undefined);
     assert.equal(result.status,0,result.stderr);
   });
@@ -188,10 +133,11 @@ for (const refusedAt of [3, 4]) {
     const source = new DatabaseSync(path);
     source.exec('CREATE TABLE metadata(value TEXT) STRICT');
     source.close();
-    let observations = 0, opens = 0, wrapper;
+    let observations = 0, opens = 0;
+    let wrapper: DatabaseSync | undefined;
     const original = new Error('OriginalColdJournalCurrentChanged');
     const open = DatabaseSync.prototype.open;
-    DatabaseSync.prototype.open = function () {
+    DatabaseSync.prototype.open = function (this: DatabaseSync) {
       wrapper = this; opens++;
       return Reflect.apply(open, this, []);
     };

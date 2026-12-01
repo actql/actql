@@ -8,9 +8,10 @@ const baseWire = readFileSync(new URL('../../spec/local-check-environment.json',
 const baseCapacity = JSON.parse(baseWire).host_policy_profile.capacity;
 
 test('selected memory reaches Common for both collection and checking, including equal reopen', () => {
-  const original = {}, calls = [];
+  const original = {};
+  const calls: [bigint | undefined, bigint | undefined][] = [];
   const memory = {retainedBytes: 67108864, executionBytes: 134217728};
-  const moon = {
+  const moon: Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0] = {
     clientLocalResourcePolicyOriginal: () => original,
     clientLocalPreparationResourceLimits(policy, retained, execution) {
       assert.strictEqual(policy, original);
@@ -43,6 +44,8 @@ test('explicit checking dimensions narrow selected Common rows and omitted dimen
   const moon = {
     clientLocalResourcePolicyOriginal: () => ({}),
     clientLocalResourcePolicyRowCeiling: () => 12345,
+    clientLocalPreparationResourceLimits: () => assert.fail('explicit policy must not recreate resource limits'),
+    clientLocalResourcePolicyModelRequestByteCeiling: () => assert.fail('explicit policy must retain its Model request bound'),
     clientProgramCheckEnvironment: () => ({}),
   };
   const explicit = {...baseCapacity, max_relation_output_rows: 9, max_artifact_rows: 20000};

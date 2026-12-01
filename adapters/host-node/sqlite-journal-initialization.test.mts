@@ -4,8 +4,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import test from 'node:test';
-import * as checkpointRuntime from
-  '../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openSqliteTransferJournal} from
   '../site-node/sqlite-transfer-journal.mjs';
 import {openSqliteCredentialJournal} from
@@ -17,7 +16,27 @@ import {openSqliteCheckpointJournal} from
 import {openSqliteCoordinatorDispatchJournal} from
   './sqlite-coordinator-journal.mjs';
 
-const openers = [
+const checkpointRuntime = await loadCheckpointRuntime();
+
+type OpenJournal = (root: string) => {close(): unknown};
+type CleanupIssue = {error: unknown};
+type TransactionFailure = Error & {outcome?: string};
+type JournalInitializationFailure = Error & {
+  code: string;
+  primaryFailure: unknown;
+  cleanupPending: boolean;
+  cleanupErrors: readonly CleanupIssue[];
+  cleanupHandle: {
+    status(): {owners: readonly string[]};
+    retry(): {pending: boolean};
+  };
+};
+
+function unexpectedResolutionHook(): never {
+  assert.fail('Journal initialization must not enter resolution');
+}
+
+const openers: readonly [string, OpenJournal][] = [
   ['coordinator-journal', root => openSqliteCoordinatorDispatchJournal(root,
     {coordinatorAuthority: 'coordinator-a'})],
   ['transfer-journal', root => openSqliteTransferJournal(root,
@@ -25,8 +44,8 @@ const openers = [
   ['checkpoint-journal', root => openSqliteCheckpointJournal(root,
     {runtime: checkpointRuntime,
       expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-      authorizeResolution() {},
-      attestResolution() {}})],
+      authorizeResolution: unexpectedResolutionHook,
+      attestResolution: unexpectedResolutionHook})],
   ['credential-journal', root => openSqliteCredentialJournal(root,
     {credentialAuthorities: new Map([['authority-a', new Map()]])})],
 ];
@@ -51,19 +70,22 @@ for (const [owner, open] of openers) {
         if (++closes === 1) throw cleanup;
         return close.call(this);
       };
-      let failure;
+      const held: {failure?: JournalInitializationFailure} = {};
       try {
-        assert.throws(() => open(root), error => {
-          failure = error;
+        assert.throws(() => open(root), cause => {
+          const error = cause as JournalInitializationFailure;
+          held.failure = error;
           assert.equal(error.code,
             'SqliteJournalInitializationCleanupPending');
-          assert.equal(error.primaryFailure.cause, primary);
-          assert.equal(error.primaryFailure.outcome, 'unknown');
+          assert.equal((error.primaryFailure as TransactionFailure).cause, primary);
+          assert.equal((error.primaryFailure as TransactionFailure).outcome, 'unknown');
           assert.equal(error.cleanupPending, true);
           assert.deepEqual(error.cleanupHandle.status().owners, [owner]);
           assert.equal(error.cleanupErrors[0].error, cleanup);
           return true;
         });
+        const failure = held.failure;
+        assert.ok(failure);
         assert.equal(failure.cleanupHandle.retry().pending, false);
         assert.equal(failure.cleanupPending, false);
         assert.equal(failure.cleanupHandle.retry().pending, false);
@@ -107,31 +129,34 @@ for (const [owner, open] of openers) {
         if (++closes === 1 && failClose) throw cleanup;
         return close.call(this);
       };
-      let failure;
+      const held: {failure?: JournalInitializationFailure} = {};
       try {
-        assert.throws(() => open(root), error => {
-          failure = error;
+        assert.throws(() => open(root), cause => {
           if (failClose) {
+            const error = cause as JournalInitializationFailure;
+            held.failure = error;
             assert.equal(error.code,
               'SqliteJournalInitializationCleanupPending');
             assert.equal(error.primaryFailure, primary);
             assert.equal(error.cleanupErrors[0].error, cleanup);
             assert.deepEqual(error.cleanupHandle.status().owners, [owner]);
           } else {
-            assert.equal(error, primary);
+            assert.equal(cause, primary);
           }
           return true;
         });
         assert.equal(injected, true);
         assert.equal(closes, 1);
         if (failClose) {
+          const failure = held.failure;
+          assert.ok(failure);
           assert.equal(failure.cleanupHandle.retry().pending, false);
           assert.equal(closes, 2);
           const outer = await retainInstalledHostInitializationFailure(
             failure, {});
           assert.equal(outer.primaryFailure, primary);
           assert.equal(outer.cleanupPending, false);
-          assert.equal(outer.cleanupErrors[0].error, cleanup);
+          assert.equal((outer.cleanupErrors[0] as CleanupIssue).error, cleanup);
         }
       } finally {
         DatabaseSync.prototype.exec = exec;
@@ -162,21 +187,21 @@ test('Host initialization retains the transaction cause and cleanup owner',
       if (++closes <= 2) throw cleanup;
       return close.call(this);
     };
-    let inner;
+    let inner: unknown;
     try {
       assert.throws(() => openSqliteCheckpointJournal(root,
         {runtime: checkpointRuntime,
           expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-          authorizeResolution() {},
-          attestResolution() {}}), error => {
+          authorizeResolution: unexpectedResolutionHook,
+          attestResolution: unexpectedResolutionHook}), error => {
         inner = error;
         return true;
       });
       const outer = await retainInstalledHostInitializationFailure(inner, {});
       assert.equal(outer.code, 'InstalledHostInitializationFailed');
-      assert.equal(outer.primaryFailure.cause, primary);
+      assert.equal((outer.primaryFailure as TransactionFailure).cause, primary);
       assert.equal(outer.cleanupPending, true);
-      assert.equal(outer.cleanupErrors[0].error, cleanup);
+      assert.equal((outer.cleanupErrors[0] as CleanupIssue).error, cleanup);
       assert.deepEqual(outer.cleanupHandle.status().owners,
         ['initialization']);
       assert.equal((await outer.cleanupHandle.retry()).pending, false);
@@ -189,7 +214,7 @@ test('Host initialization retains the transaction cause and cleanup owner',
     const reopened = openSqliteCheckpointJournal(root,
       {runtime: checkpointRuntime,
         expectedAuthorityScopeCid: `sha256:${'a'.repeat(64)}`,
-        authorizeResolution() {},
-        attestResolution() {}});
+        authorizeResolution: unexpectedResolutionHook,
+        attestResolution: unexpectedResolutionHook});
     reopened.close();
   });

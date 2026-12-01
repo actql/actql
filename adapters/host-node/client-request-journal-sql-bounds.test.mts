@@ -20,20 +20,31 @@ async function fixture() {
 
 // Native observations are explicit test instrumentation, not product getters
 // or an operational admission. Restore every prototype before returning.
-function observe(action) {
+type Observation = {
+  database?: DatabaseSync;
+  calls: number;
+  prepared: number;
+  bytes: number;
+  preparedBytes: number;
+  successfulPreparations: number;
+  failPrepare?: Error;
+};
+type Journal = ReturnType<typeof openClientRequestJournal>;
+
+function observe(action: (state: Observation) => void) {
   const open = DatabaseSync.prototype.open, exec = DatabaseSync.prototype.exec;
   const prepare = DatabaseSync.prototype.prepare;
   const byteLength = Buffer.byteLength;
-  const state = {database: undefined, calls: 0, prepared: 0, bytes: 0,
+  const state: Observation = { calls: 0, prepared: 0, bytes: 0,
     preparedBytes: 0, successfulPreparations: 0};
-  DatabaseSync.prototype.open = function() {
+  DatabaseSync.prototype.open = function(this: DatabaseSync) {
     state.database = this; return Reflect.apply(open, this, []);
   };
-  DatabaseSync.prototype.exec = function(sql) {
+  DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
     state.calls++; state.bytes += Reflect.apply(byteLength, Buffer, [sql, 'utf8']);
     return Reflect.apply(exec, this, [sql]);
   };
-  DatabaseSync.prototype.prepare = function(sql) {
+  DatabaseSync.prototype.prepare = function(this: DatabaseSync, sql: string) {
     state.calls++; state.prepared++;
     const size = Reflect.apply(byteLength, Buffer, [sql, 'utf8']);
     state.bytes += size; state.preparedBytes += size;
@@ -56,21 +67,21 @@ test('retained statement and SQL byte ceilings refuse before another native prep
     {maxTotalSqlBytes: 1}];
   for (const [index, selected] of cases.entries()) {
     observe(state => {
-      let journal;
+      let journal: Journal | undefined;
       try {
         assert.throws(() => { journal = openClientRequestJournal(directory + index,
           {primarySqlLimits: {...defaults, ...selected}}); },
         {code: 'ClientRequestJournalSqlUnavailable'});
         assert.equal(state.prepared, index === 0 ? 1 : 0);
         if (index === 1) assert.equal(state.calls, 0);
-        assert.equal(state.database.isOpen, false);
+        assert(state.database); assert.equal(state.database.isOpen, false);
       } finally { journal?.close(); }
     });
   }
   scratch.passed();
 });
 
-for (const [label, replacement] of [['zero', () => 0], ['NaN', () => NaN]]) {
+for (const [label, replacement] of [['zero', () => 0], ['NaN', () => NaN]] as const) {
 test(`later byteLength replacement (${label}) cannot bypass the primary aggregate SQL ceiling`, async () => {
   const {scratch, directory} = await fixture();
     observe(state => {
@@ -78,7 +89,7 @@ test(`later byteLength replacement (${label}) cannot bypass the primary aggregat
         {primarySqlLimits: {...defaults,
           maxPreparedStatements: 10000, maxTotalSqlBytes: 65536}});
       const byteLength = Buffer.byteLength;
-      let failure, nativeCalls;
+      let failure: unknown, nativeCalls: number;
       try {
         Buffer.byteLength = replacement;
         for (let index = 0; index < 1000; index++) {
@@ -88,11 +99,12 @@ test(`later byteLength replacement (${label}) cannot bypass the primary aggregat
         nativeCalls = state.calls;
         try { journal.lookupReconciliationState(ref); } catch { /* Same refusal. */ }
       } finally { Buffer.byteLength = byteLength; journal.close(); }
-      assert.equal(failure?.code, 'ClientRequestJournalSqlUnavailable');
+      assert(failure instanceof Error && 'code' in failure);
+      assert.equal(failure.code, 'ClientRequestJournalSqlUnavailable');
       assert.equal(state.calls, nativeCalls);
       assert.ok(state.preparedBytes <= 65536,
         'transient exec text is separate from retained prepared SQL');
-      assert.equal(state.database.isOpen, false);
+      assert(state.database); assert.equal(state.database.isOpen, false);
     });
   scratch.passed();
 });
@@ -110,6 +122,7 @@ test('actual Journal retains each returned statement within its original populat
       for (; accepted < 100; accepted++) {
         try { assert.equal(journal.lookupReconciliationState(ref), undefined); }
         catch (error) {
+          assert(error instanceof Error && 'code' in error);
           assert.equal(error.code, 'ClientRequestJournalSqlUnavailable'); break;
         }
       }
@@ -120,7 +133,7 @@ test('actual Journal retains each returned statement within its original populat
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.calls, before);
     } finally { journal.close(); }
-    assert.equal(state.database.isOpen, false);
+    assert(state.database); assert.equal(state.database.isOpen, false);
   });
   scratch.passed();
 });
@@ -147,7 +160,7 @@ test('failed native preparation retains no returned statement and cannot enlarge
         {code: 'ClientRequestJournalSqlUnavailable'});
       assert.equal(state.calls, before);
     } finally { journal.close(); }
-    assert.equal(state.database.isOpen, false);
+    assert(state.database); assert.equal(state.database.isOpen, false);
   });
   scratch.passed();
 });
@@ -165,7 +178,7 @@ test('selected primary SQL limits are immutable own DATA and refuse invalid conf
     {...defaults, maxSqlBytes: 1.5}, {...defaults, maxPreparedStatements: -1},
     {...defaults, extra: 1}, getter, activeGetter,
   ].entries()) {
-    let journal;
+    let journal: Journal | undefined;
     const path = directory + index;
     try { assert.throws(() => { journal = openClientRequestJournal(path, {primarySqlLimits}); },
       {code: 'InvalidClientRequestJournalConfiguration'}); }

@@ -3,7 +3,9 @@ import{selectInstalledLocalMaterializationEnvironment,selectInstalledHostEnviron
 import{contentCid}from'./local-account-config.mjs';
 const baseWire=readFileSync(new URL('../../packages/local-node/spec/local-check-environment.json',import.meta.url),'utf8').trimEnd();
 const old=JSON.parse(baseWire),original=Object.freeze({});
-const moon={clientLocalResourcePolicyOriginal:()=>original,clientLocalResourcePolicyRowCeiling:p=>p===original?2097152:-1,clientLocalResourcePolicyModelRequestByteCeiling:p=>p===original?65536n:-1n,clientProgramCheckEnvironment:()=>({})};
+type HostPolicyPort = Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0];
+const moon={clientLocalResourcePolicyOriginal:()=>original,clientLocalResourcePolicyRowCeiling:(p: unknown)=>p===original?2097152:-1,clientLocalResourcePolicyModelRequestByteCeiling:(p: unknown)=>p===original?65536n:-1n,clientProgramCheckEnvironment:()=>({}),
+ clientLocalPreparationResourceLimits:()=>assert.fail("Unexpected preparation resource lookup")};
 test('Local defaults select actual row and Model request windows; generic saved environment stays unchanged',()=>{
  const wire=selectInstalledLocalMaterializationEnvironment(moon,baseWire);
  const value=JSON.parse(wire),{evidence_bundle_cid:cid,...body}=value;
@@ -33,7 +35,7 @@ test('explicit lower policy remains lower; higher explicit policy cannot exceed 
 test('invalid resource projection fails closed without replacing persisted evidence',()=>{
  assert.throws(()=>selectInstalledLocalMaterializationEnvironment({...moon,clientLocalResourcePolicyRowCeiling:()=>-1},baseWire),{code:'InvalidInstalledHostCapacityPolicy'});
  for(const invalid of [-1n,0n,9007199254740992n,65536,undefined]) {
-  const selected={...moon,clientLocalResourcePolicyModelRequestByteCeiling:()=>invalid};
+  const selected={...moon,clientLocalResourcePolicyModelRequestByteCeiling:()=>invalid} as HostPolicyPort;
   assert.throws(()=>selectInstalledLocalMaterializationEnvironment(selected,baseWire),{code:'InvalidInstalledHostCapacityPolicy'});
   // An explicit current Host policy has no dependency on the default projection.
   const explicit=JSON.parse(selectInstalledLocalMaterializationEnvironment(selected,baseWire,old.host_policy_profile.capacity));

@@ -4,18 +4,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {sourceAliasPublication} from './source-alias-publication.mjs';
 
-const cid = digit => 'sha256:' + digit.repeat(64);
+const cid = (digit: string) => 'sha256:' + digit.repeat(64);
 const target = () => ({name:'local.files',targetRef:'connector://local/files',
   installationBindingCid:cid('a'),installationOwnerCid:cid('b')});
-function fixture(validate = () => true) {
+function fixture(validate: (value: unknown) => boolean = () => true) {
   const environment = Object.freeze({});
-  const observed = [];
+  const observed: string[] = [];
   const moon = {
-    clientProgramCheckingEnvironmentCid(value) {
+    clientProgramCheckingEnvironmentCid(value: unknown) {
       assert.strictEqual(value,environment);
       return cid('c');
     },
-    clientProgramPreparePublicSourceEnvironment(value,wire) {
+    clientProgramPreparePublicSourceEnvironment(value: unknown, wire: string) {
       assert.strictEqual(value,environment);
       observed.push(wire);
       return validate(JSON.parse(wire)) ? Object.freeze({}) : undefined;
@@ -47,14 +47,16 @@ test('absent or empty STORE targets preserve the ordinary publication bytes', ()
 
 test('malformed or unadmitted STORE targets cannot bypass the existing Common publication validator', () => {
   const {moon,environment} = fixture();
-  for (const storeTargets of [null,{},Array(1025).fill(target()),[null],
+  const invalid: readonly unknown[] = [null,{},Array(1025).fill(target()),[null],
     [{...target(),name:''}],[{...target(),targetRef:''}],
     [{...target(),installationBindingCid:'not-a-cid'}],
     [{...target(),installationOwnerCid:undefined}],
     [{...target(),mappingRef:'mapping:foreign'}],
     [{...target(),name:'x'.repeat(1025)}],
-    [{...target(),targetRef:'\ud800'}]]) {
-    assert.throws(() => sourceAliasPublication(moon,environment,[],[],{storeTargets}),
+    [{...target(),targetRef:'\ud800'}]];
+  type StoreTargets = NonNullable<Parameters<typeof sourceAliasPublication>[4]>['storeTargets'];
+  for (const storeTargets of invalid) {
+    assert.throws(() => sourceAliasPublication(moon,environment,[],[],{storeTargets: storeTargets as StoreTargets}),
       {message:'InvalidPublicStoreTargetPublication'});
   }
   const refusing = fixture(() => false);

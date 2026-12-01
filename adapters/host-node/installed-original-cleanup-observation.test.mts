@@ -23,7 +23,6 @@ for (const variant of ['status unavailable', 'handle replaced during retry']) {
     let statusAvailable = variant !== 'status unavailable';
     let retries = 0, replacementRetries = 0, sourceCloses = 0;
     const observationFailure = new Error('OriginalCleanupObservationUnavailable');
-    const primary = new Error('OriginalInitializationFailure');
     const replacement = Object.freeze({
       status: () => ({pending: false, errors: []}),
       async retry() { replacementRetries++; },
@@ -44,8 +43,9 @@ for (const variant of ['status unavailable', 'handle replaced during retry']) {
         }
       },
     });
-    primary.cleanupHandle = original;
-    primary.cleanupPending = true;
+    const primary = Object.assign(new Error('OriginalInitializationFailure'), {
+      cleanupHandle: original, cleanupPending: true,
+    });
     const source = Object.freeze({close() {
       if (sourceClosed) return;
       sourceCloses++;
@@ -77,7 +77,8 @@ for (const variant of ['status unavailable', 'handle replaced during retry']) {
     assert.equal(retries, 1);
     if (variant === 'status unavailable') {
       const errors = failure.cleanupHandle.status().errors;
-      assert.ok(errors.some(item => item.error === observationFailure));
+      assert.ok(errors.some(item => item && typeof item === 'object' &&
+        'error' in item && item.error === observationFailure));
       for (let poll = 0; poll < 20; poll++) {
         assert.equal(failure.cleanupHandle.status().errors.length, errors.length);
       }

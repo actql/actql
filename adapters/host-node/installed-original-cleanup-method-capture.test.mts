@@ -8,16 +8,16 @@ for (const property of ['retry', 'status']) {
     let available = false, retired = false, permitRetirement = false;
     let retries = 0, parentCloses = 0, replacementCalls = 0;
     const child = {};
-    const originalRetry = async function() {
+    const originalRetry = async function(this: object) {
       assert.equal(this, child);
       retries++;
       if (permitRetirement) retired = true;
     };
-    const originalStatus = function() {
+    const originalStatus = function(this: object) {
       assert.equal(this, child);
       return {pending: !retired, errors: []};
     };
-    for (const [name, value] of [['retry', originalRetry], ['status', originalStatus]]) {
+    for (const [name, value] of [['retry', originalRetry], ['status', originalStatus]] as const) {
       Object.defineProperty(child, name, {configurable: true, get() {
         if (name === property && !available) throw getterFailure;
         return value;
@@ -34,7 +34,8 @@ for (const property of ['retry', 'status']) {
     assert.equal(failure.primaryFailure, primary);
     assert.equal(failure.cleanupPending, true);
     assert.deepEqual(failure.cleanupHandle.status().owners, ['initialization', 'journal']);
-    assert.ok(failure.cleanupHandle.status().errors.some(item => item.error === getterFailure));
+    assert.ok(failure.cleanupHandle.status().errors.some(item => item !== null && typeof item === 'object' &&
+      'error' in item && item.error === getterFailure));
     assert.equal(parentCloses, 0);
     assert.equal((await failure.cleanupHandle.retry()).pending, true);
     assert.equal(retries, 0);
@@ -47,7 +48,7 @@ for (const property of ['retry', 'status']) {
     const replacement = {async retry() { replacementCalls++; },
       status() { replacementCalls++; return {pending: false, errors: []}; }};
     primary.cleanupHandle = replacement;
-    for (const name of ['retry', 'status']) {
+    for (const name of ['retry', 'status'] as const) {
       Object.defineProperty(child, name, {value: replacement[name], configurable: true});
     }
     permitRetirement = true;

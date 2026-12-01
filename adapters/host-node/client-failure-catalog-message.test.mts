@@ -4,19 +4,31 @@ import {installNodeClientDispatchOwner} from './client-dispatch-owner.mjs';
 
 // Explicit catalogue and physical-cleanup ports. The companion Core test
 // supplies the actual canonical conversion cause and Common explanation.
-async function retainedFailure(error, control) {
+type DispatchInstallation = Parameters<typeof installNodeClientDispatchOwner>[0];
+type ExplanationPort = Pick<DispatchInstallation['control'], 'executionFailureExplanation'>;
+type CatalogueFixture = {
+  control: ExplanationPort | undefined;
+  journal: Pick<DispatchInstallation['journal'], 'lookupRunDefinition'>;
+};
+
+async function retainedFailure(error: Error, explanation?: ExplanationPort) {
   let pending = true, starts = 0, cleanups = 0;
-  const ref = {runDefinitionCid: 'catalog-owner-component'};
-  const owner = installNodeClientDispatchOwner({control,
-    journal: {lookupRunDefinition: () => undefined}});
+  const ref = {namespaceId: 'local', authorityScopeCid: 'catalog-scope',
+    runDefinitionCid: 'catalog-owner-component'};
+  const fixture: CatalogueFixture = {control: explanation,
+    journal: {lookupRunDefinition: () => undefined}};
+  // The controlled component exercises only the catalogue and tracked stop.
+  const owner = installNodeClientDispatchOwner(fixture as unknown as DispatchInstallation);
   const physical = {close() {}, cleanup() {cleanups++; return !pending;},
     cleanupPending: () => pending};
-  await assert.rejects(owner.track(ref, {
+  const tracked = owner.track(ref, {
     run({beginPhysicalWork, retainExecution}) {
       starts++; beginPhysicalWork(); retainExecution(physical); throw error;
     },
     observeStopped() {},
-  }), actual => actual === error);
+  });
+  assert(tracked);
+  await assert.rejects(tracked, actual => actual === error);
   const message = owner.failureMessage(ref);
   pending = false;
   await owner.drain();
@@ -37,7 +49,7 @@ test('actual dispatch owner forwards only the installed Common catalogue method'
     reads++; return 'Original Common catalogue text.';
   }});
   assert.ok(reads > 0);
-  assert.ok(message.endsWith(' Original Common catalogue text.'));
+  assert.ok(message?.endsWith(' Original Common catalogue text.'));
 });
 
 test('generic failures and legacy controls do not acquire a catalogue requirement', async () => {
@@ -49,5 +61,5 @@ test('generic failures and legacy controls do not acquire a catalogue requiremen
     reads++; throw new Error('GenericFailureCannotSelectCatalogue');
   }}), undefined);
   assert.equal(reads, 0);
-  assert.equal(await retainedFailure(new Error('legacy'), undefined), undefined);
+  assert.equal(await retainedFailure(new Error('legacy')), undefined);
 });
