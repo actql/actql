@@ -20,7 +20,7 @@ import {openHttpsCredentialBinding, closeHttpsCredentialBinding, callHttpsCreden
 // issues no Request, Ledger, Account decision, physical read or normal runtime.
 const source = readFileSync(new URL('../host/installed-gmail-source.mjs', import.meta.url), 'utf8');
 const declarations = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-  .map(node => node.declaration ?? node).filter(node => ['VariableDeclaration', 'FunctionDeclaration'].includes(node.type));
+  .map(node => ('declaration' in node ? node.declaration : undefined) ?? node).filter(node => ['VariableDeclaration', 'FunctionDeclaration'].includes(node.type));
 const body = declarations.map(node => source.slice(node.start, node.end)).join('\n');
 const limits = Object.freeze({maxResponseBytes: 4096, maxNodes: 256, maxDepth: 8, maxRows: 3,
   maxMailboxBytes: 128, maxTargetBytes: 1024, maxValueNodes: 32, maxValueTextBytes: 4096,
@@ -31,9 +31,20 @@ const projected = Object.freeze({maxResponseBytes: 4096, maxTotalResponseBytes: 
   maxCursorBytes: 1, maxIdentityBytes: 4096, maxTargetBytes: 1024, maxValueNodes: 32,
   maxValueTextBytes: 4096, maxRowsWireBytes: 4096, maxRowsWireNodes: 64, maxRowsWireDepth: 6,
   maxSecretBytes: 128});
-const ok = value => ({$tag: 1, _0: value});
-function fixture({implementationFailure, sourceFailure, foreignCapacity = false} = {}) {
-  const events = [], cleanup = [], installation = {}, capacity = {}, acquisition = {}, declaration = {}, result = {};
+const ok = <Value,>(value: Value) => ({$tag: 1, _0: value});
+type ServiceInput = {
+  installation: object; sourceInitialization: object; metadataResponses: number; originUnits: number;
+  limits: object; columnCount: number; runAcquisitionLimits: object; implementation: object; site: object;
+  operation: string; preparePageReader: unknown;
+};
+type FixtureOptions = {implementationFailure?: unknown; sourceFailure?: unknown; foreignCapacity?: boolean};
+type BindingOptions = Parameters<typeof openHttpsCredentialBinding>[0];
+type Projection = Parameters<typeof labelModule.prepareGmailLabelListPages>[1];
+type PageResponse = Parameters<ReturnType<typeof labelModule.prepareGmailLabelListPages>['decodePage']>[0];
+
+function fixture({implementationFailure, sourceFailure, foreignCapacity = false}: FixtureOptions = {}) {
+  const events: string[] = [], cleanup: unknown[] = [];
+  const installation = {}, capacity = {}, acquisition = {}, declaration = {}, result = {};
   const environment = Object.freeze({wire: 'original-environment'});
   const declared = Object.freeze({views: [{resource: 'labels', fields: ['id', 'name', 'type']}]});
   const profile = {version: 'actql-installed-gmail-source/0.1', connectorId: 'mailbox',
@@ -41,7 +52,7 @@ function fixture({implementationFailure, sourceFailure, foreignCapacity = false}
   const siteProfile = {version: 'actql-installed-gmail-site/0.1', apiOrigin: 'https://gmail.invalid',
     credentialAuthorityId: 'authority', credentialKeyId: 'key', credentialPrivateKeyPath: '/UNOPENED/key',
     environment: 'test', journalRoot: '/UNOPENED/journal', namespaceId: 'test', siteGeneration: 1, siteKey: 'gmail'};
-  const sourceInitialization = {prepareDeclaration(views) {
+  const sourceInitialization = {prepareDeclaration(views: unknown) {
     assert.equal(this, sourceInitialization); events.push('declaration');
     assert.deepEqual(views, [{resource: 'labels', resource_kind: 'gmail_labels', schema_wire: 'schema',
       schema_cid: `sha256:${createHash('sha256').update('schema').digest('hex')}`, facts_wire: 'facts'}]);
@@ -55,56 +66,57 @@ function fixture({implementationFailure, sourceFailure, foreignCapacity = false}
   const authorization = {context: {contextCid: 'original-context'}}, site = {};
   const implementation = Object.freeze({capacity, runAcquisitionLimits: acquisition});
   const reader = Object.freeze({capacity: foreignCapacity ? {} : capacity});
-  let readerInput;
+  let readerInput: ServiceInput | undefined;
   const services = {
-    sourceReaderImplementationProfile(input) {
+    sourceReaderImplementationProfile(input: ServiceInput) {
       assert.equal(this, services); assert.equal(input.installation, installation);
       assert.equal(input.sourceInitialization, sourceInitialization); assert.equal(input.metadataResponses, 0);
       assert.equal(input.originUnits, siteProfile.apiOrigin.length); events.push('profile');
       return {maxDeclarationBytes: 4096, maxDeclarationNodes: 256};
     },
-    sourceReaderImplementation(input) {
+    sourceReaderImplementation(input: ServiceInput) {
       assert.equal(this, services); assert.equal(input.installation, installation);
       assert.equal(input.sourceInitialization, sourceInitialization); assert.deepEqual(input.limits, projected);
       assert.equal(input.columnCount, 3); events.push('implementation');
       if (implementationFailure) throw implementationFailure;
       return implementation;
     },
-    async openRowSite(input) {
+    async openRowSite(input: ServiceInput) {
       assert.equal(this, services); assert.equal(input.installation, installation);
       assert.equal(input.sourceInitialization, sourceInitialization); assert.equal(input.runAcquisitionLimits, acquisition);
       events.push('site'); return {authorization, site};
     },
-    createSourceReader(input) {
+    createSourceReader(input: ServiceInput) {
       assert.equal(this, services); assert.equal(input.installation, installation);
       assert.equal(input.sourceInitialization, sourceInitialization); assert.equal(input.implementation, implementation);
       assert.equal(input.site, site); readerInput = input; events.push('reader'); return reader;
     },
   };
-  const configurationReader = {readJson(path) {
+  const configurationReader = {readJson(path: string) {
     assert.equal(this, configurationReader); assert.equal(path, profile.siteProfilePath); events.push('configuration');
-    for (const name of Object.keys(provider)) provider[name] = () => assert.fail('late provider method');
-    for (const name of Object.keys(services)) services[name] = () => assert.fail('late service method');
+    for (const name of Object.keys(provider)) (provider as Record<string, () => unknown>)[name] = () => assert.fail('late provider method');
+    for (const name of Object.keys(services)) (services as Record<string, unknown>)[name] = () => assert.fail('late service method');
     sourceInitialization.prepareDeclaration = () => assert.fail('late declaration constructor');
     return siteProfile;
   }, readText() {assert.fail('No CA selected');}};
   const ports = {createHash, isAbsolute, nodeTypes, canonicalJson, checked, captureConfigurationReaders, gmailThreadReaderLimitNames,
-    readSourceProfileJson: path => configurationReader.readJson(path),
+    readSourceProfileJson: (path: string) => configurationReader.readJson(path),
     readBoundedConfigurationText: () => assert.fail('No CA selected'),
     captureInstalledSourceServices, GMAIL_LABEL_LIST_OPERATION: 'gmail:labels:list',
     prepareGmailLabelListPages: labelModule.prepareGmailLabelListPages,
-    createInstalledRowSource(input) {
+    createInstalledRowSource(input: {declaration: object; environment: object;
+      sourceInitialization: object; providerReader: object; limits: object}) {
       assert.equal(input.declaration, declaration); assert.equal(input.environment, environment);
       assert.equal(input.sourceInitialization, sourceInitialization); assert.equal(input.providerReader, reader);
       assert.deepEqual(input.limits, {maxPages: 1, maxPageBytes: 4096, maxPageRows: 3, maxCaptureRows: 3});
       events.push('source'); if (sourceFailure) throw sourceFailure; return result;
     },
-    retainInstalledHostInitializationFailure(cause, original) {cleanup.push(original); return cause;},
+    retainInstalledHostInitializationFailure(cause: unknown, original: unknown) {cleanup.push(original); return cause;},
   };
   const load = Function(...Object.keys(ports), body + '\nreturn loadInstalledGmailSource;')(...Object.values(ports));
   return {events, cleanup, result, site, reader, services, sourceInitialization, profile,
-    readerInput: () => readerInput,
-    load: overrides => load(profile, {moon: {}, providerMoon: provider, runtimeBundleCid: 'runtime',
+    readerInput: () => readerInput!,
+    load: (overrides?: Readonly<Record<string, unknown>>) => load(profile, {moon: {}, providerMoon: provider, runtimeBundleCid: 'runtime',
       installation, sourceInitialization, configurationReader, installationServices: services,
       resolveSecret() {assert.fail('No secret resolution');}, ...overrides})};
 }
@@ -154,31 +166,31 @@ test('Gmail labels shared reader preserves exact TLS request full cells accounti
   let resolutions = 0, charges = 0, bindings = 0;
   const resolveSecret = async () => {resolutions++; return 'fixture-secret';};
   const originalSite = Object.freeze({site: {}, referenceCurrent: () => true,
-    authorizationPurpose(original) {assert.equal(original, raw); return {kind: 'read'};},
-    bindRunAcquisition(original, callbacks) {
+    authorizationPurpose(original: unknown) {assert.equal(original, raw); return {kind: 'read'};},
+    bindRunAcquisition(original: unknown, callbacks: {assertCurrent(): void; observeCurrent(): void}) {
       assert.equal(original, raw); callbacks.assertCurrent(); bindings++;
       const binding = openHttpsCredentialBinding({scope, control, journal, resolveSecret,
-        maxSecretBytes: limits.maxSecretBytes, assertCurrent: callbacks.assertCurrent});
+        maxSecretBytes: limits.maxSecretBytes, assertCurrent: callbacks.assertCurrent} as unknown as BindingOptions);
       return Object.freeze({credential: Object.freeze({binding, control, journal, resolveSecret, ca: server.ca,
         currentBeforeSend: callbacks.observeCurrent}), close: () => closeHttpsCredentialBinding(binding)});
     }, callResource: callHttpsCredentialResource});
-  const page = {}, events = [];
+  const page = {}, events: string[] = [];
   const provider = {gmailLabelListColumnNames() {assert.equal(this, provider); return columns;},
-    gmailProjectLabelList(bytes, ...bounds) {
+    gmailProjectLabelList(bytes: Uint8Array, ...bounds: number[]) {
       assert.equal(this, provider); assert.equal(bytes.toString(), wire);
       assert.deepEqual(bounds, [4096, 256, 8, 3, 32, 4096]); events.push('project'); return ok(page);
-    }, gmailLabelListMetadataJson(original) {assert.equal(original, page); return '{"rowCount":2}';},
-    gmailLabelListRowsWire(original, names) {assert.equal(original, page); assert.deepEqual(names, columns); return ok(JSON.stringify(rows));}};
+    }, gmailLabelListMetadataJson(original: unknown) {assert.equal(original, page); return '{"rowCount":2}';},
+    gmailLabelListRowsWire(original: unknown, names: readonly string[]) {assert.equal(original, page); assert.deepEqual(names, columns); return ok(JSON.stringify(rows));}};
   const factory = createInstalledCredentialSourceReader({capacity: {}, originalSite, assertCurrent() {},
     maxResponses: 1, maxResponseBytes: 4096, maxTotalResponseBytes: 4096, maxSecretBytes: 128,
-    operation: 'gmail:labels:list', preparePageReader({columns: names}, apply) {
+    operation: 'gmail:labels:list', preparePageReader({columns: names}: {columns: readonly string[]}, apply: Projection) {
       return labelModule.prepareGmailLabelListPages({moon: provider, mailbox: 'support+box@example.test', names, limits}, apply);
     }});
-  let held, delivered;
+  let held: object | undefined, delivered: unknown;
   const reader = factory.prepare(Object.freeze({resource: 'labels', columns: ['name'], originalAuthorization: raw,
-    verifyRead() {}, authorizationFor(index) {assert.equal(index, 0); return {...raw, useId: 'use'};},
-    chargePage(bytes) {assert.equal(bytes.toString(), body.toString()); charges++; held = {}; return held;},
-    consumePage(value, metadata) {assert.equal(metadata.charge, held); delivered = value;}}));
+    verifyRead() {}, authorizationFor(index: number) {assert.equal(index, 0); return {...raw, useId: 'use'};},
+    chargePage(bytes: Buffer) {assert.equal(bytes.toString(), body.toString()); charges++; held = {}; return held;},
+    consumePage(value: unknown, metadata: {charge: unknown}) {assert.equal(metadata.charge, held); delivered = value;}}));
   try {
     assert.deepEqual(await reader.read(), {pages: 1, rowCount: 2});
     assert.deepEqual(delivered, rows); assert.deepEqual(events, ['project']);
@@ -192,18 +204,18 @@ test('Gmail labels shared reader preserves exact TLS request full cells accounti
 });
 
 test('Gmail labels shared page constructor keeps original target limit and callback custody boundaries', () => {
-  const names = ['id', 'name', 'type'], original = {name: 'page'}, calls = [];
+  const names = ['id', 'name', 'type'], original = {name: 'page'}, calls: Function[] = [];
   const provider = {gmailLabelListColumnNames: () => names,
     gmailProjectLabelList: () => ok(original), gmailLabelListMetadataJson: () => '{"rowCount":0}',
     gmailLabelListRowsWire: () => ok('[]')};
-  const apply = (method, receiver, args) => {calls.push(method); return Reflect.apply(method, receiver, args);};
+  const apply: Projection = (method, receiver, args) => {calls.push(method); return Reflect.apply(method, receiver, args);};
   const pages = labelModule.prepareGmailLabelListPages({moon: provider, mailbox: 'a/b@example.test', names: ['name'], limits}, apply);
   const request = pages.fetchPage({pageIndex: 0});
   assert.equal(request.path, '/gmail/v1/users/a%2Fb%40example.test/labels');
   assert.throws(() => pages.fetchPage({pageIndex: 1}), {code: 'GmailLabelListReadAlreadyCompleted'});
   assert.throws(() => labelModule.prepareGmailLabelListPages({moon: provider, mailbox: 'a/b@example.test', names,
     limits: {...limits, maxTargetBytes: 1}}, apply), {code: 'GmailLabelListTargetLimit'});
-  assert.throws(() => pages.decodePage({accepted: false, statusCode: 403}), {code: 'GmailLabelListReadRejected'});
+  assert.throws(() => pages.decodePage({accepted: false, statusCode: 403} as PageResponse), {code: 'GmailLabelListReadRejected'});
   assert.deepEqual(pages.decodePage({accepted: true, statusCode: 200, body: Buffer.from('{}')}), {rows: [], rowCount: 0, done: true});
   assert.equal(calls.length, 5);
 });
@@ -215,7 +227,7 @@ test('Gmail labels shared reader charges its original response even when physica
   const originalSite = Object.freeze({site: {}, referenceCurrent: () => true,
     authorizationPurpose: () => ({kind: 'read'}),
     bindRunAcquisition: () => Object.freeze({credential: {}, close: () => 'closed'}),
-    callResource(input) {
+    callResource(input: {responseCustody: {retain(value: {body: Buffer}): void}}) {
       sends++;
       input.responseCustody.retain(Object.freeze({body}));
       throw primary;
@@ -227,7 +239,7 @@ test('Gmail labels shared reader charges its original response even when physica
     });}});
   const reader = factory.prepare(Object.freeze({resource: 'labels', columns: ['id'], originalAuthorization: raw,
     verifyRead() {}, authorizationFor: () => ({...raw, useId: 'original-use'}),
-    chargePage(original) {assert.strictEqual(original, body); charges++; return {};},
+    chargePage(original: Buffer) {assert.strictEqual(original, body); charges++; return {};},
     consumePage() {assert.fail('No row admission after physical refusal');}}));
   await assert.rejects(reader.read(), error => error === primary);
   assert.equal(sends, 1); assert.equal(charges, 1);

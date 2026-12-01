@@ -261,7 +261,7 @@
                 "anchor": "test('Gmail lost authenticated label reply keeps the original API Unknown"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mts",
                 "anchor": "test('Gmail labels constructs through the same original Host Source services"
               },
               {
@@ -1696,7 +1696,7 @@
                 "anchor": "cannot borrow the labels Account decision"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mts",
                 "anchor": "test('Gmail labels constructs through the same original Host Source services"
               },
               {
@@ -2693,7 +2693,7 @@
                 "anchor": "Gmail actual SQL and Pipe Source retain empty continued lists and dependent metadata get charges"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mts",
                 "anchor": "Gmail THREADS uses the original Source constructor and managed sequence without external readerCapacity"
               }
             ]

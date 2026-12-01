@@ -17,7 +17,7 @@ import {checkGmailThreadReaderLimits,gmailThreadReaderLimitNames} from '../site/
 // ports. This does not issue capacity, an Account grant or a physical read.
 const source = readFileSync(new URL('../host/installed-gmail-source.mjs', import.meta.url), 'utf8');
 const body = parse(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-  .map(value => value.declaration ?? value)
+  .map(value => ('declaration' in value ? value.declaration : undefined) ?? value)
   .filter(value => ['VariableDeclaration', 'FunctionDeclaration'].includes(value.type))
   .map(value => source.slice(value.start, value.end)).join('\n');
 const limits = Object.freeze({maxResponseBytes:4096,maxTotalResponseBytes:16384,maxNodes:256,maxDepth:8,
@@ -25,10 +25,21 @@ const limits = Object.freeze({maxResponseBytes:4096,maxTotalResponseBytes:16384,
   maxMessages:4,maxLabels:4,maxHeaders:8,maxHeaderUnits:512,maxCommentDepth:8,maxValueNodes:32,
   maxValueTextBytes:1024,maxRowsWireBytes:4096,maxRowsWireNodes:64,maxRowsWireDepth:6,
   maxDeclarationBytes:4096,maxDeclarationNodes:256,maxSecretBytes:128,maxCaBytes:16384});
-function fixture({sourceFailure} = {}) {
-  const events=[],cleanup=[],quoteCalls=[],installation={},capacity={},declaration={},result={};
-  let implementationInput;
-  const moon={clientProgramInstalledGmailThreadReaderCapacity(...args){
+type HostRuntime = Parameters<typeof createInstalledHostServices>[0]['moon'];
+type ReaderSelection = {
+  limits: Record<string, number>;
+  readSequenceConstruction: Readonly<{capacity: object; originalLimits: typeof limits; sequence: object}>;
+};
+type ServiceInput = {
+  installation: object; sourceInitialization: object; metadataResponses: number; columnCount: number;
+  runAcquisitionLimits: object; implementation: object; site: object; prepareReadSequence: unknown;
+};
+
+function fixture({sourceFailure}: {sourceFailure?: unknown} = {}) {
+  const events: string[] = [], cleanup: unknown[] = [], quoteCalls: unknown[][] = [];
+  const installation={},capacity={},declaration={},result={};
+  let implementationInput: ReaderSelection | undefined;
+  const moon={clientProgramInstalledGmailThreadReaderCapacity(...args: unknown[]){
     assert.equal(this,moon);quoteCalls.push(args);return capacity;}};
   const environment={wire:'original-environment'},declared={views:[{resource:'threads',fields:['id','labels']}]};
   const profile={version:'actql-installed-gmail-source/0.1',resource:'threads',connectorId:'mailbox',
@@ -36,7 +47,7 @@ function fixture({sourceFailure} = {}) {
   const siteProfile={version:'actql-installed-gmail-site/0.1',apiOrigin:'https://gmail.invalid',
     credentialAuthorityId:'authority',credentialKeyId:'key',credentialPrivateKeyPath:'/UNOPENED/key',
     environment:'test',journalRoot:'/UNOPENED/journal',namespaceId:'test',siteGeneration:1,siteKey:'gmail'};
-  const sourceInitialization={prepareDeclaration(views) {
+  const sourceInitialization={prepareDeclaration(views: {resource: string; resource_kind: string}[]) {
     assert.equal(this,sourceInitialization);events.push('declaration');
     assert.equal(views[0].resource,'threads');assert.equal(views[0].resource_kind,'gmail_threads');
     return {declaration,declared,environment};
@@ -44,38 +55,39 @@ function fixture({sourceFailure} = {}) {
   const provider={gmailThreadSchemaWire(){assert.equal(this,provider);events.push('schema');return {$tag:1,_0:'schema'};},
     gmailThreadRelationFactsWire(){assert.equal(this,provider);return 'facts';},
     gmailThreadColumnNames(){assert.equal(this,provider);return ['id','labels','last_message_date','message_count','subject'];}};
+  const lateProvider = provider as typeof provider & Record<string, () => never>;
   for(const name of ['gmailPrepareThreadRead','gmailNextThreadRequest','gmailThreadRequestJson','gmailThreadRequestMatches',
     'gmailAcceptThreadList','gmailAcceptThread','gmailThreadProjectionMatchesRequest','gmailThreadReadCompleted',
-    'gmailCloseThreadRead','gmailThreadRowsWire']) provider[name]=()=>assert.fail('No response in loader scope');
+    'gmailCloseThreadRead','gmailThreadRowsWire']) lateProvider[name]=()=>assert.fail('No response in loader scope');
   const site={},authorization={context:{contextCid:'original-context'}},reader={capacity};
-  const implementation=Object.freeze({capacity,runAcquisitionLimits:{}});let readerInput;
+  const implementation=Object.freeze({capacity,runAcquisitionLimits:{}});let readerInput: ServiceInput | undefined;
   const services={
-    sourceReaderImplementationProfile(input){assert.equal(this,services);assert.equal(input.installation,installation);
+    sourceReaderImplementationProfile(input: ServiceInput){assert.equal(this,services);assert.equal(input.installation,installation);
       assert.equal(input.sourceInitialization,sourceInitialization);assert.equal(input.metadataResponses,3);
       events.push('profile');return {...Object.fromEntries(installedJsonSourceReaderProfileLimitNames.map(name=>[name,100000])),
         maxDeclarationBytes:4096,maxDeclarationNodes:256};},
-    sourceReaderImplementation(input){assert.equal(this,services);assert.equal(input.sourceInitialization,sourceInitialization);
+    sourceReaderImplementation(input: ServiceInput & ReaderSelection){assert.equal(this,services);assert.equal(input.sourceInitialization,sourceInitialization);
       implementationInput=input;assert.equal(input.columnCount,5);events.push('implementation');return implementation;},
-    openRowSite(input){assert.equal(this,services);assert.equal(input.sourceInitialization,sourceInitialization);
+    openRowSite(input: ServiceInput){assert.equal(this,services);assert.equal(input.sourceInitialization,sourceInitialization);
       assert.equal(input.runAcquisitionLimits,implementation.runAcquisitionLimits);events.push('site');return {site,authorization};},
-    createSourceReader(input){assert.equal(this,services);assert.equal(input.implementation,implementation);
+    createSourceReader(input: ServiceInput){assert.equal(this,services);assert.equal(input.implementation,implementation);
       assert.equal(input.sourceInitialization,sourceInitialization);assert.equal(input.site,site);
       readerInput=input;events.push('reader');return reader;},
   };
-  const configurationReader={readJson(path){assert.equal(this,configurationReader);assert.equal(path,profile.siteProfilePath);
+  const configurationReader={readJson(path: string){assert.equal(this,configurationReader);assert.equal(path,profile.siteProfilePath);
     events.push('configuration');return siteProfile;},readText(){assert.fail('No CA selected');}};
   const ports={createHash,isAbsolute,nodeTypes,canonicalJson,checked,captureConfigurationReaders,captureInstalledSourceServices,
     checkGmailThreadReaderLimits,gmailThreadReaderLimitNames,installedJsonSourceReaderLimitNames,GMAIL_THREAD_LIST_OPERATION:'gmail:threads:list',
     prepareGmailThreadReadSequence(){assert.fail('No acquisition in loader scope');},
-    createInstalledRowSource(input){assert.equal(input.sourceInitialization,sourceInitialization);
+    createInstalledRowSource(input: {sourceInitialization: object; declaration: object; environment: object; providerReader: object; readOperation: string; limits: object}){assert.equal(input.sourceInitialization,sourceInitialization);
       assert.equal(input.declaration,declaration);assert.equal(input.environment,environment);assert.equal(input.providerReader,reader);
       assert.equal(input.readOperation,'gmail:threads:list');
       assert.deepEqual(input.limits,{maxPages:5,maxPageBytes:4096,maxPageRows:1,maxCaptureRows:3});
       events.push('source');if(sourceFailure)throw sourceFailure;return result;},
-    retainInstalledHostInitializationFailure(cause,original){cleanup.push(original);return cause;},
+    retainInstalledHostInitializationFailure(cause: unknown,original: unknown){cleanup.push(original);return cause;},
   };
   const load=Function(...Object.keys(ports),body+'\nreturn loadInstalledGmailSource;')(...Object.values(ports));
-  return {events,cleanup,result,reader,site,capacity,quoteCalls,implementationInput:()=>implementationInput,readerInput:()=>readerInput,
+  return {events,cleanup,result,reader,site,capacity,quoteCalls,implementationInput:()=>implementationInput!,readerInput:()=>readerInput!,
     load:()=>load(profile,{moon,providerMoon:provider,runtimeBundleCid:'runtime',installation,sourceInitialization,
       installationServices:services,configurationReader,resolveSecret(){assert.fail('No secret resolution');}})};
 }
@@ -99,7 +111,7 @@ test('generic Source service retains the original connector-selected complete re
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
     clientProgramInstalledJsonSourceReaderProfile:()=>({$tag:1,_0:installedJsonSourceReaderProfileLimitNames.map(()=>100000)}),
     clientProgramInstalledJsonSourceReaderCapacity(){assert.fail('The original complete recipe must not be replaced');}};
-  const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon,assertCurrent(){}});
+  const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon: moon as unknown as HostRuntime,assertCurrent(){}});
   retainInstalledHostServiceInstallation(services,installation,'sha256:'+'a'.repeat(64));
   services.sourceReaderImplementationProfile({installation,metadataResponses:3,originUnits:20});
   const selection={installation,columnCount:5,limits:input.limits,readSequenceConstruction:input.readSequenceConstruction};
@@ -115,9 +127,10 @@ test('generic Source service retains the original connector-selected complete re
 
 test('actual RowRun child admission spends each original before current reentry and keeps separate get grant uses',async()=>{
   const original=readFileSync(new URL('../../../host-node/installed-row-source-acquisition.mjs',import.meta.url),'utf8');
-  let arrow;
-  const visit=node=>{
-    if(!node||typeof node!=='object')return;
+  let arrow: string | undefined;
+  const visit=(value: unknown)=>{
+    if(!value||typeof value!=='object')return;
+    const node = value as {type: string; key?: {name?: string}; value: {type: string; start: number; end: number}};
     if(node.type==='Property'&&node.key?.name==='authorizeReadChild'&&node.value.type==='ArrowFunctionExpression'){
       assert.equal(arrow,undefined);arrow=original.slice(node.value.start,node.value.end);
     }
@@ -125,17 +138,19 @@ test('actual RowRun child admission spends each original before current reentry 
     else if(value&&typeof value==='object')visit(value);
   };
   visit(parse(original,{ecmaVersion:'latest',sourceType:'module'}));assert(arrow);
-  const grant={},child={},decision={},events=[];let authorize,reenter;
-  const site={issueReadGrant(input){assert.equal(this,site);assert.equal(input.decision,decision);
+  const grant={},child={},decision={},events: string[] = [];
+  let reenter: (() => Promise<void>) | undefined;
+  const site={issueReadGrant(input: {decision: object; operation: string; maxUses: number}){assert.equal(this,site);assert.equal(input.decision,decision);
     assert.equal(input.operation,'gmail:threads:get');assert.equal(input.maxUses,3);events.push('grant');return child;}};
   const ports={readerDemand:{responses:5,sequence:{operation:'gmail:threads:list',maxUses:2,
     children:[{operation:'gmail:threads:get',maxUses:3}]}},operation:'gmail:threads:list',nodeTypes,
-    fail:code=>{throw Object.assign(new Error(code),{code});},
+    fail:(code: string)=>{throw Object.assign(new Error(code),{code});},
     currentRead:async()=>{events.push('current');await reenter?.();return decision;},
     prepared:{},access:{},signal:undefined,owner:{},site,runInvocationCid:'run',dispatchRequestCid:'dispatch',grant,
-    directReadIdentity:undefined,nonce:'request',text:value=>typeof value==='string'&&value.length>0};
-  authorize=Function(...Object.keys(ports),'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;'+
-    'const readChildOriginals=new WeakMap(),readChildGrants=new Map(),readChildUses=new Map();return '+arrow+';')(...Object.values(ports));
+    directReadIdentity:undefined,nonce:'request',text:(value: unknown)=>typeof value==='string'&&value.length>0};
+  const authorize = Function(...Object.keys(ports),'let readChildIndex=0,rootReadUses=0,propertyOccurrences=0;'+
+    'const readChildOriginals=new WeakMap(),readChildGrants=new Map(),readChildUses=new Map();return '+arrow+';')(...Object.values(ports)) as
+    (operation: string, ordinal: number, input: object) => Promise<{originalAuthorization: object}>;
   const list={};assert.equal((await authorize('gmail:threads:list',0,list)).originalAuthorization,grant);
   const get={};reenter=async()=>{
     reenter=undefined;await assert.rejects(authorize('gmail:threads:get',1,get),{code:'InvalidInstalledSourceReadChild'});
@@ -165,7 +180,7 @@ test('generic Source refuses invalid own construction fields without callbacks o
   const moon={clientProgramInstalledSourceReaderPolicy:()=>[65536,100000,100],
     clientProgramInstalledJsonSourceReaderProfile:()=>({$tag:1,_0:installedJsonSourceReaderProfileLimitNames.map(()=>100000)}),
     clientProgramInstalledJsonSourceReaderCapacity(){assert.fail('No fallback for an invalid selected construction');}};
-  const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon,assertCurrent(){}});
+  const services=createInstalledHostServices({root:'/UNOPENED',principalId:'component',moon: moon as unknown as HostRuntime,assertCurrent(){}});
   retainInstalledHostServiceInstallation(services,installation,'sha256:'+'a'.repeat(64));
   services.sourceReaderImplementationProfile({installation,metadataResponses:3,originUnits:20});
   const original=input.readSequenceConstruction;
