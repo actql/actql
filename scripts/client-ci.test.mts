@@ -18,7 +18,9 @@ import './record-approval-workflow.test.mjs';
 import './record-approval-ci-input.test.mjs';
 import './hubspot-oauth-operator.test.mjs';
 import {parse} from 'yaml';
-import {parse as parseJavaScript} from 'acorn';
+import {parse as parseJavaScript, type AnyNode, type AwaitExpression, type CallExpression,
+  type ForOfStatement, type VariableDeclaration, type VariableDeclarator, type ExpressionStatement,
+  type Identifier, type Literal, type MemberExpression, type ObjectExpression, type Property, type TemplateLiteral} from 'acorn';
 import {runRestActualCommon} from './ci-rest-actual-common.mjs';
 import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 import {lockedClientTransport} from './prepare-packed-client-install-cache.mjs';
@@ -43,24 +45,51 @@ import {checkpointObservationSchedule, checkpointObservationRecord, checkpointFa
   checkpointDispatchFailureData, createCheckpointFaultObserver, createCheckpointDispatchObserver,
   closeCheckpointClient} from './fixtures/checkpoint-observation.mjs';
 
+type WorkflowStep = {
+  id?: string; name?: string; run?: string; uses?: string; if?: string; shell?: string;
+  env?: NodeJS.ProcessEnv; with?: Record<string, string>; 'continue-on-error'?: boolean; 'timeout-minutes'?: number;
+};
+type MatrixEntry = {script: string; mutation?: string};
+type WorkflowJob = {if?: string; name?: string; needs?: string[]; steps: WorkflowStep[];
+  outputs?: Record<string, string>; env?: NodeJS.ProcessEnv; 'runs-on'?: string | string[];
+  'timeout-minutes'?: number; 'continue-on-error'?: boolean;
+  strategy?: {matrix: {include: MatrixEntry[]; node?: string[]; group?: string[]}; 'fail-fast'?: boolean}};
+type HookFault = Error & {code?: string; cause?: unknown; primaryCode?: string};
+type SerializedEvent = Record<string, unknown>;
+type CheckpointRecords = Parameters<typeof checkpointObservationRecord>[0];
+type LocalPolicyRuntime = Parameters<typeof selectInstalledLocalMaterializationEnvironment>[0];
+type FixturePolicyRuntime = Pick<LocalPolicyRuntime, 'clientProgramCheckEnvironment'> & Partial<LocalPolicyRuntime>;
+type CompositionExpectation = typeof compositionExpectations & {
+  sourceReadSessions: readonly number[]; effectWriteCounts: readonly number[]; restartBoundaries: readonly string[];
+};
+type RestRunOptions = Parameters<NonNullable<NonNullable<Parameters<typeof runRestActualCommon>[0]>['run']>>[2];
+type SdkFixtureConnect = typeof import('../packages/sdk/host-port.mjs').connectInProcess;
+type SyncFixtureConnect = (options: Parameters<SdkFixtureConnect>[0], transport: {
+  perform(operation: string, request: TakenHostRequest): unknown;
+}) => ReturnType<SdkFixtureConnect>;
+type TakenHostRequest = Readonly<{ref?: unknown; attemptRef?: unknown; requestName?: string; intentCid?: string;
+  cancelId?: string; expectedRevision?: number; submissionRef?: unknown}>;
+type Workflow = {jobs: Record<string, WorkflowJob>};
+type ScriptSelection = readonly string[];
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-const {jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+const {jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')) as Workflow;
 const normal = "${{ github.event.repository.visibility == 'public' && toJSON(github.event.repository.private) == 'false' && !inputs.performance_matrix && !inputs.packed_query_evidence_probe && needs.select-targets.outputs.profile == 'full' }}";
 const groups = ['client-packages', 'client-supported-versions', 'client-distribution', 'client-distribution-callers', 'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-salesforce', 'client-model-packed'];
 const acceptanceGroups = [...groups.slice(0, 6), 'native-cli-installed', 'client-packed', 'client-packed-query-native', ...groups.slice(7)];
 const consumers = ['client-distribution', 'client-distribution-callers',
   'client-distribution-mutations', 'client-distribution-packed', 'client-packed', 'client-packed-composition', 'client-model-packed'];
-const runs = name => jobs[name].steps.filter(step => step.run).flatMap(step => {
-  const command = step.run.trim();
+const runs = (name: string) => jobs[name].steps.filter(step => step!.run!).flatMap(step => {
+  const command = step!.run!!.trim();
   if (name !== 'client-distribution-mutations' || !command.includes('${{ matrix.script }}')) return [command];
-  return jobs[name].strategy.matrix.include.map(({script}) => command.replace('${{ matrix.script }}', script));
+  return jobs[name].strategy!.matrix.include.map(({script}) => command.replace('${{ matrix.script }}', script));
 });
-const run = (script, env) => spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
+const run = (script: string, env: NodeJS.ProcessEnv) => spawnSync('bash', ['-eo', 'pipefail', '-c', script], {
   cwd: root, env: {...process.env, ...env}, encoding: 'utf8',
 });
 
 for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'continues after' : 'refuses'} its original recipe type gate`, t => {
-  const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts['check:provider-ai-sdk'];
+  const recipe = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:provider-ai-sdk'];
   const directory = mkdtempSync(join(tmpdir(), 'actql-provider-ci-types-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   mkdirSync(bin);
@@ -85,7 +114,7 @@ for (const status of [0, 73]) test(`normal provider owner ${status === 0 ? 'cont
     assert(calls.includes('scripts/local-checks.mjs') && calls.includes('--expose-gc'));
     assert(calls.some(value => value.startsWith('packages/provider-ai-sdk/') && value.endsWith('.test.mjs')));
   }
-  assert.equal(jobs['client-distribution'].steps.filter(step => step.run === 'npm run check:provider-ai-sdk').length, 1);
+  assert.equal(jobs['client-distribution'].steps.filter(step => step!.run! === 'npm run check:provider-ai-sdk').length, 1);
 });
 
 test('shared Host preparation builds its original Common and signing checkpoint entry once before consumers', t => {
@@ -96,7 +125,7 @@ test('shared Host preparation builds its original Common and signing checkpoint 
   writeFileSync(join(bin, 'moon'), '#!/bin/sh\nprintf "%s\\n" "$@" >> "$CALLS"\nexit "$CHECKPOINT_STATUS"\n', {mode: 0o755});
   for (const status of [0, 73]) {
     writeFileSync(calls, '');
-    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', preparation.run], {
+    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', preparation!.run!], {
       cwd: root, encoding: 'utf8', timeout: 3000,
       env: {...process.env, PATH: bin, CALLS: calls, CHECKPOINT_STATUS: String(status)},
     });
@@ -112,7 +141,7 @@ test('shared Host preparation builds its original Common and signing checkpoint 
     const selected = jobs.host.steps.filter(step => step.run?.split(/\s+/u).includes(file));
     assert.equal(selected.length, 1);
     assert.notEqual(selected[0]['continue-on-error'], true);
-    const expression = selected[0].if.slice(3, -3)
+    const expression = selected[0].if!.slice(3, -3)
       .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, name) => `steps[${JSON.stringify(name)}]`);
     for (const outcome of ['success', 'failure', 'cancelled', 'skipped']) for (const cancelled of [false, true])
       assert.equal(runInNewContext(expression, {cancelled: () => cancelled,
@@ -126,33 +155,33 @@ test('catalogue compiled projection requires the same prepared Host namespace an
   const selected = steps.filter(step => step.run?.split(/\s+/u).includes(file));
   assert.equal(selected.length, 1);
   const [gate] = selected, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation) < steps.indexOf(gate));
+  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
   assert.notEqual(gate['continue-on-error'], true);
   const namespace = '${{ github.workspace }}/_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-  const checkNamespace = env => {
+  const checkNamespace = (env: NodeJS.ProcessEnv) => {
     assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, namespace);
     assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, env.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME);
     assert.equal(env.ACTQL_TEST_PROJECT_PROFILE_RUNTIME, env.ACTQL_METADATA_COMMON_RUNTIME);
   };
-  checkNamespace(gate.env);
+  checkNamespace(gate!.env!!);
   for (const runtime of [undefined, '', '/foreign/installed-mock.js'])
-    assert.throws(() => checkNamespace({...gate.env, ACTQL_TEST_PROJECT_PROFILE_RUNTIME: runtime}));
-  const expression = gate.if.slice(3, -3)
+    assert.throws(() => checkNamespace({...gate!.env!, ACTQL_TEST_PROJECT_PROFILE_RUNTIME: runtime}));
+  const expression = gate!.if!!.slice(3, -3)
     .replace(/steps\.([a-z][a-z0-9-]*)/gu, (_, name) => `steps[${JSON.stringify(name)}]`);
   for (const outcome of ['success', 'failure', 'cancelled', 'skipped']) for (const cancelled of [false, true])
     assert.equal(runInNewContext(expression, {cancelled: () => cancelled,
       steps: {'host-runtime-preparation': {outcome}}}), outcome === 'success' && !cancelled);
-  const command = gate.run.split('\n').find(line => line.includes(file));
-  const args = command.match(/'[^']*'|\S+/gu).map(value => value.replace(/^'|'$/gu, ''));
+  const command = gate!.run!!.split('\n').find(line => line.includes(file));
+  const args = command!.match(/'[^']*'|\S+/gu)!.map(value => value.replace(/^'|'$/gu, ''));
   assert.equal(args.filter(arg => arg === file).length, 1);
   assert(args.includes('scripts/local-checks.mjs') && args.includes('test') && args.includes('node'));
   assert.equal(args[args.indexOf('--test-name-pattern') + 1], '^declared catalogue Common projection binds');
   const seconds = Number(args[args.indexOf('--timeout-seconds') + 1]);
   const grace = Number(args[args.indexOf('--kill-grace-seconds') + 1]);
   assert(Number.isFinite(seconds) && seconds > 0 && Number.isFinite(grace) && grace > 0);
-  assert(seconds + grace <= jobs.host['timeout-minutes'] * 60);
+  assert(seconds + grace <= jobs.host['timeout-minutes']! * 60);
   assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step.run.includes('src/connectors_builtin_node')).length, 1);
+    step!.run!.includes('src/connectors_builtin_node')).length, 1);
 });
 
 test('catalogue compiled projection cannot hide a preceding or selected consumer failure', t => {
@@ -169,7 +198,7 @@ test('catalogue compiled projection cannot hide a preceding or selected consumer
     'process.exit(role === process.env.FAIL_ROLE ? 73 : 0);\n', {mode: 0o755});
   for (const failed of ['', 'model', 'rest', 'catalogue']) {
     writeFileSync(calls, '');
-    const result = run(gate.run, {PATH: bin + ':' + process.env.PATH, CALLS: calls, FAIL_ROLE: failed,
+    const result = run(gate!.run!, {PATH: bin + ':' + process.env.PATH, CALLS: calls, FAIL_ROLE: failed,
       ACTQL_TEST_PROJECT_PROFILE_RUNTIME: '/original/host/connectors_builtin_node.js'});
     assert.equal(result.error, undefined);assert.equal(result.signal, null);
     assert.equal(result.status, failed ? 73 : 0, result.stderr);
@@ -187,17 +216,17 @@ test('the original Model HTTP Common suite keeps whole-file coverage after the s
   assert.equal(selected.length, 1);
   const [gate] = selected;
   const preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation) < steps.indexOf(gate));
-  assert.equal(gate.if, "${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}");
+  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
+  assert.equal(gate!.if!, "${{ !cancelled() && steps.host-runtime-preparation.outcome == 'success' }}");
   assert.equal(gate['continue-on-error'], undefined);
-  assert.equal(steps.filter(step => step.run?.includes('moon build') && step.run.includes('src/connectors_builtin_node')).length, 1);
+  assert.equal(steps.filter(step => step.run?.includes('moon build') && step!.run!.includes('src/connectors_builtin_node')).length, 1);
   const commands = [
     'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps',
     'node scripts/build-local-node-adapters.mjs --stage-host-model-http-test',
     'node scripts/local-checks.mjs test node --timeout-seconds 180 --kill-grace-seconds 5 -- ' + common,
   ];
-  assert.deepEqual(gate.run.trim().split('\n'), commands);
-  assert(185 <= jobs.host['timeout-minutes'] * 60);
+  assert.deepEqual(gate!.run!.trim().split('\n'), commands);
+  assert(185 <= jobs.host['timeout-minutes']! * 60);
   const directory = mkdtempSync(join(tmpdir(), 'actql-normal-model-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true})); mkdirSync(bin);
   const calls = join(directory, 'calls');
@@ -208,7 +237,7 @@ test('the original Model HTTP Common suite keeps whole-file coverage after the s
     'exit "$ACTQL_CI_TEST_STATUS"\n', {mode: 0o755});
   for (const [npmStatus, stageStatus, testStatus] of [[73, 0, 0], [0, 74, 0], [0, 0, 75], [0, 0, 0]]) {
     writeFileSync(calls, '');
-    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', gate.run], {cwd: root,
+    const result = spawnSync('/bin/bash', ['-eo', 'pipefail', '-c', gate!.run!], {cwd: root,
       env: {...process.env, PATH: bin, ACTQL_CI_CALLS: calls,
         ACTQL_CI_NPM_STATUS: String(npmStatus), ACTQL_CI_STAGE_STATUS: String(stageStatus),
         ACTQL_CI_TEST_STATUS: String(testStatus)},
@@ -225,7 +254,7 @@ test('Host configuration controls share the prepared original Common and Resourc
   const selected = steps.filter(step => step.run?.split(/\s+/u)
     .includes('adapters/host-node/model-task-candidate-binding.actual.test.mjs'));
   assert.equal(selected.length, 1);
-  const [gate] = selected, args = gate.run.split(/\s+/u);
+  const [gate] = selected, args = gate!.run!!.split(/\s+/u);
   for (const file of ['adapters/host-node/installed-project-model-task-funding.actual.test.mjs',
     'adapters/host-node/account-construction.test.mjs',
     'adapters/host-node/installed-model-configuration.test.mjs',
@@ -235,33 +264,34 @@ test('Host configuration controls share the prepared original Common and Resourc
   }
   assert(args.includes('scripts/local-checks.mjs'));
   assert.equal(gate['continue-on-error'], undefined);
-  assert(gate.if.includes("steps.host-runtime-preparation.outcome == 'success'"));
-  assert(steps.indexOf(preparation) < steps.indexOf(gate));
+  assert(gate!.if!.includes("steps.host-runtime-preparation.outcome == 'success'"));
+  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
   assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step.run.includes('src/connectors_builtin_node')).length, 1);
-  const runtime = gate.env.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME;
-  assert(runtime.startsWith('${{ github.workspace }}/_build/js/release/build/'));
-  assert.equal(gate.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME, runtime);
+    step!.run!.includes('src/connectors_builtin_node')).length, 1);
+  const runtime = gate!.env!.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME;
+  assert(runtime!.startsWith('${{ github.workspace }}/_build/js/release/build/'));
+  assert.equal(gate!.env!.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME, runtime);
 });
 
 for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${status === 0 ? 'success' : 'failure'} and the original Common input`, () => {
   const env = Object.freeze({ACTQL_METADATA_COMMON_RUNTIME: '/original/host/connectors_builtin_node.js'});
-  const calls = [];
+  const calls: {kind: string; args: readonly string[]; options: RestRunOptions}[] = [];
   assert.equal(runRestActualCommon({env, run: (kind, args, options) => {
     calls.push({kind, args, options});return status;
   }}), status);
   assert.equal(calls.length, 1);
-  const [{kind, args, options}] = calls;
+  const [{kind, args, options: passedOptions}] = calls;
+  const options = passedOptions!;
   assert.equal(kind, 'node');
-  assert.equal(args.filter(arg => arg === 'adapters/host-node/rest-source-page-typed.test.mjs').length, 1);
+  assert.equal(args.filter((arg: string) => arg === 'adapters/host-node/rest-source-page-typed.test.mjs').length, 1);
   const pattern = args[args.indexOf('--test-name-pattern') + 1];
   assert.equal(pattern, '^REST actual (?:Common|checked GET capacity preserves original reference Options$)');
   const source = parseJavaScript(readFileSync(join(root, 'adapters/host-node/rest-source-page-typed.test.mjs'), 'utf8'),
     {ecmaVersion: 'latest', sourceType: 'module'});
   const selected = source.body.flatMap(node => {
     const call = node.type === 'ExpressionStatement' ? node.expression : undefined;
-    return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && call.callee.name === 'test' &&
-      typeof call.arguments[0]?.value === 'string' ? [call.arguments[0].value] : [];
+    return call?.type === 'CallExpression' && call.callee.type === 'Identifier' && (call.callee as Identifier).name === 'test' &&
+      typeof (call.arguments[0] as Literal | undefined)?.value === 'string' ? [(call.arguments[0] as Literal).value as string] : [];
   }).filter(name => new RegExp(pattern, 'u').test(name));
   assert.deepEqual(selected, [
     'REST actual checked GET capacity preserves original reference Options',
@@ -270,7 +300,7 @@ for (const status of [0, 73]) test(`REST compiled-boundary runner preserves ${st
     'REST actual Common codec identity capacity retains the same request',
   ]);
   assert.equal(options.expectedTests, selected.length);
-  assert(options.timeout > 0 && options.timeout <= 120000);
+  assert(options.timeout! > 0 && options.timeout! <= 120000);
   assert.equal(options.cwd, root);assert.equal(options.env, env);
 });
 
@@ -288,14 +318,14 @@ test('Host REST controls reuse the Model Common build and cannot run after the p
   const gates = steps.filter(step => step.run?.split(/\s+/u).includes('scripts/ci-rest-actual-common.mjs'));
   assert.equal(gates.length, 1);
   const [gate] = gates, preparation = steps.find(step => step.id === 'host-runtime-preparation');
-  assert(steps.indexOf(preparation) < steps.indexOf(gate));
-  assert(gate.if.includes("steps.host-runtime-preparation.outcome == 'success'"));
+  assert(steps.indexOf(preparation!) < steps.indexOf(gate!));
+  assert(gate!.if!.includes("steps.host-runtime-preparation.outcome == 'success'"));
   assert.equal(gate['continue-on-error'], undefined);
-  assert.equal(gate.env.ACTQL_METADATA_COMMON_RUNTIME, gate.env.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME);
-  assert.equal(gate.env.ACTQL_METADATA_COMMON_RUNTIME, gate.env.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME);
-  assert(gate.env.ACTQL_METADATA_COMMON_RUNTIME.endsWith('/connectors_builtin_node/connectors_builtin_node.js'));
+  assert.equal(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME, gate!.env!.ACTQL_TEST_PUBLIC_MODEL_TASK_RUNTIME);
+  assert.equal(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME, gate!.env!.ACTQL_TEST_BOUND_CONSTRUCTION_RUNTIME);
+  assert(gate!.env!.ACTQL_METADATA_COMMON_RUNTIME!.endsWith('/connectors_builtin_node/connectors_builtin_node.js'));
   assert.equal(steps.filter(step => step.run?.includes('moon build') &&
-    step.run.includes('src/connectors_builtin_node')).length, 1);
+    step!.run!.includes('src/connectors_builtin_node')).length, 1);
   const directory = mkdtempSync(join(tmpdir(), 'actql-rest-common-ci-')), bin = join(directory, 'bin');
   t.after(() => rmSync(directory, {recursive: true, force: true}));mkdirSync(bin);
   const callsPath = join(directory, 'calls.txt');
@@ -309,12 +339,12 @@ test('Host REST controls reuse the Model Common build and cannot run after the p
   const catalogueFile = 'adapters/local-node/declared-project-catalog.actual.test.mjs';
   for (const failedInput of ['', modelFile, restScript, catalogueFile]) {
     writeFileSync(callsPath, '');
-    const result = run(gate.run, {PATH: bin + ':' + process.env.PATH,
+    const result = run(gate!.run!, {PATH: bin + ':' + process.env.PATH,
       ACTQL_CI_CALLS: callsPath, ACTQL_CI_FAIL_INPUT: failedInput});
     assert.equal(result.error, undefined);assert.equal(result.signal, null);
     assert.equal(result.status, failedInput ? 73 : 0, result.stderr);
     const calls = readFileSync(callsPath, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-    const selected = input => calls.filter(args => args.includes(input));
+    const selected = (input: string) => calls.filter(args => args.includes(input));
     assert.equal(selected(modelFile).length, 1);
     assert.equal(selected(restScript).length, failedInput === modelFile ? 0 : 1);
     assert.equal(selected(catalogueFile).length,
@@ -441,7 +471,7 @@ test('Effect fixture diagnostics preserve original throws and avoid opaque value
   for (const cause of [original, undefined, proxy]) {
     for (const diagnosticThrows of [false, true]) {
       let calls = 0;
-      const diagnostics = [];
+      const diagnostics: SerializedEvent[] = [];
       const prepare = withEffectFixturePreparationDiagnostic(() => {calls++; throw cause;}, value => {
         diagnostics.push(JSON.parse(value));
         if (diagnosticThrows) throw new Error('authored diagnostic failure');
@@ -462,7 +492,7 @@ test('Effect fixture diagnostics preserve original throws and avoid opaque value
 });
 
 test('packed INFER keeps at most its first original admission event in existing stderr evidence', () => {
-  const lines = [], detail = Object.freeze({boundary:'model_provider'});
+  const lines: string[] = [], detail = Object.freeze({boundary:'model_provider'});
   const observe = createInferFailureObserver({emit:value=>lines.push(JSON.stringify(value)),readCalls:()=>0});
   observe('other_event',detail);
   observe('infer_preparation_rejected',detail);
@@ -479,7 +509,7 @@ test('pending packed composition reports its original Run status before preservi
   for (const status of ['running','failed','needs_reconciliation']) {
     for (const primary of [new Error('original wait failure'),undefined]) {
       for (const diagnosticThrows of [false,true]) {
-        const lines = [];let reads=0,rejected=false;
+        const lines: {boundary: string; status?: string; expectedStatus: string}[] = [];let reads=0,rejected=false;
         try {
           await waitForPackedCompositionCheckpoint({async status(){reads++;return {status,privateInput:'never disclose'};}},
             async check=>{assert.equal(await check(),false);throw primary;},value=>{
@@ -497,7 +527,7 @@ test('pending packed composition reports its original Run status before preservi
 });
 
 test('packed composition retains the first original Model admission event in command stderr', () => {
-  const lines=[];
+  const lines: string[]=[];
   const observe=createInferFailureObserver({emit:value=>lines.push(JSON.stringify(value))});
   observe('unrelated',{});
   observe('infer_preparation_rejected',{boundary:'private-input'});
@@ -512,20 +542,20 @@ test('both packed Model consumers copy their shared diagnostic without a checkou
   const name = 'packed-infer-preparation-diagnostic.mjs';
   for (const file of ['test-packed-single-infer.mjs', 'test-packed-salesforce-source.mjs']) {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
-    let loop, writer;
-    const visit = node => {
+    let loop: ForOfStatement | undefined, writer: AwaitExpression | undefined;
+    const visit = (node: AnyNode) => {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'ForOfStatement' && node.right.type === 'ArrayExpression' &&
-          node.right.elements.some(value => value?.value === name)) loop = node;
+          node.right.elements.some(value => (value as Literal | undefined)?.value === name)) loop = node;
       for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(visit);
       else if (value && typeof value === 'object') visit(value);
     };
     visit(parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}));
     assert(loop, file);
-    const findWriter = node => {
+    const findWriter = (node: AnyNode) => {
       if (!node || typeof node !== 'object') return;
       if (node.type === 'AwaitExpression' && node.argument.type === 'CallExpression' &&
-          node.argument.callee.name === 'writeFile') writer = node;
+          (node.argument.callee as Identifier).name === 'writeFile') writer = node;
       for (const value of Object.values(node)) if (Array.isArray(value)) value.forEach(findWriter);
       else if (value && typeof value === 'object') findWriter(value);
     };
@@ -547,16 +577,16 @@ test('both packed Model consumers copy their shared diagnostic without a checkou
 test('packed INFER metadata uses the same installed Local policy without reidentifying its Model', async () => {
   const script=readFileSync(new URL('./test-packed-single-infer.mjs',import.meta.url),'utf8');
   const tree=parseJavaScript(script,{ecmaVersion:'latest',sourceType:'module'});
-  let writer;
-  const declarations = new Map();
-  (function visit(node){if(!node||typeof node!=='object')return;
+  let writer: CallExpression | undefined;
+  const declarations = new Map<string, VariableDeclaration>();
+  (function visit(node: AnyNode){if(!node||typeof node!=='object')return;
     if(node.type==='VariableDeclaration'&&node.declarations.length===1&&
-        ['baseEnvironment','hostCapacityPolicy'].includes(node.declarations[0].id?.name)){
-      const name=node.declarations[0].id.name;
+        ['baseEnvironment','hostCapacityPolicy'].includes((node.declarations[0].id as Identifier)?.name)){
+      const name=(node.declarations[0].id as Identifier).name;
       assert.equal(declarations.has(name),false);declarations.set(name,node);
     }
-    if(node.type==='CallExpression'&&node.callee.name==='writeFile'&&
-        node.arguments[0]?.type==='CallExpression'&&node.arguments[0].callee.name==='join'&&
+    if(node.type==='CallExpression'&&(node.callee as Identifier).name==='writeFile'&&
+        node.arguments[0]?.type==='CallExpression'&&(node.arguments[0].callee as Identifier).name==='join'&&
         node.arguments[0].arguments.some(arg=>arg.type==='Literal'&&arg.value==='base-environment.json')){
       assert.equal(writer,undefined);writer=node;
     }
@@ -564,26 +594,26 @@ test('packed INFER metadata uses the same installed Local policy without reident
     else if(value&&typeof value==='object')visit(value);
   })(tree);assert(writer);
   const wire=readFileSync(new URL('../spec/local-check-environment.json',import.meta.url),'utf8');
-  const originalPolicy=Object.freeze({}), moon={
+  const originalPolicy=Object.freeze({}), moon: FixturePolicyRuntime={
     clientLocalResourcePolicyOriginal(){return originalPolicy;},
-    clientLocalResourcePolicyRowCeiling(value){assert.equal(value,originalPolicy);return 203;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value){assert.equal(value,originalPolicy);return 65536n;},
-    clientProgramCheckEnvironment(value,cid){assert.equal(JSON.parse(value).evidence_bundle_cid,cid);return {};},
+    clientLocalResourcePolicyRowCeiling(value: object){assert.equal(value,originalPolicy);return 203;},
+    clientLocalResourcePolicyModelRequestByteCeiling(value: object){assert.equal(value,originalPolicy);return 65536n;},
+    clientProgramCheckEnvironment(value: string, cid: string){assert.equal(JSON.parse(value).evidence_bundle_cid,cid);return {};},
   };
-  const actualHost=selectInstalledLocalMaterializationEnvironment(moon,wire.trimEnd(),
+  const actualHost=selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime,wire.trimEnd(),
     JSON.parse(wire).host_policy_profile.capacity);
   assert.notEqual(JSON.parse(actualHost).host_policy_profile.capacity.max_model_request_bytes_per_item,
-    JSON.parse(selectInstalledLocalMaterializationEnvironment(moon,wire.trimEnd()))
+    JSON.parse(selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime,wire.trimEnd()))
       .host_policy_profile.capacity.max_model_request_bytes_per_item);
   const AsyncFunction=Object.getPrototypeOf(async function(){}).constructor;
   const bindings=['baseEnvironment','hostCapacityPolicy'].map(name=>{
-    const declaration=declarations.get(name);assert(declaration&&declaration.end<writer.start);
+    const declaration=declarations.get(name);assert(declaration&&declaration.end<writer!.start);
     return script.slice(declaration.start,declaration.end);
   }).join('\n');
   const produce=new AsyncFunction('root','repository','readFile','join','installedRuntime',
     'selectInstalledLocalMaterializationEnvironment',bindings+'\nreturn ('+
     script.slice(writer.arguments[1].start,writer.arguments[1].end)+');');
-  const prepared=await produce('/app','/repo',async(path,encoding)=>{
+  const prepared=await produce('/app','/repo',async(path: string, encoding: BufferEncoding)=>{
     assert.equal(path,join('/repo','spec/local-check-environment.json'));
     return encoding==='utf8'?wire:Buffer.from(wire);
   },join,moon,selectInstalledLocalMaterializationEnvironment);
@@ -599,10 +629,10 @@ test('packed INFER metadata uses the same installed Local policy without reident
     JSON.parse(raw.installation.environmentWire).model_task_contracts);
   const {evidence_bundle_cid: ignored,...changed}=JSON.parse(configured.installation.environmentWire);
   void ignored;
-  changed.host_policy_profile.capacity.max_effect_items++;
+  (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items++;
   assert.throws(()=>composeInstalledCheckEnvironment(moon,actualHost,actualHost,
     inferCanonical({...changed,evidence_bundle_cid:inferCid(changed)})), error=>{
-    assert.equal(error.code,'InstalledCheckEnvironmentConflict');assert.equal(error.cause,'EnvironmentBase');return true;
+    assert.equal((error as HookFault).code,'InstalledCheckEnvironmentConflict');assert.equal((error as HookFault).cause,'EnvironmentBase');return true;
   });
   const originalFailure=new Error('OriginalLocalPolicyUnavailable');
   await assert.rejects(produce('/app','/repo',async()=>wire,join,
@@ -615,7 +645,7 @@ test('packed composition Source publications retain the authored Host policy bef
   const base = JSON.parse(baseWire);
   // Explicit admission port: this checks the actual JS policy-composition
   // boundary and fixture identities, not native semantic or physical backing.
-  const moon = {clientProgramCheckEnvironment(wire, evidenceCid) {
+  const moon = {clientProgramCheckEnvironment(wire: string, evidenceCid: string) {
     const {evidence_bundle_cid: actual, ...body} = JSON.parse(wire);
     assert.equal(actual, evidenceCid);
     assert.equal(actual, contentCid(body));
@@ -630,37 +660,37 @@ test('packed composition Source publications retain the authored Host policy bef
       'omitting a Host policy retains the authored older fixture, not current policy');
     assert.notDeepEqual(unbound.host_policy_profile, base.host_policy_profile);
     assert.throws(() => composeInstalledCheckEnvironment(moon, baseWire, canonicalText(unbound)),
-      error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
     const {evidence_bundle_cid: ignored, ...differentHost} = structuredClone(base);
     void ignored;
     differentHost.host_policy_profile.capacity.max_relation_output_rows++;
     const differentHostWire = canonicalText({...differentHost,
       evidence_bundle_cid: contentCid(differentHost)});
     assert.throws(() => composeInstalledCheckEnvironment(moon, differentHostWire, canonicalText(unbound)),
-      error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
     const selected = await publicFixtureEnvironment(original, base.host_policy_profile);
     assert.deepEqual(selected.host_policy_profile, base.host_policy_profile);
     assert.notStrictEqual(selected.host_policy_profile, base.host_policy_profile);
     for (const key of Object.keys(unbound).filter(key =>
       !['host_policy_profile', 'evidence_bundle_cid'].includes(key))) {
-      assert.deepEqual(selected[key], unbound[key], key);
+      assert.deepEqual(selected[key as keyof typeof selected], unbound[key as keyof typeof unbound], key);
     }
     assert.deepEqual(original, before);
     const composed = composeInstalledCheckEnvironment(moon, baseWire, canonicalText(selected));
     assert.deepEqual(JSON.parse(composed).host_policy_profile, base.host_policy_profile);
     const changed = structuredClone(selected);
-    changed.host_policy_profile.capacity.max_effect_items++;
+    (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items++;
     delete changed.evidence_bundle_cid;
     changed.evidence_bundle_cid = contentCid(changed);
     assert.throws(() => composeInstalledCheckEnvironment(moon, baseWire, canonicalText(changed)),
-      error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+      error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
   }
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(script, {ecmaVersion: 'latest', sourceType: 'module'});
-  const calls = [];
-  (function visit(node) {
+  const calls: CallExpression[] = [];
+  (function visit(node: AnyNode) {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee.name === 'publicFixtureEnvironment') calls.push(node);
+    if (node.type === 'CallExpression' && (node.callee as Identifier).name === 'publicFixtureEnvironment') calls.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
       else if (value && typeof value === 'object') visit(value);
@@ -678,7 +708,7 @@ test('public check Source fixture preserves original declarations under its supp
   const before = structuredClone(source);
   const selected = readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8').trimEnd();
   const document = clientCheckSourceEnvironment(source, selected);
-  const moon = {clientProgramCheckEnvironment(wire, cid) {
+  const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {
     const {evidence_bundle_cid: actual, ...body} = JSON.parse(wire);
     assert.equal(actual, cid);assert.equal(actual, contentCid(body));return {};
   }};
@@ -698,17 +728,17 @@ test('public check Source fixture retains independently supplied Remote Effect p
   body.host_policy_profile.capacity.max_relation_output_rows += 1;
   const selected = canonicalText({...body, evidence_bundle_cid:contentCid(body)});
   const document = clientCheckSourceEnvironment(source, selected);
-  const moon = {clientProgramCheckEnvironment(wire, cid) {
+  const moon = {clientProgramCheckEnvironment(wire: string, cid: string) {
     assert.equal(JSON.parse(wire).evidence_bundle_cid, cid);return {};
   }};
   const composed = composeInstalledCheckEnvironment(moon, selected, canonicalText(document));
   assert.deepEqual(JSON.parse(composed).host_policy_profile, body.host_policy_profile);
   const changed = structuredClone(document);
-  changed.host_policy_profile.capacity.max_effect_items += 1;
+  (changed.host_policy_profile as {capacity: Record<string, number>}).capacity.max_effect_items += 1;
   delete changed.evidence_bundle_cid;
   const foreign = canonicalText({...changed, evidence_bundle_cid:contentCid(changed)});
   assert.throws(() => composeInstalledCheckEnvironment(moon, selected, foreign),
-    error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
   assert.deepEqual(source, original);
   for (const key of Object.keys(original).filter(key => !['host_policy_profile', 'evidence_bundle_cid'].includes(key))) {
     assert.strictEqual(document[key], source[key]);
@@ -717,7 +747,7 @@ test('public check Source fixture retains independently supplied Remote Effect p
 
 // Evaluate the existing CLI selection prelude, including its admission flags.
 // The expected cases below remain independently authored, never read from output.
-function fixtureSelection(script, flags, expression) {
+function fixtureSelection(script: string, flags: ScriptSelection, expression: string) {
   const start = script.indexOf('const admissionHttpsOnly = process.argv');
   const end = script.indexOf('const inferEnabled =');
   assert.ok(start >= 0 && end > start, 'complete registered CLI selection prelude');
@@ -730,7 +760,7 @@ test('the submitted JSON fixture binds only the newly published MappingRef', () 
   const original = structuredClone(compositionTemplate);
   const first = compositionProgram('fixture-mapping-first');
   const second = compositionProgram('fixture-mapping-second');
-  const update = program => program.stages.find(stage => stage.id === 'apply').effects.save.update;
+  const update = (program: ReturnType<typeof compositionProgram>) => (program.stages.find(stage => stage.id === 'apply')!.effects as {save: {update: {mapping: string}}}).save.update;
   assert.equal(update(first).mapping, 'fixture-mapping-first');
   assert.equal(update(second).mapping, 'fixture-mapping-second');
   update(first).mapping = update(second).mapping = '__PUBLICATION_MAPPING_REF__';
@@ -747,7 +777,7 @@ test('the authored text fixture binds only its published MappingRef', () => {
     assert(text.includes('MAX_OUTPUT_ROWS 10'));
     assert(text.includes('|> ASSERT UNIQUE BY (id)'));
     assert(text.includes('|> EFFECT save UPDATE'));
-    assert.equal(text.match(/WHERE id = id/gu).length, 2);
+    assert.equal(text.match(/WHERE id = id/gu)!.length, 2);
   }
   for (const mapping of ['', 'bad`reference', 'bad\nreference']) {
     assert.throws(() => compositionText(mapping));
@@ -756,7 +786,7 @@ test('the authored text fixture binds only its published MappingRef', () => {
 
 test('ordinary packed composition ships JSON and authored text with independent replay expectations', () => {
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  const selection = flags => fixtureSelection(script, flags, 'compositionCases');
+  const selection = (flags: ScriptSelection) => fixtureSelection(script, flags, 'compositionCases');
   assert.deepEqual(selection([]), ['source', 'infer', 'infer-model-approval', 'infer-text', 'infer-graph-node', 'infer-graph-edge', 'read-approval']);
   assert.deepEqual(selection(['--two-source-effect']), ['two-source']);
   assert.deepEqual(selection(['--composed-infer']), ['infer', 'infer-text']);
@@ -772,25 +802,25 @@ test('ordinary packed composition ships JSON and authored text with independent 
     'composed-infer-effect.expected.json', 'composed-infer-effect.aql.template']) {
     assert(script.includes("'" + name + "'"), 'isolated consumer must receive ' + name);
   }
-  assert.deepEqual(compositionExpectations.sourceReadSessions, [2, 0, 0, 0]);
+  assert.deepEqual((compositionExpectations as CompositionExpectation).sourceReadSessions, [2, 0, 0, 0]);
   assert.deepEqual(compositionExpectations.modelInputs, [100, 200]);
   // INFER outcome=ok refines the value to the original non-null success
   // contract (language.md INFER), including its required risk field.
   const classify = compositionTemplate.stages.find(stage => stage.id === 'classify');
-  assert.ok(classify.steps.some(step => JSON.stringify(step.filter) ===
+  assert.ok(classify!.steps.some(step => JSON.stringify((step as {filter?: unknown}).filter) ===
     JSON.stringify({eq: [{field: 'outcome'}, {literal: 'ok'}]})));
   for (const fields of [compositionExpectations.classifiedColumns, compositionExpectations.updateColumns]) {
-    assert.deepEqual(fields.find(field => field.name === 'risk').contract,
+    assert.deepEqual(fields.find(field => field.name === 'risk')!.contract,
       {type: 'string', nullable: false});
   }
-  assert.deepEqual(compositionExpectations.effectWriteCounts, [0, 0, 1, 1]);
-  assert.deepEqual(compositionExpectations.restartBoundaries,
+  assert.deepEqual((compositionExpectations as CompositionExpectation).effectWriteCounts, [0, 0, 1, 1]);
+  assert.deepEqual((compositionExpectations as CompositionExpectation).restartBoundaries,
     ['capture-waiting', 'approval-committed']);
 });
 
 test('Source approval narrowing preserves ordinary optional Effect pairs and restart outputs', () => {
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  const selection = flags => fixtureSelection(script, flags, 'optionalCases');
+  const selection = (flags: ScriptSelection) => fixtureSelection(script, flags, 'optionalCases');
   assert.deepEqual(selection([]), ['native-json', 'broad-text']);
   assert.deepEqual(selection(['--optional-effect-only']), ['native-json', 'broad-text']);
   for (const flag of ['--two-source-read-approval', '--two-source-effect',
@@ -839,7 +869,7 @@ test('packed Source approval preserves the credential Site account identity', ()
 
 test('packed Effect target reads keep distinct approval phases and independent provider counts', () => {
   const script = readFileSync(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
-  const select = flags => fixtureSelection(script, flags,
+  const select = (flags: ScriptSelection) => fixtureSelection(script, flags,
     '{targetReadApprovalEnabled, compositionCases, optionalCases}');
   assert.equal(select([]).targetReadApprovalEnabled, true);
   assert.deepEqual(select(['--target-read-approval']), {
@@ -867,13 +897,13 @@ test('Client preparation exposes runtime adapters and wire freshness as separate
   for (const name of ['client-distribution', 'client-distribution-callers', 'client-distribution-mutations']) {
     const steps = ids.map(id => jobs[name].steps.find(step => step.id === id));
     assert(steps.every(Boolean), name);
-    assert.deepEqual(steps.map(step => step.run), original);
+    assert.deepEqual(steps.map(step => step!.run!), original);
     for (const step of steps) {
-      assert.deepEqual(step.env, {TMPDIR: '${{ github.workspace }}/_build'});
-      assert.equal(step.if, undefined, 'default success prevents a later preparation stage from bypassing failure');
-      assert.equal(step['continue-on-error'], undefined);
+      assert.deepEqual(step!.env!, {TMPDIR: '${{ github.workspace }}/_build'});
+      assert.equal(step!.if!, undefined, 'default success prevents a later preparation stage from bypassing failure');
+      assert.equal(step!['continue-on-error'], undefined);
     }
-    const positions = steps.map(step => jobs[name].steps.indexOf(step));
+    const positions = steps.map(step => jobs[name].steps.indexOf(step!));
     assert(positions.every((value, index) => index === 0 || value > positions[index - 1]),
       'Preparation commands retain dependency order without requiring adjacent display steps');
   }
@@ -889,27 +919,27 @@ test('normal distribution executes all original Explanation consumers once after
   let consumer;
   for (const file of files) {
     readFileSync(new URL('../' + file, import.meta.url));
-    assert.equal(recipe.filter(command => command.split(/\s+/u).includes(file)).length, 1, file);
+    assert.equal(recipe.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1, file);
     const owners = Object.entries(jobs).flatMap(([name, value]) => (value.steps ?? [])
       .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({name, step})));
     assert.equal(owners.length, 1, file);
     assert.equal(owners[0].name, 'client-distribution');
     consumer ??= owners[0].step;
     assert.equal(owners[0].step, consumer);
-    assert.equal(consumer.run.split(/\s+/u).filter(value => value === file).length, 1, file);
+    assert.equal(consumer!.run!.split(/\s+/u).filter(value => value === file).length, 1, file);
   }
   const prerequisite = job.steps.find(step => step.id === 'distribution-preparation');
-  assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer));
-  assert.equal(consumer.if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
-  assert.equal(consumer['continue-on-error'], undefined);
-  assert.deepEqual(consumer.env, prerequisite.env);
+  assert(prerequisite && job.steps.indexOf(prerequisite) < job.steps.indexOf(consumer!));
+  assert.equal(consumer!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
+  assert.equal(consumer!['continue-on-error'], undefined);
+  assert.deepEqual(consumer!.env!, prerequisite.env);
   const directory = mkdtempSync(join(tmpdir(), 'actql-explanation-ci-command-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   writeFileSync(join(directory, 'node'),
     '#!/bin/sh\nprintf "%s\\n" "$@" > "$ACTQL_EXPLANATION_ARGS"\nexit "$ACTQL_EXPLANATION_STATUS"\n', {mode: 0o755});
   const argumentsFile = join(directory, 'args.txt');
   for (const status of [0, 73]) {
-    const actual = spawnSync('/bin/sh', ['-c', consumer.run], {cwd: root, encoding: 'utf8', timeout: 3000,
+    const actual: import('node:child_process').SpawnSyncReturns<string> = spawnSync('/bin/sh', ['-c', consumer!.run!], {cwd: root, encoding: 'utf8', timeout: 3000,
       env: {...process.env, PATH: directory, ACTQL_EXPLANATION_ARGS: argumentsFile,
         ACTQL_EXPLANATION_STATUS: String(status)}});
     assert.equal(actual.error, undefined); assert.equal(actual.signal, null);
@@ -932,19 +962,19 @@ for (const file of ['packages/explorer/test/static-explanation.actual.test.mjs',
       .filter(step => step.run?.split(/\s+/u).includes(file)).map(step => ({name, step})));
     assert.deepEqual(consumers.map(consumer => consumer.name), ['client-distribution-callers']);
     const [{step}] = consumers;
-    assert.equal(step.run.split(/\s+/u).filter(argument => argument === file).length, 1);
-    assert(prepare && callers.indexOf(prepare) < callers.indexOf(step));
-    assert.equal(step.if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
+    assert.equal(step!.run!.split(/\s+/u).filter(argument => argument === file).length, 1);
+    assert(prepare && callers.indexOf(prepare) < callers.indexOf(step!));
+    assert.equal(step!.if!, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
     assert.equal(step['continue-on-error'], undefined);
-    assert.deepEqual(step.env, prepare.env);
-    const local = original.flatMap((command, index) =>
+    assert.deepEqual(step!.env!, prepare.env);
+    const local = original.flatMap((command: string, index: number) =>
       command.split(/\s+/u).filter(argument => argument === file).map(() => index));
     assert.equal(local.length, 1);
     const prepareIndex = original.indexOf(prepare.run);
     assert(prepareIndex >= 0 && local[0] > prepareIndex);
     const runner = ['node', 'scripts/local-checks.mjs', 'test', 'node', '--'];
     assert.deepEqual(original[local[0]].split(/\s+/u).slice(0, runner.length), runner);
-    assert.deepEqual(step.run.split(/\s+/u).slice(0, runner.length), runner);
+    assert.deepEqual(step!.run!.split(/\s+/u).slice(0, runner.length), runner);
   });
 }
 
@@ -958,16 +988,16 @@ test('source-response custody has one same-environment normal Client owner', () 
   assert.deepEqual(owner[0].env, {TMPDIR: '${{ github.workspace }}/_build'});
   const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
     .scripts['check:distribution-client'].split(' && ');
-  assert.equal(local.filter(command => command.split(/\s+/u).includes(file)).length, 1);
+  assert.equal(local.filter((command: string) => command.split(/\s+/u).includes(file)).length, 1);
   assert(local.includes(owner[0].run));
 });
 
-const preparesRuntime = ({run = '', uses = ''}) =>
+const preparesRuntime = ({run = '', uses = ''}: WorkflowStep) =>
   /(?:^|\n)\s*(?:node scripts\/(?:build-runtime-packages|build-local-node-adapters)\.mjs(?:\s|$)|npm run build(?:\s|$)|moon build(?:\s|$))/u.test(run) ||
   /(?:^|\/)download-client-packages(?:$|@)/u.test(uses);
 
-function assertLintProfiles(step, enabledProfiles) {
-  const condition = (step.if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
+function assertLintProfiles(step: WorkflowStep, enabledProfiles: readonly string[]) {
+  const condition = (step!.if! ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, name) => `needs[${JSON.stringify(name)}]`);
   // These ordinary steps must keep Actions' implicit success() prerequisite;
   // a status override or continue-on-error could hide an earlier failure.
@@ -976,7 +1006,7 @@ function assertLintProfiles(step, enabledProfiles) {
   for (const profile of ['full', 'maintenance', 'focused-tests', 'draft', 'draft-focused', 'documentation']) {
     const enabled = runInNewContext(condition, {
       needs: {'select-targets': {outputs: {profile}}},
-      startsWith: (value, prefix) => value.startsWith(prefix),
+      startsWith: (value: string, prefix: string) => value.startsWith(prefix),
     }, {timeout: 100});
     assert.equal(enabled, enabledProfiles.includes(profile), profile);
   }
@@ -988,15 +1018,15 @@ test('source-only Client wire and scratch tests do not wait for a producer or ru
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only Client wire contracts');
   assert(step);
   assert.deepEqual(jobs.lint.needs, ['select-targets']);
-  assertLintProfiles(step, ['full']);
-  assert.equal(step.run, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.slice(0, 2).join(' '));
-  assert(!jobs.lint.needs.includes('client-packages'));
-  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step)).some(preparesRuntime));
-  const scratch = jobs.lint.steps.find(step => step.run === 'node --test scripts/owned-scratch.test.mjs');
+  assertLintProfiles(step!, ['full']);
+  assert.equal(step!.run!, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.slice(0, 2).join(' '));
+  assert(!jobs.lint.needs!.includes('client-packages'));
+  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step!)).some(preparesRuntime));
+  const scratch = jobs.lint.steps.find(step => step!.run! === 'node --test scripts/owned-scratch.test.mjs');
   assert(scratch);
   assertLintProfiles(scratch, ['full', 'maintenance', 'focused-tests']);
-  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step.run)
-    .map(step => ({name, command: step.run})));
+  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step!.run!)
+    .map(step => ({name, command: step!.run!})));
   for (const file of files) {
     const selected = owners.filter(owner => owner.command.split(/\s+/u).includes(file));
     assert.equal(selected.length, 1, file);
@@ -1014,11 +1044,11 @@ test('source-only evaluation tests have one early bounded CI owner', () => {
   const step = jobs.lint.steps.find(step => step.name === 'Test source-only INFER evaluation contracts');
   assert(step);
   assert.deepEqual(jobs.lint.needs, ['select-targets']);
-  assertLintProfiles(step, ['full', 'maintenance', 'focused-tests']);
-  assert.equal(step.run, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.join(' '));
-  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step)).some(preparesRuntime));
-  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step.run)
-    .map(step => ({name, command: step.run})));
+  assertLintProfiles(step!, ['full', 'maintenance', 'focused-tests']);
+  assert.equal(step!.run!, 'node scripts/local-checks.mjs test node --timeout-seconds 120 --kill-grace-seconds 5 -- ' + files.join(' '));
+  assert(!jobs.lint.steps.slice(0, jobs.lint.steps.indexOf(step!)).some(preparesRuntime));
+  const owners = ['lint', ...groups].flatMap(name => jobs[name].steps.filter(step => step!.run!)
+    .map(step => ({name, command: step!.run!})));
   const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
   for (const file of files) {
     const selected = owners.filter(owner => owner.command.split(/\s+/u).includes(file));
@@ -1060,7 +1090,7 @@ test('three-Source packed approval publishes three distinct bound input names', 
     {destination: fixture + 'mock-project.mjs', source: fixture + 'three-source-mock-project.mjs'},
     {destination: fixture + 'update.aql', source: fixture + 'three-source-update.aql'},
   ];
-  assert.deepEqual(staged.inputs.filter(input => input.sourcePath !== undefined)
+  assert.deepEqual((staged.inputs as (typeof staged.inputs[number] & {sourcePath?: string})[]).filter(input => input.sourcePath !== undefined)
     .map(({path, sourcePath}) => ({destination: path, source: sourcePath})), substitutions);
   for (const {destination, source} of substitutions) {
     const bytes = readFileSync(join(root, source));
@@ -1070,8 +1100,8 @@ test('three-Source packed approval publishes three distinct bound input names', 
   const {files, options} = packedRecordApprovalInvocation({...packedSelection, env: {}});
   assert.deepEqual(files, ['scripts/fixtures/packed-record-approval-mock.mjs']);
   assert.equal(options.expectedTests, 1);
-  assert.equal(options.env.ACTQL_RECORD_APPROVAL_MOCK_VARIANT, 'three-source');
-  assert.equal(options.env.ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS, '1');
+  assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_MOCK_VARIANT, 'three-source');
+  assert.equal((options.env as NodeJS.ProcessEnv).ACTQL_RECORD_APPROVAL_REMOVE_PROGRAMS, '1');
 });
 
 test('Client lanes cover local acceptance without positional command snapshots', () => {
@@ -1079,21 +1109,21 @@ test('Client lanes cover local acceptance without positional command snapshots',
     .scripts['check:distribution-client'].split(' && ');
   const partitions = Object.fromEntries(groups.filter(name =>
     name.startsWith('client-distribution')).map(name => [name, true]));
-  const preparation = command => /^node scripts\/(?:build-runtime-packages|build-local-node-adapters|generate-client-publication-wire|generate-client-host-wire)\.mjs(?: |$)/u.test(command);
+  const preparation = (command: string) => /^node scripts\/(?:build-runtime-packages|build-local-node-adapters|generate-client-publication-wire|generate-client-host-wire)\.mjs(?: |$)/u.test(command);
   const movedNative = new Set(['moon build --target native --release src/cmd/native_client',
     'node scripts/test-native-client.mjs']);
   // Node file ownership is independent of command grouping and file order.
   // Other actual entry points retain their complete invocation as the key.
-  const obligations = commands => commands.flatMap(command => {
+  const obligations = (commands: readonly string[]) => commands.flatMap((command: string) => {
     const direct = /^node --test (.+)$/u.exec(command);
     const bounded = /^node scripts\/local-checks\.mjs test node(?: --(?:timeout-seconds|kill-grace-seconds) \d+)* -- (.+)$/u.exec(command);
-    return direct || bounded ? (direct ?? bounded)[1].trim().split(/\s+/u).map(file => `test:${file}`)
+    return direct || bounded ? (direct ?? bounded)![1].trim().split(/\s+/u).map(file => `test:${file}`)
       : [command.trim()];
   });
-  const required = obligations(original.filter(command => !preparation(command) && !movedNative.has(command)));
+  const required = obligations(original.filter((command: string) => !preparation(command) && !movedNative.has(command)));
   const scheduled = obligations([...Object.keys(partitions).flatMap(runs), ...runs('lint'), ...runs('host')]);
   assert.equal(new Set(required).size, required.length, 'Local acceptance must not duplicate an obligation');
-  const gaps = required.flatMap(key => {
+  const gaps = required.flatMap((key: string) => {
     const count = scheduled.filter(value => value === key).length;
     return count === 1 ? [] : [`${count} owners: ${key}`];
   });
@@ -1110,7 +1140,7 @@ test('Client lanes cover local acceptance without positional command snapshots',
   assert.deepEqual(hooks['postcheck:distribution-client'].split(' && '),
     runs('client-distribution').slice(-2), 'local lifecycle and independent CI owners execute the same two commands once');
   assert.equal(hooks['check:otel-node'], 'npm ci --prefix packages/otel-node --ignore-scripts && node scripts/test-otel-node.mjs');
-  assert(jobs.client.needs.includes('native-cli-installed'));
+  assert(jobs.client.needs!.includes('native-cli-installed'));
   const installed = readFileSync(new URL('./ci-native-cli-installed.mjs', import.meta.url), 'utf8');
   assert(installed.includes("join(repository, 'scripts/test-native-client.mjs')"));
   assert(!jobs['client-distribution-packed'].steps.some(step => step.id === 'distribution-preparation'),
@@ -1129,12 +1159,12 @@ test('Client lanes cover local acceptance without positional command snapshots',
     assert.equal(approvalSteps.filter(step => step.id === id).length, 1, id);
   }
   for (const step of approvalSteps) {
-    const selection = authoredSelections.get(step.id);
+    const selection = authoredSelections.get(step.id!);
     let authoredEnvironment;
     if (selection !== undefined) {
       const path = `scripts/fixtures/kintone-approval/${selection.file}.case.json`;
       const fixture = JSON.parse(readFileSync(join(root, path), 'utf8'));
-      assert.equal(step.run, originalKintone.run);
+      assert.equal(step!.run!, originalKintone.run);
       assert.equal(fixture.review.kind, selection.kind);
       assert.equal(fixture.fixture.expected.before.target === null, selection.absent);
       assert.equal(fixture.fixture.expected.after.target === null, selection.kind === 'delete');
@@ -1143,22 +1173,22 @@ test('Client lanes cover local acceptance without positional command snapshots',
         ACTQL_RECORD_APPROVAL_RESULT_NAMES: JSON.stringify([fixture.read.resultName, fixture.effect.resultName]),
       };
     }
-    assert.deepEqual(step.env, {ACTQL_TEST_PRESERVE_SCRATCH: '1', ...authoredEnvironment});
-    assert.equal(step.if, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
+    assert.deepEqual(step!.env!, {ACTQL_TEST_PRESERVE_SCRATCH: '1', ...authoredEnvironment});
+    assert.equal(step!.if!, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
     assert.equal(step['continue-on-error'], undefined);
   }
   for (const name of Object.keys(partitions)) for (const step of jobs[name].steps.filter(step => step.name?.startsWith('Test ')))
-    assert.deepEqual(step.env, {TMPDIR: '${{ github.workspace }}/_build'});
+    assert.deepEqual(step!.env!, {TMPDIR: '${{ github.workspace }}/_build'});
   for (const name of groups.filter(name => name !== 'client-supported-versions')) {
     assert.equal(jobs[name].if, normal);
     assert.equal(jobs[name]['runs-on'], 'ubuntu-24.04');
     assert.equal(jobs[name]['timeout-minutes'], name === 'client-packed' ? 45 : name === 'client-model-packed' ? 20 : 30, name);
     if (name === 'client-packed') {
-      assert.equal(jobs[name].strategy['fail-fast'], false, 'no fail-fast sibling cancellation');
-      assert.deepEqual(jobs[name].strategy.matrix.group, ['connectors', 'infer', 'query-portable-1', 'query-portable-2', 'query-portable-3']);
+      assert.equal(jobs[name].strategy!['fail-fast'], false, 'no fail-fast sibling cancellation');
+      assert.deepEqual(jobs[name].strategy!.matrix.group, ['connectors', 'infer', 'query-portable-1', 'query-portable-2', 'query-portable-3']);
     } else if (name === 'client-model-packed') {
-      assert.equal(jobs[name].strategy['fail-fast'], false);
-      assert.deepEqual(jobs[name].strategy.matrix.node, ['22.22.0', '24']);
+      assert.equal(jobs[name].strategy!['fail-fast'], false);
+      assert.deepEqual(jobs[name].strategy!.matrix.node, ['22.22.0', '24']);
       const steps = jobs[name].steps;
       const inputs = steps.findIndex(step => step.id === 'client-inputs');
       const parent = steps.findIndex(step => step.name === 'Prepare the registered Model evidence parent');
@@ -1167,9 +1197,9 @@ test('Client lanes cover local acceptance without positional command snapshots',
       assert(inputs >= 0 && parent > inputs && consumers.length === 3 && consumers.every(index => index > parent));
       assert.equal(steps[parent].run, 'mkdir -- "$RUNNER_TEMP/client-model-packed"');
     } else if (name === 'client-distribution-mutations') {
-      assert.equal(jobs[name].strategy['fail-fast'], false);
+      assert.equal(jobs[name].strategy!['fail-fast'], false);
     } else assert.equal(jobs[name].strategy, undefined, 'no fail-fast sibling cancellation');
-    for (const step of jobs[name].steps.filter(step => step.run)) {
+    for (const step of jobs[name].steps.filter(step => step!.run!)) {
       let preparation;
       if (step.name?.startsWith('Test ')) {
         if (['client-packed', 'client-packed-composition', 'client-distribution-packed', 'client-model-packed'].includes(name)) preparation = 'client-inputs';
@@ -1178,9 +1208,9 @@ test('Client lanes cover local acceptance without positional command snapshots',
       if (name === 'client-packed' && step.id === 'table-python') preparation = 'client-inputs';
       if (name === 'client-model-packed' && step.name === 'Prepare the registered Model evidence parent') preparation = 'client-inputs';
       if (name === 'client-packed') {
-        const group = /matrix\.group == '([^']+)'/u.exec(step.if)?.[1];
-        assert(jobs[name].strategy.matrix.group.includes(group));
-        const terms = step.if.slice(3, -2).split('&&').map(term => term.trim()).sort();
+        const group = /matrix\.group == '([^']+)'/u.exec(step!.if!)?.[1];
+        assert(jobs[name].strategy!.matrix.group!.includes(group!));
+        const terms = step!.if!.slice(3, -2).split('&&').map(term => term.trim()).sort();
         const ownership = step.id === 'packed-query'
           ? "(matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3')"
           : `matrix.group == '${group}'`;
@@ -1192,7 +1222,7 @@ test('Client lanes cover local acceptance without positional command snapshots',
           ? ['!cancelled()', `steps.${preparation}.outcome == 'success'`] : []),
         ...(step.id === 'packed-table-source' ? ["steps.table-python.outcome == 'success'"] : [])].sort(),
         'matrix ownership retains the original preparation/current-cancellation barrier');
-      } else assert.equal(step.if, preparation
+      } else assert.equal(step!.if!, preparation
         ? '${{ !cancelled() && steps.' + preparation + ".outcome == 'success' }}" : undefined,
       'independent cases require their original successful preparation, not a previous case');
       assert.equal(step['continue-on-error'], undefined);
@@ -1211,15 +1241,15 @@ test('packed Native Graph binds both original producers without delaying the por
   assert.equal(job.name, 'client-packed (query-native)');
   assert.equal(job['runs-on'], 'ubuntu-24.04');
   assert.equal(job['timeout-minutes'], 45);
-  const gate = job.steps.find(step => step.run === 'node scripts/native-cli-ci-artifact.mjs');
+  const gate = job.steps.find(step => step!.run! === 'node scripts/native-cli-ci-artifact.mjs');
   const download = job.steps.find(step => step.id === 'native-inputs');
   const query = job.steps.find(step => step.id === 'packed-query-native');
   const producer = jobs['native-cli-installed'];
-  assert.equal(producer.outputs['artifact-id'], '${{ steps.native_evidence.outputs.artifact-id }}');
-  assert.equal(producer.steps.find(step => step.id === 'native_evidence').with.name,
+  assert.equal(producer!.outputs!['artifact-id'], '${{ steps.native_evidence.outputs.artifact-id }}');
+  assert.equal(producer.steps.find(step => step.id === 'native_evidence')!.with!.name,
     'native-cli-installed-${{ github.run_id }}-${{ github.run_attempt }}');
-  assert.equal(gate.env.ARTIFACT_ID, download.with['artifact-ids']);
-  assert.deepEqual(gate.env, {
+  assert.equal(gate!.env!.ARTIFACT_ID, download!.with!['artifact-ids']);
+  assert.deepEqual(gate!.env!, {
     ARTIFACT_ID: '${{ needs.native-cli-installed.outputs.artifact-id }}',
     ARTIFACT_RUN_ID: '${{ needs.native-cli-installed.outputs.artifact-run-id }}',
     ARTIFACT_RUN_ATTEMPT: '${{ needs.native-cli-installed.outputs.artifact-run-attempt }}',
@@ -1228,15 +1258,15 @@ test('packed Native Graph binds both original producers without delaying the por
     EXPECTED_RUN_ATTEMPT: '${{ github.run_attempt }}',
     EXPECTED_SOURCE_SHA: '${{ github.sha }}',
   });
-  assert(job.steps.indexOf(gate) < job.steps.indexOf(download));
-  assert(job.steps.indexOf(download) < job.steps.indexOf(query));
-  assert.equal(query.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.native-inputs.outcome == 'success' }}");
-  assert.equal(query.run, 'node scripts/test-packed-public-query.mjs --ci-part=native');
-  assert.equal(query.env.ACTQL_TEST_QUERY_TIMEOUT_MS, '1800000');
-  const upload = job.steps[job.steps.indexOf(query) + 1];
-  assert.equal(upload.if, "always() && steps.packed-query-native.outputs.evidence-directory != ''");
-  assert.equal(upload.with.name, 'packed-public-query-native-${{ github.sha }}');
-  assert(!job.steps.some(step => /clang|moon build/u.test(step.run ?? '')));
+  assert(job.steps.indexOf(gate!) < job.steps.indexOf(download!));
+  assert(job.steps.indexOf(download!) < job.steps.indexOf(query!));
+  assert.equal(query!.if!, "${{ !cancelled() && steps.client-inputs.outcome == 'success' && steps.native-inputs.outcome == 'success' }}");
+  assert.equal(query!.run!, 'node scripts/test-packed-public-query.mjs --ci-part=native');
+  assert.equal(query!.env!.ACTQL_TEST_QUERY_TIMEOUT_MS, '1800000');
+  const upload = job.steps[job.steps.indexOf(query!) + 1];
+  assert.equal(upload!.if!, "always() && steps.packed-query-native.outputs.evidence-directory != ''");
+  assert.equal(upload!.with!.name, 'packed-public-query-native-${{ github.sha }}');
+  assert(!job.steps.some(step => /clang|moon build/u.test(step!.run! ?? '')));
 });
 
 test('ordinary Local assets reuse tarballs while cold and external builds stay source-backed', () => {
@@ -1248,9 +1278,9 @@ test('ordinary Local assets reuse tarballs while cold and external builds stay s
   assert.equal(scripts['check:local-node-assets'],
     'npm run check:local-node-source-assets && node scripts/test-packed-local-node-assets.mjs');
   assert.equal(scripts['postcheck:local-node-assets'], 'node scripts/test-packed-sheets.mjs');
-  assert(jobs.host.steps.some(step => step.run === 'npm run check:local-node-source-assets'));
-  assert(!jobs.host.steps.some(step => step.run === 'npm run check:local-node-assets'));
-  assert(!jobs.host.needs.includes('client-packages'), 'source checks keep their independent start');
+  assert(jobs.host.steps.some(step => step!.run! === 'npm run check:local-node-source-assets'));
+  assert(!jobs.host.steps.some(step => step!.run! === 'npm run check:local-node-assets'));
+  assert(!jobs.host.needs!.includes('client-packages'), 'source checks keep their independent start');
   for (const file of ['test-packed-local-node-assets.mjs', 'test-packed-sheets.mjs']) {
     const body = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert(body.includes('packedClientPackage'));
@@ -1274,30 +1304,30 @@ test('one producer uploads only manifest and tarballs; consumers select its immu
   const toolchain = producer.steps.find(step => step.uses === './.github/actions/setup-toolchain');
   const compatTool = producer.steps.find(step => step.with?.['node-version'] === '24.21.0');
   const compat = producer.steps.find(step => step.run?.includes('ACTQL_NODE_ORDINARY_COMPATIBILITY_EXECUTABLE'));
-  const sdk = producer.steps.find(step => step.run === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps');
+  const sdk = producer.steps.find(step => step!.run! === 'npm ci --prefix packages/provider-ai-sdk --ignore-scripts --legacy-peer-deps');
   assert(toolchain && compatTool && compat && sdk);
   assert(producer.steps.indexOf(compatTool) < producer.steps.indexOf(compat));
   assert(producer.steps.indexOf(compat) < producer.steps.indexOf(toolchain));
   assert(producer.steps.indexOf(toolchain) < producer.steps.indexOf(sdk));
   assert(producer.steps.indexOf(sdk) < producer.steps.indexOf(required[0]));
   const upload = producer.steps.find(step => step.id === 'packages');
-  assert(producer.steps.indexOf(required[0]) < producer.steps.indexOf(upload));
-  assert.equal(upload.uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
-  assert.equal(upload.with.name, 'actql-client-packages-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
-  assert.equal(upload.with['if-no-files-found'], 'error');
-  assert.equal(upload.with['retention-days'], 7);
-  assert.deepEqual(upload.with.path.trim().split('\n'), [
+  assert(producer.steps.indexOf(required[0]) < producer.steps.indexOf(upload!));
+  assert.equal(upload!.uses, 'actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02');
+  assert.equal(upload!.with!.name, 'actql-client-packages-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
+  assert.equal(upload!.with!['if-no-files-found'], 'error');
+  assert.equal(upload!.with!['retention-days'], 7);
+  assert.deepEqual(upload!.with!.path.trim().split('\n'), [
     'packed-client-packages.json', ...CLIENT_PACKAGES
       .map(name => `actql-${name}-0.0.0-development.tgz`),
     'optional-provider/packed-client-packages.json',
     'optional-provider/actql-provider-ai-sdk-0.0.0-development.tgz',
   ].map(name => '${{ runner.temp }}/actql-client-packages/' + name));
-  assert.deepEqual(producer.outputs, {'artifact-id': '${{ steps.packages.outputs.artifact-id }}'});
+  assert.deepEqual(producer!.outputs!, {'artifact-id': '${{ steps.packages.outputs.artifact-id }}'});
   for (const name of consumers) {
     assert.deepEqual(jobs[name].needs, ['select-targets', 'client-packages']);
     const download = jobs[name].steps.find(step => step.name === 'Download the exact Client package artifact');
-    assert.equal(download.uses, './.github/actions/download-client-packages');
-    assert.deepEqual(download.with, {
+    assert.equal(download!.uses, './.github/actions/download-client-packages');
+    assert.deepEqual(download!.with!, {
       'artifact-id': '${{ needs.client-packages.outputs.artifact-id }}',
       path: '${{ runner.temp }}/actql-client-packages',
     });
@@ -1318,8 +1348,8 @@ test('packed evidence uploads remain always-on after their original command', ()
     assert.equal(upload.uses, './.github/actions/upload-packed-query-evidence');
     const group = id.includes('infer') ? 'infer' : id === 'packed-query' ? 'portable' : 'connectors';
     const selectedGroup = id === 'packed-query' ? "(matrix.group == 'query-portable-1' || matrix.group == 'query-portable-2' || matrix.group == 'query-portable-3')" : `matrix.group == '${group}'`;
-    assert.equal(upload.if, `${selectedGroup} && always() && steps.${id}.outputs.evidence-directory != ''`);
-    assert.deepEqual(upload.with, {
+    assert.equal(upload!.if!, `${selectedGroup} && always() && steps.${id}.outputs.evidence-directory != ''`);
+    assert.deepEqual(upload!.with!, {
       directory: '${{ steps.' + id + '.outputs.evidence-directory }}',
       name: id === 'packed-query' ? 'packed-public-${{ matrix.group }}-${{ github.sha }}' : name + '-${{ github.sha }}',
     });
@@ -1334,43 +1364,43 @@ test('required packed INFER selects the external provider on only the authentica
   const step = job.steps.find(step => step.id === 'packed-registered-external-provider');
   assert(step);
   const input = job.steps.find(step => step.id === 'client-inputs');
-  assert(input && job.steps.indexOf(input) < job.steps.indexOf(step));
+  assert(input && job.steps.indexOf(input) < job.steps.indexOf(step!));
   assert.equal(input.uses, './.github/actions/download-client-packages');
   assert.deepEqual(input.with, {
     'artifact-id': '${{ needs.client-packages.outputs.artifact-id }}',
     path: '${{ runner.temp }}/actql-client-packages',
   });
-  assert.equal(step.if, "${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
+  assert.equal(step!.if!, "${{ matrix.group == 'infer' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
   assert.equal(step['continue-on-error'], undefined);
   assert.equal(step['timeout-minutes'], 6);
-  assert.deepEqual(step.run.trimEnd().split('\n'), [
+  assert.deepEqual(step!.run!.trimEnd().split('\n'), [
     'test "${ACTQL_PACKED_CLIENT_PACKAGES:-}" = "$RUNNER_TEMP/actql-client-packages"',
     'node scripts/test-packed-provider-ai-sdk.mjs "$RUNNER_TEMP/packed-registered-external-provider" --registered-external-only',
   ]);
   const all = Object.values(jobs).flatMap(job => job.steps ?? []);
   assert.deepEqual(all.filter(step => step.run?.includes('--registered-external-only')), [step]);
-  const upload = job.steps[job.steps.indexOf(step) + 1];
-  assert.equal(upload.if, "${{ always() && matrix.group == 'infer' && steps.client-inputs.outcome == 'success' }}");
+  const upload = job.steps[job.steps.indexOf(step!) + 1];
+  assert.equal(upload!.if!, "${{ always() && matrix.group == 'infer' && steps.client-inputs.outcome == 'success' }}");
   const pinnedUpload = jobs['client-readme-packed'].steps.find(step =>
     step.name === 'Preserve actual functional outcomes and failures');
   assert(pinnedUpload);
   assert.equal(upload.uses, pinnedUpload.uses);
-  assert.equal(upload.with.name, 'packed-registered-external-provider-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
+  assert.equal(upload!.with!.name, 'packed-registered-external-provider-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.sha }}');
   const prefix = '${{ runner.temp }}/packed-registered-external-provider/';
-  assert.deepEqual(upload.with.path.trimEnd().split('\n'), [
+  assert.deepEqual(upload!.with!.path.trimEnd().split('\n'), [
     'summary.json', 'cases/*/packages/*packages.json', 'raw/*/*',
     'cases/registered-external/consumer/usage-original.json',
     'cases/registered-external/consumer/usage-receipt.json',
   ].map(path => prefix + path));
-  assert.equal(upload.with['if-no-files-found'], 'error');
+  assert.equal(upload!.with!['if-no-files-found'], 'error');
 });
 
 test('the original client check succeeds only when every producer and acceptance group succeeds', () => {
   assert.deepEqual(jobs.client.needs, acceptanceGroups);
-  assert.match(jobs.client.if, /always\(\)/u);
-  assert.match(jobs.client.if, /!\(needs\.client-packages\.result == 'skipped'/u);
-  assert(jobs.check.needs.includes('client'));
-  const script = jobs.client.steps[0].run;
+  assert.match(jobs.client.if!, /always\(\)/u);
+  assert.match(jobs.client.if!, /!\(needs\.client-packages\.result == 'skipped'/u);
+  assert(jobs.check.needs!.includes('client'));
+  const script = jobs.client.steps[0].run!;
   const results = Object.fromEntries(acceptanceGroups.map(name => [name, {result: 'success'}]));
   assert.equal(run(script, {RESULTS: JSON.stringify(results)}).status, 0);
   for (const name of acceptanceGroups) {
@@ -1399,32 +1429,32 @@ test('local commands remain available for each independently retryable group', (
 // Empty artifact-ids would make the upstream action select every artifact.
 // This guard also accepts the original producer ID in a consumer-only retry.
 test('download fails closed before the action for empty, malformed or multiple IDs', () => {
-  const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8'));
+  const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8')) as {runs: {using: string; steps: WorkflowStep[]}};
   assert.equal(action.runs.using, 'composite');
-  const guards = action.runs.steps.filter(step => Object.hasOwn(step.env ?? {}, 'ARTIFACT_ID'));
+  const guards = action.runs.steps.filter(step => Object.hasOwn(step!.env! ?? {}, 'ARTIFACT_ID'));
   const downloads = action.runs.steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
   assert.equal(guards.length, 1, 'The exact artifact ID has one required guard');
   assert.equal(downloads.length, 1, 'The original artifact is downloaded once');
   const [guard] = guards, [download] = downloads;
   assert(action.runs.steps.indexOf(guard) < action.runs.steps.indexOf(download));
-  assert.equal(guard.env.ARTIFACT_ID, '${{ inputs.artifact-id }}');
+  assert.equal(guard.env!.ARTIFACT_ID, '${{ inputs.artifact-id }}');
   assert.equal(guard.if, undefined);
   assert.equal(guard['continue-on-error'], undefined);
-  assert.equal(download.if, undefined, 'download requires the preceding guard to succeed');
+  assert.equal(download!.if!, undefined, 'download requires the preceding guard to succeed');
   assert.equal(download['continue-on-error'], undefined);
   assert.equal(download.uses, 'actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093');
-  assert.deepEqual(download.with, {'artifact-ids': '${{ inputs.artifact-id }}', path: '${{ inputs.path }}', 'merge-multiple': true});
+  assert.deepEqual(download!.with!, {'artifact-ids': '${{ inputs.artifact-id }}', path: '${{ inputs.path }}', 'merge-multiple': true});
   for (const id of ['', ' ', '0', '-1', '01', '1,2', '1\n2', 'undefined', '1.2', '1e3', '${{ missing }}']) {
-    assert.equal(run(guard.run, {ARTIFACT_ID: id}).status, 1, JSON.stringify(id));
+    assert.equal(run(guard.run!, {ARTIFACT_ID: id}).status, 1, JSON.stringify(id));
   }
   for (const attempt of ['1', '2']) {
-    assert.equal(run(guard.run, {ARTIFACT_ID: '987654321', GITHUB_RUN_ATTEMPT: attempt}).status, 0);
+    assert.equal(run(guard.run!, {ARTIFACT_ID: '987654321', GITHUB_RUN_ATTEMPT: attempt}).status, 0);
   }
 });
 
 test('runner-private package/cache environment is set only after successful download', t => {
-  const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8'));
-  const setters = action.runs.steps.filter(step => Object.hasOwn(step.env ?? {}, 'PACKAGES_PATH'));
+  const action = parse(readFileSync(new URL('../.github/actions/download-client-packages/action.yml', import.meta.url), 'utf8')) as {runs: {using: string; steps: WorkflowStep[]}};
+  const setters = action.runs.steps.filter(step => Object.hasOwn(step!.env! ?? {}, 'PACKAGES_PATH'));
   const downloads = action.runs.steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
   assert.equal(setters.length, 1, 'Verified package inputs have one environment publisher');
   assert.equal(downloads.length, 1);
@@ -1433,19 +1463,19 @@ test('runner-private package/cache environment is set only after successful down
     candidate.name === 'Prefetch the locked Local transport for offline installs');
   assert(prefetch);
   assert(action.runs.steps.indexOf(downloads[0]) < action.runs.steps.indexOf(prefetch));
-  assert(action.runs.steps.indexOf(prefetch) < action.runs.steps.indexOf(step));
+  assert(action.runs.steps.indexOf(prefetch) < action.runs.steps.indexOf(step!));
   assert.equal(prefetch.if, undefined);
   assert.equal(prefetch['continue-on-error'], undefined);
   assert.equal(prefetch.run,
     'node --experimental-strip-types scripts/prepare-packed-client-install-cache.mts "$RUNNER_TEMP/actql-npm-cache"');
-  assert.equal(step.if, undefined);
+  assert.equal(step!.if!, undefined);
   assert.equal(step['continue-on-error'], undefined);
-  assert.equal(step.env.PACKAGES_PATH, '${{ inputs.path }}');
+  assert.equal(step!.env!.PACKAGES_PATH, '${{ inputs.path }}');
   const scratch = mkdtempSync(join(tmpdir(), 'client-ci-env-'));
   t.after(() => rmSync(scratch, {recursive: true, force: true}));
   const environment = join(scratch, 'github-env');
   const packages = join(scratch, 'artifact');
-  assert.equal(run(step.run, {PACKAGES_PATH: packages, GITHUB_ENV: environment, RUNNER_TEMP: scratch}).status, 0);
+  assert.equal(run(step!.run!, {PACKAGES_PATH: packages, GITHUB_ENV: environment, RUNNER_TEMP: scratch}).status, 0);
   assert.equal(readFileSync(environment, 'utf8'),
     `ACTQL_PACKED_CLIENT_PACKAGES=${packages}\nACTQL_TEST_NPM_CACHE=${scratch}/actql-npm-cache\n`);
   for (const job of Object.values(jobs)) {
@@ -1491,12 +1521,12 @@ test('packed checkpoint observation covers the configured retry inside the origi
     assert.ok(actual.polls*actual.pollMs>=2*actual.retryMs);
     assert.ok(3*actual.polls*actual.pollMs<120000);
   }
-  for (const invalid of [undefined,0,-1,999,1000.5,20000]) assert.throws(()=>checkpointObservationSchedule(invalid));
+  for (const invalid of [undefined,0,-1,999,1000.5,20000]) assert.throws(()=>checkpointObservationSchedule(invalid as number));
 });
 
 test('packed checkpoint first diagnostic and public pending observations cannot overwrite each other', () => {
-  const records=[],events=[];
-  const record=(kind,data)=>checkpointObservationRecord(records,kind,data);
+  const records: CheckpointRecords=[],events: string[]=[];
+  const record=(kind: string,data: object)=>checkpointObservationRecord(records,kind,data);
   const observe=createCheckpointFaultObserver(records,record,name=>events.push(name+'\n'));
   record('first-lookup', {kind: 'held', state: 'resuming'});
   observe('resume_claimed', {generation: 1});
@@ -1505,10 +1535,10 @@ test('packed checkpoint first diagnostic and public pending observations cannot 
   observe('resume_claimed', {generation: 2});
   observe('run_observed', {});
   record('first-lookup', {kind: 'found'});
-  assert.deepEqual(records.find(item => item.kind === 'first-lookup').data, {kind: 'held', state: 'resuming'});
-  assert.deepEqual(records.find(item => item.kind === 'first-resume-failure').data,
+  assert.deepEqual(records.find(item => item.kind === 'first-lookup')!.data, {kind: 'held', state: 'resuming'});
+  assert.deepEqual(records.find(item => item.kind === 'first-resume-failure')!.data,
     {event: 'resume_failed', code: 'OriginalResumeFailure'});
-  assert.deepEqual(records.find(item => item.kind === 'resume-claim-after-failure').data, {generation: 2});
+  assert.deepEqual(records.find(item => item.kind === 'resume-claim-after-failure')!.data, {generation: 2});
   assert(records.some(item => item.kind === 'run-observed-after-failure'));
   assert.equal(records.some(item => item.kind === 'busy'), false, 'a held lookup is not a typed busy cause');
   assert.deepEqual(events, ['resume_claimed\n', 'resume_failed\n', 'sweep_failed\n',
@@ -1516,13 +1546,13 @@ test('packed checkpoint first diagnostic and public pending observations cannot 
 });
 
 test('packed checkpoint close records actual return and preserves the first pending failure', async () => {
-  const records = [], record = (kind, data) => records.push({kind, data});
-  let release;
-  const first = {close() {assert.equal(this, first); return new Promise(resolve => {release = resolve;});}};
+  const records: CheckpointRecords = [], record = (kind: string, data: object) => records.push({kind, data});
+  let release: (() => void) | undefined;
+  const first = {close() {assert.equal(this, first); return new Promise<void>(resolve => {release = resolve;});}};
   const closedClients=new WeakSet();
   const closing=closeCheckpointClient(first,closedClients,record,'first');
   assert.deepEqual(records, [{kind: 'close-attempt:first', data: {first: true}}]);
-  release(); await closing;
+  release!(); await closing;
   assert.deepEqual(records.at(-1), {kind: 'close-returned:first', data: {first: true}});
   const failure = Object.assign(new Error('same pending cleanup'), {code: 'ClientCleanupPending'});
   const pending = {close() {assert.equal(this, pending); throw failure;}};
@@ -1590,7 +1620,7 @@ test('packed checkpoint emitted codes retain only exact authored labels without 
 });
 
 test('packed checkpoint first dispatch hooks retain no capabilities and do not repeat', () => {
-  const records=[],events=[];
+  const records: CheckpointRecords=[],events: string[]=[];
   const observe=createCheckpointFaultObserver(records,
     (kind,data)=>checkpointObservationRecord(records,kind,data),name=>events.push(name+'\n'));
   const opaque = new Proxy({}, {get() {throw new Error('must not inspect original capability');}});
@@ -1604,7 +1634,7 @@ test('packed checkpoint first dispatch hooks retain no capabilities and do not r
 });
 
 test('packed checkpoint observes only the existing dispatch event and preserves its first DATA', () => {
-  const records=[];
+  const records: CheckpointRecords=[];
   const observe=createCheckpointDispatchObserver((kind,data)=>checkpointObservationRecord(records,kind,data));
   const opaque = new Proxy({}, {get() {throw new Error('must not read unrelated events');}});
   assert.equal(observe('resume_failed', opaque), undefined);
@@ -1619,8 +1649,8 @@ test('packed checkpoint observes only the existing dispatch event and preserves 
 test('Client distribution retains public foundation history for its unchanged historical SDK refusals', () => {
   const checkout = jobs['client-distribution'].steps.find(step =>
     step.uses?.startsWith('actions/checkout@'));
-  assert.equal(checkout.with['persist-credentials'], false);
-  assert.equal(checkout.with['fetch-depth'], 0);
+  assert.equal(checkout!.with!['persist-credentials'], false);
+  assert.equal(checkout!.with!['fetch-depth'], 0);
 });
 
 // Execute only the authored fixture's account guard. No runtime, Store,
@@ -1629,7 +1659,7 @@ test('synthetic held Salesforce fixture retains distinct Host observation and Ru
   const source = readFileSync(new URL('./fixtures/synthetic-historical-held-salesforce.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
   const definition = tree.body.find(node => node.type === 'FunctionDeclaration' &&
-    node.id.name === 'assertSyntheticSalesforceHostAccount');
+    (node.id as Identifier).name === 'assertSyntheticSalesforceHostAccount');
   assert(definition);
   const check = new Function('assert', source.slice(definition.start, definition.end) +
     ';return assertSyntheticSalesforceHostAccount;')(assert);
@@ -1648,9 +1678,9 @@ test('packed Checkpoint owner reads only the original Program named Results', ()
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
   let template;
-  (function visit(node) {
+  (function visit(node: AnyNode) {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked.includes('const installation = {')) {
+    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked!.includes('const installation = {')) {
       assert.equal(template, undefined); template = node;
     }
     for (const value of Object.values(node)) {
@@ -1662,8 +1692,8 @@ test('packed Checkpoint owner reads only the original Program named Results', ()
   const generated = new Function('hostCapacityPolicy', 'return (' +
     source.slice(template.start, template.end) + ');')({});
   const actor = parseJavaScript(generated, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declaration = name => actor.body.filter(node => node.type === 'VariableDeclaration')
-    .flatMap(node => node.declarations).find(node => node.id.name === name)?.init;
+  const declaration = (name: string) => actor.body.filter(node => node.type === 'VariableDeclaration')
+    .flatMap(node => node.declarations).find(node => (node.id as Identifier).name === name)?.init;
   const configuration = declaration('configuration'), tokens = declaration('tokens');
   assert(configuration && tokens);
   const userInfo = () => ({username: 'fixture-owner'});
@@ -1674,20 +1704,20 @@ test('packed Checkpoint owner reads only the original Program named Results', ()
   const configure = new Function('outcome', 'canonical', 'userInfo', 'process',
     'return (' + generated.slice(configuration.start, configuration.end) + ');');
   for (const [acquired, path] of [[false, '../packages/sdk/fixtures/values.json'],
-    [true, '../adapters/connectors/duckdb/node/examples/program.json']]) {
+    [true, '../adapters/connectors/duckdb/node/examples/program.json']] as const) {
     const original = JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
     const resources = [...Object.keys(original.results).map(name => 'result/' + name), 'run'].sort();
     const actorProcess = {env: {ACQUIRED: acquired ? '1' : '0'}};
     assert.equal(configure('missing', canonicalText, userInfo, actorProcess), undefined);
     for (const outcome of ['allow', 'deny', 'delegate']) {
       const account = JSON.parse(configure(outcome, canonicalText, userInfo, actorProcess));
-      const read = account.entries.find(entry => entry.entry_id === 'owner-run-result-read');
+      const read = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'owner-run-result-read');
       assert.deepEqual(read, {entry_id: 'owner-run-result-read', exclusions: [],
         connection: {any_of: ['actql-remote-host']}, operation: {any_of: ['read']},
         outcome: 'allow', principal: {any_of: [userInfo().username]},
         resource: {any_of: resources}});
       assert(!read.resource.any_of.includes('result/other'));
-      const write = account.entries.find(entry => entry.entry_id === 'run-acceptance');
+      const write = account.entries.find((entry: {entry_id: string}) => entry.entry_id === 'run-acceptance');
       assert.equal(write.outcome, outcome);
       assert.deepEqual(write.operation, {any_of: ['write']});
     }
@@ -1697,21 +1727,21 @@ test('packed Checkpoint owner reads only the original Program named Results', ()
 test('packed Checkpoint Source publication shares its explicit installed Host policy', async () => {
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const declarations = new Map();
+  const declarations = new Map<string, VariableDeclaration>();
   let publication, hostTemplate;
-  (function visit(node) {
+  (function visit(node: AnyNode) {
     if (!node || typeof node !== 'object') return;
     if (node.type === 'VariableDeclaration' && node.declarations.length === 1 &&
-        ['base', 'sourceBaseEnvironment', 'hostCapacityPolicy'].includes(node.declarations[0].id?.name)) {
-      const name = node.declarations[0].id.name;
+        ['base', 'sourceBaseEnvironment', 'hostCapacityPolicy'].includes((node.declarations[0].id as Identifier)?.name)) {
+      const name = (node.declarations[0].id as Identifier).name;
       assert.equal(declarations.has(name), false);
       declarations.set(name, node);
     }
     if (node.type === 'AssignmentExpression' && node.left.type === 'MemberExpression' &&
-        node.left.object.name === 'environment' && node.left.property.name === 'host_policy_profile') {
+        ((node.left as MemberExpression).object as Identifier).name === 'environment' && ((node.left as MemberExpression).property as Identifier).name === 'host_policy_profile') {
       assert.equal(publication, undefined); publication = node;
     }
-    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked.includes('const installation = {')) {
+    if (node.type === 'TemplateLiteral' && node.quasis[0].value.cooked!.includes('const installation = {')) {
       assert.equal(hostTemplate, undefined); hostTemplate = node;
     }
     for (const value of Object.values(node)) {
@@ -1730,7 +1760,7 @@ test('packed Checkpoint Source publication shares its explicit installed Host po
   }).join('\n');
   const prepare = new AsyncFunction('root', 'readFile', 'join', bindings +
     `\nreturn {sourceBaseEnvironment: ${baseName}, hostCapacityPolicy: typeof hostCapacityPolicy === 'undefined' ? undefined : hostCapacityPolicy};`);
-  const selected = await prepare('/app', async (path, encoding) => {
+  const selected = await prepare('/app', async (path: string, encoding: 'utf8') => {
     assert.equal(path, '/app/node_modules/@actql/local-node/spec/local-check-environment.json');
     assert.equal(encoding, 'utf8'); return wire;
   }, join);
@@ -1742,51 +1772,51 @@ test('packed Checkpoint Source publication shares its explicit installed Host po
   const generated = new Function('hostCapacityPolicy', 'return (' +
     source.slice(hostTemplate.start, hostTemplate.end) + ');')(selected.hostCapacityPolicy);
   const generatedTree = parseJavaScript(generated, {ecmaVersion: 'latest', sourceType: 'module'});
-  const installation = generatedTree.body.find(node => node.type === 'VariableDeclaration' &&
-    node.declarations[0].id.name === 'installation').declarations[0].init;
+  const installation = (generatedTree.body.find(node => node.type === 'VariableDeclaration' &&
+    (node.declarations[0].id as Identifier).name === 'installation') as VariableDeclaration).declarations[0].init;
   const options = new Function('process', 'configuration', 'tokens', 'decide', 'mark', 'readFileSync',
-    'return (' + generated.slice(installation.start, installation.end) + ');')(
+    'return (' + generated.slice(installation!.start, installation!.end) + ');')(
     {env: {STATE: '/state', ACQUIRED: '1'}, cwd: () => '/app'}, undefined, new Map(), undefined, () => {}, () => 'fixture-key');
   const originalPolicy = Object.freeze({});
-  const moon = {
+  const moon: FixturePolicyRuntime = {
     clientLocalResourcePolicyOriginal: () => originalPolicy,
-    clientLocalResourcePolicyRowCeiling(value) {assert.equal(value, originalPolicy); return 2097152;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value) {assert.equal(value, originalPolicy); return 65536n;},
+    clientLocalResourcePolicyRowCeiling(value: object) {assert.equal(value, originalPolicy); return 2097152;},
+    clientLocalResourcePolicyModelRequestByteCeiling(value: object) {assert.equal(value, originalPolicy); return 65536n;},
     clientProgramCheckEnvironment: () => ({}),
   };
-  const actualHost = selectInstalledLocalMaterializationEnvironment(moon, wire.trimEnd(), options.hostCapacityPolicy);
+  const actualHost = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, wire.trimEnd(), options.hostCapacityPolicy);
   const composed = composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(published));
   assert.deepEqual(JSON.parse(composed).host_policy_profile, published.host_policy_profile);
   assert.deepEqual(options.hostCapacityPolicy, selected.sourceBaseEnvironment.host_policy_profile.capacity);
-  const defaultHost = selectInstalledLocalMaterializationEnvironment(moon, wire.trimEnd());
+  const defaultHost = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, wire.trimEnd());
   assert.throws(() => composeInstalledCheckEnvironment(moon, defaultHost, defaultHost, canonicalText(published)),
-    error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
   const foreign = structuredClone(published);
   foreign.host_policy_profile.capacity.max_artifact_rows += 1;
   delete foreign.evidence_bundle_cid; foreign.evidence_bundle_cid = contentCid(foreign);
   assert.throws(() => composeInstalledCheckEnvironment(moon, actualHost, actualHost, canonicalText(foreign)),
-    error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+    error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
 });
 
 test('historical Checkpoint identities retain the same explicit Host policy', () => {
   const wrapper = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   assert.match(wrapper, /hostCapacityPolicy: installation\.hostCapacityPolicy,/);
-  const hash = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const hash = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   const originalRoot = '/original-selected-root', principalId = 'fixture-owner';
   const raw = JSON.parse(readFileSync(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8'))
     .host_policy_profile.capacity;
-  const expression = (source, name) => {
+  const expression = (source: string, name: string) => {
     const found = [];
-    (function visit(node) {
+    (function visit(node: AnyNode) {
       if (!node || typeof node !== 'object') return;
-      if (node.type === 'VariableDeclarator' && node.id?.name === name) found.push(node.init);
+      if (node.type === 'VariableDeclarator' && (node.id as Identifier)?.name === name) found.push(node.init);
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(visit);
         else if (value && typeof value === 'object') visit(value);
       }
     })(parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}));
     assert.equal(found.length, 1, name);
-    return source.slice(found[0].start, found[0].end);
+    return source.slice(found[0]!.start, found[0]!.end);
   };
   for (const name of ['values', 'query']) {
     const source = readFileSync(new URL(`./fixtures/synthetic-historical-held-${name}.mjs`, import.meta.url), 'utf8');
@@ -1809,11 +1839,11 @@ test('historical Checkpoint identities retain the same explicit Host policy', ()
   const values = readFileSync(new URL('./fixtures/synthetic-historical-held-values.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(values, {ecmaVersion: 'latest', sourceType: 'module'});
   const assignments = [];
-  (function visit(node) {
+  (function visit(node: AnyNode) {
     if (!node || typeof node !== 'object') return;
-    if (node.type === 'AssignmentExpression' && node.left.property?.name === 'capacity' &&
-        node.left.object.property?.name === 'host_policy_profile' &&
-        node.left.object.object?.name === 'environmentBody') assignments.push(node.right);
+    if (node.type === 'AssignmentExpression' && ((node.left as MemberExpression).property as Identifier | undefined)?.name === 'capacity' &&
+        (((node.left as MemberExpression).object as MemberExpression).property as Identifier | undefined)?.name === 'host_policy_profile' &&
+        (((node.left as MemberExpression).object as MemberExpression).object as Identifier | undefined)?.name === 'environmentBody') assignments.push(node.right);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
       else if (value && typeof value === 'object') visit(value);
@@ -1831,11 +1861,11 @@ test('historical Checkpoint identities retain the same explicit Host policy', ()
 test('packed Query Source Hosts and reopens retain the published fixture policy', async () => {
   const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  function nodes(tree, predicate) {
-    const found = [];
-    (function visit(node) {
+  function nodes<Type extends AnyNode>(tree: AnyNode, predicate: (node: AnyNode) => boolean): Type[] {
+    const found: Type[] = [];
+    (function visit(node: AnyNode) {
       if (!node || typeof node !== 'object') return;
-      if (predicate(node)) found.push(node);
+      if (predicate(node)) found.push(node as Type);
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(visit);
         else if (value && typeof value === 'object') visit(value);
@@ -1850,105 +1880,105 @@ test('packed Query Source Hosts and reopens retain the published fixture policy'
   const AsyncFunction = Object.getPrototypeOf(async function() {}).constructor;
   const prepare = new AsyncFunction('root', 'repository', 'readFile', 'join', 'assert', 'machineCid',
     source.slice(start, end) + '\nreturn sourceEnvironment;');
-  const published = await prepare('/app', root, async (path, encoding) => {
+  const published = await prepare('/app', root, async (path: string, encoding: 'utf8') => {
     assert.equal(encoding, 'utf8');
     if (path === '/app/node_modules/@actql/local-node/spec/local-check-environment.json') return baseWire;
     assert.equal(path, join(root, 'src/query_integration/query_amount_catalog_wbtest.mbt'));
     return readFile(path, encoding);
   }, join, assert, machineCid);
-  const profileBindings = nodes(tree, node => node.type === 'VariableDeclarator' &&
-    node.id.name === 'sourceProfilePath');
+  const profileBindings = nodes<VariableDeclarator>(tree, node => node.type === 'VariableDeclarator' &&
+    (node.id as Identifier).name === 'sourceProfilePath');
   assert.equal(profileBindings.length, 1);
-  assert.equal(profileBindings[0].init.callee.name, 'join');
-  assert.equal(profileBindings[0].init.arguments[1].value, 'source-profile.json');
-  const profiles = nodes(tree, node => node.type === 'CallExpression' && node.callee.name === 'writeFile' &&
+  assert.equal(((profileBindings[0].init as CallExpression).callee as Identifier).name, 'join');
+  assert.equal(((profileBindings[0].init as CallExpression).arguments[1] as Literal).value, 'source-profile.json');
+  const profiles = nodes<CallExpression>(tree, node => node.type === 'CallExpression' && (node.callee as Identifier).name === 'writeFile' &&
     node.arguments[0]?.type === 'Identifier' && node.arguments[0].name === 'sourceProfilePath');
   assert.equal(profiles.length, 1);
-  const profile = profiles[0].arguments[1].arguments[0];
-  const wireNode = profile.properties.find(property => property.key.name === 'checkEnvironmentWire').value;
+  const profile = (profiles[0].arguments[1] as CallExpression).arguments[0] as ObjectExpression;
+  const wireNode = (profile.properties.find(property => ((property as Property).key as Identifier).name === 'checkEnvironmentWire') as Property).value;
   const publishedWire = new Function('canonicalText', 'sourceEnvironment',
     'return (' + source.slice(wireNode.start, wireNode.end) + ');')(canonicalText, published);
-  const authorization = nodes(tree, node => node.type === 'VariableDeclarator' &&
-    node.id.name === 'remoteAuthorization');
+  const authorization = nodes<VariableDeclarator>(tree, node => node.type === 'VariableDeclarator' &&
+    (node.id as Identifier).name === 'remoteAuthorization');
   assert.equal(authorization.length, 1);
   const remoteAuthorization = new Function('userInfo',
-    'return (' + source.slice(authorization[0].init.start, authorization[0].init.end) + ');')(
+    'return (' + source.slice(authorization[0].init!.start, authorization[0].init!.end) + ');')(
     () => ({username: 'fixture-operator'}));
   const originalPolicy = Object.freeze({});
-  const moon = {
+  const moon: FixturePolicyRuntime = {
     clientLocalResourcePolicyOriginal: () => originalPolicy,
-    clientLocalResourcePolicyRowCeiling(value) {assert.equal(value, originalPolicy); return 2097152;},
-    clientLocalResourcePolicyModelRequestByteCeiling(value) {assert.equal(value, originalPolicy); return 65536n;},
+    clientLocalResourcePolicyRowCeiling(value: object) {assert.equal(value, originalPolicy); return 2097152;},
+    clientLocalResourcePolicyModelRequestByteCeiling(value: object) {assert.equal(value, originalPolicy); return 65536n;},
     clientProgramCheckEnvironment: () => ({}),
   };
   let checked = 0;
-  function checkOptions(text, node, policy, embedded) {
+  function checkOptions(text: string, node: AnyNode, policy: unknown, embedded: boolean) {
     const options = new Function('hostCapacityPolicy', 'root', 'join', 'sourceProfilePath', 'process',
       'remoteAuthorization', 'readFileSync',
       'return (' + text.slice(node.start, node.end) + ');')(policy, '/app', join, '/app/source-profile.json',
-      {env: {}, cwd: () => '/app'}, remoteAuthorization, (path, encoding) => {
+      {env: {}, cwd: () => '/app'}, remoteAuthorization, (path: string, encoding: 'utf8') => {
         assert.equal(path, 'remote-authorization.json'); assert.equal(encoding, 'utf8');
         return JSON.stringify(remoteAuthorization);
       });
     if (!embedded) assert.deepEqual(options.authorization, remoteAuthorization);
     const selected = embedded ? options.installation?.hostCapacityPolicy : options.hostCapacityPolicy;
-    const effective = selectInstalledLocalMaterializationEnvironment(moon, baseWire.trimEnd(), selected);
+    const effective = selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd(), selected);
     const composed = composeInstalledCheckEnvironment(moon, effective, effective, publishedWire);
     assert.deepEqual(JSON.parse(composed).host_policy_profile, published.host_policy_profile);
     assert.deepEqual(selected, published.host_policy_profile.capacity);
     checked++;
   }
-  const remote = nodes(tree, node => node.type === 'CallExpression' &&
-    node.callee.name === 'openInstalledRemoteHttpHost');
+  const remote = nodes<CallExpression>(tree, node => node.type === 'CallExpression' &&
+    (node.callee as Identifier).name === 'openInstalledRemoteHttpHost');
   assert.equal(remote.length, 1);
   checkOptions(source, remote[0].arguments[0], published.host_policy_profile.capacity, false);
   for (const file of ['smoke.mjs', 'restart.mjs', 'restart-remote-host.mjs']) {
-    const writers = nodes(tree, node => node.type === 'CallExpression' && node.callee.name === 'writeFile' &&
+    const writers = nodes<CallExpression>(tree, node => node.type === 'CallExpression' && (node.callee as Identifier).name === 'writeFile' &&
       node.arguments[0]?.type === 'CallExpression' && node.arguments[0].arguments.some(
         arg => arg.type === 'Literal' && arg.value === file));
     assert.equal(writers.length, 1);
-    const template = writers[0].arguments[1];
+    const template = writers[0].arguments[1] as TemplateLiteral;
     assert.equal(template.expressions.length, 0);
-    const text = template.quasis[0].value.cooked;
+    const text = template.quasis[0].value.cooked!;
     const actor = parseJavaScript(text, {ecmaVersion: 'latest', sourceType: 'module'});
     const bindings = actor.body.filter(node => node.type === 'VariableDeclaration' &&
-      node.declarations[0].id.name === 'hostCapacityPolicy');
+      (node.declarations[0].id as Identifier).name === 'hostCapacityPolicy');
     assert(bindings.length <= 1);
     const policy = bindings.length === 0 ? undefined : new Function('readFileSync',
-      text.slice(bindings[0].start, bindings[0].end) + '\nreturn hostCapacityPolicy;')((path, encoding) => {
+      text.slice(bindings[0].start, bindings[0].end) + '\nreturn hostCapacityPolicy;')((path: string, encoding: 'utf8') => {
       assert.equal(path, 'source-profile.json'); assert.equal(encoding, 'utf8');
       return JSON.stringify({checkEnvironmentWire: publishedWire});
     });
-    const calls = nodes(actor, node => node.type === 'CallExpression' &&
-      ['connect', 'runApplication', 'runAcquiredApplication', 'openInstalledRemoteHttpHost'].includes(node.callee.name) &&
+    const calls = nodes<CallExpression>(actor, node => node.type === 'CallExpression' &&
+      ['connect', 'runApplication', 'runAcquiredApplication', 'openInstalledRemoteHttpHost'].includes((node.callee as Identifier).name) &&
       node.arguments[0]?.type === 'ObjectExpression');
     for (const call of calls) {
-      const properties = call.arguments[0].properties;
-      const value = name => properties.find(property => property.key.name === name)?.value;
-      const embedded = call.callee.name !== 'openInstalledRemoteHttpHost';
-      if (embedded && (value('mode')?.value !== 'local' || value('endpoint') !== undefined)) continue;
+      const properties = (call.arguments[0] as ObjectExpression).properties as Property[];
+      const value = (name: string) => properties.find(property => (property.key as Identifier).name === name)?.value;
+      const embedded = (call.callee as Identifier).name !== 'openInstalledRemoteHttpHost';
+      if (embedded && ((value('mode') as Literal | undefined)?.value !== 'local' || value('endpoint') !== undefined)) continue;
       checkOptions(text, call.arguments[0], policy, embedded);
     }
   }
   assert.equal(checked, 7, 'initial, projection, acquired, variant and both restart Host openings');
   assert.throws(() => composeInstalledCheckEnvironment(moon,
-    selectInstalledLocalMaterializationEnvironment(moon, baseWire.trimEnd()),
-    selectInstalledLocalMaterializationEnvironment(moon, baseWire.trimEnd()), publishedWire),
-  error => error.code === 'InstalledCheckEnvironmentConflict' && error.cause === 'EnvironmentBase');
+    selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd()),
+    selectInstalledLocalMaterializationEnvironment(moon as LocalPolicyRuntime, baseWire.trimEnd()), publishedWire),
+  error => (error as HookFault).code === 'InstalledCheckEnvironmentConflict' && (error as HookFault).cause === 'EnvironmentBase');
 });
 
 // Actual SDK admission with explicit Host wire replies, not installed execution
 // or physical-stop acceptance. The callers are extracted from the packed scripts.
 test('packed terminal cancellation keeps the SDK attempt and original terminal fact separate', async t => {
-  const {connectInProcess} = await import('../packages/sdk/host-port.mjs');
+  const {connectInProcess} = await import('../packages/sdk/host-port.mjs') as {connectInProcess: SyncFixtureConnect};
   const source = readFileSync(new URL('./test-node-client-package.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const writer = tree.body.map(node => node.expression?.argument).find(node =>
-    node?.callee?.name === 'writeFile' && node.arguments[0]?.arguments?.some(
-      value => value.value === 'smoke.mjs'));
+  const writer = tree.body.map(node => ((node as ExpressionStatement).expression as AwaitExpression | undefined)?.argument as CallExpression | undefined).find(node =>
+    (node?.callee as Identifier | undefined)?.name === 'writeFile' && (node!.arguments[0] as CallExpression | undefined)?.arguments?.some(
+      value => (value as Literal).value === 'smoke.mjs'));
   assert(writer);
-  assert.equal(writer.arguments[1].expressions.length, 0);
-  const actor = writer.arguments[1].quasis[0].value.cooked;
+  assert.equal((writer.arguments[1] as TemplateLiteral).expressions.length, 0);
+  const actor = (writer.arguments[1] as TemplateLiteral).quasis[0].value.cooked!;
   const segments = [
     ['execution', "assert.deepEqual(rows, [{id: 1}, {id: 2}]);",
       "await assert.rejects(execution.result('answer').all({maxRows: 1}),"],
@@ -1961,7 +1991,7 @@ test('packed terminal cancellation keeps the SDK attempt and original terminal f
     const check = new Function('assert', name, 'return (async () => {' +
       actor.slice(start + before.length, end) + '})();');
     async function fixture({physicalStop = 'confirmed', foreign = false} = {}) {
-      const calls = [], ref = {namespaceId: 'packed-terminal',
+      const calls: string[] = [], ref = {namespaceId: 'packed-terminal',
         authorityScopeCid: 'sha256:' + 'a'.repeat(64), runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
       const client = await connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, body) {
         if (operation === 'connect') return {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
@@ -2001,22 +2031,22 @@ test('packed terminal cancellation keeps the SDK attempt and original terminal f
 });
 
 test('packed expired recovery supplies its original unresolved lookup before SDK submission', async t => {
-  const {connectInProcess} = await import('../packages/sdk/host-port.mjs');
+  const {connectInProcess} = await import('../packages/sdk/host-port.mjs') as {connectInProcess: SyncFixtureConnect};
   const {getSubmissionOutcome} = await import('../packages/sdk/index.mjs');
   const {submissionEpoch} = await import('../packages/sdk/submission-fixture.mjs');
   const source = readFileSync(new URL('./test-packed-client-checkpoint.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const writer = tree.body.map(node => node.expression?.argument).find(node =>
-    node?.callee?.name === 'writeFile' && node.arguments[0]?.arguments?.some(value => value.value === 'client.mjs'));
+  const writer = tree.body.map(node => ((node as ExpressionStatement).expression as AwaitExpression | undefined)?.argument as CallExpression | undefined).find(node =>
+    (node?.callee as Identifier | undefined)?.name === 'writeFile' && (node!.arguments[0] as CallExpression | undefined)?.arguments?.some(value => (value as Literal).value === 'client.mjs'));
   assert(writer);
-  assert.equal(writer.arguments[1].expressions.length, 0);
-  const actor = writer.arguments[1].quasis[0].value.cooked;
+  assert.equal((writer.arguments[1] as TemplateLiteral).expressions.length, 0);
+  const actor = (writer.arguments[1] as TemplateLiteral).quasis[0].value.cooked!;
   const body = parseJavaScript(actor, {ecmaVersion: 'latest', sourceType: 'module'});
-  const steps = body.body.flatMap(node => node.declarations ?? []).find(node => node.id.name === 'steps');
-  const method = steps.init.properties.find(node => node.key.name === 'recoveredAgain');
+  const steps = body.body.flatMap(node => (node as VariableDeclaration).declarations ?? []).find(node => (node.id as Identifier).name === 'steps');
+  const method = ((steps!.init as ObjectExpression).properties as Property[]).find(node => (node.key as Identifier).name === 'recoveredAgain')!;
   const recoveredAgain = new Function('as', 'assert', 'requestId', 'text', 'process',
     'return ({' + actor.slice(method.start, method.end) + '}).recoveredAgain;');
-  const calls = [], requestId = 'expired-original', text = '{"original":"historical input"}';
+  const calls: string[] = [], requestId = 'expired-original', text = '{"original":"historical input"}';
   const ref = {namespaceId: 'packed-recovery', authorityScopeCid: submissionEpoch.authorityScopeCid,
     runDefinitionCid: 'sha256:' + 'd'.repeat(64)};
   const client = await connectInProcess({mode: 'local', owner: 'local'}, {perform(operation, packet) {
@@ -2040,17 +2070,17 @@ test('packed expired recovery supplies its original unresolved lookup before SDK
   }});
   t.after(() => client.close());
   let originalLookup, submittedOptions;
-  const owner = {async lookupRequest(id) {assert.equal(id, requestId); return originalLookup = await client.lookupRequest(id);},
-    attach: reference => client.attach(reference), startSource(value, options) {
+  const owner = {async lookupRequest(id: string) {assert.equal(id, requestId); return originalLookup = await client.lookupRequest(id);},
+    attach: (reference: Parameters<typeof client.attach>[0]) => client.attach(reference), startSource(value: Parameters<typeof client.startSource>[0], options: Parameters<typeof client.startSource>[1]) {
       assert.equal(value, text); submittedOptions = options; return client.startSource(value, options);
     }};
-  await recoveredAgain(async token => {assert.equal(token, 'owner-token'); return owner;},
+  await recoveredAgain(async (token: string) => {assert.equal(token, 'owner-token'); return owner;},
     assert, requestId, text, {env: {EXPECT_STATUS: 'failed'}})();
-  assert.equal(submittedOptions.unresolvedHistory, originalLookup);
+  assert.equal(submittedOptions!.unresolvedHistory, originalLookup);
   assert.deepEqual(calls, ['lookup-request', 'attach', 'wait'], 'historical recovery never submits another intent');
   await assert.rejects(client.startSource(text, {format: 'json', requestId: 'ordinary-new-name'}), error => {
-    assert.equal(error.code, 'SubmissionPreparationFailed');
-    assert.deepEqual(getSubmissionOutcome(error).problem,
+    assert.equal((error as HookFault).code, 'SubmissionPreparationFailed');
+    assert.deepEqual((getSubmissionOutcome(error) as Extract<ReturnType<typeof getSubmissionOutcome>, {kind: 'preparation_failed'}>).problem,
       {code: 'ACTQL_E_DELEGATION_UNAVAILABLE', classification: 'operation_failed'});
     return true;
   });
@@ -2062,18 +2092,18 @@ test('computation cleanup keeps shared reservations and cumulative use', async (
   const source = await readFile(new URL('./test-packed-salesforce-source.mjs', import.meta.url), 'utf8');
   const declarations = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
   const functions = ['assertReleasedComputationCleanup', 'assertCompletedComputationCleanup']
-    .map(name => declarations.find(node => node.type === 'FunctionDeclaration' && node.id.name === name));
+    .map(name => declarations.find(node => node.type === 'FunctionDeclaration' && (node.id as Identifier).name === name));
   assert.ok(functions.every(Boolean));
-  const check = new Function('assert', functions.map(node => source.slice(node.start, node.end)).join('\n') +
+  const check = new Function('assert', functions.map(node => source.slice(node!.start, node!.end)).join('\n') +
     '; return assertCompletedComputationCleanup;')(assert);
-  const snapshot = (heldBytes, transferredBytes, planningWork) => ({resourceUsage: {
+  const snapshot = (heldBytes: string, transferredBytes: string, planningWork: string) => ({resourceUsage: {
     reservedExecutionBytes: '100', reservedRetentionBytes: '50', reservedTransferBytes: '10',
     heldBytes, transferredBytes, planningWork,
   }});
   const completed = snapshot('40', '3', '7'), pending = snapshot('20', '4', '8');
   const released = snapshot('0', '6', '9');
   check(completed, pending, released);
-  for (const key of ['transferredBytes', 'planningWork']) {
+  for (const key of ['transferredBytes', 'planningWork'] as const) {
     const regressedPending = structuredClone(pending);
     regressedPending.resourceUsage[key] = '0';
     assert.throws(() => check(completed, regressedPending, released));
@@ -2108,20 +2138,20 @@ test('distribution mutation matrix executes each unchanged script once after its
   assert.equal(tests[0].run, 'node scripts/${{ matrix.script }}');
   assert.equal(tests[0].if, "${{ !cancelled() && steps.distribution-preparation.outcome == 'success' }}");
   assert.equal(tests[0]['continue-on-error'], undefined);
-  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts['check:distribution-client'].split(' && ');
-  assert.deepEqual(expected.map(({script}) => tests[0].run.replace('${{ matrix.script }}', script)), local.slice(6, 10));
+  const local = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'].split(' && ');
+  assert.deepEqual(expected.map(({script}) => tests[0].run!.replace('${{ matrix.script }}', script)), local.slice(6, 10));
   assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
-  assert(jobs.client.needs.includes('client-distribution-mutations'));
+  assert(jobs.client.needs!.includes('client-distribution-mutations'));
 });
 
 // These actual Core/SQLite cases use the existing distribution runtime setup.
 test('Journal same-parent retention and current custody tests run once in distribution', () => {
-  const command = JSON.parse(readFileSync(new URL('../package.json', import.meta.url))).scripts['check:distribution-client'];
+  const command = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts['check:distribution-client'];
   const commands = runs('client-distribution');
   for (const path of ['adapters/host-node/client-request-journal-parent-budget.test.mjs',
     'adapters/host-node/client-submission-usage.test.mjs',
     'adapters/host-node/host-journal-schema-support.test.mjs']) {
-    assert.equal(command.split(/\s+/).filter(token => token === path).length, 1);
+    assert.equal(command.split(/\s+/).filter((token: string) => token === path).length, 1);
     assert.equal(commands.flatMap(value => value.split(/\s+/)).filter(token => token === path).length, 1);
     for (const consumer of consumers.filter(name => name !== 'client-distribution')) {
       assert.equal(runs(consumer).flatMap(value => value.split(/\s+/)).filter(token => token === path).length, 0);

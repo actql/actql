@@ -8615,3 +8615,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/packed-provider-ai-sdk.test.mjs
 /scripts/packed-provider-ai-sdk.test.d.mts
+
+/scripts/client-ci.test.mjs
+/scripts/client-ci.test.d.mts
+/scripts/test-packed-salesforce-source.mjs
+/scripts/test-packed-salesforce-source.d.mts

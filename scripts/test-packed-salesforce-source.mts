@@ -8,6 +8,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {appendFile, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -28,6 +29,26 @@ import {optionalEffectCases, optionalEffectFixtureFiles, optionalEffectExpectati
 import {admitCompositionRelease, compositionReleaseDirectory} from './composition-release-input.mjs';
 import {auditPackedPackages} from './packed-package-boundaries.mjs';
 import {runPackedCompositionChild} from './packed-composition-child.mjs';
+
+type ResourceUsage = {heldBytes: string; reservedExecutionBytes: string; transferredBytes: string; planningWork: string};
+type ComputationCustody = {resourceUsage: ResourceUsage};
+type RequestTrace = {method: string | undefined; path: string; body?: string};
+type CompositionExpectation = (typeof compositionExpectations | ReturnType<typeof graphCompositionExpectations>) & {
+  sourceReadSessions?: readonly unknown[];
+  effectWriteCounts?: readonly number[];
+  restartBoundaries?: readonly string[];
+};
+type SelectedOutput = {
+  temporaryRetention?: unknown; namedResultRetention?: unknown; installedSourceProfiles?: number;
+  resultPolicyOriginal?: unknown; recoveryHostPolicy?: string;
+};
+type RetainedResult = {name: string; rows: number};
+type SourceEnvironment = Awaited<ReturnType<typeof loadTwoSourceFixtures>>['environments'][string];
+type PublicEnvironment = Parameters<typeof publicFixtureEnvironment>[0];
+type CompositionSourceEnvironment = SourceEnvironment & PublicEnvironment;
+type ProfileEnvironment = NodeJS.ProcessEnv & {ACTQL_LOCAL_STATE_DIR: string};
+type Selection = {status: string; selectionBasis: unknown; selectedCandidate: unknown; nativeSupported: boolean; broadSupported: boolean};
+type GraphFamily = Parameters<typeof graphCompositionExpectations>[0];
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const releaseDirectory = compositionReleaseDirectory(process.argv.slice(2));
@@ -70,7 +91,7 @@ const targetReadApprovalExpected = JSON.parse(await readFile(join(repository,
 const orgId = '00D000000000001EAA';
 const token = 'packed-test-only-token';
 
-function run(command, args, cwd, env = {...process.env,
+function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = {...process.env,
   npm_config_cache: packedNpmCache(root)}) {
   const result = spawnSync(command, args, {cwd, env, encoding: 'utf8',
     timeout: command === 'npm' && args[0] === 'pack' ? 600000 : 120000});
@@ -84,12 +105,12 @@ function run(command, args, cwd, env = {...process.env,
 // A child that talks to the mock org served by this process: it must not
 // block this process's event loop.
 let childBoundary = {source: 'publication', protocol: 'local'};
-function runChild(script, env, args = [], expectedExit = 0) {
+function runChild(script: string, env: NodeJS.ProcessEnv, args: readonly string[] = [], expectedExit = 0) {
   return runPackedCompositionChild({script, cwd: root, env, args, expectedExit,
     ...childBoundary});
 }
 
-function assertReleasedComputationCleanup(completed, released) {
+function assertReleasedComputationCleanup(completed: ComputationCustody | undefined, released: ComputationCustody | undefined) {
   assert.ok(completed && released,
     'the same completed computation owner must report its actual release');
   assert.equal(released.resourceUsage.heldBytes, '0',
@@ -99,18 +120,18 @@ function assertReleasedComputationCleanup(completed, released) {
   // its later Preview read may also charge transfer and work. Neither that
   // progress nor cleanup may refund cumulative use. The caller separately
   // verifies original Model/Source call counts and no unapproved Effect send.
-  for (const name of ['transferredBytes', 'planningWork']) {
+  for (const name of ['transferredBytes', 'planningWork'] as const) {
     assert.ok(BigInt(released.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
       name + ' must not be refunded by cleanup');
   }
 }
 
-function assertCompletedComputationCleanup(completed, pending, released) {
+function assertCompletedComputationCleanup(completed: ComputationCustody | undefined, pending: ComputationCustody | undefined, released: ComputationCustody | undefined) {
   assert.ok(completed && pending && released,
     'the original completed computation must report pending and then actual release');
   assert.ok(BigInt(pending.resourceUsage.reservedExecutionBytes) > 0n);
   assertReleasedComputationCleanup(pending, released);
-  for (const name of ['transferredBytes', 'planningWork']) {
+  for (const name of ['transferredBytes', 'planningWork'] as const) {
     assert.ok(BigInt(pending.resourceUsage[name]) >= BigInt(completed.resourceUsage[name]),
       name + ' must not be refunded while cleanup is pending');
   }
@@ -122,12 +143,12 @@ const server = await (async () => {
     '-subj', '/CN=localhost',
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
   {cwd: root, stdio: 'ignore'});
-  const seen = [];
+  const seen: RequestTrace[] = [];
   // The current Name every target read answers; a test changes it to make
   // a Preview stale.
   const target = {name: 'prior-name', loseReply: false};
   const prefix = '/services/data/v62.0/';
-  const records = [1, 2, 3].map(index => ({Id: `a0000000000000${index}`,
+  const records: Record<string, string>[] = [1, 2, 3].map(index => ({Id: `a0000000000000${index}`,
     Name: `record-${index}`, External_Key__c: `key-${index}`}));
   const https = createServer({key: await readFile(join(root, 'org.key')),
     cert: await readFile(join(root, 'org.crt'))}, (request, response) => {
@@ -137,7 +158,7 @@ const server = await (async () => {
       response.writeHead(401).end();
       return;
     }
-    const json = value => {
+    const json = (value: unknown) => {
       response.writeHead(200, {'content-type': 'application/json'});
       response.end(JSON.stringify(value));
     };
@@ -170,17 +191,17 @@ const server = await (async () => {
     const record = ['Test_Record__c', 'Other_Record__c'].find(name =>
       request.url?.startsWith(`${prefix}sobjects/${name}/`));
     if (request.method === 'GET' && record !== undefined) {
-      const id = decodeURIComponent(request.url.slice(
+      const id = decodeURIComponent(request.url!.slice(
         `${prefix}sobjects/${record}/`.length));
       json({Id: id, Name: target.name, External_Key__c: id});
       return;
     }
     if (request.method === 'PATCH' && record !== undefined) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       request.on('data', chunk => chunks.push(chunk));
       request.on('end', () => {
         const text = Buffer.concat(chunks).toString('utf8');
-        seen.at(-1).body = text;
+        seen.at(-1)!.body = text;
         const body = JSON.parse(text);
         assert.deepEqual(Object.keys(body), ['Name']);
         if (target.loseReply) {
@@ -195,8 +216,8 @@ const server = await (async () => {
     }
     response.writeHead(404).end();
   });
-  await new Promise(resolve => https.listen(0, '127.0.0.1', resolve));
-  return {seen, target, origin: `https://127.0.0.1:${https.address().port}`,
+  await new Promise<void>(resolve => https.listen(0, '127.0.0.1', resolve));
+  return {seen, target, origin: `https://127.0.0.1:${(https.address() as AddressInfo).port}`,
     close: () => new Promise(resolve => https.close(resolve))};
 })();
 
@@ -403,7 +424,7 @@ try {
   // Effect approval remains independent from this Model invocation approval.
   if (compositionCases.includes('infer-model-approval')) {
     const modelApprovalAccount = canonicalJson({...JSON.parse(effectAccount), entries:
-      JSON.parse(effectAccount).entries.map(entry => entry.entry_id === 'a-fixture-model'
+      JSON.parse(effectAccount).entries.map((entry: {entry_id: string; outcome: string}) => entry.entry_id === 'a-fixture-model'
         ? {...entry, outcome: 'delegate'} : entry)});
     await writeFile(join(root, 'model-approval-authorization.json'), JSON.stringify({
       ...JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8')),
@@ -433,7 +454,7 @@ try {
   await writeFile(join(root, 'effect-foreign.json'),
     JSON.stringify(alternateEffect));
   const targetReadAccount = canonicalJson({...JSON.parse(effectAccount), entries:
-    JSON.parse(effectAccount).entries.map(entry => entry.entry_id === 'target-read'
+    JSON.parse(effectAccount).entries.map((entry: {entry_id: string; outcome: string}) => entry.entry_id === 'target-read'
       ? {...entry, outcome: 'delegate'} : entry)});
   await writeFile(join(root, 'target-read-authorization.json'), JSON.stringify({
     ...JSON.parse(await readFile(join(root, 'authorization.json'), 'utf8')),
@@ -447,7 +468,7 @@ const published = await publishEffect();
 console.log(JSON.stringify(published.mappings.map(mapping =>
   [mapping.resource, mapping.kind])));
 `);
-  const effectEnvironment = {...childEnvironment};
+  const effectEnvironment: NodeJS.ProcessEnv = {...childEnvironment};
   effectEnvironment.ACTQL_LOCAL_EFFECT_PROFILE = join(root, 'effect.json');
   const effect = JSON.parse((await runChild('publish-effect.mjs',
     effectEnvironment)).trim());
@@ -495,7 +516,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
     fixture.rows = {...databaseRows, equal_content: databaseRows.left};
     for (const name of ['left', 'right']) {
       fixture.environments[name] = await publicFixtureEnvironment(
-        fixture.environments[name], hostBaseEnvironment.host_policy_profile);
+        fixture.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile) as CompositionSourceEnvironment;
     }
     const duckdb = createRequire(join(root,
       'node_modules/@actql/local-node/package.json'))('@duckdb/node-api');
@@ -539,7 +560,7 @@ console.log(JSON.stringify(published.mappings.map(mapping =>
         'adapters/host-node/fixtures/two-source'));
       for (const name of ['left', 'right']) {
         paired.environments[name] = await publicFixtureEnvironment(
-          paired.environments[name], hostBaseEnvironment.host_policy_profile);
+          paired.environments[name] as CompositionSourceEnvironment, hostBaseEnvironment.host_policy_profile) as CompositionSourceEnvironment;
       }
       const sources = await installTwoSourceFixtures({root: join(root,
         'optional-effect-sources'), fixture: paired, duckdb});
@@ -1347,7 +1368,7 @@ try {
   if (targetReadApprovalEnabled) for (const transport of ['local', 'https']) {
     childBoundary = {source: 'target-read', protocol: transport};
     server.target.name = 'prior-name';
-    const environment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
+    const environment: ProfileEnvironment = {...effectEnvironment, PACKED_RCE_TRANSPORT: transport,
       PACKED_TARGET_READ_APPROVAL: '1', NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_EFFECT_PROFILE: join(root, 'target-read-effect.json'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'target-read-' + transport)};
@@ -1358,7 +1379,7 @@ try {
       ['target-resume', ['1'], 'held'], ['target-answer', ['1'], 'approved'],
       ['target-resume', ['2'], 'held'], ['answer', [], 'approved'],
       ['resume', [], 'published'], ['recheck', [], 'published'],
-    ];
+    ] as const;
     const targetReads = [];
     const effectWrites = [];
     for (const [index, [step, args, expected]] of phases.entries()) {
@@ -1373,7 +1394,7 @@ try {
       assert.equal(effectWrites[index], targetReadApprovalExpected.effectWriteCounts[index]);
     }
     assert.deepEqual(server.seen.slice(before).filter(item => item.method === 'PATCH')
-      .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body)}))
+      .map(item => ({target: item.path.split('/').slice(-2).join('/'), body: JSON.parse(item.body!)}))
       .sort((a, b) => a.target.localeCompare(b.target)), targetReadApprovalExpected.writes);
     console.log('packed Effect target-read approval acceptance ' + JSON.stringify({
       transport, phases: phases.map(([step]) => step), targetReads, effectWrites,
@@ -1396,13 +1417,13 @@ try {
   const modelApproval = compositionKind === 'infer-model-approval';
   const twoSourceEffect = compositionKind === 'two-source' || sourceReadApproval;
   const graphFamily = compositionKind.startsWith('infer-graph-')
-    ? compositionKind.slice('infer-graph-'.length) : undefined;
-  const expectations = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
+    ? compositionKind.slice('infer-graph-'.length) as GraphFamily : undefined;
+  const expectations: CompositionExpectation = graphFamily ? graphCompositionExpectations(graphFamily) : compositionExpectations;
   const {updates:expectedUpdates,writes:expectedWrites,modelInputs:expectedModelInputs} = expectations;
   for (const transport of admissionHttpsOnly ? ['https'] : ['local', 'https']) {
     childBoundary = {source: compositionKind, protocol: transport};
     server.target.name = 'prior-name';
-    const rceEnvironment = {...effectEnvironment,
+    const rceEnvironment: NodeJS.ProcessEnv = {...effectEnvironment,
       PACKED_RCE_TRANSPORT: transport,
       PACKED_COMPOSED_INFER: composed ? '1' : '0',
       PACKED_TWO_SOURCE_EFFECT: twoSourceEffect ? '1' : '0',
@@ -1416,7 +1437,7 @@ try {
       NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
       ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport)};
     if (composed) delete rceEnvironment.ACTQL_LOCAL_SOURCE_PROFILE;
-    const rce = async (steps, id, environment = rceEnvironment) => {
+    const rce = async (steps: () => Promise<void>, id: string, environment = rceEnvironment) => {
       const readsBefore = queries();
       const held = (await runChild('effect-run.mjs', environment,
         ['rce-submit', id], composed ? 77 : 0)).trim();
@@ -1439,7 +1460,7 @@ try {
       'source-calls.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
     const modelCallsBefore = composed ? (await readFile(join(root,
       'model-calls.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
-    const effectWriteCounts = [];
+    const effectWriteCounts: number[] = [];
     const custodyBefore = inferEnabled ? (await readFile(join(root,
       'composition-custody.jsonl'), 'utf8')).trim().split('\n').filter(Boolean).length : 0;
     let normalResult;
@@ -1456,7 +1477,8 @@ try {
       const expectedReads = [2, 0, 0, 0, 0, 0];
       const expectedWriteCounts = [0, 0, 0, 0, 1, 1];
       const modelCalls = [];
-      const selectionOriginals = [];
+      const selectionOriginals: {runDefinitionCid: string; selectionCount: number;
+        selectionCid: string; inferExecutionContractCid: string}[] = [];
       let sourceObservations;
       for (const [index, phase] of phases.entries()) {
         const output = (await runChild('effect-run.mjs', rceEnvironment,
@@ -1484,13 +1506,13 @@ try {
         assert.equal(patches().length, expectedWriteCounts[index],
           phase.step + ': only separate Effect approval permits writes');
         const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
-        const database = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR,
+        const database = new DatabaseSync(join(rceEnvironment.ACTQL_LOCAL_STATE_DIR!,
           'requests/client-requests.sqlite3'), {readOnly: true});
         try {
           const retained = database.prepare(`SELECT run_admission_evidence_json, run_definition_wire
             FROM client_requests WHERE run_definition_cid = ?`).get(ref.runDefinitionCid);
           assert.ok(retained, phase.step + ': the original Run remains in request custody');
-          const original = JSON.parse(retained.run_admission_evidence_json).updateTargetRunOriginal;
+          const original = JSON.parse(retained.run_admission_evidence_json as string).updateTargetRunOriginal;
           assert.equal(typeof original?.materialsWire, 'string');
           const materials = JSON.parse(original.materialsWire);
           assert.equal(typeof materials.effect_target_selections_json, 'string');
@@ -1501,7 +1523,7 @@ try {
           assert(selections[0].effect_id === 'save', 'The selected UPDATE retains its original save occurrence');
           assert.equal(typeof materials.infer_execution_contract_json, 'string');
           assert.ok(materials.infer_execution_contract_json.length > 0);
-          const definition = JSON.parse(retained.run_definition_wire);
+          const definition = JSON.parse(retained.run_definition_wire as string);
           const observation = {runDefinitionCid: ref.runDefinitionCid, selectionCount: selections.length,
             selectionCid: definition.effect_target_selections_cid,
             inferExecutionContractCid: materials.infer_execution_contract_cid};
@@ -1515,7 +1537,7 @@ try {
         } finally { database.close(); }
       }
       assert.deepEqual(patches().map(item => ({id: item.path.split('/').at(-1),
-        body: JSON.parse(item.body)})), expectedWrites);
+        body: JSON.parse(item.body!)})), expectedWrites);
       const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
       const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line)).filter(item =>
@@ -1528,14 +1550,14 @@ try {
       const observation = {sourceRevision, transport, case: compositionKind,
         requestId: submission.requestId, submissionRef: submission.submissionRef, ref, submittedFormat: submission.format,
         submittedProgramSha256: createHash('sha256').update(submission.document).digest('hex'),
-        sourceReadSessions: sourceObservations.map(item => item.sourceReadSessions),
+        sourceReadSessions: sourceObservations!.map(item => item.sourceReadSessions),
         modelCalls, effectWriteCounts, selectionOriginals,
         modelCheckpointCid: JSON.parse(await readFile(join(root,
           'model-approval-checkpoint.json'), 'utf8')).checkpointCid,
         effectCheckpointCid: JSON.parse(await readFile(join(root,
           'model-effect-checkpoint.json'), 'utf8')).checkpointCid,
         writes: patches().map(item => ({id: item.path.split('/').at(-1),
-          body: JSON.parse(item.body)})), rows: normalResult.rows,
+          body: JSON.parse(item.body!)})), rows: normalResult.rows,
         restartBoundaries: boundaries};
       await appendFile(join(root, 'composition-acceptance.jsonl'), JSON.stringify(observation) + '\n');
       console.log('packed independent Model and Effect approval acceptance ' + JSON.stringify(observation));
@@ -1583,14 +1605,14 @@ try {
         const observation = observations[index];
         assert.equal(observation.sourceReadSessions,
           sourceReadApprovalExpected.sourceReadSessions[index]);
-        assert.deepEqual([...new Set(observation.sourceReadCommands.map(item => item.database))],
+        assert.deepEqual([...new Set(observation.sourceReadCommands.map((item: {database: string}) => item.database))],
           index === 0 ? [databases.left] : index === 2 ? [databases.right] : []);
         effectWriteCounts.push(patches().length);
         assert.equal(patches().length, sourceReadApprovalExpected.effectWriteCounts[index],
           phase.step + ': only separate Effect approval may authorize a physical write');
       }
       assert.deepEqual(patches().map(item => ({id: item.path.split('/').at(-1),
-        body: JSON.parse(item.body)})), expectedWrites);
+        body: JSON.parse(item.body!)})), expectedWrites);
       const modelInputs = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).slice(modelCallsBefore);
       assert.deepEqual(modelInputs, [], 'read/Compute/Effect profile installs no Model');
@@ -1613,10 +1635,10 @@ try {
         effectCheckpointCid: JSON.parse(await readFile(join(root,
           'source-effect-checkpoint.json'), 'utf8')).checkpointCid,
         sourceProviderOpenCounts,
-        sourceReadSessions: observations.map(item => item.sourceReadSessions),
+        sourceReadSessions: observations!.map(item => item.sourceReadSessions),
         modelInputs, effectWriteCounts,
         writes: patches().map(item => ({id: item.path.split('/').at(-1),
-          body: JSON.parse(item.body)})),
+          body: JSON.parse(item.body!)})),
         rows: normalResult.rows, columns: normalResult.columns,
         restartBoundaries: boundaries};
       await appendFile(join(root, 'composition-acceptance.jsonl'), JSON.stringify(observation) + '\n');
@@ -1640,7 +1662,7 @@ try {
       if (composed) {
         assert.deepEqual(done.rows, expectedUpdates);
         assert.deepEqual(patches().map(item => ({id: item.path.split('/').at(-1),
-          body: JSON.parse(item.body)})), expectedWrites);
+          body: JSON.parse(item.body!)})), expectedWrites);
       } else {
       assert.deepEqual([...done.rows].sort((a, b) => a.Id < b.Id ? -1 : 1), [
         {Id: 'a00000000000001', next_name: 'key-1-processed'},
@@ -1672,7 +1694,7 @@ try {
       const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
       const boundaries = (await readFile(join(root, 'restart-boundaries.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line))
-        .filter(item => item.transport === transport &&
+        .filter((item: {transport: string; ref: {runDefinitionCid: string; authorityScopeCid: string}; boundary: string}) => item.transport === transport &&
           item.ref.runDefinitionCid === ref.runDefinitionCid &&
           item.ref.authorityScopeCid === ref.authorityScopeCid);
       assert.deepEqual(boundaries.map(item => item.boundary),
@@ -1686,8 +1708,8 @@ try {
           submission.document).digest('hex'),
         sourceReadSessions, modelInputs, effectWriteCounts,
         writes: patches().map(item => ({id: item.path.split('/').at(-1),
-          body: JSON.parse(item.body)})), rows: normalResult.rows,
-        restartBoundaries: boundaries};
+          body: JSON.parse(item.body!)})), rows: normalResult.rows,
+        restartBoundaries: boundaries} as SelectedOutput & Record<string, unknown>;
       if (graphFamily) {
         assert.equal(submission.installedSourceProfiles, 0,
           'source-free Graph acceptance must not borrow an unused Source Policy');
@@ -1697,15 +1719,15 @@ try {
         const released = custody.find(item => item.name === 'effect_computation_cleanup_completed');
         assert.ok(released, 'the original owner confirms cleanup before the capture-waiting crash');
         assertReleasedComputationCleanup(completed, released);
-        assert.deepEqual(normalResult.retainedNamedResults.map(({name, rows}) => ({name, rows})),
+        assert.deepEqual(normalResult.retainedNamedResults.map(({name, rows}: RetainedResult) => ({name, rows})),
           [{name:'classified', rows:2}, {name:'updates', rows:1}]);
         observation.temporaryRetention = {cleanupConfirmed:true, resourceUsage:released.resourceUsage};
         observation.namedResultRetention = normalResult.retainedNamedResults;
         observation.installedSourceProfiles = submission.installedSourceProfiles;
-        const retained = readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR)
+        const retained = readTwoSourceJournal(rceEnvironment.ACTQL_LOCAL_STATE_DIR!)
           .find(row => row.run_definition_cid === ref.runDefinitionCid);
         assert.ok(retained, 'the same Run retains its accepted Policy dependency');
-        const evidence = JSON.parse(retained.run_admission_evidence_json);
+        const evidence = JSON.parse(retained.run_admission_evidence_json as string);
         assert.deepEqual(evidence.resultPolicyOriginal, graphResultDataPolicy,
           'restart uses the exact accepted Policy original, without a current Host binding');
         observation.resultPolicyOriginal = evidence.resultPolicyOriginal;
@@ -1716,7 +1738,7 @@ try {
       console.log('packed composition acceptance ' + JSON.stringify(observation));
     }
     if (graphFamily === 'node') {
-      const environment = {...rceEnvironment, PACKED_GRAPH_POLICY: 'absent',
+      const environment: ProfileEnvironment = {...rceEnvironment, PACKED_GRAPH_POLICY: 'absent',
         ACTQL_LOCAL_STATE_DIR: join(root, 'missing-graph-policy-' + transport)};
       const modelsBefore = await readFile(join(root, 'model-calls.jsonl'), 'utf8');
       const sourcesBefore = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
@@ -1756,7 +1778,7 @@ try {
         assert.equal(server.seen.filter(item => item.method === 'PATCH').length, writeBefore);
         if (graphFamily) {
           const observations = (await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
-            .slice(sourceBefore.length).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
+            .slice(sourceBefore!.length).trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
           assert.deepEqual(observations, [{sourceIo: 0, sourceReads: 0,
             sourceReadSessions: 0, sourceReadCommands: [], sourceProviderOpens: []}],
           'the refusal process records a snapshot but performs no Source I/O');
@@ -1779,7 +1801,7 @@ try {
         'rce-submission.json'), 'utf8'));
       const programSha256 = createHash('sha256').update(
         submission.document).digest('hex');
-      const unsupportedEnvironment = {...rceEnvironment,
+      const unsupportedEnvironment: ProfileEnvironment = {...rceEnvironment,
         ACTQL_LOCAL_STATE_DIR: join(root, 'unsupported-rce-' + transport)};
       delete unsupportedEnvironment.ACTQL_LOCAL_EFFECT_PROFILE;
       const providerBefore = server.seen.slice();
@@ -1821,7 +1843,7 @@ try {
       };
       const originalCustody = readCustody();
       const providerAtAcceptance = server.seen.slice();
-      const observeOriginal = async (step, environment = unsupportedEnvironment) => {
+      const observeOriginal = async (step: string, environment = unsupportedEnvironment) => {
         assert.equal((await runChild('effect-run.mjs', environment,
           [step, programSha256])).trim(), step);
         assert.deepEqual(server.seen, providerAtAcceptance,
@@ -1843,7 +1865,7 @@ try {
       assert.ok(originalIntent);
       const evidence = join(root, 'admission-custody-' + transport + '.json');
       await writeFile(evidence, JSON.stringify(originalCustody), {mode: 0o600});
-      const replaceIntentCid = value => {
+      const replaceIntentCid = (value: string) => {
         const database = new DatabaseSync(join(unsupportedEnvironment.ACTQL_LOCAL_STATE_DIR,
           'requests/client-requests.sqlite3'));
         try {
@@ -1858,7 +1880,7 @@ try {
         await observeOriginal('admission-unknown');
         assert.deepEqual(readCustody(), damagedCustody,
           'unknown custody cannot be repaired or recorded as a fresh unsupported rejection');
-      } finally { replaceIntentCid(originalIntent.intent_cid); }
+      } finally { replaceIntentCid(originalIntent.intent_cid as string); }
       assert.deepEqual(readCustody(), originalCustody);
       await observeOriginal('admission-replay');
       assert.deepEqual(readCustody(), originalCustody);
@@ -1910,14 +1932,15 @@ try {
       const completed = custody.find(item => item.name === 'effect_computation_completed');
       const pending = custody.find(item => item.name === 'effect_computation_cleanup_pending');
       const released = custody.filter(item => item.name === 'effect_computation_cleanup_completed').at(-1);
-      assertCompletedComputationCleanup(completed, pending, released);
+      assertCompletedComputationCleanup(completed as ComputationCustody | undefined,
+        pending as ComputationCustody | undefined, released as ComputationCustody | undefined);
       assert.equal((await runChild('effect-run.mjs', rceEnvironment,
         ['answer'], 77)).trim(), 'approved');
       for (let restart = 0; restart < 2; restart++) {
         assert.equal(JSON.parse((await runChild('effect-run.mjs', rceEnvironment,
           ['rce-resume'])).trim()).status, 'succeeded');
         assert.deepEqual(patches().slice(writesBeforePending).map(item => ({
-          id: item.path.split('/').at(-1), body: JSON.parse(item.body)})), expectedWrites);
+          id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})), expectedWrites);
       }
       const modelCalls = (await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line).score);
@@ -1945,7 +1968,7 @@ try {
           assert.equal(done.status, 'needs_reconciliation',
             'a lost Effect response cannot become success or an unconditional resend');
           assert.deepEqual(patches().slice(writesBeforeLost).map(item => ({
-            id: item.path.split('/').at(-1), body: JSON.parse(item.body)})), expectedWrites);
+            id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})), expectedWrites);
         }
       }, 'lost-reply');
       assert.deepEqual((await readFile(join(root, 'model-calls.jsonl'), 'utf8'))
@@ -1958,7 +1981,7 @@ try {
       for (const boundary of ['expired-checkpoint', 'current-denial',
         'valid-approval-after-answer-deadline']) {
         server.target.name = 'prior-name';
-        const environment = {...rceEnvironment,
+        const environment: ProfileEnvironment = {...rceEnvironment,
           ACTQL_LOCAL_STATE_DIR: join(root, 'rce-' + compositionKind + '-' + transport + '-' + boundary),
           ...(boundary !== 'current-denial'
             ? {PACKED_CHECKPOINT_TTL_MS: '30000'} : {})};
@@ -1994,7 +2017,7 @@ try {
             assert.equal(done.status, expectedStatus,
               'the same Run must respect the Checkpoint closure and current account');
             assert.deepEqual(patches().slice(writesBefore).map(item => ({
-              id: item.path.split('/').at(-1), body: JSON.parse(item.body)})),
+              id: item.path.split('/').at(-1), body: JSON.parse(item.body!)})),
             approved ? expectedWrites : [],
             'a closed unanswered Checkpoint or current denial cannot authorize a send');
           }
@@ -2005,7 +2028,7 @@ try {
         assert.deepEqual((await readFile(join(root, 'source-calls.jsonl'), 'utf8'))
           .trim().split('\n').filter(Boolean).slice(sourcesBefore)
           .map(line => JSON.parse(line).sourceReadSessions),
-        boundary === 'expired-checkpoint' ? expectations.sourceReadSessions.slice(0,3)
+        boundary === 'expired-checkpoint' ? expectations.sourceReadSessions!.slice(0,3)
           : expectations.sourceReadSessions);
         console.log('packed ' + transport + ' composed ' + boundary + ' → same Run with current authorization and no replay passed');
       }
@@ -2018,10 +2041,10 @@ try {
   // Reuse the dedicated Host, signed approval and durable restart driver.
   for (const kind of optionalCases) for (const transport of ['local', 'https']) {
     childBoundary = {source: 'optional-effect', protocol: transport};
-    const pair = [];
+    const pair: {rows: unknown; columns: unknown; selections: Selection[]}[] = [];
     for (const enabled of [false, true]) {
       server.target.name = 'prior-name';
-      const environment = {...effectEnvironment,
+      const environment: ProfileEnvironment = {...effectEnvironment,
         PACKED_RCE_TRANSPORT: transport, PACKED_COMPOSED_INFER: '1',
         PACKED_OPTIONAL_EFFECT_KIND: kind, PACKED_OPTIONAL_EFFECT_ENABLED: enabled ? '1' : '0',
         PACKED_COMPOSITION_PROFILES: 'optional-effect-' + kind + '-profiles.json',
@@ -2029,7 +2052,7 @@ try {
         NODE_EXTRA_CA_CERTS: join(root, 'org.crt'),
         ACTQL_LOCAL_STATE_DIR: join(root, 'optional-effect-' + kind + '-' + transport + '-' + enabled)};
       delete environment.ACTQL_LOCAL_SOURCE_PROFILE;
-      const lines = async name => (await readFile(join(root, name), 'utf8'))
+      const lines = async (name: string) => (await readFile(join(root, name), 'utf8'))
         .trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
       const sourceBefore = (await lines('source-calls.jsonl')).length;
       const selectionBefore = (await lines('optional-effect-selections.jsonl')).length;
@@ -2059,11 +2082,11 @@ try {
       assert.deepEqual(sourceCalls.map(item => item.sourceReadSessions), expected.sourceReadSessions);
       const databases = JSON.parse(await readFile(join(root, 'optional-effect-databases.json'), 'utf8'));
       const expectedDatabases = [databases.left, databases.right].sort();
-      assert.deepEqual([...new Set(sourceCalls[0].sourceReadCommands.map(item => item.database))].sort(),
+      assert.deepEqual([...new Set(sourceCalls[0].sourceReadCommands.map((item: {database: string}) => item.database))].sort(),
         expectedDatabases, 'both exact used Sources are read, once each');
       for (const database of expectedDatabases) {
-        assert.equal(new Set(sourceCalls[0].sourceReadCommands.filter(item => item.database === database)
-          .map(item => item.session)).size, 1);
+        assert.equal(new Set(sourceCalls[0].sourceReadCommands.filter((item: {database: string; session: string}) => item.database === database)
+          .map((item: {session: string}) => item.session)).size, 1);
       }
       for (const recovered of sourceCalls.slice(1)) {
         assert.deepEqual(recovered.sourceProviderOpens, []);
@@ -2082,15 +2105,15 @@ try {
           'Effect presence must preserve both provider eligibility judgments');
       }
       assert.deepEqual(writeCounts, expected.writeCounts);
-      const writes = patches().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body)}));
+      const writes = patches().map(item => ({id: item.path.split('/').at(-1), body: JSON.parse(item.body!)}));
       assert.deepEqual(writes, enabled ? optionalEffectExpectations.writes : []);
       const ref = JSON.parse(await readFile(join(root, 'effect-ref.json'), 'utf8'));
-      const boundaries = (await lines('restart-boundaries.jsonl')).filter(item => item.transport === transport &&
+      const boundaries = (await lines('restart-boundaries.jsonl')).filter((item: {transport: string; ref: {runDefinitionCid: string; authorityScopeCid: string}; boundary: string}) => item.transport === transport &&
         item.ref.runDefinitionCid === ref.runDefinitionCid && item.ref.authorityScopeCid === ref.authorityScopeCid);
       assert.deepEqual(boundaries.map(item => item.boundary), expected.restartBoundaries);
       for (const boundary of boundaries) assert.deepEqual(boundary.ref, ref);
       const submission = JSON.parse(await readFile(join(root, 'rce-submission.json'), 'utf8'));
-      const observation = {sourceRevision, kind, transport, effectEnabled: enabled,
+      const observation: {rows: unknown; columns: unknown; selections: Selection[]} & Record<string, unknown> = {sourceRevision, kind, transport, effectEnabled: enabled,
         requestId: submission.requestId, submissionRef: submission.submissionRef, ref, submittedFormat: submission.format,
         submittedProgramSha256: createHash('sha256').update(submission.document).digest('hex'),
         sourceReadSessions: sourceCalls.map(item => item.sourceReadSessions),
@@ -2102,7 +2125,7 @@ try {
     }
     assert.deepEqual(pair[0].rows, pair[1].rows);
     assert.deepEqual(pair[0].columns, pair[1].columns);
-    const eligibility = selection => ({status: selection.status, selectionBasis: selection.selectionBasis,
+    const eligibility = (selection: Selection) => ({status: selection.status, selectionBasis: selection.selectionBasis,
       selectedCandidate: selection.selectedCandidate,
       nativeSupported: selection.nativeSupported, broadSupported: selection.broadSupported});
     assert.deepEqual(pair[0].selections.map(eligibility), pair[1].selections.map(eligibility),
