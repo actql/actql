@@ -38,12 +38,13 @@ type Integration = {
   subjects: IntegrationSubject[];
 };
 type CheckRequirement = {context: string; appId: Nullable<number>; source: string};
-type CommitCheck = {id: number; name: string; appId: Nullable<number>; checkSuiteId: Nullable<number>;
+type CommitCheck = {id: Nullable<number>; name: Nullable<string>; url: Nullable<string>; appId: Nullable<number>; checkSuiteId: Nullable<number>;
   headSha: Nullable<string>; status: Nullable<string>; conclusion: Nullable<string>};
-type CommitStatus = {id: number; context: string; state: Nullable<string>};
+type CommitStatus = {id: Nullable<number>; context: Nullable<string>; state: Nullable<string>;
+  createdAt: Nullable<string>; url: Nullable<string>};
 type RevisionChecks = {sha: string; checksAvailable: boolean; statusesAvailable: boolean;
   checks: CommitCheck[]; statuses: CommitStatus[]};
-type RunJob = {id: number; name: Nullable<string>; checkRunUrl: Nullable<string>;
+type RunJob = {id: Nullable<number>; name: Nullable<string>; checkRunUrl: Nullable<string>;
   identityMatches: boolean; status: Nullable<string>; conclusion: Nullable<string>; url: Nullable<string>};
 type RunAttempt = {number: number; jobs: RunJob[]; workflowPath?: Nullable<string>;
   workflowId?: Nullable<number>; event?: Nullable<string>; headSha?: Nullable<string>;
@@ -51,7 +52,7 @@ type RunAttempt = {number: number; jobs: RunJob[]; workflowPath?: Nullable<strin
   evidenceComplete?: boolean};
 type Run = {id: number; latestAttempt: number; attempts: RunAttempt[]};
 type ObservedJob = Omit<RunJob, 'id'> & {
-  jobId: number; runId: number; attempt: number; latestAttempt: number;
+  jobId: Nullable<number>; runId: number; attempt: number; latestAttempt: number;
   workflowPath: Nullable<string>; workflowId: Nullable<number>; event: Nullable<string>;
   sourceSha: Nullable<string>; sourceMatch: string; prAssociation: string; prBaseMatch: string;
   checkSuiteId: Nullable<number>; evidenceComplete: boolean;
