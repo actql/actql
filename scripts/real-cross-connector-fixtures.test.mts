@@ -21,7 +21,7 @@ test('real route keeps the original SQL default and explicitly selects one publi
   assert.equal(aql.format, 'aql');
   assert.equal(aql.name, 'real-duckdb-gcs-joined-table-restart-aql');
   assert(Object.isFrozen(aql));
-  for (const key of ['document', 'duckdbDDL', 'duckdbRows', 'sourceSchema', 'expected']) {
+  for (const key of ['document', 'duckdbDDL', 'duckdbRows', 'sourceSchema', 'expected'] as const) {
     assert.equal(aql[key], control[key], key);
   }
 });
@@ -33,7 +33,7 @@ test('real route refuses malformed or multiple format selections before any inst
     assert.throws(() => realCrossConnectorFormat(args));
   }
   for (const format of ['', 'json', 'aql-text', 'AQL', null, {}, ['aql']]) {
-    assert.throws(() => selectRealCrossConnectorControl(format));
+    assert.throws(() => selectRealCrossConnectorControl(format as string));
   }
 });
 
@@ -82,11 +82,11 @@ test('real HTTPS entry refuses an inherited TLS-validation override before openi
   assert.match(result.stderr, /Unreviewed TLS override/u);
 });
 
-function missing(paths) {
+function missing(paths: readonly string[]) {
   const delivered = new Set(paths.map(path => resolve(root, path)));
   const pending = entries.map(path => resolve(root, path)), visited = new Set(), absent = [];
   while (pending.length) {
-    const file = pending.pop(); if (visited.has(file)) continue; visited.add(file);
+    const file = pending.pop()!; if (visited.has(file)) continue; visited.add(file);
     if (!delivered.has(file)) { absent.push(file); continue; }
     for (const match of readFileSync(file, 'utf8').matchAll(
       /(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) pending.push(resolve(dirname(file), match[2]));
@@ -118,7 +118,7 @@ test('independent real route fixes different read systems, original JOIN and one
   ]});
 });
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string): string => `sha256:${digit.repeat(64)}`;
 const previewExpected = {catalogCid: cid('1'), mappingCid: cid('2')};
 function originalReview() {
   return {artifactCid: cid('3'), bytes: Buffer.from(JSON.stringify({version: 'actql-effect-preview/0.1',
@@ -144,7 +144,7 @@ test('sealed Table review checks independent target and schema while retaining u
 });
 for (const fault of ['target', 'mapping', 'catalog', 'action', 'schema', 'artifact']) {
   test(`sealed Table review refuses substituted ${fault} before approval`, () => {
-    const review = originalReview(), body = JSON.parse(review.bytes), member = body.effects[0];
+    const review = originalReview(), body = JSON.parse(review.bytes as unknown as string), member = body.effects[0];
     const operation = member.changes[0].intended_changes.value;
     if (fault === 'target') member.target = 'connector://foreign/catalog';
     if (fault === 'mapping') member.resolved_mapping_contract_cid = cid('f');
@@ -168,7 +168,7 @@ test('real route isolates private npm configuration and checkout runtime variabl
     ACTQL_LOCAL_SOURCE_PROFILE: '/old/source', MOON_HOME: '/compiler', npm_config_registry: 'https://foreign.invalid/',
     NPM_CONFIG_USERCONFIG: '/foreign/config'};
   const env = realCrossConnectorEnvironment(base, {root: '/private/tmp/new-app', node: '/pinned/node/bin/node'});
-  assert.equal(env.HOME, base.HOME); assert.equal(env.npm_config_registry, 'https://registry.npmjs.org/');
+  assert.equal((env as NodeJS.ProcessEnv).HOME, base.HOME); assert.equal(env.npm_config_registry, 'https://registry.npmjs.org/');
   assert.equal(env.npm_config_userconfig, '/private/tmp/new-app/npmrc');
   assert.equal(env.npm_config_globalconfig, '/private/tmp/new-app/npmrc-global');
   for (const key of ['NODE_PATH','NODE_OPTIONS','NODE_EXTRA_CA_CERTS','ACTQL_LOCAL_SOURCE_PROFILE','ACTQL_REAL_CONNECTOR_FORMAT','MOON_HOME','NPM_CONFIG_USERCONFIG']) {
