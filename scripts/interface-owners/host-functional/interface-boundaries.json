@@ -3082,7 +3082,7 @@
                 "anchor": "test('completed Effect publication preserves its exact pending failure instead of entering interrupted completion', async () => {"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime retires capture cancelled before publication entry without replacing payload cleanup"
               },
               {
@@ -3518,7 +3518,7 @@
                 "anchor": "test('completed Effect publication preserves its exact pending failure instead of entering interrupted completion', async () => {"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime retires capture cancelled before publication entry without replacing payload cleanup"
               },
               {
@@ -12637,27 +12637,27 @@
                 "anchor": "existing publication start confirms only its"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime transfers through the actual Unknown return and commit validation"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime retries only failed managed retirement after original Unknown resolution"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime latches retry before synchronous original reconciliation reentry"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller forwards its original Index to the existing Store commit"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller retains only its newly acknowledged original Index"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller still reads an idempotent or different committed Index"
               },
               {
@@ -12665,11 +12665,11 @@
                 "anchor": "original Host commit lookup confirms its same native Index writer before reconciliation"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication original commit lookup keeps unresolved storage failure and actual lookup errors"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication original commit caller confirms once before real reconciliation and validation"
               },
               {
@@ -13077,27 +13077,27 @@
                 "anchor": "existing publication start confirms only its"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime transfers through the actual Unknown return and commit validation"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime retries only failed managed retirement after original Unknown resolution"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication computation lifetime latches retry before synchronous original reconciliation reentry"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller forwards its original Index to the existing Store commit"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller retains only its newly acknowledged original Index"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication caller still reads an idempotent or different committed Index"
               },
               {
@@ -13105,11 +13105,11 @@
                 "anchor": "original Host commit lookup confirms its same native Index writer before reconciliation"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication original commit lookup keeps unresolved storage failure and actual lookup errors"
               },
               {
-                "path": "adapters/host-common/publication-yield.test.mjs",
+                "path": "adapters/host-common/publication-yield.test.mts",
                 "anchor": "publication original commit caller confirms once before real reconciliation and validation"
               },
               {

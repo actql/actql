@@ -1579,6 +1579,8 @@ target/
 /adapters/host-common/managed-site-transfer.test.d.mts
 /adapters/host-common/publication-contract-control.test.mjs
 /adapters/host-common/publication-contract-control.test.d.mts
+/adapters/host-common/publication-yield.test.mjs
+/adapters/host-common/publication-yield.test.d.mts
 /adapters/host-common/durable-result-payload.mjs
 /adapters/host-common/durable-result-payload.d.mts
 /adapters/host-common/durable-result-payload.test.mjs
