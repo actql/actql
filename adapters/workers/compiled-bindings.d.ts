@@ -17,6 +17,23 @@ declare module '*_build/workers/modules/fixture.mjs' {
   type Handle<Kind extends string> = import('../../packages/run-host-core/workers-finite.d.ts').WorkersFiniteHandle<Kind>;
   type Setup = Parameters<ReturnType<Finite>['withExecution']>[0];
   export function instantiate(hashSeed: number): Runtime & Readonly<{
+    prepareWorkersScenario(rows: readonly string[], nullable: boolean, maxRows: number, filter: string): unknown;
+    workersScenarioHost(scenario: unknown): Setup;
+    closeWorkersScenario(scenario: unknown): void;
+    workersOutputIdentity(output: unknown): string;
+    workersOutputRows(output: unknown): number;
+    workersFailureText(cause: unknown): string;
+    workersArithmeticFailure(scenario: unknown): number[];
+    workersRejectInvalidProgram(): unknown;
+    workersForeignDispatch(): unknown;
+    prepareAsyncScenario(): unknown;
+    asyncScenarioHost(scenario: unknown): Setup;
+    beginAsyncProbe(setup: unknown, task: unknown): unknown;
+    executeAsyncProbe(work: unknown): unknown;
+    settleAsyncProbe(work: unknown): unknown;
+    completeAsyncProbe(work: unknown): unknown;
+    closeAsyncProbe(work: unknown): unknown;
+    closeAsyncScenario(scenario: unknown): void;
     workersFiniteFixtureContracts(): unknown;
     workersFiniteFixtureExecution(): Parameters<Finite>[1]['execution'];
     workersFiniteFixtureOriginal(program: Open[0], compilation: Open[1]): Handle<'fixture-run'>;

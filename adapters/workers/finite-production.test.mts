@@ -5,9 +5,14 @@ import {buildFiniteRuntime} from './build.mjs';
 import {checkWorkersArtifact} from './artifact.mjs';
 import {createTestRuntime} from './runtime.mjs';
 import {finiteOriginalMaterials} from './finite-runtime-fixture.mjs';
+import type {createWorkersFiniteRuntime} from './finite-runtime.mjs';
+import type {runtimeCore} from '../host-common/runtime-core.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument,
   finiteNumericProfileCid} from '../../packages/run-host-core/fixtures/finite-expression.mjs';
 
+type RuntimeFactory = typeof createWorkersFiniteRuntime;
+type OriginalMaterials = ReturnType<typeof finiteOriginalMaterials>;
+type ExportControl = ReturnType<typeof runtimeCore>['outputExportControl'];
 const limits = {
   maxResultFields: 10, maxResultMappingWork: 10000, maxResultOrderWork: 10000,
   maxResultWorkspaceEntries: 1000, maxRows: 100, maxValueNodes: 10000,
@@ -18,11 +23,14 @@ const limits = {
   maxSchemaNodes: 1000, maxSchemaDepth: 100, maxBatchBytes: 32,
 };
 
+type ExportLimits = typeof limits;
+
 // This test crosses a serialized boundary from a separate original request
 // Owner into the production artifact; no fixture handle enters the installation.
-async function consumeOriginal(createRuntime, input, limits) {
+async function consumeOriginal(createRuntime: RuntimeFactory, input: OriginalMaterials, limits: ExportLimits) {
   const {host, core, createAuthorizationGate} = createRuntime(19, input.configuration);
   if (host.core !== core) throw new Error('SplitRuntimeCore');
+  const exportControl = core.outputExportControl as ExportControl;
   const gate = createAuthorizationGate({configuration: JSON.stringify({
     version: 'actql-execution-account-config/0.1', account_id: 'production-test',
     entries: [{entry_id: 'finite', outcome: 'allow', principal: {any_of: ['tester']},
@@ -35,19 +43,19 @@ async function consumeOriginal(createRuntime, input, limits) {
     const setup = host.open(restored.preparation,
       {...restored, ledger: host.createLedger()}, gate);
     return await host.withExecution(setup, gate, async () => {
-      const exported = await core.outputExportControl.beginResult(setup, 0, limits);
+      const exported = await exportControl.beginResult(setup, 0, limits);
       try {
         let wire = '';
         while (true) {
-          const next = core.outputExportControl.advance(exported, 8);
-          if (next.issue !== undefined) throw new Error(next.issue);
+          const next = exportControl.advance(exported, 8);
+          if (next.issue !== undefined) throw new Error(next.issue as string);
           if (next.batch !== undefined) wire += next.batch;
           if (next.complete) break;
         }
-        wire += core.outputExportControl.finish(exported);
-        return {rows: JSON.parse(wire), identity: core.outputExportControl.identity(exported),
-          measurement: core.outputExportControl.measurement(exported)};
-      } finally { core.outputExportControl.cancel(exported); }
+        wire += exportControl.finish(exported);
+        return {rows: JSON.parse(wire), identity: exportControl.identity(exported),
+          measurement: exportControl.measurement(exported)};
+      } finally { exportControl.cancel(exported); }
     });
   } finally { gate.close(); }
 }
@@ -55,7 +63,7 @@ async function consumeOriginal(createRuntime, input, limits) {
 test('production finite artifact admits original materials from a separate link unit on Node and workerd', async () => {
   const artifact = await buildFiniteRuntime();
   const url = new URL('../../_build/workers/finite-runtime.mjs', import.meta.url);
-  const {createWorkersFiniteRuntime} = await import(url.href);
+  const {createWorkersFiniteRuntime} = await import(url.href) as {createWorkersFiniteRuntime: RuntimeFactory};
   const input = finiteOriginalMaterials({rows: [{id: 8}, {id: null}, {id: 3}], nullable: true});
   const node = await consumeOriginal(createWorkersFiniteRuntime, input, limits);
   assert.deepEqual(node.rows, [{id: 8}, {id: null}, {id: 3}]);
@@ -87,9 +95,10 @@ test('production finite artifact admits original materials from a separate link 
 
 test('production finite artifact executes the explicitly selected numeric expression pipeline on workerd', async () => {
   await buildFiniteRuntime();
-  const configuration = finiteExpressionConfiguration();
+  const configuration: ReturnType<typeof finiteExpressionConfiguration> & {environment: {numeric_profile_cid?: string}} = finiteExpressionConfiguration();
   configuration.environment.numeric_profile_cid = finiteNumericProfileCid;
-  const document = JSON.parse(finiteCountDocument());
+  const document: {stages: {steps: {group: {aggregates: Record<string, unknown>}}[];
+    results: {rows: {fields: string[]}}}[]} = JSON.parse(finiteCountDocument());
   document.stages[0].steps[3].group.aggregates.total = {fn: 'sum', field: 'net'};
   document.stages[0].results.rows.fields.push('total');
   const input = finiteExpressionInput(JSON.stringify(document), configuration);
@@ -112,7 +121,7 @@ test('production finite artifact executes the explicitly selected numeric expres
     const response = await runtime.dispatchFetch('http://worker.test/', {method: 'POST',
       body: JSON.stringify(input, (_, value) => typeof value === 'bigint' ? {bigint: String(value)} : value)});
     assert.equal(response.status, 200, await response.clone().text());
-    const result = await response.json();
+    const result = await response.json() as Awaited<ReturnType<typeof consumeOriginal>>;
     assert.deepEqual(result.rows, [{region: 'east', order_count: 2, total: 100},
       {region: 'west', order_count: 1, total: 60}]);
     assert.equal(result.measurement.rowCount, 2);

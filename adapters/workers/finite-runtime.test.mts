@@ -4,10 +4,19 @@ import {buildFiniteConformance} from './build.mjs';
 import {createTestRuntime} from './runtime.mjs';
 import {runFiniteCase} from './finite-runtime-fixture.mjs';
 
-const transport = value => JSON.parse(JSON.stringify(value,
+type Case = NonNullable<Parameters<typeof runFiniteCase>[0]>;
+type Observation = Awaited<ReturnType<typeof runFiniteCase>>;
+type Execution = Extract<Observation,{status: string}>;
+type Durable = Exclude<Observation,Execution>;
+type Wire<Value> = Value extends bigint ? string :
+  Value extends object ? {[Key in keyof Value]: Wire<Value[Key]>} : Value;
+type CaseResult<Input extends Case> = Input extends {durableRecords: true} ? Wire<Durable> : Wire<Execution>;
+
+const transport = (value: Observation) => JSON.parse(JSON.stringify(value,
   (_, item) => typeof item === 'bigint' ? String(item) : item));
-let bundle;
-async function onBoth(inputs, inspect) {
+let bundle: ReturnType<typeof buildFiniteConformance> | undefined;
+async function onBoth<Input extends Case>(inputs: readonly Input[],
+  inspect: (value: CaseResult<Input>, input: Input) => void) {
   bundle ??= buildFiniteConformance();
   const {source} = await bundle;
   let outbound = 0;
@@ -19,7 +28,7 @@ async function onBoth(inputs, inspect) {
         method: 'POST', body: JSON.stringify(input),
       });
       assert.equal(response.status, 200, await response.clone().text());
-      const worker = await response.json();
+      const worker = await response.json() as CaseResult<Input>;
       assert.deepEqual(worker, node, 'Node and workerd must execute the same original-owner boundary');
       inspect(worker, input);
     }
@@ -27,7 +36,7 @@ async function onBoth(inputs, inspect) {
   } finally { await runtime.dispose(); }
 }
 
-function released(value) {
+function released(value: Wire<Execution>) {
   assert.equal(value.released, true);
   assert.deepEqual(value.scopedUsage.slice(4), ['0', '0', '0', '0']);
   assert.deepEqual(value.finalUsage, value.scopedUsage, 'safety cleanup must not hide scoped retention');
@@ -121,8 +130,8 @@ test('finite capacity refusal and consumer failure retain cleanup without a repl
 test('canonical direct close releases retained finite task zero before scoped cleanup', async () => {
   await onBoth([{directClose: true}], value => {
     assert.equal(value.status, 'completed', JSON.stringify(value));
-    assert.ok(BigInt(value.beforeClose[5]) > 0n, 'task zero must retain a physical output before close');
-    assert.deepEqual(value.afterClose.slice(4), ['0', '0', '0', '0']);
+    assert.ok(BigInt(value.beforeClose![5]) > 0n, 'task zero must retain a physical output before close');
+    assert.deepEqual(value.afterClose!.slice(4), ['0', '0', '0', '0']);
     assert.equal(value.outputAfterClose, false);
     released(value);
   });
@@ -138,7 +147,7 @@ test('concurrent finite original Runs retain independent results and cancellatio
       ]),
     });
     assert.equal(response.status, 200, await response.clone().text());
-    const [cancelled, completed] = await response.json();
+    const [cancelled, completed] = await response.json() as Wire<Execution>[];
     assert.equal(cancelled.status, 'failed');
     assert.equal(cancelled.finalUsage[1], '0');
     assert.equal(completed.status, 'completed');
@@ -155,16 +164,16 @@ test('original serialized materials and live canonical export survive the same N
     {restoreMaterials: true, exportMeasurement: true, rows: []},
   ], value => {
     assert.equal(value.status, 'completed', JSON.stringify(value));
-    assert.equal(value.materialsChecks.originalIdentity, value.materialsChecks.restoredIdentity);
-    assert.equal(value.materialsChecks.malformed, 'MoonBitHostFailure');
-    assert.equal(value.materialsChecks.wrongIdentity, 'MoonBitHostFailure');
-    assert.equal(value.materialsChecks.foreignPreparation, 'InvalidWorkersFiniteInstallation');
-    assert.equal(value.materialsChecks.duplicateAdmission, 'WorkersFiniteRunAlreadyOpened');
+    assert.equal(value.materialsChecks!.originalIdentity, value.materialsChecks!.restoredIdentity);
+    assert.equal(value.materialsChecks!.malformed, 'MoonBitHostFailure');
+    assert.equal(value.materialsChecks!.wrongIdentity, 'MoonBitHostFailure');
+    assert.equal(value.materialsChecks!.foreignPreparation, 'InvalidWorkersFiniteInstallation');
+    assert.equal(value.materialsChecks!.duplicateAdmission, 'WorkersFiniteRunAlreadyOpened');
     assert.deepEqual(value.exportRows, value.rows);
-    assert.equal(value.measurement.rowCount, value.rows.length);
-    assert.deepEqual(value.measurement.columnRows, [value.rows.length]);
-    assert.deepEqual(value.measurement.columnNullRows, [value.rows.filter(row => row.id === null).length]);
-    assert.equal(value.exportIdentity.rows, value.measurement.rowCount);
+    assert.equal(value.measurement!.rowCount, value.rows.length);
+    assert.deepEqual(value.measurement!.columnRows, [value.rows.length]);
+    assert.deepEqual(value.measurement!.columnNullRows, [value.rows.filter(row => row.id === null).length]);
+    assert.equal(value.exportIdentity!.rows, value.measurement!.rowCount);
     assert.equal(value.measurementFrozen, true);
     assert.equal(value.measurementBeforeFinish, 'MoonBitHostFailure');
     assert.equal(value.measurementAfterCancel, 'MoonBitHostFailure');
@@ -174,9 +183,9 @@ test('original serialized materials and live canonical export survive the same N
 
 
 test('durable Site JSON roundtrips and custody actions remain owned on Node and workerd', async () => {
-  await onBoth([{durableRecords: true}], value => {
+  await onBoth([{durableRecords: true}] as const, value => {
     for (const name of ['initialMatch', 'plannedMatch', 'unchangedAfterRefusal',
-      'initialIdentityMatches', 'originalWireMatches', 'restoredWireMatches', 'unchangedAfterStaleCommit']) {
+      'initialIdentityMatches', 'originalWireMatches', 'restoredWireMatches', 'unchangedAfterStaleCommit'] as const) {
       assert.equal(value[name], true, name);
     }
     assert.equal(value.outputRequestMatches, true);
@@ -187,7 +196,7 @@ test('durable Site JSON roundtrips and custody actions remain owned on Node and 
     assert.equal(value.restoredRevision, 5);
     assert.deepEqual(value.actions, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     for (const name of ['refusedCommit', 'refusedAdmission', 'refusedStaleCommit',
-      'refusedConsumedCommit', 'collision', 'releasedCustody', 'malformed', 'unknownField']) {
+      'refusedConsumedCommit', 'collision', 'releasedCustody', 'malformed', 'unknownField'] as const) {
       assert.equal(value[name], 'MoonBitHostFailure', name);
     }
   });

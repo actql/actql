@@ -36927,7 +36927,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {
@@ -37051,7 +37051,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/workers/finite-runtime.test.mjs",
+                "path": "adapters/workers/finite-runtime.test.mts",
                 "anchor": "test('finite public entry prepares and executes one original Values Run on Node and workerd', async () => {"
               },
               {

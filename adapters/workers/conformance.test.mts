@@ -7,9 +7,16 @@ import {runCase, cancellationCase} from './conformance.mjs';
 import {ledgerUsageSnapshot, ledgerUsageHasPendingResources} from '../host-common/runtime-core.mjs';
 import {ledgerUsageFields, ledgerUsageSpentFields} from '../host-common/ledger-contract.generated.mjs';
 
+type Case = Awaited<ReturnType<typeof runCase>>;
+type Wire<Value> = Value extends bigint ? string :
+  Value extends object ? {[Key in keyof Value]: Wire<Value[Key]>} : Value;
+type Observation = Wire<Case>;
+type Ledger = ReturnType<typeof ledgerUsageSnapshot>;
+type Cancelled = Wire<Awaited<ReturnType<typeof cancellationCase>>>;
+
 // The test transport serializes exact Int64 values as canonical decimal text.
 // Core owns the complete layout and the distinction between spent and pending.
-const usageCounts = usage => {
+const usageCounts = (usage: unknown) => {
   assert.ok(Array.isArray(usage));
   return usage.map(value => {
     assert.equal(typeof value,'string');
@@ -17,25 +24,25 @@ const usageCounts = usage => {
     return BigInt(value);
   });
 };
-const noPendingUsage = usage => {
+const noPendingUsage = (usage: unknown) => {
   assert.equal(ledgerUsageHasPendingResources(usageCounts(usage)),false);
 };
-const settledUsage = ({beforeCloseUsage,finalUsage}) => {
+const settledUsage = ({beforeCloseUsage,finalUsage}: Pick<Observation,'beforeCloseUsage'|'finalUsage'>) => {
   const before = ledgerUsageSnapshot(usageCounts(beforeCloseUsage));
   const after = ledgerUsageSnapshot(usageCounts(finalUsage));
   noPendingUsage(finalUsage);
   for (const field of ledgerUsageSpentFields) {
-    const key = field.replace(/_([a-z])/gu,(_,letter) => letter.toUpperCase());
+    const key = field.replace(/_([a-z])/gu,(_,letter: string) => letter.toUpperCase()) as keyof Ledger;
     assert.equal(after[key],before[key],field);
   }
 };
 
 test('Worker cleanup observations preserve spent counters and reject every live counter or malformed layout', () => {
-  const empty = ledgerUsageFields.map(() => '0');
+  const empty: (number|string)[] = ledgerUsageFields.map(() => '0');
   noPendingUsage(empty);
   for (const [index,{name}] of ledgerUsageFields.entries()) {
     const usage = empty.with(index,'1');
-    if (ledgerUsageSpentFields.includes(name)) noPendingUsage(usage);
+    if ((ledgerUsageSpentFields as readonly string[]).includes(name)) noPendingUsage(usage);
     else assert.throws(() => noPendingUsage(usage));
   }
   for (const usage of [empty.slice(0,-1),[...empty,'0'],empty.with(0,''),
@@ -54,7 +61,7 @@ test('immediate and pending-preparation cancellation cannot start Local work on 
       const response = await runtime.dispatchFetch('http://worker.test/', {
         method:'POST',body:JSON.stringify({action:'cancel-before-dispatch',waiting}),
       });
-      const worker = await response.json();
+      const worker = await response.json() as Cancelled;
       assert.deepEqual(worker,node);
       assert.equal(worker.failed,true);
       assert.equal(worker.consumed,0);
@@ -68,7 +75,7 @@ test('immediate and pending-preparation cancellation cannot start Local work on 
   } finally { await runtime.dispose(); }
 });
 
-const cid = rows => 'sha256:' + createHash('sha256').update(JSON.stringify(rows)).digest('hex');
+const cid = (rows: unknown) => 'sha256:' + createHash('sha256').update(JSON.stringify(rows)).digest('hex');
 const cases = [
   {input:{rows:[{id:3},{id:1},{id:2}]}, outputs:[[{id:3}], [{id:3},{id:2}], [{id:3}]]},
   {input:{rows:[{id:4},{id:3},{id:4},{id:2}]}, outputs:[[{id:4},{id:3},{id:4}], [{id:4},{id:3},{id:4},{id:2}], [{id:4},{id:3},{id:4}]]},
@@ -86,11 +93,11 @@ test('product checker through Local selection execution consumer and recovery ag
       const node = await runCase(input);
       const response = await runtime.dispatchFetch('http://worker.test/', {method:'POST', body:JSON.stringify(input)});
       assert.equal(response.status,200,await response.clone().text());
-      const worker = await response.json();
+      const worker = await response.json() as Observation;
       assert.equal(worker.status, 'completed');
       assert.deepEqual(worker.outputs, outputs.map((rows,i) => ({task:i+1,rows:rows.length,cid:cid(rows)})));
-      assert.deepEqual(worker.outputs,node.outputs);
-      assert.deepEqual(worker.executionSites, node.executionSites);
+      assert.deepEqual(worker.outputs,(node as Extract<Case,{status: 'completed'}>).outputs);
+      assert.deepEqual(worker.executionSites,(node as Extract<Case,{status: 'completed'}>).executionSites);
       assert(worker.executionSites.every(site =>
         site.key === 'in-process-default' && site.generation === 0 &&
         site.runtimeRevision === 'actql-in-process-site/0.1'),
@@ -112,7 +119,7 @@ test('physical hash seeds do not change logical output identity order or ledger 
       const response = await runtime.dispatchFetch('http://worker.test/', {
         method:'POST',body:JSON.stringify({...input,hashSeed}),
       });
-      const worker = await response.json();
+      const worker = await response.json() as Observation;
       assert.equal(worker.status,'completed');
       const observation = {outputs:worker.outputs, usage:worker.usage, finalUsage:worker.finalUsage};
       if (baseline) assert.deepEqual(observation,baseline);
@@ -129,7 +136,7 @@ test('same-isolate Runs retain independent outputs budgets and cancellation', as
     for (const failure of [{maxRows:0},{cancel:true},{consumeFailure:true}]) {
       const inputs = [{rows:[{id:3}],...failure},{rows:[{id:4}]}];
       const response = await runtime.dispatchFetch('http://worker.test/',{method:'POST',body:JSON.stringify(inputs)});
-      const [failed,success] = await response.json();
+      const [failed,success] = await response.json() as [Observation,Observation];
       assert.equal(failed.status,'failed');
       assert.equal(failed.cleanupPending,false);
       assert.equal(failed.released,true);
@@ -171,20 +178,20 @@ test('semantic arithmetic failure row slot and expression span survive the Worke
   const {source} = await buildConformance();
   const runtime = createTestRuntime(source);
   try {
-    for (const [rows,row] of [[[{id:3},{id:4}],0],[[{id:4},{id:3}],1]]) {
+    for (const [rows,row] of [[[{id:3},{id:4}],0],[[{id:4},{id:3}],1]] as const) {
       for (const hashSeed of [0,73]) {
         const input = {rows,computeFilter:'10 / (id - 3) > 1',hashSeed};
         const node = await runCase(input);
         const response = await runtime.dispatchFetch('http://worker.test/',{
           method:'POST',body:JSON.stringify(input),
         });
-        const worker = await response.json();
+        const worker = await response.json() as Observation;
         assert.equal(worker.status,'failed');
         // Task A, step 0, earliest failing input row, scalar slot 0, division
         // expression byte range [0,13). This expectation is source-authored.
         assert.deepEqual(worker.arithmetic,[1,0,row,0,0,13]);
-        assert.deepEqual(worker.arithmetic,node.arithmetic);
-        assert.equal(worker.diagnostic,node.diagnostic);
+        assert.deepEqual(worker.arithmetic,(node as Extract<Case,{status: 'failed'}>).arithmetic);
+        assert.equal(worker.diagnostic,(node as Extract<Case,{status: 'failed'}>).diagnostic);
         assert.equal(worker.cleanupPending,false);
         settledUsage(worker);
       }
@@ -192,7 +199,7 @@ test('semantic arithmetic failure row slot and expression span survive the Worke
     const response = await runtime.dispatchFetch('http://worker.test/',{
       method:'POST',body:JSON.stringify({rows:[{id:3}],maxRows:0}),
     });
-    const failed = await response.json();
+    const failed = await response.json() as Extract<Observation,{status: 'failed'}>;
     assert.equal(failed.diagnostic,'common-input-rows');
     assert.equal(failed.finalUsage[1],'0');
   } finally { await runtime.dispose(); }

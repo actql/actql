@@ -1,10 +1,10 @@
 // Test-only preparation and observations. Product Host does not import fixtures.
 import {instantiate} from '../../_build/workers/modules/fixture.mjs';
-import {checked} from '../host-common/runtime-result.mjs';
+import {checked, type SynchronousResultCheck} from '../host-common/runtime-result.mjs';
 import {bindWorkersHost} from './host.mjs';
 import {runAsyncCase} from './async-conformance.mjs';
 import {runtimeCore} from '../host-common/runtime-core.mjs';
-import {withScopedStrategy} from '../host-common/scoped-strategy.mjs';
+import {withScopedStrategy, type ScopedStrategyConsumer, type ScopedStrategyFailure} from '../host-common/scoped-strategy.mjs';
 import {installStrategyContributions} from '../connectors-workers/strategy.generated.mjs';
 
 // Exercise actual Local admission with cancellation at Host await boundaries.
@@ -14,13 +14,13 @@ export async function cancellationCase(waiting = false) {
   const setup = moon.workersScenarioHost(scenario), host = bindWorkersHost(moon);
   const abort = new AbortController();
   const before = host.usage(setup);
-  let consumed = 0, prepared = 0, finished = 0, resume;
+  let consumed = 0, prepared = 0, finished = 0, resume: (() => void) | undefined;
   const consume = () => { consumed++; };
-  let pending;
+  let pending: Promise<void>;
   if (waiting) {
-    const wait = new Promise(resolve => { resume = resolve; });
-    const entries = installStrategyContributions(moon,setup,checked,{});
-    const first = entries[0];
+    const wait = new Promise<void>(resolve => { resume = resolve; });
+    const entries = installStrategyContributions(moon,setup,checked as SynchronousResultCheck,{});
+    const first: Parameters<typeof withScopedStrategy>[2][number] = entries[0];
     pending = withScopedStrategy(setup,runtimeCore(moon),[
       {...first, beforeNext: async () => { prepared++; await wait; },
         finish: async () => { finished++; await first.finish?.(); }},
@@ -33,19 +33,23 @@ export async function cancellationCase(waiting = false) {
   let failed = false, cleanupPending = false;
   try { await pending; } catch (error) {
     failed = true;
-    cleanupPending = !!error.cleanupHandle?.status().pending;
+    cleanupPending = !!(error as ScopedStrategyFailure).cleanupHandle?.status().pending;
   } finally { moon.closeWorkersScenario(scenario); }
   return {before,after:host.usage(setup),consumed,prepared,finished,failed,cleanupPending};
 }
 
-export async function runCase({rows, nullable = false, maxRows = 100, cancel = false, hashSeed = 0, consumeFailure = false, computeFilter = 'id > 2'}) {
+type CaseInput = Readonly<{rows: readonly unknown[]; nullable?: boolean; maxRows?: number;
+  cancel?: boolean; hashSeed?: number; consumeFailure?: boolean; computeFilter?: string}>;
+type Report = Parameters<ScopedStrategyConsumer<unknown>>[0];
+type WorkerFailure = ScopedStrategyFailure & {errors?: {cause?: {code?: string; cause?: unknown}}[]};
+export async function runCase({rows, nullable = false, maxRows = 100, cancel = false, hashSeed = 0, consumeFailure = false, computeFilter = 'id > 2'}: CaseInput) {
   const fixture = instantiate(hashSeed);
   const host = bindWorkersHost(fixture);
   const scenario = checked(fixture.prepareWorkersScenario(rows.map(row => JSON.stringify(row)), nullable, maxRows, computeFilter));
   const setup = fixture.workersScenarioHost(scenario);
   const abort = new AbortController();
   if (cancel) abort.abort(new Error('test cancellation'));
-  let saved, outcome, beforeCloseUsage;
+  let saved: Report | undefined, outcome, beforeCloseUsage;
   try {
     const result = await host.withCapturedStrategy(setup, async report => {
       saved = report;
@@ -64,17 +68,18 @@ export async function runCase({rows, nullable = false, maxRows = 100, cancel = f
       };
     }, abort.signal);
     let released = false;
-    try { saved.output(1); } catch (error) { released = error.code === 'ReleasedStrategy'; }
-    outcome = {status:'completed', ...result, released};
-  } catch (error) {
+    try { saved!.output(1); } catch (error) { released = (error as {code?: string}).code === 'ReleasedStrategy'; }
+    outcome = {status:'completed' as const, ...result, released};
+  } catch (failure) {
+    const error = failure as WorkerFailure;
     let released = !saved;
     if (saved) {
-      try { saved.output(1); } catch (failure) { released = failure.code === 'ReleasedStrategy'; }
+      try { saved.output(1); } catch (failure) { released = (failure as {code?: string}).code === 'ReleasedStrategy'; }
     }
     const runtimeFailure = error.errors?.[0]?.cause;
     const diagnostic = runtimeFailure?.code === 'MoonBitHostFailure'
       ? fixture.workersFailureText(runtimeFailure.cause) : null;
-    outcome = {status:'failed', diagnostic, arithmetic:fixture.workersArithmeticFailure(scenario), cleanupPending:!!error.cleanupHandle?.status().pending,
+    outcome = {status:'failed' as const, diagnostic, arithmetic:fixture.workersArithmeticFailure(scenario), cleanupPending:!!error.cleanupHandle?.status().pending,
       released};
   } finally {
     try { beforeCloseUsage = host.usage(setup); }
@@ -83,9 +88,12 @@ export async function runCase({rows, nullable = false, maxRows = 100, cancel = f
   return {...outcome, beforeCloseUsage, finalUsage:host.usage(setup)};
 }
 
+type TestInput = CaseInput & Readonly<{action?: string; waiting?: boolean; mode?: string}>;
+type TestBatch = TestInput[] & Readonly<{action?: never; waiting?: never}>;
+
 export default {
-  async fetch(request) {
-    const input = await request.json();
+  async fetch(request: Request) {
+    const input = await request.json() as TestInput | TestBatch;
     if (input.action === 'cancel-before-dispatch') {
       const value = await cancellationCase(input.waiting);
       return new Response(JSON.stringify(value,(_,item) => typeof item === 'bigint' ? String(item) : item));

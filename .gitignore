@@ -7728,3 +7728,22 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/ci-artifacts.test.mjs
 /scripts/ci-artifacts.test.d.mts
+
+/adapters/workers/artifact.test.mjs
+/adapters/workers/artifact.test.d.mts
+/adapters/workers/async-conformance.mjs
+/adapters/workers/async-conformance.d.mts
+/adapters/workers/async-conformance.test.mjs
+/adapters/workers/async-conformance.test.d.mts
+/adapters/workers/conformance.mjs
+/adapters/workers/conformance.d.mts
+/adapters/workers/conformance.test.mjs
+/adapters/workers/conformance.test.d.mts
+/adapters/workers/finite-materials-durable.node.test.mjs
+/adapters/workers/finite-materials-durable.node.test.d.mts
+/adapters/workers/finite-production.test.mjs
+/adapters/workers/finite-production.test.d.mts
+/adapters/workers/finite-runtime.test.mjs
+/adapters/workers/finite-runtime.test.d.mts
+/adapters/workers/finite.test.mjs
+/adapters/workers/finite.test.d.mts

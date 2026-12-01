@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {checkWorkersArtifact, conformanceModules, hostModules,
   finiteConformanceModules, finiteRuntimeModules} from './artifact.mjs';
 import {build} from 'esbuild';
-import {parse as parseJavaScript} from 'acorn';
+import {parse as parseJavaScript, type Identifier, type ImportSpecifier} from 'acorn';
 import {mkdtempSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -13,7 +13,11 @@ import {checkPureRuntime} from './moon-runtime.mjs';
 import {generateCompilerBindings} from '../../scripts/generate-js-compiler-bindings.mjs';
 import {actionBindingOutputs} from '../../scripts/generate-js-action-bindings.mjs';
 
-function graph(dependency, options = {}) {
+type Dependency = Parameters<typeof checkWorkersArtifact>[0]['inputs'][string]['imports'][number];
+function graph(dependency?: string, options: Partial<Dependency> = {}): {
+  inputs: Parameters<typeof checkWorkersArtifact>[0]['inputs'];
+  outputs: Record<string, {imports: Dependency[]}>;
+} {
   return {
     inputs: {
       'worker.mjs': {imports: dependency ? [{path:dependency, kind:'import-statement', ...options}] : []},
@@ -54,7 +58,7 @@ test('unresolved and dynamic dependencies cannot escape source and artifact chec
     assert.throws(() => checkWorkersArtifact(graph(), source, ['worker.mjs']), /WorkersArtifactImport/);
   }
   const output = graph();
-  output.outputs['bundle.mjs'].imports.push({path:'late.mjs',external:true});
+  output.outputs['bundle.mjs'].imports.push({path:'late.mjs',external:true} as Dependency);
   assert.throws(() => checkWorkersArtifact(output, '', ['worker.mjs']), /WorkersUnresolvedOutputImport/);
   checkWorkersArtifact(graph('pure.mjs'), 'const documentation = "node:fs";', ['worker.mjs','pure.mjs']);
 });
@@ -371,7 +375,7 @@ test('managed advance diagnostic has one exact reviewed pure Workers closure', a
     .filter(node => node.type === 'ImportDeclaration');
   assert.equal(imports.length, 1);
   assert.equal(imports[0].source.value, '../host-common/compiler-binding.generated.mjs');
-  assert.deepEqual(imports[0].specifiers.map(node => [node.imported.name, node.local.name]),
+  assert.deepEqual(imports[0].specifiers.map(node => [((node as ImportSpecifier).imported as Identifier).name, node.local.name]),
     [['runtimeIsError', 'runtimeIsError'], ['runtimeIsBoxedSome', 'runtimeIsBoxedSome'], ['runtimeField', 'runtimeField'],
       ['runtimeOptionalField', 'runtimeOptionalField'], ['runtimeUnboxedReferenceOption', 'runtimeUnboxedReferenceOption']]);
   checkPureRuntime(source.slice(0, imports[0].start) + source.slice(imports[0].end));
@@ -450,7 +454,7 @@ test('original dispatch failure classification grants no sibling Node external o
     }
     for (const edge of [{path: binding, kind: 'dynamic-import'},
       {path: binding, kind: 'require-call'},
-      {path: binding, kind: 'import-statement', external: true}]) {
+      {path: binding, kind: 'import-statement', external: true}] satisfies Dependency[]) {
       assert.throws(() => checkWorkersArtifact({inputs: {[module]: {imports: [edge]}},
         outputs: {'bundle.mjs': {imports: []}}}, 'export {};', modules), /WorkersDynamicDependency|WorkersDependencyRejected/);
     }

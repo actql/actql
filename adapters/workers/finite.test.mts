@@ -1,8 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {bindWorkersFiniteHost} from './finite.mjs';
+import {bindWorkersFiniteHost as bindOriginalWorkersFiniteHost} from './finite.mjs';
 
 // ABI-shape tests only. Real compilation/execution is in finite-runtime.test.mjs.
+type FixturePreparation = {program: object; template: object; compiledPlan: object};
+type FixtureOwner = {admission: object; definition: {identity?: string}; ledger: object};
+type FixtureHost = {
+  prepare(document: unknown): FixturePreparation;
+  open(preparation: FixturePreparation, owner: FixtureOwner, authorization: unknown): object;
+  usage(setup: object): unknown;
+  createLedger(): object;
+  withExecution(setup: object, authorization: unknown, consume: (() => unknown) | null): Promise<unknown>;
+  admitMaterials(wire: unknown, identity: string): {preparation: FixturePreparation; admission: object; definition: {identity?: string}};
+};
+// Exercise the actual shape boundary with explicit stand-ins for owned Common
+// values. The negative controls intentionally pass invalid arguments.
+const bindWorkersFiniteHost = bindOriginalWorkersFiniteHost as unknown as
+  (runtime: object, configuration: unknown) => FixtureHost;
+
 function fixture() {
   const bounds = {max_nodes: 10, max_text_bytes: 100, max_depth: 10, max_work: 1000};
   const configuration = {
@@ -24,29 +39,31 @@ function fixture() {
       retained_bytes: 32000000n, execution_bytes: 134217728n},
     milliseconds: 1n, max_work: 1000, max_entries: 100,
   };
-  const calls = [];
-  const ok = value => ({$tag: 1, _0: value});
+  const calls: {name: string; args: unknown[]}[] = [];
+  const ok = (value: unknown) => ({$tag: 1, _0: value});
   const runtime = Object.fromEntries(['Environment', 'Contracts', 'Manifests', 'Prepare', 'Compile', 'Open', 'Ledger', 'AdmitMaterials']
-    .map(name => [`workersFinite${name}`, (...args) => {
+    .map(name => [`workersFinite${name}`, (...args: unknown[]) => {
       calls.push({name, args}); return ok({name});
     }]));
   Object.assign(runtime, {workersFiniteTemplate: () => ({}), workersFiniteCompiledPlan: () => ({}),
     strategyRemoteManagedOutputEvidenceKind: () => 'fixture-only',
     strategyHostAuthorizeActivation() {}, strategyHostRequireActivation() {},
-    strategyPublicationContractIdentity: definition => definition.identity ?? 'original-run',
-    strategyHostUsage: setup => ({setup}), strategyHostProgramDefinitionCid() {}});
-  const authorization = {authorize() {}, cover() {}, isProtectedSite: site => site === 'in-process-default'};
+    strategyPublicationContractIdentity: (definition: {identity?: string}) => definition.identity ?? 'original-run',
+    strategyHostUsage: (setup: object) => ({setup}), strategyHostProgramDefinitionCid() {}});
+  const authorization = {authorize() {}, cover() {}, isProtectedSite: (site: string) => site === 'in-process-default'};
   return {configuration, runtime, calls, authorization};
 }
 
 test('finite installation requires explicit complete finite bounds and runtime exports', () => {
   const {configuration, runtime} = fixture();
+  type InvalidConfiguration = Omit<typeof configuration,'capacity'|'milliseconds'> &
+    {capacity?: typeof configuration.capacity & {inferred?: boolean}; milliseconds: bigint | number};
   for (const mutate of [value => { delete value.capacity; },
-    value => { value.capacity.inferred = true; },
+    value => { value.capacity!.inferred = true; },
     value => { value.milliseconds = 1; },
     value => { value.milliseconds = 9223372036854775808n; },
     value => { value.execution.max_work = NaN; },
-    value => { value.search.max_offers = -1; }]) {
+    value => { value.search.max_offers = -1; }] satisfies ((value: InvalidConfiguration) => void)[]) {
     const candidate = structuredClone(configuration); mutate(candidate);
     assert.throws(() => bindWorkersFiniteHost(runtime, candidate), /InvalidWorkersFiniteInstallation/);
   }
@@ -61,7 +78,7 @@ test('finite installation snapshots trusted configuration and runtime before pre
   runtime.workersFiniteCompile = () => assert.fail('mutated runtime');
   const prepared = host.prepare('{}');
   assert.ok(Object.isFrozen(prepared));
-  assert.equal(calls.find(call => call.name === 'Compile').args[2].max_rows, 10);
+  assert.equal((calls.find(call => call.name === 'Compile')!.args[2] as {max_rows: number}).max_rows, 10);
   assert.throws(() => host.prepare({}), /InvalidWorkersFiniteDocument/);
 });
 
@@ -69,8 +86,8 @@ test('finite Ledger creation uses all six original installation bounds after cal
   const {configuration, runtime, calls} = fixture();
   const original = {...configuration.ledger};
   const host = bindWorkersFiniteHost(runtime, configuration);
-  for (const key of ['planning_work', 'attempts', 'holdings']) configuration.ledger[key] = 0;
-  for (const key of ['transfer_bytes', 'retained_bytes', 'execution_bytes']) configuration.ledger[key] = 0n;
+  for (const key of ['planning_work', 'attempts', 'holdings'] as const) configuration.ledger[key] = 0;
+  for (const key of ['transfer_bytes', 'retained_bytes', 'execution_bytes'] as const) configuration.ledger[key] = 0n;
   host.createLedger();
   configuration.ledger = {...original, attempts: 2147483647};
   host.createLedger();
@@ -101,7 +118,7 @@ test('finite open forwards the original owners exactly once without minting repl
   const preparation = host.prepare('{}');
   const owner = {admission: {}, definition: {}, ledger: {}};
   const setup = host.open(preparation, owner, authorization);
-  const opened = calls.find(call => call.name === 'Open').args;
+  const opened = calls.find(call => call.name === 'Open')!.args;
   assert.equal(opened[2], owner.admission);
   assert.equal(opened[3], owner.definition);
   assert.equal(opened[9], owner.ledger);
@@ -122,7 +139,7 @@ test('failed finite open preserves the refusal and never automatically creates a
   const host = bindWorkersFiniteHost(runtime, configuration);
   const preparation = host.prepare('{}');
   const owner = {admission: {}, definition: {}, ledger: {}};
-  assert.throws(() => host.open(preparation, owner, authorization), error => error.cause === refusal);
+  assert.throws(() => host.open(preparation, owner, authorization), error => (error as Error).cause === refusal);
   assert.throws(() => host.open(preparation, owner, authorization), /WorkersFiniteRunAlreadyOpened/);
   assert.equal(attempts, 1);
 });
@@ -144,7 +161,7 @@ test('an invocation binding preserves its first original Run identity after a su
 test('a charged open refusal retains the same invocation binding without opening a different Run', () => {
   const {configuration, runtime, authorization} = fixture();
   const refusal = {}, ledger = {observedCalls: 0};
-  runtime.workersFiniteOpen = (...args) => {
+  runtime.workersFiniteOpen = (...args: unknown[]) => {
     assert.equal(args[9], ledger);
     ledger.observedCalls++;
     return {$tag: 0, _0: refusal};
@@ -152,7 +169,7 @@ test('a charged open refusal retains the same invocation binding without opening
   const host = bindWorkersFiniteHost(runtime, configuration);
   const preparation = host.prepare('{}');
   const original = {admission: {}, definition: {identity: 'first-run'}, ledger};
-  assert.throws(() => host.open(preparation, original, authorization), error => error.cause === refusal);
+  assert.throws(() => host.open(preparation, original, authorization), error => (error as Error).cause === refusal);
   assert.throws(() => host.open(preparation, {...original,
     definition: {identity: 'second-run'}}, authorization), /InvalidWorkersFiniteInstallation/);
   assert.throws(() => host.open(preparation, original, authorization), /WorkersFiniteRunAlreadyOpened/);
@@ -188,17 +205,17 @@ test('preparation metadata and Ledger creation do not select an invocation Run b
 test('materials admission uses frozen installation limits and refuses copied preparation or duplicate Run identity', () => {
   const {configuration, runtime, authorization} = fixture();
   const original = {_0: {}, _1: {}, _2: {}, _3: {identity: 'original-run'}};
-  let received;
-  runtime.workersFiniteAdmitMaterials = (...args) => {
+  let received: unknown[] | undefined;
+  runtime.workersFiniteAdmitMaterials = (...args: unknown[]) => {
     received = args;
     return {$tag: 1, _0: {...original, _3: {...original._3}}};
   };
   const host = bindWorkersFiniteHost(runtime, configuration);
   configuration.sequence.max_rows = 999;
   const restored = host.admitMaterials('original-body', 'original-run');
-  assert.equal(received[0], 'original-body');
-  assert.equal(received[1], 'original-run');
-  assert.equal(received[5].max_rows, 10);
+  assert.equal(received![0], 'original-body');
+  assert.equal(received![1], 'original-run');
+  assert.equal((received![5] as {max_rows: number}).max_rows, 10);
   assert.equal(restored.admission, original._2);
   assert.equal(restored.preparation.program, original._0);
   const ledger = host.createLedger();
