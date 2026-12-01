@@ -4,7 +4,8 @@
 // credential files it hands to the test and can replace them atomically on
 // request, which lets the test observe that every request rereads the file.
 import {once} from 'node:events';
-import {createServer} from 'node:https';
+import {createServer, type ServerOptions} from 'node:https';
+import type {IncomingMessage, ServerResponse} from 'node:http';
 import {chmod, mkdir, rename, symlink, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {nativeResolutionFixture} from './native-effect-resolution-fixture.mjs';
@@ -14,8 +15,8 @@ const tokenB = 'bearer-token-b.~+/==';
 const controlToken = 'bearer-control';
 const maxToken = 'm'.repeat(4096);
 
-async function readBody(request) {
-  const chunks = [];
+async function readBody(request: IncomingMessage) {
+  const chunks: Buffer[] = [];
   let length = 0;
   for await (const chunk of request) {
     length += chunk.length;
@@ -25,19 +26,19 @@ async function readBody(request) {
   return Buffer.concat(chunks);
 }
 
-function reply(response, status, body) {
+function reply(response: ServerResponse, status: number, body: unknown) {
   response.writeHead(status, {'content-type': 'application/json'});
   response.end(JSON.stringify(body));
 }
 
-async function replaceAtomically(directory, name, content, mode) {
+async function replaceAtomically(directory: string, name: string, content: string, mode: number) {
   const temporary = join(directory, `.${name}.next`);
   await writeFile(temporary, content, {mode});
   await chmod(temporary, mode);
   await rename(temporary, join(directory, name));
 }
 
-async function listen(server, host) {
+async function listen(server: ReturnType<typeof createServer>, host: string) {
   server.listen(0, host);
   await once(server, 'listening');
   const address = server.address();
@@ -47,7 +48,13 @@ async function listen(server, host) {
   return `https://${host}:${address.port}`;
 }
 
-export async function startNativeBearerServers({host, key, cert, root, allowEffectWrite = false, allowEffectCreate = false, allowLocalEffectRejection = false}) {
+type NativeBearerServerOptions = Required<Pick<ServerOptions, 'key' | 'cert'>> & {
+  host: string; root: string; allowEffectWrite?: boolean; allowEffectCreate?: boolean;
+  allowLocalEffectRejection?: boolean;
+};
+
+export async function startNativeBearerServers({host, key, cert, root,
+  allowEffectWrite = false, allowEffectCreate = false, allowLocalEffectRejection = false}: NativeBearerServerOptions) {
   const directory = join(root, 'bearer');
   await mkdir(directory, {recursive: true, mode: 0o700});
   const files = {
@@ -59,7 +66,7 @@ export async function startNativeBearerServers({host, key, cert, root, allowEffe
     oversized: ['o'.repeat(4097), 0o600],
     'invalid-characters': ['bearer token a\n', 0o600],
     'two-newlines': [`${tokenA}\n\n`, 0o600],
-  };
+  } satisfies Record<string, [string, number]>;
   for (const [name, [content, mode]] of Object.entries(files)) {
     await writeFile(join(directory, name), content, {mode});
     await chmod(join(directory, name), mode);
@@ -69,10 +76,10 @@ export async function startNativeBearerServers({host, key, cert, root, allowEffe
   let probes = 0;
   let effectTargetReads = 0;
   let effectTargetWrites = 0;
-  const effectCreatedValues = [];
+  const effectCreatedValues: {Id: string; Count__c: number}[] = [];
   let effectTargetValue = 7;
   let localEffectRejections = 0;
-  const foreignRequests = [];
+  const foreignRequests: {url: string | undefined; authorization: boolean}[] = [];
   const foreign = createServer({key, cert}, async (request, response) => {
     await readBody(request);
     if (request.url === '/foreign/landing-count') {
