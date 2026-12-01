@@ -22,11 +22,12 @@ test('real nested original/acceptance ZIPs satisfy the mixed final consumer and 
   const directory = await mkdtemp(join(tmpdir(), 'actql-reused-archive-'));
   const historical = join(directory, 'fresh-main');
   t.after(() => rm(directory, {recursive: true, force: true}));
-  const source = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-  // Own fixture repository and actual Git commits from the current snapshot.
-  // No checkout/commit/ref in the user's repository is changed. Marker bytes
-  // are outside every scientific action input; all three revisions retain the
-  // same source, policy and oracle even after future product integrations.
+  // This Git snapshot retains the reviewed package closure after the Native
+  // SQLite capacity review. The current checkout can contain unreviewed
+  // package changes and is used only to run the current verifier.
+  const source = 'ffa92bb43a355d82ace55cf1177d0208b4e1c76a';
+  // All three private Git revisions retain the same scientific inputs.
+  // Only a fixture marker outside the action inputs distinguishes them.
   execFileSync('git', ['clone', '--shared', '--no-checkout', '--quiet', root, historical]);
   const git = args => execFileSync('git', args, {cwd: historical, encoding: 'utf8'}).trim();
   git(['checkout', '--quiet', '--detach', source]);
@@ -41,12 +42,11 @@ test('real nested original/acceptance ZIPs satisfy the mixed final consumer and 
   // product integrations may change that experiment and correctly leave reuse
   // open. Restore only its independently pinned bytes in this private fixture
   // repository; never rewrite the user's checkout, original receipt or policy.
-  const reviewed = gitTree(root, isolatedContract.reviewRevision);
-  reviewed.prefetch(isolatedExperimentPaths);
-  for (const path of isolatedExperimentPaths) {
-    await writeFile(join(historical, path), reviewed.read(path));
-    git(['add', path]);
-  }
+  const currentExperiment = gitTree(historical, source);
+  const authoredSuccessors = isolatedExperimentPaths.filter(path => path.endsWith('.mjs'))
+    .map(path => path.slice(0, -4) + '.mts').filter(path => currentExperiment.entries.has(path));
+  git(['restore', `--source=${isolatedContract.reviewRevision}`, '--staged', '--worktree', '--',
+    ...isolatedExperimentPaths, ...authoredSuccessors]);
   const first = await revision('first-fresh'), second = await revision('second-fresh');
   const current = await revision('mixed-candidate');
   git(['checkout', '--quiet', '--detach', second]);
