@@ -10996,7 +10996,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -12601,19 +12601,19 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('healthy publication progress needs no cleanup retry or confirming reread', async () => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup commits its immutable bodies and initial attempt in one native transaction', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup confirmation retains the original failure without complete same-Store acknowledgement', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`initial progress caller preserves its original Unknown at"
               },
               {
@@ -12621,19 +12621,19 @@
                 "anchor": "test('initial publication group consumes actual Common originals and keeps the post-group cancellation boundary'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start retains setup and initial progress in one transaction:"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start caller confirms its original"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start preserves existing"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "existing publication start confirms only its"
               },
               {
@@ -12661,7 +12661,7 @@
                 "anchor": "publication caller still reads an idempotent or different committed Index"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "original Host commit lookup confirms its same native Index writer before reconciliation"
               },
               {
@@ -13041,19 +13041,19 @@
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('healthy publication progress needs no cleanup retry or confirming reread', async () => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup commits its immutable bodies and initial attempt in one native transaction', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup confirmation retains the original failure without complete same-Store acknowledgement', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`initial progress caller preserves its original Unknown at"
               },
               {
@@ -13061,19 +13061,19 @@
                 "anchor": "test('initial publication group consumes actual Common originals and keeps the post-group cancellation boundary'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start retains setup and initial progress in one transaction:"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start caller confirms its original"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start preserves existing"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "existing publication start confirms only its"
               },
               {
@@ -13101,7 +13101,7 @@
                 "anchor": "publication caller still reads an idempotent or different committed Index"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "original Host commit lookup confirms its same native Index writer before reconciliation"
               },
               {
@@ -120456,7 +120456,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]

@@ -1,11 +1,12 @@
 import './owner-atomic-publication.test.mjs';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {createPublicationContractStore} from './publication-contract-store.mjs';
+import type {publishEffectFreeRun} from '../host-common/run-publication.mjs';
 import {createPublicationEvidence} from './publication-evidence-inspection.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
-import {parse} from 'acorn';
+import {parse, type Identifier} from 'acorn';
 import {buildNodeDirectoryNative} from '../../scripts/build-node-directory-native.mjs';
 import {
   chmod,
@@ -23,14 +24,16 @@ import {
 } from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, resolve, sep} from 'node:path';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import fsPromises from 'node:fs/promises';
+import fsPromises, {type FileHandle} from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type StatementSync, type SQLOutputValue} from 'node:sqlite';
 import {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
 import {exactKeys} from './publication-store-io.mjs';
+import type {ReadFailureCarrier} from './publication-object-verifier.mjs';
+import type {FixtureCleanup, FixtureCleanupFailure, FixtureFile} from './fixtures/store-file-ports.d.mts';
 import {canonicalCid, createPublicationContractControlFixture} from
   '../host-common/publication-contract-control.fixture.mjs';
 import {openLocalPublicationStore as openActualLocalPublicationStore,
@@ -42,8 +45,18 @@ import {preparePrivatePublicationHolding} from
 import {definition as captureCustodyRunFixture} from
   '../host-node/fixtures/original-plan-journal.mjs';
 
-const fixtureStores = new Map();
-async function openLocalPublicationStore(configuration, ...arguments_) {
+type Store = Awaited<ReturnType<typeof openActualLocalPublicationStore>>;
+type PublicationCaller = Parameters<typeof publishEffectFreeRun>[0];
+type TestCleanup = FixtureCleanup;
+type ObservedStoreFailure = FixtureCleanupFailure & Readonly<{publicationStartKind?: unknown; outcome?: unknown}>;
+type ObservedCommitUnknown = ObservedStoreFailure & Readonly<{outcome: 'unknown'}>;
+type OpenStore = Parameters<typeof openActualLocalPublicationStore>;
+type StoreConfiguration = {directory: string};
+const fixtureStores = new Map<string, Set<Store>>();
+async function openLocalPublicationStore<Configuration extends StoreConfiguration>(
+  configuration: Configuration,
+  ...arguments_: [control: OpenStore[1], ...options: [OpenStore[2]?, OpenStore[3]?, OpenStore[4]?, OpenStore[5]?]]
+) {
   const store = await openActualLocalPublicationStore(configuration, ...arguments_);
   const directory = resolve(configuration.directory);
   const stores = fixtureStores.get(directory) ?? new Set();
@@ -55,7 +68,7 @@ async function openLocalPublicationStore(configuration, ...arguments_) {
 // Node runs registered after hooks in order. Close each original or reopened
 // Store before removing its directory, rather than erasing its live lock first.
 // A refused close retains the fixture and still fails the test.
-async function removeFixtureDirectory(directory) {
+async function removeFixtureDirectory(directory: string) {
   const root = resolve(directory);
   const owned = [...fixtureStores].filter(([path]) =>
     path === root || path.startsWith(root + sep));
@@ -68,18 +81,24 @@ async function removeFixtureDirectory(directory) {
   for (const [path] of owned) fixtureStores.delete(path);
 }
 
-const contractControl = createPublicationContractControlFixture();
+type FixtureControl = ReturnType<typeof createPublicationContractControlFixture>;
+type FixtureBounds = Parameters<typeof createPublicationContractStore>[2];
+type ContractAdmission = (name: string, bodyWire: string, bounds?: FixtureBounds) =>
+  ReturnType<FixtureControl['admit']>;
+type ContractControl = Omit<FixtureControl, 'seal' | 'admit'> &
+  Readonly<{seal: ContractAdmission; admit: ContractAdmission}>;
+const contractControl: ContractControl = createPublicationContractControlFixture();
 const limits = Object.freeze({
   maxWireBytes: 64 * 1024,
   maxNodes: 4096,
   maxDepth: 64,
 });
-const seal = (name, value) => JSON.parse(
+const seal = (name: string, value: unknown) => JSON.parse(
   contractControl.seal(name, JSON.stringify(value), limits).wire,
 );
-const wire = value => JSON.stringify(value);
+const wire = (value: unknown) => JSON.stringify(value);
 
-const digest = value => `sha256:${createHash('sha256')
+const digest = (value: BinaryLike) => `sha256:${createHash('sha256')
   .update(value).digest('hex')}`;
 const resultSchemaWire =
   '{"answer":{"nullable":false,"type":"string"}}';
@@ -98,7 +117,8 @@ const cids = Object.freeze({
   captured: digest('captured'),
   fence: digest('fence'),
 });
-const code = expected => error => error?.code === expected;
+const code = (expected: string) => (error: unknown) =>
+  (error as {code?: unknown} | undefined)?.code === expected;
 
 // Execute the existing publication caller's exact append step with real
 // Store/SQLite and explicit immutable-contract ports. This is not complete
@@ -107,7 +127,7 @@ const publicationSource = readFileSync(new URL('../host-common/run-publication.m
 const publicationAst = parse(publicationSource, {ecmaVersion: 'latest', sourceType: 'module'});
 const publicationAppend = publicationAst.body.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'appendState');
 const publicationMember = publicationAst.body.find(node => node.type === 'VariableDeclaration' &&
-  node.declarations.some(item => item.id.name === 'member'));
+  node.declarations.some(item => (item.id as Identifier).name === 'member'));
 assert.ok(publicationAppend); assert.ok(publicationMember);
 const appendOriginalPublicationState = compileFunction(
   publicationSource.slice(publicationMember.start, publicationMember.end) + '\n' +
@@ -130,16 +150,16 @@ assert.ok(publicationInitial); assert.ok(publicationInitialValues);
 const appendOriginalInitialStates = compileFunction(
   publicationSource.slice(publicationMember.start, publicationMember.end) + '\n' +
   publicationSource.slice(publicationInitialValues.start, publicationInitialValues.end) + '\n' +
-  publicationSource.slice(publicationInitial.start, publicationInitial.end) + '\nreturn appendInitialStates;', ['fail'])(code => {
+  publicationSource.slice(publicationInitial.start, publicationInitial.end) + '\nreturn appendInitialStates;', ['fail'])((code: string) => {
     throw Object.assign(new Error(code), {code});
   });
 
-async function runStoreChild(source) {
+async function runStoreChild(source: string) {
   const child = spawn(process.execPath, [
     '--input-type=module', '--eval', source,
   ], {stdio: ['ignore', 'pipe', 'pipe']});
-  const stdout = [];
-  const stderr = [];
+  const stdout: Buffer[] = [];
+  const stderr: Buffer[] = [];
   child.stdout.on('data', chunk => stdout.push(chunk));
   child.stderr.on('data', chunk => stderr.push(chunk));
   const [exitCode, signal] = await once(child, 'exit');
@@ -151,7 +171,10 @@ async function runStoreChild(source) {
   });
 }
 
-async function fixture(t, options = {}, control = contractControl, physicalIO) {
+async function fixture<Options extends object>(
+  t: TestContext, options: Options | Record<never, never> = {}, control: OpenStore[1] = contractControl,
+  physicalIO?: OpenStore[2],
+) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-store-'));
   t.after(() => removeFixtureDirectory(directory));
   const configuration = {
@@ -176,7 +199,7 @@ async function fixture(t, options = {}, control = contractControl, physicalIO) {
 test('fresh Store coverage shares its original native schema commit', async t => {
   const exec = DatabaseSync.prototype.exec;
   let commits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (sql === 'COMMIT') commits++;
     return result;
@@ -187,9 +210,9 @@ test('fresh Store coverage shares its original native schema commit', async t =>
   try {
     for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
       'metadata_deletion_fence_coverage']) {
-      assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get().complete, 1);
+      assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
     }
-    assert.equal(database.prepare('SELECT dirty FROM result_deletion_recovery WHERE id=1').get().dirty, 0);
+    assert.equal(database.prepare('SELECT dirty FROM result_deletion_recovery WHERE id=1').get()!.dirty, 0);
   } finally { database.close(); }
   assert.deepEqual(JSON.parse(await readFile(join(directory, 'delivery-attempts-index.json'), 'utf8')),
     {version: 1, phase: 'ready'});
@@ -203,7 +226,7 @@ test('fresh Store coverage shares its original native schema commit', async t =>
 test('fresh Store coverage uses the same actual prepared owner creation', async t => {
   buildNodeDirectoryNative();
   const directory = await mkdtemp(join(tmpdir(), 'actql-prepared-empty-store-'));
-  let store, original;
+  let store: Store | undefined, original: Awaited<ReturnType<typeof prepareLocalPublicationStoreOwnership>> | undefined;
   t.after(async () => {
     if (store !== undefined && !store.status().closed) await store.close();
     if (original !== undefined) assert.equal((await closePreparedLocalPublicationStoreOwnership(original)).pending, false);
@@ -219,7 +242,7 @@ test('fresh Store coverage uses the same actual prepared owner creation', async 
   const ownerState = await stat(ownerPath);
   let commits = 0;
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (sql === 'COMMIT') commits++;
     return result;
@@ -229,9 +252,9 @@ test('fresh Store coverage uses the same actual prepared owner creation', async 
   assert.equal(commits, 1);
   const receipt = captureOriginalLocalExecutionOwner(original);
   assert.notEqual(receipt, undefined, 'adoption qualifies the original native lease');
-  assert.equal(receipt.token, owner.token);
+  assert.equal(receipt!.token, owner.token);
   assert.deepEqual(JSON.parse(await readFile(ownerPath, 'utf8')),
-    {...owner, leaseAnchor: receipt.anchor});
+    {...owner, leaseAnchor: receipt!.anchor});
   const adoptedState = await stat(ownerPath);
   assert.equal(adoptedState.dev, ownerState.dev);
   assert.notEqual(adoptedState.ino, ownerState.ino, 'lease qualification atomically replaces only its own prepared owner metadata');
@@ -250,7 +273,7 @@ for (const afterCommit of [false, true]) {
     const exec = DatabaseSync.prototype.exec;
     const originalFailure = Object.assign(new Error('initial schema COMMIT reply unavailable'), {code: 'EIO'});
     let schema = false, lost = false, creations = 0;
-    t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
       if (sql.startsWith('CREATE TABLE coverage (')) {schema = true; creations++;}
       if (schema && !lost && sql === 'COMMIT') {
         lost = true;
@@ -259,11 +282,11 @@ for (const afterCommit of [false, true]) {
       }
       return Reflect.apply(exec, this, [sql]);
     });
-    let unknown;
+    let unknown!: ObservedCommitUnknown;
     await assert.rejects(openLocalPublicationStore(configuration, contractControl), error => {
-      unknown = error;
-      return error.code === 'DeliveryAttemptIndexCommitOutcomeUnknown' &&
-        error.outcome === 'unknown' && error.cause === originalFailure;
+      unknown = error as ObservedCommitUnknown;
+      return (error as NodeJS.ErrnoException).code === 'DeliveryAttemptIndexCommitOutcomeUnknown' &&
+        (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cause?: NodeJS.ErrnoException}).cause === originalFailure;
     });
     assert.equal(lost, true);
     assert.equal(creations, 1);
@@ -278,7 +301,7 @@ for (const afterCommit of [false, true]) {
       if (afterCommit) {
         for (const table of ['coverage', 'physical_object_usage', 'publication_recovery',
           'metadata_deletion_fence_coverage']) {
-          assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get().complete, 1);
+          assert.equal(database.prepare(`SELECT complete FROM ${table} WHERE id=1`).get()!.complete, 1);
         }
       }
     } finally {database.close();}
@@ -290,7 +313,7 @@ for (const afterCommit of [false, true]) {
   });
 }
 
-async function legacyInventoryFixture(directory, publicIndexCid) {
+async function legacyInventoryFixture(directory: string, publicIndexCid: string) {
   // Compatibility-only fixture for the prior file representation. Transfer
   // this new disposable fixture's exact body before dropping its native copy;
   // production never rewrites an independently adopted representation.
@@ -299,7 +322,7 @@ async function legacyInventoryFixture(directory, publicIndexCid) {
   try {
     const row=database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?').get(publicIndexCid);
     if(row!==undefined) {
-      await writeFile(path,row.inventory_wire,{mode:0o600});
+      await writeFile(path,row.inventory_wire as string,{mode:0o600});
       const file=await open(path,'r');try{await file.sync();}finally{await file.close();}
       const parent=await open(join(directory,'metadata-inventories'),'r');
       try{await parent.sync();}finally{await parent.close();}
@@ -315,7 +338,7 @@ test('unmarked and prior-format Stores are refused without changing files',
   async t => {
     const parent = await mkdtemp(join(tmpdir(), 'actql-store-format-'));
     t.after(() => removeFixtureDirectory(parent));
-    const configuration = directory => ({
+    const configuration = (directory: string) => ({
       directory, storeAuthorityCid: cids.authority,
       capacityBytes: 1024 * 1024, maxObjectBytes: 64 * 1024,
       maxObjects: 100, maxContractNodes: limits.maxNodes,
@@ -335,8 +358,8 @@ test('unmarked and prior-format Stores are refused without changing files',
       const original = await readFile(join(directory, entry));
       const names = await readdir(directory);
       await assert.rejects(openLocalPublicationStore(configuration(directory),
-        contractControl), error => error.code === expected &&
-          error.target === directory);
+        contractControl), error => (error as NodeJS.ErrnoException).code === expected &&
+          (error as {target: string}).target === directory);
       assert.deepEqual(await readFile(join(directory, entry)), original);
       assert.deepEqual(await readdir(directory), names);
     }
@@ -350,7 +373,7 @@ function invocation() {
   });
 }
 
-function resultDefinition(name = 'answer') {
+function resultDefinition(name: 'answer' | 'other' = 'answer') {
   const identities = Object.freeze({
     answer:
       'sha256:74499be8f8edb305751bf9d6e4416221358fdf4ebfaf0622fcd6b42a5f7ecfea',
@@ -382,7 +405,21 @@ function publicationRequest(result = resultDefinition(),
   });
 }
 
-function publicationAttempt(request, attemptId = 'attempt-1') {
+type RequestKey = Readonly<{
+  namespace_id: string;
+  authority_scope_cid: string;
+  run_definition_cid: string;
+}>;
+type ResultIdentity = Pick<ReturnType<typeof resultDefinition>, 'result_name' | 'result_definition_cid'>;
+type PublicationRequest = RequestKey & Readonly<{
+  publication_request_cid: string;
+  inventory: readonly [ResultIdentity, ...ResultIdentity[]];
+}>;
+type PublicationAttempt = Readonly<{publication_attempt_cid: string}>;
+type Invocation = Readonly<{invocation_cid: string}>;
+type Contract = ReturnType<FixtureControl['admit']>;
+
+function publicationAttempt(request: Pick<PublicationRequest, 'publication_request_cid' | 'run_definition_cid'>, attemptId = 'attempt-1') {
   return seal('publication_attempt', {
     version: 'actql-publication-attempt/0.1',
     publication_request_cid: request.publication_request_cid,
@@ -393,7 +430,10 @@ function publicationAttempt(request, attemptId = 'attempt-1') {
   });
 }
 
-function publicationRecord(attempt, sequence, state, prior, extra = {}) {
+function publicationRecord(
+  attempt: PublicationAttempt, sequence: number, state: string,
+  prior?: Readonly<{publication_record_cid: string}>, extra = {},
+) {
   return seal('publication_record', {
     version: 'actql-publication-record/0.1',
     publication_attempt_cid: attempt.publication_attempt_cid,
@@ -451,7 +491,7 @@ function manifestReadGrant(maxUses = 2) {
   });
 }
 
-function deliveryAttempt(root, attemptId) {
+function deliveryAttempt(root: ReturnType<typeof deliveryFixture>, attemptId: string) {
   return seal('delivery_attempt', {
     version: 'actql-delivery-attempt/0.1',
     attempt_id: attemptId,
@@ -465,7 +505,11 @@ function deliveryAttempt(root, attemptId) {
   });
 }
 
-function deliveryRecord(attempt, sequence, state, prior, extra = {}) {
+function deliveryRecord(
+  attempt: Readonly<{delivery_attempt_cid: string}>, sequence: number, state: string,
+  prior?: Readonly<{delivery_record_cid: string}>,
+  extra: Readonly<{confirmed_byte_count?: number; exposure?: string; [field: string]: unknown}> = {},
+) {
   return seal('delivery_record', {
     version: 'actql-delivery-record/0.1',
     delivery_attempt_cid: attempt.delivery_attempt_cid,
@@ -482,7 +526,10 @@ function deliveryRecord(attempt, sequence, state, prior, extra = {}) {
   });
 }
 
-function indexEntry(request, attempt, invocationValue, values = {}) {
+function indexEntry(
+  request: PublicationRequest, attempt: PublicationAttempt, invocationValue: Invocation,
+  values: Readonly<{durable_result_binding_cids?: readonly string[]; [field: string]: unknown}> = {},
+) {
   const artifacts = physicalCapturedArtifacts(invocationValue, request);
   return seal('public_index_entry', {
     version: 'actql-public-index-entry/0.1',
@@ -508,16 +555,17 @@ const indexKey = Object.freeze({
   runDefinitionCid: cids.run,
 });
 
-const indexKeyFor = request => Object.freeze({
+const indexKeyFor = (request: RequestKey) => Object.freeze({
   namespaceId: request.namespace_id,
   authorityScopeCid: request.authority_scope_cid,
   runDefinitionCid: request.run_definition_cid,
 });
 
-function physicalCapturedArtifacts(invocationValue, request) {
+function physicalCapturedArtifacts(invocationValue: Invocation, request: PublicationRequest) {
   // Independent normative shape and canonical identity, not a Core-issued
   // authorization. The containing chain remains an explicit adapter double.
-  const identified = (field, body) => ({...body, [field]: canonicalCid(body)});
+  const identified = <Key extends string, Body extends object>(field: Key, body: Body) =>
+    ({...body, [field]: canonicalCid(body)}) as Body & Record<Key, string>;
   const prepared = identified('prepared_invocation_cid', {
     version: 'actql-prepared-invocation/0.1',
     invocation_template_cid: cids.template,
@@ -619,7 +667,7 @@ function physicalCapturedArtifacts(invocationValue, request) {
   });
 }
 
-function physicalCommitEvidence(invocationValue, binding, request) {
+function physicalCommitEvidence(invocationValue: Invocation, binding: Contract, request: PublicationRequest) {
   // This suite isolates filesystem durability and CAS behavior with the
   // independent contract-control fixture. The product integration suite uses
   // distinct real contracts and the MoonBit commit-chain verdict.
@@ -669,7 +717,7 @@ test('physical commit fixture carries distinct normative CapturedRun identities'
   assert(priorCid);
   assert.throws(() => contractControl.admitArtifactFixture('captured_run',
     wire({...missing, captured_run_cid: canonicalCid(missing)})),
-  error => error.code === 'PublicationContractRequired' && error.path === '$.effect_context');
+  error => (error as NodeJS.ErrnoException).code === 'PublicationContractRequired' && (error as NodeJS.ErrnoException).path === '$.effect_context');
   assert.throws(() => contractControl.admitArtifactFixture('captured_run',
     wire({...captured, captured_run_cid: invocationValue.invocation_cid})),
   code('PublicationIdentityMismatch'));
@@ -677,18 +725,24 @@ test('physical commit fixture carries distinct normative CapturedRun identities'
     wire(invocationValue)), code('UnknownPublicationFixtureArtifact'));
 });
 
-const fixturePreparedHandles = new WeakMap();
+type IndexCommit = Store['commitIndex'];
+type IndexCommitArgs = Parameters<IndexCommit>;
+const fixturePreparedHandles = new WeakMap<IndexCommitArgs[2], NonNullable<IndexCommitArgs[4]>>();
 // Fixture authority follows the exact prepareCommit result, never a CID lookup.
-function commitFixtureIndex(store, wire, inventory, evidence, original, handles) {
+function commitFixtureIndex(
+  store: Pick<Store, 'commitIndex'>,
+  wire: IndexCommitArgs[0], inventory: IndexCommitArgs[1], evidence: IndexCommitArgs[2],
+  original?: IndexCommitArgs[3], handles?: IndexCommitArgs[4],
+) {
   return store.commitIndex(wire, inventory, evidence, original,
     handles ?? fixturePreparedHandles.get(evidence) ?? []);
 }
 
 async function prepareCommit(
-  store,
-  request,
-  attempt,
-  invocationValue,
+  store: Store,
+  request: PublicationRequest,
+  attempt: PublicationAttempt,
+  invocationValue: Invocation,
   retentionPolicyCid = cids.policy,
   preparedSchema = false,
   nativeProgress = false,
@@ -758,7 +812,7 @@ async function prepareCommit(
     ])],
     binding,
     prepared: physical.prepared,
-    schemaPrepared: schema.prepared,
+    schemaPrepared: (schema as Partial<Awaited<ReturnType<Store['putPreparedResultSchema']>>>).prepared,
   };
 }
 
@@ -777,8 +831,8 @@ test('one publication commit acquires each unchanged semantic original once', as
   const acquisitions = new Map();
   fsPromises.open = async function(path, ...args) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
-    if (selected.has(path)) {
-      const cid = selected.get(path);
+    if (selected.has(path as string)) {
+      const cid = selected.get(path as string);
       acquisitions.set(cid, (acquisitions.get(cid) ?? 0) + 1);
     }
     return handle;
@@ -818,16 +872,16 @@ test('publication commit never reuses a prior operation semantic original after 
   changed[0] ^= 1;
   await writeFile(selected, changed);
   await assert.rejects(commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence),
-    error => error?.code === 'PublicationContractCorrupt' ||
-      error?.code === 'ENOENT' && error.syscall === 'lstat' &&
-        error.path?.startsWith(join(directory, 'objects') + sep));
+    error => (error as NodeJS.ErrnoException | undefined)?.code === 'PublicationContractCorrupt' ||
+      (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT' && (error as NodeJS.ErrnoException).syscall === 'lstat' &&
+        (error as NodeJS.ErrnoException).path?.startsWith(join(directory, 'objects') + sep));
   assert.deepEqual(await readFile(selected), changed, 'refusal does not repair or replace the original');
   await store.close();
 });
 
 test('publication commit admits its exact Index once before durable staging', async t => {
-  let selectedWire, admissions = 0;
-  const control = {...contractControl, admit(name, value, bounds) {
+  let selectedWire: string | undefined, admissions = 0;
+  const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
     if (name === 'public_index_entry' && value === selectedWire) admissions++;
     return contractControl.admit(name, value, bounds);
   }};
@@ -847,13 +901,13 @@ test('publication commit admits its exact Index once before durable staging', as
 });
 
 test('publication commit consumes its same-owner issued Index without raw readmission', async t => {
-  let original, selectedWire, rawAdmissions = 0, originalObservations = 0;
+  let original: Contract | undefined, selectedWire: string | undefined, rawAdmissions = 0, originalObservations = 0;
   const control = {...contractControl,
-    admit(name, value, bounds) {
+    admit(name: string, value: string, bounds?: FixtureBounds) {
       if (name === 'public_index_entry' && value === selectedWire) rawAdmissions++;
       return contractControl.admit(name, value, bounds);
     },
-    admitOriginal(value, bounds) {
+    admitOriginal(value: unknown, bounds: FixtureBounds) {
       assert.equal(bounds.maxWireBytes, limits.maxWireBytes);
       if (value !== original) return undefined;
       originalObservations++;
@@ -873,22 +927,22 @@ test('publication commit consumes its same-owner issued Index without raw readmi
   // original. It is not an ordinary Common issuer or a physical ACK.
   original = contractControl.admit('public_index_entry', selectedWire, limits);
   assert(Object.isFrozen(original));
-  let result, failure;
+  let result, failure!: ObservedStoreFailure;
   try {result = await commitFixtureIndex(store, selectedWire, prepared.required, prepared.evidence, original);}
-  catch (error) {failure = error;}
+  catch (error) {failure = error as ObservedStoreFailure;}
   assert.equal(rawAdmissions, 0, 'the issued original is not decoded/admitted/hashed again at this entry');
   if (failure !== undefined) throw failure;
   assert.equal(originalObservations, 1);
-  assert.equal(result.committed, true);
+  assert.equal(result!.committed, true);
 });
 
 test('publication Index original reuse keeps copied and omitted-port full admission', async t => {
   for (const kind of ['legacy', 'copy', 'omitted-port']) {
-    let original, selectedWire, admissions = 0;
-    const control = {...contractControl, admit(name, value, bounds) {
+    let original: Contract | undefined, selectedWire: string | undefined, admissions = 0;
+    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
       if (name === 'public_index_entry' && value === selectedWire) admissions++;
       return contractControl.admit(name, value, bounds);
-    }, ...(kind === 'omitted-port' ? {} : {admitOriginal(value) {
+    }, ...(kind === 'omitted-port' ? {} : {admitOriginal(value: unknown) {
       return value === original ? original : undefined;
     }})};
     const {store} = await fixture(t, {}, control);
@@ -908,11 +962,11 @@ test('publication Index original reuse keeps copied and omitted-port full admiss
 });
 
 test('publication Index original refuses conflicting body and invalid nominal control', async t => {
-  let original, selectedWire, mode = 'original';
-  const control = {...contractControl, admitOriginal(value) {
+  let original: Contract | undefined, selectedWire: string | undefined, mode = 'original';
+  const control = {...contractControl, admitOriginal(value: unknown) {
     if (value !== original) return undefined;
     if (mode === 'throw') throw Object.assign(new Error('original refused'), {code:'OriginalRefused'});
-    return mode === 'copy' ? Object.freeze({...value}) : original;
+    return mode === 'copy' ? Object.freeze({...value as Contract}) : original;
   }};
   const {store} = await fixture(t, {}, control);
   const invocationValue = invocation();
@@ -931,19 +985,35 @@ test('publication Index original refuses conflicting body and invalid nominal co
     code('InvalidPublicationContractControlResult'));
   mode = 'throw';
   await assert.rejects(commitFixtureIndex(store, selectedWire, prepared.required, prepared.evidence, original),
-    error => error.code === 'InvalidPublicationContract' && error.cause?.code === 'OriginalRefused');
+    error => (error as NodeJS.ErrnoException).code === 'InvalidPublicationContract' && (error as {cause?: NodeJS.ErrnoException}).cause?.code === 'OriginalRefused');
   assert.equal(await store.inspectCommittedIndex(indexKeyFor(request)), undefined);
   // All refusals precede commit custody. This fixture still owns the original
   // uncommitted payload preparation and must release it before Store close.
   assert.equal(await prepared.prepared.release(), true);
 });
 
-function evidenceInspectionFixture(control, active, ports) {
+type ContractStoreFactoryArgs = Parameters<typeof createPublicationContractStore<Contract>>;
+type EvidenceFactoryArgs = Parameters<typeof createPublicationEvidence<Contract>>;
+type EvidencePorts = EvidenceFactoryArgs[4];
+type EvidenceFixture = ReturnType<typeof createPublicationEvidence<Contract>>;
+type EffectInspection = Parameters<EvidenceFixture['inspectEffectfulStoredEvidence']>[0];
+type EvidenceReader = NonNullable<Parameters<EvidenceFixture['verifyCommitEvidence']>[4]>;
+type PublicEffectInspection = Store['inspectEffectfulStoredEvidence'];
+type SuppliedObservationInspection = (...args: [...Parameters<PublicEffectInspection>, retained?: unknown]) =>
+  ReturnType<PublicEffectInspection>;
+type CloseDiagnostic = {cleanupDiagnostic: Readonly<{kind: string; resources: Readonly<{preparedSchemas: number}>}>};
+function evidenceInspectionFixture(
+  control: ContractStoreFactoryArgs[1] & Partial<EvidenceFactoryArgs[1]>,
+  active: EvidencePorts['active'],
+  ports: Partial<Omit<EvidencePorts, 'active' | 'admitContract' | 'parseContract'>>,
+) {
   const configuration = {maxObjectBytes: limits.maxWireBytes, storeAuthorityCid: cids.authority};
-  const {admitContract, parseContract} = createPublicationContractStore(configuration, control, limits, new Set(), {});
-  return createPublicationEvidence(configuration, control, limits, new Set(), {
+  const {admitContract, parseContract} = createPublicationContractStore(
+    configuration as unknown as ContractStoreFactoryArgs[0], control, limits, new Set(), {} as ContractStoreFactoryArgs[4],
+  );
+  return createPublicationEvidence(configuration, control as EvidenceFactoryArgs[1], limits, new Set(), {
     active, admitContract, parseContract, ...ports,
-  });
+  } as EvidencePorts);
 }
 
 const unselectedEffectInspectionMethods = Object.fromEntries([
@@ -953,13 +1023,13 @@ const unselectedEffectInspectionMethods = Object.fromEntries([
 
 test('Effectful commit inspection consumes only its original private Index observation', async () => {
   let admissions = 0, active = 0;
-  const control = {...contractControl, admit(...args) {
+  const control = {...contractControl, admit(...args: Parameters<ContractAdmission>) {
     admissions++; return contractControl.admit(...args);
   }, ...unselectedEffectInspectionMethods};
-  const reads = [];
+  const reads: [string, string | undefined][] = [];
   const selectedRead = new Error('SelectedEvidenceRead');
   const {inspectEffectfulStoredEvidence} = evidenceInspectionFixture(control, () => {active++;}, {
-    readContract(cid, name) { reads.push([cid, name]); throw selectedRead; },
+    readContract(cid: unknown, name?: string) { reads.push([cid as string, name]); throw selectedRead; },
     readSemanticOriginal() { assert.fail('No physical payload read before the selected Request'); },
   });
   const invocationValue = invocation();
@@ -977,7 +1047,7 @@ test('Effectful commit inspection consumes only its original private Index obser
     'orderings','retentions','durableBindings','manifest','computationReceipt','capturedRun'].map(name=>
     [name,['definitions','artifacts','derivations','orderings','retentions','durableBindings'].includes(name)?[]:{}]));
   const args = {index:original,chain,preview:{},receipts:{setWire:'',memberWires:[],finalWire:''},
-    privateBinding:{name:'',semanticCid:'',holdingCid:'',wire:''},effectSources:[]};
+    privateBinding:{name:'',semanticCid:'',holdingCid:'',wire:''},effectSources:[]} as unknown as EffectInspection;
   await assert.rejects(inspectEffectfulStoredEvidence(args, undefined, observation), error => error === selectedRead);
   assert.deepEqual(reads, [[retainedRequest,'publication_request']]);
   assert.equal(admissions, 0); assert.equal(active, 1);
@@ -1004,22 +1074,23 @@ test('independent publication reader defaults never interpret a contract as gene
     privateBinding:{name:'',semanticCid:'',holdingCid:'',wire:''},effectSources:[]};
   const selectedRead = new Error('SelectedEvidenceRead');
   for (const name of ['verifyCommitEvidence', 'inspectEffectfulStoredEvidence']) {
-    const calls = [], privateCalls = [];
+    const calls: Parameters<EvidencePorts['readSemanticOriginal']>[] = [],
+      privateCalls: Parameters<EvidenceReader>[] = [];
     const evidence = evidenceInspectionFixture({...contractControl, ...unselectedEffectInspectionMethods}, () => {}, {
       nativeContractRead: () => false,
-      readContract(cid, contractName, readOriginal) {
+      readContract(cid: unknown, contractName?: string, readOriginal?: EvidenceReader) {
         assert.deepEqual([cid, contractName], [request.publication_request_cid,'publication_request']);
-        return readOriginal(cid, false, original);
+        return readOriginal!(cid as string, false, original);
       },
-      async readSemanticOriginal(...args) {calls.push(args);throw selectedRead;},
-    });
+      async readSemanticOriginal(...args: Parameters<EvidencePorts['readSemanticOriginal']>) {calls.push(args);throw selectedRead;},
+    } as unknown as Partial<EvidencePorts>);
     const enter = name === 'verifyCommitEvidence'
-      ? reader => evidence.verifyCommitEvidence(index, JSON.parse(index.wire), {...chain,receipt:original}, undefined, reader)
-      : reader => evidence.inspectEffectfulStoredEvidence(scene, reader);
+      ? (reader?: EvidenceReader) => evidence.verifyCommitEvidence(index, JSON.parse(index.wire), {...chain,receipt:original}, undefined, reader)
+      : (reader?: EvidenceReader) => evidence.inspectEffectfulStoredEvidence(scene, reader);
     const selectedCid = name === 'verifyCommitEvidence' ? original.identity : request.publication_request_cid;
     await assert.rejects(enter(undefined), error => error === selectedRead);
     assert.deepEqual(calls, [[selectedCid, false]], `${name} independent default ignores the private contract argument`);
-    const privateReader = async (...args) => {privateCalls.push(args);throw selectedRead;};
+    const privateReader: EvidenceReader = async (...args) => {privateCalls.push(args);throw selectedRead;};
     await assert.rejects(enter(privateReader), error => error === selectedRead);
     assert.deepEqual(privateCalls, [[selectedCid, false, original]], `${name} preserves the actual private reader's original forwarding`);
     assert.strictEqual(privateCalls[0][2], original);
@@ -1030,7 +1101,7 @@ test('independent publication reader defaults never interpret a contract as gene
 test('independent Effect inspection ignores caller supplied private Index observations', async t => {
   let admissions = 0;
   const control = {...contractControl,
-    admit(name, value, bounds) {
+    admit(name: string, value: string, bounds?: FixtureBounds) {
       if (name === 'public_index_entry') admissions++;
       return contractControl.admit(name, value, bounds);
     },
@@ -1053,18 +1124,18 @@ test('independent Effect inspection ignores caller supplied private Index observ
   const preparation = {index: original, chain, preview: {},
     receipts: {setWire: '', memberWires: [], finalWire: ''},
     privateBinding: {name: '', semanticCid: '', holdingCid: '', wire: ''}, effectSources: []};
-  const reads = [];
+  const reads: string[] = [];
   const selectedRead = new Error('SelectedEvidenceRead');
-  const reader = async cid => {reads.push(cid);throw selectedRead;};
+  const reader = async (cid: string) => {reads.push(cid);throw selectedRead;};
   const callerEntry = {publication_request_cid: digest('caller substituted request')};
   const malformed = Object.freeze({...original, wire: '{}'});
-  await assert.rejects(store.inspectEffectfulStoredEvidence(
-    {...preparation, index: malformed}, reader, {contract: malformed, entry: callerEntry},
+  await assert.rejects((store.inspectEffectfulStoredEvidence as SuppliedObservationInspection)(
+    {...preparation, index: malformed} as unknown as Parameters<PublicEffectInspection>[0], reader, {contract: malformed, entry: callerEntry},
   ), code('InvalidPublicationContract'));
   assert.equal(admissions, 1, 'an extra argument cannot bypass incoming Index admission');
   assert.deepEqual(reads, [], 'malformed Index refuses before any selected evidence read');
-  await assert.rejects(store.inspectEffectfulStoredEvidence(
-    preparation, reader, {contract: original, entry: callerEntry},
+  await assert.rejects((store.inspectEffectfulStoredEvidence as SuppliedObservationInspection)(
+    preparation as unknown as Parameters<PublicEffectInspection>[0], reader, {contract: original, entry: callerEntry},
   ), error => error === selectedRead);
   assert.equal(admissions, 2, 'a separate supported inspection admits its actual input');
   assert.deepEqual(reads, [request.publication_request_cid],
@@ -1072,11 +1143,11 @@ test('independent Effect inspection ignores caller supplied private Index observ
 });
 
 test('publication commit reuses the exact issued original for its selected native row', async t => {
-  let original, selectedWire, rawAdmissions = 0, observations = 0;
-  const control = {...contractControl, admit(name, value, bounds) {
+  let original: Contract | undefined, selectedWire: string | undefined, rawAdmissions = 0, observations = 0;
+  const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
     if (name === 'run_invocation' && value === selectedWire) rawAdmissions++;
     return contractControl.admit(name, value, bounds);
-  }, admitOriginal(value, bounds) {
+  }, admitOriginal(value: unknown, bounds: FixtureBounds) {
     if (value !== original) return undefined;
     assert.equal(bounds.maxWireBytes, limits.maxWireBytes);
     assert.equal(bounds.maxNodes, limits.maxNodes);
@@ -1110,17 +1181,17 @@ test('publication commit reuses the exact issued original for its selected nativ
       .run('{}', original.identity).changes, 1);
   } finally { database.close(); }
   await assert.rejects(commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence),
-    error => ['InvalidPublicationContract','InvalidDeliveryAttemptIndex'].includes(error?.code));
+    error => ['InvalidPublicationContract','InvalidDeliveryAttemptIndex'].includes((error as NodeJS.ErrnoException | undefined)?.code!));
   assert.equal(observations, 1, 'changed native bytes cannot reuse the old original');
 });
 
 test('publication native original reuse retains copied and omitted-control admission', async t => {
   for (const kind of ['copy', 'unrecognized', 'omitted-port']) {
-    let original, selectedWire, rawAdmissions = 0;
-    const control = {...contractControl, admit(name, value, bounds) {
+    let original: Contract | undefined, selectedWire: string | undefined, rawAdmissions = 0;
+    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
       if (name === 'run_invocation' && value === selectedWire) rawAdmissions++;
       return contractControl.admit(name, value, bounds);
-    }, ...(kind === 'omitted-port' ? {} : {admitOriginal(value) {
+    }, ...(kind === 'omitted-port' ? {} : {admitOriginal(value: unknown) {
       return kind !== 'unrecognized' && value === original ? original : undefined;
     }})};
     const {store} = await fixture(t, {}, control);
@@ -1163,7 +1234,7 @@ test('publication inventory reuses only its newly acknowledged Index write withi
   const path = join(directory, 'contracts', entry.public_index_entry_cid.slice(7) + '.json');
   const actualOpen = fsPromises.open;
   let reads = 0;
-  t.mock.method(fsPromises, 'open', function(selected, ...args) {
+  t.mock.method(fsPromises, 'open', function(this: typeof fsPromises, selected: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     if (String(selected) === path) reads++;
     return Reflect.apply(actualOpen, this, [selected, ...args]);
   });
@@ -1214,13 +1285,13 @@ test('publication inventory retains failed Index alias durability before a fresh
   const alias = join(directory, 'contracts', entry.public_index_entry_cid.slice(7) + '.json');
   const actualOpen = fsPromises.open;
   const primary = new Error('Index alias durability unavailable');
-  let refuse = true, reads = 0, failure;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  let refuse = true, reads = 0, failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     if (String(path) === alias) reads++;
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === join(directory, 'contracts')) {
       const sync = handle.sync;
-      t.mock.method(handle, 'sync', function(...values) {
+      t.mock.method(handle, 'sync', function(this: FileHandle, ...values: unknown[]) {
         if (refuse) throw primary;
         return Reflect.apply(sync, this, values);
       });
@@ -1230,8 +1301,8 @@ test('publication inventory retains failed Index alias durability before a fresh
   syncBuiltinESMExports();
   try {
     await assert.rejects(commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence), error => {
-      failure = error;
-      return error.primaryFailure === primary && error.cleanupHandle.status().pending;
+      failure = error as ObservedStoreFailure;
+      return (error as {primaryFailure?: unknown}).primaryFailure === primary && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending;
     });
     assert.equal(reads, 0, 'failed durability cannot proceed to inventory acquisition');
     assert.equal(await store.inspectCommittedIndex(indexKeyFor(request)), undefined);
@@ -1249,7 +1320,7 @@ test('publication inventory retains failed Index alias durability before a fresh
 
 test('selected publication observation returns its one admitted Index original and reacquires the next read', async t => {
   let armed = false, admissions = 0, original;
-  const counted = {...contractControl, admit(name, ...args) {
+  const counted = {...contractControl, admit(name: string, ...args: [wire: string, bounds?: FixtureBounds]) {
     const value = contractControl.admit(name, ...args);
     if (armed && name === 'public_index_entry') { admissions++; original = value; }
     return value;
@@ -1261,14 +1332,14 @@ test('selected publication observation returns its one admitted Index original a
   await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
   armed = true;
   const selected = await store.readCommittedPublication(indexKeyFor(request));
-  assert.strictEqual(selected.index, original); assert.equal(admissions, 1);
-  assert.equal(selected.entry.public_index_entry_cid, entry.public_index_entry_cid);
-  assert(Object.isFrozen(selected)); assert(Object.isFrozen(selected.entry));
-  assert(Object.isFrozen(selected.entry.durable_result_binding_cids));
-  assert.throws(() => selected.entry.durable_result_binding_cids.push(cids.schema), TypeError);
-  assert.deepEqual(Object.keys(selected).sort(), ['entry', 'index']);
+  assert.strictEqual(selected!.index, original); assert.equal(admissions, 1);
+  assert.equal(selected!.entry.public_index_entry_cid, entry.public_index_entry_cid);
+  assert(Object.isFrozen(selected)); assert(Object.isFrozen(selected!.entry));
+  assert(Object.isFrozen(selected!.entry.durable_result_binding_cids));
+  assert.throws(() => (selected!.entry.durable_result_binding_cids as string[]).push(cids.schema), TypeError);
+  assert.deepEqual(Object.keys(selected!).sort(), ['entry', 'index']);
   const next = await store.readCommittedPublication(indexKeyFor(request));
-  assert.equal(admissions, 2); assert.notStrictEqual(next.index, selected.index);
+  assert.equal(admissions, 2); assert.notStrictEqual(next!.index, selected!.index);
   const alias = join(directory, 'contracts', entry.public_index_entry_cid.slice(7) + '.json');
   const bytes = await readFile(alias); await unlink(alias); await writeFile(alias, bytes, {mode: 0o600});
   await assert.rejects(store.readCommittedPublication(indexKeyFor(request)), code('PublicationContractCorrupt'));
@@ -1284,7 +1355,7 @@ test('selected publication observation preserves missing metadata and original c
 test('publication completion batch avoids a separate post-Index native commit', async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, commits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql, ...args) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0], ...args: unknown[]) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql, ...args]);
   });
@@ -1300,9 +1371,9 @@ test('publication completion batch avoids a separate post-Index native commit', 
   const outcome = await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
   assert.equal(outcome.committed, true);
   assert.equal(commits, 1, 'inventory staging is durable; completion joins a later necessary transaction');
-  assert.equal((await store.inspectCommittedIndex(indexKeyFor(request))).public_index_entry_cid, entry.public_index_entry_cid);
+  assert.equal((await store.inspectCommittedIndex(indexKeyFor(request)))!.public_index_entry_cid, entry.public_index_entry_cid);
   const observed = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-  try { assert.equal(observed.prepare('SELECT count(*) AS n FROM pending_publications').get().n, 1); }
+  try { assert.equal(observed.prepare('SELECT count(*) AS n FROM pending_publications').get()!.n, 1); }
   finally { observed.close(); }
   await store.close();
   assert.equal(commits, 2, 'the existing physical-lifetime seal also completes the recovery row');
@@ -1312,27 +1383,27 @@ test('publication completion batch avoids a separate post-Index native commit', 
 for (const afterCommit of [false, true]) {
 test(`publication inventory staging retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown acknowledgement at the Store boundary`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-inventory-stage-unknown-'));
-  let store, failure, settled = false, armed = false, staged = false, lost = false, commits = 0;
+  let store: Store | undefined, failure!: ObservedStoreFailure, settled = false, armed = false, staged = false, lost = false, commits = 0;
   t.after(async () => {
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
     if (store && !store.status().closed) await store.close();
     if (settled) await removeFixtureDirectory(directory);
     else t.diagnostic(`Unconfirmed original fixture retained: ${directory}`);
   });
-  const stagedWrites = [];
+  const stagedWrites: unknown[][] = [];
   const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql, ...args) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0], ...args: unknown[]) {
     const statement = Reflect.apply(prepare, this, [sql, ...args]);
     if (sql === 'INSERT INTO native_publication_inventories VALUES(?,?)') {
       const run = statement.run;
-      t.mock.method(statement, 'run', function(...values) {
+      t.mock.method(statement, 'run', function(this: StatementSync, ...values: unknown[]) {
         if (armed) {staged = true; stagedWrites.push([...values]);}
         return Reflect.apply(run, this, values);
       });
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql, ...args) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0], ...args: unknown[]) {
     if (armed && staged && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -1355,8 +1426,8 @@ test(`publication inventory staging retains its ${afterCommit ? 'committed' : 'r
   });
   armed = true;
   await assert.rejects(commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence), error => {
-    failure = error;
-    return (error.primaryFailure ?? error).outcome === 'unknown';
+    failure = error as ObservedStoreFailure;
+    return (((error as {primaryFailure?: unknown}).primaryFailure ?? error) as ObservedCommitUnknown).outcome === 'unknown';
   });
   assert.equal(lost, true);
   assert.equal(commits, 1);
@@ -1384,7 +1455,7 @@ test(`publication inventory staging retains its ${afterCommit ? 'committed' : 'r
   assert.equal(commits, 2, 'same-original confirmation is one real native write, not a probe ACK');
   assert.equal(await store.inspectCommittedIndex(indexKeyFor(request)), undefined,
     'staging acknowledgement is not publication success');
-  assert.equal((await store.latestRecord(attempt.publication_attempt_cid)).state, 'committing');
+  assert.equal((await store.latestRecord(attempt.publication_attempt_cid))!.state, 'committing');
   assert.equal((await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence)).committed, true);
   assert.equal(prepared.prepared.status().pending, false);
   settled = true;
@@ -1402,15 +1473,15 @@ test('publication commit parses its Binding once across evidence and metadata in
   });
   const parse = JSON.parse;
   let bindingParses = 0, schemaParses = 0;
-  t.mock.method(JSON, 'parse', function(value, ...rest) {
+  t.mock.method(JSON, 'parse', function(this: typeof JSON, value: string, ...rest: unknown[]) {
     if (value === prepared.binding.wire || value === resultSchemaWire) {
       // Count direct Store DATA parsing only, not fixture/Core admission
       // internals or cache-entry calls. This instrumentation is not timing.
       // Node's test mock adds an apply frame; identify the actual Store
       // function, not a fixed stack depth in the instrumentation wrapper.
       const stack = new Error().stack;
-      if (value === prepared.binding.wire && /at parseContract \(file:.*\/publication-contract-store\.mjs:/u.test(stack)) bindingParses++;
-      if (value === resultSchemaWire && /at verifyDurableResultBinding \(file:.*\/publication-result-reader\.mjs:/u.test(stack)) schemaParses++;
+      if (value === prepared.binding.wire && /at parseContract \(file:.*\/publication-contract-store\.mjs:/u.test(stack!)) bindingParses++;
+      if (value === resultSchemaWire && /at verifyDurableResultBinding \(file:.*\/publication-result-reader\.mjs:/u.test(stack!)) schemaParses++;
     }
     return Reflect.apply(parse, this, [value, ...rest]);
   });
@@ -1446,13 +1517,13 @@ test('committed evidence validation retains its actual payload and next-operatio
 
 test('known file-backed Result metadata performs no unrelated native delivery probe', async t => {
   const prepare = DatabaseSync.prototype.prepare;
-  const probes = [];
+  const probes: unknown[][] = [];
   let observing = false;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql, ...rest) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0], ...rest: unknown[]) {
     const statement = Reflect.apply(prepare, this, [sql, ...rest]);
     if (sql.startsWith("SELECT 'delivery_attempt' AS name,attempt_wire AS wire")) {
       const get = statement.get;
-      t.mock.method(statement, 'get', function(...args) {
+      t.mock.method(statement, 'get', function(this: StatementSync, ...args: unknown[]) {
         if (observing) probes.push([...args]);
         return Reflect.apply(get, this, args);
       });
@@ -1479,7 +1550,7 @@ test('known file-backed Result metadata performs no unrelated native delivery pr
   assert.equal(description.schemaWire, resultSchemaWire);
   assert.equal(description.definition.identity, definition.result_definition_cid);
   assert.deepEqual(probes, [], 'known Index and schema bodies are file-backed, not delivery metadata');
-  const chunks = [];
+  const chunks: Buffer[] = [];
   await store.consumeCommittedResult(indexKeyFor(request), definition.result_definition_cid,
     () => true, chunk => chunks.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(chunks).toString('utf8'), 'fixture durable Result payload');
@@ -1511,7 +1582,7 @@ test('publication inventory still acquires additional untyped originals and refu
       if (missing) {
         await assert.rejects(commit, code('PublicationContractMissing'));
         assert.equal(await store.inspectCommittedIndex(indexKeyFor(request)), undefined);
-        assert.equal((await store.latestRecord(attempt.publication_attempt_cid)).state, 'committing');
+        assert.equal((await store.latestRecord(attempt.publication_attempt_cid))!.state, 'committing');
         assert.equal(await prepared.prepared.release(), true);
       } else {
         assert.equal((await commit).committed, true);
@@ -1533,7 +1604,7 @@ test('bounded object writes are durable, streamed, and physically addressed',
       cid: digest('abcdef'), bytes: 6, created: true,
     });
     assert.equal(store.status().reservedBytes, 0);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await store.consumeObject(stored.cid, chunk => chunks.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(chunks).toString('utf8'), 'abcdef');
     await store.close();
@@ -1547,7 +1618,13 @@ test('bounded object writes are durable, streamed, and physically addressed',
     assert.equal(reopened.status().storedBytes, 6);
   });
 
-async function privateReadFixture(t) {
+type PrivateHoldingFixture = Awaited<ReturnType<typeof fixture>> & {
+  wire: string;
+  semanticCid: string;
+  holdingCid: string;
+};
+
+async function privateReadFixture(t: TestContext) {
   const setup = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
   const wire = '{"private":"selected-evidence-body"}';
   const semanticCid = digest('selected-private-evidence');
@@ -1565,15 +1642,15 @@ test('private evidence selected read acquires one holding and ciphertext and rec
   const f = await privateReadFixture(t);
   const original = await readFile(f.payloadPath), actualOpen = fsPromises.open;
   let payloadOpens = 0, holdingOpens = 0, payloadBytes = 0;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === f.holdingPath) holdingOpens++;
     if (String(path) === f.payloadPath) {
       payloadOpens++;
       const read = handle.read;
-      t.mock.method(handle, 'read', async function(...parameters) {
+      t.mock.method(handle, 'read', async function(this: FileHandle, ...parameters: unknown[]) {
         const result = await Reflect.apply(read, this, parameters);
-        payloadBytes += result.bytesRead;
+        payloadBytes += (result as {bytesRead: number}).bytesRead;
         return result;
       });
     }
@@ -1596,13 +1673,13 @@ test('private evidence selected read acquires one holding and ciphertext and rec
 
 test('private evidence selected read retains its consuming FD through failed close and retirement', async t => {
   const f = await privateReadFixture(t), actualOpen = fsPromises.open;
-  let allowClose = false, opens = 0, closes = 0, failure;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  let allowClose = false, opens = 0, closes = 0, failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === f.payloadPath) {
       opens++;
       const close = handle.close;
-      t.mock.method(handle, 'close', async function(...parameters) {
+      t.mock.method(handle, 'close', async function(this: FileHandle, ...parameters: unknown[]) {
         closes++;
         if (!allowClose) return false;
         return Reflect.apply(close, this, parameters);
@@ -1613,8 +1690,8 @@ test('private evidence selected read retains its consuming FD through failed clo
   syncBuiltinESMExports();
   try {
     await assert.rejects(f.store.readPrivateEvidence('effect_preview', f.semanticCid, f.holdingCid), error => {
-      failure = error;
-      return error.cleanupPending === true && error.cleanupHandle.status().pending === true;
+      failure = error as ObservedStoreFailure;
+      return (error as ReadFailureCarrier).cleanupPending === true && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
     });
     assert.equal(opens, 1);
     const retiring = await f.store.retirePhysicalHolding(f.holdingCid);
@@ -1640,11 +1717,11 @@ test('private evidence selected read retains its consuming FD through failed clo
 
 test('private evidence selected extent and missing payload keep their original refusals', async t => {
   const f = await privateReadFixture(t);
-  const bytes = await readFile(f.holdingPath), record = JSON.parse(bytes);
+  const bytes = await readFile(f.holdingPath), record = JSON.parse(bytes as unknown as string);
   try {
     for (const delta of [-1, 1]) {
       await writeFile(f.holdingPath, JSON.stringify({...record,
-        objects: record.objects.map(object => ({...object, byte_count: object.byte_count + delta}))}));
+        objects: record.objects.map((object: {byte_count: number}) => ({...object, byte_count: object.byte_count + delta}))}));
       await assert.rejects(f.store.readPrivateEvidence('effect_preview', f.semanticCid, f.holdingCid),
         code('InvalidPublicationPhysicalHoldingStore'));
     }
@@ -1656,18 +1733,18 @@ test('private evidence selected extent and missing payload keep their original r
     'A selected unavailable payload never repairs or retires its original ownership');
 });
 
-function countPrivateReads(t, directory, objectCids, holdingCid) {
+function countPrivateReads(t: TestContext, directory: string, objectCids: readonly string[], holdingCid: string) {
   const actualOpen = fsPromises.open, payloads = new Map(objectCids.map(cid =>
     [join(directory, 'objects', cid.slice(7)), 0]));
   const holdingPath = join(directory, 'physical-holdings', holdingCid.slice(7) + '.json');
   const counts = {payloads, holdings: 0, directoryAcks: 0};
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === holdingPath) counts.holdings++;
-    if (payloads.has(String(path))) payloads.set(String(path), payloads.get(String(path)) + 1);
+    if (payloads.has(String(path))) payloads.set(String(path), payloads.get(String(path))! + 1);
     if (String(path) === join(directory, 'physical-holdings')) {
       const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(...parameters) {
+      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
         const result = await Reflect.apply(sync, this, parameters);
         counts.directoryAcks++;
         return result;
@@ -1688,7 +1765,7 @@ test('private evidence confirmation reuses its one operation read before the rea
     const confirmed = f.store.confirmPrivateEvidence(binding);
     binding.wire = '{"later":"not the submitted body"}';
     const record = await confirmed;
-    assert.equal(record.holding_cid, f.holdingCid);
+    assert.equal(record!.holding_cid, f.holdingCid);
     assert.deepEqual([...counts.payloads.values()], [1]);
     assert.equal(counts.holdings, 1);
     assert.equal(counts.directoryAcks, 1, 'Readable bytes are not a durable confirmation');
@@ -1714,8 +1791,8 @@ test('Model raw confirmation reads each selected ciphertext once with the same d
     const pending = store.confirmModelRawEvidence(binding);
     binding.wire = '{"descriptor":"later mutation"}';
     const confirmed = await pending;
-    assert.deepEqual(confirmed.bytes, Buffer.from(bytes));
-    assert.deepEqual(confirmed.record, record);
+    assert.deepEqual(confirmed!.bytes, Buffer.from(bytes));
+    assert.deepEqual(confirmed!.record, record);
     assert.deepEqual([...counts.payloads.values()], [1, 1]);
     assert.equal(counts.holdings, 1);
     assert.equal(counts.directoryAcks, 1);
@@ -1725,15 +1802,15 @@ test('Model raw confirmation reads each selected ciphertext once with the same d
 
 test('private confirmation keeps the existing reader and retirement scope through its real directory ACK', async t => {
   const f = await privateReadFixture(t), actualOpen = fsPromises.open;
-  let reached, resume;
-  const atSync = new Promise(resolve => {reached = resolve;});
-  const paused = new Promise(resolve => {resume = resolve;});
+  let reached!: () => void, resume!: () => void;
+  const atSync = new Promise<void>(resolve => {reached = resolve;});
+  const paused = new Promise<void>(resolve => {resume = resolve;});
   let block = true, pending;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === join(f.directory, 'physical-holdings')) {
       const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(...parameters) {
+      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
         if (block) {block = false; reached(); await paused;}
         return Reflect.apply(sync, this, parameters);
       });
@@ -1752,7 +1829,7 @@ test('private confirmation keeps the existing reader and retirement scope throug
     assert.equal(retired, false, 'The same retention queue excludes retirement before confirmation ACK');
     assert.equal((await stat(f.payloadPath)).size, f.prepared.bytes);
     resume();
-    assert.equal((await pending).holding_cid, f.holdingCid);
+    assert.equal((await pending)!.holding_cid, f.holdingCid);
     const result = await retirement;
     if (result.cleanup.status().pending) await result.cleanup.retry();
     assert.equal(result.cleanup.status().pending, false);
@@ -1782,17 +1859,17 @@ test(`private confirmation retains a failed original directory close (${raw ? 'r
   }
   const actualOpen = fsPromises.open, ownerPath = join(f.directory, 'owner', 'owner.json');
   const token = await readFile(ownerPath);
-  let allowClose = false, opens = 0, syncs = 0, closes = 0, failure;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  let allowClose = false, opens = 0, syncs = 0, closes = 0, failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === join(f.directory, 'physical-holdings')) {
       opens++;
       const sync = handle.sync, close = handle.close;
-      t.mock.method(handle, 'sync', async function(...parameters) {
+      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
         syncs++;
         return Reflect.apply(sync, this, parameters);
       });
-      t.mock.method(handle, 'close', async function(...parameters) {
+      t.mock.method(handle, 'close', async function(this: FileHandle, ...parameters: unknown[]) {
         closes++;
         if (!allowClose) return false;
         return Reflect.apply(close, this, parameters);
@@ -1803,8 +1880,8 @@ test(`private confirmation retains a failed original directory close (${raw ? 'r
   syncBuiltinESMExports();
   try {
     await assert.rejects(raw ? f.store.confirmModelRawEvidence(binding) : f.store.confirmPrivateEvidence(binding), error => {
-      failure = error;
-      return error.cleanupHandle?.status().pending === true;
+      failure = error as ObservedStoreFailure;
+      return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true;
     });
     assert.equal(opens, 1); assert.equal(syncs, 1);
     await assert.rejects(f.store.close(), code('PublicationStoreCleanupPending'));
@@ -1833,13 +1910,13 @@ test(`private confirmation retains a failed original directory close (${raw ? 'r
 
 for (const existing of [false, true]) {
 test(`holding commit retains its original failed directory close after reconciliation (${existing ? 'existing' : 'new'})`, async t => {
-  let f, record, prepared;
+  let f, record, prepared: Awaited<ReturnType<Store['preparePrivateEvidence']>>['prepared'][];
   if (existing) {
     f = await privateReadFixture(t);
     record = await f.store.inspectPhysicalHolding(f.holdingCid);
     prepared = [];
   } else {
-    f = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)});
+    f = await fixture(t, {privateEvidenceKey: Buffer.alloc(32, 7)}) as PrivateHoldingFixture;
     f.semanticCid = digest('new original holding close'); f.holdingCid = digest('new holding close custody');
     f.wire = '{"private":"new holding"}';
     const payload = await f.store.preparePrivateEvidence('effect_preview', f.wire, f.semanticCid);
@@ -1850,19 +1927,19 @@ test(`holding commit retains its original failed directory close after reconcili
   }
   const ownerPath = join(f.directory, 'owner', 'owner.json'), token = await readFile(ownerPath);
   const actualOpen = fsPromises.open;
-  let original, allowClose = false, opens = 0, syncs = 0, originalCloses = 0, failure;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  let original: FixtureFile | undefined, allowClose = false, opens = 0, syncs = 0, originalCloses = 0, failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === join(f.directory, 'physical-holdings')) {
       opens++;
       const sync = handle.sync;
-      t.mock.method(handle, 'sync', async function(...parameters) {
+      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
         syncs++; return Reflect.apply(sync, this, parameters);
       });
       if (original === undefined) {
         original = handle;
         const close = handle.close;
-        t.mock.method(handle, 'close', async function(...parameters) {
+        t.mock.method(handle, 'close', async function(this: FileHandle, ...parameters: unknown[]) {
           assert.equal(this, original); originalCloses++;
           if (!allowClose) return false;
           return Reflect.apply(close, this, parameters);
@@ -1874,7 +1951,7 @@ test(`holding commit retains its original failed directory close after reconcili
   syncBuiltinESMExports();
   try {
     await assert.rejects(f.store.commitPhysicalHolding(record, prepared), error => {
-      failure = error; return error.cleanupHandle?.status().pending === true;
+      failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true;
     });
     assert.equal(opens, 1); assert.equal(syncs, 1);
     assert.deepEqual(await f.store.confirmPrivateEvidence({name: 'effect_preview', semanticCid: f.semanticCid,
@@ -1912,18 +1989,18 @@ test(`holding directory custody preserves shared publication boundaries (${phase
   const physical = await stat(f.payloadPath), bytes = await readFile(f.payloadPath);
   const ownerPath = join(f.directory, 'owner', 'owner.json'), token = await readFile(ownerPath);
   const actualOpen = fsPromises.open;
-  let original, allowClose = false, opens = 0, syncs = 0, closes = 0, failure;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  let original: FixtureFile | undefined, allowClose = false, opens = 0, syncs = 0, closes = 0, failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(actualOpen, this, [path, ...args]);
     if (String(path) === join(f.directory, 'physical-holdings')) {
       opens++;
       const sync = handle.sync, close = handle.close;
-      t.mock.method(handle, 'sync', async function(...parameters) {
+      t.mock.method(handle, 'sync', async function(this: FileHandle, ...parameters: unknown[]) {
         syncs++; return Reflect.apply(sync, this, parameters);
       });
       if (original === undefined) {
         original = handle;
-        t.mock.method(handle, 'close', async function(...parameters) {
+        t.mock.method(handle, 'close', async function(this: FileHandle, ...parameters: unknown[]) {
           assert.equal(this, original); closes++;
           if (!allowClose) return false;
           return Reflect.apply(close, this, parameters);
@@ -1937,7 +2014,7 @@ test(`holding directory custody preserves shared publication boundaries (${phase
     await assert.rejects(phase === 'borrowed-before-link'
       ? f.store.commitPhysicalHolding(target, [], [f.holdingCid])
       : f.store.sharePhysicalHolding(f.holdingCid, target), error => {
-      failure = error; return error.cleanupHandle?.status().pending === true;
+      failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true;
     });
     assert.equal(opens, 1); assert.equal(syncs, 1);
     const targetPath = join(f.directory, 'physical-holdings', target.holding_cid.slice(7) + '.json');
@@ -1983,7 +2060,7 @@ test('private evidence is encrypted, bound, and readable after restart',
     );
     const stored = await store.verifyObject(prepared.physicalCid);
     assert.equal(stored.bytes, prepared.bytes);
-    const ciphertext = [];
+    const ciphertext: Buffer[] = [];
     await store.consumeObject(prepared.physicalCid,
       chunk => ciphertext.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(ciphertext).includes(
@@ -2030,18 +2107,18 @@ test('private evidence is encrypted, bound, and readable after restart',
     await assert.rejects(reopened.confirmPrivateEvidence({
       ...binding, wire: '{"value":"different"}',
     }), code('PublicationPrivateEvidenceConflict'));
-    assert.equal((await reopened.inspectPhysicalHolding(holdingCid))
+    assert.equal((await reopened.inspectPhysicalHolding(holdingCid))!
       .objects[0].cid, prepared.physicalCid);
     await reopened.close();
 
     let rejectConfirmationSync = false;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(configuration.directory, 'physical-holdings') &&
             rejectConfirmationSync) {
           rejectConfirmationSync = false;
           const error = new Error('injected private holding sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -2056,7 +2133,7 @@ test('private evidence is encrypted, bound, and readable after restart',
     rejectConfirmationSync = true;
     await assert.rejects(uncertain.confirmPrivateEvidence(binding),
       code('EIO'));
-    assert.equal((await uncertain.confirmPrivateEvidence(binding))
+    assert.equal((await uncertain.confirmPrivateEvidence(binding))!
       .objects[0].cid, prepared.physicalCid);
     await uncertain.close();
 
@@ -2088,7 +2165,7 @@ test('Local continuation evidence has its own private holding namespace',
     });
     const wire = '{"minimum":"local-secret-marker"}';
     const semanticCid = digest(wire);
-    const hold = async (name, namespace, holdingCid) => {
+    const hold = async (name: string, namespace: string, holdingCid: string) => {
       const prepared = await store.preparePrivateEvidence(
         name, wire, semanticCid,
       );
@@ -2107,7 +2184,7 @@ test('Local continuation evidence has its own private holding namespace',
     assert.deepEqual(await store.readPrivateEvidence(
       'captured_input', semanticCid, local,
     ), Buffer.from(wire));
-    const ciphertext = [];
+    const ciphertext: Buffer[] = [];
     await store.consumeObject(prepared.physicalCid,
       chunk => ciphertext.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(ciphertext).includes(
@@ -2148,7 +2225,7 @@ test('Model raw custody preserves invalid UTF8 bytes and immutable descriptor af
     let writes = 0;
     const physical = Object.freeze({
       ...store,
-      async prepareModelRawEvidence(...args) {
+      async prepareModelRawEvidence(...args: Parameters<Store['prepareModelRawEvidence']>) {
         writes++;
         return store.prepareModelRawEvidence(...args);
       },
@@ -2164,14 +2241,14 @@ test('Model raw custody preserves invalid UTF8 bytes and immutable descriptor af
     assert.deepEqual(await store.readModelRawEvidence(readBinding), Buffer.from(bytes));
     assert.throws(() => new TextDecoder('utf-8', {fatal: true}).decode(bytes));
     for (const object of record.objects) {
-      const encrypted = [];
+      const encrypted: Buffer[] = [];
       await store.consumeObject(object.cid, chunk => encrypted.push(Buffer.from(chunk)));
       assert.equal(Buffer.concat(encrypted).includes(Buffer.from(bytes)), false);
     }
     await store.close();
     const reopened = await openLocalPublicationStore(configuration, contractControl);
     t.after(() => reopened.close());
-    assert.deepEqual((await reopened.confirmModelRawEvidence(readBinding)).bytes,
+    assert.deepEqual((await reopened.confirmModelRawEvidence(readBinding))!.bytes,
       Buffer.from(bytes));
     for (const changed of [
       {...readBinding, semanticCid: digest('other-entry-envelope')},
@@ -2196,16 +2273,16 @@ test('Model raw lost commit response reconciles the same cell without new encryp
       contentCid: digest(bytes), byteCount: bytes.byteLength});
     let writes = 0, commits = 0, confirmations = 0;
     const physical = Object.freeze({...store,
-      async prepareModelRawEvidence(...args) {
+      async prepareModelRawEvidence(...args: Parameters<Store['prepareModelRawEvidence']>) {
         writes++;
         return store.prepareModelRawEvidence(...args);
       },
-      async commitPhysicalHolding(...args) {
+      async commitPhysicalHolding(...args: Parameters<Store['commitPhysicalHolding']>) {
         commits++;
         await store.commitPhysicalHolding(...args);
         throw Object.assign(new Error('lost commit response'), {code: 'InjectedLoss'});
       },
-      async confirmModelRawEvidence(...args) {
+      async confirmModelRawEvidence(...args: Parameters<Store['confirmModelRawEvidence']>) {
         confirmations++;
         // Initial lookup is absent. The first reconciliation is unknown.
         if (confirmations === 2) throw Object.assign(
@@ -2215,9 +2292,9 @@ test('Model raw lost commit response reconciles the same cell without new encryp
     });
     const owner = preparePrivatePublicationHolding(physical, binding, bytes);
     await assert.rejects(owner.commit(), error => {
-      assert.equal(error.code, 'InjectedLoss');
-      assert.equal(error.cleanupPending, true);
-      assert.equal(error.cleanupHandle, owner);
+      assert.equal((error as NodeJS.ErrnoException).code, 'InjectedLoss');
+      assert.equal((error as ReadFailureCarrier).cleanupPending, true);
+      assert.equal((error as {cleanupHandle: TestCleanup}).cleanupHandle, owner);
       return true;
     });
     assert.equal(owner.status().committed, false);
@@ -2302,12 +2379,12 @@ for (const action of ['retry', 'abort']) {
       // this owner's still-pending partial construction responsibility.
       const completed = preparePrivatePublicationHolding(store, binding, bytes);
       await completed.commit();
-      await assert.rejects(owner[action](), {code: 'InjectedCleanup'});
+      await assert.rejects(owner[action as 'abort' | 'commit'](), {code: 'InjectedCleanup'});
       assert.equal(owner.status().preparedPending, true);
       assert.equal(owner.status().committed, false);
       assert.equal(orphan.prepared.status().pending, true);
-      const result = await owner[action]();
-      assert.equal(action === 'abort' ? result : result.holding_cid,
+      const result = await owner[action as 'abort' | 'commit']();
+      assert.equal(action === 'abort' ? result : (result as Awaited<ReturnType<typeof owner.commit>>).holding_cid,
         action === 'abort' ? false : binding.holdingCid);
       assert.equal(owner.status().committed, true);
       assert.equal(owner.status().preparedPending, false);
@@ -2353,7 +2430,7 @@ test('clean Store opening defers immutable clock file observations to selected u
   const clockDirectory = join(directory, 'clocks');
   const original = fsPromises.lstat, observed = [];
   let reopened, opening = true;
-  t.mock.method(fsPromises, 'lstat', async function(path, ...args) {
+  t.mock.method(fsPromises, 'lstat', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
     if (opening && typeof path === 'string' && path.startsWith(clockDirectory + sep)) observed.push(path);
     return Reflect.apply(original, this, [path, ...args]);
   });
@@ -2457,7 +2534,7 @@ test('trusted clock notices same-sized changes with restored modification time',
   await utimes(path, fixedTime, fixedTime);
   await store.observeTrustedClock(cids.scope, earlier);
   const before = await stat(path, {bigint: true});
-  const replacement = {clockContractCid: cids.scope,
+  const replacement: {clockContractCid: string; observedAt: string; contentSha256?: string} = {clockContractCid: cids.scope,
     observedAt: '2026-09-18T01:00:00.002Z'};
   // Exercise a valid same-length physical replacement in either supported
   // clock format, rather than making checksum rejection the tested boundary.
@@ -2484,12 +2561,12 @@ test('trusted clock cache does not confirm a failed directory sync', async t => 
   let clockSyncs = 0;
   let rejectClockSync = false;
   const reopened = await openLocalPublicationStore(configuration, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === join(directory, 'clocks')) {
         clockSyncs++;
         if (rejectClockSync) {
           const error = new Error('injected clock directory sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
       }
@@ -2533,15 +2610,15 @@ test('trusted clock warm write consumes its typed value without reopening its ow
   const path=join(directory,'clocks',cids.scope.slice(7)+'.json');
   let opens=0,reads=0,syncs=0,closes=0;
   const actualOpen=fsPromises.open;
-  t.mock.method(fsPromises,'open',async function(file,...args){
+  t.mock.method(fsPromises,'open',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     const handle=await Reflect.apply(actualOpen,this,[file,...args]);
     if(String(file)===path) {
       opens++;
       const read=handle.read,readFile=handle.readFile,sync=handle.sync,close=handle.close;
-      handle.read=function(...values){reads++;return Reflect.apply(read,this,values);};
-      handle.readFile=function(...values){reads++;return Reflect.apply(readFile,this,values);};
-      handle.sync=function(...values){syncs++;return Reflect.apply(sync,this,values);};
-      handle.close=function(...values){closes++;return Reflect.apply(close,this,values);};
+      handle.read=function(...values: unknown[]){reads++;return Reflect.apply(read,this,values);};
+      handle.readFile=function(...values: unknown[]){reads++;return Reflect.apply(readFile,this,values);};
+      handle.sync=function(...values: unknown[]){syncs++;return Reflect.apply(sync,this,values);};
+      handle.close=function(...values: unknown[]){closes++;return Reflect.apply(close,this,values);};
     }
     return handle;
   });
@@ -2558,7 +2635,7 @@ test('trusted clock warm write consumes its typed value without reopening its ow
   assert.equal(written.contentSha256,createHash('sha256').update(JSON.stringify({clockContractCid:cids.scope,observedAt:next}),'utf8').digest('hex'));
   await store.close();const reopened=await openLocalPublicationStore(configuration,contractControl);
   await assert.rejects(reopened.observeTrustedClock(cids.scope,first),code('PublicationClockUncertain'));
-  assert.equal((await reopened.readClockObservation(cids.scope)).observedAt,next);await reopened.close();
+  assert.equal((await reopened.readClockObservation(cids.scope))!.observedAt,next);await reopened.close();
 });
 
 test('trusted clock warm write refuses a changed original before accepting close',async t=>{
@@ -2567,11 +2644,11 @@ test('trusted clock warm write refuses a changed original before accepting close
   await store.observeTrustedClock(cids.scope,first);
   const path=join(directory,'clocks',cids.scope.slice(7)+'.json');
   let changedOnce=false;const actualOpen=fsPromises.open;
-  t.mock.method(fsPromises,'open',async function(file,...args){
+  t.mock.method(fsPromises,'open',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     const handle=await Reflect.apply(actualOpen,this,[file,...args]);
     if(String(file)===path&&!changedOnce) {
       const close=handle.close;
-      handle.close=async function(...values){
+      handle.close=async function(...values: unknown[]){
         const result=await Reflect.apply(close,this,values);
         if(!changedOnce) {
           changedOnce=true;
@@ -2596,18 +2673,18 @@ test('trusted clock warm write retains its original failed close and floor',asyn
   await store.observeTrustedClock(cids.scope,first);
   const path=join(directory,'clocks',cids.scope.slice(7)+'.json');
   let original,closes=0,failClose=true;const actualOpen=fsPromises.open;
-  t.mock.method(fsPromises,'open',async function(file,...args){
+  t.mock.method(fsPromises,'open',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     const handle=await Reflect.apply(actualOpen,this,[file,...args]);
     if(String(file)===path) {
       original=handle;const close=handle.close;
-      handle.close=function(...values){closes++;return failClose?false:Reflect.apply(close,this,values);};
+      handle.close=function(...values: unknown[]){closes++;return failClose?false:Reflect.apply(close,this,values);};
     }
     return handle;
   });
-  syncBuiltinESMExports();let failure;
+  syncBuiltinESMExports();let failure!: ObservedStoreFailure;
   try {
     await assert.rejects(store.observeTrustedClock(cids.scope,next),error=>{
-      failure=error;return error.code==='PublicationStoreCleanupPending'&&error.cleanupHandle.status().pending===true;
+      failure=error as ObservedStoreFailure;return (error as NodeJS.ErrnoException).code==='PublicationStoreCleanupPending'&&(error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending===true;
     });
     assert(original);assert.equal(closes,2,'original attempt and original cleanup attempt both refuse');
     await assert.rejects(store.sampleTrustedClock(cids.scope,()=>next),code('PublicationStoreCleanupPending'));
@@ -2615,26 +2692,26 @@ test('trusted clock warm write retains its original failed close and floor',asyn
     assert.equal(closes,3);
   } finally {failClose=false;t.mock.restoreAll();syncBuiltinESMExports();}
   assert.equal(await store.sampleTrustedClock(cids.scope,()=>next),next);
-  assert.equal((await store.readClockObservation(cids.scope)).observedAt,next);
+  assert.equal((await store.readClockObservation(cids.scope))!.observedAt,next);
 });
 
 test('sealed new objects need only their actual final directory ACK, not a staging alias ACK',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-sealed-staging-'));
   t.after(()=>removeFixtureDirectory(directory));
-  const events=[];let selectedTemporary,removedSelectedTemporary=false;
+  const events: {path: string; afterSelectedRemoval: boolean}[]=[];let selectedTemporary: string | undefined,removedSelectedTemporary=false;
   const configuration={directory,storeAuthorityCid:cids.authority,capacityBytes:1024*1024,
     maxObjectBytes:65536,maxObjects:100,maxContractNodes:4096,maxContractDepth:64};
-  const durability={async syncDirectory(path){
+  const durability={async syncDirectory(path: string){
     events.push({path,afterSelectedRemoval:removedSelectedTemporary});
     const fd=await open(path,'r');try{await fd.sync();}finally{await fd.close();}
   }};
   const store=await openLocalPublicationStore(configuration,contractControl,durability);
   const actualOpen=fsPromises.open,actualUnlink=fsPromises.unlink;
-  t.mock.method(fsPromises,'open',function(file,...args){
+  t.mock.method(fsPromises,'open',function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     if(selectedTemporary===undefined&&String(file).startsWith(join(directory,'staging')+sep))selectedTemporary=String(file);
     return Reflect.apply(actualOpen,this,[file,...args]);
   });
-  t.mock.method(fsPromises,'unlink',async function(file,...args){
+  t.mock.method(fsPromises,'unlink',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["unlink"]>[0],...args: unknown[]){
     const result=await Reflect.apply(actualUnlink,this,[file,...args]);
     if(String(file)===selectedTemporary)removedSelectedTemporary=true;
     return result;
@@ -2696,7 +2773,7 @@ test('prepared payload cleanup reuses installed directory acknowledgement before
   const store=await openLocalPublicationStore({directory,storeAuthorityCid:cids.authority,
     capacityBytes:1024,maxObjectBytes:1024,maxObjects:10,
     maxContractNodes:limits.maxNodes,maxContractDepth:limits.maxDepth},contractControl,{
-    async syncDirectory(path){
+    async syncDirectory(path: string){
       if(path===join(directory,'objects'))objectAcks++;
       const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
     },
@@ -2781,9 +2858,9 @@ test('existing prepared schemas retain real readers and owners without new durab
     maxObjectBytes: 64 * 1024, maxObjects: 100,
     maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth,
   };
-  const directories = [];
+  const directories: string[] = [];
   let observing = false;
-  const durability = Object.freeze({async syncDirectory(path) {
+  const durability = Object.freeze({async syncDirectory(path: string) {
     if (observing) directories.push(path);
     const handle = await open(path, 'r');
     try { await handle.sync(); }
@@ -2792,7 +2869,7 @@ test('existing prepared schemas retain real readers and owners without new durab
   const store = await openLocalPublicationStore(configuration, contractControl, durability);
   await store.putSemantic(resultSchemaWire, cids.schema);
   const originalOpen = fsPromises.open;
-  const opens = [];
+  const opens: {path: Parameters<typeof fsPromises.open>[0]; flags: unknown}[] = [];
   fsPromises.open = async function(path, ...args) {
     opens.push({path, flags: args[0]});
     return Reflect.apply(originalOpen, this, [path, ...args]);
@@ -2808,10 +2885,10 @@ test('existing prepared schemas retain real readers and owners without new durab
     assert.equal(first.prepared.status().pending, true);
     assert.equal(second.prepared.status().pending, true);
     await assert.rejects(store.close(), error => {
-      assert.equal(error.code, 'PublicationStoreCleanupPending');
-      assert.equal(error.cleanupDiagnostic.kind, 'publication-store-close');
-      assert.equal(error.cleanupDiagnostic.resources.preparedSchemas, 1);
-      assert(Object.isFrozen(error.cleanupDiagnostic.resources));
+      assert.equal((error as NodeJS.ErrnoException).code, 'PublicationStoreCleanupPending');
+      assert.equal((error as CloseDiagnostic).cleanupDiagnostic.kind, 'publication-store-close');
+      assert.equal((error as CloseDiagnostic).cleanupDiagnostic.resources.preparedSchemas, 1);
+      assert(Object.isFrozen((error as CloseDiagnostic).cleanupDiagnostic.resources));
       assert.equal(store.status().closed, false);
       return true;
     });
@@ -2828,7 +2905,7 @@ test('existing prepared schemas retain real readers and owners without new durab
   const semantic = join(directory, 'contracts', cids.schema.slice(7) + '.json');
   assert.equal(opens.filter(value => value.path === semantic).length, 2,
     'each distinct preparation acquires its own selected schema original');
-  assert.deepEqual(opens.filter(value => value.path.startsWith(join(directory, 'prepared-schemas'))), [],
+  assert.deepEqual(opens.filter(value => (value.path as string).startsWith(join(directory, 'prepared-schemas'))), [],
     'an existing durable body needs no new crash-reclamation marker');
   assert.deepEqual(directories, [], 'unchanged durable bytes require no new directory ACK');
   assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
@@ -2847,11 +2924,11 @@ test('existing schema preparation reuses its actual read generation without repe
   const semantic=join(directory,'contracts',cids.schema.slice(7)+'.json');
   const physical=join(directory,'objects',cids.schema.slice(7));
   const originalLstat=fsPromises.lstat,counts={semantic:0,physical:0};
-  fsPromises.lstat=async function(path,...args){
+  fsPromises.lstat=(async function(this: typeof fsPromises, path: Parameters<typeof originalLstat>[0], ...args: unknown[]){
     if(path===semantic)counts.semantic++;
     if(path===physical)counts.physical++;
     return Reflect.apply(originalLstat,this,[path,...args]);
-  };
+  }) as typeof originalLstat;
   syncBuiltinESMExports();
   const prepared=[];
   try{
@@ -2877,7 +2954,7 @@ test('existing schema preparation refuses a replacement generation while its ori
   const semantic=join(directory,'contracts',cids.schema.slice(7)+'.json');
   const physical=join(directory,'objects',cids.schema.slice(7));
   const first=await store.putPreparedResultSchema(resultSchemaWire,cids.schema,cids.run);
-  let failure;
+  let failure!: ObservedStoreFailure;
   try{
     const before=await stat(physical),replacement=join(directory,'schema-replacement');
     await writeFile(replacement,resultSchemaWire);
@@ -2888,7 +2965,7 @@ test('existing schema preparation refuses a replacement generation while its ori
     await unlink(replacement);
     // Equal valid bytes are not the original prepared holder's generation.
     await assert.rejects(store.putPreparedResultSchema(resultSchemaWire,cids.schema,cids.result),error=>{
-      failure=error;return error.code==='PublicationPreparedSchemaGenerationMismatch'&&error.cleanupPending===true;
+      failure=error as ObservedStoreFailure;return (error as NodeJS.ErrnoException).code==='PublicationPreparedSchemaGenerationMismatch'&&(error as ReadFailureCarrier).cleanupPending===true;
     });
     assert.equal((await failure.cleanupHandle.retry()).pending,false);
     assert.equal(first.prepared.status().pending,true);
@@ -2905,7 +2982,7 @@ test('existing schema preparation retains the same failed reader close', async t
   await store.putSemantic(resultSchemaWire, cids.schema);
   const semantic = join(directory, 'contracts', cids.schema.slice(7) + '.json');
   const originalOpen = fsPromises.open;
-  let original, closes = 0, liveCloseAttempts = 0, acquisitions = 0, allowClose = false;
+  let original: FixtureFile | undefined, closes = 0, liveCloseAttempts = 0, acquisitions = 0, allowClose = false;
   const closeFailure = Object.assign(new Error('original schema close'), {code: 'EIO'});
   fsPromises.open = async function(path, ...args) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
@@ -2925,9 +3002,9 @@ test('existing schema preparation retains the same failed reader close', async t
   };
   syncBuiltinESMExports();
   try {
-    let failure;
+    let failure!: ObservedStoreFailure;
     try { await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.run); }
-    catch (error) { failure = error; }
+    catch (error) { failure = error as ObservedStoreFailure; }
     assert.equal(failure?.primaryFailure, closeFailure);
     assert.equal(failure.cleanupHandle.status().pending, true);
     await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
@@ -2939,7 +3016,7 @@ test('existing schema preparation retains the same failed reader close', async t
     // Node's stream can also observe close on the already retired wrapper.
     // Count only attempts while this original still owns its numeric FD.
     assert.equal(liveCloseAttempts, 3);
-    assert.equal(original.fd, -1);
+    assert.equal(original!.fd, -1);
     assert.equal(acquisitions, 1, 'cleanup never acquires a replacement reader');
     assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
     assert.equal(store.status().objectCount, 1);
@@ -2956,9 +3033,9 @@ test('existing schema preparation reacquires and refuses changed bytes', async t
   const first = await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.run);
   await first.prepared.release();
   await writeFile(join(directory, 'contracts', cids.schema.slice(7) + '.json'), 'changed');
-  let failure;
+  let failure!: ObservedStoreFailure;
   try { await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.result); }
-  catch (error) { failure = error; }
+  catch (error) { failure = error as ObservedStoreFailure; }
   assert.equal(failure?.cleanupPending, true);
   await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
   assert.equal((await failure.cleanupHandle.retry()).pending, false);
@@ -2976,7 +3053,7 @@ test('existing schema preparation never substitutes a visible link for a pending
   };
   let refuse = false;
   const failure = Object.assign(new Error('original alias ACK'), {code: 'EIO'});
-  const durability = Object.freeze({async syncDirectory(path) {
+  const durability = Object.freeze({async syncDirectory(path: string) {
     if (refuse && path === join(directory, 'contracts')) throw failure;
     const handle = await open(path, 'r');
     try { await handle.sync(); }
@@ -2984,13 +3061,13 @@ test('existing schema preparation never substitutes a visible link for a pending
   }});
   const store = await openLocalPublicationStore(configuration, contractControl, durability);
   refuse = true;
-  let originalFailure, prepared, preparationFailure;
+  let originalFailure!: ObservedStoreFailure, prepared, preparationFailure!: ObservedStoreFailure;
   try {
     try { await store.putSemantic(resultSchemaWire, cids.schema); }
-    catch (error) { originalFailure = error; }
+    catch (error) { originalFailure = error as ObservedStoreFailure; }
     assert.equal(originalFailure?.cleanupHandle.status().pending, true);
     try { prepared = await store.putPreparedResultSchema(resultSchemaWire, cids.schema, cids.run); }
-    catch (error) { preparationFailure = error; }
+    catch (error) { preparationFailure = error as ObservedStoreFailure; }
     if (prepared !== undefined) await prepared.prepared.release();
     assert.equal(preparationFailure?.code, 'PublicationStoreCleanupPending');
     assert.equal(originalFailure.cleanupHandle.status().pending, true);
@@ -3012,13 +3089,13 @@ test('publication commit adopts an existing schema holder without rewriting its 
   const request = publicationRequest(resultDefinition(), invocationValue.invocation_cid);
   const attempt = publicationAttempt(request);
   const prepared = await prepareCommit(store, request, attempt, invocationValue, cids.policy, true);
-  assert.equal(prepared.schemaPrepared.status().pending, true);
+  assert.equal(prepared.schemaPrepared!.status().pending, true);
   assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
   const originalOpen = fsPromises.open;
-  const schemaOpens = [];
+  const schemaOpens: Parameters<typeof fsPromises.open>[0][] = [];
   fsPromises.open = async function(path, ...args) {
     if (path === join(directory, 'prepared-schemas') ||
-        path.startsWith(join(directory, 'prepared-schemas') + sep)) schemaOpens.push(path);
+        (path as string).startsWith(join(directory, 'prepared-schemas') + sep)) schemaOpens.push(path);
     return Reflect.apply(originalOpen, this, [path, ...args]);
   };
   syncBuiltinESMExports();
@@ -3027,11 +3104,11 @@ test('publication commit adopts an existing schema holder without rewriting its 
       durable_result_binding_cids: [prepared.binding.identity],
     });
     assert.equal((await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence)).committed, true);
-    assert.equal(prepared.schemaPrepared.status().pending, false);
+    assert.equal(prepared.schemaPrepared!.status().pending, false);
   } finally {
     fsPromises.open = originalOpen;
     syncBuiltinESMExports();
-    if (prepared.schemaPrepared.status().pending) await prepared.schemaPrepared.release();
+    if (prepared.schemaPrepared!.status().pending) await prepared.schemaPrepared!.release();
     if (prepared.prepared.status().pending) await prepared.prepared.release();
   }
   assert.deepEqual(schemaOpens, [], 'the actual commit adopts only the live holder');
@@ -3043,8 +3120,8 @@ test('ordinary opening observes unchanged namespaces without directory acknowled
   await store.close();
   const observed = ['prepared-custody','physical-holdings','physical-holding-deletions','retention-extensions','deletions']
     .map(name=>join(directory,name));
-  const acknowledgements = [];
-  const reopened = await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path) {
+  const acknowledgements: string[] = [];
+  const reopened = await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path: string) {
     acknowledgements.push(path);
     const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
   }});
@@ -3058,8 +3135,8 @@ test('unchanged opening staging and clock directories require no new durability 
   await store.close();
   const selected = ['staging', 'prepared-schemas', 'metadata-deletions', 'clocks']
     .map(name => join(directory, name));
-  const acknowledgements = [];
-  const reopened = await openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path) {
+  const acknowledgements: string[] = [];
+  const reopened = await openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path: string) {
     acknowledgements.push(path);
     const handle = await open(path, 'r');
     try {await handle.sync();} finally {await handle.close();}
@@ -3082,8 +3159,8 @@ test('opening staging cleanup still acknowledges each actual directory mutation'
   for (const [name, temporary] of selected) {
     await writeFile(join(directory, name, temporary), 'interrupted private preparation');
   }
-  const acknowledgements = [];
-  const reopened = await openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path) {
+  const acknowledgements: string[] = [];
+  const reopened = await openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path: string) {
     const selectedDirectory = selected.find(([name]) => join(directory, name) === path);
     if (selectedDirectory !== undefined) {
       await assert.rejects(stat(join(path, selectedDirectory[1])), code('ENOENT'));
@@ -3106,7 +3183,7 @@ test('opening staging cleanup does not return a Store after its directory acknow
   await writeFile(temporary, 'interrupted private clock preparation');
   const primary = Object.assign(new Error('lost original clock-directory acknowledgement'), {code: 'EIO'});
   let acknowledged = 0;
-  await assert.rejects(openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path) {
+  await assert.rejects(openLocalPublicationStore(configuration, contractControl, {async syncDirectory(path: string) {
     const handle = await open(path, 'r');
     try {
       await handle.sync();
@@ -3130,8 +3207,8 @@ test('ordinary opening retains an existing holding without ACK and selected writ
   await store.commitPhysicalHolding(holding,[payload.prepared]);
   const path=join(directory,'objects',payload.cid.slice(7)),before=await stat(path);
   await store.close();
-  const acknowledgements=[];let failHoldingAck=false;
-  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path) {
+  const acknowledgements: string[] = [];let failHoldingAck=false;
+  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path: string) {
     acknowledgements.push(path);
     if(failHoldingAck&&path===join(directory,'physical-holdings'))throw Object.assign(new Error('selected holding ACK unavailable'),{code:'EIO'});
     const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
@@ -3164,7 +3241,7 @@ test('ordinary opening pending holding recovery retains its actual directory ACK
   const marker=join(directory,'physical-holding-deletions',holding.holding_cid.slice(7)+'.json');
   await writeFile(marker,wire(holding));
   let failRecovery=true,attempts=0;
-  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path) {
+  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path: string) {
     if(path===join(directory,'physical-holding-deletions')) {
       attempts++;
       if(failRecovery)throw Object.assign(new Error('original pending deletion ACK unavailable'),{code:'EIO'});
@@ -3190,8 +3267,8 @@ test('empty prepared schema recovery performs no payload or contract directory A
   await store.putSemantic(resultSchemaWire, cids.schema);
   await store.close();
   assert.deepEqual(await readdir(join(directory, 'prepared-schemas')), []);
-  const acknowledgements = [];
-  const durability = Object.freeze({async syncDirectory(path) {
+  const acknowledgements: string[] = [];
+  const durability = Object.freeze({async syncDirectory(path: string) {
     acknowledgements.push(path);
     const handle = await open(path, 'r');
     try { await handle.sync(); }
@@ -3358,11 +3435,11 @@ test('prepared schema cleanup retains capacity across sync failure',
     t.after(() => removeFixtureDirectory(directory));
     let failContractSync = false;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (failContractSync && path === join(directory, 'contracts')) {
           failContractSync = false;
           const error = new Error('injected contract sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -3403,11 +3480,11 @@ test('schema preparation failure keeps exact retryable cleanup custody',
     t.after(() => removeFixtureDirectory(directory));
     let failContractSync = false;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (failContractSync && path === join(directory, 'contracts')) {
           failContractSync = false;
           const error = new Error('injected contract sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -3425,12 +3502,12 @@ test('schema preparation failure keeps exact retryable cleanup custody',
       maxContractDepth: limits.maxDepth,
     }, contractControl, durability);
     failContractSync = true;
-    let failure;
+    let failure!: ObservedStoreFailure;
     try {
       await store.putPreparedResultSchema(
         resultSchemaWire, cids.schema, cids.run,
       );
-    } catch (error) { failure = error; }
+    } catch (error) { failure = error as ObservedStoreFailure; }
     assert.equal(failure?.cleanupPending, true);
     assert.equal(failure.cleanupHandle.status().pending, true);
     await assert.rejects(store.close(),
@@ -3449,11 +3526,11 @@ test('schema cleanup retry never deletes a replacement allocation',
     t.after(() => removeFixtureDirectory(directory));
     let failObjectSync = false;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (failObjectSync && path === join(directory, 'objects')) {
           failObjectSync = false;
           const error = new Error('injected object sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -3508,7 +3585,7 @@ test('prepared payload cleanup retains ownership and capacity until retry',
     const retried = await stored.prepared.retry();
     assert.equal(retried.pending, false);
     assert.equal(retried.errors.length, 1);
-    assert.equal(retried.errors[0].code, 'EACCES');
+    assert.equal((retried.errors[0] as NodeJS.ErrnoException).code, 'EACCES');
     assert.equal(store.status().storedBytes, 0);
     assert.equal(await store.close(), true);
   });
@@ -3523,13 +3600,13 @@ test('prepared cleanup resumes directory sync after its exact unlink',
     let failObjectSync = false;
     let objectSyncs = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === objects) {
           objectSyncs++;
           if (failObjectSync) {
             failObjectSync = false;
             const error = new Error('injected object directory sync failure');
-            error.code = 'EIO';
+            (error as NodeJS.ErrnoException).code = 'EIO';
             throw error;
           }
         }
@@ -3585,11 +3662,11 @@ test('seal failure removes its staging alias before reclaiming custody',
     const objects = join(directory, 'objects');
     let remainingObjectSyncFailures = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === objects && remainingObjectSyncFailures > 0) {
           remainingObjectSyncFailures--;
           const error = new Error('injected object directory sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -3662,10 +3739,10 @@ test('writer retains capacity and cleanup identity until unlink succeeds',
       maxObjectBytes: 8,
     });
     const staging = join(directory, 'staging');
-    let temporary;
+    let temporary: string | undefined;
     const originalUnlink = fsPromises.unlink;
     let refuse = true;
-    t.mock.method(fsPromises, 'unlink', function(path, ...args) {
+    t.mock.method(fsPromises, 'unlink', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["unlink"]>[0], ...args: unknown[]) {
       if (refuse && path === temporary) {
         throw Object.assign(new Error('original writer staging unlink'), {code: 'EACCES'});
       }
@@ -3749,7 +3826,7 @@ test('writer checks exact byte length before copying caller-owned input',
     const oversized = Buffer.alloc(2 * 1024 * 1024, 7);
     const originalFrom = Buffer.from;
     let copied = false;
-    Buffer.from = function(value, ...arguments_) {
+    Buffer.from = function(value: unknown, ...arguments_: unknown[]) {
       if (value === oversized) copied = true;
       return Reflect.apply(originalFrom, Buffer, [value, ...arguments_]);
     };
@@ -3807,7 +3884,7 @@ test('physical object capacity survives reopen without inspecting unrelated payl
   const before = store.status();
   await store.close();
   const lstatOriginal = fsPromises.lstat, inspected = [];
-  t.mock.method(fsPromises, 'lstat', function(path, ...args) {
+  t.mock.method(fsPromises, 'lstat', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
     if (String(path).startsWith(join(directory, 'objects') + sep)) inspected.push(String(path));
     return Reflect.apply(lstatOriginal, this, [path, ...args]);
   });
@@ -3834,7 +3911,7 @@ for (const afterCommit of [false, true]) {
 test(`physical quota close retains ${afterCommit ? 'committed' : 'rolled-back'} seal Unknown until same-original cleanup`, async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, lost = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       if (!lost) {
         lost = true;
@@ -3851,11 +3928,11 @@ test(`physical quota close retains ${afterCommit ? 'committed' : 'rolled-back'} 
   const original=await stat(join(directory,'objects',digest('payload').slice(7)));
   armed = true;
   try {
-    await assert.rejects(store.close(), error => error.outcome === 'unknown');
+    await assert.rejects(store.close(), error => (error as {outcome: 'unknown'}).outcome === 'unknown');
     assert.equal(lost,true,'the actual original close-seal transaction was reached');
     assert.equal(store.status().closed,false);
     assert.equal(store.status().storedBytes, 7, 'uncertain Native accounting cannot reset the physical charge');
-    await assert.rejects(store.close(),error=>error.outcome==='unknown');
+    await assert.rejects(store.close(),error=>(error as {outcome: 'unknown'}).outcome==='unknown');
     assert.deepEqual(await readdir(join(directory,'prepared-custody')),[]);
   } finally {
     armed = false;
@@ -3877,7 +3954,7 @@ test('physical writer observes a lost link reply without replaying the link or l
   const originalLink = fsPromises.link;
   const target = join(directory, 'objects', digest('payload').slice(7));
   let links = 0;
-  t.mock.method(fsPromises, 'link', async function(from, to, ...args) {
+  t.mock.method(fsPromises, 'link', async function(this: typeof fsPromises, from: Parameters<typeof fsPromises["link"]>[0], to: Parameters<typeof fsPromises["link"]>[1], ...args: unknown[]) {
     if (to === target) {
       links++;
       await Reflect.apply(originalLink, this, [from, to, ...args]);
@@ -3948,7 +4025,7 @@ test(`unclean physical quota recovery retains ${afterLink?'installed':'unlinked'
   await assert.rejects(reopened.readSemanticBytes(cids.schema),code('PublicationContractMissing'));
   await reopened.close();
   const db=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
-  try{assert.equal(db.prepare('SELECT count(*) AS n FROM physical_object_preparations').get().n,0);}
+  try{assert.equal(db.prepare('SELECT count(*) AS n FROM physical_object_preparations').get()!.n,0);}
   finally{db.close();}
 });
 }
@@ -3957,7 +4034,7 @@ for(const phase of ['dirty','seal'])for(const afterCommit of [false,true]) {
 test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-back'} Unknown cleanup`,async t=>{
   const exec=DatabaseSync.prototype.exec;
   let armed=false,commits=0,lost=false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if(armed&&sql==='COMMIT'){
       commits++;
       if(lost||commits===1){
@@ -3972,7 +4049,7 @@ test(`owned physical quota ${phase} retains ${afterCommit?'committed':'rolled-ba
   armed=true;
   try {
     await assert.rejects(phase==='dirty'?store.putSemantic(resultSchemaWire,cids.schema):store.close(),
-      error=>error.code==='DeliveryAttemptIndexCommitOutcomeUnknown'&&error.outcome==='unknown');
+      error=>(error as NodeJS.ErrnoException).code==='DeliveryAttemptIndexCommitOutcomeUnknown'&&(error as {outcome: 'unknown'}).outcome==='unknown');
     assert.equal(lost,true,'the selected first-mutation or final-seal COMMIT was reached');
     assert.equal(store.status().storedBytes,phase==='dirty'?0:Buffer.byteLength(resultSchemaWire));
   }finally{
@@ -4175,7 +4252,7 @@ test('an unknown extra link retains the original semantic cleanup until its borr
   const borrowed = join(directory, 'unconfirmed-borrower');
   const originalLink = fsPromises.link;
   const primary = Object.assign(new Error('semantic alias failed with an unknown borrower'), {code: 'EIO'});
-  let failure;
+  let failure!: ObservedStoreFailure;
   fsPromises.link = async function(from, to) {
     if (to !== target) return Reflect.apply(originalLink, fsPromises, [from, to]);
     await Reflect.apply(originalLink, fsPromises, [from, borrowed]);
@@ -4185,12 +4262,12 @@ test('an unknown extra link retains the original semantic cleanup until its borr
   const restore = () => {fsPromises.link = originalLink; syncBuiltinESMExports();};
   t.after(async () => {
     restore();
-    try { await unlink(borrowed); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try { await unlink(borrowed); } catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
     if (failure?.cleanupHandle?.status().pending) await failure.cleanupHandle.retry();
   });
   await assert.rejects(store.putPublicationContract('run_invocation', admitted.wire), error => {
-    failure = error;
-    return error.primaryFailure === primary && error.cleanupPending === true;
+    failure = error as ObservedStoreFailure;
+    return (error as {primaryFailure?: unknown}).primaryFailure === primary && (error as ReadFailureCarrier).cleanupPending === true;
   });
   restore();
   assert.equal((await store.verifyObject(physicalCid)).bytes, Buffer.byteLength(admitted.wire));
@@ -4202,24 +4279,24 @@ test('an unknown extra link retains the original semantic cleanup until its borr
 
 for (const afterCommit of [false, true]) {
 test(`semantic cleanup retains its ${afterCommit ? 'committed' : 'rolled-back'} native settlement reply`, async t => {
-  let store, directory, target;
+  let store, directory, target: string | undefined;
   const value = invocation(), admitted = contractControl.admit('run_invocation', wire(value), limits);
   const physicalCid = digest(admitted.wire);
   const link = fsPromises.link, prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
   const primary = Object.assign(new Error('original semantic alias refused'), {code:'EIO'});
-  let deleting = false, lost = false, failure;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql, ...args) {
+  let deleting = false, lost = false, failure!: ObservedStoreFailure;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0], ...args: unknown[]) {
     const statement = Reflect.apply(prepare, this, [sql, ...args]);
     if (sql === 'DELETE FROM physical_object_preparations WHERE cid=? AND device=? AND inode=?') {
       const run = statement.run;
-      t.mock.method(statement, 'run', function(...values) {
+      t.mock.method(statement, 'run', function(this: StatementSync, ...values: unknown[]) {
         deleting = true;
         return Reflect.apply(run, this, values);
       });
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql, ...args) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0], ...args: unknown[]) {
     if (deleting && !lost && sql === 'COMMIT') {
       lost = true;
       if (afterCommit) Reflect.apply(exec, this, [sql, ...args]);
@@ -4227,7 +4304,7 @@ test(`semantic cleanup retains its ${afterCommit ? 'committed' : 'rolled-back'} 
     }
     return Reflect.apply(exec, this, [sql, ...args]);
   });
-  t.mock.method(fsPromises, 'link', function(from, to, ...args) {
+  t.mock.method(fsPromises, 'link', function(this: typeof fsPromises, from: Parameters<typeof fsPromises["link"]>[0], to: Parameters<typeof fsPromises["link"]>[1], ...args: unknown[]) {
     if (to === target) throw primary;
     return Reflect.apply(link, this, [from, to, ...args]);
   });
@@ -4235,8 +4312,8 @@ test(`semantic cleanup retains its ${afterCommit ? 'committed' : 'rolled-back'} 
   ({store, directory} = await fixture(t));
   target = join(directory, 'contracts', value.invocation_cid.slice(7) + '.json');
   await assert.rejects(store.putPublicationContract('run_invocation', admitted.wire), error => {
-    failure = error;
-    return error.primaryFailure === primary && error.cleanupPending === true;
+    failure = error as ObservedStoreFailure;
+    return (error as {primaryFailure?: unknown}).primaryFailure === primary && (error as ReadFailureCarrier).cleanupPending === true;
   });
   assert.equal(lost, true);
   const first = failure.cleanupHandle.retry(), concurrent = failure.cleanupHandle.retry();
@@ -4268,7 +4345,7 @@ test('an independently adopted physical body survives a failed semantic alias', 
   t.after(restore);
   await assert.rejects(store.putPublicationContract('run_invocation', admitted.wire), error => error === primary);
   restore();
-  assert.equal(adopted.cid, physicalCid);
+  assert.equal(adopted!.cid, physicalCid);
   assert.equal((await store.verifyObject(physicalCid)).bytes, Buffer.byteLength(admitted.wire));
   await assert.rejects(store.readJsonObject(value.invocation_cid, 'run_invocation'), code('PublicationContractMissing'));
   assert.deepEqual(await readdir(join(directory, 'prepared-custody')), []);
@@ -4340,7 +4417,7 @@ test('crash custody cannot reclaim a committed shared allocation',
     );
     t.after(async () => { await reopened.close(); });
     assert.equal((await reopened.verifyObject(materialCid)).cid, materialCid);
-    const consumed = [];
+    const consumed: Buffer[] = [];
     await reopened.consumeCommittedResult(
       indexKeyFor(request),
       request.inventory[0].result_definition_cid,
@@ -4359,7 +4436,7 @@ test('semantic contract identity remains distinct from physical body digest',
       'run_invocation', wire(value),
     );
     assert.equal(stored.semanticCid, value.invocation_cid);
-    assert.notEqual(stored.physical.cid, stored.semanticCid);
+    assert.notEqual((stored as Extract<typeof stored, {physical: unknown}>).physical.cid, stored.semanticCid);
     assert.deepEqual(await store.readJsonObject(
       value.invocation_cid, 'run_invocation',
     ), value);
@@ -4400,34 +4477,34 @@ test('publication records are append-only and sequence creation is CAS',
     assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
     assert.equal(results.filter(result => result.status === 'rejected').length, 1);
     const latest = await store.latestRecord(attempt.publication_attempt_cid);
-    assert.equal(latest.sequence, 1);
-    assert.ok(['committing', 'cancelled'].includes(latest.state));
+    assert.equal(latest!.sequence, 1);
+    assert.ok(['committing', 'cancelled'].includes(latest!.state));
   });
 
 test('native publication preflight selects its exact supplied body keys in bounded blocks', async t => {
   let armed = false, commits = 0;
-  const reads = [], prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  const reads: {args: unknown[]; rows: Record<string, SQLOutputValue>[]}[] = [], prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]);
     if (/^SELECT \* FROM publication_contracts WHERE semantic_cid(?:=| IN )/u.test(sql)) {
-      for (const method of ['get', 'all']) {
+      for (const method of ['get', 'all'] as const) {
         const original = statement[method];
-        t.mock.method(statement, method, function(...args) {
-          const result = Reflect.apply(original, this, args);
-          if (armed) reads.push({args, rows: method === 'all' ? result : result === undefined ? [] : [result]});
+        t.mock.method(statement, method, function(this: StatementSync, ...args: unknown[]) {
+          const result = Reflect.apply(original, this, args) as ReturnType<StatementSync['get']> | ReturnType<StatementSync['all']>;
+          if (armed) reads.push({args, rows: (method === 'all' ? result : result === undefined ? [] : [result]) as ReturnType<StatementSync['all']>});
           return result;
         });
       }
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'COMMIT') commits++;
     return result;
   });
   const {store} = await fixture(t);
-  const original = n => contractControl.admit('run_invocation', wire(seal('run_invocation', {
+  const original = (n: number) => contractControl.admit('run_invocation', wire(seal('run_invocation', {
     version: 'actql-run-invocation/0.1', invocation_template_cid: cids.template,
     observation_set_cid: digest('preflight-original-' + n),
   })), limits);
@@ -4443,7 +4520,7 @@ test('native publication preflight selects its exact supplied body keys in bound
   assert.equal(store.status().reservedObjects, 0);
   assert.equal(commits, 1);
   const keys = new Set(selected.map(value => value.identity));
-  assert(reads.every(read => read.rows.every(row => keys.has(row.semantic_cid))), 'unrelated history is not acquired');
+  assert(reads.every(read => read.rows.every(row => keys.has(row.semantic_cid as string))), 'unrelated history is not acquired');
   assert.equal(reads.length, 1, 'same synchronous operation consumes its original bounded quota selection');
   assert(reads.every(read => read.args.length === 8));
   for (const value of selected) assert.equal((await store.readPublicationContract(value.identity, value.name)).wire, value.wire);
@@ -4452,7 +4529,7 @@ test('native publication preflight selects its exact supplied body keys in bound
 test('publication setup commits its immutable bodies and initial attempt in one native transaction', async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, commits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
@@ -4494,7 +4571,7 @@ for (const terminal of ['committing', 'cancelled']) {
 test(`publication start retains setup and initial progress in one transaction: ${terminal}`, async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, commits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
@@ -4548,8 +4625,8 @@ test('joint publication setup releases partial reservations without altering ret
 for (const afterCommit of [false, true]) {
 test(`publication start caller confirms its original ${afterCommit ? 'committed' : 'rolled-back'} group without reissuing it`, async t => {
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, commits = 0, begins = 0, database;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, commits = 0, begins = 0, database: DatabaseSync | undefined;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -4568,7 +4645,7 @@ test(`publication start caller confirms its original ${afterCommit ? 'committed'
   const preparing = publicationRecord(attempt,0,'preparing');
   const committing = publicationRecord(attempt,1,'committing',preparing);
   const records = [preparing,committing].map(value => contractControl.admit('publication_record',wire(value),limits));
-  const selected = {...store, async beginPublicationAttemptWithRecords(...args) {
+  const selected = {...store, async beginPublicationAttemptWithRecords(...args: Parameters<Store['beginPublicationAttemptWithRecords']>) {
     assert.equal(this,selected); begins++;
     return Reflect.apply(store.beginPublicationAttemptWithRecords,store,args);
   }};
@@ -4617,8 +4694,8 @@ test(`publication start preserves existing ${file ? 'file' : 'native'} ${state} 
 for (const file of [false,true]) for (const afterCommit of [false,true]) {
 test(`existing publication start confirms only its ${file?'file':'native'} ${afterCommit?'committed':'rolled-back'} setup group`, async t => {
   const exec=DatabaseSync.prototype.exec;
-  let armed=false,lost=false,commits=0,begins=0,database,failure;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  let armed=false,lost=false,commits=0,begins=0,database: DatabaseSync | undefined,failure!: ObservedStoreFailure;
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]) {
     if(armed&&sql==='COMMIT') {
       commits++;
       if(!lost) {
@@ -4644,10 +4721,10 @@ test(`existing publication start confirms only its ${file?'file':'native'} ${aft
   const extra=seal('run_invocation',{version:'actql-run-invocation/0.1',
     invocation_template_cid:cids.template,observation_set_cid:digest(`setup-extra-${file}-${afterCommit}`)});
   const extraOriginal=contractControl.admit('run_invocation',wire(extra),limits);
-  const selected={...store,async beginPublicationAttemptWithRecords(...args) {
+  const selected={...store,async beginPublicationAttemptWithRecords(...args: Parameters<Store['beginPublicationAttemptWithRecords']>) {
     assert.equal(this,selected);begins++;
     try{return await Reflect.apply(store.beginPublicationAttemptWithRecords,store,args);}
-    catch(error){failure=error;throw error;}
+    catch(error){failure=error as ObservedStoreFailure;throw error;}
   }};
   armed=true;
   assert.equal(await persistOriginalPublicationSetup(selected,[original,extraOriginal],originalAttempt,records),true);
@@ -4712,8 +4789,8 @@ test('joint publication setup rejects a non-attempt original before persistence'
 for (const afterCommit of [false, true]) {
 test(`publication caller confirms its same ${afterCommit ? 'committed' : 'rolled-back'} setup and continues without reissuing it`, async t => {
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, database, confirmations = 0, begins = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, database: DatabaseSync | undefined, confirmations = 0, begins = 0;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       if (!lost) {
         lost = true; database = this;
@@ -4728,7 +4805,7 @@ test(`publication caller confirms its same ${afterCommit ? 'committed' : 'rolled
   const request = publicationRequest(), attempt = publicationAttempt(request, `caller-setup-${afterCommit}`);
   const original = contractControl.admit('publication_request', wire(request), limits);
   const originalAttempt = contractControl.admit('publication_attempt', wire(attempt), limits);
-  const selected = {...store, async beginPublicationAttempt(...args) {
+  const selected = {...store, async beginPublicationAttempt(...args: Parameters<Store['beginPublicationAttempt']>) {
     assert.equal(this, selected); begins++;
     return Reflect.apply(store.beginPublicationAttempt, store, args);
   }};
@@ -4751,8 +4828,8 @@ test(`publication caller confirms its same ${afterCommit ? 'committed' : 'rolled
 for (const afterCommit of [false, true]) {
 test(`joint publication setup retains the same ${afterCommit ? 'committed' : 'rolled-back'} Unknown body group and attempt`, async t => {
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, originalDatabase, confirmations = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, originalDatabase: DatabaseSync | undefined, confirmations = 0;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       if (!lost) {
         lost = true; originalDatabase = this;
@@ -4767,10 +4844,10 @@ test(`joint publication setup retains the same ${afterCommit ? 'committed' : 'ro
   const request = publicationRequest(), attempt = publicationAttempt(request, `joint-unknown-${afterCommit}`);
   const originals = [contractControl.admit('publication_request', wire(request), limits)];
   const originalAttempt = contractControl.admit('publication_attempt', wire(attempt), limits);
-  let failure;
+  let failure!: ObservedStoreFailure;
   armed = true;
   await assert.rejects(store.beginPublicationAttempt(originals, originalAttempt), error => {
-    failure = error; return error.outcome === 'unknown' && error.cleanupHandle.status().pending;
+    failure = error as ObservedStoreFailure; return (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending;
   });
   assert.equal(store.status().reservedObjects, 2);
   await assert.rejects(store.createAttempt(wire(attempt)), code('DeliveryAttemptIndexCommitOutcomeUnknown'));
@@ -4811,7 +4888,7 @@ test('joint publication setup preserves an independently adopted file attempt an
 test('publication setup keeps omitted joint support and refuses a failed explicit joint port without fallback', async () => {
   const original = {identity: digest('setup-original')}, attempt = {};
   let oldCalls = 0;
-  const legacy = {async putOriginalPublicationContracts(items) {
+  const legacy = {async putOriginalPublicationContracts(items: Parameters<NonNullable<PublicationCaller['store']['putOriginalPublicationContracts']>>[0]) {
     assert.equal(this, legacy); assert.deepEqual(items, [original]); oldCalls++;
   }};
   assert.equal(await persistOriginalPublicationSetup(legacy, [original, original], attempt), false);
@@ -4833,7 +4910,7 @@ test('publication setup confirmation retains the original failure without comple
         async retry() {assert.equal(this, cleanup); retries++; if (boundary === 'retry-failure') throw secondary;}};
       const primary = Object.assign(new Error('OriginalSetupUnknown'), {code: 'PublicationMetadataCommitOutcomeUnknown', outcome: 'unknown', cleanupHandle: cleanup});
       const store = {async beginPublicationAttempt() {begins++; throw primary;},
-        async readPublicationContract(cid, name) {
+        async readPublicationContract(cid: string, name: string) {
           assert.equal(this, store); reads++;
           const value = cid === attempt.identity ? attempt : original;
           assert.equal(name, value.name);
@@ -4842,8 +4919,8 @@ test('publication setup confirmation retains the original failure without comple
           if (boundary === 'different-identity') return {...value, identity: digest('other')};
           if (boundary === 'different-identity-field') return {...value, identityField: 'other'};
           return value;
-        }, async latestRecordContract(cid) {assert.equal(this, store); assert.equal(cid, attempt.identity); throw secondary;}};
-      if (boundary === 'missing-reader') delete store.readPublicationContract;
+        }, async latestRecordContract(cid: string) {assert.equal(this, store); assert.equal(cid, attempt.identity); throw secondary;}};
+      if (boundary === 'missing-reader') delete (store as Partial<typeof store>).readPublicationContract;
       await assert.rejects(persistOriginalPublicationSetup(store, [original], attempt), error => error === primary);
       assert.equal(begins, 1);
       assert.equal(retries, boundary === 'missing-reader' ? 0 : 1);
@@ -4863,8 +4940,8 @@ test('publication setup confirmation captures original methods and receivers bef
   }};
   const primary = Object.assign(new Error('OriginalSetupUnknown'), {code: 'PublicationMetadataCommitOutcomeUnknown', outcome: 'unknown', cleanupHandle: cleanup});
   const store = {async beginPublicationAttempt() {assert.equal(this, store); begins++; throw primary;},
-    async readPublicationContract(cid) {assert.equal(this, store); reads++; return cid === attempt.identity ? attempt : request;},
-    async latestRecordContract(cid) {assert.equal(this, store); assert.equal(cid, attempt.identity); locators++;}};
+    async readPublicationContract(cid: string) {assert.equal(this, store); reads++; return cid === attempt.identity ? attempt : request;},
+    async latestRecordContract(cid: string) {assert.equal(this, store); assert.equal(cid, attempt.identity); locators++;}};
   assert.equal(await persistOriginalPublicationSetup(store, [request], attempt), true);
   assert.deepEqual({begins, reads, locators}, {begins: 1, reads: 2, locators: 1});
 });
@@ -4873,7 +4950,7 @@ test('healthy publication setup performs no confirmation reads or cleanup', asyn
   const original = {identity: digest('healthy-setup-request')}, attempt = {};
   let calls = 0;
   const unexpected = () => {throw new Error('HealthySetupNeedsNoConfirmation');};
-  const store = {async beginPublicationAttempt(items, supplied) {
+  const store = {async beginPublicationAttempt(items: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[0], supplied: Parameters<NonNullable<PublicationCaller['store']['beginPublicationAttempt']>>[1]) {
     assert.equal(this, store); assert.deepEqual(items, [original]); assert.equal(supplied, attempt); calls++;
   }, readPublicationContract: unexpected, latestRecordContract: unexpected};
   assert.equal(await persistOriginalPublicationSetup(store, [original], attempt), true);
@@ -4886,13 +4963,13 @@ test('publication progress uses one native commit and no shadow file ACKs per tr
   const committing=publicationRecord(attempt,1,'committing',preparing);
   let commits=0,syncs=0,armed=false;
   const exec=DatabaseSync.prototype.exec, originalOpen=fsPromises.open;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if(armed&&sql==='COMMIT')commits++;
     return Reflect.apply(exec,this,[sql]);
   });
   fsPromises.open=async function(...args){
     const handle=await Reflect.apply(originalOpen,this,args),sync=handle.sync;
-    handle.sync=function(...values){if(armed)syncs++;return Reflect.apply(sync,this,values);};
+    handle.sync=function(...values: unknown[]){if(armed)syncs++;return Reflect.apply(sync,this,values);};
     return handle;
   };
   syncBuiltinESMExports();
@@ -4934,7 +5011,7 @@ test(`initial publication group durably retains both originals with one commit: 
   const originals = [preparing, next].map(value => contractControl.admit('publication_record', wire(value), limits));
   const exec = DatabaseSync.prototype.exec;
   let armed = false, commits = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
@@ -4965,8 +5042,8 @@ test(`initial publication group confirms only its original ${afterCommit ? 'comm
   const committing = publicationRecord(attempt, 1, 'committing', preparing);
   const originals = [preparing, committing].map(value => contractControl.admit('publication_record', wire(value), limits));
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, commits = 0, database, failure;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, commits = 0, database: DatabaseSync | undefined, failure!: ObservedStoreFailure;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -4982,8 +5059,8 @@ test(`initial publication group confirms only its original ${afterCommit ? 'comm
   await store.createAttempt(wire(attempt));
   armed = true;
   await assert.rejects(store.appendInitialPublicationRecords(originals), error => {
-    failure = error;
-    return error.code === 'PublicationMetadataCommitOutcomeUnknown' && error.outcome === 'unknown' && error.cleanupHandle.status().pending;
+    failure = error as ObservedStoreFailure;
+    return (error as NodeJS.ErrnoException).code === 'PublicationMetadataCommitOutcomeUnknown' && (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending;
   });
   assert.equal(lost, true);
   assert.equal(store.status().reservedObjects, 2);
@@ -5026,8 +5103,8 @@ test(`initial progress caller keeps its two originals through ${afterCommit ? 'c
   const originalAttempt = contractControl.admit('publication_attempt', wire(attempt), limits);
   const originals = [preparing, committing].map(record => contractControl.admit('publication_record', wire(record), limits));
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, issued = 0, writes = 0, failure;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, issued = 0, writes = 0, failure!: ObservedStoreFailure;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT' && !lost) {
       lost = true;
       if (afterCommit) Reflect.apply(exec, this, [sql]);
@@ -5037,20 +5114,20 @@ test(`initial progress caller keeps its two originals through ${afterCommit ? 'c
   });
   const {store} = await fixture(t);
   await store.createAttempt(wire(attempt));
-  const selected = {...store, async appendInitialPublicationRecords(records) {
+  const selected = {...store, async appendInitialPublicationRecords(records: Parameters<NonNullable<PublicationCaller['store']['appendInitialPublicationRecords']>>[0]) {
     assert.equal(this, selected); writes++;
     assert.equal(records[0], originals[0]); assert.equal(records[1], originals[1]);
     try { return await store.appendInitialPublicationRecords(records); }
-    catch (error) {failure = error; throw error;}
+    catch (error) {failure = error as ObservedStoreFailure; throw error;}
   }};
   const control = {
-    issuePublicationRecord(selectedAttempt, previous, options) {
+    issuePublicationRecord(selectedAttempt: Parameters<PublicationCaller['control']['issuePublicationRecord']>[0], previous: Parameters<PublicationCaller['control']['issuePublicationRecord']>[1], options: Parameters<PublicationCaller['control']['issuePublicationRecord']>[2]) {
       assert.equal(selectedAttempt, originalAttempt);
       assert.equal(previous, issued === 0 ? undefined : originals[0]);
       assert.equal(options.state, issued === 0 ? 'preparing' : 'committing');
       return originals[issued++];
     },
-    publicationAttemptAction(record, active, indexed) {
+    publicationAttemptAction(record: Parameters<PublicationCaller['control']['publicationAttemptAction']>[0], active: Parameters<PublicationCaller['control']['publicationAttemptAction']>[1], indexed: Parameters<PublicationCaller['control']['publicationAttemptAction']>[2]) {
       assert.equal(record, originals[0]); assert.equal(indexed, false);
       return active ? 'append_committing' : 'check_active';
     },
@@ -5074,14 +5151,14 @@ test('initial progress caller persists cancellation without a committing origina
   await store.createAttempt(wire(attempt));
   let issued = 0, writes = 0;
   const reason = new Error('OriginalCancellation');
-  const selected = {async appendInitialPublicationRecords(records) {
+  const selected = {async appendInitialPublicationRecords(records: Parameters<NonNullable<PublicationCaller['store']['appendInitialPublicationRecords']>>[0]) {
     assert.equal(this, selected); writes++; return store.appendInitialPublicationRecords(records);
   }, latestRecordContract() {assert.fail('Healthy grouped append requires no confirmation reads');},
   readPublicationContract() {assert.fail('Healthy grouped append requires no confirmation reads');}};
-  const control = {issuePublicationRecord(selectedAttempt, previous, options) {
+  const control = {issuePublicationRecord(selectedAttempt: Parameters<PublicationCaller['control']['issuePublicationRecord']>[0], previous: Parameters<PublicationCaller['control']['issuePublicationRecord']>[1], options: Parameters<PublicationCaller['control']['issuePublicationRecord']>[2]) {
     assert.equal(selectedAttempt, originalAttempt); assert.equal(previous, issued === 0 ? undefined : originals[0]);
     assert.equal(options.state, issued === 0 ? 'preparing' : 'cancelled'); return originals[issued++];
-  }, publicationAttemptAction: () => 'check_active', publicationCancellationAction(record) {
+  }, publicationAttemptAction: () => 'check_active', publicationCancellationAction(record: Parameters<PublicationCaller['control']['publicationCancellationAction']>[0]) {
     assert.equal(record, originals[0]); return 'cancel_preparing';
   }};
   await assert.rejects(appendOriginalInitialStates(selected, control, originalAttempt,
@@ -5121,16 +5198,16 @@ test(`initial progress caller preserves its original Unknown at ${boundary}`, as
   });
   let issued = 0, writes = 0;
   const store = {async appendInitialPublicationRecords() {assert.equal(this,store);writes++;throw primary;},
-    async readPublicationContract(identity) {
+    async readPublicationContract(identity: string) {
       assert.equal(this,store);
       const original = originals.find(record=>record.identity===identity);
-      return boundary === 'first-body-changed' ? {...original,wire:original.wire+' '} : original;
+      return boundary === 'first-body-changed' ? {...original,wire:original!.wire+' '} : original;
     }, async latestRecordContract() {
       assert.equal(this,store);
       return boundary === 'latest-kind-changed' ? {...originals[1],name:'other'} : originals[1];
     }};
   const control = {issuePublicationRecord:()=>originals[issued++],
-    publicationAttemptAction:(_record,active)=>active?'append_committing':'check_active'};
+    publicationAttemptAction:(_record: Contract | undefined,active: boolean)=>active?'append_committing':'check_active'};
   await assert.rejects(appendOriginalInitialStates(store,control,{identity:attempt.publication_attempt_cid},
     undefined,()=>committing.observed_at,limits),error=>error===primary);
   assert.equal(writes,1);assert.equal(issued,2);
@@ -5139,8 +5216,8 @@ test(`initial progress caller preserves its original Unknown at ${boundary}`, as
 
 test('initial publication port keeps omitted compatibility and rejects explicit invalid capabilities', () => {
   const declaration = publicationAst.body.find(node=>node.type==='FunctionDeclaration' && node.id.name==='validateStore');
-  const validate = compileFunction(publicationSource.slice(declaration.start,declaration.end)+'\nreturn validateStore;', ['fail'])(
-    code=>{throw Object.assign(new Error(code),{code});});
+  const validate = compileFunction(publicationSource.slice(declaration!.start,declaration!.end)+'\nreturn validateStore;', ['fail'])(
+    (code: string)=>{throw Object.assign(new Error(code),{code});});
   const legacy = Object.fromEntries(['putPublicationContract','createAttempt','latestRecordContract','appendRecord','commitIndex',
     'inspectCommittedIndex','confirmCommittedIndex','readPublicationContract','validateCommittedEvidence','retireUncommittedPublication']
     .map(name=>[name,()=>{}]));
@@ -5203,7 +5280,7 @@ test('native publication progress commits a real Index and retires only the sele
   await store.close();
   const reopened=await openLocalPublicationStore(configuration,contractControl);
   assert.deepEqual(await reopened.latestRecord(attempt.publication_attempt_cid),committed);
-  assert.equal((await reopened.inspectCommittedIndex(indexKeyFor(request))).public_index_entry_cid,entry.public_index_entry_cid);
+  assert.equal((await reopened.inspectCommittedIndex(indexKeyFor(request)))!.public_index_entry_cid,entry.public_index_entry_cid);
   const retired=await reopened.retireCommittedPublicationMetadata(indexKeyFor(request),'2026-09-19T00:00:00.000Z');
   assert.equal(retired.deleted,true);
   await assert.rejects(reopened.createAttempt(wire(attempt)),code('PublicationMetadataDeleted'));
@@ -5225,7 +5302,7 @@ test('native publication progress keeps sequence CAS and capacity refusals',asyn
   assert.equal(results.filter(result=>result.status==='rejected').length,1);
   assert.equal(store.status().objectCount,3);
   const latest=await store.latestRecord(attempt.publication_attempt_cid);
-  assert.equal([committing.publication_record_cid,cancelled.publication_record_cid].includes(latest.publication_record_cid),true);
+  assert.equal([committing.publication_record_cid,cancelled.publication_record_cid].includes(latest!.publication_record_cid),true);
   await assert.rejects(store.createAttempt(wire(publicationAttempt(publicationRequest(),'over-quota'))),
     code('PublicationStoreObjectLimit'));
   assert.equal(store.status().objectCount,3);
@@ -5236,8 +5313,8 @@ test(`native publication progress retains its ${phase} ${afterCommit?'committed'
   const attempt=publicationAttempt(publicationRequest(),`unknown-${phase}-${afterCommit}`);
   const record=publicationRecord(attempt,0,'preparing');
   const exec=DatabaseSync.prototype.exec;
-  let armed=false,lost=false,failure;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  let armed=false,lost=false,failure!: ObservedStoreFailure;
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if(armed&&sql==='COMMIT'){
       if(!lost){lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);}
       throw Object.assign(new Error('lost original publication progress COMMIT reply'),{code:'EIO'});
@@ -5249,7 +5326,7 @@ test(`native publication progress retains its ${phase} ${afterCommit?'committed'
   armed=true;
   const operation=()=>phase==='attempt'?store.createAttempt(wire(attempt)):
     store.appendRecord(wire(record),{uncommittedConfirmed:false});
-  await assert.rejects(operation(),error=>{failure=error;return error.outcome==='unknown'&&error.cleanupHandle?.status().pending===true;});
+  await assert.rejects(operation(),error=>{failure=error as ObservedStoreFailure;return (error as {outcome: 'unknown'}).outcome==='unknown'&&(error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending===true;});
   assert.equal(lost,true);
   await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
   await assert.rejects(operation());
@@ -5268,8 +5345,8 @@ test(`native publication progress retains its ${phase} ${afterCommit?'committed'
 for (const afterCommit of [false, true]) {
 test(`Store close confirms its original ${afterCommit ? 'committed' : 'rolled-back'} publication writer before retiring capacity`, async t => {
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, failed = false, commits = 0, originalDatabase;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, failed = false, commits = 0, originalDatabase: DatabaseSync | undefined;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!failed) {
@@ -5286,11 +5363,11 @@ test(`Store close confirms its original ${afterCommit ? 'committed' : 'rolled-ba
   const attempt = publicationAttempt(publicationRequest(), `close-unknown-${afterCommit}`);
   await store.createAttempt(wire(attempt));
   const record = publicationRecord(attempt, 0, 'preparing');
-  let failure;
+  let failure!: ObservedStoreFailure;
   armed = true;
   await assert.rejects(store.appendRecord(wire(record), {uncommittedConfirmed: false}), error => {
-    failure = error;
-    return error.outcome === 'unknown' && error.cleanupHandle.status().pending;
+    failure = error as ObservedStoreFailure;
+    return (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending;
   });
   assert.equal(store.status().reservedObjects, 1);
   try {
@@ -5316,7 +5393,7 @@ test(`Store close confirms its original ${afterCommit ? 'committed' : 'rolled-ba
 test('Store close confirms failed metadata without releasing an independent live payload', async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, failed = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && !failed && sql === 'COMMIT') {
       failed = true;
@@ -5328,11 +5405,11 @@ test('Store close confirms failed metadata without releasing an independent live
   const payload = store.createObjectWriter(7);
   await payload.append('payload');
   const attempt = publicationAttempt(publicationRequest(), 'close-with-live-payload');
-  let failure;
+  let failure!: ObservedStoreFailure;
   armed = true;
   await assert.rejects(store.createAttempt(wire(attempt)), error => {
-    failure = error;
-    return error.outcome === 'unknown';
+    failure = error as ObservedStoreFailure;
+    return (error as {outcome: 'unknown'}).outcome === 'unknown';
   });
   assert.equal(store.status().reservedObjects, 2);
   await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
@@ -5348,8 +5425,8 @@ test('Store close confirms failed metadata without releasing an independent live
 for (const afterCommit of [false, true]) {
 test(`publication caller continues its exact ${afterCommit ? 'committed' : 'rolled-back'} progress original after real confirmation`, async t => {
   const exec = DatabaseSync.prototype.exec;
-  let armed = false, lost = false, originalDatabase, confirmations = 0;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let armed = false, lost = false, originalDatabase: DatabaseSync | undefined, confirmations = 0;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       if (!lost) {
         lost = true; originalDatabase = this;
@@ -5370,15 +5447,15 @@ test(`publication caller continues its exact ${afterCommit ? 'committed' : 'roll
   const expected = contractControl.admit('publication_record', wire(committing), limits);
   await store.createAttempt(wire(attempt));
   await store.appendRecord(wire(preparing), {uncommittedConfirmed: false});
-  let issued = 0, failure;
-  const callerStore = {...store, async appendRecord(...args) {
+  let issued = 0, failure!: ObservedStoreFailure;
+  const callerStore = {...store, async appendRecord(...args: Parameters<Store['appendRecord']>) {
     try { return await store.appendRecord(...args); }
-    catch (error) {failure = error; throw error;}
+    catch (error) {failure = error as ObservedStoreFailure; throw error;}
   }};
   armed = true;
   try {
     const actual = await appendOriginalPublicationState(callerStore, {
-      issuePublicationRecord(selectedAttempt, selectedPrevious) {
+      issuePublicationRecord(selectedAttempt: Parameters<PublicationCaller['control']['issuePublicationRecord']>[0], selectedPrevious: Parameters<PublicationCaller['control']['issuePublicationRecord']>[1]) {
         issued++; assert.equal(selectedAttempt, attemptContract);
         assert.equal(selectedPrevious, previousContract); return expected;
       }}, attemptContract, previousContract, 'committing', committing.observed_at, limits);
@@ -5433,7 +5510,7 @@ test('healthy publication progress needs no cleanup retry or confirming reread',
   const original = contractControl.admit('publication_record', wire(record), limits);
   let writes = 0, issued = 0;
   const result = await appendOriginalPublicationState({
-    async appendRecord(body) {writes++; assert.equal(body, original.wire);},
+    async appendRecord(body: string) {writes++; assert.equal(body, original.wire);},
     latestRecordContract() {assert.fail('No extra selected read after a healthy append');}},
   {issuePublicationRecord() {issued++; return original;}}, {identity: attempt.publication_attempt_cid},
   undefined, 'preparing', record.observed_at, limits);
@@ -5442,7 +5519,7 @@ test('healthy publication progress needs no cleanup retry or confirming reread',
 
 test('publication progress persists its incoming admitted contract once per operation',async t=>{
   const admissions=new Map();
-  const control={...contractControl,admit(name,body,bounds){
+  const control={...contractControl,admit(name: string,body: string,bounds: FixtureBounds | undefined){
     admissions.set(body,(admissions.get(body)??0)+1);
     return contractControl.admit(name,body,bounds);
   }};
@@ -5478,7 +5555,7 @@ test('publication progress persists its incoming admitted contract once per oper
 
 test('publication progress still rejects incoming wire before acquiring storage',async t=>{
   let reject=false;
-  const control={...contractControl,admit(name,body,bounds){
+  const control={...contractControl,admit(name: string,body: string,bounds: FixtureBounds | undefined){
     if(reject)throw new Error('Incoming contract unavailable');
     return contractControl.admit(name,body,bounds);
   }};
@@ -5498,8 +5575,8 @@ test('publication progress still rejects incoming wire before acquiring storage'
 test('publication metadata shares actual directory ACKs across its bounded contract group', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-contract-group-'));
   t.after(() => removeFixtureDirectory(directory));
-  const syncs = [], admissions = [];
-  const control = {...contractControl, admit(name, body, limits) {
+  const syncs: string[] = [], admissions: string[] = [];
+  const control = {...contractControl, admit(name: string, body: string, limits: FixtureBounds | undefined) {
     admissions.push(body);
     return contractControl.admit(name, body, limits);
   }};
@@ -5507,7 +5584,7 @@ test('publication metadata shares actual directory ACKs across its bounded contr
     storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
     maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64}, control, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       syncs.push(path);
       const handle = await open(path, 'r');
       try {await handle.sync();} finally {await handle.close();}
@@ -5562,7 +5639,7 @@ test('publication metadata group retains the same physical ACK after partial fai
       capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
       maxContractNodes: 4096, maxContractDepth: 64};
     const store = await openLocalPublicationStore(configuration, contractControl, {
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (armed && path === join(directory, failed)) throw Object.assign(new Error('original directory ACK'), {code: 'EIO'});
         const handle = await open(path, 'r');
         try {await handle.sync();} finally {await handle.close();}
@@ -5573,12 +5650,12 @@ test('publication metadata group retains the same physical ACK after partial fai
     let original;
     await assert.rejects(store.putPublicationContracts([contract]), error => {
       original = error;
-      return error.code === 'EIO' && error.cleanupHandle.status().pending === true;
+      return (error as NodeJS.ErrnoException).code === 'EIO' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
     });
     await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
     assert.equal(store.status().objectCount, 1);
     armed = false;
-    assert.equal((await original.cleanupHandle.retry()).pending, false);
+    assert.equal((await original!.cleanupHandle.retry()).pending, false);
     assert.equal(store.status().reservedObjects, 0);
     assert.equal(await store.close(), true);
     const reopened = await openLocalPublicationStore(configuration, contractControl);
@@ -5598,7 +5675,7 @@ test('publication metadata group rejects invalid or excessive inputs before phys
     [[{name: undefined, wire: undefined}], 'InvalidPublicationContractWire'],
     [[valid, {name: 'run_invocation', wire: '{}'}], 'InvalidPublicationContract'],
   ]) {
-    await assert.rejects(store.putPublicationContracts(input), code(expected));
+    await assert.rejects(store.putPublicationContracts(input), code(expected as string));
     assert.equal(store.status().objectCount, 0);
     assert.equal(store.status().reservedObjects, 0);
     for (const name of ['objects', 'contracts', 'staging']) {
@@ -5619,7 +5696,7 @@ test('publication metadata group owns its inputs before callbacks and deduplicat
   }))};
   const inputs = [first, {...first}, second];
   let admissions = 0;
-  const control = {...contractControl, admit(name, body, limits) {
+  const control = {...contractControl, admit(name: string, body: string, limits: FixtureBounds | undefined) {
     admissions++;
     inputs[2].wire = '{}';
     return contractControl.admit(name, body, limits);
@@ -5636,10 +5713,10 @@ test('publication metadata group owns its inputs before callbacks and deduplicat
 test('delivery admission batches its immutable contracts and validates each once', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-batch-'));
   t.after(() => removeFixtureDirectory(directory));
-  const synced = [];
+  const synced: string[] = [];
   const admissions = new Map();
   const control = {...contractControl,
-    admit(name, value, limits) {
+    admit(name: string, value: string, limits: FixtureBounds | undefined) {
       admissions.set(name, (admissions.get(name) ?? 0) + 1);
       return contractControl.admit(name, value, limits);
     }};
@@ -5647,7 +5724,7 @@ test('delivery admission batches its immutable contracts and validates each once
     storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
     maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64}, control, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       synced.push(path);
       const handle = await open(path, 'r');
       try {await handle.sync();} finally {await handle.close();}
@@ -5680,7 +5757,7 @@ test('delivery contract batches retain the same directory ACK after partial fail
         storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
         maxObjectBytes: 65536, maxObjects: 100,
         maxContractNodes: 4096, maxContractDepth: 64}, contractControl, {
-        async syncDirectory(path) {
+        async syncDirectory(path: string) {
           if (armed && path === join(directory, failedDirectory)) {
             selectedSyncs++;
             failures++;
@@ -5695,7 +5772,7 @@ test('delivery contract batches retain the same directory ACK after partial fail
       let original;
       await assert.rejects(store.createDeliveryAttempt(wire(attempt), wire(root.grant)), error => {
         original = error;
-        return error.code === 'EIO' && error.cleanupHandle.status().pending === true;
+        return (error as NodeJS.ErrnoException).code === 'EIO' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending === true;
       });
       assert.equal(failures, 2);
       await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
@@ -5703,8 +5780,8 @@ test('delivery contract batches retain the same directory ACK after partial fail
       assert.equal(store.status().objectCount, 2);
       assert.equal(store.status().reservedObjects, 0);
       armed = false;
-      assert.equal((await original.cleanupHandle.retry()).pending, false);
-      assert.equal(original.cleanupPending, false);
+      assert.equal((await original!.cleanupHandle.retry()).pending, false);
+      assert.equal(original!.cleanupPending, false);
       assert.deepEqual(await readdir(join(directory, 'prepared-custody')), []);
       assert.equal(await store.close(), true);
       const reopened = await openLocalPublicationStore({directory,
@@ -5735,7 +5812,7 @@ test('delivery contract batch reclaims its first preparation if the second refus
 test('delivery contract batch cleans the first staging file while retaining a failed second writer', async t => {
   const {store, directory} = await fixture(t);
   const originalOpen = fsPromises.open;
-  const stagingOpens = [];
+  const stagingOpens: {path: Parameters<typeof fsPromises.open>[0]; flags: unknown}[] = [];
   let acquisitions = 0, refuseClose = true, retained, retainedFd;
   fsPromises.open = async function(path, ...args) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
@@ -5743,8 +5820,8 @@ test('delivery contract batch cleans the first staging file while retaining a fa
     if (String(path).startsWith(join(directory, 'staging') + sep) && ++acquisitions === 2) {
       retained = handle; retainedFd = handle.fd;
       const close = handle.close;
-      handle.close = function() {
-        return refuseClose ? Promise.resolve(false) : Reflect.apply(close, this, []);
+      (handle as FixtureFile).close = function() {
+        return refuseClose ? Promise.resolve(false as const) : Reflect.apply(close, this, []);
       };
     }
     return handle;
@@ -5755,9 +5832,9 @@ test('delivery contract batch cleans the first staging file while retaining a fa
     const root = deliveryFixture(1), attempt = deliveryAttempt(root, 'second-writer-close');
     await assert.rejects(store.createDeliveryAttempt(wire(attempt), wire(root.grant)), error => {
       original = error;
-      return error.code === 'PublicationStoreCleanupPending' && error.cleanupHandle.status().pending;
+      return (error as NodeJS.ErrnoException).code === 'PublicationStoreCleanupPending' && (error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending;
     });
-    assert.equal(retained.fd, retainedFd);
+    assert.equal(retained!.fd, retainedFd);
     assert.equal(store.status().reservedObjects, 1);
     // Independent cleanup may already reclaim the first unpublished payload.
     // That real ACK cannot discharge the second writer's still-open original FD.
@@ -5766,8 +5843,8 @@ test('delivery contract batch cleans the first staging file while retaining a fa
     assert.equal(store.status().objectCount, 0);
     await assert.rejects(store.close(), code('PublicationStoreCleanupPending'));
     refuseClose = false;
-    assert.equal((await original.cleanupHandle.retry()).pending, false);
-    assert.equal(retained.fd, -1);
+    assert.equal((await original!.cleanupHandle.retry()).pending, false);
+    assert.equal(retained!.fd, -1);
     assert.equal(acquisitions, 2, 'cleanup never opens a replacement writer');
     assert.equal(store.status().objectCount, 0);
     assert.equal(store.status().reservedObjects, 0);
@@ -5776,7 +5853,7 @@ test('delivery contract batch cleans the first staging file while retaining a fa
     refuseClose = false;
     fsPromises.open = originalOpen;
     syncBuiltinESMExports();
-    if (original?.cleanupHandle.status().pending) await original.cleanupHandle.retry();
+    if ((original as FixtureCleanupFailure | undefined)?.cleanupHandle.status().pending) await (original as unknown as FixtureCleanupFailure).cleanupHandle.retry();
   }
 });
 
@@ -5832,7 +5909,7 @@ test('delivery record append and confirmation admit each unchanged original once
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-record-once-'));
   t.after(() => removeFixtureDirectory(directory));
   const admissions = new Map();
-  const control = {...contractControl, admit(name, value, limits) {
+  const control = {...contractControl, admit(name: string, value: string, limits: FixtureBounds | undefined) {
     const admitted = contractControl.admit(name, value, limits);
     admissions.set(admitted.identity, (admissions.get(admitted.identity) ?? 0) + 1);
     return admitted;
@@ -5866,8 +5943,10 @@ test('delivery record append and confirmation admit each unchanged original once
     'a new confirmation admits its input once, not once per trusted read');
   admissions.clear();
   const foreign = {get contract() { throw new Error('foreign retained input'); }};
-  const latest = await store.latestDeliveryRecordContract(attempt.delivery_attempt_cid, foreign);
-  assert.equal(latest.identity, failed.delivery_record_cid);
+  const latest = await (store.latestDeliveryRecordContract as (
+    ...args: [...Parameters<Store['latestDeliveryRecordContract']>, foreign: unknown]
+  ) => ReturnType<Store['latestDeliveryRecordContract']>)(attempt.delivery_attempt_cid, foreign);
+  assert.equal(latest!.identity, failed.delivery_record_cid);
   assert.equal(admissions.get(failed.delivery_record_cid), 1,
     'the public reader cannot accept a caller-supplied retained admission');
   const target = join(directory, 'deliveries', attempt.delivery_attempt_cid.slice(7), '1.json');
@@ -5892,12 +5971,12 @@ test('delivery confirmation reuses its real immutable record ACK but reacquires 
   const configuration = {directory, storeAuthorityCid: cids.authority,
     capacityBytes: 1024 * 1024, maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64};
-  let selectedDirectory, syncs = 0, admissions = 0;
-  const control = {...contractControl, admit(name, value, bounds) {
+  let selectedDirectory: string | undefined, syncs = 0, admissions = 0;
+  const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
     if (name === 'delivery_record') admissions++;
     return contractControl.admit(name, value, bounds);
   }};
-  const durability = {async syncDirectory(path) {
+  const durability = {async syncDirectory(path: string) {
     const handle = await open(path, 'r');
     try { await handle.sync(); } finally { await handle.close(); }
     if (path === selectedDirectory) syncs++;
@@ -5938,12 +6017,12 @@ test('delivery confirmation reuses its real immutable record ACK but reacquires 
 test('delivery record confirmation refuses changed original bytes after its ACK', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-confirm-change-'));
   t.after(() => removeFixtureDirectory(directory));
-  let replace;
+  let replace: {directory: string; path: string; wire: string} | undefined;
   const store = await openLocalPublicationStore({directory,
     storeAuthorityCid: cids.authority, capacityBytes: 1024 * 1024,
     maxObjectBytes: 65536, maxObjects: 100,
     maxContractNodes: 4096, maxContractDepth: 64}, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       const handle = await open(path, 'r');
       try { await handle.sync(); } finally { await handle.close(); }
       if (replace !== undefined && path === replace.directory) {
@@ -5979,12 +6058,12 @@ test('delivery record durability retries the exact visible record', async t => {
   let failRecordSync = false;
   let recordSyncFailures = 0;
   const durability = Object.freeze({
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (failRecordSync && path.startsWith(`${deliveries}/`)) {
         failRecordSync = false;
         recordSyncFailures++;
         const error = new Error('injected delivery directory sync failure');
-        error.code = 'EIO';
+        (error as NodeJS.ErrnoException).code = 'EIO';
         throw error;
       }
       const handle = await open(path, 'r');
@@ -6084,15 +6163,15 @@ test('delivery admission reads no unrelated attempts and admits its selected ori
 
     const admissions = new Map(retained.map(attempt =>
       [attempt.delivery_attempt_cid, 0]));
-    const independentControl = createPublicationContractControlFixture();
+    const independentControl: ContractControl = createPublicationContractControlFixture();
     const suppliedControl = {
       ...independentControl,
-      admit(name, suppliedWire, suppliedLimits) {
+      admit(name: string, suppliedWire: string, suppliedLimits: FixtureBounds | undefined) {
         const admitted = independentControl.admit(
           name, suppliedWire, suppliedLimits,
         );
         if (name === 'delivery_attempt' && admissions.has(admitted.identity)) {
-          admissions.set(admitted.identity, admissions.get(admitted.identity) + 1);
+          admissions.set(admitted.identity, admissions.get(admitted.identity)! + 1);
         }
         return admitted;
       },
@@ -6169,7 +6248,7 @@ test('delivery admission retains corruption and metadata deletion refusals',
       principalId: 'principal-a', purpose: 'download',
       resultName: 'answer', attemptId: retained.attempt_id,
     };
-    assert.deepEqual((await store.lookupDeliveryAttempt(query)).attempt, retained);
+    assert.deepEqual((await store.lookupDeliveryAttempt(query))!.attempt, retained);
     await assert.rejects(store.lookupDeliveryAttempt({...query,
       attemptId: damaged.attempt_id}), code('InvalidDeliveryAttempt'));
 
@@ -6193,10 +6272,10 @@ test('ready delivery coverage opens and looks up without unrelated history reads
   await store.close();
   const originalOpen = fsPromises.open;
   const originalReaddir = fsPromises.readdir;
-  const attemptReads = [];
+  const attemptReads: string[] = [];
   let deliveryEnumerations = 0;
   let grantAdmissions = 0, attemptAdmissions = 0;
-  const supplied = {...contractControl, admit(name,...args) {
+  const supplied = {...contractControl, admit(name: string,...args: [wire: string, bounds?: FixtureBounds]) {
     if (name === 'delivery_attempt') attemptAdmissions++;
     if (name === 'result_read_grant') grantAdmissions++;
     return contractControl.admit(name,...args);
@@ -6221,7 +6300,7 @@ test('ready delivery coverage opens and looks up without unrelated history reads
     const query = {indexKey:{namespaceId:'namespace-a',authorityScopeCid:cids.scope,
       runDefinitionCid:cids.run},principalId:'principal-a',purpose:'download',
       resultName:'answer',attemptId:selected.attempt_id};
-    assert.deepEqual((await reopened.lookupDeliveryAttempt(query)).attempt,selected);
+    assert.deepEqual((await reopened.lookupDeliveryAttempt(query))!.attempt,selected);
     assert.deepEqual(attemptReads,[join(directory,'deliveries',selected.delivery_attempt_cid.slice(7),'attempt.json')]);
     assert.equal(attemptAdmissions,1);
     assert.equal(grantAdmissions,1);
@@ -6248,7 +6327,7 @@ test('legacy delivery coverage migrates once and missing adopted database refuse
   await unlink(join(directory,'delivery-attempts.sqlite3'));
   await unlink(join(directory,'delivery-attempts-index.json'));
   let attemptAdmissions = 0;
-  const supplied = {...contractControl,admit(name,...args) {
+  const supplied = {...contractControl,admit(name: string,...args: [wire: string, bounds?: FixtureBounds]) {
     if (name === 'delivery_attempt') attemptAdmissions++;
     return contractControl.admit(name,...args);
   }};
@@ -6282,7 +6361,7 @@ test('legacy delivery building refuses a missing original grant without adopting
   try{
     assert.deepEqual({...native.prepare('SELECT complete,entries FROM coverage WHERE id=1').get()},
       {complete:0,entries:0});
-    assert.equal(native.prepare('SELECT count(*) AS n FROM grant_uses').get().n,0);
+    assert.equal(native.prepare('SELECT count(*) AS n FROM grant_uses').get()!.n,0);
   }finally{native.close();}
   assert.equal(await readFile(join(directory,'deliveries',attempt.delivery_attempt_cid.slice(7),'attempt.json'),'utf8'),wire(attempt));
   await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
@@ -6293,7 +6372,7 @@ test('pending delivery claim restores only its same originals and retains quota'
   await store.close();
   let refuse = false;
   const selected = await openLocalPublicationStore(configuration,contractControl,{
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (refuse && path === join(directory,'deliveries')) {
         throw Object.assign(new Error('delivery directory ACK unavailable'),{code:'EIO'});
       }
@@ -6332,12 +6411,12 @@ test('Store exclusion waits for its captured native delivery index close', async
   t.after(async () => { refuse = false; await reopened.close(); });
   const before = await readFile(join(directory,'owner','owner.json'),'utf8');
   await assert.rejects(reopened.close(),code('DeliveryAttemptIndexCleanupPending'));
-  assert.equal(acquired.isOpen,true);
+  assert.equal(acquired!.isOpen,true);
   assert.equal(await readFile(join(directory,'owner','owner.json'),'utf8'),before);
   assert.equal(reopened.status().closed,false);
   refuse = false;
   assert.equal(await reopened.close(),true);
-  assert.equal(acquired.isOpen,false);
+  assert.equal(acquired!.isOpen,false);
   await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
 });
 
@@ -6361,7 +6440,7 @@ test('delivery index preserves an actual committed claim after its reply is lost
   const root = deliveryFixture(1), attempt = deliveryAttempt(root,'original-commit-unknown');
   armed = true;
   await assert.rejects(selected.createDeliveryAttempt(wire(attempt),wire(root.grant)),
-    error => error.code === 'DeliveryAttemptIndexCommitOutcomeUnknown' && error.outcome === 'unknown');
+    error => (error as NodeJS.ErrnoException).code === 'DeliveryAttemptIndexCommitOutcomeUnknown' && (error as {outcome: 'unknown'}).outcome === 'unknown');
   assert.equal(lost,true);
   assert.deepEqual(await readdir(join(directory,'deliveries')),[]);
   await assert.rejects(selected.createDeliveryAttempt(wire(attempt),wire(root.grant)),
@@ -6385,23 +6464,23 @@ test('pending delivery directory FD keeps Store ownership until original close',
       acquisitions++;
       retained = handle;
       const close = handle.close;
-      handle.close = function() { return refuse ? Promise.resolve(false) : Reflect.apply(close,this,[]); };
+      (handle as FixtureFile).close = function() { return refuse ? Promise.resolve(false as const) : Reflect.apply(close,this,[]); };
     }
     return handle;
   };
   syncBuiltinESMExports();
   const root = deliveryFixture(1), attempt = deliveryAttempt(root,'pending-stage-original');
-  let failure;
+  let failure!: ObservedStoreFailure;
   try {
     await assert.rejects(store.createDeliveryAttempt(wire(attempt),wire(root.grant)),
-      error => { failure = error; return error.cleanupHandle?.status().pending === true; });
+      error => { failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true; });
     const before = await readFile(join(directory,'owner','owner.json'),'utf8');
     await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
     assert.equal(await readFile(join(directory,'owner','owner.json'),'utf8'),before);
-    assert.ok(retained.fd >= 0);
+    assert.ok(retained!.fd >= 0);
     refuse = false;
     assert.equal(await store.close(),true);
-    assert.equal(retained.fd,-1);
+    assert.equal(retained!.fd,-1);
     assert.equal(acquisitions,1,'close retries neither stage sync nor a replacement FD');
     assert.equal(failure.cleanupHandle.status().pending,false);
   } finally { refuse = false; fsPromises.open = originalOpen; syncBuiltinESMExports(); }
@@ -6439,9 +6518,9 @@ test('index opening cleanup retains native and failed metadata FD independently'
   const {store,directory,configuration} = await fixture(t);
   await store.close();
   const originalClose = DatabaseSync.prototype.close;
-  let refuseNative = true, refuseReader = true, native;
+  let refuseNative = true, refuseReader = true, native!: DatabaseSync & {isOpen: boolean};
   DatabaseSync.prototype.close = function() {
-    native = this;
+    native = this as DatabaseSync & {isOpen: boolean};
     if (refuseNative) return false;
     return Reflect.apply(originalClose,this,[]);
   };
@@ -6449,16 +6528,16 @@ test('index opening cleanup retains native and failed metadata FD independently'
   // Fail the ready-marker directory ACK after acquiring the actual native DB.
   await unlink(join(directory,'delivery-attempts-index.json'));
   await unlink(join(directory,'delivery-attempts.sqlite3'));
-  let originalFailure;
+  let originalFailure!: ObservedStoreFailure;
   try {
     await assert.rejects(openLocalPublicationStore(configuration,contractControl,{
-      async syncDirectory(path) {
-        const fd = await open(path,'r');
+      async syncDirectory(path: string) {
+        const fd: FixtureFile = await open(path,'r');
         const close = fd.close;
         let ready = false;
         if (path === directory) {
           try { ready = JSON.parse(await readFile(join(directory,'delivery-attempts-index.json'),'utf8')).phase === 'ready'; }
-          catch (error) { if (error.code !== 'ENOENT') throw error; }
+          catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
         }
         if (ready) {
           // This existing directory-sync protocol supplies its own actual FD
@@ -6470,22 +6549,22 @@ test('index opening cleanup retains native and failed metadata FD independently'
           if (await fd.close() === false) {
             const status = () => Object.freeze({pending:fd.fd !== -1});
             const error = Object.assign(new Error('pending original directory close'),{code:'EIO'});
-            error.cleanupHandle = Object.freeze({status,async retry() { await fd.close(); return status(); }});
+            (error as Error & {cleanupHandle?: FixtureCleanup}).cleanupHandle = Object.freeze({status,async retry() { await fd.close(); return status(); }});
             throw error;
           }
         }
       },
-    }),error => { originalFailure = error; return error.cleanupHandle?.status().pending === true; });
+    }),error => { originalFailure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true; });
     assert.ok(native?.isOpen);
-    assert.ok(reader.fd >= 0);
+    assert.ok(reader!.fd >= 0);
     refuseNative = false;
     await assert.rejects(originalFailure.cleanupHandle.retry());
     assert.equal(native.isOpen,false,'native cleanup progresses independently of the failed FD');
     assert.equal(originalFailure.cleanupHandle.status().pending,true);
-    assert.ok(reader.fd >= 0);
+    assert.ok(reader!.fd >= 0);
     refuseReader = false;
     assert.equal((await originalFailure.cleanupHandle.retry()).pending,false);
-    assert.equal(reader.fd,-1);
+    assert.equal(reader!.fd,-1);
     await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
   } finally {
     refuseNative = refuseReader = false;
@@ -6504,13 +6583,13 @@ test('Manifest selection leaves unrelated committed history out of ordinary Stor
     grants.push(grant);
   }
   await setup.store.close();
-  const root = join(setup.directory, 'manifest-reads'), enumerations = [], stats = [];
+  const root = join(setup.directory, 'manifest-reads'), enumerations: string[] = [], stats: string[] = [];
   const originalReaddir = fsPromises.readdir, originalLstat = fsPromises.lstat;
-  t.mock.method(fsPromises, 'readdir', function(path, ...args) {
+  t.mock.method(fsPromises, 'readdir', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0], ...args: unknown[]) {
     if (String(path) === root || String(path).startsWith(root + sep)) enumerations.push(String(path));
     return Reflect.apply(originalReaddir, this, [path, ...args]);
   });
-  t.mock.method(fsPromises, 'lstat', function(path, ...args) {
+  t.mock.method(fsPromises, 'lstat', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0], ...args: unknown[]) {
     if (String(path).startsWith(root + sep)) stats.push(String(path));
     return Reflect.apply(originalLstat, this, [path, ...args]);
   });
@@ -6534,7 +6613,7 @@ test('Manifest selection requires its actual directory ACK after a lost use ackn
   let refuse = true, attempts = 0;
   t.after(() => {refuse = false;});
   const store = await openLocalPublicationStore(setup.configuration, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === directory) {attempts++; if (refuse) throw primary;}
       const handle = await open(path, 'r'); try {await handle.sync();} finally {await handle.close();}
     },
@@ -6555,20 +6634,20 @@ test('Manifest selection requires its actual directory ACK after a lost use ackn
 });
 
 test('Manifest selection retains the original failed directory FD close before Store retirement', async t => {
-  let failure, directoryHandle, refuse = true, armed = false;
+  let failure!: ObservedStoreFailure, directoryHandle: FileHandle | undefined, refuse = true, armed = false;
   t.after(async () => {
     armed = refuse = false;
     await failure?.cleanupHandle?.retry();
-    if (directoryHandle?.fd >= 0) await directoryHandle.close();
+    if (directoryHandle?.fd! >= 0) await directoryHandle!.close();
   });
   const setup = await fixture(t), grant = manifestReadGrant(1);
   const directory = join(setup.directory, 'manifest-reads', grant.manifest_read_grant_cid.slice(7));
   const originalOpen = fsPromises.open;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
     if (armed && String(path) === directory) {
       directoryHandle = handle; const close = handle.close;
-      handle.close = function(...values) {
+      handle.close = function(...values: unknown[]) {
         assert.strictEqual(this, handle);
         return refuse ? false : Reflect.apply(close, this, values);
       };
@@ -6578,20 +6657,20 @@ test('Manifest selection retains the original failed directory FD close before S
   syncBuiltinESMExports(); t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
   armed = true;
   await assert.rejects(setup.store.consumeManifestReadGrant(wire(grant), 'same'), error => {
-    failure = error; return error.cleanupHandle?.status().pending === true;
+    failure = error as ObservedStoreFailure; return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending === true;
   });
-  assert.ok(directoryHandle.fd >= 0);
+  assert.ok(directoryHandle!.fd >= 0);
   await assert.rejects(setup.store.close(), code('PublicationStoreCleanupPending'));
   assert.equal(setup.store.status().closed, false);
   refuse = false; armed = false;
   assert.equal((await failure.cleanupHandle.retry()).pending, false);
-  assert.equal(directoryHandle.fd, -1);
+  assert.equal(directoryHandle!.fd, -1);
   assert.equal((await setup.store.consumeManifestReadGrant(wire(grant), 'same')).idempotent, true);
 });
 
 test('Manifest selected use reuses admission but still refuses changed target bytes', async t => {
   let admissions = 0;
-  const control = {...contractControl, admit(name, ...args) {
+  const control = {...contractControl, admit(name: string, ...args: [wire: string, bounds?: FixtureBounds]) {
     if (name === 'manifest_read_grant') admissions++;
     return Reflect.apply(contractControl.admit, contractControl, [name, ...args]);
   }};
@@ -6689,7 +6768,7 @@ test('public index is invisible before commit and survives a lost response',
     assert.deepEqual(await reopened.inspectCommittedIndex(
       indexKeyFor(request),
     ), entry);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     let authorizationChecks = 0;
     const consumed = await reopened.consumeCommittedResult(
       indexKeyFor(request),
@@ -6720,7 +6799,7 @@ test('public index is invisible before commit and survives a lost response',
     );
     assert.equal((await reopened.latestRecord(
       attempt.publication_attempt_cid,
-    )).state, 'succeeded');
+    ))!.state, 'succeeded');
   });
 
 test('durable commit adopts prepared schema without deleting shared bytes',
@@ -6737,7 +6816,7 @@ test('durable commit adopts prepared schema without deleting shared bytes',
     const otherRun = await store.putPreparedResultSchema(
       resultSchemaWire, cids.schema, cids.result,
     );
-    assert.equal(prepared.schemaPrepared.status().pending, true);
+    assert.equal(prepared.schemaPrepared!.status().pending, true);
     const entry = indexEntry(request, attempt, invocationValue, {
       durable_result_binding_cids: [prepared.binding.identity],
     });
@@ -6745,7 +6824,7 @@ test('durable commit adopts prepared schema without deleting shared bytes',
       wire(entry), prepared.required, prepared.evidence,
     );
     assert.equal(committed.committed, true);
-    assert.equal(prepared.schemaPrepared.status().pending, false);
+    assert.equal(prepared.schemaPrepared!.status().pending, false);
     assert.equal(otherRun.prepared.status().pending, true);
     assert.equal(await otherRun.prepared.release(), true);
     assert.equal((await store.readSemanticBytes(cids.schema)).toString(),
@@ -6806,15 +6885,15 @@ test('Result reader consumes its already parsed Binding once while retaining phy
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
   await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence);
   const parse=JSON.parse;let bindingParses=0;
-  t.mock.method(JSON,'parse',function(value,...rest){
+  t.mock.method(JSON,'parse',function(this: typeof JSON, value: string,...rest: unknown[]){
     // Count only direct Store DATA interpretation, separately from the
     // actual contract-control admission and its own canonical validation.
-    if(value===prepared.binding.wire&&/at parseContract \(file:.*\/publication-contract-store\.mjs:/u.test(new Error().stack))bindingParses++;
+    if(value===prepared.binding.wire&&/at parseContract \(file:.*\/publication-contract-store\.mjs:/u.test(new Error().stack!))bindingParses++;
     return Reflect.apply(parse,this,[value,...rest]);
   });
   for(let operation=0;operation<2;operation++) {
     bindingParses=0;
-    const received=[];
+    const received: Buffer[]=[];
     await store.consumeCommittedResult(indexKeyFor(request),request.inventory[0].result_definition_cid,
       ()=>true,chunk=>received.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(received).toString(),'fixture durable Result payload');
@@ -6835,14 +6914,14 @@ test('Result consumption retains its reader until the same failed FD close ackno
   await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence);
   const binding=JSON.parse(prepared.binding.wire),path=join(directory,'objects',binding.material_generation_cid.slice(7));
   const actualOpen=fsPromises.open;
-  let opens=0,streamCloseCalls=0,allowClose=false,failure;
-  t.mock.method(fsPromises,'open',async function(file,...args){
+  let opens=0,streamCloseCalls=0,allowClose=false,failure!: ObservedStoreFailure;
+  t.mock.method(fsPromises,'open',async function(this: typeof fsPromises, file: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     const handle=await Reflect.apply(actualOpen,this,[file,...args]);
     if(String(file)===path&&++opens===2) {
       // The first actual FD verifies the binding. This second original is
       // the consuming FD whose failed close must retain the Result reader.
       const close=handle.close;
-      handle.close=function(...values){streamCloseCalls++;return allowClose?Reflect.apply(close,this,values):false;};
+      handle.close=function(...values: unknown[]){streamCloseCalls++;return allowClose?Reflect.apply(close,this,values):false;};
     }
     return handle;
   });
@@ -6850,7 +6929,7 @@ test('Result consumption retains its reader until the same failed FD close ackno
   try {
     await assert.rejects(store.consumeCommittedResult(indexKeyFor(request),binding.result_definition_cid,
       ()=>true,()=>{}),error=>{
-      failure=error;return error.code==='PublicationStoreCleanupPending'&&error.cleanupHandle?.status().pending===true;
+      failure=error as ObservedStoreFailure;return (error as NodeJS.ErrnoException).code==='PublicationStoreCleanupPending'&&(error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending===true;
     });
     assert.equal(streamCloseCalls,1);assert.equal(opens,2);
     await assert.rejects(store.close(),code('PublicationStoreCleanupPending'));
@@ -6884,10 +6963,10 @@ test('durable Result retirement blocks new reads and waits for active readers',
     await commitFixtureIndex(store,
       wire(entry), prepared.required, prepared.evidence,
     );
-    let enterReader;
-    const readerEntered = new Promise(resolve => { enterReader = resolve; });
-    let finishReader;
-    const readerFinished = new Promise(resolve => { finishReader = resolve; });
+    let enterReader!: () => void;
+    const readerEntered = new Promise<void>(resolve => { enterReader = resolve; });
+    let finishReader!: () => void;
+    const readerFinished = new Promise<void>(resolve => { finishReader = resolve; });
     const reading = store.withCommittedResult(
       indexKeyFor(request),
       request.inventory[0].result_definition_cid,
@@ -6947,12 +7026,12 @@ test('clean Store reopening does not rescan settled Result deletion history', as
   const deletionRoot = join(directory, 'deletions');
   let historyReads = 0, historyLists = 0;
   const originalOpen = fsPromises.open, originalReaddir = fsPromises.readdir;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     if (String(path).startsWith(deletionRoot + sep) &&
         String(path).endsWith('.json') && typeof args[0] === 'number') historyReads++;
     return Reflect.apply(originalOpen, this, [path, ...args]);
   });
-  t.mock.method(fsPromises, 'readdir', async function(path, ...args) {
+  t.mock.method(fsPromises, 'readdir', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0], ...args: unknown[]) {
     if (String(path) === deletionRoot || String(path).startsWith(deletionRoot + sep)) historyLists++;
     return Reflect.apply(originalReaddir, this, [path, ...args]);
   });
@@ -6974,7 +7053,7 @@ for (const phase of ['begin', 'seal']) for (const afterCommit of [false, true]) 
 test(`Result cleanup ${phase} ${afterCommit ? 'committed' : 'rolled-back'} lost COMMIT reply keeps the same Store duty`, async t => {
   let armed = false, lost = false;
   const originalExec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
       lost = true; if (afterCommit) Reflect.apply(originalExec, this, [sql]);
       throw Object.assign(new Error('lost same Result cleanup commit reply'), {code: 'EIO'});
@@ -6998,7 +7077,7 @@ test(`Result cleanup ${phase} ${afterCommit ? 'committed' : 'rolled-back'} lost 
   } else {
     assert.equal(retired.deleted, true);
     armed = true;
-    await assert.rejects(store.close(), error => error.outcome === 'unknown');
+    await assert.rejects(store.close(), error => (error as {outcome: 'unknown'}).outcome === 'unknown');
     assert.equal(lost, true);
   }
   assert.equal(store.status().closed, false, 'visible native state is not the original close ACK');
@@ -7011,11 +7090,11 @@ test(`Result cleanup ${phase} ${afterCommit ? 'committed' : 'rolled-back'} lost 
 test('Result cleanup seal shares physical quota COMMIT and keeps the original native close ACK separate', async t => {
   let armed = false, refuse = false, commits = 0, closes = 0;
   const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
-  t.mock.method(DatabaseSync.prototype, 'close', function() {
+  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) {
     if (armed) closes++;
     return refuse ? false : Reflect.apply(close, this, []);
   });
@@ -7084,7 +7163,7 @@ test('description evidence admits each selected immutable contract once per read
     const directory = await mkdtemp(join(tmpdir(), 'actql-description-once-'));
     t.after(() => removeFixtureDirectory(directory));
     const admissions = new Map();
-    const control = {...contractControl, admit(name, value, bounds) {
+    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
       const admitted = contractControl.admit(name, value, bounds);
       admissions.set(admitted.identity, (admissions.get(admitted.identity) ?? 0) + 1);
       return admitted;
@@ -7127,9 +7206,9 @@ test('description evidence admits each selected immutable contract once per read
     ), code('InvalidPublicationContract'));
   });
 
-async function selectedMetadataFixture(t, label) {
+async function selectedMetadataFixture(t: TestContext, label: string) {
   const admissions = new Map();
-  const control = {...contractControl, admit(name, body, bounds) {
+  const control = {...contractControl, admit(name: string, body: string, bounds?: FixtureBounds) {
     const original = contractControl.admit(name, body, bounds);
     admissions.set(original.identity, (admissions.get(original.identity) ?? 0) + 1);
     return original;
@@ -7165,7 +7244,7 @@ for (const kind of ['description', 'retention']) {
     try {
       const selected = await store.readCommittedPublication(key);
       const answer = await store[method](key, definitionCid, selected);
-      if (kind === 'description') assert.equal(answer.definition.identity, definitionCid);
+      if (kind === 'description') assert.equal((answer as NonNullable<Awaited<ReturnType<Store['readCommittedResultDescriptionEvidence']>>>).definition.identity, definitionCid);
       else assert.equal(answer, undefined);
       assert.equal(indexReads, 1, 'A trusted nested metadata lookup consumes the already acquired original');
       assert.equal(admissions.get(entry.public_index_entry_cid), 1);
@@ -7259,14 +7338,14 @@ test('cold index confirmation reuses unchanged admission and checks post-ACK mut
     await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
     await store.close();
     let admissions = 0, indexSyncs = 0, replace = false;
-    const control = {...contractControl, admit(name, value, bounds) {
+    const control = {...contractControl, admit(name: string, value: string, bounds?: FixtureBounds) {
       const admitted = contractControl.admit(name, value, bounds);
       if (admitted.identity === entry.public_index_entry_cid) admissions++;
       return admitted;
     }};
     const indexes = join(configuration.directory, 'indexes');
     const [name] = await readdir(indexes);
-    const durability = {async syncDirectory(path) {
+    const durability = {async syncDirectory(path: string) {
       const handle = await open(path, 'r');
       try { await handle.sync(); } finally { await handle.close(); }
       if (path === indexes) {
@@ -7324,7 +7403,7 @@ test('metadata retirement hides the Run and reclaims its durable chain',
     attempt_cid:started.delivery_attempt_cid,grant_cid:delivery.grant.result_read_grant_cid,
     run_cid:request.run_definition_cid,attempt_wire:wire(started),grant_wire:wire(delivery.grant)},1,
     wire(initial),initial.delivery_record_cid);} finally {native.close();}
-    assert.equal((await store.latestDeliveryRecord(started.delivery_attempt_cid)).state,'streaming');
+    assert.equal((await store.latestDeliveryRecord(started.delivery_attempt_cid))!.state,'streaming');
     assert.deepEqual(await readdir(join(configuration.directory,'deliveries')),[]);
     const retiredResult = await store.retireCommittedResult(
       indexKeyFor(request), request.inventory[0].result_definition_cid,
@@ -7340,8 +7419,8 @@ test('metadata retirement hides the Run and reclaims its durable chain',
     }
     const retiredDatabase=new DatabaseSync(join(configuration.directory,'delivery-attempts.sqlite3'),{readOnly:true});
     try {
-      assert.equal(retiredDatabase.prepare('SELECT count(*) AS n FROM attempts WHERE run_cid=?').get(request.run_definition_cid).n,0);
-      assert.equal(retiredDatabase.prepare('SELECT count(*) AS n FROM initial_records').get().n,0);
+      assert.equal(retiredDatabase.prepare('SELECT count(*) AS n FROM attempts WHERE run_cid=?').get(request.run_definition_cid)!.n,0);
+      assert.equal(retiredDatabase.prepare('SELECT count(*) AS n FROM initial_records').get()!.n,0);
     } finally {retiredDatabase.close();}
     const deletionNames = await readdir(join(
       configuration.directory, 'metadata-deletions',
@@ -7377,11 +7456,11 @@ test('metadata retirement retains capacity until durability retry', async t => {
   const objects = join(directory, 'objects');
   let objectSyncFailures = 0;
   const durability = Object.freeze({
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === objects && objectSyncFailures > 0) {
         objectSyncFailures--;
         const error = new Error('injected object directory sync failure');
-        error.code = 'EIO';
+        (error as NodeJS.ErrnoException).code = 'EIO';
         throw error;
       }
       const handle = await open(path, 'r');
@@ -7422,7 +7501,7 @@ test('metadata retirement retains capacity until durability retry', async t => {
     indexKeyFor(request), '2026-09-18T04:00:00.000Z',
   );
   assert.equal(retired.cleanup.status().pending, true);
-  assert.equal(retired.cleanup.status().errors[0].code, 'EIO');
+  assert.equal((retired.cleanup.status().errors[0] as NodeJS.ErrnoException).code, 'EIO');
   assert.equal(store.status().storedBytes, chargedBefore);
   const pendingMarker = JSON.parse(await readFile(join(
     directory,
@@ -7555,7 +7634,7 @@ test('metadata retirement preserves allocations shared by another Run',
     assert.equal((await store.readPublicationContract(
       invocationValue.invocation_cid, 'run_invocation',
     )).identity, invocationValue.invocation_cid);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await store.consumeCommittedResult(
       indexKeyFor(secondRequest),
       secondRequest.inventory[0].result_definition_cid,
@@ -7568,7 +7647,7 @@ test('metadata retirement preserves allocations shared by another Run',
     );
   });
 
-async function selectedRetentionFixture(setup, label) {
+async function selectedRetentionFixture(setup: Awaited<ReturnType<typeof fixture>>, label: string) {
   const {store,directory}=setup;
   const base=seal('result_retention_policy',{
     version:'actql-result-retention-policy/0.1',retention_contract_cid:digest('retention-contract'),
@@ -7594,7 +7673,7 @@ async function selectedRetentionFixture(setup, label) {
       if(JSON.parse(await readFile(join(path,'0.json'),'utf8')).public_index_entry_cid===entry.public_index_entry_cid) {
         return{key,resultCid,entry,extension,path};
       }
-    } catch(error) {if(error.code!=='ENOENT')throw error;}
+    } catch(error) {if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;}
   }
   throw new Error('MissingSelectedRetentionFixture');
 }
@@ -7603,22 +7682,22 @@ test('selected retention opening performs no committed extension history walk',a
   const setup=await fixture(t),first=await selectedRetentionFixture(setup,'first selected retention');
   await selectedRetentionFixture(setup,'unrelated selected retention');
   await setup.store.close();
-  const root=join(setup.directory,'retention-extensions'),enumerations=[],acks=[];
+  const root=join(setup.directory,'retention-extensions'),enumerations: string[] = [],acks: string[]=[];
   const original=fsPromises.readdir;
-  t.mock.method(fsPromises,'readdir',function(path,...args){
+  t.mock.method(fsPromises,'readdir',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0],...args: unknown[]){
     if(String(path)===root||String(path).startsWith(root+sep))enumerations.push(String(path));
     return Reflect.apply(original,this,[path,...args]);
   });
   syncBuiltinESMExports();t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports();});
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl,{
-    async syncDirectory(path){acks.push(path);const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}},
+    async syncDirectory(path: string){acks.push(path);const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}},
   });
   assert.deepEqual(enumerations,[],'ordinary open does not enumerate even valid unrelated extension histories');
   assert.deepEqual(acks.filter(path=>path.startsWith(root+sep)),[],
     'ordinary open does not acknowledge every historical Result directory');
   enumerations.length=acks.length=0;
   const selected=await reopened.readCommittedResultRetentionExtension(first.key,first.resultCid);
-  assert.equal(selected.extension.identity,first.extension.effective_retention_policy_cid);
+  assert.equal(selected!.extension.identity,first.extension.effective_retention_policy_cid);
   assert.deepEqual(enumerations,[first.path]);
   assert.deepEqual(acks.filter(path=>path.startsWith(root+sep)),[first.path],
     'the selected original still receives its actual containing-directory ACK');
@@ -7631,7 +7710,7 @@ test('selected retention keeps malformed unrelated history deferred and refuses 
   await setup.store.close();
   const foreign=join(damaged.path,'foreign.txt');await writeFile(foreign,'unrelated malformed history');
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
-  assert.equal((await reopened.readCommittedResultRetentionExtension(healthy.key,healthy.resultCid))
+  assert.equal((await reopened.readCommittedResultRetentionExtension(healthy.key,healthy.resultCid))!
     .extension.identity,healthy.extension.effective_retention_policy_cid);
   await assert.rejects(reopened.readCommittedResultRetentionExtension(damaged.key,damaged.resultCid),
     code('InvalidPublicationRetentionExtensionStore'));
@@ -7660,7 +7739,7 @@ test('selected retention refuses a failed target ACK without changing or adoptin
   const bytes=await readFile(join(selected.path,'0.json'));
   let failSelected=true,attempts=0;
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl,{
-    async syncDirectory(path){
+    async syncDirectory(path: string){
       if(path===selected.path){attempts++;if(failSelected)throw Object.assign(new Error('selected extension ACK failed'),{code:'EIO'});}
       const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
     },
@@ -7668,7 +7747,7 @@ test('selected retention refuses a failed target ACK without changing or adoptin
   await assert.rejects(reopened.readCommittedResultRetentionExtension(selected.key,selected.resultCid),code('EIO'));
   assert.deepEqual(await readFile(join(selected.path,'0.json')),bytes);
   failSelected=false;
-  assert.equal((await reopened.readCommittedResultRetentionExtension(selected.key,selected.resultCid))
+  assert.equal((await reopened.readCommittedResultRetentionExtension(selected.key,selected.resultCid))!
     .extension.identity,selected.extension.effective_retention_policy_cid);
   assert.equal(attempts,2,'the failed ACK is not a successful durability observation');
   await reopened.close();
@@ -7765,8 +7844,8 @@ test('Result retention extensions are append-only CAS records across restart',
     const recovered = await reopened.readCommittedResultRetentionExtension(
       indexKeyFor(request), resultCid,
     );
-    assert.equal(recovered.record.sequence, 1);
-    assert.equal(recovered.extension.identity,
+    assert.equal(recovered!.record.sequence, 1);
+    assert.equal(recovered!.extension.identity,
       second.effective_retention_policy_cid);
   });
 
@@ -7787,11 +7866,11 @@ test('Result retirement retains capacity until object durability retry',
     };
     let objectSyncFailures = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'objects') && objectSyncFailures > 0) {
           objectSyncFailures--;
           const error = new Error('injected object sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -7968,7 +8047,7 @@ test('Result retirement preserves a physical allocation held by another Run',
     );
     assert.equal(firstRetired.cleanup.status().pending, false);
     assert.equal((await store.verifyObject(physicalCid)).cid, physicalCid);
-    const remaining = [];
+    const remaining: Buffer[] = [];
     await store.consumeCommittedResult(
       indexKeyFor(secondRequest),
       secondRequest.inventory[0].result_definition_cid,
@@ -8004,11 +8083,11 @@ test('visible index is not committed until directory durability is confirmed',
     };
     let indexSyncFailures = 2;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'indexes') && indexSyncFailures > 0) {
           indexSyncFailures--;
           const error = new Error('injected index directory sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -8031,13 +8110,13 @@ test('visible index is not committed until directory durability is confirmed',
     const entry = indexEntry(request, attempt, invocationValue, {
       durable_result_binding_cids: [prepared.binding.identity],
     });
-    let unknown;
+    let unknown!: ObservedCommitUnknown;
     await assert.rejects(
       commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence),
       error => {
-        unknown = error;
-        return error?.code === 'EIO' && error.cleanupPending === true &&
-          error.cleanupHandle?.status().pending === true;
+        unknown = error as ObservedCommitUnknown;
+        return (error as NodeJS.ErrnoException | undefined)?.code === 'EIO' && (error as ReadFailureCarrier).cleanupPending === true &&
+          (error as FixtureCleanupFailure).cleanupHandle?.status().pending === true;
       },
     );
     assert.deepEqual(
@@ -8046,7 +8125,7 @@ test('visible index is not committed until directory durability is confirmed',
     assert.equal(prepared.prepared.status().pending, true);
     assert.equal(store.status().storedBytes > 0, true);
     assert.equal((await unknown.cleanupHandle.retry()).pending, false);
-    assert.equal(unknown.cleanupHandle.status().outcome, 'committed');
+    assert.equal((unknown.cleanupHandle.status() as {outcome?: 'unknown'}).outcome, 'committed');
     assert.deepEqual(
       await store.confirmCommittedIndex(indexKeyFor(request)), entry,
     );
@@ -8076,12 +8155,12 @@ test('committed payload custody remains retryable after cleanup failure',
     };
     let custodySyncFailures = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'prepared-custody') &&
             custodySyncFailures > 0) {
           custodySyncFailures--;
           const error = new Error('injected custody sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -8107,13 +8186,13 @@ test('committed payload custody remains retryable after cleanup failure',
     // No intermediate semantic preparations remain. Fail the SAME payload's
     // adoption ACK and reconciliation, not a historical internal sync count.
     custodySyncFailures = 2;
-    let unknown;
+    let unknown!: ObservedCommitUnknown;
     await assert.rejects(commitFixtureIndex(store,
       wire(entry), prepared.required, prepared.evidence,
     ), error => {
-      unknown = error;
-      return error?.cleanupPending === true &&
-        error.cleanupHandle?.status().pending === true;
+      unknown = error as ObservedCommitUnknown;
+      return (error as ReadFailureCarrier | undefined)?.cleanupPending === true &&
+        (error as FixtureCleanupFailure).cleanupHandle?.status().pending === true;
     });
     assert.deepEqual(
       await store.inspectCommittedIndex(indexKeyFor(request)), entry,
@@ -8122,7 +8201,7 @@ test('committed payload custody remains retryable after cleanup failure',
       'the transferred holder is settled; the original commit pin owns failed allocation cleanup');
     const recovered = await unknown.cleanupHandle.retry();
     assert.equal(recovered.pending, false);
-    assert.equal(recovered.outcome, 'committed');
+    assert.equal((recovered as {outcome?: 'unknown'}).outcome, 'committed');
     assert.equal(prepared.prepared.status().pending, false);
     assert.deepEqual(await readdir(join(directory, 'prepared-custody')), []);
   });
@@ -8144,11 +8223,11 @@ test('confirmed non-commit releases custody before prepared reclamation',
     };
     let indexSyncFailures = 2;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'indexes') && indexSyncFailures > 0) {
           indexSyncFailures--;
           const error = new Error('injected index directory sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -8170,19 +8249,19 @@ test('confirmed non-commit releases custody before prepared reclamation',
     const entry = indexEntry(request, attempt, invocationValue, {
       durable_result_binding_cids: [prepared.binding.identity],
     });
-    let unknown;
+    let unknown!: ObservedCommitUnknown;
     await assert.rejects(commitFixtureIndex(store,
       wire(entry), prepared.required, prepared.evidence,
     ), error => {
-      unknown = error;
-      return error?.cleanupHandle?.status().pending === true;
+      unknown = error as ObservedCommitUnknown;
+      return (error as FixtureCleanupFailure | undefined)?.cleanupHandle?.status().pending === true;
     });
     const installed = await readdir(join(directory, 'indexes'));
     assert.equal(installed.length, 1);
     await unlink(join(directory, 'indexes', installed[0]));
     const reconciled = await unknown.cleanupHandle.retry();
     assert.equal(reconciled.pending, false);
-    assert.equal(reconciled.outcome, 'uncommitted');
+    assert.equal((reconciled as {outcome?: 'unknown'}).outcome, 'uncommitted');
     const holdingCid = digest('uncommitted-effect-source-holding');
     const heldBytes = Buffer.from('held effect source', 'utf8');
     const heldWriter = store.createPreparedObjectWriter(heldBytes.length);
@@ -8218,7 +8297,7 @@ test('confirmed non-commit releases custody before prepared reclamation',
     assert.equal(candidateCleanup.deleted, false);
     assert.equal(candidateCleanup.cleanup.status().pending, true);
     assert.equal(
-      candidateCleanup.cleanup.status().errors.at(-1)?.code,
+      (candidateCleanup.cleanup.status().errors.at(-1) as NodeJS.ErrnoException | undefined)?.code,
       'PublicationUncommittedMetadataLive',
     );
     assert.equal((await readdir(
@@ -8271,11 +8350,11 @@ test('restart reclaims terminal uncommitted publication metadata', async t => {
   };
   let indexSyncFailures = 2;
   const durability = Object.freeze({
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === join(directory, 'indexes') && indexSyncFailures > 0) {
         indexSyncFailures--;
         const error = new Error('injected index directory sync failure');
-        error.code = 'EIO';
+        (error as NodeJS.ErrnoException).code = 'EIO';
         throw error;
       }
       const handle = await open(path, 'r');
@@ -8297,16 +8376,16 @@ test('restart reclaims terminal uncommitted publication metadata', async t => {
   const entry = indexEntry(request, attempt, invocationValue, {
     durable_result_binding_cids: [prepared.binding.identity],
   });
-  let unknown;
+  let unknown!: ObservedCommitUnknown;
   await assert.rejects(commitFixtureIndex(store,
     wire(entry), prepared.required, prepared.evidence,
   ), error => {
-    unknown = error;
-    return error?.cleanupHandle?.status().pending === true;
+    unknown = error as ObservedCommitUnknown;
+    return (error as FixtureCleanupFailure | undefined)?.cleanupHandle?.status().pending === true;
   });
   const [installed] = await readdir(join(directory, 'indexes'));
   await unlink(join(directory, 'indexes', installed));
-  assert.equal((await unknown.cleanupHandle.retry()).outcome, 'uncommitted');
+  assert.equal(((await unknown.cleanupHandle.retry()) as {outcome?: 'unknown'}).outcome, 'uncommitted');
   const cancelled = publicationRecord(
     attempt, 2, 'cancelled', prepared.committing,
   );
@@ -8534,18 +8613,18 @@ test('publication capacity preflight observes limits without reserving',
 
 test('native publication Index and inventory share their real commit without duplicate file metadata', async t => {
   const tracked = new Set();
-  const syncs = [], open = fsPromises.open, exec = DatabaseSync.prototype.exec;
+  const syncs: string[] = [], open = fsPromises.open, exec = DatabaseSync.prototype.exec;
   let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'COMMIT') commits++;
     return result;
   });
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(open, this, [path, ...args]);
     if (tracked.has(String(path))) {
       const sync = handle.sync;
-      t.mock.method(handle, 'sync', function(...syncArgs) {
+      t.mock.method(handle, 'sync', function(this: FileHandle, ...syncArgs: unknown[]) {
         if (armed) syncs.push(String(path));
         return Reflect.apply(sync, this, syncArgs);
       });
@@ -8577,14 +8656,14 @@ for (const afterCommit of [false,true]) {
 test(`native Index Store retains both storage and payload custody after ${afterCommit ? 'committed' : 'rolled-back'} reply loss`, async t => {
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
   let armed = false, selected = false, lost = false;
-  t.mock.method(DatabaseSync.prototype,'prepare',function(sql){
+  t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0]){
     const statement = Reflect.apply(prepare,this,[sql]), run = statement.run;
-    if (sql === 'INSERT INTO native_publication_indexes VALUES(?,?,?,?,?,1)') t.mock.method(statement,'run',function(...args){
+    if (sql === 'INSERT INTO native_publication_indexes VALUES(?,?,?,?,?,1)') t.mock.method(statement,'run',function(this: StatementSync, ...args: unknown[]){
       const result = Reflect.apply(run,this,args); if (armed) selected = true; return result;
     });
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if (armed && selected && !lost && sql === 'COMMIT') {
       lost = true; if (afterCommit) Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost original native Index reply'),{code:'EIO'});
@@ -8595,9 +8674,9 @@ test(`native Index Store retains both storage and payload custody after ${afterC
   const request = publicationRequest(resultDefinition(),digest('native Index reply loss ' + afterCommit));
   const attempt = publicationAttempt(request), prepared = await prepareCommit(store,request,attempt,invoked,cids.policy,false,true);
   const entry = indexEntry(request,attempt,invoked,{durable_result_binding_cids:[prepared.binding.identity]});
-  let failure; armed = true;
+  let failure!: ObservedStoreFailure; armed = true;
   await assert.rejects(commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence),error=>{
-    failure = error; return error.outcome === 'unknown';
+    failure = error as ObservedStoreFailure; return (error as {outcome: 'unknown'}).outcome === 'unknown';
   });
   assert(lost);
   assert.equal(failure.cleanupHandle.status().pending,true);
@@ -8611,9 +8690,9 @@ test(`native Index Store retains both storage and payload custody after ${afterC
   assert.equal((await store.lookupCommittedIndex(indexKeyFor(request),()=>true)).public_index_entry_cid,entry.public_index_entry_cid);
   const database = new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
   try {
-    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_indexes').get().n,1);
-    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_materials').get().n,1);
-    assert.equal(database.prepare('SELECT ack_revision FROM native_publication_indexes').get().ack_revision,afterCommit ? 2 : 1);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_indexes').get()!.n,1);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_materials').get()!.n,1);
+    assert.equal(database.prepare('SELECT ack_revision FROM native_publication_indexes').get()!.ack_revision,afterCommit ? 2 : 1);
   } finally {database.close();}
   armed = false; await store.close();
   await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
@@ -8622,11 +8701,11 @@ test(`native Index Store retains both storage and payload custody after ${afterC
 
 test('original Host commit lookup confirms its same native Index writer before reconciliation', async t => {
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
-  let armed = false, selected = false, lost = false, confirmations = 0, receiver;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  let armed = false, selected = false, lost = false, confirmations = 0, receiver: DatabaseSync | undefined;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]), run = statement.run;
     if (sql === 'INSERT INTO native_publication_indexes VALUES(?,?,?,?,?,1)') {
-      t.mock.method(statement, 'run', function(...args) {
+      t.mock.method(statement, 'run', function(this: StatementSync, ...args: unknown[]) {
         const result = Reflect.apply(run, this, args);
         if (armed) selected = true;
         return result;
@@ -8634,7 +8713,7 @@ test('original Host commit lookup confirms its same native Index writer before r
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && selected && sql === 'COMMIT') {
       if (!lost) {
@@ -8650,9 +8729,9 @@ test('original Host commit lookup confirms its same native Index writer before r
   const request = publicationRequest(resultDefinition(), digest('original Host native Index lookup'));
   const attempt = publicationAttempt(request), prepared = await prepareCommit(store, request, attempt, invoked, cids.policy, false, true);
   const entry = indexEntry(request, attempt, invoked, {durable_result_binding_cids: [prepared.binding.identity]});
-  let original; armed = true;
+  let original!: ObservedCommitUnknown; armed = true;
   await assert.rejects(commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence), error => {
-    original = error; return error.outcome === 'unknown' && error.cleanupPending === true;
+    original = error as ObservedCommitUnknown; return (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as ReadFailureCarrier).cleanupPending === true;
   });
   t.after(async () => {
     armed = false;
@@ -8663,7 +8742,7 @@ test('original Host commit lookup confirms its same native Index writer before r
     store.lookupCommittedIndex(indexKeyFor(request), () => true));
   assert.equal(committed.public_index_entry_cid, entry.public_index_entry_cid);
   assert.equal(confirmations, 1, 'only the original storage confirmation is needed');
-  assert.equal(original.cleanupHandle.status().pending, false);
+  assert.equal(original!.cleanupHandle.status().pending, false);
   assert.equal(prepared.prepared.status().pending, false);
   assert.equal(store.status().reservedObjects, 0);
   armed = false;
@@ -8680,7 +8759,7 @@ test('native Index rechecks the original publication record inside its commit', 
   const target = join(directory,'contracts',entry.public_index_entry_cid.slice(7)+'.json');
   const lstatOriginal = fsPromises.lstat;
   let changedOnce = false;
-  t.mock.method(fsPromises,'lstat',async function(path,...args){
+  t.mock.method(fsPromises,'lstat',async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0],...args: unknown[]){
     if (!changedOnce && String(path) === target) {
       changedOnce = true;
       await store.appendRecord(wire(changed),{uncommittedConfirmed:false});
@@ -8691,7 +8770,7 @@ test('native Index rechecks the original publication record inside its commit', 
   await assert.rejects(commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence),code('PublicationRecordConflict'));
   assert(changedOnce);
   assert.equal(await store.inspectCommittedIndex(indexKeyFor(request)),undefined);
-  assert.equal((await store.latestRecord(attempt.publication_attempt_cid)).publication_record_cid,changed.publication_record_cid);
+  assert.equal((await store.latestRecord(attempt.publication_attempt_cid))!.publication_record_cid,changed.publication_record_cid);
   assert.equal(store.status().reservedObjects,0);
   assert.equal(await prepared.prepared.release(),true);
   await store.close();
@@ -8700,7 +8779,7 @@ test('native Index rechecks the original publication record inside its commit', 
 test('concurrent native Index confirmation retains one original lost-reply writer', async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, lost = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if (armed && !lost && sql === 'COMMIT') {
       lost = true; Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('original native Index confirmation reply lost'),{code:'EIO'});
@@ -8714,9 +8793,9 @@ test('concurrent native Index confirmation retains one original lost-reply write
   await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence); await store.close();
   const reopened = await openLocalPublicationStore(configuration,contractControl);
   const lstatOriginal = fsPromises.lstat;
-  let entered = 0, release;
-  const both = new Promise(resolve => {release = resolve;});
-  t.mock.method(fsPromises,'lstat',async function(path,...args){
+  let entered = 0, release!: () => void;
+  const both = new Promise<void>(resolve => {release = resolve;});
+  t.mock.method(fsPromises,'lstat',async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0],...args: unknown[]){
     if (armed && String(path).startsWith(join(directory,'indexes')+sep)) {
       if (++entered === 2) release();
       await both;
@@ -8730,15 +8809,15 @@ test('concurrent native Index confirmation retains one original lost-reply write
     reopened.lookupCommittedIndex(indexKeyFor(request),()=>true)]);
   assert(lost); assert.equal(entered,2);
   assert(results.every(result => result.status === 'rejected'));
-  assert.equal(results[0].reason,results[1].reason,'the second acquisition cannot replace the existing storage duty');
-  const cleanup = results[0].reason.cleanupHandle;
+  assert.equal((results[0] as PromiseRejectedResult).reason,(results[1] as PromiseRejectedResult).reason,'the second acquisition cannot replace the existing storage duty');
+  const cleanup = (results[0] as PromiseRejectedResult).reason.cleanupHandle;
   assert.equal(cleanup.status().pending,true);
   assert.equal((await cleanup.retry()).pending,false);
   armed = false;
   assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(request),()=>true)).public_index_entry_cid,entry.public_index_entry_cid);
   await reopened.close();
   const db = new DatabaseSync(join(directory,'delivery-attempts.sqlite3'),{readOnly:true});
-  try {assert.equal(db.prepare('SELECT ack_revision FROM native_publication_indexes').get().ack_revision,3);}
+  try {assert.equal(db.prepare('SELECT ack_revision FROM native_publication_indexes').get()!.ack_revision,3);}
   finally {db.close();}
   await assert.rejects(stat(join(directory,'owner')),code('ENOENT'));
 });
@@ -8746,12 +8825,12 @@ test('concurrent native Index confirmation retains one original lost-reply write
 test('native Index confirmation retains its same cleanup through two committed lost replies', async t => {
   const exec = DatabaseSync.prototype.exec;
   let armed = false, remaining = 2;
-  const acknowledgedRevisions = [];
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  const acknowledgedRevisions: SQLOutputValue[] = [];
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const answer = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'COMMIT') {
       const row = this.prepare('SELECT ack_revision FROM native_publication_indexes').get();
-      acknowledgedRevisions.push(row.ack_revision);
+      acknowledgedRevisions.push(row!.ack_revision);
       if (remaining-- > 0) throw Object.assign(new Error('same Index confirmation reply lost'), {code: 'EIO'});
     }
     return answer;
@@ -8766,17 +8845,17 @@ test('native Index confirmation retains its same cleanup through two committed l
   let original;
   armed = true;
   await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(request), () => true), error => {
-    original = error; return error.outcome === 'unknown' && error.cleanupPending === true;
+    original = error as ObservedCommitUnknown; return (error as {outcome: 'unknown'}).outcome === 'unknown' && (error as ReadFailureCarrier).cleanupPending === true;
   });
-  const cleanup = original.cleanupHandle;
+  const cleanup = original!.cleanupHandle;
   assert.equal(cleanup.status().pending, true);
-  await assert.rejects(cleanup.retry(), error => error.outcome === 'unknown');
+  await assert.rejects(cleanup.retry(), error => (error as {outcome: 'unknown'}).outcome === 'unknown');
   assert.equal(cleanup.status().pending, true);
   assert.deepEqual(acknowledgedRevisions, [2, 3], 'Both failures followed actual commits of the same Index');
   await assert.rejects(reopened.lookupCommittedIndex(indexKeyFor(request), () => true));
   assert.deepEqual(acknowledgedRevisions, [2, 3], 'Another read cannot replace the uncertain original');
   assert.equal((await cleanup.retry()).pending, false, 'The SAME captured cleanup must acknowledge its next real write');
-  assert.equal(original.cleanupPending, false);
+  assert.equal(original!.cleanupPending, false);
   assert.deepEqual(acknowledgedRevisions, [2, 3, 4]);
   armed = false;
   assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(request), () => true)).public_index_entry_cid,
@@ -8787,7 +8866,7 @@ test('native Index confirmation retains its same cleanup through two committed l
 
 test('native Index shared Result payload keeps the same allocation until final real unlink ACK', async t => {
   const {store,directory,configuration} = await fixture(t);
-  const publish = async label => {
+  const publish = async (label: string) => {
     const invoked = invocation(), request = publicationRequest(resultDefinition(),digest(label));
     const attempt = publicationAttempt(request), prepared = await prepareCommit(store,request,attempt,invoked,cids.policy,false,true);
     const entry = indexEntry(request,attempt,invoked,{durable_result_binding_cids:[prepared.binding.identity]});
@@ -8799,10 +8878,10 @@ test('native Index shared Result payload keeps the same allocation until final r
   const path = join(directory,'objects',first.physical.slice(7)), original = await stat(path);
   await store.close();
   let armed = false, lost = false;
-  const reopened = await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(directoryPath){
+  const reopened = await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(directoryPath: string){
     if (armed && !lost && directoryPath === join(directory,'objects')) {
       let missing = false;
-      try {await stat(path);} catch (error) {if(error.code !== 'ENOENT') throw error; missing = true;}
+      try {await stat(path);} catch (error) {if((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; missing = true;}
       if (missing) {lost = true; throw Object.assign(new Error('last native Result directory ACK failed'),{code:'EIO'});}
     }
     const handle = await open(directoryPath,'r'); try {await handle.sync();} finally {await handle.close();}
@@ -8812,7 +8891,7 @@ test('native Index shared Result payload keeps the same allocation until final r
   assert.equal(retired.cleanup.status().pending,false);
   const retained = await stat(path);
   assert.equal(retained.dev,original.dev); assert.equal(retained.ino,original.ino);
-  const bytes = [];
+  const bytes: Buffer[] = [];
   await reopened.consumeCommittedResult(indexKeyFor(second.request),second.request.inventory[0].result_definition_cid,
     ()=>true,chunk=>bytes.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(bytes).toString(),'fixture durable Result payload');
@@ -8849,9 +8928,9 @@ test('native publication inventory is the durable original without duplicate fil
   const attempt=publicationAttempt(request,'native inventory');
   const prepared=await prepareCommit(store,request,attempt,invocationValue);
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
-  const inventoryDirectory=join(directory,'metadata-inventories'),opens=[];
+  const inventoryDirectory=join(directory,'metadata-inventories'),opens: string[]=[];
   const actualOpen=fsPromises.open;
-  t.mock.method(fsPromises,'open',function(path,...args){
+  t.mock.method(fsPromises,'open',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     if(String(path)===inventoryDirectory||String(path).startsWith(inventoryDirectory+sep))opens.push(String(path));
     return Reflect.apply(actualOpen,this,[path,...args]);
   });
@@ -8863,19 +8942,19 @@ test('native publication inventory is the durable original without duplicate fil
   const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
   try {
     const row=database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?').get(entry.public_index_entry_cid);
-    assert.equal(JSON.parse(row.inventory_wire).run_definition_cid,entry.run_definition_cid);
-    assert.equal(database.prepare('SELECT count(*) AS n FROM pending_publications').get().n,1,
+    assert.equal(JSON.parse(row!.inventory_wire as string).run_definition_cid,entry.run_definition_cid);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM pending_publications').get()!.n,1,
       'the derived completion is retained, not acknowledged before its next actual transaction');
   } finally { database.close(); }
   await store.close();
   const closedDatabase = new DatabaseSync(join(directory, 'delivery-attempts.sqlite3'), {readOnly: true});
-  try { assert.equal(closedDatabase.prepare('SELECT count(*) AS n FROM pending_publications').get().n, 0); }
+  try { assert.equal(closedDatabase.prepare('SELECT count(*) AS n FROM pending_publications').get()!.n, 0); }
   finally { closedDatabase.close(); }
 });
 
 test('native publication inventory survives reopen and retires only its original ownership',async t=>{
   const setup=await fixture(t),{store,directory,configuration}=setup;
-  const publish=async label=>{
+  const publish=async (label: string)=>{
     const invocationValue=invocation(),request=publicationRequest(resultDefinition(),digest(label));
     const attempt=publicationAttempt(request,label),prepared=await prepareCommit(store,request,attempt,invocationValue);
     const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
@@ -8893,8 +8972,8 @@ test('native publication inventory survives reopen and retires only its original
   assert.equal((await reopened.readSemanticBytes(cids.schema)).toString(),resultSchemaWire);
   const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
   try {
-    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_inventories').get().n,1);
-    assert.equal(database.prepare('SELECT entries FROM native_publication_inventory_usage').get().entries,1);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM native_publication_inventories').get()!.n,1);
+    assert.equal(database.prepare('SELECT entries FROM native_publication_inventory_usage').get()!.entries,1);
   } finally {database.close();}
   await reopened.close();
 });
@@ -8906,7 +8985,7 @@ test('metadata deletion keeps the same cleanup after native retirement and lost 
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
   await commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence);await store.close();
   let lost=false,armed=false;
-  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path){
+  const reopened=await openLocalPublicationStore(configuration,contractControl,{async syncDirectory(path: string){
     if(armed&&!lost&&path===join(directory,'metadata-deletions')&&(await readdir(path)).length===0){
       lost=true;throw Object.assign(new Error('lost final marker directory ACK'),{code:'EIO'});
     }
@@ -8925,9 +9004,9 @@ test('metadata deletion keeps the same cleanup after native retirement and lost 
 
 for(const phase of ['transfer','completion']) {
 test(`metadata deletion ${phase} Unknown retains the actual Store cleanup original`,async t=>{
-  let armed=false,lost=false,request;
+  let armed=false,lost=false,request!: PublicationRequest;
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     if(armed&&!lost&&sql==='COMMIT') {
       const fence=this.prepare('SELECT retired FROM metadata_deletion_fences WHERE run_cid=?').get(request.run_definition_cid);
       if(fence?.retired===(phase==='transfer'?0:1)) {
@@ -8958,7 +9037,7 @@ test(`metadata deletion ${phase} Unknown retains the actual Store cleanup origin
 
 test('native shared holding selection reads only owners of that holding', async t => {
   const setup = await fixture(t), {store, directory, configuration} = setup;
-  const publish = async label => {
+  const publish = async (label: string) => {
     const invocationValue = invocation(), request = publicationRequest(resultDefinition(), digest(label));
     const attempt = publicationAttempt(request, label), prepared = await prepareCommit(store, request, attempt, invocationValue);
     const entry = indexEntry(request, attempt, invocationValue, {durable_result_binding_cids: [prepared.binding.identity]});
@@ -8980,7 +9059,7 @@ test('native shared holding selection reads only owners of that holding', async 
     for (const owner of [first, second]) {
       const row = database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?')
         .get(owner.entry.public_index_entry_cid);
-      const inventory = JSON.parse(row.inventory_wire);
+      const inventory = JSON.parse(row!.inventory_wire as string);
       inventory.physical_holding_cids = [holding.holding_cid];
       database.prepare('UPDATE native_publication_inventories SET inventory_wire=? WHERE public_index_cid=?')
         .run(JSON.stringify(inventory), owner.entry.public_index_entry_cid);
@@ -8989,16 +9068,16 @@ test('native shared holding selection reads only owners of that holding', async 
   } finally {database.close();}
   await store.close();
   let armed = false, fullInventoryReads = 0;
-  const holdingOwners = [], prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  const holdingOwners: SQLOutputValue[] = [], prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]), all = statement.all;
-    t.mock.method(statement, 'all', function(...args) {
+    t.mock.method(statement, 'all', function(this: StatementSync, ...args: unknown[]) {
       const rows = Reflect.apply(all, this, args);
       if (armed && sql === 'SELECT * FROM native_publication_inventories ORDER BY public_index_cid LIMIT ?') {
         fullInventoryReads += rows.length;
       }
       if (armed && args[0] === 'holding' && args[1] === holding.holding_cid) {
-        holdingOwners.push(...rows.map(row => row.public_index_cid));
+        holdingOwners.push(...rows.map((row: Record<string, SQLOutputValue>) => row.public_index_cid));
       }
       return rows;
     });
@@ -9021,7 +9100,7 @@ test('native shared holding selection reads only owners of that holding', async 
 
 test('native publication inventories retain one shared physical holding until its final original ACK',async t=>{
   const setup=await fixture(t),{store,directory,configuration}=setup;
-  const publish=async label=>{
+  const publish=async (label: string)=>{
     const invocationValue=invocation(),request=publicationRequest(resultDefinition(),digest(label));
     const attempt=publicationAttempt(request,label),prepared=await prepareCommit(store,request,attempt,invocationValue);
     const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
@@ -9043,7 +9122,7 @@ test('native publication inventories retain one shared physical holding until it
     for(const owner of [first,second]) {
       const row=database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?')
         .get(owner.entry.public_index_entry_cid);
-      const inventory=JSON.parse(row.inventory_wire);inventory.physical_holding_cids=[holding.holding_cid];
+      const inventory=JSON.parse(row!.inventory_wire as string);inventory.physical_holding_cids=[holding.holding_cid];
       assert.equal(database.prepare('UPDATE native_publication_inventories SET inventory_wire=? WHERE public_index_cid=?')
         .run(JSON.stringify(inventory),owner.entry.public_index_entry_cid).changes,1);
     }
@@ -9055,10 +9134,10 @@ test('native publication inventories retain one shared physical holding until it
   const originalIdentity=await stat(physicalPath);
   let armed=false,failAck=true,lostAcks=0;
   const reopened=await openLocalPublicationStore(configuration,contractControl,{
-    async syncDirectory(path){
+    async syncDirectory(path: string){
       if(armed&&failAck&&path===join(directory,'objects')) {
         let missing=false;
-        try {await stat(physicalPath);}catch(error){if(error.code!=='ENOENT')throw error;missing=true;}
+        try {await stat(physicalPath);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;missing=true;}
         if(missing){failAck=false;lostAcks++;throw Object.assign(new Error('final shared holding directory ACK failed'),{code:'EIO'});}
       }
       const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
@@ -9069,7 +9148,7 @@ test('native publication inventories retain one shared physical holding until it
   assert.deepEqual(await reopened.inspectPhysicalHolding(holding.holding_cid),holding);
   const retainedIdentity=await stat(physicalPath);
   assert.equal(retainedIdentity.dev,originalIdentity.dev);assert.equal(retainedIdentity.ino,originalIdentity.ino);
-  const chunks=[];await reopened.consumePhysicalHolding(holding.holding_cid,0,chunk=>chunks.push(Buffer.from(chunk)));
+  const chunks: Buffer[] = [];await reopened.consumePhysicalHolding(holding.holding_cid,0,chunk=>chunks.push(Buffer.from(chunk)));
   assert.deepEqual(Buffer.concat(chunks),expectedBytes);
   assert.equal((await reopened.lookupCommittedIndex(indexKeyFor(second.request),()=>true)).public_index_entry_cid,
     second.entry.public_index_entry_cid);
@@ -9088,7 +9167,7 @@ test('native publication inventories retain one shared physical holding until it
 
 test('native publication inventory validates only the selected body and exact Index tuple',async t=>{
   const setup=await fixture(t),{store,directory,configuration}=setup;
-  const publish=async label=>{
+  const publish=async (label: string)=>{
     const invocationValue=invocation(),request=publicationRequest(resultDefinition(),digest(label));
     const attempt=publicationAttempt(request,label),prepared=await prepareCommit(store,request,attempt,invocationValue);
     const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
@@ -9100,7 +9179,7 @@ test('native publication inventory validates only the selected body and exact In
   let inventory;
   try {
     inventory=JSON.parse(database.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?')
-      .get(selected.entry.public_index_entry_cid).inventory_wire);
+      .get(selected.entry.public_index_entry_cid)!.inventory_wire as string);
     database.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON');
     database.prepare('UPDATE native_publication_inventories SET inventory_wire=? WHERE public_index_cid=?')
       .run(JSON.stringify({...inventory,run_definition_cid:digest('foreign native inventory Run')}),selected.entry.public_index_entry_cid);
@@ -9111,7 +9190,7 @@ test('native publication inventory validates only the selected body and exact In
   await reopened.close();
 });
 
-async function committedHoldingFixture(setup, label) {
+async function committedHoldingFixture(setup: Awaited<ReturnType<typeof fixture>>, label: string) {
   const request = publicationRequest(resultDefinition(), digest(`published ${label}`));
   const invocationValue = invocation();
   const attempt = publicationAttempt(request, label);
@@ -9141,10 +9220,10 @@ test('publication recovery opens completed history without enumerating or readin
   await committedHoldingFixture(setup,'pending indexed unrelated');
   await setup.store.close();
   const originalOpen=fsPromises.open,originalReaddir=fsPromises.readdir;
-  const reads=[],enumerations=[];
+  const reads: string[]=[],enumerations: string[] = [];
   const inventories=join(setup.directory,'metadata-inventories'),indexes=join(setup.directory,'indexes');
-  t.mock.method(fsPromises,'open',function(path,...args){reads.push(String(path));return Reflect.apply(originalOpen,this,[path,...args]);});
-  t.mock.method(fsPromises,'readdir',function(path,...args){enumerations.push(String(path));return Reflect.apply(originalReaddir,this,[path,...args]);});
+  t.mock.method(fsPromises,'open',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){reads.push(String(path));return Reflect.apply(originalOpen,this,[path,...args]);});
+  t.mock.method(fsPromises,'readdir',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0],...args: unknown[]){enumerations.push(String(path));return Reflect.apply(originalReaddir,this,[path,...args]);});
   syncBuiltinESMExports();t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports();});
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
   assert.deepEqual(enumerations.filter(path=>path===inventories||path===indexes),[]);
@@ -9182,15 +9261,15 @@ test(`publication recovery defers an unrelated damaged committed ${damaged} to s
 test('publication recovery completes only its retained inventory after a lost pre-file stage reply',async t=>{
   let armed=false,lost=false,staged=false;
   const prepare=DatabaseSync.prototype.prepare,exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'prepare',function(sql){
+  t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0]){
     const statement=Reflect.apply(prepare,this,[sql]);
     if(sql==='INSERT INTO pending_publications VALUES(?,?)'){
       const run=statement.run;
-      t.mock.method(statement,'run',function(...args){const result=Reflect.apply(run,this,args);staged=true;return result;});
+      t.mock.method(statement,'run',function(this: StatementSync, ...args: unknown[]){const result=Reflect.apply(run,this,args);staged=true;return result;});
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     const result=Reflect.apply(exec,this,[sql]);
     if(armed&&staged&&!lost&&sql==='COMMIT'){
       lost=true;throw Object.assign(new Error('lost retained pre-file stage reply'),{code:'EIO'});
@@ -9203,9 +9282,9 @@ test('publication recovery completes only its retained inventory after a lost pr
   const prepared=await prepareCommit(setup.store,request,attempt,invocationValue);
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
   armed=true;
-  let originalFailure;
+  let originalFailure!: ObservedStoreFailure;
   await assert.rejects(commitFixtureIndex(setup.store, wire(entry),prepared.required,prepared.evidence),error=>{
-    originalFailure=error;return error.outcome==='unknown';
+    originalFailure=error as ObservedStoreFailure;return (error as {outcome: 'unknown'}).outcome==='unknown';
   });
   assert.equal(lost,true);
   assert.deepEqual(await readdir(join(setup.directory,'indexes')),[]);
@@ -9219,12 +9298,12 @@ test('publication recovery completes only its retained inventory after a lost pr
   const originalDatabase=new DatabaseSync(join(setup.directory,'delivery-attempts.sqlite3'));
   try {
     const original=originalDatabase.prepare('SELECT inventory_wire FROM native_publication_inventories WHERE public_index_cid=?').get(entry.public_index_entry_cid);
-    assert.equal(JSON.parse(original.inventory_wire).public_index_entry_cid,entry.public_index_entry_cid);
+    assert.equal(JSON.parse(original!.inventory_wire as string).public_index_entry_cid,entry.public_index_entry_cid);
   } finally {originalDatabase.close();}
   assert.deepEqual(await readdir(join(setup.directory,'metadata-inventories')),[],
     'native recovery retains its original instead of creating a shadow file');
   assert.deepEqual(await readdir(join(setup.directory,'indexes')),[],'recovery never publishes or resubmits the Run');
-  assert.equal((await reopened.latestRecord(attempt.publication_attempt_cid)).state,'committing');
+  assert.equal((await reopened.latestRecord(attempt.publication_attempt_cid))!.state,'committing');
   const cancelled=publicationRecord(attempt,2,'cancelled',prepared.committing);
   await reopened.appendRecord(wire(cancelled),{uncommittedConfirmed:true});
   const retired=await reopened.retireUncommittedPublication(entry.public_index_entry_cid);
@@ -9240,15 +9319,15 @@ test('publication recovery retries only the native removal after physical uncomm
     maxObjectBytes:65536,maxObjects:100,maxContractNodes:4096,maxContractDepth:64};
   let indexFailures=2,armed=false,removed=false,lost=false;
   const prepare=DatabaseSync.prototype.prepare,exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'prepare',function(sql){
+  t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0]){
     const statement=Reflect.apply(prepare,this,[sql]);
     if(sql==='DELETE FROM pending_publications WHERE public_index_cid=?'){
       const run=statement.run;
-      t.mock.method(statement,'run',function(...args){const result=Reflect.apply(run,this,args);removed=true;return result;});
+      t.mock.method(statement,'run',function(this: StatementSync, ...args: unknown[]){const result=Reflect.apply(run,this,args);removed=true;return result;});
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     const result=Reflect.apply(exec,this,[sql]);
     if(armed&&removed&&!lost&&sql==='COMMIT'){
       lost=true;throw Object.assign(new Error('lost same pending retirement reply'),{code:'EIO'});
@@ -9256,7 +9335,7 @@ test('publication recovery retries only the native removal after physical uncomm
     return result;
   });
   const store=await openLocalPublicationStore(configuration,contractControl,{
-    async syncDirectory(path){
+    async syncDirectory(path: string){
       if(path===join(directory,'indexes')&&indexFailures>0){indexFailures--;throw Object.assign(new Error('index ACK failure'),{code:'EIO'});}
       const fd=await open(path,'r');try{await fd.sync();}finally{await fd.close();}
     },
@@ -9265,21 +9344,21 @@ test('publication recovery retries only the native removal after physical uncomm
   const attempt=publicationAttempt(request,'retired pending');
   const prepared=await prepareCommit(store,request,attempt,invocationValue);
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[prepared.binding.identity]});
-  let failure;
-  await assert.rejects(commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence),error=>{failure=error;return error.cleanupHandle?.status().pending===true;});
+  let failure!: ObservedStoreFailure;
+  await assert.rejects(commitFixtureIndex(store, wire(entry),prepared.required,prepared.evidence),error=>{failure=error as ObservedStoreFailure;return (error as {cleanupHandle: TestCleanup}).cleanupHandle?.status().pending===true;});
   for(const name of await readdir(join(directory,'indexes')))await unlink(join(directory,'indexes',name));
-  assert.equal((await failure.cleanupHandle.retry()).outcome,'uncommitted');
+  assert.equal(((await failure.cleanupHandle.retry()) as {outcome?: 'unknown'}).outcome,'uncommitted');
   await store.appendRecord(wire(publicationRecord(attempt,2,'cancelled',prepared.committing)),{uncommittedConfirmed:true});
   await prepared.prepared.release();armed=true;
   const retired=await store.retireUncommittedPublication(entry.public_index_entry_cid);
   assert.equal(lost,true);assert.equal(retired.cleanup.status().pending,true);
-  assert.equal(retired.cleanup.status().errors.at(-1).outcome,'unknown');
+  assert.equal((retired.cleanup.status().errors.at(-1) as ObservedCommitUnknown).outcome,'unknown');
   assert.deepEqual(await readdir(join(directory,'metadata-inventories')),[]);
   assert.equal((await retired.cleanup.retry()).pending,false);
   assert.equal(await store.close(),true);
 });
 
-function pendingPublicationFixture(directory, inventory) {
+function pendingPublicationFixture(directory: string, inventory: Readonly<{public_index_entry_cid: string}>) {
   const database=new DatabaseSync(join(directory,'delivery-attempts.sqlite3'));
   try {
     database.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; BEGIN IMMEDIATE');
@@ -9294,15 +9373,15 @@ function pendingPublicationFixture(directory, inventory) {
 test('publication recovery transfers its pending original to the durable deletion marker before physical work',async t=>{
   let armed=false,removed=false,lost=false;
   const prepare=DatabaseSync.prototype.prepare,exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'prepare',function(sql){
+  t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync, sql: Parameters<DatabaseSync["prepare"]>[0]){
     const statement=Reflect.apply(prepare,this,[sql]);
     if(sql==='DELETE FROM pending_publications WHERE public_index_cid=?'){
       const run=statement.run;
-      t.mock.method(statement,'run',function(...args){const result=Reflect.apply(run,this,args);removed=true;return result;});
+      t.mock.method(statement,'run',function(this: StatementSync, ...args: unknown[]){const result=Reflect.apply(run,this,args);removed=true;return result;});
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: Parameters<DatabaseSync["exec"]>[0]){
     const result=Reflect.apply(exec,this,[sql]);
     if(armed&&removed&&!lost&&sql==='COMMIT'){
       lost=true;throw Object.assign(new Error('lost pending deletion transfer reply'),{code:'EIO'});
@@ -9322,7 +9401,7 @@ test('publication recovery transfers its pending original to the durable deletio
   const retired=await setup.store.retireCommittedPublicationMetadata(indexKeyFor(selected.request),
     '2026-09-18T04:00:00.000Z');
   assert.equal(lost,true);assert.equal(retired.cleanup.status().pending,true);
-  assert.equal(retired.cleanup.status().errors.at(-1).outcome,'unknown');
+  assert.equal((retired.cleanup.status().errors.at(-1) as ObservedCommitUnknown).outcome,'unknown');
   assert.equal(setup.store.status().storedBytes,before.storedBytes,'no physical object is retired before the original transfer ACK');
   assert.deepEqual(await readFile(selected.inventoryPath,'utf8'),JSON.stringify(selected.inventory));
   assert.equal((await retired.cleanup.retry()).pending,false);
@@ -9353,8 +9432,8 @@ test('publication recovery resumes a retiring original without recreating its re
   // Model the prior partial native/file transition using only this stopped
   // disposable fixture's same original inventory and durable deletion marker.
   pendingPublicationFixture(setup.directory,selected.inventory);
-  const originalLink=fsPromises.link,restorations=[];
-  t.mock.method(fsPromises,'link',function(from,to,...args){
+  const originalLink=fsPromises.link,restorations: string[]=[];
+  t.mock.method(fsPromises,'link',function(this: typeof fsPromises, from: Parameters<typeof fsPromises["link"]>[0],to: Parameters<typeof fsPromises["link"]>[1],...args: unknown[]){
     if(String(to)===selected.inventoryPath)restorations.push(String(to));
     return Reflect.apply(originalLink,this,[from,to,...args]);
   });
@@ -9371,8 +9450,8 @@ test('committed Result opening defers holding proof to the selected publication'
   const selected = await committedHoldingFixture(setup, 'selected proof');
   const unrelated = await committedHoldingFixture(setup, 'unrelated proof');
   await setup.store.close();
-  const originalOpen = fsPromises.open, reads = [];
-  t.mock.method(fsPromises, 'open', function(path, ...args) {
+  const originalOpen = fsPromises.open, reads: string[] = [];
+  t.mock.method(fsPromises, 'open', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     reads.push(String(path));
     return Reflect.apply(originalOpen, this, [path, ...args]);
   });
@@ -9432,8 +9511,8 @@ test('selected committed Result entrypoints reuse only their own current owner l
     () => setup.store.readCommittedResultDescriptionEvidence(
       key, selected.request.inventory[0].result_definition_cid),
   ];
-  const originalOpen = fsPromises.open, reads = [];
-  t.mock.method(fsPromises, 'open', function(path, ...args) {
+  const originalOpen = fsPromises.open, reads: string[] = [];
+  t.mock.method(fsPromises, 'open', function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     reads.push(String(path));
     return Reflect.apply(originalOpen, this, [path, ...args]);
   });
@@ -9469,7 +9548,7 @@ test('selected committed Result refuses foreign inventory identity and tuple wit
   await writeFile(selected.inventoryPath, JSON.stringify(selected.inventory));
 });
 
-function physicalHolding(holdingCid, manifestCid, objects,
+function physicalHolding(holdingCid: string, manifestCid: string, objects: readonly Readonly<{cid: string; byte_count: number}>[],
   namespace = 'remote-transfer') {
   return Object.freeze({
     version: 'actql-local-physical-holding/0.1',
@@ -9491,16 +9570,16 @@ test('ordinary Store opening does not enumerate or stat committed physical holdi
   await setup.store.close();
   const directory=join(setup.directory,'physical-holdings');
   const originalReaddir=fsPromises.readdir,originalLstat=fsPromises.lstat,originalOpen=fsPromises.open;
-  let enumerations=0;const stats=[],reads=[];
-  t.mock.method(fsPromises,'readdir',function(path,...args){
+  let enumerations=0;const stats: string[] = [],reads: string[]=[];
+  t.mock.method(fsPromises,'readdir',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["readdir"]>[0],...args: unknown[]){
     if(String(path)===directory)enumerations++;
     return Reflect.apply(originalReaddir,this,[path,...args]);
   });
-  t.mock.method(fsPromises,'lstat',function(path,...args){
+  t.mock.method(fsPromises,'lstat',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0],...args: unknown[]){
     if(String(path).startsWith(directory+sep))stats.push(String(path));
     return Reflect.apply(originalLstat,this,[path,...args]);
   });
-  t.mock.method(fsPromises,'open',function(path,...args){
+  t.mock.method(fsPromises,'open',function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0],...args: unknown[]){
     if(String(path).startsWith(directory+sep))reads.push(String(path));
     return Reflect.apply(originalOpen,this,[path,...args]);
   });
@@ -9514,7 +9593,7 @@ test('ordinary Store opening does not enumerate or stat committed physical holdi
   assert.equal(enumerations,0);
   assert(stats.length>0&&stats.every(path=>path===selectedPath),
     'the selected original retains its real path-generation checks, not an unrelated history walk');
-  const chunks=[];await reopened.consumePhysicalHolding(selected.holding_cid,0,chunk=>chunks.push(Buffer.from(chunk)));
+  const chunks: Buffer[] = [];await reopened.consumePhysicalHolding(selected.holding_cid,0,chunk=>chunks.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(chunks).toString(),'history 7');
   assert.equal(reopened.status().objectCount,12);
   await reopened.close();
@@ -9533,7 +9612,7 @@ test(`ordinary Store opening defers an unrelated holding ${type} but refuses its
   const reopened=await openLocalPublicationStore(setup.configuration,contractControl);
   assert.deepEqual(await reopened.inspectPhysicalHolding(holding.holding_cid),holding);
   await assert.rejects(reopened.inspectPhysicalHolding(invalidCid),
-    error=>type==='directory'?error.code==='InvalidPublicationStoreObject':error.code==='ELOOP');
+    error=>type==='directory'?(error as NodeJS.ErrnoException).code==='InvalidPublicationStoreObject':(error as NodeJS.ErrnoException).code==='ELOOP');
   const state=await fsPromises.lstat(target);
   assert.equal(type==='directory'?state.isDirectory():state.isSymbolicLink(),true);
   assert.equal(reopened.status().objectCount,1);
@@ -9554,7 +9633,7 @@ test('ordinary Store reopen reads no unrelated immutable physical holding bodies
   }
   await setup.store.close();
   const originalOpen = fsPromises.open;
-  const reads = [];
+  const reads: string[] = [];
   fsPromises.open = function(path, ...arguments_) {
     if (String(path).startsWith(join(setup.directory, 'physical-holdings') + sep)) {
       reads.push(String(path));
@@ -9588,7 +9667,7 @@ test('ordinary Store reopen defers unrelated damaged holding refusal to its sele
   const damagedBytes = Buffer.from('{incomplete');
   await writeFile(damagedPath, damagedBytes);
   const reopened = await openLocalPublicationStore(setup.configuration, contractControl);
-  const rows = [];
+  const rows: Buffer[] = [];
   await reopened.consumePhysicalHolding(holding.holding_cid, 0,
     chunk => rows.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(rows).toString('utf8'), 'selected rows');
@@ -9655,7 +9734,7 @@ test(`one ${damage} Effect payload does not disable unrelated holdings`,
     const reopened = await openLocalPublicationStore(setup.configuration,
       contractControl);
     t.after(() => reopened.close());
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await reopened.consumePhysicalHolding(holdings[0].holding_cid, 0,
       chunk => chunks.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(chunks).toString(), 'healthy input');
@@ -9668,7 +9747,7 @@ test(`one ${damage} Effect payload does not disable unrelated holdings`,
     code(expected));
     // Unavailable input is not a reason to discard its recovery evidence.
     assert.deepEqual(JSON.parse(await readFile(join(setup.directory,
-      'physical-holdings', `${holdings[1].holding_cid.slice(7)}.json`))),
+      'physical-holdings', `${holdings[1].holding_cid.slice(7)}.json`)) as unknown as string),
     holdings[1]);
   });
 }
@@ -9699,7 +9778,7 @@ test('Effect source and other physical holdings release independently',
     assert.equal((await reopened.retirePhysicalHolding(
       sourceHolding.holding_cid)).deleted, true);
     assert.equal(reopened.status().storedBytes, source.bytes);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await reopened.consumePhysicalHolding(otherHolding.holding_cid,
       0, chunk => chunks.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(chunks).toString('utf8'), 'source rows');
@@ -9749,7 +9828,7 @@ test('capture holding borrows an exact allocation across manifest scopes',
       capture.holding_cid), capture);
     for (const [index, expected] of ['shared rows', 'private output']
       .entries()) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       await reopened.consumePhysicalHolding(capture.holding_cid, index,
         chunk => chunks.push(Buffer.from(chunk)));
       assert.equal(Buffer.concat(chunks).toString('utf8'), expected);
@@ -9760,12 +9839,12 @@ test('capture holding borrows an exact allocation across manifest scopes',
     assert.equal(reopened.status().objectCount, 0);
   });
 
-async function captureCustodyFixture(t) {
+async function captureCustodyFixture(t: TestContext) {
   // This existing fixed Run is an explicit admission port, not a Common issuer.
   const run = Object.freeze({...captureCustodyRunFixture,
     identityField: 'run_definition_cid'});
   let runAdmissions = 0;
-  const control = Object.freeze({...contractControl, admit(name, wire, limits) {
+  const control = Object.freeze({...contractControl, admit(name: string, wire: string, limits: FixtureBounds | undefined) {
     if (name !== 'run_definition') return contractControl.admit(name, wire, limits);
     runAdmissions++;
     assert.equal(wire, run.wire);
@@ -9779,19 +9858,19 @@ async function captureCustodyFixture(t) {
   const originalOpen = fsPromises.open;
   const calls = {writes: 0, fileSyncs: 0, directorySyncs: 0};
   let rejectNextDirectorySync = false;
-  t.mock.method(fsPromises, 'open', async function(selected, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, selected: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(originalOpen, this, [selected, ...args]);
     const staging = String(selected).startsWith(join(setup.directory, 'staging') + sep);
     if (staging) {
       const write = handle.write;
-      handle.write = async function(...args) {
+      handle.write = async function(...args: unknown[]) {
         calls.writes++;
         return Reflect.apply(write, this, args);
       };
     }
     if (staging || String(selected) === join(setup.directory, 'effect-capture-custody')) {
       const sync = handle.sync;
-      handle.sync = async function(...args) {
+      handle.sync = async function(...args: unknown[]) {
         const result = await Reflect.apply(sync, this, args);
         if (staging) calls.fileSyncs++;
         else {
@@ -9810,7 +9889,7 @@ async function captureCustodyFixture(t) {
   t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
   return {...setup, control, run, holding, path, calls,
     get runAdmissions() {return runAdmissions;},
-    reset() {for (const key of Object.keys(calls)) calls[key] = 0; runAdmissions = 0;},
+    reset() {for (const key of Object.keys(calls)) calls[key as keyof typeof calls] = 0; runAdmissions = 0;},
     rejectDirectorySync() {rejectNextDirectorySync = true;}};
 }
 
@@ -9827,7 +9906,7 @@ test('unchanged acknowledged Effect capture custody performs no repeated physica
   const current = await stat(f.path);
   assert.equal(current.dev, original.dev);
   assert.equal(current.ino, original.ino);
-  assert.deepEqual((await f.store.readEffectCaptureCustody(f.run)).holdings, [f.holding]);
+  assert.deepEqual((await f.store.readEffectCaptureCustody(f.run))!.holdings, [f.holding]);
 });
 
 test('Effect capture custody never reuses failed acknowledgement or a replacement file', async t => {
@@ -9870,7 +9949,7 @@ test('Effect capture custody changes and a fresh Store retain real durability', 
   f.reset();
   await reopened.retainEffectCaptureCustody(f.run, [f.holding, capture]);
   assert.deepEqual(f.calls, {writes: 1, fileSyncs: 1, directorySyncs: 1});
-  assert.deepEqual((await reopened.readEffectCaptureCustody(f.run)).holdings,
+  assert.deepEqual((await reopened.readEffectCaptureCustody(f.run))!.holdings,
     [f.holding, capture]);
   f.reset();
   await reopened.retireEffectCaptureCustody(f.run);
@@ -9882,12 +9961,12 @@ test('Effect capture custody changes and a fresh Store retain real durability', 
 test('queued Effect capture custody refuses after the same Store closes', async t => {
   const f = await captureCustodyFixture(t);
   const originalOpen = fsPromises.open;
-  let entered, release;
-  const enteredRead = new Promise(resolve => {entered = resolve;});
-  const blockedRead = new Promise(resolve => {release = resolve;});
+  let entered!: () => void, release!: () => void;
+  const enteredRead = new Promise<void>(resolve => {entered = resolve;});
+  const blockedRead = new Promise<void>(resolve => {release = resolve;});
   const primary = Object.assign(new Error('OriginalCaptureReadStopped'), {code: 'EIO'});
   let intercepted = false;
-  t.mock.method(fsPromises, 'open', async function(selected, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, selected: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     if (!intercepted && String(selected) === f.path) {
       intercepted = true;
       entered();
@@ -9906,8 +9985,8 @@ test('queued Effect capture custody refuses after the same Store closes', async 
     await f.store.close();
     assert.equal(f.store.status().closed, true);
   } finally {release();}
-  assert.strictEqual((await firstResult).error, primary);
-  assert.equal((await queuedResult).error?.code, 'PublicationStoreClosed');
+  assert.strictEqual(((await firstResult) as {error: unknown}).error, primary);
+  assert.equal(((await queuedResult) as {error?: NodeJS.ErrnoException}).error?.code, 'PublicationStoreClosed');
   assert.equal(f.runAdmissions, 2, 'one admission per original public operation');
   assert.deepEqual(f.calls, {writes: 0, fileSyncs: 0, directorySyncs: 0});
   await assert.rejects(readFile(f.path), {code: 'ENOENT'});
@@ -9921,7 +10000,7 @@ test('Effect capture retirement refuses final unlink after the same Store closes
   const holdingPath = join(f.directory, 'physical-holdings',
     `${f.holding.holding_cid.slice(7)}.json`);
   let holdingReads = 0, closedDuringRetirement = false;
-  t.mock.method(fsPromises, 'open', async function(selected, ...args) {
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, selected: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     // The first read validates the custody inventory. The second belongs to
     // actual holding retirement; absence means this holding already retired,
     // not that the capture's later unlink may ignore Store lifetime.
@@ -9945,8 +10024,8 @@ test('Effect capture retirement refuses final unlink after the same Store closes
   assert.equal(retained.ino, state.ino);
 });
 
-async function preparePhysical(store, value) {
-  const bytes = Buffer.from(value, 'utf8');
+async function preparePhysical(store: Store, value: string | Buffer) {
+  const bytes = Buffer.from(value as string, 'utf8');
   const writer = store.createPreparedObjectWriter(bytes.byteLength);
   await writer.append(bytes);
   return await writer.seal(digest(bytes));
@@ -10019,7 +10098,7 @@ test('Content holdings share bytes without merging their custody or extending re
     await setup.store.sharePhysicalHolding(first.holding_cid, second);
     await setup.store.retirePhysicalHolding(first.holding_cid);
     assert.equal(setup.store.status().objectCount, 1);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await setup.store.consumePhysicalHolding(second.holding_cid, 0,
       chunk => chunks.push(Buffer.from(chunk)));
     assert.equal(Buffer.concat(chunks).byteLength, 0);
@@ -10061,7 +10140,7 @@ test('physical Transfer holding survives reopen and reclaims exact objects',
     assert.deepEqual(await reopened.inspectPhysicalHolding(holdingCid), record);
     const received = [];
     for (let index = 0; index < values.length; index++) {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       await reopened.consumePhysicalHolding(
         holdingCid,
         index,
@@ -10096,13 +10175,13 @@ test(`visible physical holdings retry directory durability before success (${nam
     let failHoldingSync = false;
     let holdingSyncs = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'physical-holdings')) {
           holdingSyncs++;
           if (failHoldingSync) {
             failHoldingSync = false;
             const error = new Error('injected holding sync failure');
-            error.code = 'EIO';
+            (error as NodeJS.ErrnoException).code = 'EIO';
             throw error;
           }
         }
@@ -10181,7 +10260,7 @@ test('independent Transfer holdings share bytes but release independently',
       firstRecord.holding_cid,
     )).deleted, true);
     assert.equal(store.status().storedBytes, 6);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await store.consumePhysicalHolding(
       secondRecord.holding_cid,
       0,
@@ -10220,7 +10299,7 @@ test('sealed Transfer holding is reused without uploading source again',
     assert.equal((await store.retirePhysicalHolding(
       source.holding_cid,
     )).deleted, true);
-    const chunks = [];
+    const chunks: Buffer[] = [];
     await store.consumePhysicalHolding(
       destination.holding_cid,
       0,
@@ -10285,10 +10364,10 @@ test('physical holding retirement waits for the exact active reader',
       [{cid: prepared.cid, byte_count: prepared.bytes}],
     );
     await store.commitPhysicalHolding(record, [prepared.prepared]);
-    let continueRead;
-    const blocked = new Promise(resolve => { continueRead = resolve; });
-    let reading;
-    const started = new Promise(resolve => { reading = resolve; });
+    let continueRead!: () => void;
+    const blocked = new Promise<void>(resolve => { continueRead = resolve; });
+    let reading!: () => void;
+    const started = new Promise<void>(resolve => { reading = resolve; });
     const consume = store.consumePhysicalHolding(
       record.holding_cid,
       0,
@@ -10320,7 +10399,7 @@ test(`missing prior-lifetime holding retains capacity on ${interruption}`, async
   await store.close();
   await unlink(join(directory, 'objects', prepared.cid.slice(7)));
   const reopened = await openLocalPublicationStore(configuration, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (failObjectSync && path === join(directory, 'objects')) {
         failObjectSync = false;
         if (interruption === 'failed ACK') {
@@ -10342,7 +10421,7 @@ test(`missing prior-lifetime holding retains capacity on ${interruption}`, async
   assert.equal(reopened.status().storedBytes, before.storedBytes,
     'an absent pathname alone cannot refund its indexed original');
   if (interruption === 'replacement during ACK') {
-    assert.equal(retired.cleanup.status().errors.at(-1).code, 'PublicationObjectAccountingMismatch');
+    assert.equal((retired.cleanup.status().errors.at(-1) as NodeJS.ErrnoException).code, 'PublicationObjectAccountingMismatch');
     assert.equal(await readFile(join(directory,'objects',prepared.cid.slice(7)), 'utf8'), 'foreign replacement');
     await unlink(join(directory,'objects',prepared.cid.slice(7)));
   }
@@ -10369,7 +10448,7 @@ test('missing current-lifetime holding retains its original charge until the ori
   assert.equal(retired.deleted, false);
   assert.equal(retired.cleanup.status().pending, true);
   assert.equal(store.status().storedBytes, before.storedBytes);
-  assert.equal(retired.cleanup.status().errors.at(-1).code, 'PublicationObjectAccountingMismatch');
+  assert.equal((retired.cleanup.status().errors.at(-1) as NodeJS.ErrnoException).code, 'PublicationObjectAccountingMismatch');
   await link(retained, path);
   await unlink(retained);
   assert.equal((await retired.cleanup.retry()).pending, false);
@@ -10393,11 +10472,11 @@ test('physical holding retains capacity until unlink durability retry',
     };
     let objectSyncFailures = 0;
     const durability = Object.freeze({
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'objects') && objectSyncFailures > 0) {
           objectSyncFailures--;
           const error = new Error('injected object sync failure');
-          error.code = 'EIO';
+          (error as NodeJS.ErrnoException).code = 'EIO';
           throw error;
         }
         const handle = await open(path, 'r');
@@ -10434,10 +10513,10 @@ test('physical holding retains capacity until unlink durability retry',
 
 for (const count of [2, 3]) {
   test(`prepared adoption serializes ${count} identical-material seals without orphan custody`, async t => {
-    let physicalReady, blocked = false, physicalCount = 0, staging;
-    const ready = new Promise(resolve => { physicalReady = resolve; });
+    let physicalReady!: () => void, blocked = false, physicalCount = 0, staging: string | undefined;
+    const ready = new Promise<void>(resolve => { physicalReady = resolve; });
     const {store, directory, configuration} = await fixture(t, {}, contractControl, {
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         const handle = await open(path, 'r');
         try { await handle.sync(); } finally { await handle.close(); }
         if (blocked && path === staging && ++physicalCount === count - 1) physicalReady();
@@ -10455,11 +10534,11 @@ for (const count of [2, 3]) {
     const names = await readdir(custodyDirectory);
     assert.equal(names.length, 1);
     const originalUnlink = fsPromises.unlink;
-    let enter, resume;
-    const entered = new Promise(resolve => { enter = resolve; });
-    const paused = new Promise(resolve => { resume = resolve; });
+    let enter!: () => void, resume!: () => void;
+    const entered = new Promise<void>(resolve => { enter = resolve; });
+    const paused = new Promise<void>(resolve => { resume = resolve; });
     let consumed = false;
-    t.mock.method(fsPromises, 'unlink', async path => {
+    t.mock.method(fsPromises, 'unlink', async (path: Parameters<typeof fsPromises["unlink"]>[0]) => {
       if (!consumed && String(path) === join(custodyDirectory, names[0])) {
         consumed = true; blocked = true; enter(); await paused;
       }
@@ -10514,7 +10593,7 @@ test('failed prepared custody retirement retains the original retry and later sa
   const [name] = await readdir(custodyDirectory);
   const originalUnlink = fsPromises.unlink;
   let refuse = true;
-  t.mock.method(fsPromises, 'unlink', async path => {
+  t.mock.method(fsPromises, 'unlink', async (path: Parameters<typeof fsPromises["unlink"]>[0]) => {
     if (refuse && String(path) === join(custodyDirectory, name)) {
       throw Object.assign(new Error('OriginalCustodyRetirementUnavailable'), {code:'EIO'});
     }
@@ -10522,9 +10601,9 @@ test('failed prepared custody retirement retains the original retry and later sa
   });
   syncBuiltinESMExports();
   t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
-  let failure;
+  let failure!: ObservedStoreFailure;
   await assert.rejects(commitFixtureIndex(store, wire(entry), first.required, first.evidence), error => {
-    failure=error; return error.cleanupPending===true;
+    failure=error as ObservedStoreFailure; return (error as ReadFailureCarrier).cleanupPending===true;
   });
   assert.equal(first.prepared.status().pending,false,
     'durable transfer settled the holder; the original commit pin retains failed allocation cleanup');
@@ -10547,8 +10626,8 @@ test('failed prepared custody retirement retains the original retry and later sa
 });
 
 test('prepared release winning before commit custody acquisition refuses missing material before install', async t => {
-  let stageReady;
-  const staged = new Promise(resolve => {stageReady=resolve;});
+  let stageReady!: () => void;
+  const staged = new Promise<void>(resolve => {stageReady=resolve;});
   const {store,directory}=await fixture(t);
   const request=publicationRequest(resultDefinition(),digest('release-begin-race'));
   const invocationValue=invocation();
@@ -10557,16 +10636,16 @@ test('prepared release winning before commit custody acquisition refuses missing
   const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[first.binding.identity]});
   const payload=Buffer.from('fixture durable Result payload');
   const target=join(directory,'objects',digest(payload).slice(7));
-  let sawRelease,resumeRelease,resumeInstall,block=true;
-  const releaseEntered=new Promise(r=>sawRelease=r),releaseWait=new Promise(r=>resumeRelease=r);
-  const installWait=new Promise(r=>resumeInstall=r);
+  let sawRelease!: () => void,resumeRelease!: () => void,resumeInstall!: () => void,block=true;
+  const releaseEntered=new Promise<void>(r=>sawRelease=r),releaseWait=new Promise<void>(r=>resumeRelease=r);
+  const installWait=new Promise<void>(r=>resumeInstall=r);
   const originalStat=fsPromises.lstat,originalLink=fsPromises.link;
-  t.mock.method(fsPromises,'lstat',async function(path,...args){
-    const value=await originalStat(path,...args);
+  t.mock.method(fsPromises,'lstat',async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["lstat"]>[0],...args: unknown[]){
+    const value=await originalStat(path,...args as [Parameters<typeof originalStat>[1]?]);
     if(block&&path===target){block=false;sawRelease();await releaseWait;}
     return value;
   });
-  t.mock.method(fsPromises,'link',async function(from,to){
+  t.mock.method(fsPromises,'link',async function(this: typeof fsPromises, from: Parameters<typeof fsPromises["link"]>[0],to: Parameters<typeof fsPromises["link"]>[1]){
     if(String(to).startsWith(join(directory,'indexes')+sep))await installWait;
     const linked=await originalLink(from,to);
     if(String(to)===join(directory,'contracts',entry.public_index_entry_cid.slice(7)+'.json'))stageReady();
@@ -10594,10 +10673,10 @@ test('commit custody acquired before prepared cancellation retains material thro
  const invocationValue=invocation(),attempt=publicationAttempt(request,'commit-before-cancel');
  const first=await prepareCommit(store,request,attempt,invocationValue);
  const entry=indexEntry(request,attempt,invocationValue,{durable_result_binding_cids:[first.binding.identity]});
- let entered,resume;
- const installing=new Promise(r=>entered=r),wait=new Promise(r=>resume=r);
+ let entered!: () => void,resume!: () => void;
+ const installing=new Promise<void>(r=>entered=r),wait=new Promise<void>(r=>resume=r);
  const originalLink=fsPromises.link;
- t.mock.method(fsPromises,'link',async(from,to)=>{
+ t.mock.method(fsPromises,'link',async(from: Parameters<typeof fsPromises["link"]>[0],to: Parameters<typeof fsPromises["link"]>[1])=>{
   if(String(to).startsWith(join(directory,'indexes')+sep)){entered();await wait;}
   return originalLink(from,to);
  });
@@ -10614,7 +10693,7 @@ test('commit custody acquired before prepared cancellation retains material thro
 for (const privateAdoption of [false,true]) test(`adopted shared material is pinned before another Run index installs, privateAdoption=${privateAdoption}`, async t => {
   const {store,directory}=await fixture(t);
   const invoked=invocation();
-  const prepare=async label=>{
+  const prepare=async (label: string)=>{
     const request=publicationRequest(resultDefinition(),digest(label));
     const attempt=publicationAttempt(request,label);
     const prepared=await prepareCommit(store,request,attempt,invoked);
@@ -10626,10 +10705,10 @@ for (const privateAdoption of [false,true]) test(`adopted shared material is pin
   assert.equal(b.prepared.prepared.status().pending,true);
   await b.prepared.prepared.release();
   assert.equal(b.prepared.prepared.status().pending,false);
-  let entered,resume;
-  const installing=new Promise(r=>entered=r), wait=new Promise(r=>resume=r);
+  let entered!: () => void,resume!: () => void;
+  const installing=new Promise<void>(r=>entered=r), wait=new Promise<void>(r=>resume=r);
   const originalLink=fsPromises.link;
-  t.mock.method(fsPromises,'link',async(from,to)=>{
+  t.mock.method(fsPromises,'link',async(from: Parameters<typeof fsPromises["link"]>[0],to: Parameters<typeof fsPromises["link"]>[1])=>{
     if(String(to).startsWith(join(directory,'indexes')+sep)){entered();await wait;}
     return originalLink(from,to);
   });
@@ -10650,7 +10729,7 @@ for (const privateAdoption of [false,true]) test(`adopted shared material is pin
     assert.equal(retired.cleanup.status().pending,true,'temporary commit pin retains last original');
     assert.equal((await store.verifyObject(digest('fixture durable Result payload'))).bytes,30);
   } finally {resume();await committing;await retired.cleanup.retry();await privateRetired?.cleanup.retry();}
-  const chunks=[];
+  const chunks: Buffer[] = [];
   await store.consumeCommittedResult(indexKeyFor(b.request),b.request.inventory[0].result_definition_cid,
     ()=>true,chunk=>chunks.push(Buffer.from(chunk)));
   assert.equal(Buffer.concat(chunks).toString(),'fixture durable Result payload');
@@ -10658,7 +10737,7 @@ for (const privateAdoption of [false,true]) test(`adopted shared material is pin
 
 test('independent prepared holder survives another same-CID publication retirement before its stage', async t => {
   const {store}=await fixture(t), invoked=invocation();
-  const prepare=async label=>{
+  const prepare=async (label: string)=>{
     const request=publicationRequest(resultDefinition(),digest(label)), attempt=publicationAttempt(request,label);
     const value=await prepareCommit(store,request,attempt,invoked);
     const entry=indexEntry(request,attempt,invoked,{durable_result_binding_cids:[value.binding.identity]});
@@ -10673,7 +10752,7 @@ test('independent prepared holder survives another same-CID publication retireme
   const committed=await commitFixtureIndex(store, wire(b.entry),b.value.required,b.value.evidence,undefined,[b.value.prepared]);
   assert.equal(committed.committed,true);assert.equal(b.value.prepared.status().pending,false);
   await retired.cleanup.retry();
-  const rows=[];
+  const rows: Buffer[] = [];
   await store.consumeCommittedResult(indexKeyFor(b.request),b.request.inventory[0].result_definition_cid,
     ()=>true,part=>rows.push(Buffer.from(part)));
   assert.equal(Buffer.concat(rows).toString(),'fixture durable Result payload');
@@ -10696,7 +10775,7 @@ const holderPermutations = [[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
 for (const order of holderPermutations) for (const adopter of ['public','private'])
   for (const terminal of ['publish','cancel']) {
   test(`nominal holder interleaving ${order.join('')}/${adopter}/${terminal}`, async t => {
-    const {store}=await fixture(t), invoked=invocation(), holders=[];
+    const {store}=await fixture(t), invoked=invocation(), holders: {request: PublicationRequest; p: Awaited<ReturnType<typeof prepareCommit>>; entry: ReturnType<typeof indexEntry>}[]=[];
     for (let i=0;i<3;i++) {
       const request=publicationRequest(resultDefinition(),digest(`permutation-${order}-${adopter}-${terminal}-${i}`));
       const attempt=publicationAttempt(request), p=await prepareCommit(store,request,attempt,invoked);
@@ -10798,8 +10877,8 @@ test('original allocation recovery survives zero holders with a pending public c
 });
 
 for (const mode of ['retired','unknown-marker']) test(`final pin checks original Index retirement, ${mode}`,async t=>{
- let storeRef,directoryRef,selected,armed=false,retirement;
- const fixtureValue=await fixture(t,{},contractControl,{async syncDirectory(path){
+ let storeRef!: Store,directoryRef!: string,selected!: {request: PublicationRequest},armed=false,retirement;
+ const fixtureValue=await fixture(t,{},contractControl,{async syncDirectory(path: string){
    const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}
    if(armed&&path===join(directoryRef,'indexes')){
      armed=false;
@@ -10814,20 +10893,20 @@ for (const mode of ['retired','unknown-marker']) test(`final pin checks original
  const entry=indexEntry(request,attempt,invoked,{durable_result_binding_cids:[p.binding.identity]});
  selected={request};let refuse=false;
  const originalStat=fsPromises.lstat;
- t.mock.method(fsPromises,'lstat',async(path,...args)=>{
+ t.mock.method(fsPromises,'lstat',async(path: Parameters<typeof fsPromises["lstat"]>[0],...args: unknown[])=>{
    if(refuse&&String(path).startsWith(join(directory,'deletions')+sep))throw Object.assign(new Error('OriginalDeletionMarkerUnknown'),{code:'EIO'});
-   return originalStat(path,...args);
+   return originalStat(path,...args as [Parameters<typeof originalStat>[1]?]);
  });
  syncBuiltinESMExports();t.after(()=>{refuse=false;t.mock.restoreAll();syncBuiltinESMExports();});
  armed=true;
  if(mode==='retired'){
    await store.commitIndex(wire(entry),p.required,p.evidence,undefined,[p.prepared]);
-   await retirement.cleanup.retry();
+   await retirement!.cleanup.retry();
    await assert.rejects(store.verifyObject(digest('fixture durable Result payload')),code('PublicationObjectMissing'));
  } else {
-   let failure;
+   let failure!: ObservedStoreFailure;
    await assert.rejects(store.commitIndex(wire(entry),p.required,p.evidence,undefined,[p.prepared]),error=>{
-     failure=error;return error.cleanupPending===true&&error.cleanupHandle.status().pending===true;
+     failure=error as ObservedStoreFailure;return (error as ReadFailureCarrier).cleanupPending===true&&(error as {cleanupHandle: TestCleanup}).cleanupHandle.status().pending===true;
    });
    assert.equal((await readdir(join(directory,'prepared-custody'))).length,1);
    refuse=false;await failure.cleanupHandle.retry();
@@ -10837,13 +10916,13 @@ for (const mode of ['retired','unknown-marker']) test(`final pin checks original
 });
 
 test('Store typed validation retains semantic close custody while yielded and releases after cancellation',async t=>{
-  let intercept=false, entered, resume;
-  const atBarrier=new Promise(resolve=>{entered=resolve;});
-  const barrier=new Promise(resolve=>{resume=resolve;});
-  const events=[];
-  const control={...contractControl,async effectFreeStoredCommitValid(...args){
+  let intercept=false, entered!: () => void, resume!: () => void;
+  const atBarrier=new Promise<void>(resolve=>{entered=resolve;});
+  const barrier=new Promise<void>(resolve=>{resume=resolve;});
+  const events: string[]=[];
+  const control={...contractControl,async effectFreeStoredCommitValid(...args: Parameters<FixtureControl['effectFreeStoredCommitValid']>){
     if(!intercept)return contractControl.effectFreeStoredCommitValid(...args);
-    const requireCurrent=args.pop();
+    const requireCurrent=args.pop() as () => void;
     try{requireCurrent();entered();await barrier;requireCurrent();throw new Error('InjectedValidationCancellation');}
     finally{events.push('checker-cancelled');}
   }};
@@ -10855,7 +10934,7 @@ test('Store typed validation retains semantic close custody while yielded and re
   await p.prepared.release();
   intercept=true;
   const validating=store.validateCommittedEvidence(contractControl.admit('public_index_entry',wire(entry),limits),p.evidence);
-  const refused=assert.rejects(validating,error=>error.code==='InvalidPublicationCommitChain'&&error.cause?.message==='InjectedValidationCancellation');
+  const refused=assert.rejects(validating,error=>(error as NodeJS.ErrnoException).code==='InvalidPublicationCommitChain'&&(error as {cause?: NodeJS.ErrnoException}).cause?.message==='InjectedValidationCancellation');
   await atBarrier;
   try {
     await assert.rejects(store.close(),{code:'PublicationStoreCleanupPending'});
@@ -10868,7 +10947,7 @@ test('Store typed validation retains semantic close custody while yielded and re
 test('independent physical holding readers survive interleaved equal-CID publication and retirement',
   {timeout: 10000}, async t => {
     const {store, directory} = await fixture(t);
-    const publish = async (name, value) => {
+    const publish = async (name: string, value: string) => {
       const prepared = await preparePhysical(store, value);
       const record = physicalHolding(digest(`interleaved holding ${name}`),
         digest(`interleaved manifest ${value}`),
@@ -10880,19 +10959,19 @@ test('independent physical holding readers survive interleaved equal-CID publica
     const second = await publish('second', 'shared');
     const unrelated = await publish('unrelated', 'different');
     assert.equal(first.objects[0].cid, second.objects[0].cid);
-    const consume = async (record, accept = () => {}) => {
-      const chunks = [];
+    const consume = async (record: ReturnType<typeof physicalHolding>, accept = () => {}) => {
+      const chunks: Buffer[] = [];
       await store.consumePhysicalHolding(record.holding_cid, 0, async chunk => {
         chunks.push(Buffer.from(chunk));
         await accept();
       });
       return Buffer.concat(chunks).toString('utf8');
     };
-    let releaseFirst, releaseSecond, enterFirst, enterSecond;
-    const firstGate = new Promise(resolve => {releaseFirst = resolve;});
-    const secondGate = new Promise(resolve => {releaseSecond = resolve;});
-    const firstEntered = new Promise(resolve => {enterFirst = resolve;});
-    const secondEntered = new Promise(resolve => {enterSecond = resolve;});
+    let releaseFirst!: () => void, releaseSecond!: () => void, enterFirst!: () => void, enterSecond!: () => void;
+    const firstGate = new Promise<void>(resolve => {releaseFirst = resolve;});
+    const secondGate = new Promise<void>(resolve => {releaseSecond = resolve;});
+    const firstEntered = new Promise<void>(resolve => {enterFirst = resolve;});
+    const secondEntered = new Promise<void>(resolve => {enterSecond = resolve;});
     const firstRead = consume(first, async () => {enterFirst(); await firstGate;});
     const secondRead = consume(second, async () => {enterSecond(); await secondGate;});
     try {
@@ -10921,7 +11000,7 @@ test('independent physical holding readers survive interleaved equal-CID publica
       assert.equal((await store.retirePhysicalHolding(fourth.holding_cid)).deleted, true);
       const status = store.status();
       for (const field of ['storedBytes', 'reservedBytes', 'objectCount', 'reservedObjects']) {
-        assert.equal(status[field], 0, field);
+        assert.equal(status[field as keyof typeof status], 0, field);
       }
       assert.deepEqual(await readdir(join(directory, 'objects')), []);
     } finally {
@@ -10957,8 +11036,8 @@ test('retiring allocation stays physically owned while two earlier writers seal 
   t.after(() => removeFixtureDirectory(directory));
   const object = join(directory, 'objects', digest('payload').slice(7));
   let failAck = false, capture = false;
-  const handles = [], originalOpen = fsPromises.open;
-  t.mock.method(fsPromises, 'open', async function(path, ...args) {
+  const handles: FileHandle[] = [], originalOpen = fsPromises.open;
+  t.mock.method(fsPromises, 'open', async function(this: typeof fsPromises, path: Parameters<typeof fsPromises["open"]>[0], ...args: unknown[]) {
     const handle = await Reflect.apply(originalOpen, this, [path, ...args]);
     if (capture && String(path) === object) handles.push(handle);
     return handle;
@@ -10968,7 +11047,7 @@ test('retiring allocation stays physically owned while two earlier writers seal 
   const store = await openLocalPublicationStore({directory, storeAuthorityCid: cids.authority,
     capacityBytes: 1024, maxObjectBytes: 1024, maxObjects: 10,
     maxContractNodes: limits.maxNodes, maxContractDepth: limits.maxDepth}, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (failAck && path === join(directory, 'objects')) {
         failAck = false; throw Object.assign(new Error('original unlink ACK'), {code: 'EIO'});
       }
@@ -11086,7 +11165,7 @@ for (const boundary of ['before-lifetime-dirty-marker', 'after-lifetime-dirty-ma
     assert.equal(child.exitCode, 71, child.stderr);
     let openingAck = 0;
     const reopened = await openLocalPublicationStore(configuration, contractControl, {
-      async syncDirectory(path) {
+      async syncDirectory(path: string) {
         if (path === join(directory, 'objects')) openingAck++;
         const handle = await open(path, 'r'); try { await handle.sync(); } finally { await handle.close(); }
       },
@@ -11196,7 +11275,7 @@ test('unknown original close fences only its Store allocation until process reco
   assert.equal(child.exitCode, 71, child.stderr);
   let openingAck = 0;
   const reopened = await openLocalPublicationStore(configuration, contractControl, {
-    async syncDirectory(path) {
+    async syncDirectory(path: string) {
       if (path === join(directory, 'objects')) openingAck++;
       const handle = await open(path, 'r'); try { await handle.sync(); } finally { await handle.close(); }
     },
@@ -11226,30 +11305,32 @@ test('actual physical Result reader grows its original READ parent before raw ro
   const entry = indexEntry(request, attempt, invocationValue, {
     durable_result_binding_cids: [prepared.binding.identity]});
   await commitFixtureIndex(store, wire(entry), prepared.required, prepared.evidence);
-  const read = {}, workspace = createLocalResultReadWorkspace({runtime: raw,
+  type ReadWorkspace = ReturnType<typeof createLocalResultReadWorkspace>;
+  const read = {} as Parameters<ReadWorkspace['begin']>[0] & Parameters<ReadWorkspace['prepare']>[0],
+    workspace = createLocalResultReadWorkspace({runtime: raw,
     requestMemory: Object.freeze({retainedBytes: 536870912, executionBytes: 536870912}), assertCurrent() {}});
   workspace.begin(read, control);
   // The existing Store fixture owns publication contract/metadata admission;
   // it is not an actual Core commit-chain or installed Host qualification.
   // Only raw framing/row backing below uses the actual SAME Core READ parent.
   let metadataObservations = 0;
-  const demand = Object.assign(bytes => {assert(Number.isSafeInteger(bytes)); metadataObservations++;}, {
-    retain(slot, original) {assert(Number.isSafeInteger(slot)); assert.equal(typeof original.wire, 'string');},
-    data(slot, nodes, units) {assert([slot, nodes, units].every(Number.isSafeInteger));},
-    release(slot) {assert(Number.isSafeInteger(slot));},
-    finish() {},
+  const demand = Object.assign((bytes: number): undefined => {assert(Number.isSafeInteger(bytes)); metadataObservations++;}, {
+    retain(slot: number, original: Contract): undefined {assert(Number.isSafeInteger(slot)); assert.equal(typeof original.wire, 'string');},
+    data(slot: number, nodes: number, units: number): undefined {assert([slot, nodes, units].every(Number.isSafeInteger));},
+    release(slot: number): undefined {assert(Number.isSafeInteger(slot));},
+    finish(): undefined {},
   });
   const frames = {maxRowBytes: 19000000, maxDepth: 64, maxFrameBytes: 65536};
-  let failure, growth = 0, count = 0;
+  let failure!: ObservedStoreFailure, growth = 0, count = 0;
   try {
     await store.withCommittedResultRows(indexKeyFor(request), request.inventory[0].result_definition_cid,
       () => true, frames, async (metadata, readRows) => {
-        workspace.prepare(read, metadata, {maxWireBytes: 8 * 1024 * 1024, maxNodes: 4096}, frames);
+        workspace.prepare(read, metadata, {maxWireBytes: 8 * 1024 * 1024, maxNodes: 4096} as Parameters<ReadWorkspace['prepare']>[2], frames);
         await readRows(actual => {assert.equal(actual, row); count++;}, needed => {
           growth++; return workspace.row(read, needed).units;
         });
       }, control, undefined, demand);
-  } catch (cause) {failure = cause; throw cause;}
+  } catch (cause) {failure = cause as ObservedStoreFailure; throw cause;}
   finally {workspace.close(read, failure);}
   assert.equal(count, 1); assert(growth > 1);
   assert.deepEqual(await workspace.closeAll(), {pending: false});

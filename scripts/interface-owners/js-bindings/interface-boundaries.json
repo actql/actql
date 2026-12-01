@@ -41389,7 +41389,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]

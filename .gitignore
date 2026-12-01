@@ -8837,3 +8837,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-capacity/repro-delayed-stop.d.mts
 /proofs/relation-chain/mutations.mjs
 /proofs/relation-chain/mutations.d.mts
+/adapters/store-local/publication-store.test.mjs
+/adapters/store-local/publication-store.test.d.mts

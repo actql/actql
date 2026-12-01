@@ -24581,7 +24581,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -104089,7 +104089,7 @@
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -104298,7 +104298,7 @@
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -104502,7 +104502,7 @@
                 "anchor": "publication metadata is bounded by its original Read before token-array construction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "healthy publication progress needs no cleanup retry or confirming reread"
               },
               {
@@ -111870,7 +111870,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
