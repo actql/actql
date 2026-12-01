@@ -8511,3 +8511,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/held-submission-value-process.d.mts
 /scripts/fixtures/packed-embedded-checkpoint.mjs
 /scripts/fixtures/packed-embedded-checkpoint.d.mts
+
+/scripts/independent-source-command-addition.test.mjs
+/scripts/independent-source-command-addition.test.d.mts

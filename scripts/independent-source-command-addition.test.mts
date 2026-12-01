@@ -7,12 +7,53 @@ import test from 'node:test';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../adapters/host-node/installed-row-source.mjs';
 import {installedConnectors} from '../adapters/connectors-builtin/installations.generated.mjs';
-import {contentCommandFixture, moon} from '../adapters/host-node/fixtures/content-command.fixture.mjs';
+
+type ContentFixtureModule = {
+  contentCommandFixture(): Readonly<{
+    program: object;
+    environment: unknown;
+    declared: Parameters<typeof rowSourceCheckEnvironment>[1];
+    command: {idempotency: {support: string}};
+  }>;
+  moon: {
+    clientProgramCheckEnvironment(wire: string, cid: string, ...options: boolean[]): unknown;
+    clientProgramPrepareEffectComputationWithParameters(wire: string, format: string, environment: unknown,
+      parameters: undefined, inputs: readonly unknown[]): unknown;
+    clientProgramPrepareEffectFreeWithParameters(wire: string, format: string, environment: unknown,
+      parameters: undefined): unknown;
+    clientProgramEffectPreparationReady(result: unknown): unknown;
+    clientProgramEffectPreparationIssue(result: unknown): unknown;
+    clientProgramCompileLocalEffects(prepared: unknown): unknown;
+    clientProgramEffectCompilationPlanWire(compiled: unknown): string;
+    clientProgramEffectCompilationResultNames(compiled: unknown): readonly string[];
+    clientProgramRowSourceRestoreDeclaration(connectorId: string, registration: string, revision: string,
+      wire: string, expectedCid: undefined): unknown;
+    clientProgramRowSourceDeclarationJson(declaration: unknown): string;
+    clientProgramPreparationReady(result: unknown): unknown;
+    clientProgramPreparationIssue(result: unknown): unknown;
+    clientPrepareInstalledSequenceContracts(registry: string, values: string, fragment: string, ordered: string): unknown;
+    clientProgramPrepareLocalQueryRequirement(prepared: unknown, stage: number, input: number, registry: unknown,
+      values: string, fragment: string, ordered: string): unknown;
+    clientProgramRowSourcePrepareAcquisition(declaration: unknown, requirement: unknown, query: string, evidence: string): unknown;
+    clientProgramRowSourceRequestWire(acquisition: unknown): unknown;
+    clientProgramRowSourceStart(acquisition: unknown, name: string, current: () => boolean): unknown;
+    clientProgramRowSourceBegin(run: unknown, bytes: number, count: number, ceiling: number): unknown;
+    clientProgramRowSourceAcceptPage(run: unknown, page: Uint8Array): unknown;
+    clientProgramRowSourceCapture(run: unknown): unknown;
+    clientProgramRowSourceFinish(run: unknown): unknown;
+    clientProgramRowSourceCaptureSource(captured: unknown): unknown;
+    clientProgramExportSourceCapture(source: unknown, requirement: unknown, input: string): unknown;
+    clientProgramSourceCaptureExportRows(exported: unknown): readonly string[];
+    clientProgramRowSourceClose(run: unknown): unknown;
+  };
+};
+const fixturePath = '../adapters/host-node/fixtures/content-command.fixture.mjs';
+const {contentCommandFixture, moon}: ContentFixtureModule = await import(fixturePath);
 
 const baseWire = (await readFile(new URL('../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd();
-const environment = wire => moon.clientProgramCheckEnvironment(wire,
+const environment = (wire: string) => moon.clientProgramCheckEnvironment(wire,
   JSON.parse(wire).evidence_bundle_cid, false, false, true, false, false, false, false);
-const prepare = (program, env) => moon.clientProgramPrepareEffectComputationWithParameters(
+const prepare = (program: object, env: unknown) => moon.clientProgramPrepareEffectComputationWithParameters(
   JSON.stringify(program), 'json', env, undefined, []);
 
 test('independent Source and Command are absent from the product table and admitted only by explicit declarations', () => {
@@ -54,7 +95,7 @@ test('independent Source uses the original acquisition owner and exact bounded c
     JSON.stringify(program), 'json', environment(sourceEnvironment.wire), undefined);
   const prepared = moon.clientProgramPreparationReady(outcome);
   assert.ok(prepared, inspect(moon.clientProgramPreparationIssue(outcome), {depth: 6}));
-  const read = path => readFile(new URL(`../spec/${path}`, import.meta.url), 'utf8');
+  const read = (path: string) => readFile(new URL(`../spec/${path}`, import.meta.url), 'utf8');
   const [registryWire, aoa, query, evidence] = await Promise.all([
     read('dependencies/aoa-pipeline-registry.json'), read('contracts/actql-aoa.json').then(JSON.parse),
     read('contracts/actql-query-acquisition.json'), read('contracts/actql-query-process-evidence.json')]);
@@ -71,7 +112,7 @@ test('independent Source uses the original acquisition owner and exact bounded c
   assert.equal(checked(moon.clientProgramRowSourceRequestWire(acquisition)), '{}');
   const expected = ['{"name":"é\\r\\n"}', '{"name":"é\\r\\n"}'];
   const bytes = Buffer.from('[{"name":"é\\r\\n"},{"name":"é\\r\\n"}]');
-  for (const [name, ceiling] of [['exact', 2], ['one-short', 1]]) {
+  for (const [name, ceiling] of [['exact', 2], ['one-short', 1]] as const) {
     const run = checked(moon.clientProgramRowSourceStart(acquisition, name, () => true));
     try {
       checked(moon.clientProgramRowSourceBegin(run, bytes.length, 2, ceiling));
