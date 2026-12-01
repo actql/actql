@@ -9,12 +9,10 @@ import {catalogPath, readCatalog, initialRegistrationRevision, protectedRegistra
   preserveProtectedActions, type Action} from './actions.mjs';
 // @ts-expect-error TS7016: The action-application verifier is maintained in JavaScript.
 import {checkApplications} from './applications.mjs';
-// @ts-expect-error TS7016: The CI execution recipe validator is maintained in JavaScript.
 import {checkExecutionRecipes, executionRecipes} from './execution-recipes.mjs';
 
 type Catalog = ReturnType<typeof readCatalog>;
 
-type Recipe = Readonly<{action: Action}>;
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const protectedTree = gitTree(root, protectedRegistrationRevision);
@@ -32,7 +30,7 @@ test('the actual pinned main catalog protects all 30 published descriptors and p
 
 test('an edited recipe/catalog pair cannot delete all four published Bridge obligations', () => {
   const removed = {...current, actions: current.actions.filter(action => !bridge.includes(action.id))};
-  const recipes = (executionRecipes() as Recipe[]).filter(recipe => !bridge.includes(recipe.action.id));
+  const recipes = executionRecipes().filter(recipe => !bridge.includes(recipe.action.id));
   // A matching edited pair is insufficient. The former bootstrap missed this.
   assert.equal(checkExecutionRecipes(removed, recipes).length, 26);
   const initial = JSON.parse(gitTree(root, initialRegistrationRevision).read(catalogPath).toString('utf8')) as Catalog;

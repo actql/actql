@@ -7857,3 +7857,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /examples/two-source-join/run-example.mjs
 /examples/two-source-join/run-example.d.mts
+/proofs/ci-evidence/execution-recipes.mjs
+/proofs/ci-evidence/execution-recipes.d.mts

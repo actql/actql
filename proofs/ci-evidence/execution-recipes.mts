@@ -3,8 +3,18 @@
 import assert from 'node:assert/strict';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {sessionModelAction, connectionSuites, executedConnectionCoverage, nestLocalSuites, targets} from '../bounded-session/evidence.mjs';
-import {validateCatalog} from './actions.mjs';
+import {validateCatalog, type Action} from './actions.mjs';
 import {bridgeModelAction, bridgeSuite} from '../events-bridge/evidence.mjs';
+
+type MoonTarget = Exclude<Action['target'], 'model'>;
+type LocalSuite = {
+  id: string; fixture: string; package: string; minimumTests: number; profile: string;
+  premises: string[]; dependencies: string[]; filter?: string;
+};
+type Recipe = {runId: string; action: Action} & (
+  {role: 'connection'; coverage: ReturnType<typeof executedConnectionCoverage>} |
+  {role: 'model' | 'common' | 'local' | 'external'}
+);
 
 // Extend this finite fixture registry for a new local obligation. Keep its
 // independent expected values in the fixture; no arbitrary execution callbacks
@@ -16,17 +26,17 @@ export const localExecutionSuites = Object.freeze([...nestLocalSuites.map(suite 
   dependencies: [],
 })), bridgeSuite]);
 const moonPremises = ['MoonBit compiler/runtime', 'finite correspondence domain; kernel and callback premises remain'];
-const connectionProfiles = Object.freeze({
+const connectionProfiles: Readonly<Record<string,string>> = Object.freeze({
   connection: 'reviewed except/intersect all/distinct checked nullable complete rows',
   'nest-connection': 'reviewed nest correlated-parent-major checked nullable keys and two consumers',
 });
-const command = (selection, target, filter) => ['moon', 'test', selection, '--target', target, '--deny-warn',
+const command = (selection: string, target: MoonTarget, filter?: string) => ['moon', 'test', selection, '--target', target, '--deny-warn',
   ...(filter ? ['--filter', filter] : [])];
 
-export function executionRecipes(localSuites = localExecutionSuites) {
-  const recipes = [{role: 'model', runId: 'lean', action: sessionModelAction}];
+export function executionRecipes(localSuites: readonly LocalSuite[] = localExecutionSuites): Recipe[] {
+  const recipes: Recipe[] = [{role: 'model', runId: 'lean', action: sessionModelAction as Action}];
   recipes.push({role: 'model', runId: 'events-model', action: bridgeModelAction});
-  for (const target of targets) {
+  for (const target of targets as MoonTarget[]) {
     for (const [id, packagePath, profile] of [
       ['session', 'src/bounded_execution', 'finite bounded Session correspondence and retained ownership regressions'],
       ['adapter', 'src/connectors/local', 'finite cumulative-to-delta adapter correspondence and Local provider regressions'],
@@ -70,8 +80,8 @@ export function executionRecipes(localSuites = localExecutionSuites) {
   return recipes;
 }
 
-export function checkExecutionRecipes(catalog, recipes = executionRecipes()) {
-  validateCatalog(catalog);
+export function checkExecutionRecipes(input: unknown, recipes = executionRecipes()) {
+  const catalog = validateCatalog(input);
   const ids = recipes.map(recipe => recipe.action.id);
   assert.equal(new Set(ids).size, ids.length, 'Duplicate execution recipe');
   assert.deepEqual(catalog.actions.map(action => action.id), ids, 'Registered inventory differs from actual execution recipes');

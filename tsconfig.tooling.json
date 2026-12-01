@@ -172,6 +172,7 @@
     "proofs/ci-evidence/mutation-observation.mts",
     "proofs/ci-evidence/mutation-observation.test.mts",
     "proofs/ci-evidence/execution-recipes.test.mts",
+    "proofs/ci-evidence/execution-recipes.mts",
     "proofs/ci-evidence/protected-registration.test.mts",
     "proofs/ci-evidence/actions.mts",
     "proofs/ci-evidence/acquisition.mts",
