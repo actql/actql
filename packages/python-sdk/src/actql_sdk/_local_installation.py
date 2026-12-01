@@ -589,7 +589,9 @@ class OriginalLocalInstallation:
         return loan
 
     def _fill(self, payload: bytes) -> _Input:
-        loan = self._reserve(lambda: self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True))
+        # Core already owns an input whose reserve traps before returning a loan.
+        # Its final pool close retires that input after the named children.
+        loan = self._core.reserve_input(payload, cleanup=lambda: True, stopped=lambda _: True)
         self._inputs.append(loan)
         for start in range(0, len(payload), 16384):
             self._core.fill_input(loan, start, min(16384, len(payload) - start))
