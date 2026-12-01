@@ -3,11 +3,16 @@ import test from 'node:test';
 import * as provider from '../../../../_build/js/release/build/connectors/slack/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 
-const bounds=[8192,512,16,10,64,100,4096];
-const project=(value,limits=bounds)=>checked(provider.slackProjectUserList(
+type UserListArguments = Parameters<typeof provider.slackProjectUserList>;
+type Bounds = UserListArguments extends [unknown, ...infer Limits] ? Limits : never;
+const bounds: Bounds=[8192,512,16,10,64,100,4096];
+const project=(value: string | Uint8Array,limits=bounds)=>checked(provider.slackProjectUserList(
   typeof value==='string'?Buffer.from(value):value,...limits));
-const rows=(page,names=provider.slackUserListColumnNames())=>JSON.parse(checked(
-  provider.slackUserListRowsWire(page,names,8192,100,8)));
+const rows=(page: ReturnType<typeof project>,names=provider.slackUserListColumnNames())=>{
+  const wire=checked(provider.slackUserListRowsWire(page,names,8192,100,8));
+  assert(typeof wire==='string');
+  return JSON.parse(wire);
+};
 
 test('Slack actual Node exports preserve profile values identity and explicit cursor metadata',()=>{
   const page=project(JSON.stringify({ok:true,members:[{id:'U1',name:'original',real_name:'legacy',
@@ -19,7 +24,9 @@ test('Slack actual Node exports preserve profile values identity and explicit cu
   assert.deepEqual(JSON.parse(provider.slackUserListMetadataJson(page)),{rowCount:1,nextCursor:'a+/= é'});
   assert.deepEqual(provider.slackUserListIds(page),['U1']);
   assert.deepEqual(JSON.parse(provider.slackUserListRelationFactsWire()),{relation_keys:{candidate_keys:[['id']]}});
-  const schema=JSON.parse(checked(provider.slackUserListSchemaWire(2048,100,8)));
+  const schemaWire=checked(provider.slackUserListSchemaWire(2048,100,8));
+  assert(typeof schemaWire==='string');
+  const schema=JSON.parse(schemaWire);
   assert.deepEqual(schema.id,{type:'string',nullable:false});
   assert.deepEqual(schema.deleted,{type:'boolean',nullable:true});
   assert.equal(schema.email.nullable,true);
@@ -48,10 +55,10 @@ test('Slack actual Node errors malformed continuation and duplicate IDs refuse t
 test('Slack actual Node byte cursor cell and output bounds never truncate or coerce',()=>{
   const body='{"ok":true,"members":[{"id":"U1"}]}';
   for(const [index,value] of [[0,1],[1,1],[5,7],[6,1]]){
-    const limits=[...bounds];limits[index]=value;
+    const limits: Bounds=[...bounds];limits[index]=value;
     assert.throws(()=>project(body,limits),{code:'MoonBitHostFailure'});
   }
-  const limits=[...bounds];limits[4]=1;
+  const limits: Bounds=[...bounds];limits[4]=1;
   assert.throws(()=>project('{"ok":true,"members":[],"response_metadata":{"next_cursor":"é"}}',limits),
     {code:'MoonBitHostFailure'});
   assert.throws(()=>project(Buffer.from([0xff,0x80])),{code:'MoonBitHostFailure'});

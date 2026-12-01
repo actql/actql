@@ -7431,3 +7431,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/check-js-compiler-bindings.mjs
 /scripts/check-js-compiler-bindings.d.mts
+
+/adapters/connectors/slack/test/remaining-row-requests.test.mjs
+/adapters/connectors/slack/test/remaining-row-requests.test.d.mts
+/adapters/connectors/slack/test/slack-source-read.test.mjs
+/adapters/connectors/slack/test/slack-source-read.test.d.mts
+/adapters/connectors/slack/test/slack-source-reader-join.test.mjs
+/adapters/connectors/slack/test/slack-source-reader-join.test.d.mts
+/adapters/connectors/slack/test/users-catalog.test.mjs
+/adapters/connectors/slack/test/users-catalog.test.d.mts
