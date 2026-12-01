@@ -1616,7 +1616,7 @@
                 "anchor": "{sourceReader:providerReader,sourceProfile:opened?.site}"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail lost original reply"
               }
             ],
@@ -1664,27 +1664,27 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail actual text Source"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('ordinary installed Gmail entrance"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail copied preparation"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail lost original reply"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail optional TLS authority"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail binding retains original connector identity"
               },
               {

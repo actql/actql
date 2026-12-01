@@ -10,6 +10,13 @@ import {join} from 'node:path';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import {ledgerUsageFieldsFor} from '../../../host-node/fixtures/ledger-usage.mjs';
 
+type SourceFailure = {
+  code?: string;
+  cause?: SourceFailure;
+  primaryFailure?: SourceFailure;
+  recovery?: {close(): unknown; cleanup(): unknown; cleanupPending(): boolean};
+};
+
 test('installed Gmail labels refuses absent original initialization and credential before Source I/O',async t=>{
   const f=await installedGmailFixture(t);
   await assert.rejects(loadInstalledGmailSource(f.profile,f.options),{code:'GmailSourceInitializationUnavailable'});
@@ -29,13 +36,19 @@ test('installed Gmail closed original profile rejects undeclared resources autho
 
 test('installed Gmail generation retains exact mailbox bytes selected Site generation and TLS authority',async t=>{
   const f=await installedGmailFixture(t);
-  const first=await installedGmailSourceIdentityParts(f.profile,{...f.profile,mailbox:'é@example.test'});
-  const second=await installedGmailSourceIdentityParts(f.profile,{...f.profile,mailbox:'é@example.test'});
-  assert.notEqual(first[2].mailboxBytesCid,second[2].mailboxBytesCid);
+  const identity=async(mailbox: string)=>{
+    const [,site,binding]=await installedGmailSourceIdentityParts(f.profile,{...f.profile,mailbox},
+      undefined,undefined);
+    assert.ok('siteGeneration' in site && 'mailboxBytesCid' in binding);
+    return{site,binding};
+  };
+  const first=await identity('é@example.test');
+  const second=await identity('é@example.test');
+  assert.notEqual(first.binding.mailboxBytesCid,second.binding.mailboxBytesCid);
   await writeFile(f.profile.siteProfilePath,JSON.stringify({...f.site,siteGeneration:2}));
-  const next=await installedGmailSourceIdentityParts(f.profile,f.profile);
-  assert.equal(next[1].siteGeneration,2);assert.equal(first[1].siteGeneration,1);
-  assert.equal(typeof next[2].caSha256,'string');assert.equal(f.state.requests.length,0);
+  const next=await identity(f.profile.mailbox);
+  assert.equal(next.site.siteGeneration,2);assert.equal(first.site.siteGeneration,1);
+  assert.equal(typeof next.binding.caSha256,'string');assert.equal(f.state.requests.length,0);
 });
 
 test('installed Gmail actual text Source retains one original reader capture until shared cleanup acknowledges retirement',async t=>{
@@ -43,8 +56,9 @@ test('installed Gmail actual text Source retains one original reader capture unt
     const f=await installedGmailFixture(t),source=await f.load();
     const preparation=await f.prepare(source,{format});
     const opened=await source.openCapture(preparation);
+    assert.ok('requirement' in opened);
     const exported=checked(f.common.clientProgramExportSourceCapture(opened.capture.source(),opened.requirement,'installed-gmail-label-test'));
-    assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(JSON.parse),[
+    assert.deepEqual(f.common.clientProgramSourceCaptureExportRows(exported).map(row=>JSON.parse(row)),[
       {id:'INBOX',name:'Inbox',type:'system'},{id:'Label_1',name:'顧客 / é 📩',type:'user'}]);
     assert.equal(f.state.requests.length,1);assert.equal(f.state.resolutions,1);
     opened.close();
@@ -57,20 +71,21 @@ test('installed Gmail actual text Source retains one original reader capture unt
 test('installed Gmail optional TLS authority is bounded original PEM before native transport',async t=>{
   const f=await installedGmailFixture(t);
   await assert.rejects(installedGmailSourceIdentityParts(f.profile,{...f.profile,
-    limits:{...f.profile.limits,maxCaBytes:1}}),{message:'InvalidInstalledSourceProfile'});
+    limits:{...f.profile.limits,maxCaBytes:1}},undefined,undefined),{message:'InvalidInstalledSourceProfile'});
   const path=join(f.root,'untrusted-ca.pem');
   await writeFile(path,Buffer.from([0xff,0x80,0x01]));
   await writeFile(f.profile.siteProfilePath,JSON.stringify({...f.site,caPath:path}));
-  await assert.rejects(installedGmailSourceIdentityParts(f.profile,f.profile),{code:'InvalidInstalledGmailTlsAuthority'});
+  await assert.rejects(installedGmailSourceIdentityParts(f.profile,f.profile,undefined,undefined),{code:'InvalidInstalledGmailTlsAuthority'});
   assert.equal(f.state.requests.length,0);assert.equal(f.state.resolutions,0);
 });
 
 test('ordinary installed Gmail entrance discovers the real factory and refuses missing normal supply',async t=>{
   const f=await installedGmailFixture(t),path=join(f.root,'source.json');
   await writeFile(path,JSON.stringify(f.profile));
-  await assert.rejects(loadInstalledSource(path,{...f.options,
+  const moon=f.options.moon as unknown as Parameters<typeof loadInstalledSource>[1]['moon'];
+  await assert.rejects(loadInstalledSource(path,{...f.options,moon,
     runtimeUrl:new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url)}),
-  error=>error.code==='InstalledHostInitializationFailed'&&
+  (error: SourceFailure)=>error.code==='InstalledHostInitializationFailed'&&
     error.primaryFailure?.code==='GmailSourceInitializationUnavailable'&&error.cause===error.primaryFailure);
   assert.equal(f.state.requests.length,0);assert.equal(f.state.resolutions,0);
 });
@@ -101,10 +116,10 @@ test('installed Gmail actual Account deny refuses preparation before Credential 
 
 test('installed Gmail lost original reply keeps same recovery and journal Unknown without another send',async t=>{
   const f=await installedGmailFixture(t),source=await f.load(),preparation=await f.prepare(source);
-  f.state.beforeResponse=request=>request.socket.destroy();let original;
-  await assert.rejects(source.openCapture(preparation),error=>{
+  f.state.beforeResponse=request=>request.socket.destroy();let original: SourceFailure | undefined;
+  await assert.rejects(source.openCapture(preparation),(error: SourceFailure)=>{
     original=error;
-    let cause=error;
+    let cause: SourceFailure | undefined=error;
     for(let depth=0;cause!==undefined&&depth<8;depth++,cause=cause.cause){
       if(cause.code==='ECONNRESET')return true;
     }
@@ -113,6 +128,7 @@ test('installed Gmail lost original reply keeps same recovery and journal Unknow
   // Durable use Unknown and physical retirement are separate obligations.
   // Only actual same-reader cleanup may release these reservations; no error
   // classification or process exit is used as that acknowledgement.
+  assert.ok(original);
   if(original.recovery!==undefined){
     await original.recovery.close();assert.notEqual(await original.recovery.cleanup(),false);
     assert.equal(original.recovery.cleanupPending(),false);
