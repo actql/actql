@@ -1,5 +1,7 @@
 # Retain nullable property and alias-order controls after shared Values binding
 
+The reproduction commands for [join-property-prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/join-property-prepared-checks.mjs), [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/prepared-checks.mjs) refer to the linked historical revision.
+
 At original source57bbee, `run-dlg9IL` selected five existing files: **25/31**,
 exit2, complete=false. Six failures are historical staged complete-oracle or
 private role-name assertions. Four other original G failures in this selection
@@ -40,3 +42,5 @@ existing nonzero 60s/TERM5 non-Heavy guard:
 `node reviews/2026-10-13-frontend-core-checkpoint/join-property-prepared-checks.mjs`.
 New external-installed E2E0; full Core, Heavy, Native/Wasm runtime, package/provider
 campaign and Hosted CI0. This unit does not establish all frontend scope coverage.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/17301cbbd7f76ec91252846f8153b8a7ffe5721c/reviews/2026-10-13-frontend-core-checkpoint/join-property-oracle.test.mjs) for this review revision.

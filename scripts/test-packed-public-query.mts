@@ -47,6 +47,8 @@ function run(command: string, args: readonly string[], cwd = root, env = environ
 }
 console.log(`Packed public-query evidence: ${directory}`);
 if (!unionBudgetOnly && ciPart !== 'native' && portableExtras) console.log(run(process.execPath, ['--test', 'scripts/analytic-offset-profiles.test.mjs',
+  'scripts/boolean-cast-source-input.test.mjs', 'scripts/analytic-output-scope-source-input.test.mjs',
+  'scripts/optional-output-as-source-input.test.mjs',
   'scripts/distinct-join-order-source-input.test.mjs',
   'scripts/graph-difference-source-input.test.mjs',
   'scripts/graph-relation-join-source-input.test.mjs',
@@ -135,6 +137,9 @@ for (const [source, destination] of [
   ['scripts/fixtures/analytic-partition-expression-source-input.mjs', 'analytic-partition-expression-source-input.mjs'],
   ['scripts/fixtures/grouped-rows-boundary-source-input.mjs', 'grouped-rows-boundary-source-input.mjs'],
   ['scripts/fixtures/positive-limit-source-input.mjs', 'positive-limit-source-input.mjs'],
+  ['scripts/fixtures/optional-output-as-source-input.mjs', 'optional-output-as-source-input.mjs'],
+  ['scripts/fixtures/boolean-cast-source-input.mjs', 'boolean-cast-source-input.mjs'],
+  ['scripts/fixtures/analytic-output-scope-source-input.mjs', 'analytic-output-scope-source-input.mjs'],
   ['scripts/fixtures/limit-parameter-source-input.mjs', 'limit-parameter-source-input.mjs'],
   ['scripts/fixtures/having-object-property-source-input.mjs', 'having-object-property-source-input.mjs'],
   ['scripts/fixtures/aggregate-member-call-reuse-source-input.mjs', 'aggregate-member-call-reuse-source-input.mjs'],
@@ -743,6 +748,15 @@ if (process.argv.includes('--hex-integer-only')) {
 if (process.argv.includes('--aggregate-filter-only')) {
   runtimeEnvironment.ACTQL_TEST_AGGREGATE_FILTER_ONLY = '1';
 }
+if (process.argv.includes('--optional-output-as-only')) {
+  runtimeEnvironment.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY = '1';
+}
+if (process.argv.includes('--boolean-cast-only')) {
+  runtimeEnvironment.ACTQL_TEST_BOOLEAN_CAST_ONLY = '1';
+}
+if (process.argv.includes('--analytic-output-scope-only')) {
+  runtimeEnvironment.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY = '1';
+}
 if (process.argv.includes('--ifnull-only')) {
   runtimeEnvironment.ACTQL_TEST_IFNULL_ONLY = '1';
 }
@@ -862,7 +876,7 @@ if (process.argv.includes('--cancellation-only')) {
 await installDuckDB();
 const twoSourceExampleOnly = process.argv.includes('--two-source-example-only');
 const plannerSelectionOnly = process.argv.includes('--planner-selection-only');
-const narrowPublicQuery = process.argv.some(flag => ['--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
+const narrowPublicQuery = process.argv.some(flag => ['--optional-output-as-only', '--boolean-cast-only', '--analytic-output-scope-only', '--vector-scalar-only', '--window-group-only', '--sequence-source-only', '--ranking-fusion-only', '--temporal-join-only', '--time-series-primary-only', '--carrier-continuation-only', '--lag-only', '--event-dedupe-only', '--row-watermark-only', '--aggregate-filter-only', '--grouped-rows-boundary-only', '--positive-limit-only', '--hex-integer-only', '--unpivot-multicolumn-only', '--unpivot-row-label-only', '--from-unpivot-only', '--pipe-pivot-only', '--pipe-unpivot-only', '--graph-relation-join-only', '--traversal-join-only', '--graph-rows-join-only', '--between-only', '--ifnull-coalesce-reuse-only', '--negated-predicate-reuse-only', '--abs-only', '--distinct-aggregate-order-only', '--analytic-distinct-frame-only', '--countif-distinct-only', '--min-max-distinct-only', '--pipe-distinct-only', '--set-corresponding-only', '--set-inner-by-name-only', '--set-by-name-list-only', '--lower-only', '--short-rows-only', '--order-window-only', '--upper-only', '--window-scalar-only', '--analytic-string-agg-only', '--sqrt-only', '--unnest-checked-array-only', '--correlated-unnest-only', '--in-unnest-literal-array-only', '--membership-expression-reuse-only', '--array-literal-only', '--unnest-source-only', '--unnest-parameter-path-only', '--ceiling-only', '--unary-plus-only', '--replace-call-only', '--character-length-only', '--select-all-only', '--star-exclusion-only', '--typed-json-literal-only', '--analytic-partition-expression-only', '--graph-subtraction-only', '--graph-graft-only', '--graph-union-only', '--statistical-aggregate-only', '--limit-parameter-only', '--ifnull-only', '--having-object-property-only', '--analytic-partition-property-only', '--analytic-countif-only', '--analytic-frame-parameter-only', '--grouped-in-only', '--analytic-profiles-only', '--analytic-order-only', '--source-free-only',
   '--qualified-star-only',
   '--distinct-join-order-only',
   '--right-join-only',
@@ -1084,6 +1098,8 @@ if (process.argv.includes('--pipe-join-input-only')) return;
 if (process.argv.includes('--pipe-join-ranges-only')) return;
 if (process.argv.includes('--star-replace-only')) return;
 if (process.argv.includes('--qualify-only')) return;
+if (process.argv.includes('--analytic-output-scope-only') ||
+    process.argv.includes('--optional-output-as-only') || process.argv.includes('--boolean-cast-only')) return;
 if (process.argv.includes('--named-window-only')) return;
 if (process.argv.includes('--group-order-range-alias-only')) return;
 if (process.argv.includes('--distinct-order-receiver-only')) return;

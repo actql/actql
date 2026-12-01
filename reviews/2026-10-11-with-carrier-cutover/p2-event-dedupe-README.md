@@ -40,7 +40,7 @@ then passed exact-file pinned `moonfmt` comparison for eight authored files and
 product/specification whitespace. Only the tracked verification plan changed
 between these sources; no product or build input changed.
 
-`prepared-p2-event-dedupe.mjs` retains the actual 60-second / 5-second grace,
+[prepared-p2-event-dedupe.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-with-carrier-cutover/prepared-p2-event-dedupe.mjs) retains the actual 60-second / 5-second grace,
 non-heavy commands. `p2-event-dedupe-execution.json` indexes original summaries,
 outputs, focused receipts and member SHA256 hashes, including every retained
 failure. Older grammar/rules, complete Values preimages, the former public

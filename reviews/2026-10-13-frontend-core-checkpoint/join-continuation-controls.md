@@ -1,5 +1,7 @@
 # Keep the original JOIN continuation obligations under shared Values binding
 
+The reproduction commands for [join-continuation-prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/join-continuation-prepared-checks.mjs), [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-13-frontend-core-checkpoint/prepared-checks.mjs) refer to the linked historical revision.
+
 After normally adopting main `9bff5b8407600f24e0a5b106decb7b9362bec9d4`, the
 six original selected files produced `run-IQbgT7`: **13/26**, exit2,
 complete=false. The thirteen failing cases compare complete Programs with
@@ -42,3 +44,5 @@ under the pinned toolchain and existing nonzero 60s/TERM5 non-Heavy guard.
 New installed E2E0; full Core, Heavy, Native/Wasm execution, package/provider
 campaign and Hosted CI0. Remaining original checkpoint cases are not closed by
 this fixture migration and require their own evidence.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/57bbee0a583a7eb4557af8c5ddd1e8acb62c9b01/reviews/2026-10-13-frontend-core-checkpoint/join-continuation-oracle.test.mjs) for this review revision.

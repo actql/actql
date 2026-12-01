@@ -1,3 +1,6 @@
+import {optionalOutputAsSuccesses, optionalOutputAsRefusals, optionalOutputAsExecutionFailures} from './optional-output-as-source-input.mjs';
+import {booleanCastSuccesses, booleanCastRefusals, booleanCastExecutionFailures} from './boolean-cast-source-input.mjs';
+import {analyticOutputScopeSuccesses, analyticOutputScopeRefusals} from './analytic-output-scope-source-input.mjs';
 import {windowGroupSourceSuccesses, windowGroupSourceRefusals} from './window-group-source-input.mjs';
 import {sequenceSourceSuccesses, sequenceSourceRefusals} from './sequence-source-input.mjs';
 import {temporalJoinSourceSuccesses, temporalJoinSourceRefusals} from './temporal-join-source-input.mjs';
@@ -382,7 +385,10 @@ const analyticDistinctFrameOnly = process.env.ACTQL_TEST_ANALYTIC_DISTINCT_FRAME
 const distinctAggregateOrderOnly = process.env.ACTQL_TEST_DISTINCT_AGGREGATE_ORDER_ONLY === '1';
 const distinctOrderReceiverOnly = process.env.ACTQL_TEST_DISTINCT_ORDER_RECEIVER_ONLY === '1';
 const distinctJoinOrderOnly = process.env.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY === '1';
-const scopeOnly = distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
+const booleanCastOnly = process.env.ACTQL_TEST_BOOLEAN_CAST_ONLY === '1';
+const analyticOutputScopeOnly = process.env.ACTQL_TEST_ANALYTIC_OUTPUT_SCOPE_ONLY === '1';
+const optionalOutputAsOnly = process.env.ACTQL_TEST_OPTIONAL_OUTPUT_AS_ONLY === '1';
+const scopeOnly = optionalOutputAsOnly || booleanCastOnly || analyticOutputScopeOnly || distinctJoinOrderOnly || windowGroupOnly || sequenceSourceOnly || rankingFusionOnly || temporalJoinOnly || timeSeriesPrimaryOnly || carrierContinuationOnly || lagOnly || rowWatermarkOnly || eventDedupeOnly || aggregateFilterOnly || distinctOrderReceiverOnly || groupOrderRangeAliasOnly || groupedRowsBoundaryOnly || positiveLimitOnly || hexIntegerOnly || unpivotMulticolumnOnly || unpivotRowLabelOnly || fromUnpivotOnly || pipePivotOnly || pipeUnpivotOnly || matchWithProducerOnly || betweenOnly || ifnullCoalesceReuseOnly || negatedPredicateReuseOnly || concatReuseOnly || absOnly || distinctAggregateOrderOnly || analyticDistinctFrameOnly || countifDistinctOnly || minMaxDistinctOnly || pipeDistinctOnly || setCorrespondingOnly || setInnerByNameOnly || groupByAllOnly || setByNameListOnly || lowerOnly || shortRowsOnly || orderWindowOnly || upperOnly || windowScalarOnly || analyticStringAggOnly || sqrtOnly || unnestCheckedArrayOnly || inUnnestLiteralArrayOnly || correlatedUnnestOnly || graphAnyDirectionOnly || arrayLiteralOnly || graphQuantifierFormsOnly || graphAbbreviatedOnly || pipeJoinRangesOnly || pipeJoinInputOnly || unnestOnly || unnestParameterPathOnly || ceilingOnly || fullJoinScopeOnly || orderAggregateExpressionOnly || selectAggregateExpressionOnly || havingAggregateOnly || unaryPlusOnly || replaceCallOnly || characterLengthOnly || selectAllOnly || starExclusionOnly || typedJsonOnly || analyticPartitionExpressionOnly || graphSubtractionOnly || graphUnionOnly || graphGraftOnly || statisticalAggregateOnly || graphDifferenceOnly || limitParameterOnly || ifnullOnly || aggregatePropertyOrderOnly || computedObjectPropertyOnly || havingObjectPropertyOnly || analyticPartitionPropertyOnly || analyticCountifOnly || analyticFrameParameterOnly || analyticOffsetOnly || joinPropertyOnly || analyticProfilesOnly || analyticOrderOnly || process.env.ACTQL_TEST_PIPE_SCOPE_ONLY === '1' || scopedOrderOnly || inferOnly || joinOnly || groupOnly || groupSelectScopeOnly || groupPropertyOnly || havingProjectionOnly || implicitPropertyOnly || groupStarOnly || groupOrdinalOnly || sourceFreeOnly || cteValueTableOnly || compositionOnly || resultOnly || dataOnly || acquiredDataOnly || dataSetStrategyOnly || graphOnly || graphRowsOnly || graphTraverseOnly || orderOrdinalOnly || distinctOrderOnly || graphPropertyPredicateOnly || graphProjectionPropertyOnly || sourceGraphMemberOnly || orderPropertyOnly || quotedIdentifiersOnly || graphEqualityOnly || graphDiagnosticsOnly || graphTraversePathsOnly || graphMatchOnly || aggregatePropertyOnly || analyticPropertyOnly || subgraphOnly || groupedInOnly || qualifiedStarOnly || starReplaceOnly || qualifyOnly || namedWindowOnly || rightJoinOnly || joinStarOnly || membershipReuseOnly || graphRowsJoinOnly || traversalJoinOnly || graphRelationJoinOnly;
 const joinOrder = JSON.parse(await readFile('join-order-cases.json', 'utf8'));
 const joinChain = JSON.parse(await readFile('join-chain-cases.json', 'utf8'));
 const groupScope = JSON.parse(await readFile('group-scope-cases.json', 'utf8'));
@@ -403,7 +409,12 @@ const dataSetStrategyInputs = {
 // expected Program. Both source and JSON use the same hand-authored rows/types.
 const analyticOrderInputs = [...analyticOrderSuccesses,
   analyticOrderObjectReproduction(await readFile('analytic-order-property-repro.program.json', 'utf8'))];
-const scopeInputs = distinctJoinOrderOnly ? {successes: distinctJoinOrderSuccesses,
+const scopeInputs = analyticOutputScopeOnly ? {successes: analyticOutputScopeSuccesses, refusals: analyticOutputScopeRefusals}
+  : optionalOutputAsOnly ? {successes: optionalOutputAsSuccesses, refusals: optionalOutputAsRefusals,
+    executionFailures: optionalOutputAsExecutionFailures}
+  : booleanCastOnly ? {successes: booleanCastSuccesses, refusals: booleanCastRefusals,
+    executionFailures: booleanCastExecutionFailures}
+  : distinctJoinOrderOnly ? {successes: distinctJoinOrderSuccesses,
   refusals: distinctJoinOrderRefusals, executionFailures: distinctJoinOrderExecutionFailures}
 : timeSeriesPrimaryOnly ? {successes: timeSeriesPrimarySuccesses, refusals: timeSeriesPrimaryRefusals}
 : carrierContinuationOnly ? {successes: carrierContinuationSuccesses, refusals: carrierContinuationRefusals}
@@ -843,6 +854,14 @@ if (!scopeOnly) {
   scopeInputs.refusals.push(...joinChain.refusals);
   scopeInputs.successes.push(...groupScope.successes);
   scopeInputs.refusals.push(...groupScope.refusals);
+  scopeInputs.successes.push(...booleanCastSuccesses);
+  scopeInputs.refusals.push(...booleanCastRefusals);
+  scopeInputs.executionFailures.push(...booleanCastExecutionFailures);
+  scopeInputs.successes.push(...analyticOutputScopeSuccesses);
+  scopeInputs.refusals.push(...analyticOutputScopeRefusals);
+  scopeInputs.successes.push(...optionalOutputAsSuccesses);
+  scopeInputs.refusals.push(...optionalOutputAsRefusals);
+  scopeInputs.executionFailures.push(...optionalOutputAsExecutionFailures);
 }
 scopeInputs.successes = uniquePublicQueryCases(scopeInputs.successes);
 if (scopedOrderOnly) {

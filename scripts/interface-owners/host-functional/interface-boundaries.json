@@ -17,8 +17,8 @@
   ],
   "counts": {
     "modules": 194,
-    "operations": 5544,
-    "exports": 1202,
+    "operations": 5593,
+    "exports": 1203,
     "explicitContractGroups": 550
   },
   "scope": "The original supplied modules and explicitly added Project Task/profile installation modules are source/reference facets, not a reassignment of Coordinator/Transfer, process, Connector, Credential, Store or semantic implementation ownership.",
@@ -7656,7 +7656,7 @@
                 "anchor": "test('update recovery retains original global indexes"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-update-driver.fixture.mts",
                 "anchor": "test('HubSpot cold row driver refuses changed approved value target dispatch binding and claim rather than sending'"
               },
               {
@@ -9779,7 +9779,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -9963,7 +9963,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -10463,7 +10463,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -10792,7 +10792,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -11084,11 +11084,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
-                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]])"
+                "path": "adapters/host-common/result-delivery.test.mts",
+                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]] as const)"
               },
               {
-                "path": "scripts/fixtures/result-delivery-acceptance.mjs",
+                "path": "scripts/fixtures/result-delivery-acceptance.mts",
                 "anchor": "A bounded physical Store/CAS and sink fixture"
               }
             ]
@@ -11163,7 +11163,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "Object.entries(deliveryAcceptanceCases)"
               },
               {
@@ -12585,7 +12585,7 @@
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -13025,7 +13025,7 @@
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -14240,7 +14240,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -14480,7 +14480,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -21260,7 +21260,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -25403,7 +25403,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -25595,7 +25595,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -25901,7 +25901,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -26093,7 +26093,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -26285,7 +26285,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -26477,7 +26477,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -26669,7 +26669,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               }
             ]
@@ -29346,7 +29346,7 @@
                 "anchor": "approval and process restart retain one Run and physical calls 0→1→1"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -29354,7 +29354,7 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('retiring one public Environment consumer cuts its aliases without invalidating another holder'"
               },
               {
@@ -29649,7 +29649,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               },
               {
@@ -30141,7 +30141,7 @@
                 "anchor": "approval and process restart retain one Run and physical calls 0→1→1"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -30149,7 +30149,7 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('retiring one public Environment consumer cuts its aliases without invalidating another holder'"
               },
               {
@@ -32216,7 +32216,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -34879,7 +34879,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -37024,7 +37024,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -37291,7 +37291,7 @@
                 "anchor": "one actual submit and cold reopen use no whole-history quota aggregate"
               },
               {
-                "path": "adapters/host-node/client-request-journal-parent-budget.test.mjs",
+                "path": "adapters/host-node/client-request-journal-parent-budget.test.mts",
                 "anchor": "Journal retains intent bytes above the old subquota"
               }
             ]
@@ -39158,7 +39158,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -47072,7 +47072,7 @@
                 "anchor": "test('named observations correlate the original reference without weakening explicit epochs'"
               },
               {
-                "path": "adapters/host-node/client-named-submission-host.integration.test.mjs",
+                "path": "adapters/host-node/client-named-submission-host.integration.test.mts",
                 "anchor": "actual Host named submission survives a new process"
               },
               {
@@ -47184,7 +47184,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               }
             ]
@@ -51320,7 +51320,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "import assert from 'node:assert/strict';"
               },
               {
@@ -51464,7 +51464,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "import assert from 'node:assert/strict';"
               },
               {
@@ -54413,7 +54413,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]
@@ -57967,7 +57967,7 @@
                 "anchor": "selected Journal reopens its own durable usage metadata without changing original bytes"
               },
               {
-                "path": "adapters/host-node/client-request-journal-parent-budget.test.mjs",
+                "path": "adapters/host-node/client-request-journal-parent-budget.test.mts",
                 "anchor": "Journal retains intent bytes above the old subquota"
               }
             ]
@@ -59650,7 +59650,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               },
               {
@@ -59848,7 +59848,7 @@
                 "anchor": "An installed consumer may retain that same bounded context for its original"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial and unopened Result responses release optional context without inventing successful usage'"
               }
             ],
@@ -59874,11 +59874,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('actual Result iterator continues the one ingress context through its original finally'"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('failed row cleanup retains original observation until the same close-only retry confirms'"
               }
             ]
@@ -60072,7 +60072,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -60360,7 +60360,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               },
               {
@@ -60737,7 +60737,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               },
               {
@@ -61315,7 +61315,7 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "partial or failed rows never fabricate quiescent usage and observation errors preserve rows"
               }
             ]
@@ -63700,7 +63700,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -63854,7 +63854,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               },
               {
@@ -63892,7 +63892,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               },
               {
@@ -64042,15 +64042,15 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-host-namespace.test.mjs",
+                "path": "adapters/host-node/initial-control-host-namespace.test.mts",
                 "anchor": "actual Host namespace initialization can capture forwarders while startup itself is initializing"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -64086,7 +64086,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/initial-control-finite-host.test.mjs",
+                "path": "adapters/host-node/initial-control-finite-host.test.mts",
                 "anchor": "partial initialization retains the actual marker FD until its same close-only duty acknowledges"
               },
               {
@@ -64208,7 +64208,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -64362,7 +64362,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               },
               {
@@ -64400,7 +64400,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               },
               {
@@ -64550,15 +64550,15 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-host-namespace.test.mjs",
+                "path": "adapters/host-node/initial-control-host-namespace.test.mts",
                 "anchor": "actual Host namespace initialization can capture forwarders while startup itself is initializing"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -64594,7 +64594,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/initial-control-finite-host.test.mjs",
+                "path": "adapters/host-node/initial-control-finite-host.test.mts",
                 "anchor": "partial initialization retains the actual marker FD until its same close-only duty acknowledges"
               },
               {
@@ -66394,7 +66394,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -66464,7 +66464,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -66486,7 +66486,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -66560,11 +66560,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -66634,7 +66634,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -66704,7 +66704,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -66726,7 +66726,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -66800,11 +66800,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -67961,7 +67961,7 @@
                 "anchor": "finite disposition includes simultaneous managed, native, compiler and full capture terms"
               },
               {
-                "path": "adapters/host-node/initial-control-finite-host.test.mjs",
+                "path": "adapters/host-node/initial-control-finite-host.test.mts",
                 "anchor": "partial initialization retains the actual marker FD until its same close-only duty acknowledges"
               },
               {
@@ -68133,7 +68133,7 @@
                 "anchor": "finite disposition includes simultaneous managed, native, compiler and full capture terms"
               },
               {
-                "path": "adapters/host-node/initial-control-finite-host.test.mjs",
+                "path": "adapters/host-node/initial-control-finite-host.test.mts",
                 "anchor": "partial initialization retains the actual marker FD until its same close-only duty acknowledges"
               },
               {
@@ -77497,7 +77497,7 @@
                 "anchor": "test('installed Effect constructor cleanup failure preserves the same retry'"
               },
               {
-                "path": "adapters/host-node/effect-partial-refusal.test.mjs",
+                "path": "adapters/host-node/effect-partial-refusal.test.mts",
                 "anchor": "test('failed reference Effect constructor keeps its real token through same cleanup retry'"
               },
               {
@@ -79497,7 +79497,7 @@
                 "anchor": "test('runtime retirement failure does not repeat confirmed child cleanup'"
               },
               {
-                "path": "adapters/host-node/installed-runtime-retirement.test.mjs",
+                "path": "adapters/host-node/installed-runtime-retirement.test.mts",
                 "anchor": "installed Host retains original runtime cleanup after"
               }
             ]
@@ -82375,7 +82375,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -82588,7 +82588,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -82982,7 +82982,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -86612,7 +86612,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               }
             ]
@@ -86879,7 +86879,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               }
             ]
@@ -87177,7 +87177,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -87305,7 +87305,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -96325,7 +96325,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -96415,7 +96415,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -96441,7 +96441,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -96551,11 +96551,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -96645,7 +96645,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -96735,7 +96735,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -96761,7 +96761,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -96871,11 +96871,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -101768,76 +101768,151 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/public-source-preparation.mjs",
+      "module": "adapters/host-node/public-source-preparation.mts",
       "responsibilityFacet": "primary",
-      "sha256": "9ae841eb1e17b42edccc45cc353221b2295900cb76118c38b79fe92fc009c993",
+      "sha256": "5b026323ba8882de8fc067c35e9a80b32eea23265d7d294f0ec98efdc70dfb65",
       "role": "physical-io",
       "owner": "Existing static checker/Frontend/compiled preparation Owners; no Run permission",
       "exports": [
+        "PublicSourceRuntime",
         "installNodePublicSourcePreparation"
       ],
       "operations": [
         {
-          "name": "checkedPublication/checkedPublication",
+          "name": "<call>",
+          "parameters": [],
+          "result": "unknown"
+        },
+        {
+          "name": "checkedPublication",
           "parameters": [
-            "alias"
+            "moon: AliasRuntime",
+            "environment: unknown",
+            "publication: object | null | undefined"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "checkedPublication/<call>",
+          "parameters": [
+            "alias: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "clientProgramPrepareEffectComputationInPublicEnvironment",
+          "parameters": [
+            "document: string",
+            "format: string",
+            "environment: unknown",
+            "prepared: unknown",
+            "supplied: string | undefined",
+            "evidence: EffectEvidence | undefined"
+          ],
+          "result": "PreparedEffect"
+        },
+        {
+          "name": "clientProgramPrepareSourceComputationInPublicEnvironment",
+          "parameters": [
+            "document: string",
+            "format: string",
+            "environment: unknown",
+            "prepared: unknown",
+            "declarations: string | undefined",
+            "supplied: string | undefined",
+            "allowEffects: boolean",
+            "evidence: EffectEvidence | undefined"
+          ],
+          "result": "Outcome"
+        },
+        {
+          "name": "clientProgramPublicSourceEnvironmentMatches",
+          "parameters": [
+            "prepared: unknown",
+            "environment: unknown"
+          ],
+          "result": "boolean"
+        },
+        {
+          "name": "clientProgramSourceComputationEffect",
+          "parameters": [
+            "outcome: Outcome"
+          ],
+          "result": "Effect | undefined"
+        },
+        {
+          "name": "clientProgramSourceComputationPure",
+          "parameters": [
+            "outcome: Outcome"
+          ],
+          "result": "Pure | undefined"
+        },
+        {
+          "name": "exact",
+          "parameters": [
+            "value: unknown",
+            "keys: readonly string[]"
+          ],
+          "result": "value is Record<string, unknown>"
         },
         {
           "name": "installNodePublicSourcePreparation",
           "parameters": [
-            "moon",
-            "environment",
-            "publication",
-            "allowEffects",
-            "effectEvidence",
-            "getPreparedSourceEnvironment"
+            "{moon, environment,\n  publication, allowEffects = false, effectEvidence = [] as EffectEvidence | undefined, getPreparedSourceEnvironment}:\n  Installation<Outcome, Pure, Effect, PreparedEffect>"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "installNodePublicSourcePreparation/init:prepare/init:prepare",
-          "parameters": [
-            "document",
-            "format",
-            "declarations",
-            "supplied"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodePublicSourcePreparation/init:prepareEffect/init:prepareEffect",
-          "parameters": [
-            "document",
-            "format",
-            "supplied"
-          ],
-          "async": false
-        },
-        {
-          "name": "installNodePublicSourcePreparation/init:retireSourceEnvironment/init:retireSourceEnvironment",
+          "name": "installNodePublicSourcePreparation/currentEnvironment",
           "parameters": [],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "installNodePublicSourcePreparation/prepare",
+          "parameters": [
+            "{document, format, declarations, supplied}: PreparedDocument"
+          ],
+          "result": null
+        },
+        {
+          "name": "installNodePublicSourcePreparation/prepareEffect",
+          "parameters": [
+            "{document, format, supplied}: SourceDocument"
+          ],
+          "result": null
+        },
+        {
+          "name": "installNodePublicSourcePreparation/retireSourceEnvironment",
+          "parameters": [],
+          "result": null
         }
       ],
       "contracts": [
         {
           "operations": [
-            "checkedPublication/checkedPublication",
+            "<call>",
+            "checkedPublication",
+            "checkedPublication/<call>",
+            "clientProgramPrepareEffectComputationInPublicEnvironment",
+            "clientProgramPrepareSourceComputationInPublicEnvironment",
+            "clientProgramPublicSourceEnvironmentMatches",
+            "clientProgramSourceComputationEffect",
+            "clientProgramSourceComputationPure",
             "installNodePublicSourcePreparation",
-            "installNodePublicSourcePreparation/init:prepare/init:prepare",
-            "installNodePublicSourcePreparation/init:prepareEffect/init:prepareEffect",
-            "installNodePublicSourcePreparation/init:retireSourceEnvironment/init:retireSourceEnvironment"
+            "installNodePublicSourcePreparation/currentEnvironment",
+            "installNodePublicSourcePreparation/prepare",
+            "installNodePublicSourcePreparation/prepareEffect",
+            "installNodePublicSourcePreparation/retireSourceEnvironment"
           ],
           "exports": [
+            "PublicSourceRuntime",
             "installNodePublicSourcePreparation"
           ],
           "attributes": {
             "responsibility": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -101848,8 +101923,8 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -101860,8 +101935,8 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "let original = sourceAliasPublicationOriginal(moon, environment, publication);"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "let original = sourceAliasPublicationOriginal(moon, environment, publication!);"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -101870,8 +101945,8 @@
             ],
             "inputsOutputs": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
@@ -101882,8 +101957,8 @@
                 "anchor": "### Run admission and identity"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -101894,7 +101969,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "return moon.clientProgramPrepareEffectComputationInPublicEnvironment("
               },
               {
@@ -101904,7 +101979,7 @@
             ],
             "identity": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -101916,8 +101991,8 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -101928,7 +102003,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "!moon.clientProgramPublicSourceEnvironmentMatches(preparedEnvironment, environment) ||"
               },
               {
@@ -101938,8 +102013,8 @@
             ],
             "ownership": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/portable-execution-boundary.md",
@@ -101950,8 +102025,8 @@
                 "anchor": "# Checked Program construction"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -101962,7 +102037,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const currentEnvironment = () => {"
               },
               {
@@ -101970,14 +102045,14 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -101988,15 +102063,15 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "getPreparedSourceEnvironment() !== preparedEnvironment) {"
               },
               {
@@ -102006,7 +102081,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "throw new TypeError('InvalidPublicSourceEnvironment');"
               },
               {
@@ -102018,15 +102093,15 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "throw new TypeError('InvalidPublicSourcePreparationEnvironment');"
               },
               {
@@ -102036,8 +102111,8 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/portable-execution-boundary.md",
@@ -102052,7 +102127,7 @@
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const currentEnvironment = () => {"
               },
               {
@@ -102060,13 +102135,13 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "resources": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -102082,7 +102157,7 @@
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const maxPublicationBytes = 1024 * 1024;"
               },
               {
@@ -102090,13 +102165,13 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "extension": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -102108,8 +102183,8 @@
                 "anchor": "### Run admission and identity"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102120,7 +102195,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const outcome = moon.clientProgramPrepareSourceComputationInPublicEnvironment("
               },
               {
@@ -102130,7 +102205,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/public-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-source-preparation.test.mts",
                 "anchor": "test('source preparation carries one published generation and separate values',"
               },
               {
@@ -102142,7 +102217,7 @@
                 "anchor": "test('actual JSON Model UPDATE acceptance saves and restores both originals in the same SQLite Run'"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('STORE Source metadata reaches its existing owner unchanged and snapshotted'"
               },
               {
@@ -102150,7 +102225,7 @@
                 "anchor": "test \"actual public Source publication bridge admits the original STORE pair and refuses substitution\""
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -102158,7 +102233,7 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('retiring one public Environment consumer cuts its aliases without invalidating another holder'"
               }
             ]
@@ -102166,14 +102241,15 @@
         },
         {
           "operations": [
-            "<module>"
+            "<module>",
+            "exact"
           ],
           "exports": [],
           "attributes": {
             "responsibility": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -102184,8 +102260,8 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102196,8 +102272,8 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "let original = sourceAliasPublicationOriginal(moon, environment, publication);"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "let original = sourceAliasPublicationOriginal(moon, environment, publication!);"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -102206,8 +102282,8 @@
             ],
             "inputsOutputs": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "src/run_publication_host/pkg.generated.mbti",
@@ -102218,8 +102294,8 @@
                 "anchor": "### Run admission and identity"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102230,7 +102306,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "return moon.clientProgramPrepareEffectComputationInPublicEnvironment("
               },
               {
@@ -102240,7 +102316,7 @@
             ],
             "identity": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -102252,8 +102328,8 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102264,7 +102340,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "!moon.clientProgramPublicSourceEnvironmentMatches(preparedEnvironment, environment) ||"
               },
               {
@@ -102274,8 +102350,8 @@
             ],
             "ownership": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/portable-execution-boundary.md",
@@ -102286,8 +102362,8 @@
                 "anchor": "# Checked Program construction"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102298,7 +102374,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const currentEnvironment = () => {"
               },
               {
@@ -102306,14 +102382,14 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "synchronization": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/checked-program.md",
@@ -102324,15 +102400,15 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "getPreparedSourceEnvironment() !== preparedEnvironment) {"
               },
               {
@@ -102342,7 +102418,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "throw new TypeError('InvalidPublicSourceEnvironment');"
               },
               {
@@ -102354,15 +102430,15 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "throw new TypeError('InvalidPublicSourcePreparationEnvironment');"
               },
               {
@@ -102372,8 +102448,8 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "export function installNodePublicSourcePreparation({moon, environment,"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "export function installNodePublicSourcePreparation<Outcome, Pure, Effect, PreparedEffect>({moon, environment,"
               },
               {
                 "path": "docs/design/portable-execution-boundary.md",
@@ -102388,7 +102464,7 @@
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const currentEnvironment = () => {"
               },
               {
@@ -102396,13 +102472,13 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "resources": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -102418,7 +102494,7 @@
                 "anchor": "pub fn client_program_prepare_published_effect_computation_with_parameters("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const maxPublicationBytes = 1024 * 1024;"
               },
               {
@@ -102426,13 +102502,13 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "retireSourceEnvironment() {"
               }
             ],
             "extension": [
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "// Carry one installed, generation-bound query name publication into the"
               },
               {
@@ -102444,8 +102520,8 @@
                 "anchor": "### Run admission and identity"
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
-                "anchor": "function checkedPublication(moon, environment, publication) {"
+                "path": "adapters/host-node/public-source-preparation.mts",
+                "anchor": "function checkedPublication(moon: AliasRuntime, environment: unknown, publication: object | null | undefined) {"
               },
               {
                 "path": "src/connectors_builtin_node/client_program_bridge.mbt",
@@ -102456,7 +102532,7 @@
                 "anchor": "pub fn published_store_targets("
               },
               {
-                "path": "adapters/host-node/public-source-preparation.mjs",
+                "path": "adapters/host-node/public-source-preparation.mts",
                 "anchor": "const outcome = moon.clientProgramPrepareSourceComputationInPublicEnvironment("
               },
               {
@@ -102466,7 +102542,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/public-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-source-preparation.test.mts",
                 "anchor": "test('source preparation carries one published generation and separate values',"
               },
               {
@@ -102478,7 +102554,7 @@
                 "anchor": "test('actual JSON Model UPDATE acceptance saves and restores both originals in the same SQLite Run'"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('STORE Source metadata reaches its existing owner unchanged and snapshotted'"
               },
               {
@@ -102486,7 +102562,7 @@
                 "anchor": "test \"actual public Source publication bridge admits the original STORE pair and refuses substitution\""
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -102494,7 +102570,7 @@
                 "anchor": "## Installed public Environment lifetime"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('retiring one public Environment consumer cuts its aliases without invalidating another holder'"
               }
             ]
@@ -103056,7 +103132,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -103200,7 +103276,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -103434,8 +103510,8 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/serialization-plan.test.mjs",
-                "anchor": "test('public LIST_FILES SERIALIZE retains its acquired Content Plan', async () => {"
+                "path": "adapters/host-node/serialization-plan.test.mts",
+                "anchor": "test('public LIST_FILES SERIALIZE retains its acquired Content Plan', async t => {"
               },
               {
                 "path": "src/run_publication/pkg.generated.mbti",
@@ -103578,8 +103654,8 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/serialization-plan.test.mjs",
-                "anchor": "test('public LIST_FILES SERIALIZE retains its acquired Content Plan', async () => {"
+                "path": "adapters/host-node/serialization-plan.test.mts",
+                "anchor": "test('public LIST_FILES SERIALIZE retains its acquired Content Plan', async t => {"
               },
               {
                 "path": "src/run_publication/pkg.generated.mbti",
@@ -104220,7 +104296,7 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -104232,11 +104308,11 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "adapters/host-node/source-alias-publication-borrow.test.mjs",
+                "path": "adapters/host-node/source-alias-publication-borrow.test.mts",
                 "anchor": "test('selector range borrows the same prepared publication Catalog exactly once'"
               },
               {
-                "path": "adapters/host-node/source-alias-publication-borrow.test.mjs",
+                "path": "adapters/host-node/source-alias-publication-borrow.test.mts",
                 "anchor": "test('selector range preserves original refusal and never falls back to a fresh Catalog'"
               },
               {
@@ -104628,7 +104704,7 @@
                 "anchor": "pub fn admit_client_check_environment(String, String, @pipeline_check_context.ExpressionProfiles, @pipeline_check_context.PureOperationProfiles, numeric_profile_cid? : String?, graph? : Bool) -> @program_check.CheckEnvironment?"
               },
               {
-                "path": "adapters/host-node/public-store-source-preparation.test.mjs",
+                "path": "adapters/host-node/public-store-source-preparation.test.mts",
                 "anchor": "test('public Environment original admits once across independent queries and JSON Effect preparation'"
               },
               {
@@ -106246,287 +106322,6 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/source-response-backing.cjs",
-      "sha256": "6c561b34797537877339d95697fe8c9bf3211aa6df071f8393a2c58093bfcb66",
-      "exports": [
-        "commonjs:createSourceResponseBackingOwner"
-      ],
-      "operations": [
-        {
-          "name": "createSourceResponseBackingOwner",
-          "parameters": [
-            "ports"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/acquire",
-          "parameters": [
-            "pool",
-            "scope",
-            "readOriginal",
-            "maxBytes"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/acquire/cleanupHandle/cleanupHandle",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/acquire/cleanupHandle/cleanupHandle#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/allocate",
-          "parameters": [
-            "scope",
-            "bytes",
-            "maxLoans"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/close",
-          "parameters": [
-            "pool",
-            "scope"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/poolStatus",
-          "parameters": [
-            "pool",
-            "scope"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/poolStatus/poolStatus",
-          "parameters": [
-            "child"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/releaseAliases",
-          "parameters": [
-            "loan",
-            "scope",
-            "readOriginal"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/settle",
-          "parameters": [
-            "loan"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/start",
-          "parameters": [
-            "loan",
-            "scope",
-            "readOriginal"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/start/init:finish/init:finish",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/start/init:stop/init:stop",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/start/init:write/init:write",
-          "parameters": [
-            "chunk"
-          ],
-          "async": false
-        },
-        {
-          "name": "createSourceResponseBackingOwner/status",
-          "parameters": [
-            "loan"
-          ],
-          "async": false
-        }
-      ],
-      "imports": [
-        "node:buffer",
-        "node:util"
-      ],
-      "compilerFields": [],
-      "unresolvedSyntax": [],
-      "responsibilityFacet": "primary",
-      "owner": "Existing Resource and Source receive physical-byte holding and original borrow custody",
-      "role": "physical-io",
-      "contracts": [
-        {
-          "operations": [
-            "createSourceResponseBackingOwner",
-            "createSourceResponseBackingOwner/acquire",
-            "createSourceResponseBackingOwner/acquire/cleanupHandle/cleanupHandle",
-            "createSourceResponseBackingOwner/acquire/cleanupHandle/cleanupHandle#2",
-            "createSourceResponseBackingOwner/allocate",
-            "createSourceResponseBackingOwner/close",
-            "createSourceResponseBackingOwner/poolStatus",
-            "createSourceResponseBackingOwner/poolStatus/poolStatus",
-            "createSourceResponseBackingOwner/releaseAliases",
-            "createSourceResponseBackingOwner/settle",
-            "createSourceResponseBackingOwner/start",
-            "createSourceResponseBackingOwner/start/init:finish/init:finish",
-            "createSourceResponseBackingOwner/start/init:stop/init:stop",
-            "createSourceResponseBackingOwner/start/init:write/init:write",
-            "createSourceResponseBackingOwner/status"
-          ],
-          "exports": [
-            "commonjs:createSourceResponseBackingOwner"
-          ],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// Physical byte storage only. This helper does not authenticate a startup,"
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "function createSourceResponseBackingOwner(ports)"
-              }
-            ],
-            "identity": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "if (state === undefined || state.scope !== scope) fail('ForeignSourceResponseBacking');"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// Strong original records deliberately survive alias-cut and child return."
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "function start(loan, scope, readOriginal)"
-              }
-            ],
-            "failure": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "carrier.code = 'SourceResponseBackingCleanupPending';"
-              }
-            ],
-            "cancellation": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// It is not a socket/FD/native ACK and releases no physical byte credit."
-              }
-            ],
-            "resources": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// gets a separate actual ArrayBuffer: exposing Buffer.buffer must not expose"
-              }
-            ],
-            "extension": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// create Source capacity, admit managed decode or authorize HTTP."
-              }
-            ],
-            "verification": [
-              {
-                "path": "adapters/host-node/source-response-backing.test.mjs",
-                "anchor": "partial current refusal retains the acquired original borrow in the same cleanup carrier"
-              }
-            ]
-          }
-        },
-        {
-          "operations": [
-            "<module>"
-          ],
-          "exports": [],
-          "attributes": {
-            "responsibility": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// Physical byte storage only. This helper does not authenticate a startup,"
-              }
-            ],
-            "inputsOutputs": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "function createSourceResponseBackingOwner(ports)"
-              }
-            ],
-            "identity": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "if (state === undefined || state.scope !== scope) fail('ForeignSourceResponseBacking');"
-              }
-            ],
-            "ownership": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// Strong original records deliberately survive alias-cut and child return."
-              }
-            ],
-            "synchronization": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "function start(loan, scope, readOriginal)"
-              }
-            ],
-            "failure": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "carrier.code = 'SourceResponseBackingCleanupPending';"
-              }
-            ],
-            "cancellation": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// It is not a socket/FD/native ACK and releases no physical byte credit."
-              }
-            ],
-            "resources": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// gets a separate actual ArrayBuffer: exposing Buffer.buffer must not expose"
-              }
-            ],
-            "extension": [
-              {
-                "path": "adapters/host-node/source-response-backing.cjs",
-                "anchor": "// create Source capacity, admit managed decode or authorize HTTP."
-              }
-            ],
-            "verification": [
-              {
-                "path": "adapters/host-node/source-response-backing.test.mjs",
-                "anchor": "partial current refusal retains the acquired original borrow in the same cleanup carrier"
-              }
-            ]
-          }
-        }
-      ],
-      "referenceQualification": "Existing original Host/Resource responsibility references; neither syntax coverage nor a helper call supplies operational business capacity or installed acceptance."
-    },
-    {
       "module": "adapters/host-node/sqlite-checkpoint-journal-close.mjs",
       "responsibilityFacet": "primary",
       "sha256": "35ee16a7b5a3a1bbc356122e9700088cea318d5d8dfb409b7b85b98d6b295530",
@@ -107636,7 +107431,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               }
             ]
@@ -112936,15 +112731,15 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
-                "path": "packages/coordinator-core/effect-checkpoint.test.mjs",
+                "path": "packages/coordinator-core/effect-checkpoint.test.mts",
                 "anchor": "test('portable Checkpoint report and exact ACK agree with independent canonical vectors', () => {"
               },
               {
-                "path": "packages/coordinator-core/bundle-retention.test.mjs",
+                "path": "packages/coordinator-core/bundle-retention.test.mts",
                 "anchor": "test('portable public namespace admits context without asserting retained readiness', () => {"
               },
               {
@@ -112952,11 +112747,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -113132,15 +112927,15 @@
             ],
             "verification": [
               {
-                "path": "packages/coordinator-core/site-planning.test.mjs",
+                "path": "packages/coordinator-core/site-planning.test.mts",
                 "anchor": "test('packaged common planner counts a distinct copy and stable Site ties', () => {"
               },
               {
-                "path": "packages/coordinator-core/effect-checkpoint.test.mjs",
+                "path": "packages/coordinator-core/effect-checkpoint.test.mts",
                 "anchor": "test('portable Checkpoint report and exact ACK agree with independent canonical vectors', () => {"
               },
               {
-                "path": "packages/coordinator-core/bundle-retention.test.mjs",
+                "path": "packages/coordinator-core/bundle-retention.test.mts",
                 "anchor": "test('portable public namespace admits context without asserting retained readiness', () => {"
               },
               {
@@ -113148,11 +112943,11 @@
                 "anchor": "pub fn coordinator_accepted_site_output(@remote_site_protocol.DurableCoordinatorDispatchRecord) -> Result[Array[String]?, @remote_site_protocol.DispatchIssue]"
               },
               {
-                "path": "packages/coordinator-core/holder-terminal.test.mjs",
+                "path": "packages/coordinator-core/holder-terminal.test.mts",
                 "anchor": "test('holder terminal facade consumes the original shared canonical report in one namespace', () => {"
               },
               {
-                "path": "packages/coordinator-core/payload.test.mjs",
+                "path": "packages/coordinator-core/payload.test.mts",
                 "anchor": "test('durable payload request projects its complete original tuple without changing pending state'"
               }
             ]
@@ -117531,11 +117326,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -117543,7 +117338,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -117551,7 +117346,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -117575,7 +117370,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -117823,7 +117618,7 @@
                 "anchor": "## Pre-Checkpoint Effect Run observation"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('source Effect materials require the same source preparation and independently retained request'"
               }
             ]
@@ -118275,11 +118070,11 @@
                 "anchor": "The same nominal association may supply the original to the existing persistence"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint reconciliation forwards same nominal roots and snapshots receipt DATA"
               },
               {
-                "path": "packages/run-host-core/effect-checkpoint-retention.test.mjs",
+                "path": "packages/run-host-core/effect-checkpoint-retention.test.mts",
                 "anchor": "original Checkpoint cancelled DATA forwards same originals without a scalar authority input"
               },
               {
@@ -118287,7 +118082,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -118295,7 +118090,7 @@
                 "anchor": "## Effectful publication forwarding"
               },
               {
-                "path": "packages/run-host-core/effect-publication.test.mjs",
+                "path": "packages/run-host-core/effect-publication.test.mts",
                 "anchor": "test('copied Preview and foreign namespace originals refuse before publication ABI use'"
               },
               {
@@ -118319,7 +118114,7 @@
                 "anchor": "# Prepared publication Environment in Run Host"
               },
               {
-                "path": "packages/run-host-core/source-preparation.test.mjs",
+                "path": "packages/run-host-core/source-preparation.test.mts",
                 "anchor": "test('prepared Environment refuses copied, foreign and changed publication originals'"
               }
             ]
@@ -118930,7 +118725,7 @@
                 "anchor": "test('attempt lookup keeps the authorized scalar and nested Run snapshot',"
               },
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -119078,7 +118873,7 @@
                 "anchor": "test('attempt lookup keeps the authorized scalar and nested Run snapshot',"
               },
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -119098,7 +118893,7 @@
     {
       "module": "packages/run-host-core/result-access.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "ae5f359e82834c7cc0ebab0089d0119a6d2e88ec9331948c6c0efa9ef9642cdb",
+      "sha256": "40d245450cc62ce3028e1d6c63fe333c52e5b0698ce14a57b3a47460b9260ed5",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -119107,8 +118902,7 @@
         "describeAuthorizedResult",
         "inspectAuthorizedDeliveryAttempt",
         "installResultAccessAuthority",
-        "installResultAccessService",
-        "installResultDescription"
+        "installResultAccessService"
       ],
       "operations": [
         {
@@ -119198,43 +118992,12 @@
         {
           "name": "describeAuthorizedResult/describeAuthorizedResult",
           "parameters": [
-            "clockContractCid"
-          ],
-          "async": false
-        },
-        {
-          "name": "describeAuthorizedResult/description/init:consume/init:consume",
-          "parameters": [
-            "_original",
-            "grant",
-            "request"
-          ],
-          "async": false
-        },
-        {
-          "name": "describeAuthorizedResult/description/init:current/init:current",
-          "parameters": [
-            "original",
-            "request"
-          ],
-          "async": true
-        },
-        {
-          "name": "describeAuthorizedResult/description/init:read/init:read",
-          "parameters": [
-            "request"
-          ],
-          "async": true
-        },
-        {
-          "name": "describeResultWithOriginal/describeResultWithOriginal",
-          "parameters": [
             "key"
           ],
           "async": false
         },
         {
-          "name": "describeResultWithOriginal/describeResultWithOriginal#2",
+          "name": "describeAuthorizedResult/describeAuthorizedResult#2",
           "parameters": [
             "name"
           ],
@@ -119266,22 +119029,6 @@
           "name": "installResultAccessService/installResultAccessService",
           "parameters": [
             "args"
-          ],
-          "async": false
-        },
-        {
-          "name": "installResultDescription",
-          "parameters": [
-            "authority",
-            "installation"
-          ],
-          "async": false
-        },
-        {
-          "name": "installResultDescription/installResultDescription",
-          "parameters": [
-            "request",
-            "signal"
           ],
           "async": false
         },
@@ -119336,20 +119083,14 @@
             "deliverPreparedAuthorizedResult/authorize/authorize",
             "describeAuthorizedResult",
             "describeAuthorizedResult/describeAuthorizedResult",
+            "describeAuthorizedResult/describeAuthorizedResult#2",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
             "installResultAccessService",
             "observedAt",
             "positive/positive",
             "sampleTrustedClock",
-            "sampleTrustedClock/at/at",
-            "describeAuthorizedResult/description/init:consume/init:consume",
-            "describeAuthorizedResult/description/init:current/init:current",
-            "describeAuthorizedResult/description/init:read/init:read",
-            "describeResultWithOriginal/describeResultWithOriginal",
-            "describeResultWithOriginal/describeResultWithOriginal#2",
-            "installResultDescription",
-            "installResultDescription/installResultDescription"
+            "sampleTrustedClock/at/at"
           ],
           "exports": [
             "ResultAccessError",
@@ -119357,8 +119098,7 @@
             "describeAuthorizedResult",
             "inspectAuthorizedDeliveryAttempt",
             "installResultAccessAuthority",
-            "installResultAccessService",
-            "installResultDescription"
+            "installResultAccessService"
           ],
           "attributes": {
             "responsibility": [
@@ -119377,18 +119117,6 @@
               {
                 "path": "docs/design/oss-host-authorization.md",
                 "anchor": "Result description and payload resolution consume the existing Store's selected"
-              },
-              {
-                "path": "adapters/host-common/result-access.mts",
-                "anchor": "export async function describeAuthorizedResult("
-              },
-              {
-                "path": "adapters/host-common/result-access.mts",
-                "anchor": "async function describeResultWithOriginal("
-              },
-              {
-                "path": "adapters/host-common/result-access.mts",
-                "anchor": "export function installResultDescription("
               }
             ],
             "inputsOutputs": [
@@ -119537,7 +119265,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -119721,7 +119449,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -120185,7 +119913,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -120434,7 +120162,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "import test from 'node:test';"
               },
               {
@@ -120722,11 +120450,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
-                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]])"
+                "path": "adapters/host-common/result-delivery.test.mts",
+                "anchor": "for (const [entry, api] of [['source', source], ['packaged', packaged]] as const)"
               },
               {
-                "path": "scripts/fixtures/result-delivery-acceptance.mjs",
+                "path": "scripts/fixtures/result-delivery-acceptance.mts",
                 "anchor": "A bounded physical Store/CAS and sink fixture"
               }
             ]
@@ -120801,7 +120529,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/result-delivery.test.mjs",
+                "path": "adapters/host-common/result-delivery.test.mts",
                 "anchor": "Object.entries(deliveryAcceptanceCases)"
               },
               {
@@ -125255,7 +124983,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               },
               {
@@ -130700,7 +130428,7 @@
                 "anchor": "HTTP manager retains one original Request from raw copies through the existing Source snapshot"
               },
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]
@@ -131268,15 +130996,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original assertion cannot return current after its callback retires that same Run'"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original port selection refuses when same-callback reentry already took the sole ports'"
               }
             ]
@@ -131346,7 +131074,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary Content ports keep their original purpose and physical-child cleanup'"
               }
             ]
@@ -131456,11 +131184,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary retained current calls once and refuses same-callback terminal reentry'"
               }
             ]
@@ -131566,7 +131294,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-root-bridge.test.mjs",
+                "path": "adapters/host-node/preparation-root-bridge.test.mts",
                 "anchor": "actual compiled preparation bridge refuses same-shaped foreign original and Compute purpose"
               }
             ]
@@ -131634,15 +131362,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original assertion cannot return current after its callback retires that same Run'"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original port selection refuses when same-callback reentry already took the sole ports'"
               }
             ]
@@ -132003,7 +131731,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -134530,7 +134258,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -134618,7 +134346,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               }
             ]
@@ -140902,11 +140630,11 @@
                 "anchor": "native response constructor grows the SAME original RowRun after charge and before projection"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -140914,7 +140642,7 @@
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mts",
                 "anchor": "managed metadata children retain the same parent target and their independent current decisions"
               }
             ]
@@ -141321,11 +141049,11 @@
                 "anchor": "native response constructor grows the SAME original RowRun after charge and before projection"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -143204,11 +142932,11 @@
                 "anchor": "same managed service reader demand supplies original whole page bounds without a legacy preparer"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
@@ -143216,15 +142944,15 @@
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mts",
                 "anchor": "wide Source initialization preserves its complete declared schema without a Values-derived ceiling"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mts",
                 "anchor": "Source still refuses an unfunded original RowRun before credential resolution or transport"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-wide-source.actual.test.mts",
                 "anchor": "declared Source column bounds still reject a complete wide schema before Site IO"
               },
               {
@@ -145310,7 +145038,7 @@
                 "anchor": "## Verification"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mts",
                 "anchor": "test('HubSpot real initial parent funds Native Mapping"
               },
               {
@@ -147338,7 +147066,7 @@
                 "anchor": "// @ts-expect-error A factory cannot accept caller-issued capacity as authority."
               },
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST installed entrance checks every generated installation export before Host construction'"
               },
               {
@@ -147494,7 +147222,7 @@
                 "anchor": "// @ts-expect-error A factory cannot accept caller-issued capacity as authority."
               },
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST installed entrance checks every generated installation export before Host construction'"
               },
               {
@@ -148379,7 +148107,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST provider DATA fits the unchanged shared route and keeps independent paged/error/byte oracles'"
               },
               {
@@ -148547,7 +148275,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST provider DATA fits the unchanged shared route and keeps independent paged/error/byte oracles'"
               },
               {

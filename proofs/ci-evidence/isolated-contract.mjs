@@ -24,8 +24,13 @@ export const isolatedExperimentPaths = Object.freeze([
 ]);
 
 export function isolatedExperimentDigest(tree) {
-  tree.prefetch?.(isolatedExperimentPaths);
-  const inputs = [...isolatedExperimentPaths].sort().map(path => {
+  const authoredEncoder = tree.entries.has('proofs/bounded-session/action-inputs.mts');
+  if (authoredEncoder)
+    assert(!tree.entries.has('proofs/bounded-session/action-inputs.mjs'), 'Ambiguous authored action input encoder');
+  const paths = authoredEncoder ? isolatedExperimentPaths.map(path => path === 'proofs/bounded-session/action-inputs.mjs'
+    ? 'proofs/bounded-session/action-inputs.mts' : path) : isolatedExperimentPaths;
+  tree.prefetch?.(paths);
+  const inputs = [...paths].sort().map(path => {
     const entry = tree.entries.get(path), bytes = tree.read(path);
     assert(entry?.kind === 'blob' && ['100644', '100755'].includes(entry.mode), 'Missing/unsupported experiment input');
     return {path, mode: entry.mode, bytes: bytes.length,

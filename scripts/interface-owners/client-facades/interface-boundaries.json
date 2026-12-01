@@ -1261,7 +1261,7 @@
                 "anchor": "## Public Row Effect request kinds"
               },
               {
-                "path": "scripts/row-effect-delete-types.test.mjs",
+                "path": "scripts/row-effect-delete-types.test.mts",
                 "anchor": "public types actually reject proposed DELETE values and missing original value or cleanup"
               },
               {
@@ -1409,7 +1409,7 @@
                 "anchor": "// @ts-expect-error A factory cannot accept caller-issued capacity as authority."
               },
               {
-                "path": "scripts/fixtures/external-rest/preparation.test.mjs",
+                "path": "scripts/fixtures/external-rest/preparation.test.mts",
                 "anchor": "test('REST installed entrance checks every generated installation export before Host construction'"
               },
               {
@@ -2397,7 +2397,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -3447,7 +3447,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test("
               },
               {
@@ -3467,7 +3467,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -3794,7 +3794,7 @@
                 "anchor": "public open enables the existing cache before the actual Local static Host graph"
               },
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test("
               },
               {
@@ -7532,7 +7532,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -13204,7 +13204,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "publication callback failure preserves original producer cleanup and caller snapshot"
               }
             ]
@@ -13238,7 +13238,7 @@
             ],
             "identity": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "assert.strictEqual(bridge.freezeInput, original.freezeInput);"
               }
             ],
@@ -13264,7 +13264,7 @@
             ],
             "failure": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('shallow and nested imports keep quotes and unknown package paths fail'"
               },
               {
@@ -13297,7 +13297,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('HTTP Request freeze uses the exact existing private bridge and packaged import'"
               }
             ]
@@ -13820,7 +13820,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "publication callback failure preserves original producer cleanup and caller snapshot"
               }
             ]
@@ -13923,7 +13923,7 @@
             ],
             "identity": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "assert.strictEqual(bridge.freezeInput, original.freezeInput);"
               }
             ],
@@ -13949,7 +13949,7 @@
             ],
             "failure": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('shallow and nested imports keep quotes and unknown package paths fail'"
               },
               {
@@ -13982,7 +13982,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/local-node-package-imports.test.mjs",
+                "path": "scripts/local-node-package-imports.test.mts",
                 "anchor": "test('HTTP Request freeze uses the exact existing private bridge and packaged import'"
               }
             ]
@@ -15536,7 +15536,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -16097,7 +16097,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -16971,7 +16971,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]
@@ -17865,7 +17865,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/submission-snapshot-publication.test.mjs",
+                "path": "adapters/host-node/submission-snapshot-publication.test.mts",
                 "anchor": "SDK publishes immutable snapshot before pending return and preserves caller value after Host close"
               }
             ]

@@ -1,5 +1,7 @@
 # Two current Frontend controls from the fixed ef5606 Core result
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-frontend-core-current-expectations/prepared-checks.mjs) refer to the linked historical revision.
+
 The original G `ef5606fe2a598fbb43e89ca53354088bd4c505fc` Core run
 `run-Joz4bl` remains 14,669 executed / 14,667 passed / two failed. This change
 does not rewrite its raw inventory or claim a new full-Core result. Product
@@ -45,3 +47,5 @@ are separate from the next shared release cohort and are not new gates for
 its unchanged F03/window/Explorer installed cases. No full Core, Native/Wasm,
 normal package producer, physical Host/Source/Provider or public E2E is started
 by preparing this finite repair.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/510baf3de323459a94d6afff949e47ccdc065e05/reviews/2026-10-15-frontend-core-current-expectations/independent-oracle.test.mjs) for this review revision.

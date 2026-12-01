@@ -79,7 +79,7 @@ metadata generation because three requirement IDs covered six obligations
 only the corrected metadata and downstream generators were run afterward.
 
 Moon tests, generated Moon interfaces, consuming-target compile and Moon format
-have not run. `prepared-checks.mjs` selects admission, cursor and Source callers
+have not run. [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-source-ranking-scores/prepared-checks.mjs) selects admission, cursor and Source callers
 under the existing non-Heavy 60-second/TERM5 budgets, JS `-j2`, clean source fences
 and nonzero test discovery. It is preparation, not execution evidence. Root will
 allocate those compiler windows after G's ordinary RC producer closes.

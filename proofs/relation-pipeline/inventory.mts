@@ -35,6 +35,7 @@ export const resourceRuntime = 'adapters/host-node/ordinary-node-resource-runtim
 export const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runtime.cts';
 const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
+  'proofs/bounded-session/action-inputs',
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
   'proofs/bounded-session/mutation-command.test',
@@ -42,6 +43,9 @@ const sessionTypeScriptStems = [
   'proofs/bounded-session/native-command.test',
 ];
 const pipelineTypeScriptStems = [
+  'fixed-js-replay', 'fixed-js-replay.test', 'fixtures/fixed-js-original', 'fixed-js-tamper',
+  'pristine-replay', 'pristine-replay.test',
+  'fixtures/mutation-driver', 'mutation-parts', 'mutation-parts.test', 'mutations', 'mutations.test',
   'proof-parts', 'execution-names', 'execution-names.test',
   'workspaces', 'workspaces.test', 'fixtures/execution-driver',
   'execute', 'execute.test', 'execution-original', 'executor-close.test', 'fixture', 'fixture.test',

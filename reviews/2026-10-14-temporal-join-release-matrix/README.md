@@ -35,9 +35,7 @@ partial completion observations remain retained.
 
 ## Finite verification and pending public execution
 
-```sh
-node reviews/2026-10-14-temporal-join-release-matrix/prepared-checks.mjs <clean-source-sha>
-```
+The [historical validation command](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-14-temporal-join-release-matrix/prepared-checks.mjs) is retained at the original revision.
 
 Node-only 60 seconds/TERM grace 5, non-Heavy, focused child 30 seconds. These
 selection, audit mutation, custody and delivery checks do not execute TEA,
@@ -62,7 +60,7 @@ incomplete transport or reread to PASS.
 ## Preserved failures and the local execution repair
 
 The original fixture used unquoted reserved aliases `at` and `current`.
-`preimages/original-temporal-source-input.mjs` preserves those exact bytes.
+`preimages/original-temporal-source-input.json` preserves those exact bytes.
 Only their quoting changed; a Node control compares every other fixture field
 and every independent expected value to the original. Three parser controls
 retain both exact old refusal positions and the quoted positive input.
@@ -99,6 +97,8 @@ Local/HTTPS inventory after this repair is pending.
 
 Pure installed compiler plan projections use the unchanged original archives;
 they create no Host, Run, Source or DB. They are diagnostic evidence only.
+The diagnostic runner is preserved in the original commit:
+`git show a24537accd202cdf41b7b3624a1d8c152eafc578:reviews/2026-10-14-temporal-join-release-matrix/pure-installed-plan.mjs`.
 The failed whole-prefix diagnostic setup remains under `preimages`; it is not
 used to generate independent expectations. Optional Calendar and other P2
 matrices remain separate. No all-Core, Native/Wasm execution, hosted CI,

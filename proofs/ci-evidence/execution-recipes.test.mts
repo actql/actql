@@ -2,21 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-// @ts-expect-error TS7016: The action-catalog validator is maintained in JavaScript.
-import {readCatalog, preserveProtectedActions, initialRegistrationRevision, catalogPath} from './actions.mjs';
+import {readCatalog, preserveProtectedActions, initialRegistrationRevision, catalogPath, type Action} from './actions.mjs';
 // @ts-expect-error TS7016: The CI execution recipe validator is maintained in JavaScript.
 import {checkExecutionRecipes, executionRecipes, localExecutionSuites} from './execution-recipes.mjs';
-
-type Action = {
-  id: string;
-  command: string[];
-  target: string;
-  profile: string;
-  premises: string[];
-  minimumUnits: number;
-  dependencies: string[];
-};
-type Catalog = Readonly<{actions: Action[]}>;
 
 type Recipe = {
   role: string;
@@ -25,7 +13,7 @@ type Recipe = {
   coverage: {fixture: string; scopes: readonly string[]};
 };
 
-const catalog = readCatalog() as Catalog;
+const catalog = readCatalog();
 const additional = {id: 'local-correlation', fixture: 'src/execution_relation/correlation_wbtest.mbt',
   package: 'src/execution_relation', minimumTests: 2, profile: 'independent finite correlation fixture',
   premises: ['limited fixture domain; no new derived capacity claim'],

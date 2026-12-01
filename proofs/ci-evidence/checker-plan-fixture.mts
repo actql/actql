@@ -1,10 +1,7 @@
 // Full-catalog proof data with real immutable Git input identities. These
 // supplied observations are model fixtures, not API/physical execution facts.
-// @ts-expect-error TS7016: The session input encoder is maintained in JavaScript.
 import {encode} from '../bounded-session/action-inputs.mjs';
-// @ts-expect-error TS7016: The signed Git input reader is maintained in JavaScript.
 import {gitTree, hash, actionInputs} from './inputs.mjs';
-// @ts-expect-error TS7016: The action catalog admission is maintained in JavaScript.
 import {catalogPath, validateCatalog} from './actions.mjs';
 // @ts-expect-error TS7016: The authenticated receipt projection is maintained in JavaScript.
 import {leanRecords} from './applications.mjs';
