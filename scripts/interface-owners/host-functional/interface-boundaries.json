@@ -78796,7 +78796,7 @@
                 "anchor": "shared Site cleanup retains an independent original Reader"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mts",
                 "anchor": "an unavailable earlier status retains custody"
               },
               {

@@ -3629,7 +3629,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "test("
               },
               {
@@ -8361,7 +8361,7 @@
                 "anchor": "original installation observation projects exact Store DATA without Model evidence"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               },
               {
@@ -8369,7 +8369,7 @@
                 "anchor": "one dedicated backing"
               },
               {
-                "path": "adapters/store-local/streaming-object-read-bound.test.mjs",
+                "path": "adapters/store-local/streaming-object-read-bound.test.mts",
                 "anchor": "actual multi-piece short reads reuse one verifier backing"
               },
               {
@@ -16194,7 +16194,7 @@
                 "anchor": "original FD close failure retains reader and byte custody through failed retry"
               },
               {
-                "path": "adapters/store-local/object-read-extent.test.mjs",
+                "path": "adapters/store-local/object-read-extent.test.mts",
                 "anchor": "short reads fill the same dedicated piece with no read-ahead or alias reuse"
               }
             ]
@@ -16345,7 +16345,7 @@
                 "anchor": "Store close retains and drives the same failed verifier FD without another read"
               },
               {
-                "path": "adapters/store-local/streaming-object-read-bound.test.mjs",
+                "path": "adapters/store-local/streaming-object-read-bound.test.mts",
                 "anchor": "actual multi-piece short reads reuse one verifier backing"
               }
             ]
@@ -17914,7 +17914,7 @@
                 "anchor": "an already corrupt final holding remains refused without deletion or repair"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {
@@ -20074,11 +20074,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/private-evidence-envelope.test.mjs",
+                "path": "adapters/store-local/private-evidence-envelope.test.mts",
                 "anchor": "private envelope: fixed old bytes and CID without full JSON String backing"
               },
               {
-                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mjs",
+                "path": "adapters/store-local/private-evidence-writer-cleanup.test.mts",
                 "anchor": "raw descriptor writer and earlier content cleanup retain both original duties"
               },
               {
@@ -20086,7 +20086,7 @@
                 "anchor": "same authenticated private read confirms without a second decrypt or wire construction"
               },
               {
-                "path": "adapters/store-local/lookup-raw-evidence.test.mjs",
+                "path": "adapters/store-local/lookup-raw-evidence.test.mts",
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {

@@ -2211,7 +2211,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/connector-node-bundles.test.mjs",
+                "path": "scripts/connector-node-bundles.test.mts",
                 "anchor": "test("
               }
             ]
@@ -9266,7 +9266,7 @@
                 "anchor": "a closing Site refuses new operations until its journal is released"
               },
               {
-                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mjs",
+                "path": "adapters/connectors/salesforce/test/installed-salesforce-site-cleanup.test.mts",
                 "anchor": "test("
               },
               {

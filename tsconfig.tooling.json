@@ -40,6 +40,7 @@
     "declaration": true
   },
   "files": [
+    "examples/two-source-join/run-example.mts",
     "benchmarks/placement-search/measure-built-tests.mts",
     "benchmarks/placement-search/resource-exit.mts",
     "benchmarks/retained-results/node-cancellation-worker.mts",
