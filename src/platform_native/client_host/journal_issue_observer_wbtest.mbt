@@ -34,6 +34,7 @@ fn test_observe_adoption(
     ReadAcquisitionFailure(_) => emit(112)
     ReadPending(_, _) => emit(113)
     WritePending(_, _) => emit(114)
+    PublicationBootstrap(_) => emit(129)
     Physical(p0) => {
       emit(115)
       test_observe_sql(p0, emit, depth - 1)

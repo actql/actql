@@ -13,60 +13,83 @@ from actql_sdk._local_core import LocalCoreError, _Output
 from actql_sdk._local_files import LocalFileError
 from actql_sdk._local_reader_facts import OriginalReaderFacts
 from actql_sdk._local_sdk_delivery_storage import OriginalSDKDeliveryStore
+from actql_sdk._local_sdk_payload_reader import OriginalSDKPayloadReader
 from actql_sdk._local_storage import ByteFence, CapacityReservation, LocalStorageError, StoredBytes
 from actql_sdk._local_store_reconciliation import OriginalStoreReconciliation
 from actql_sdk._local_wasm_abi import LOCAL_CORE_ABI
 import test_local_host_binding as host_fixture
 import test_local_reader_facts as file_fixture
 from local_abi_declaration_fixture import assert_current_local_abi
+from test_local_sdk_delivery_storage import mutation_group
 
 
 class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
     @contextmanager
-    def fixture(self):
+    def fixture(self, *, verified=False):
         files = file_fixture.ReaderFactsTests()
-        with files.file(slots=4) as (path, root, _, final):
+        body = b'[]' if verified else files.body
+        with files.file(body, slots=4) as (path, root, _, final):
             live = files.transfer_ready(root, final)
             expected = root.observe_completed_reader(live)
             reader = root.open_saved_payload(final.name, expected)
-            while not reader.eof:
-                chunk = root.read_original(reader)
-                root.release_original_chunk(reader, chunk)
+            if verified:
+                root.verify_small_saved_payload(reader)
+            else:
+                while not reader.eof:
+                    chunk = root.read_original(reader)
+                    root.release_original_chunk(reader, chunk)
             helper = host_fixture.OriginalHostBindingTests()
             helper.addCleanup = self.addCleanup
             _, store, core, _, _, _, _, _, codes, _, binding = helper.fixture()
             core._retired = False
+            core._invoking = False
+            core._journal_mutation_offer = None
             core._platform_vm_original = None
             state = dict(snapshot=0, bind=0, port=0, ordinal=0, cleanup=True,
                          current=0, on_full=lambda: None, on_port=lambda: None,
-                         on_bind=lambda: None)
+                         on_bind=lambda: None, payload_frames=[])
             calls = []
             previous = core._call
             def call(family, name, *args):
-                if family == 'publication_commit_export' and name == 'reserve':
+                if family == 'publication_commit_export' and name in ('reserve', 'reserve_bounded'):
                     return 200 + args[1]
-                if ((family == 'publication_commit_export' and name in (
-                        'validate_payload_binding',
-                        'bind_sdk_payload_record', 'prepare_sdk_payload_input', 'sdk_payload_ordinal',
+                if family == 'publication_commit_export' and name in (
+                        'acquire_reader_evidence', 'validate_sealed_reader_facts',
+                        'bind_sdk_payload_record', 'prepare_sdk_saved_payload',
+                        'prepare_sdk_payload_input',
                         'produce_sdk_payload_chunk', 'produce_sdk_terminal_storage',
-                        'observe_sdk_terminal'))
-                        or (family == 'payload_record' and name == 'validate_snapshot')):
+                        'observe_sdk_terminal'):
                     frame = core._journal_callbacks(binding._current.ticket).reader
                     self.assertIs(frame.owner, store)
                     self.assertTrue(store._connection.in_transaction)
                     calls.append(name)
-                    if name == 'sdk_payload_ordinal':
-                        self.assertEqual(args, (first.handle, 31, 2))
-                        return state['ordinal']
-                    if name == 'validate_snapshot':
+                    if name in ('prepare_sdk_saved_payload',
+                                'bind_sdk_payload_record', 'prepare_sdk_payload_input'):
+                        state['payload_frames'].append(frame)
+                    if name == 'prepare_sdk_saved_payload':
+                        self.assertEqual(args, (first.handle, record.handle, clock, 31, 0, 0))
+                        if state['ordinal'] != 0:
+                            return -32 if state['ordinal'] > 0 else state['ordinal']
+                        state['on_bind']()
+                        if state['bind'] != 0:
+                            return state['bind']
+                        state['on_port']()
+                        return state['port']
+                    if name in ('acquire_reader_evidence', 'validate_sealed_reader_facts'):
                         state['on_full']()
-                        return state['snapshot']
+                        snapshot = state['snapshot']
+                        if name == 'acquire_reader_evidence':
+                            return ((200 + args[5]) << 32) | (1 << 31) | -snapshot
+                        return snapshot - 1024 if snapshot else 0
                     if name == 'bind_sdk_payload_record':
                         state['on_bind']()
                         return state['bind']
                     if name in ('prepare_sdk_payload_input', 'produce_sdk_payload_chunk',
                                 'produce_sdk_terminal_storage', 'observe_sdk_terminal'):
                         state['on_port']()
+                        if name == 'produce_sdk_terminal_storage' and core._journal_mutation_offer is not None:
+                            self.assertIs(core._journal_mutation_offer.reader, frame)
+                            core._journal_mutation_offer.group = state['terminal_proposal']
                         return state['port']
                     return 0
                 return previous(family, name, *args)
@@ -95,12 +118,13 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
                 projection, (fact,), store, originals, binding, current=current)
             holder = OriginalSDKDeliveryStore(observation, cleanup=lambda: state['cleanup'])
             request = core.reserve_input(b'original-request', cleanup=lambda: True, stopped=lambda _: True)
-            clock = core.reserve_input(b'original-clock', cleanup=lambda: True, stopped=lambda _: True)
-            chunk = core.reserve_input(files.body, cleanup=lambda: True, stopped=lambda _: True)
+            clock = 1791849605000
+            chunk = body
             # The existing reserve port supplies the actual nominal first loan.
             # This component installs its typed completion; it does not issue a grant.
             first = core.reserve_saved_result_export(parent, cleanup=lambda: state['cleanup'])
             holder._first_outputs[request.ticket] = first
+            holder._committed_first.add(request.ticket)
             try:
                 yield (holder, observation, fact, store, core, request, first, clock,
                        chunk, state, calls, reader, path, codes)
@@ -109,33 +133,64 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
                 state['on_full'] = state['on_port'] = lambda: None
                 self.assertTrue(holder.close())
                 self.assertFalse(holder._payload_binding_originals)
-                for value in (chunk, clock, request):
-                    self.assertTrue(core.close_input(value))
+                self.assertTrue(core.close_input(request))
                 self.assertTrue(fact.close())
                 self.assertTrue(root.close_original(reader))
 
     def test_saved_routing_selects_both_ordinals_in_one_original_reader(self):
+        for pair in (0, 1, -35):
+            with self.subTest(pair=pair), self.fixture() as (
+                    holder, _, fact, store, core, request, first, clock,
+                    _, state, calls, _, _, _):
+                before = store._connection.total_changes
+                state['ordinal'] = pair
+                if pair == 0:
+                    holder.bind_original_payload(request, clock, fact, before_descriptor=True)
+                    self.assertIs(holder._payload_facts[request.ticket], fact)
+                elif pair == 1:
+                    with self.assertRaises(LocalCoreError) as refused:
+                        holder.bind_original_payload(request, clock, fact, before_descriptor=True)
+                    self.assertEqual(refused.exception.code, -32)
+                    self.assertNotIn(request.ticket, holder._payload_binding_originals)
+                else:
+                    with self.assertRaises(LocalCoreError) as refused:
+                        holder.bind_original_payload(request, clock, fact, before_descriptor=True)
+                    self.assertEqual(refused.exception.code, pair)
+                    self.assertNotIn(request.ticket, holder._payload_binding_originals)
+                self.assertIs(holder._payload_facts[request.ticket], fact)
+                self.assertEqual(calls.count('prepare_sdk_saved_payload'), 1)
+                self.assertFalse(store._connection.in_transaction)
+                self.assertEqual(store._connection.total_changes, before)
+                self.assertIs(core._loans[first.ticket], first)
+
+    def test_saved_descriptor_admission_shares_one_reader_then_reopens_current(self):
+        with self.fixture() as (holder, _, fact, store, _, request, _, clock,
+                                _, state, calls, _, _, _):
+            changes = store._connection.total_changes
+            holder.bind_original_payload(request, clock, fact, before_descriptor=True)
+            self.assertEqual(calls, ['acquire_reader_evidence',
+                'prepare_sdk_saved_payload', 'validate_sealed_reader_facts'])
+            frames = state['payload_frames']
+            self.assertEqual(len(frames), 1)
+            self.assertFalse(store._connection.in_transaction)
+            holder.prepare_original_input(request, clock)
+            self.assertIsNot(frames[-1], frames[0])
+            self.assertEqual(store._connection.total_changes, changes)
+
+    def test_saved_descriptor_admission_refusal_confers_no_bound_original(self):
         with self.fixture() as (holder, _, fact, store, core, request, first, clock,
                                 _, state, calls, _, _, _):
             changes = store._connection.total_changes
-            self.assertIs(holder.selected_original_payload(request, clock), fact)
-            self.assertEqual(calls.count('sdk_payload_ordinal'), 1)
-            self.assertFalse(store._connection.in_transaction)
-
-            state['ordinal'] = 1
-            with self.assertRaisesRegex(ValueError, 'selected reader inventory'):
-                holder.selected_original_payload(request, clock)
-            self.assertEqual(calls.count('sdk_payload_ordinal'), 2)
-
-            state['ordinal'] = -35
-            with self.assertRaises(LocalCoreError) as refused:
-                holder.selected_original_payload(request, clock)
-            self.assertEqual(refused.exception.code, -35)
-            self.assertEqual(calls.count('sdk_payload_ordinal'), 3)
+            state['port'] = -42
+            with self.assertRaises(LocalCoreError) as error:
+                holder.bind_original_payload(request, clock, fact, before_descriptor=True)
+            self.assertEqual(error.exception.code, -42)
+            self.assertEqual(calls[-1], 'prepare_sdk_saved_payload')
+            self.assertNotIn(request.ticket, holder._payload_binding_originals)
+            self.assertIs(holder._payload_facts[request.ticket], fact)
+            self.assertIs(core._loans[first.ticket], first)
             self.assertEqual(store._connection.total_changes, changes)
             self.assertFalse(store._connection.in_transaction)
-            self.assertFalse(holder._payload_facts)
-            self.assertIs(core._loans[first.ticket], first)
 
     def test_public_two_validator_order_and_failed_second_call_keep_same_input(self):
         with self.fixture() as (holder, observation, fact, _, core, request, _, clock,
@@ -143,13 +198,15 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             assert_current_local_abi(self, LOCAL_CORE_ABI)
             self.assertFalse(hasattr(core, 'validate_payload_reader_facts'))
             state['snapshot'] = -32
-            for _ in range(2):
+            for operation, expected in (
+                    ('acquire_reader_evidence', ['acquire_reader_evidence']),
+                    ('validate_sealed_reader_snapshot', ['validate_sealed_reader_facts'])):
                 before = len(calls)
                 with self.assertRaises(LocalCoreError) as issue:
                     with observation._serialized_facts():
                         observation._current_call(fact.validate)
-                self.assertEqual(issue.exception.operation, 'validate_payload_snapshot')
-                self.assertEqual(calls[before:], ['validate_payload_binding', 'validate_snapshot'])
+                self.assertEqual(issue.exception.operation, operation)
+                self.assertEqual(calls[before:], expected)
                 self.assertIsNone(fact._original_material)
                 self.assertNotIn(request.ticket, holder._payload_binding_originals)
             original = fact.pending_input
@@ -166,8 +223,8 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             state['on_bind'] = lambda: state.update(snapshot=-32)
             with self.assertRaises(LocalCoreError):
                 holder.bind_original_payload(request, clock, fact)
-            self.assertEqual(calls, ['validate_payload_binding', 'validate_snapshot',
-                'bind_sdk_payload_record', 'validate_payload_binding', 'validate_snapshot'])
+            self.assertEqual(calls, ['acquire_reader_evidence',
+                'bind_sdk_payload_record', 'validate_sealed_reader_facts'])
             self.assertIs(holder._payload_facts[request.ticket], fact)
             self.assertIsNone(fact._original_material)
             self.assertNotIn(request.ticket, holder._payload_binding_originals)
@@ -176,7 +233,7 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             state['on_bind'] = lambda: None
             state['snapshot'] = 0
             holder.prepare_original_input(request, clock)
-            self.assertEqual(calls.count('validate_snapshot'), 4)
+            self.assertEqual(sum(name in ('acquire_reader_evidence', 'validate_sealed_reader_facts') for name in calls), 4)
             self.assertNotIn(request.ticket, holder._payload_binding_originals)
             self.assertIs(fact.pending_input, original)
 
@@ -223,7 +280,7 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
                     output, material = holder.produce_original_chunk(request, chunk, clock, eof=True)
                     self.assertIs(holder._payload_outputs[request.ticket], output)
                     self.assertEqual(material, b'original')
-                holder.observe_original_terminal(request, clock)
+                holder.observe_original_terminal(request)
                 self.assertEqual(physical.call_count, 9)
                 self.assertGreaterEqual(current.call_count, 3)
             self.assertEqual(calls[before:], ['prepare_sdk_payload_input', 'produce_sdk_payload_chunk',
@@ -235,6 +292,31 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             self.assertIs(holder.original_first_output(request), first)
             self.assertEqual(store._connection.total_changes, changes)
             self.assertFalse(store._connection.in_transaction)
+
+    def test_verified_single_chunk_checks_fresh_current_without_reading_the_file(self):
+        with self.fixture(verified=True) as (
+                holder, _, fact, store, core, request, first, clock, _, state, calls, original, _, _):
+            stream = OriginalSDKPayloadReader(holder, request, clock, fact)
+            try:
+                self.assertIs(stream._reader, original)
+                self.assertTrue(stream._borrows_verified_payload)
+                self.assertEqual(calls.count('prepare_sdk_saved_payload'), 1)
+                before_offer = len(calls)
+                before = store._connection.total_changes
+                state['port'] = -42
+                with patch('actql_sdk._local_files.os.pread',
+                           side_effect=AssertionError('A verified chunk must not read again')):
+                    with self.assertRaises(LocalCoreError) as failure:
+                        stream.offer(clock)
+                self.assertEqual(failure.exception.code, -42)
+                self.assertEqual(calls[before_offer:], ['produce_sdk_payload_chunk'])
+                self.assertEqual(store._connection.total_changes, before)
+                self.assertIsNone(stream._output)
+                original_output = holder._payload_outputs[request.ticket]
+                self.assertIs(core._inputs[original_output.ticket].source, stream._chunk.data)
+                self.assertIs(core._loans[first.ticket], first)
+            finally:
+                self.assertTrue(stream.close())
 
     def test_file_change_during_output_copy_refuses_without_retiring_the_original(self):
         with self.fixture() as (holder, observation, fact, store, core, request, first,
@@ -286,8 +368,7 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
                     def invoke(family, operation, *args):
                         if (family, operation) not in (
                                 ('publication_commit_export', 'validate_saved_reader_facts'),
-                                ('publication_commit_export', 'validate_payload_binding'),
-                                ('payload_record', 'validate_snapshot')):
+                                ('publication_commit_export', 'validate_sealed_reader_facts')):
                             return previous(family, operation, *args)
                         inspected.append((family, operation, args))
                         return code if operation == 'validate_saved_reader_facts' else 0
@@ -304,7 +385,7 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
                         self.assertEqual((failure.exception.operation, failure.exception.code), refusal)
                     if not eligible:
                         self.assertEqual([entry[1] for entry in inspected],
-                                         ['validate_payload_binding', 'validate_snapshot'])
+                                         ['validate_sealed_reader_facts'])
                         continue
                     self.assertEqual(inspected, [('publication_commit_export', 'validate_saved_reader_facts',
                         (fact._projection._publication.handle, fact._record.handle, 31, 0, 0, loan.handle))])
@@ -328,7 +409,7 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             self.assertIsNone(fact._original_material)
             self.assertIs(holder.original_first_output(request), first)
 
-    def test_bound_saved_precommit_reobserves_file_and_still_runs_full_final_validation(self):
+    def test_bound_saved_precommit_reobserves_file_and_rolls_back_on_guest_refusal(self):
         with self.fixture() as (holder, _, fact, store, core, request, first, clock,
                                 _, state, calls, _, _, _):
             holder.bind_original_payload(request, clock, fact)
@@ -336,30 +417,38 @@ class PublicSavedMaterialCompatibilityTests(unittest.TestCase):
             receipt, record, head = ('sha256:' + digit * 64 for digit in '567')
             head_key = store.namespaced_key('delivery_record_head', head)
             self.assertEqual(store.compare_exchange(head_key, None, b'streaming'), 0)
-            raw = json.dumps([
+            state['terminal_proposal'] = mutation_group(store, [
                 dict(table='publication_contract', key=receipt, revision=None, body='receipt'),
                 dict(table='publication_contract', key=record, revision=None, body='terminal'),
                 dict(table='delivery_record_head', key=head, revision=0, body='terminal'),
-            ]).encode()
+            ], 2)
             initial = store._connection.total_changes
 
             def refuse_after_staged_observation():
                 if calls.count('produce_sdk_terminal_storage') == 2:
                     self.assertTrue(store._connection.in_transaction)
                     self.assertEqual(store._connection.total_changes, initial + 3)
-                    state['snapshot'] = -32
+                    state['port'] = -32
 
             state['on_port'] = refuse_after_staged_observation
-            with patch.object(core, 'read_publication_commit_material', return_value=raw), \
-                    patch.object(fact, 'observe_original_material',
-                                 wraps=fact.observe_original_material) as file_current:
+            observed_writes = []
+            observe_reader = fact.observe_original_material
+
+            def observe_file():
+                self.assertTrue(store._connection.in_transaction)
+                observed_writes.append((calls.count('produce_sdk_terminal_storage'),
+                                        store._connection.total_changes - initial))
+                observe_reader()
+
+            with (patch.object(fact, 'observe_original_material', side_effect=observe_file),
+                  patch.object(fact, 'validate', wraps=fact.validate) as reconstruct):
                 with self.assertRaises(LocalCoreError) as failed:
                     holder.persist_original_terminal(request, clock)
-                self.assertEqual(failed.exception.operation, 'validate_payload_snapshot')
+                self.assertEqual(failed.exception.operation, 'produce_sdk_terminal_storage')
                 self.assertEqual(failed.exception.code, -32)
-                file_current.assert_called_once_with()
-            self.assertEqual(calls[-3:], ['produce_sdk_terminal_storage',
-                                        'validate_payload_binding', 'validate_snapshot'])
+            reconstruct.assert_not_called()
+            self.assertEqual(observed_writes, [(0, 0), (1, 0), (1, 3)])
+            self.assertEqual(calls[-1], 'produce_sdk_terminal_storage')
             self.assertIsNone(fact._original_material)
             self.assertIs(fact.pending_input, original)
             self.assertIs(core._loans[first.ticket], first)

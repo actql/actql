@@ -112,16 +112,18 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
   let run_file = settings.run_file.unwrap_or_else(() => {
     stop("LocalRunInstallationRequired")
   })
-  local_host_result(
-    capture.bind_packaged_runtime_in_original_read(
-      runtime.physical,
-      settings.principal,
-      settings.connection,
-      environment_name,
-      run_file,
-      "runtime.json",
-    ),
-  )
+  if configuration.adopted_sdk() is None {
+    local_host_result(
+      capture.bind_packaged_runtime_in_original_read(
+        runtime.physical,
+        settings.principal,
+        settings.connection,
+        environment_name,
+        run_file,
+        "runtime.json",
+      ),
+    )
+  }
   // Select the actual Runtime/Host originals before publishing Project write
   // targets to the SAME Request. Static catalogue strings cannot supply them.
   self.bind_project_mock_runtime(runtime.physical, capture, settings.principal)
@@ -273,6 +275,33 @@ fn LocalCommandPreparationOriginal::prepare_business_submission(
     )
   }
   selection
+}
+
+///|
+fn LocalCommandBusinessPreparation::bind_original_publisher(
+  self : LocalCommandBusinessPreparation,
+  operation : @local_host.NativeLocalStoreOperation,
+  settings : LocalHostSettings,
+  request : @run_host.ClientRequestIdentity,
+  definition : @publication.PublicationContract,
+  store : @local_store.Store,
+) -> Result[
+  @local_host.NativeLocalPublisherBinding,
+  @local_host.NativeLocalPublisherBindingIssue,
+] raise ClientStop {
+  let installation = settings.run_file.unwrap_or_else(() => {
+    stop("LocalRunInstallationRequired")
+  })
+  self.host.bind_original_run_publisher(
+    operation,
+    settings.principal,
+    settings.connection,
+    request,
+    definition,
+    installation,
+    store,
+    sdk_policy=self.configuration.adopted_sdk().map(value => value.policy),
+  )
 }
 
 ///|

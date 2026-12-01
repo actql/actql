@@ -88,11 +88,21 @@ fn run_profile_wire(
 pub fn client_local_run_policy_profile(
   originals : ClientLocalProductCommonOriginals,
 ) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue] {
+  client_local_run_policy_profile_with_result(originals).map(pair => pair.0)
+}
+
+///|
+fn client_local_run_policy_profile_with_result(
+  originals : ClientLocalProductCommonOriginals,
+) -> Result[
+  (ClientLocalRunPolicyProfile, @publication.CapturedEffectDependencyBody),
+  ClientLocalRunPolicyProfileIssue,
+] {
   let decode_bytes = bytes => @utf8.decode(bytes) catch { _ => "" }
   let policy_wire = decode_bytes(originals.result_policy)
   let policy = product_cid(policy_wire)
-  if admit_source_free_result_policy_body(policy, policy_wire, 8192, 512, 8)
-    is Err(_) {
+  guard admit_source_free_result_policy_body(policy, policy_wire, 8192, 512, 8)
+    is Ok(result_policy) else {
     return Err(InvalidOriginal)
   }
   let retention_wire = decode_bytes(originals.retention_policy)
@@ -119,7 +129,7 @@ pub fn client_local_run_policy_profile(
     client_local_run_policy_retention_bodies(
       value,
       originals.retention_dependencies,
-    ).map(_ => value)
+    ).map(_ => (value, result_policy))
   })
 }
 
@@ -181,9 +191,22 @@ pub fn admit_client_local_run_policy_profile(
   wire : String,
   originals : ClientLocalProductCommonOriginals,
 ) -> Result[ClientLocalRunPolicyProfile, ClientLocalRunPolicyProfileIssue] {
-  client_local_run_policy_profile(originals).bind(profile => {
-    if wire == profile.wire {
-      Ok(profile)
+  admit_client_local_run_policy_profile_with_result(wire, originals).map(pair => {
+    pair.0
+  })
+}
+
+///|
+fn admit_client_local_run_policy_profile_with_result(
+  wire : String,
+  originals : ClientLocalProductCommonOriginals,
+) -> Result[
+  (ClientLocalRunPolicyProfile, @publication.CapturedEffectDependencyBody),
+  ClientLocalRunPolicyProfileIssue,
+] {
+  client_local_run_policy_profile_with_result(originals).bind(pair => {
+    if wire == pair.0.wire {
+      Ok(pair)
     } else {
       Err(ForeignProfile)
     }
@@ -205,6 +228,20 @@ pub fn client_local_run_policy_profile_cid(
 }
 
 ///|
+/// Compute the deadlines of the existing finite profile at its Run clock.
+fn client_local_run_policy_retention_deadlines(
+  observed_at : String,
+) -> (String, String, String)? {
+  guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
+    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
+    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
+    @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
+    return None
+  }
+  Some((available, deletion, metadata))
+}
+
+///|
 /// Pure construction of a regular finite retention Policy. The existing
 /// authorized acceptance transaction must bind these exact bytes and this
 /// first observation to the new Submission before they may be used. Restore,
@@ -214,10 +251,8 @@ pub fn issue_client_local_run_retention_policy(
   profile : ClientLocalRunPolicyProfile,
   observed_at : String,
 ) -> Result[@publication.PublicationContract, ClientLocalRunPolicyProfileIssue] {
-  guard @values.timestamp_epoch_milliseconds(observed_at) is Some(now) &&
-    @values.epoch_milliseconds_timestamp(now + 86400000L) is Some(available) &&
-    @values.epoch_milliseconds_timestamp(now + 172800000L) is Some(deletion) &&
-    @values.epoch_milliseconds_timestamp(now + 604800000L) is Some(metadata) else {
+  guard client_local_run_policy_retention_deadlines(observed_at)
+    is Some((available, deletion, metadata)) else {
     return Err(InvalidObservationTime)
   }
   let wire = match

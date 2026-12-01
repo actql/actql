@@ -697,11 +697,52 @@ pub fn complete_managed_task(nonce : Int64, handle : Int) -> Int {
 }
 
 ///|
-/// Advance one existing task phase, deriving the next action from its retained
-/// originals rather than accepting a Host-selected phase. No new phase state,
-/// scheduler or operation allowance is introduced. Zero means continuation;
-/// one means this same task completed, not Run success or physical cleanup.
-/// Two/three expose execution/finalization pauses without advancing them again.
+fn managed_task_next_phase(
+  record : StoredManagedTask,
+) -> @local_run.LocalManagedTaskPhase {
+  @local_run.select_local_managed_task_phase(
+    completed=record.completed is Some(_),
+    invoked=record.invoked,
+    operations_bound=record.operations is Some(_),
+    input_pending=record.operations is Some(operations) &&
+      record.input_port < operations.inputs.length(),
+    progress_seen=record.progress is Some(_),
+    progress_paused=record.progress is Some(progress) &&
+      (progress.await_io || progress.waiting || progress.settlement is Some(_)),
+    progress_complete=record.progress is Some({ complete: true, .. }),
+    finalization_invoked=record.finalization_invoked,
+  )
+}
+
+///|
+fn managed_task_observe_phase(
+  value : Instance,
+  record : StoredManagedTask,
+) -> Int {
+  let code = managed_task_run_current(value, record)
+  if code != 0 {
+    return code
+  }
+  if record.completed is Some(_) {
+    return if record.invoked && record.operations is Some(_) { 1 } else { -33 }
+  }
+  guard record.invoked &&
+    record.operations is Some(_) &&
+    record.progress is Some(progress) else {
+    return -33
+  }
+  if progress.await_io {
+    4
+  } else if record.finalization_invoked {
+    3
+  } else {
+    2
+  }
+}
+
+///|
+/// Drive the same original task through one bounded Common continuation. The
+/// Host gets a result on pause, effect, exhausted quantum or completion.
 pub fn advance_managed_task_lifecycle(
   nonce : Int64,
   handle : Int,
@@ -723,57 +764,51 @@ pub fn advance_managed_task_lifecycle(
   if record.issue is Some(_) {
     return -32
   }
-  // Deriving the next action is pure. Each delegated action retains its own
-  // current check before work; only no-action returns need the check here.
-  if record.completed is Some(_) {
-    let code = managed_task_run_current(value, record)
-    if code != 0 {
-      return code
+  let current = value.run_configurations
+    .get(record.current_configuration)
+    .bind(configuration => configuration_host_current(value, configuration))
+  @local_run.advance_local_managed_task(
+    () => managed_task_next_phase(record),
+    phase => advance_managed_task_phase(value, record, handle, quantum, phase),
+    () => Ok(current is Some({ installed_read: Some(_), .. })),
+  )
+}
+
+///|
+fn advance_managed_task_phase(
+  value : Instance,
+  record : StoredManagedTask,
+  handle : Int,
+  quantum : Int,
+  phase : @local_run.LocalManagedTaskPhase,
+) -> Int {
+  if value.closing || record.closing {
+    return -5
+  }
+  if record.pending {
+    return -33
+  }
+  if record.issue is Some(_) {
+    return -32
+  }
+  let nonce = value.nonce
+  let code = match phase {
+    @local_run.ObserveTask => return managed_task_observe_phase(value, record)
+    @local_run.StartTask => {
+      let started = start_managed_task(nonce, handle)
+      return if started != 0 {
+        started
+      } else {
+        managed_task_started(nonce, handle)
+      }
     }
-    return if record.invoked && record.operations is Some(_) { 1 } else { -33 }
-  }
-  if !record.invoked {
-    if record.operations is Some(_) ||
-      record.progress is Some(_) ||
-      record.finalization_invoked {
-      let code = managed_task_run_current(value, record)
-      return if code != 0 { code } else { -33 }
-    }
-    let code = start_managed_task(nonce, handle)
-    return if code != 0 { code } else { managed_task_started(nonce, handle) }
-  }
-  guard record.operations is Some(operations) else {
-    let code = managed_task_run_current(value, record)
-    return if code != 0 { code } else { -33 }
-  }
-  if record.input_port < operations.inputs.length() {
-    return feed_managed_task(nonce, handle, quantum)
-  }
-  // An unchanged pause remains with its original physical continuation. Never
-  // poll it as runnable work or discard the original settlement observation.
-  if record.progress is Some(progress) &&
-    (progress.await_io || progress.waiting || progress.settlement is Some(_)) {
-    let code = managed_task_run_current(value, record)
-    return if code != 0 {
-      code
-    } else if progress.await_io {
-      4
-    } else if record.finalization_invoked {
-      3
-    } else {
-      2
-    }
-  }
-  let code = if !record.finalization_invoked {
-    if record.progress is Some({ complete: true, .. }) {
+    @local_run.FeedTask => return feed_managed_task(nonce, handle, quantum)
+    @local_run.ExecuteTask => advance_managed_task(nonce, handle, quantum)
+    @local_run.PrepareTaskFinalization =>
       prepare_managed_task_finalization(nonce, handle)
-    } else {
-      advance_managed_task(nonce, handle, quantum)
-    }
-  } else if record.progress is Some({ complete: true, .. }) {
-    complete_managed_task(nonce, handle)
-  } else {
-    advance_managed_task_finalization(nonce, handle, quantum)
+    @local_run.FinalizeTask =>
+      advance_managed_task_finalization(nonce, handle, quantum)
+    @local_run.CompleteTask => complete_managed_task(nonce, handle)
   }
   if code != 0 {
     return code

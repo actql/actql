@@ -19,7 +19,7 @@ fn initialize_native_client_run_journal(
   let result : Result[Unit, NativeClientRunJournalIssue] = match
     database.install_client_run_definition_schema(1024L) {
     Err(issue) => Err(Physical(issue))
-    Ok(_) => initialize_native_client_run_journal_rows(database)
+    Ok(_) => seed_test_journal_counters(database, Run)
   }
   if !owned {
     return result
@@ -43,5 +43,36 @@ fn initialize_native_client_run_journal(
           Err(JournalStepFailed(failure, Some(issue)))
         }
       }
+  }
+}
+
+///|
+fn seed_test_journal_counters(
+  database : @sqlite.Database,
+  group : @host.ClientJournalGenesisCounters,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  for mutation in @host.client_journal_genesis_counter_writes(group) {
+    match
+      database.insert(
+        mutation.target.namespace_name,
+        mutation.target.key,
+        mutation.body,
+      ) {
+      Ok(_) => ()
+      Err(issue) => return Err(Physical(issue))
+    }
+  }
+  Ok(())
+}
+
+///|
+fn reject_nonempty_test_journal(
+  database : @sqlite.Database,
+) -> Result[Unit, NativeClientRunJournalIssue] {
+  match
+    check_native_journal_bootstrap_empty(database, None, canonical_catalog=true) {
+    Err(CustodyLost) => Err(CustodyLost)
+    Err(Physical(issue)) => Err(Physical(issue))
+    _ => Ok(())
   }
 }

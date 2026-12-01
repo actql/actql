@@ -196,6 +196,76 @@ pub fn Library::initialize_owned_journal_database_with_custody(
 }
 
 ///|
+pub fn Library::open_owned_shared_journal_with_custody(
+  _self : Library,
+  _path : String,
+  _ownership : @filesystem.NativeFileOwnership,
+  _max_body_bytes : Int64,
+  _shared_wal_bytes : Int64,
+  existing~ : Bool,
+) -> Result[Database, NativeSqliteOpenFailure] {
+  ignore(existing)
+  Err({ original_issue: UnsupportedTarget, database: None, })
+}
+
+///|
+pub fn Library::open_owned_publication_bootstrap_with_custody(
+  _self : Library,
+  _path : String,
+  _ownership : @filesystem.NativeFileOwnership,
+  _max_body_bytes : Int64,
+  _shared_wal_bytes : Int64,
+) -> Result[Database, NativeSqliteOpenFailure] {
+  Err({ original_issue: UnsupportedTarget, database: None, })
+}
+
+///|
+pub fn Database::initialize_local_journal_catalog(
+  _self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::read_local_journal_catalog(
+  _self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::initialize_local_publication_catalog(
+  _self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::read_local_publication_catalog(
+  _self : Database,
+) -> Result[Int64, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::inspect_local_publication_catalog(
+  _self : Database,
+) -> Result[Unit, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::match_local_journal_singleton(
+  _self : Database,
+  _namespace_name : String,
+  _key : String,
+  _revision : Int64,
+  _body : Bytes,
+) -> Result[Bool, NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
 pub fn Database::transaction_step(
   _self : Database,
   step : NativeSqliteTransactionStep,
@@ -482,6 +552,16 @@ pub fn Database::install_client_read_evidence_schema(
 pub fn Database::client_read_evidence_usage(
   _self : Database,
   _request_wire : String,
+  _max_entries : Int64,
+  _max_body_bytes : Int64,
+) -> Result[(Int64, Int64), NativeSqliteIssue] {
+  Err(UnsupportedTarget)
+}
+
+///|
+pub fn Database::publication_read_evidence_scope_usage(
+  _self : Database,
+  _scope_cid : String,
   _max_entries : Int64,
   _max_body_bytes : Int64,
 ) -> Result[(Int64, Int64), NativeSqliteIssue] {

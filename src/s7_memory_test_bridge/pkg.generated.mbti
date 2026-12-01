@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "actql/actql/s7_memory_test_bridge"
+
+import {
+  "actql/actql/run_publication_host",
+}
+
+// Values
+pub fn assert_original_body(String, String, Bytes, Bytes) -> Unit raise
+
+pub fn close_memory_journal(MemoryJournal) -> Result[RetainedMemoryJournal, String]
+
+pub fn funded_memory_port() -> @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, String]
+
+pub fn lose_memory_commit_ack(MemoryJournal) -> Result[Unit, String]
+
+pub fn memory_stage_preparing(MemoryJournal, @run_publication_host.ClientSubmissionReferenceRecord, @run_publication_host.ClientSubmittedIntent, Double) -> @run_publication_host.ClientJournalPhysicalKey raise
+
+pub fn memory_step_disposition(MemoryJournal, @run_publication_host.ClientJournalPhysicalPort[MemoryJournal, String], @run_publication_host.ClientJournalPhysicalTransactionStep) -> @run_publication_host.ClientJournalTransactionDisposition
+
+pub fn memory_write_counts(MemoryJournal) -> (Int, Int)
+
+pub fn new_memory_submission_journal() -> MemoryJournal
+
+pub fn original_pre_run_check_cases() -> Array[(String, String, String)]
+
+pub fn prepare_memory_submission(MemoryJournal, @run_publication_host.ClientSubmissionReferenceRecord, @run_publication_host.ClientSubmittedIntent, Double) -> Result[@run_publication_host.ClientSubmittedJournalAppendPlan, @run_publication_host.ClientSubmittedJournalAppendIssue[String]]
+
+pub fn read_memory_submission_point(MemoryJournal, @run_publication_host.ClientJournalPhysicalReadTarget) -> Result[@run_publication_host.ClientJournalPhysicalRow?, String]
+
+pub fn reopen_memory_journal(RetainedMemoryJournal) -> Result[MemoryJournal, String]
+
+// Errors
+
+// Types and methods
+pub struct MemoryJournal {
+  events : Array[String]
+  mut transaction : Array[MemoryRecord]?
+  mut writable : Bool
+  mut lose_next_commit_reply : Bool
+  mut generation : Int
+  mut header_generation : Int?
+  // private fields
+}
+
+pub struct MemoryRecord {
+  namespace_name : String
+  row : @run_publication_host.ClientJournalPhysicalRow
+}
+
+pub struct RetainedMemoryJournal {
+  // private fields
+}
+
+// Type aliases
+
+// Traits

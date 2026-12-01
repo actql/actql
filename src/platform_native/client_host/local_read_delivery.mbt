@@ -144,8 +144,7 @@ fn NativeLocalReadPolicyBinding::retained_read_admission_with_operations(
   let mut refusal : NativeLocalReadBindingIssue? = None
   let observed_bodies : Ref[NativeLocalReadAdmissionOriginals?] = Ref(None)
   if self.capture is Some(owner) &&
-    owner.read_callback_active &&
-    owner.read_facts_valid &&
+    owner.read_operation.may_reuse() &&
     self.host.journal.operation_active {
     // Both permissions, time/target constraints and receiver lifetime consume
     // this command's admitted originals. Only the immutable Journal packet
@@ -255,11 +254,24 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
   delivery : @result_access.NativeResultDeliveryAuthorization,
 ) -> Result[Unit, NativeLocalReadBindingIssue] {
   if delivery.stage == "table_output" {
-    guard self.selection.sink == Material &&
-      self.selection.purpose == "cli-table" &&
-      self.material_receiver is Some(receiver) &&
+    guard self.material_receiver is Some(receiver) &&
       receiver.table_output_in_flight() else {
       return Err(AuthorizationDenied)
+    }
+    match (self.selection.sink, self.table_stdout) {
+      (Material, None) if self.selection.purpose == "cli-table" => ()
+      (SDKRows, Some((stdout, _))) =>
+        match
+          stdout.authorize_read_request(
+            original,
+            { ..delivery.request, purpose: stdout.selection.purpose, },
+            delivery.observed_at,
+            max_output_bytes=Some(self.selection.max_bytes),
+          ) {
+          Ok(_) => ()
+          Err(issue) => return Err(issue)
+        }
+      _ => return Err(AuthorizationDenied)
     }
   }
   if delivery.stage != "read" &&
@@ -314,12 +326,13 @@ pub fn NativeLocalReadPolicyBinding::authorize_read_delivery(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let admission = match
-    self.retained_read_admission(
-      original,
-      facts,
-      @publication.captured_effect_dependency_body_cid(policy),
-    ) {
+  let policy_cid = @publication.captured_effect_dependency_body_cid(policy)
+  let retained = if store.uses_stamped_publication_reads() {
+    self.retained_publication_read_admission(original, store, facts, policy_cid)
+  } else {
+    self.retained_read_admission(original, facts, policy_cid)
+  }
+  let admission = match retained {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }

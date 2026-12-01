@@ -35,7 +35,7 @@ class LocalProductAssemblyTests(unittest.TestCase):
 
         def call(family, name, *args):
             selected = ((family == 'run' and name in ('install_current_configuration', 'close_configuration'))
-                        or family == 'submission' or (family == 'current' and name == 'produce')
+                        or family == 'submission' or (family == 'current' and name == 'project_authority_scope')
                         or (family == 'buffer' and name == 'close_pool'))
             if family == 'buffer' and name == 'byte' and args[0] in outputs:
                 return outputs[args[0]][args[1]]
@@ -56,12 +56,9 @@ class LocalProductAssemblyTests(unittest.TestCase):
                 policy = setup['source_free_result_policy']
                 self.assertEqual(policy['cid'], 'sha256:' + hashlib.sha256(policy['body'].encode()).hexdigest())
                 return 1000000
-            if family == 'current' and name == 'produce':
+            if family == 'current' and name == 'project_authority_scope':
                 self.assertEqual(core._journal_callbacks(args[0] - 100).check_current(), 0)
-                outputs[args[0]] = installation_fixture.encode({
-                    'account': '{"opaque":"not an Allow"}',
-                    'account_configuration_cid': 'sha256:' + 'b' * 64,
-                    'authority_scope_cid': scope[0]})
+                outputs[args[0]] = scope[0].encode('ascii')
                 return 0
             if family == 'submission' and name == 'reserve':
                 self.assertEqual(args[0], 1000000)

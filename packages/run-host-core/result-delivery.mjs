@@ -34,7 +34,7 @@ function validateControl(control) {
     if (control === null || typeof control !== 'object' ||
         !['admit', 'issueDeliveryAttempt', 'deliveryResultDefinitionCid',
             'resultReadGrantAllowsBytes', 'resultReadGrantValidAt',
-            'issueDeliveryRecord', 'issueResultDeliveryReceipt',
+            'issueDeliveryRecord', 'prepareResultDeliverySuccess',
             'prepareResultDeliverySerializer', 'beginResultDelivery',
             'nextResultDeliveryRow', 'finishResultDelivery',
             'existingDeliveryAttemptAction', 'deliveryFailureTerminalAction',
@@ -579,21 +579,10 @@ export async function deliverPublishedResult(options, resolvedPublication, works
         if (!digestPattern.test(deliveredSha256)) {
             fail('InvalidResultDeliveryDigest');
         }
-        const receipt = control.issueResultDeliveryReceipt(index, manifest, grant, attempt, { byteCount: confirmedByteCount, sha256: deliveredSha256 }, limits);
+        const { receipt, record: succeeded } = control.prepareResultDeliverySuccess(index, manifest, grant, attempt, streaming, { byteCount: confirmedByteCount, sha256: deliveredSha256 }, committedAt, limits);
         if (appendCompletion === undefined) {
             await store.putPublicationContract(receipt.name, receipt.wire);
         }
-        const succeeded = control.issueDeliveryRecord(attempt, streaming, {
-            state: 'succeeded',
-            confirmedByteCount,
-            exposure: 'exact',
-            possibleUnconfirmedMaxBytes: undefined,
-            deliveredSha256,
-            receipt,
-            failureCid: undefined,
-            observedAt: committedAt,
-            cleanupOwnerCids: [],
-        }, limits);
         const appendSucceeded = appendCompletion === undefined ? undefined : (record) => Reflect.apply(appendCompletion, store, [attempt, receipt, record]);
         try {
             if (appendSucceeded === undefined)

@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import {existsSync, lstatSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {DatabaseSync} from 'node:sqlite';
+import {test} from 'node:test';
+import type {TestContext} from 'node:test';
+import {localSqliteFormat as format, localSqlitePublicationFormat as publication} from './local-sqlite-format.generated.mjs';
+import {assertExistingLocalSqliteFormat, type LocalSqliteStoreProfile} from './local-sqlite-format-inspection.mjs';
+import {bindLocalSqliteStore} from './local-sqlite-store.mjs';
+
+function fixture(t: TestContext, setup: string, catalog: typeof format | typeof publication = format) {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-s4-format-'));
+  const path = join(directory, 'store.sqlite3');
+  const database = new DatabaseSync(path);
+  t.after(() => {
+    if (database.isOpen) database.close();
+    rmSync(directory, {recursive: true});
+  });
+  database.exec(setup);
+  database.exec('BEGIN IMMEDIATE');
+  database.exec('PRAGMA application_id=' + catalog.applicationId);
+  for (const entry of catalog.catalog) database.exec(entry.ddl);
+  database.prepare(format.insertStoreUsage).run(1n, 0n, null, null);
+  database.exec('COMMIT');
+  const identity = lstatSync(path, {bigint: true});
+  const validateSource = () => {
+    const current = lstatSync(path, {bigint: true});
+    return identity.dev === current.dev && identity.ino === current.ino;
+  };
+  const inspect = (profile: LocalSqliteStoreProfile = {maxReservations: 7n}) =>
+    assertExistingLocalSqliteFormat(path, {profile, maxSourceBytes: 4 * 1024 * 1024, validateSource});
+  function snapshot() {
+    return ['', '-wal', '-shm', '-journal'].map(suffix => {
+      const file = path + suffix;
+      if (!existsSync(file)) return null;
+      const stats = lstatSync(file, {bigint: true});
+      return {name: suffix, dev: stats.dev, ino: stats.ino, size: stats.size, bytes: readFileSync(file)};
+    });
+  }
+  return {path, database, inspect, snapshot, validateSource};
+}
+
+test('admit the closed current catalog and reject a changed catalog without writes', t => {
+  const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL');
+  database.close();
+  const before = snapshot();
+  inspect();
+  assert.deepEqual(snapshot(), before);
+  // A separate fixture has the same application id and a changed index.
+  const changed = fixture(t, 'PRAGMA journal_mode=WAL');
+  changed.database.exec('DROP INDEX actql_client_read_evidence_request');
+  changed.database.close();
+  const original = changed.snapshot();
+  assert.throws(changed.inspect, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(changed.snapshot(), original);
+});
+
+test('inspect a retained WAL with no changes to original DB, WAL or SHM', t => {
+  const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
+  const current = snapshot();
+  assert(current[1] && current[2]);
+  inspect();
+  assert.deepEqual(snapshot(), current);
+  database.exec('CREATE TABLE unrelated(marker TEXT)');
+  const altered = snapshot();
+  assert.throws(inspect, {code: 'UnknownSqliteJournalFormat'});
+  assert.deepEqual(snapshot(), altered);
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+});
+
+test('admit the exact existing usage mode and selected quota before lending rows', t => {
+  const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
+  const ordinary = {maxReservations: 7n};
+  const records = 2n ** 53n + 1n;
+  const bytes = records + 1n;
+  const retained = {maxReservations: 7n, retained: {maxRecords: records, maxPayloadBytes: bytes}};
+  const noChange = (action: () => void) => {
+    const original = snapshot();
+    assert(original[1] && original[2]);
+    action();
+    assert.deepEqual(snapshot(), original);
+  };
+  const refuseWithoutWrites = (profile: LocalSqliteStoreProfile) => {
+    noChange(() => assert.throws(() => inspect(profile), {code: 'UnknownSqliteJournalFormat'}));
+    // The separate live binder is already inside SQLite. Its read may
+    // advance a WAL-index read mark without writing the DB or WAL.
+    const original = snapshot().slice(0, 2);
+    assert.throws(() => bindLocalSqliteStore(database, () => undefined, {kind: 'existing', profile}),
+      {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(database.isTransaction, false);
+    assert.deepEqual(snapshot().slice(0, 2), original);
+  };
+
+  database.prepare(format.replaceStoreUsage).run(1n, 0n, null, null, 7n, null, null);
+  noChange(() => inspect(ordinary));
+  refuseWithoutWrites({maxReservations: 6n});
+  refuseWithoutWrites({maxReservations: 1n << 63n});
+  refuseWithoutWrites({} as LocalSqliteStoreProfile);
+  refuseWithoutWrites(retained);
+
+  database.prepare(format.replaceStoreUsage).run(1n, 7n, null, null, 7n, records, bytes);
+  noChange(() => inspect(retained));
+  const admitted = bindLocalSqliteStore(database, () => undefined, {kind: 'existing', profile: retained});
+  assert.deepEqual(admitted.read(rows => rows.storeUsage(1n)), {reservations: 7n, records, payloadBytes: bytes});
+  refuseWithoutWrites(ordinary);
+  refuseWithoutWrites({...retained, retained: {...retained.retained, maxRecords: records - 1n}});
+  refuseWithoutWrites({...retained, retained: {...retained.retained, maxPayloadBytes: bytes - 1n}});
+
+  database.exec('DELETE FROM actql_store_usage WHERE singleton = 1');
+  refuseWithoutWrites(ordinary);
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+});
+
+
+test('the canonical profile refuses a retained DELETE database before a SQLite open', t => {
+  const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=DELETE');
+  database.close();
+  const original = snapshot();
+  const open = DatabaseSync.prototype.open;
+  let inspected = 0;
+  DatabaseSync.prototype.open = function (...args) {
+    inspected++;
+    return Reflect.apply(open, this, args);
+  };
+  try {
+    assert.throws(inspect, {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(inspected, 0);
+    assert.deepEqual(snapshot(), original);
+  } finally { DatabaseSync.prototype.open = open; }
+});
+test('require the same immutable adoption singleton before and on the original WAL connection', t => {
+  const {database, inspect, snapshot} = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0');
+  const namespace = 'client_local_adoption', key = 'adoption';
+  const body = Buffer.from('original journal adoption');
+  const profile = {maxReservations: 7n, journalAdoption: {namespace, key, maxBodyBytes: 8192n, body}};
+  function check(accepted: boolean) {
+    const original = snapshot();
+    assert(original[1] && original[2]);
+    const bind = () => bindLocalSqliteStore(database, () => undefined, {kind: 'existing', profile});
+    if (accepted) inspect(profile);
+    else assert.throws(() => inspect(profile), {code: 'UnknownSqliteJournalFormat'});
+    assert.deepEqual(snapshot(), original);
+    if (accepted) bind();
+    else assert.throws(bind, {code: 'UnknownSqliteJournalFormat'});
+    assert.equal(database.isTransaction, false);
+    assert.deepEqual(snapshot().slice(0, 2), original.slice(0, 2));
+  }
+
+  check(false);
+  const insert = database.prepare(format.insertRecord);
+  insert.run(namespace, key, Buffer.from('changed! journal adoption'));
+  check(false);
+  database.prepare('UPDATE actql_records SET body = ?, revision = 1').run(body);
+  check(false);
+  database.prepare('UPDATE actql_records SET revision = 0').run();
+  check(true);
+  insert.run(namespace, '', body);
+  check(false);
+  database.prepare("DELETE FROM actql_records WHERE record_key = ''").run();
+  database.prepare('UPDATE actql_records SET body = ?').run(Buffer.alloc(8193));
+  check(false);
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+});
+
+test('reject a fresh seed missing its selected adoption in the same install transaction', t => {
+  const database = new DatabaseSync(':memory:');
+  t.after(() => {if (database.isOpen) database.close();});
+  const namespace = 'client_local_adoption', key = 'adoption';
+  const body = Buffer.from('original journal adoption');
+  const profile = {maxReservations: 7n, journalAdoption: {namespace, key, maxBodyBytes: 8192n, body}};
+  const install = (insertAdoption: boolean) =>
+    bindLocalSqliteStore(database, () => undefined, {kind: 'fresh', profile, seed(rows) {
+      rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+      if (insertAdoption) rows.insert({namespace, key}, body);
+      return undefined;
+    }});
+
+  assert.throws(() => install(false), {code: 'UnknownSqliteJournalFormat'});
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.prepare('PRAGMA application_id').get()?.application_id, 0);
+  assert.equal(database.prepare(format.readCatalog).get(), undefined);
+  install(true);
+  assert.equal(database.close(), undefined);
+  assert.equal(database.isOpen, false);
+});
+
+test('Publication and Journal require their own catalog before lending a Store', t => {
+  const journal = fixture(t, 'PRAGMA journal_mode=WAL');
+  const result = fixture(t, 'PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0', publication);
+  const profile = {maxReservations: 7n};
+  const inspectPublication = (selected: typeof result) =>
+    assertExistingLocalSqliteFormat(selected.path, {
+      role: 'publication', profile, maxSourceBytes: 4 * 1024 * 1024, validateSource: selected.validateSource,
+    });
+  const journalBytes = journal.snapshot(), publicationBytes = result.snapshot();
+  assert.throws(() => inspectPublication(journal), {code: 'UnknownPublicationStoreFormat'});
+  assert.throws(result.inspect, {code: 'UnknownSqliteJournalFormat'});
+  inspectPublication(result);
+  assert.deepEqual(journal.snapshot(), journalBytes);
+  assert.deepEqual(result.snapshot(), publicationBytes);
+
+  const bind = () => bindLocalSqliteStore(result.database, () => undefined, {role: 'publication', kind: 'existing', profile});
+  assert.deepEqual(bind().read(rows => rows.storeUsage(1n)), {reservations: 0n, records: null, payloadBytes: null});
+  assert.throws(() => bindLocalSqliteStore(result.database, () => undefined, {kind: 'existing', profile}),
+    {code: 'UnknownSqliteJournalFormat'});
+  assert.equal(result.database.isTransaction, false);
+  assert.deepEqual(result.snapshot().slice(0, 2), publicationBytes.slice(0, 2));
+
+  journal.database.exec('PRAGMA application_id=' + publication.applicationId);
+  const wrongCatalog = journal.snapshot();
+  assert.throws(() => inspectPublication(journal), {code: 'UnknownPublicationStoreFormat'});
+  assert.deepEqual(journal.snapshot(), wrongCatalog);
+  assert.equal(journal.database.close(), undefined);
+  assert.equal(result.database.close(), undefined);
+  inspectPublication(result);
+});
+
+test('a fresh Publication uses the selected catalog and reservation-only profile', t => {
+  const directory = mkdtempSync(join(tmpdir(), 'actql-s4-publication-format-'));
+  const database = new DatabaseSync(join(directory, publication.storeLocation.publicationDatabaseFile));
+  t.after(() => {
+    if (database.isOpen) database.close();
+    rmSync(directory, {recursive: true});
+  });
+  database.exec('PRAGMA journal_mode=WAL');
+  // @ts-expect-error A JavaScript caller can still supply the wrong profile.
+  assert.throws(() => bindLocalSqliteStore(database, () => undefined, {
+    role: 'publication', kind: 'fresh',
+    profile: {maxReservations: 7n, retained: {maxRecords: 0n, maxPayloadBytes: 0n}},
+    seed() { throw new Error('refused seeds must not run'); },
+  }), {code: 'UnknownPublicationStoreFormat'});
+  assert.equal(database.prepare('PRAGMA application_id').get()?.application_id, 0);
+  assert.equal(database.prepare(publication.readCatalog).all().length, 0);
+  const store = bindLocalSqliteStore(database, () => undefined, {
+    role: 'publication', kind: 'fresh', profile: {maxReservations: 7n},
+    seed(rows) {
+      rows.insertStoreUsage(1n, {reservations: 0n, records: null, payloadBytes: null});
+      return undefined;
+    },
+  });
+  assert.deepEqual(store.read(rows => rows.storeUsage(1n)), {reservations: 0n, records: null, payloadBytes: null});
+  assert.equal(database.prepare('PRAGMA application_id').get()?.application_id, publication.applicationId);
+  assert.equal(database.prepare(publication.readCatalog).all().length, publication.catalog.length);
+  assert.throws(() => bindLocalSqliteStore(database, () => undefined, {
+    role: 'publication', kind: 'fresh', profile: {maxReservations: 7n},
+    seed() { throw new Error('an existing Store must never be seeded again'); },
+  }), {code: 'UnknownPublicationStoreFormat'});
+  assert.equal(database.isTransaction, false);
+  assert.equal(database.close(), undefined);
+});

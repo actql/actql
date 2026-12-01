@@ -58,6 +58,10 @@ struct NativeResultAccessAuthority {
   admit_read : (NativeResultReadFacts) -> NativeResultReadAdmission?
   authorize_delivery : (NativeResultDeliveryAuthorization) -> Bool
   authorize_lookup : ((@publication.DeliveryAttemptLookupScope) -> Bool)?
+  prepare_first_delivery : ((NativeResultReadFacts) -> (
+    NativeResultReadAdmission,
+    @store.NativePublicationFirstDeliveryEvidence,
+  )?)?
 }
 
 ///|
@@ -149,8 +153,18 @@ pub fn install_native_result_access_authority(
   admit_read : (NativeResultReadFacts) -> NativeResultReadAdmission?,
   authorize_delivery : (NativeResultDeliveryAuthorization) -> Bool,
   authorize_lookup? : ((@publication.DeliveryAttemptLookupScope) -> Bool)? = None,
+  prepare_first_delivery? : ((NativeResultReadFacts) -> (
+    NativeResultReadAdmission,
+    @store.NativePublicationFirstDeliveryEvidence,
+  )?)? = None,
 ) -> NativeResultAccessAuthority {
-  { authorize_request, admit_read, authorize_delivery, authorize_lookup, }
+  {
+    authorize_request,
+    admit_read,
+    authorize_delivery,
+    authorize_lookup,
+    prepare_first_delivery,
+  }
 }
 
 ///|
@@ -331,7 +345,18 @@ pub fn open_native_result_access(
     material_generation_cid: resolved.read.material_generation_cid,
     observed_at: initial_time,
   }
-  let admission = (service.authority.admit_read)(facts)
+  let (admission, evidence) = if service.store.uses_stamped_publication_reads() {
+    match service.authority.prepare_first_delivery {
+      Some(prepare) =>
+        match prepare(facts) {
+          Some((admission, evidence)) => (Some(admission), Some(evidence))
+          None => (None, None)
+        }
+      None => (None, None)
+    }
+  } else {
+    ((service.authority.admit_read)(facts), None)
+  }
   match
     progress_result(
       @publication.record_result_access_read_admission(
@@ -410,6 +435,7 @@ pub fn open_native_result_access(
         service.max_nodes,
         service.max_depth,
         admission.max_bytes.to_int64(),
+        evidence~,
       ),
     ) {
     Ok(value) => value

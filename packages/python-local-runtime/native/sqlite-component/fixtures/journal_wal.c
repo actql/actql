@@ -131,10 +131,9 @@ int main(int argc, char **argv) {
         (moonbit_bytes_t)"original", 8) == 0);
 
     if (finalizer_current) {
-        /* Physical DB/descriptor ACK does not return its managed Library child.
-         * Keep the real DB alias while invoking the exact finalizer callback
-         * under a different actual context. This avoids destroying the only
-         * receiver needed for confirmed original cleanup after the refusal. */
+        /* The physical close ACK is already held. Later shell retirement
+         * returns the managed child even outside the original Read; the
+         * component itself still closes only under its original owner. */
         assert(actql_native_sqlite_close_checked(writer) == 1);
         assert(writer->database == NULL && writer->error == NULL);
         assert(actql_native_sqlite_test_result_storage_empty(writer));
@@ -147,18 +146,17 @@ int main(int argc, char **argv) {
         assert(actql_read_context_enter(other) == 0);
         assert(actql_bootstrap_current_read_context() == other);
         actql_native_sqlite_database_finalize(writer);
-        assert(writer->library == library && writer->library_child);
-        assert(library->database_children == 1);
+        assert(writer->library == NULL && !writer->library_child);
+        assert(library->database_children == 0);
         assert(actql_native_sqlite_library_close_checked(library) == 0);
         assert(!library->closing && library->dynamic_library != NULL);
         assert(actql_read_context_leave(other) == 0);
         assert(actql_read_context_release_after_owner_ack(other) == 0);
         assert(actql_read_context_try_close(&other) == 0 && other == NULL);
         assert(actql_read_context_enter(context) == 0);
-        /* Even in the correct frame the live DB alias prevents Library close.
-         * Only its actual last-alias finalization returns that original child. */
-        assert(actql_native_sqlite_library_close_checked(library) == 0);
-        assert(library->database_children == 1);
+        /* The fixture invoked the shell finalizer explicitly. Releasing the
+         * last managed alias may not reacquire any physical responsibility. */
+        assert(library->database_children == 0);
         moonbit_decref(writer);
         writer = NULL;
         assert(library->database_children == 0);

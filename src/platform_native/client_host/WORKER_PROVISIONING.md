@@ -105,16 +105,8 @@ the exact current selection and refuses the retired unmarked SDK body.
 The worker Account is 746 bytes, within the unchanged 65536-byte per-file
 bound. The selection remains Account plus eight originals.
 
-`begin_native_local_python_worker_configuration` explicitly selects and retains
-these nine exact bodies through the existing durable product-configuration
-session. Call `stage_configuration` and close the session before ordinary Host
-adoption; this session itself grants no protected operation. An existing intent
-must match the original complete selection, so this entry cannot upgrade a
-retained run-only Account. Reopening uses
-`restore_native_local_product_configuration`, authenticates the saved bodies and
-generations, and never invokes the fresh issuer. Missing/changed originals refuse;
-a removed Account cannot be regenerated to restore authority. The current Account
-is still checked at every existing provisioning/lookup boundary.
+Enter the issued bodies through the shared installation and adoption path.
+The current Account is checked at each provisioning and lookup boundary.
 
 This is first-adoption configuration and original-key lookup connectivity, not
 an installed Python worker, complete cold worker recovery, normal numerical

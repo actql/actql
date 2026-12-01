@@ -3,17 +3,21 @@ import {readFileSync} from 'node:fs';
 import {compileFunction} from 'node:vm';
 import test from 'node:test';
 import {parse} from 'acorn';
-import type {AnyNode, AssignmentExpression, ConditionalExpression, Identifier, Property, VariableDeclarator} from 'acorn';
+import type {AnyNode, AssignmentExpression, ConditionalExpression, FunctionDeclaration, Identifier, Property, VariableDeclarator} from 'acorn';
 
+type OpenValues = (runtime: object,publisher: object,account: object,options?: object) => object;
 type JournalView = {
   assertCurrent?(): void;
   close(): {pending: boolean};
   openRequestJournal?(directory: string, options: object): object;
+  openValuesJournal?: OpenValues;
+  closeValuesJournal?(): Promise<{pending: boolean}>;
   admitRootFormat?(root: string): object;
 };
 type Preparation = {
   prepareHostJournal(): Promise<JournalView>;
   openRequestJournal(directory: string, options: object): object;
+  openValuesJournal: OpenValues;
   admitRootFormat(root: string): object;
 };
 
@@ -31,21 +35,28 @@ const method=(name: string)=>{
   const found=nodes.filter((node): node is Property=>node.type==='Property'&&node.method&&(node.key as Identifier).name===name);
   assert.equal(found.length,1);return source.slice(found[0].start,found[0].end);
 };
+const acquire = nodes.find((node): node is FunctionDeclaration =>
+  node.type==='FunctionDeclaration' && node.id?.name==='openSelectedHostJournal');
+assert(acquire);
 const make=compileFunction(`
   let hostJournal,hostJournalClose,hostJournalOpen,hostJournalOwnership,hostJournalFlight;
-  let hostJournalAdmitRootFormat;
+  let hostJournalOpenValuesPublisher,valuesPublisherFlight,valuesPublisher;
+  let hostJournalAdmitRootFormat,hostJournalOpenValues,hostJournalOpenValuesState,hostJournalCloseValues,closeSelectedValuesJournal;
   let hostJournalOpenAttempted=false;
+  ${source.slice(acquire.start,acquire.end)}
   const record={};return {${method('prepareHostJournal')},${method('openRequestJournal')},
-    ${method('admitRootFormat')}};`,
-  ['originals','prepareHostJournalInstallation','assertInitialControlHostPreparation','clientOperationError']) as
+    ${method('admitRootFormat')},${method('openValuesJournal')}};`,
+  ['originals','prepareHostJournalInstallation','assertInitialControlHostPreparation','clientOperationError',
+    'moon','resultPublication']) as
   (original: object, prepare: (original: object) => JournalView,
-    assertCurrent: (original: object) => void, error: (code: string) => Error) => Preparation;
+    assertCurrent: (original: object) => void, error: (code: string) => Error,
+    runtime: object, resultPublication?: {assertCurrent(): void}) => Preparation;
 const failure=(code: string)=>Object.assign(new Error(code),{code});
-function fixture(view: JournalView){
-  const original=Object.freeze({}),observed: string[]=[];
+function fixture(view: JournalView,resultPublication?: {assertCurrent(): void}){
+  const original=Object.freeze({}),runtime=Object.freeze({}),observed: string[]=[];
   const preparation=make(original,value=>{assert.strictEqual(value,original);return view;},
-    value=>{assert.strictEqual(value,original);observed.push('current');},failure);
-  return {preparation,observed};
+    value=>{assert.strictEqual(value,original);observed.push('current');},failure,runtime,resultPublication);
+  return {preparation,observed,runtime};
 }
 
 // The actual Host factory/consumer statements with explicit stopping facility
@@ -74,6 +85,38 @@ test('failed selected Journal construction retains its attempt without fallback 
   assert.throws(()=>f.preparation.openRequestJournal('/original/requests',{}),
     {code:'HostJournalPreparationUnavailable'});
   assert.equal(calls,1);
+});
+
+test('ordinary canonical Journal uses the same one-attempt slot and exact Publisher receiver', async () => {
+  const publisher={},account={},options={},partial=new Error('CanonicalNativeOpenUnknown');
+  let oldOpens=0,valuesOpens=0,currentPublisher=0;
+  const view: JournalView={assertCurrent(){},close(){return {pending:false};},
+    openRequestJournal(){oldOpens++;return {};},
+    async closeValuesJournal(){return {pending:false};},
+    openValuesJournal(runtime, selectedPublisher, selectedAccount, selectedOptions){
+      assert.strictEqual(this,view);
+      assert.strictEqual(runtime,fixtureView.runtime);
+      assert.strictEqual(selectedPublisher,publisher);
+      assert.strictEqual(selectedAccount,account);
+      assert.strictEqual(selectedOptions,options);
+      valuesOpens++;
+      throw partial;
+    }};
+  const fixtureView=fixture(view,{assertCurrent(){currentPublisher++;}});
+  await fixtureView.preparation.prepareHostJournal();
+  view.openValuesJournal=()=>assert.fail('Cannot replace the captured ordinary constructor');
+  assert.throws(()=>fixtureView.preparation.openValuesJournal({},publisher,account),
+    {code:'HostJournalPreparationUnavailable'});
+  assert.equal(currentPublisher,0);
+  assert.throws(()=>fixtureView.preparation.openValuesJournal(fixtureView.runtime,publisher,account,options),
+    error=>error===partial);
+  assert.throws(()=>fixtureView.preparation.openRequestJournal('/original/requests',{}),
+    {code:'HostJournalPreparationUnavailable'});
+  assert.throws(()=>fixtureView.preparation.openValuesJournal(fixtureView.runtime,publisher,account),
+    {code:'HostJournalPreparationUnavailable'});
+  assert.equal(currentPublisher,1);
+  assert.equal(oldOpens,0);
+  assert.equal(valuesOpens,1);
 });
 
 test('actual selected Host assignment awaits its original opening flight without an unselected fallback',async()=>{

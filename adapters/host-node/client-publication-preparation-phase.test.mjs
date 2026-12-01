@@ -12,6 +12,9 @@ import {sourceFreeTaskPlan, sourceFreePlanOriginal, localContractLimits, localOu
   from './local-values-plan.mjs';
 import {resultOutputLimitFields} from '../host-common/result-output-limits.mjs';
 import {sourceEvidenceOriginalAccess} from '../connectors/duckdb/node/source-evidence-original.mjs';
+import * as clockRuntime from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import {runtimeCore} from '../host-common/runtime-core.mjs';
+const {selectLocalNodePublicationClock} = runtimeCore(clockRuntime).publicationControl;
 function get(file,name,context,property=false){const source=readFileSync(new URL(file,import.meta.url),'utf8'),ast=parse(source,{ecmaVersion:'latest',sourceType:'module'});let n;function walk(x){if(!x||typeof x!=='object')return;if(property?x.type==='Property'&&x.key?.name===name:x.type==='FunctionDeclaration'&&x.id?.name===name)n=property?x.value:x;for(const v of Object.values(x)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}}walk(ast);assert(n,name);const code=property?`${n.async?'async ':''}function(${n.params.map(p=>source.slice(p.start,p.end)).join(',')})${source.slice(n.body.start,n.body.end)}`:source.slice(n.start,n.end);return new Function(...Object.keys(context),`return ${code}`)(...Object.values(context));}
 const fail=code=>{throw Object.assign(new Error(code),{code});};
 test('publication phase manager relays the actual original Run without caller quote or holder',()=>{
@@ -82,6 +85,7 @@ test('funded source-free Tasks plan forwards its original publication owner and 
  const retention=Object.freeze({identity:'original-retention',wire:'original checked retention'});
  let issues=0,retentionIssues=0,captures=0,dataPolicy;
  const control={
+   selectLocalNodePublicationClock,
    prepareCheckedClientCompiledRun(actual,kind){assert.strictEqual(actual,prepared);assert.equal(kind,'tasks');return compiled;},
    defineCheckedClientCompiledRun(actual){assert.strictEqual(actual,compiled);return definition;},
    captureOriginalClientRunPlan(actual,body,run,limits){
@@ -97,8 +101,11 @@ test('funded source-free Tasks plan forwards its original publication owner and 
    issueProgramInitialRetention(publication,body,identity,policy,selection,dependencies,limits){
      assert.strictEqual(this,control);assert.strictEqual(publication,owner);assert.strictEqual(body,prepared);
      assert.strictEqual(identity,request);assert.strictEqual(policy,dataPolicy);assert.strictEqual(limits,localContractLimits);
-     assert.deepEqual(selection,{availableUntil:'2026-11-19T01:00:00.000Z',
-       deleteBy:'2026-11-19T02:00:00.000Z',metadataDeleteBy:'2026-11-26T00:00:00.000Z'});
+     const {original: clock, ...times} = selection;
+     assert.equal(typeof clock, 'object');
+     assert.deepEqual(times,{observedAt:'2026-11-19T00:00:00.000Z',retainUntil:undefined,
+       availableUntil:'2026-11-19T01:00:00.000Z',deleteBy:'2026-11-19T02:00:00.000Z',
+       extensionCeilingAt:'2026-11-26T00:00:00.000Z',metadataDeleteBy:'2026-11-26T00:00:00.000Z'});
      assert.deepEqual(dependencies.map(item=>item.kind),['retention_contract','metadata_retention_policy','clock_contract']);
      assert.equal(retentionIssues++,0);return retention;
    },
@@ -302,6 +309,7 @@ test('all original Source publication callers retain original evidence and funde
     let live = true, primary, retireOnGrow = false;
     const retired = Error('OriginalSourceRetiredDuringRetentionGrowth');
     const control = {
+      selectLocalNodePublicationClock,
       checkClientCompiledRunOwner(run, program) {assert.strictEqual(run, compiled); assert.strictEqual(program, prepared);},
       admitRunEvidence() {assert.fail('live original Source evidence admitted again');},
       seal() {assert.fail('selected managed caller cannot fall back to JS retention');},

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
@@ -6,6 +7,7 @@ import {spawnSync} from 'node:child_process';
 import test from 'node:test';
 import {runInNewContext} from 'node:vm';
 import {parse} from 'yaml';
+import {CLIENT_PACKAGES} from './packed-client-packages.mjs';
 
 const workflow = parse(readFileSync(new URL('../.github/workflows/performance-matrix.yml', import.meta.url), 'utf8'));
 function workflowInputDefaults() {
@@ -13,6 +15,13 @@ function workflowInputDefaults() {
     .map(([name, declaration]) => [name, declaration.default]));
 }
 const source = 'a'.repeat(40);
+const repository = 'example/actql';
+const sha = body => createHash('sha256').update(body).digest('hex');
+const collectorEnv = {GITHUB_REPOSITORY: repository, GITHUB_RUN_ID: '33', GITHUB_RUN_ATTEMPT: '2',
+  PACKAGE_EVENT_HEAD_SHA: source, NODE_RESULT: 'success', PYTHON_RESULT: 'success',
+  NODE_PACKAGE_RUN_ID: '11', NODE_PACKAGE_ARTIFACT_ID: '12', PYTHON_PACKAGE_RUN_ID: '21',
+  PYTHON_PACKAGE_ARTIFACT_ID: '22', PYTHON_PACKAGE_PRODUCER_JOB: 'Python wheels (darwin-arm64)'};
+
 function temporary(t) {
   const root = mkdtempSync(join(tmpdir(), 'actql-priority-ci-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
@@ -20,7 +29,7 @@ function temporary(t) {
 }
 function run(step, root, extra = {}) {
   return spawnSync('bash', ['-eo', 'pipefail', '-c', step.run], {
-    env: {...process.env, GITHUB_SHA: source, PACKAGE_BUILD_SOURCE_SHA: source, RUNNER_TEMP: root, ...extra},
+    env: {...process.env, GITHUB_SHA: source, PACKAGE_BUILD_SOURCE_SHA: source, RUNNER_TEMP: root, ...collectorEnv, ...extra},
     encoding: 'utf8', timeout: 5000, maxBuffer: 65536,
   });
 }
@@ -30,9 +39,40 @@ function put(path, value) {
 }
 
 function prioritySources(root, node = source, python = source) {
-  for (const [platform, sourceSha] of [['node', node], ['python', python]]) {
-    put(join(root, 'ordinary-priority', platform, 'source.json'), {sourceSha, eventHeadSha: source});
+  for (const [adapter, sourceSha] of [['node', node], ['python', python]]) {
+    const dir = join(root, 'ordinary-priority', adapter);
+    const originalPackageManifest = adapter === 'node' ? 'packed-client-packages.json' : 'cohort.json';
+    const manifest = adapter === 'node'
+      ? {revision: sourceSha, tarballs: Object.fromEntries(CLIENT_PACKAGES.map(name => [name, sha(name)]))}
+      : {source_sha: sourceSha, platform: 'darwin-arm64'};
+    const producer = adapter === 'node' ? {runId: '11', artifactId: '12', producerJobId: '17',
+      artifactName: `actql-client-packages-11-1-${sourceSha}`}
+      : {runId: '21', artifactId: '22', producerJobId: '27', adapter, producerJob: collectorEnv.PYTHON_PACKAGE_PRODUCER_JOB,
+        artifactName: 'python-wheel-acceptance-darwin-arm64-21-1'};
+    Object.assign(producer, {repository, eventHeadSha: source, attempt: 1, artifactDigest: 'sha256:' + sha(adapter)});
+    put(join(dir, 'producer.json'), producer);
+    put(join(dir, 'packages', originalPackageManifest), manifest);
+    put(join(dir, 'source.json'), {...producer, sourceSha, sourceTreeSha: 'c'.repeat(40),
+      manifestFile: originalPackageManifest, manifestSha256: sha(JSON.stringify(manifest))});
+    if (adapter === 'node') {
+      const packages = CLIENT_PACKAGES.map(name => {
+        const file = `actql-${name}-0.0.0-development.tgz`;
+        writeFileSync(join(dir, 'packages', file), name);
+        return {name: '@actql/' + name, file, bytes: Buffer.byteLength(name), sha256: manifest.tarballs[name]};
+      });
+      put(join(dir, 'packages/ordinary-operation-packages.json'), {sourceSha, packages});
+    }
   }
+}
+function measure(root, adapter, original) {
+  const directory = join(root, 'ordinary-priority', adapter);
+  const file = adapter === 'node' ? 'ordinary-operation-packages.json' : 'cohort.json';
+  Object.assign(original, {sourceSha: source, cohortSha256: sha(readFileSync(join(directory, 'packages', file)))});
+  put(join(directory, 'measurement/measurements.json'), original);
+}
+function joined(root) {
+  const {sourceSha, platforms} = JSON.parse(readFileSync(join(root, 'ordinary-priority/input.json')));
+  return {sourceSha, platforms};
 }
 
 test('priority collector lane reuses the package producer and exposes only explicit sample modes', () => {
@@ -49,7 +89,7 @@ test('priority collector lane reuses the package producer and exposes only expli
   assert.equal(job.steps[download].with['run-id'], '${{ inputs.package-run-id }}');
   assert.equal(job.steps[collect]['continue-on-error'], undefined);
   assert.equal(job.steps.at(-1).if, 'always()');
-  assert.equal(job.steps.at(-1).with.name, 'ordinary-node-priority-${{ github.sha }}');
+  assert.equal(job.steps.at(-1).with.name, 'ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
   assert.deepEqual(workflow.on.workflow_dispatch.inputs['priority-node-mode'].options, ['diagnostic', 'final']);
   assert.equal(workflow.on.workflow_call.inputs['priority-node-mode'].default, 'diagnostic');
   assert.equal(ci.on.workflow_dispatch.inputs.performance_priority_node_mode.default, 'diagnostic');
@@ -109,7 +149,7 @@ test('Python priority lane reuses the formal wheel producer without changing rel
   assert.equal(job.steps[download].with['run-id'], '${{ inputs.python-package-run-id }}');
   assert.equal(job.steps[collect]['continue-on-error'], undefined);
   assert.equal(job.steps.at(-1).if, 'always()');
-  assert.equal(job.steps.at(-1).with.name, 'ordinary-python-priority-${{ github.sha }}');
+  assert.equal(job.steps.at(-1).with.name, 'ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
   assert.deepEqual(workflow.on.workflow_dispatch.inputs['priority-python-mode'].options, ['diagnostic', 'final']);
   assert.equal(workflow.on.workflow_call.inputs['priority-python-mode'].default, 'diagnostic');
   assert.equal(ci.on.workflow_dispatch.inputs.performance_priority_python_mode.default, 'diagnostic');
@@ -194,8 +234,8 @@ test('ordinary priority assessment reuses both platform reports without replacin
   }
   const downloads = job.steps.filter(step => step.uses?.startsWith('actions/download-artifact@'));
   assert.equal(downloads.length, 2);
-  assert.equal(downloads[0].with.name, 'ordinary-node-priority-${{ github.sha }}');
-  assert.equal(downloads[1].with.name, 'ordinary-python-priority-${{ github.sha }}');
+  assert.equal(downloads[0].with.name, 'ordinary-node-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
+  assert.equal(downloads[1].with.name, 'ordinary-python-priority-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}');
   assert.equal(downloads[1].with['merge-multiple'], false);
   for (const step of downloads) {
     assert.equal(step.if, 'always()');
@@ -355,15 +395,65 @@ test('priority report join preserves original collector failures and raw metadat
     functional: [{passed: true}], controls: {unmatched: true}};
   const python = {sourceSha: source, operation: 'warm-result', firstFailure: null,
     cleanup: {closed: true}, rows: [{original: true}], unknown: null};
-  put(join(root, 'ordinary-priority/node/measurement/measurements.json'), node);
-  put(join(root, 'ordinary-priority/python/measurement/measurements.json'), python);
+  measure(root, 'node', node);
+  measure(root, 'python', python);
   const step = workflow.jobs['ordinary-priority-assessment'].steps.find(step => step.name === 'Join unchanged raw platform reports');
   assert.equal(step.if, 'always()');
   assert.equal(step['continue-on-error'], undefined);
-  const child = run(step, root);
+  const child = run(step, root, {NODE_RESULT: 'failure', PYTHON_RESULT: 'failure'});
   assert.equal(child.status, 0, child.stderr);
+  assert.deepEqual(joined(root), {sourceSha: source, platforms: {node: [node], python: [python]}});
   const input = JSON.parse(readFileSync(join(root, 'ordinary-priority/input.json')));
-  assert.deepEqual(input, {sourceSha: source, platforms: {node: [node], python: [python]}});
+  assert.deepEqual(input.collectorAttempt, {runId: '33', runAttempt: '2', eventHeadSha: source,
+    jobs: {node: 'failure', python: 'failure'}});
+  assert.equal(input.originals.node.collectorManifestSha256, node.cohortSha256);
+  assert.equal(input.originals.python.collectorManifestSha256, python.cohortSha256);
+});
+
+test('priority join retains the original ordered Node stream, including slow and failed samples', t => {
+  const root = temporary(t); prioritySources(root);
+  const directory = join(root, 'ordinary-priority/node/measurement');
+  const output = join(root, 'ordinary-priority/input.json');
+  const step = workflow.jobs['ordinary-priority-assessment'].steps.find(s => s.name === 'Join unchanged raw platform reports');
+  const samples = [
+    {iteration: 0, wallNs: 100, completed: true, verified: true},
+    {iteration: 1, wallNs: 900_000_000, completed: true, verified: true},
+    {iteration: 0, wallNs: 200, completed: false, verified: false, failure: {message: 'original refusal'}},
+  ];
+  const report = {mode: 'final', firstFailure: {operation: 'warm-result'}, latency: [
+    {operation: 'warm-select', samples: samples.slice(0, 2)},
+    {operation: 'warm-result', samples: samples.slice(2)},
+  ]};
+  measure(root, 'node', report);
+  const stream = join(directory, 'samples.jsonl');
+  const env = {NODE_RESULT: 'failure', PYTHON_RESULT: 'failure'};
+  function refuses(reason) {
+    const rejected = run(step, root, env);
+    assert.notEqual(rejected.status, 0);
+    assert.match(rejected.stderr, reason);
+    assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+  }
+  refuses(/Missing original Node priority sample stream/u);
+  const lines = report.latency.flatMap(({operation, samples}) =>
+    samples.map(sample => JSON.stringify({operation, ...sample}) + '\n'));
+  const exact = lines.join('');
+  for (const wrong of [[lines[1], lines[0], lines[2]].join(''), [lines[0], lines[2]].join(''),
+    exact.slice(0, -1), exact + lines[2]]) {
+    writeFileSync(stream, wrong);
+    refuses(/Node priority report differs from the original sample stream/u);
+    assert.equal(readFileSync(stream, 'utf8'), wrong);
+  }
+  writeFileSync(stream, exact);
+  const accepted = run(step, root, env);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  const input = JSON.parse(readFileSync(output));
+  assert.deepEqual(input.platforms.node, [report]);
+  assert.equal(input.originals.node.samplesSha256, sha(exact));
+  assert.equal(input.collectorAttempt.jobs.node, 'failure');
+  assert.equal(readFileSync(stream, 'utf8'), exact);
+  rmSync(output);
+  measure(root, 'node', {...report, latency: [...report.latency].reverse()});
+  refuses(/Foreign Node priority series order/u);
 });
 
 test('missing reports stay empty and malformed reports cannot become successful input', t => {
@@ -371,7 +461,7 @@ test('missing reports stay empty and malformed reports cannot become successful 
   const step = workflow.jobs['ordinary-priority-assessment'].steps.find(step => step.name === 'Join unchanged raw platform reports');
   assert.equal(run(step, root).status, 0);
   const path = join(root, 'ordinary-priority/input.json');
-  assert.deepEqual(JSON.parse(readFileSync(path)), {sourceSha: source, platforms: {node: [], python: []}});
+  assert.deepEqual(joined(root), {sourceSha: source, platforms: {node: [], python: []}});
   rmSync(path);
   const raw = join(root, 'ordinary-priority/node/measurement/measurements.json');
   mkdirSync(dirname(raw), {recursive: true});
@@ -384,17 +474,16 @@ test('unrelated release routes cannot add conditions or substitute priority evid
   const root = temporary(t); prioritySources(root);
   const node = {original: 'warm Node report'};
   const python = {original: 'warm Python select report'};
-  put(join(root, 'ordinary-priority/node/measurement/measurements.json'), node);
+  measure(root, 'node', node);
   put(join(root, 'ordinary-priority/node/measurement/cold-existing/measurements.json'), {unrelated: 'cold'});
-  put(join(root, 'ordinary-priority/python/measurement/measurements.json'), python);
+  measure(root, 'python', python);
   for (const operation of ['first-init', 'cold-existing', 'warm-status']) {
     put(join(root, `ordinary-priority/python/ordinary-python-${operation}-${source}/measurement/measurements.json`), {unrelated: operation});
   }
   const step = workflow.jobs['ordinary-priority-assessment'].steps.find(step => step.name === 'Join unchanged raw platform reports');
-  const child = run(step, root);
+  const child = run(step, root, {PYTHON_RESULT: 'failure'});
   assert.equal(child.status, 0, child.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'ordinary-priority/input.json'))),
-    {sourceSha: source, platforms: {node: [node], python: [python]}});
+  assert.deepEqual(joined(root), {sourceSha: source, platforms: {node: [node], python: [python]}});
 });
 
 test('full-release Python reports cannot replace a missing varied priority population', t => {
@@ -406,8 +495,7 @@ test('full-release Python reports cannot replace a missing varied priority popul
   const step = workflow.jobs['ordinary-priority-assessment'].steps.find(s => s.name === 'Join unchanged raw platform reports');
   const child = run(step, root);
   assert.equal(child.status, 0, child.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(root, 'ordinary-priority/input.json'))),
-    {sourceSha: source, platforms: {node: [], python: []}});
+  assert.deepEqual(joined(root), {sourceSha: source, platforms: {node: [], python: []}});
 });
 
 test('priority join rejects different adapter build sources despite matching workflow event identity', t => {
@@ -422,12 +510,97 @@ test('priority join rejects different adapter build sources despite matching wor
   assert.notEqual(run(step, root).status, 0, 'Missing Source proof cannot fall back to the workflow event');
 });
 
+test('the join refuses substituted manifests and replays a successful Python priority child and its raw sample stream', t => {
+  const root = temporary(t); prioritySources(root);
+  const job = workflow.jobs['ordinary-priority-assessment'];
+  const joinStep = job.steps.find(s => s.name === 'Join unchanged raw platform reports');
+  const assess = job.steps.find(s => s.name === 'Require the measured public priority checkpoint');
+  const directory = join(root, 'ordinary-priority/python/measurement');
+  const command = {pid: 17, cwd: directory, executable: join(root, 'venv/bin/python'), code: 0, startedNs: 1, endedNs: 9,
+    args: ['-I', '-B', join(root, 'scripts/benchmark-ordinary-processes.py'), '--sample', join(directory, 'priority-config.json')],
+    stdout: '', stderr: ''};
+  put(join(directory, 'priority.command.json'), command);
+  writeFileSync(join(directory, 'priority.stdout'), '');
+  writeFileSync(join(directory, 'priority.stderr'), '');
+  const stateId = join(directory, 'new-state');
+  put(join(directory, 'priority-config.json'), {venv: join(root, 'venv'), selection: 'priority-transition',
+    mode: 'final', stateId, resultPath: join(directory, 'priority-child.json')});
+  const sample = {iteration: 0, pid: 17, hostId: 'original-host', stateId, publicOperationId: 'sample',
+    wallNs: 2, cpuUserUs: 1, cpuSystemUs: 0, cpuScope: 'synthetic waited child', completed: true, verified: true};
+  const child = {pid: 17, hostId: 'original-host', stateId, environment: {python: '3.12.0'},
+    cleanup: {closed: true}, publicCallAttempts: {open: 1, close: 1}, savedOriginals: [],
+    priorityTiming: {openStartNs: 2, closedNs: 8},
+    firstQuery: {...sample, publicOperationId: 'first'}, latency: [{operation: 'warm-select', fixtureSha256: sha('fixture'), samples: [sample]}]};
+  put(join(directory, 'priority-child.json'), child);
+  const childSha256 = sha(JSON.stringify(child));
+  const durable = {childSha256, sourceSha: source};
+  put(join(directory, 'priority-durable-originals.json'), durable);
+  const originalStream = [JSON.stringify({operation: 'first-query', ...child.firstQuery}),
+    JSON.stringify({operation: 'warm-select', ...sample})].join('\n') + '\n';
+  const sampleFile = join(directory, 'priority-samples.jsonl');
+  writeFileSync(sampleFile, originalStream);
+  const report = {mode: 'final', observedEnvironment: child.environment, environmentSha256: sha(JSON.stringify(child.environment)),
+    historyProtocolSha256: sha('protocol'), command, firstQuery: child.firstQuery, priorityTiming: child.priorityTiming,
+    savedOriginals: [], cleanup: child.cleanup, publicCallAttempts: child.publicCallAttempts, durableOriginals: durable};
+  const {fixtureSha256} = child.latency[0];
+  const {environmentSha256, historyProtocolSha256} = report;
+  const cohortSha256 = sha(readFileSync(join(directory, '../packages/cohort.json')));
+  const binding = {cohortSha256, environmentSha256, historyProtocolSha256};
+  report.latency = [{...child.latency[0], ...binding, mode: 'final', firstQuery: child.firstQuery,
+    profiled: false, load: 'isolated', samples: [{...sample, ...binding, fixtureSha256}]}];
+  measure(root, 'python', report);
+  measure(root, 'node', {mode: 'final', environmentSha256: sha('node environment'),
+    historyProtocolSha256: sha('node protocol')});
+  let result = run(joinStep, root);
+  assert.equal(result.status, 0, result.stderr);
+  const output = join(root, 'ordinary-priority/input.json');
+  const {originals} = JSON.parse(readFileSync(output));
+  assert.equal(originals.python.childSha256, childSha256);
+  assert.equal(originals.python.samplesSha256, sha(originalStream));
+  const verified = run(assess, root);
+  assert.equal(verified.status, 1, verified.stderr);
+  assert.equal(JSON.parse(readFileSync(join(root, 'ordinary-priority/assessment.json'))).ordinaryOriginalsVerified, true);
+  rmSync(join(root, 'ordinary-priority/assessment.json'));
+  const otherAttempt = run(assess, root, {GITHUB_RUN_ATTEMPT: '3'});
+  assert.equal(otherAttempt.status, 2);
+  assert.match(otherAttempt.stderr, /joined priority report differs from the retained originals/u);
+  rmSync(output);
+  result = run(joinStep, root, {PYTHON_PACKAGE_ARTIFACT_ID: '99'});
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Foreign selected priority producer artifactId/u);
+  const firstTarball = join(root, 'ordinary-priority/node/packages', `actql-${CLIENT_PACKAGES[0]}-0.0.0-development.tgz`);
+  const tarBytes = readFileSync(firstTarball);
+  writeFileSync(firstTarball, Buffer.alloc(tarBytes.length, 1));
+  result = run(joinStep, root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Consumed Node tarball bytes changed/u);
+  writeFileSync(firstTarball, tarBytes);
+  writeFileSync(sampleFile, originalStream.replace('sample', 'copied'));
+  result = run(joinStep, root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Changed original Python priority sample stream/u);
+  writeFileSync(sampleFile, originalStream);
+  const derived = join(root, 'ordinary-priority/node/packages/ordinary-operation-packages.json');
+  const original = JSON.parse(readFileSync(derived));
+  original.packages[0].sha256 = sha('foreign archive');
+  put(derived, original);
+  measure(root, 'node', {mode: 'final'});
+  result = run(joinStep, root);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Consumed Node tarball differs from original/u);
+  assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+});
+
 test('checkpoint command propagates assessor failure without replacing full release checks', t => {
   const root = temporary(t);
   const job = workflow.jobs['ordinary-priority-assessment'];
   const step = job.steps.find(step => step.name === 'Require the measured public priority checkpoint');
   assert.equal(step.if, 'always()');
   assert.equal(step['continue-on-error'], undefined);
+  assert.equal(job.env.NODE_RESULT, '${{ needs.ordinary-node-priority.result }}');
+  assert.equal(job.env.PYTHON_RESULT, '${{ needs.ordinary-python-priority.result }}');
+  assert.equal(job.env.NODE_PACKAGE_ARTIFACT_ID, '${{ inputs.package-artifact-id }}');
+  assert.equal(job.env.PYTHON_PACKAGE_ARTIFACT_ID, '${{ inputs.python-package-artifact-id }}');
   const bin = join(root, 'bin'); mkdirSync(bin);
   const argv = join(root, 'argv.json');
   const node = join(bin, 'node');
@@ -451,12 +624,14 @@ test('controlled job executes the composed assessor on missing and failed origin
   assert.equal(missing.status, 1, missing.stderr);
   const incomplete = JSON.parse(readFileSync(output));
   assert.equal(incomplete.status, 'incomplete');
+  assert.equal(incomplete.ordinaryOriginalsVerified, true);
   assert.equal(incomplete.releaseAccepted, false);
   assert.equal(incomplete.fullPerformanceAccepted, false);
   rmSync(output);
+  rmSync(join(root, 'ordinary-priority/input.json'));
   const hash = 'b'.repeat(64);
-  put(join(root, 'ordinary-priority/node/measurement/measurements.json'), {
-    sourceSha: source, cohortSha256: hash, environmentSha256: hash,
+  measure(root, 'node', {
+    environmentSha256: hash,
     historyProtocolSha256: hash, executionPath: 'node-sdk',
     installedPayloadsUnchanged: false, packageFailure: 'changed after samples',
     firstFailure: {step: 'await original close'}, cleanup: {closed: false},
@@ -466,8 +641,28 @@ test('controlled job executes the composed assessor on missing and failed origin
   assert.equal(failed.status, 1, failed.stderr);
   const result = JSON.parse(readFileSync(output));
   assert.equal(result.status, 'failed');
+  assert.equal(result.ordinaryOriginalsVerified, true);
   assert(result.failures.some(reason => reason.includes('reported public/package/cleanup failure')));
   assert.equal(result.releaseAccepted, false);
+  rmSync(output);
+  const originalInput = join(root, 'ordinary-priority/input.json');
+  const bytes = readFileSync(originalInput);
+  const altered = JSON.parse(bytes);
+  altered.platforms.node[0].packageFailure = 'the combined report was replaced';
+  put(originalInput, altered);
+  const rebound = run(assess, root);
+  assert.equal(rebound.status, 2);
+  assert.match(rebound.stderr, /joined priority report differs from the retained originals/u);
+  assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+  writeFileSync(originalInput, bytes);
+  const originalNode = join(root, 'ordinary-priority/node/measurement/measurements.json');
+  const originalBody = readFileSync(originalNode);
+  writeFileSync(originalNode, Buffer.concat([originalBody, Buffer.from('\n')]));
+  const mutatedOriginal = run(assess, root);
+  assert.equal(mutatedOriginal.status, 2);
+  assert.match(mutatedOriginal.stderr, /joined priority report differs from the retained originals/u);
+  assert.throws(() => readFileSync(output), {code: 'ENOENT'});
+  writeFileSync(originalNode, originalBody);
   const closedAlternative = spawnSync(process.execPath,
     ['scripts/operation-performance.mjs', '--priority-transition',
       join(root, 'ordinary-priority/input.json'), '--native-sqlite-control', 'unused',

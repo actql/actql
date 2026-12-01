@@ -225,34 +225,18 @@ pub fn confirm_payload_reservation(
     Ok(durable) => durable
     Err(_) => return -31
   }
-  let committed = if record.confirmed {
-    @payload.confirm_committed_publication_payload_transition(
-      transition,
-      store,
-      material,
-      revision.to_int64(),
-      durable,
-    )
+  let acknowledgement = if record.confirmed {
+    @payload.ConfirmedSuccessorObserved(durable)
   } else {
-    match
-      @payload.commit_observed_publication_payload_transition(
-        transition,
-        store,
-        material,
-        revision.to_int64(),
-        durable,
-      ) {
-      Ok(original) => Ok(original)
-      Err(_) =>
-        @payload.confirm_committed_publication_payload_transition(
-          transition,
-          store,
-          material,
-          revision.to_int64(),
-          durable,
-        )
-    }
+    @payload.ReconciliationObserved(durable)
   }
+  let committed = @payload.acknowledge_publication_payload_transition(
+    transition,
+    store,
+    material,
+    revision.to_int64(),
+    acknowledgement,
+  )
   match committed {
     Err(_) => -32
     Ok(_) => {

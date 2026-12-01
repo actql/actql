@@ -1,4 +1,55 @@
 ///|
+/// A trusted SQLite Store reports a definite scoped index conflict only
+/// after its original write has rolled back. This binds that physical
+/// result before the first lookup point in the already entered Read.
+pub fn admit_publication_index_conflict(
+  nonce : Int64,
+  handle : Int,
+  publisher : Int,
+  current_configuration : Int,
+) -> Int {
+  guard selected(nonce) is Some(value) &&
+    value.publications.get(handle) is Some(record) else {
+    return -2
+  }
+  if record.lookup_closing || record.observation_closing || record.closing {
+    return -5
+  }
+  guard record.commit_finished &&
+    record.commit_index is Some(_) &&
+    !record.pending &&
+    !record.lookup_failed &&
+    !record.observation_failed &&
+    record.lookup_input is None &&
+    record.lookup_publisher is None &&
+    record.observation_input is None &&
+    !record.observation_checked else {
+    return -33
+  }
+  record.pending = true
+  let code = publication_observation_publisher(
+    value,
+    record,
+    publisher,
+    current_configuration,
+    None,
+    physical_commit=Some(DefiniteIndexConflict(())),
+  )
+  record.pending = false
+  if code != 0 {
+    return code
+  }
+  guard !record.lookup_closing &&
+    !record.observation_closing &&
+    !record.closing &&
+    record.lookup_publisher is None else {
+    return -33
+  }
+  record.lookup_publisher = Some(publisher)
+  0
+}
+
+///|
 /// Retain the original physically read index and its Store reference. Scope
 /// and lookup references come from the existing completed CommitPreparation;
 /// no Python comparison or publisher permission is accepted as a commit fact.
@@ -28,8 +79,8 @@ pub fn prepare_publication_lookup(
     record.observation_input is Some(_) {
     return -33
   }
-  if record.lookup_input is Some(original) &&
-    (original != input || record.lookup_publisher != Some(publisher)) {
+  if (record.lookup_input is Some(original) && original != input) ||
+    (record.lookup_publisher is Some(original) && original != publisher) {
     return -2
   }
   let auth = publication_observation_publisher(
@@ -38,6 +89,7 @@ pub fn prepare_publication_lookup(
     publisher,
     current_configuration,
     None,
+    fresh_sdk_transfer=record.lookup_input is None,
   )
   if auth != 0 {
     return auth
@@ -69,9 +121,7 @@ pub fn prepare_publication_lookup(
               "public_index_entry", wire, 1048576, 100000, 64,
             )
             is Ok(index) &&
-            commit.view_inspected_index_reference(view, identity, index, 0)
-            is Ok(_) &&
-            commit.view_inspected_index_reference(view, identity, index, 1)
+            commit.view_inspected_index_dependencies(view, identity, index)
             is Ok(_) else {
             record.pending = false
             record.lookup_failed = true
@@ -117,7 +167,7 @@ pub fn retire_publication_lookup(nonce : Int64, handle : Int) -> Int {
     .values()
     .any(child => {
       child.publication == handle &&
-      child.projection is Some(InspectedReference(_))
+      child.projection is Some(InspectedDependencies)
     }) {
     return -9
   }
