@@ -4,19 +4,24 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 // Hash normative JSON and independently authored preimages, not product output.
-const read = path => readFileSync(path, 'utf8');
-const json = path => JSON.parse(read(path));
-const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
+type Json = null | boolean | number | string | Json[] | {[key: string]: Json};
+type InstructionFixture = {expression_contract_cid: string;
+  cases: {source: Json; body: Record<string, Json>; canonical: string; bytes: number; cid: string}[]};
+type CallerTuple = [source: Json, cid: string, bytes: number];
+
+const read = (path: string) => readFileSync(path, 'utf8');
+const json = (path: string) => JSON.parse(read(path));
+const canonical = (value: Json): string => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
   : value !== null && typeof value === 'object' ? '{' + Object.keys(value).sort()
     .map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-const hasPin = (path, expected) => assert.ok(read(path).includes('"' + expected + '"'), path);
-const fixtureWire = (path, name) => {
+const cid = (value: Json) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+const hasPin = (path: string, expected: string) => assert.ok(read(path).includes('"' + expected + '"'), path);
+const fixtureWire = (path: string, name: string) => {
   const match = read(path).match(new RegExp('let ' + name + ' : String =\\s*\\n\\s*#\\|([^\\n]+)'));
   assert.ok(match, name);
   return match[1];
 };
-const fixtureBody = (path, name) => JSON.parse(fixtureWire(path, name));
+const fixtureBody = (path: string, name: string) => JSON.parse(fixtureWire(path, name));
 
 test('resident physical acquisition fixtures retain complete normative query dependencies', () => {
   const path = 'src/platform_native/remote_resident_source_compute_tests/source_compute_wbtest.mbt';
@@ -92,10 +97,10 @@ test('managed completion fixture pins the complete normative profile', () => {
 
 // Bind complete (authored source, CID, byte length) tuples, not textual CID
 // membership: a pin belonging to another request must not satisfy this check.
-const callerTuples = path => [...read(path).matchAll(
+const callerTuples = (path: string): CallerTuple[] => [...read(path).matchAll(
   /\(\s*("(?:\\.|[^"\\])*")\s*,\s*("(?:\\.|[^"\\])*")\s*,\s*(\d+),\s*\)/gu,
 )].map(([, source, pin, bytes]) => [JSON.parse(JSON.parse(source)), JSON.parse(pin), Number(bytes)]);
-const currentInstrTuples = fixture => fixture.cases.map(item => {
+const currentInstrTuples = (fixture: InstructionFixture): CallerTuple[] => fixture.cases.map(item => {
   // Preserve all historical request, graph, root and capacity witnesses. The
   // current caller intentionally uses the current normative expression body.
   const body = {...item.body, expression_contract_cid: cid(json('spec/contracts/actql-expressions.json'))};
@@ -106,7 +111,7 @@ test('INSTR and STRPOS fixtures retain the independent complete-fragment preimag
   const path = 'portability/corpus/translate-instr-identities.json';
   assert.equal(createHash('sha256').update(read(path)).digest('hex'),
     'f0d2dfe30ec14d858b22c321c141df68b8743bf01257282d7ae3bc075a149889');
-  const fixture = json(path);
+  const fixture = json(path) as InstructionFixture;
   assert.equal(fixture.cases.length, 4);
   for (const item of fixture.cases) {
     assert.equal(cid(item.body), item.cid);
@@ -127,13 +132,13 @@ test('INSTR and STRPOS fixtures retain the independent complete-fragment preimag
 });
 
 test('INSTR current caller binding refuses historical pins and cross-request substitution', () => {
-  const fixture = json('portability/corpus/translate-instr-identities.json');
+  const fixture = json('portability/corpus/translate-instr-identities.json') as InstructionFixture;
   const expected = currentInstrTuples(fixture);
   for (const mutate of [
-    tuples => {tuples[0][1] = fixture.cases[0].cid;},
-    tuples => {[tuples[0][1], tuples[1][1]] = [tuples[1][1], tuples[0][1]];},
-    tuples => {tuples[0][0] = fixture.cases[1].source;},
-    tuples => {tuples[0][2] += 1;},
+    (tuples: CallerTuple[]) => {tuples[0][1] = fixture.cases[0].cid;},
+    (tuples: CallerTuple[]) => {[tuples[0][1], tuples[1][1]] = [tuples[1][1], tuples[0][1]];},
+    (tuples: CallerTuple[]) => {tuples[0][0] = fixture.cases[1].source;},
+    (tuples: CallerTuple[]) => {tuples[0][2] += 1;},
   ]) {
     const candidate = structuredClone(expected);
     mutate(candidate);

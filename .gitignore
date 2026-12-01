@@ -7502,3 +7502,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/managed-retained/check.d.mts
 /proofs/relation-capacity/check.mjs
 /proofs/relation-capacity/check.d.mts
+
+/scripts/nonfrontend-contract-fixtures.test.mjs
+/scripts/nonfrontend-contract-fixtures.test.d.mts
