@@ -1,6 +1,6 @@
 // Tests the test oracle against independent SQLite facts, not a product Run.
 import assert from 'node:assert/strict';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {createCipheriv, createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
@@ -12,7 +12,7 @@ import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
 
 const files = [{path: 'one.jsonl', body: '{"id":1}\n'}];
 const ref = {namespaceId: 'namespace', authorityScopeCid: 'authority', runDefinitionCid: 'definition'};
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'file-store-oracle-'));
   t.after(() => rm(root, {recursive: true}));
   const ledgerRoot = join(root, 'state/effects/ledger'); await mkdir(ledgerRoot, {recursive: true});
@@ -60,7 +60,7 @@ async function fixture(t) {
 test('read-only oracle retains every receipt and excludes permitted Saved read audit', async t => {
   const {root, path} = await fixture(t), before = await readFile(path);
   const observed = await observeProjectFileStoreLedger(root, files);
-  assert.equal(observed.successfulStores, 1); assert.equal(observed.receipts.length, 1);
+  assert.equal(observed.successfulStores, 1); assert.equal(observed.receipts!.length, 1);
   assert.equal(observed.memberPreviews, 1); assert.deepEqual(await readFile(path), before);
   const attempts = observeProjectFileStoreAttempts(root, ref);
   const db = new DatabaseSync(join(root, 'requests/client-requests.sqlite3'));
@@ -96,11 +96,11 @@ test('Saved original snapshot detects new Source and refuses any Model attempt',
 });
 
 
-const canonical = value => value === null || typeof value !== 'object'
+const canonical = (value: unknown): string => value === null || typeof value !== 'object'
   ? JSON.stringify(value) : Array.isArray(value)
     ? '[' + value.map(canonical).join(',') + ']'
-    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
-const cid = text => 'sha256:' + createHash('sha256').update(text).digest('hex');
+    : '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}';
+const cid = (text: string | Uint8Array) => 'sha256:' + createHash('sha256').update(text).digest('hex');
 const originalCid = 'sha256:' + 'a'.repeat(64);
 const attempt = () => ({call_slot_cid: originalCid, semantic_request_cid: originalCid,
   batch_index: 0, page_index: 0, network_attempt: 1, outcome: 'captured',
@@ -110,7 +110,7 @@ const receipt = () => ({version: 'actql-lookup-attempt-receipt/0.1',
 
 // Independently encrypted observation facts only. This never opens a product
 // Host, issues a semantic receipt, grants authority or claims physical I/O.
-async function capturedFixture(t, bodies = [receipt()], {badTag = false, other = 'original'} = {}) {
+async function capturedFixture(t: TestContext, bodies: readonly unknown[] = [receipt()], {badTag = false, other = 'original'} = {}) {
   const root = await mkdtemp(join(tmpdir(), 'file-source-evidence-oracle-'));
   t.after(() => rm(root, {recursive: true}));
   const selected = {runDefinitionCid: 'sha256:' + '1'.repeat(64)};
@@ -136,7 +136,7 @@ async function capturedFixture(t, bodies = [receipt()], {badTag = false, other =
   for (const directory of ['publication/objects', 'publication/physical-holdings', 'checkpoints']) {
     await mkdir(join(root, directory), {recursive: true});
   }
-  const files = [
+  const files: [string, string | Buffer][] = [
     ['publication/store.json', JSON.stringify({store_authority_cid: storeAuthority})],
     ['checkpoints/private-evidence.key', key],
     ['publication/objects/' + objectCid.slice(7), envelope],
@@ -156,7 +156,7 @@ test('File Source oracle reads authenticated actual attempt records and freezes 
   assert.equal(observed.summary.capturedRunCid, f.capturedRunCid);
   assert.match(observed.summary.snapshotCid, /^sha256:[0-9a-f]{64}$/u);
   assert.equal(observed.snapshot.entries.length, 2);
-  assert.equal(observed.snapshot.entries.find(entry => entry.kind === 'request_values').wire, '{"other":"original"}');
+  assert.equal(observed.snapshot.entries.find(entry => entry.kind === 'request_values')!.wire, '{"other":"original"}');
   assert.throws(() => { observed.snapshot.entries[0].wire = '{}'; }, TypeError);
   assert.deepEqual(await observeProjectFileStoreSourceAcquisitions(f.root, f.ref, 65536), observed);
   assert.deepEqual(await f.snapshot(), before);

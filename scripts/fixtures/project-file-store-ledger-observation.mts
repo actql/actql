@@ -6,6 +6,22 @@ import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {observeProjectEffectDependencies} from './project-effect-dependency-observation.mjs';
 
+type Definition = Parameters<typeof observeProjectEffectDependencies>[1];
+type OriginalReference = Definition & {namespaceId: string; authorityScopeCid: string};
+type LedgerEntry = {logical_item_locator_cid: string; entry_cid: string; revision: number; entry_json: string};
+type LedgerHead = {logical_item_locator_cid: string; logical_request_scope_cid: string;
+  revision: number; entry_cid: string};
+type LedgerResponse = {logical_item_locator_cid: string; dispatch_entry_cid: string; logical_request_scope_cid: string;
+  status_code: number; response_bytes: {hex: string}; physical_sha256: string};
+type LedgerOutcome = {dispatch_entry_cid: string; logical_item_locator_cid: string; response_physical_sha256: string;
+  outcome_cid: string; outcome_json: string};
+type LedgerSnapshot = {effect_ledger_entries: LedgerEntry[]; effect_ledger_heads: LedgerHead[];
+  effect_ledger_responses: LedgerResponse[]; effect_ledger_batch_responses: unknown[];
+  effect_ledger_batch_members: unknown[]; effect_ledger_outcomes: LedgerOutcome[]};
+type StoreReply = {action: string; bytes: number; path: string; request_cid: string};
+type StoreReceipt = {version: string; typed_outcome: {state: string}; dispatch_entry_cid: string;
+  effect_preview_cid: string; effect_member_preview_cid: string};
+
 const tables = ['effect_ledger_entries', 'effect_ledger_heads',
   'effect_ledger_responses', 'effect_ledger_batch_responses',
   'effect_ledger_batch_members', 'effect_ledger_outcomes'];
@@ -13,7 +29,7 @@ const tables = ['effect_ledger_entries', 'effect_ledger_heads',
 // File reads use the captured lookup attempt chain, not the optional BigQuery
 // Job-original table below. Inspect the SAME authenticated completed capture;
 // the complete immutable snapshot also detects any cold-phase evidence change.
-export async function observeProjectFileStoreSourceAcquisitions(stateDir, ref, maximumBytes) {
+export async function observeProjectFileStoreSourceAcquisitions(stateDir: string, ref: Definition, maximumBytes: number) {
   const {summary, snapshot} = await observeProjectEffectDependencies(stateDir, ref, maximumBytes);
   const cid = /^sha256:[0-9a-f]{64}$/u;
   let receipts = 0, attempts = 0;
@@ -48,7 +64,7 @@ export async function observeProjectFileStoreSourceAcquisitions(stateDir, ref, m
     capturedRunCid: snapshot.capturedRunCid, snapshotCid: summary.snapshotCid}), snapshot});
 }
 
-export function observeProjectFileStoreAttempts(stateDir, ref) {
+export function observeProjectFileStoreAttempts(stateDir: string, ref: OriginalReference) {
   const requests = new DatabaseSync(join(stateDir, 'requests', 'client-requests.sqlite3'), {readOnly: true});
   let request, sources;
   try {
@@ -70,26 +86,27 @@ export function observeProjectFileStoreAttempts(stateDir, ref) {
     // Neither authored File case contains INFER. This fresh one-Run app must
     // have no Model scope, slot or attempt; read/delivery audit rows may grow.
     model = Object.fromEntries(['resume_model_scopes', 'resume_model_slots', 'resume_model_attempts']
-      .map(table => [table, checkpoints.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get().count]));
+      .map(table => [table, checkpoints.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get()!.count]));
     assert.deepEqual(model, {resume_model_scopes: 0, resume_model_slots: 0, resume_model_attempts: 0});
   } finally {checkpoints.close();}
   return {request: {...request}, sources: sources.map(row => ({...row})), model};
 }
 
-export async function observeProjectFileStoreLedger(stateDir, expectedFiles, {beforeApproval = false} = {}) {
+export async function observeProjectFileStoreLedger(stateDir: string, expectedFiles: readonly {path: string; body: string | Uint8Array}[],
+  {beforeApproval = false} = {}) {
   const path = join(stateDir, 'state', 'effects', 'ledger', 'effect-ledger.sqlite3');
   try {await access(path);} catch (error) {
-    if (beforeApproval && error.code === 'ENOENT') return {successfulStores: 0};
+    if (beforeApproval && (error as NodeJS.ErrnoException).code === 'ENOENT') return {successfulStores: 0};
     throw error;
   }
   const database = new DatabaseSync(path, {readOnly: true});
-  let snapshot;
+  let snapshot: LedgerSnapshot;
   try {
     snapshot = Object.fromEntries(tables.map(table => [table,
       database.prepare(`SELECT * FROM ${table}`).all().map(row =>
         Object.fromEntries(Object.entries(row).map(([key, value]) =>
           [key, value instanceof Uint8Array ? {hex: Buffer.from(value).toString('hex')} : value])))
-        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))]));
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))])) as unknown as LedgerSnapshot;
   } finally {database.close();}
   const responses = snapshot.effect_ledger_responses;
   assert.equal(snapshot.effect_ledger_batch_responses.length, 0);
@@ -105,10 +122,10 @@ export async function observeProjectFileStoreLedger(stateDir, expectedFiles, {be
   assert.equal(new Set(snapshot.effect_ledger_entries.map(row => row.logical_item_locator_cid)).size,
     expectedFiles.length);
   const expected = new Map(expectedFiles.map(file => [file.path, Buffer.byteLength(file.body)]));
-  const paths = [], members = new Set(), receipts = [];
+  const paths: string[] = [], members = new Set<string>(), receipts: {path: string; receipt: StoreReceipt}[] = [];
   for (const response of responses) {
     assert.equal(response.status_code, 200);
-    const value = JSON.parse(Buffer.from(response.response_bytes.hex, 'hex').toString('utf8'));
+    const value: StoreReply = JSON.parse(Buffer.from(response.response_bytes.hex, 'hex').toString('utf8'));
     assert.deepEqual(Object.keys(value).sort(), ['action', 'bytes', 'path', 'request_cid']);
     assert.equal(value.action, 'stored'); assert(expected.has(value.path));
     assert.equal(value.bytes, expected.get(value.path)); paths.push(value.path);
@@ -118,8 +135,8 @@ export async function observeProjectFileStoreLedger(stateDir, expectedFiles, {be
     assert.equal(dispatch.length, 1, 'Exactly one durable dispatch per original file');
     assert.equal(dispatch[0].entry_cid, response.dispatch_entry_cid);
     const head = snapshot.effect_ledger_heads.find(row =>
-      row.logical_item_locator_cid === response.logical_item_locator_cid);
-    const terminal = history.find(row => row.entry_cid === head.entry_cid);
+      row.logical_item_locator_cid === response.logical_item_locator_cid)!;
+    const terminal = history.find(row => row.entry_cid === head.entry_cid)!;
     assert.equal(terminal.revision, Math.max(...history.map(row => row.revision)));
     assert.equal(head.revision, terminal.revision);
     const entry = JSON.parse(terminal.entry_json);
@@ -127,11 +144,11 @@ export async function observeProjectFileStoreLedger(stateDir, expectedFiles, {be
     assert.equal(entry.canonical_request_cid, value.request_cid);
     assert.equal(head.logical_request_scope_cid, response.logical_request_scope_cid);
     const outcome = snapshot.effect_ledger_outcomes.find(row =>
-      row.dispatch_entry_cid === response.dispatch_entry_cid);
+      row.dispatch_entry_cid === response.dispatch_entry_cid)!;
     assert.equal(outcome.logical_item_locator_cid, response.logical_item_locator_cid);
     assert.equal(outcome.response_physical_sha256, response.physical_sha256);
     assert.equal(outcome.outcome_cid, entry.outcome_receipt_cid);
-    const receipt = JSON.parse(outcome.outcome_json);
+    const receipt: StoreReceipt = JSON.parse(outcome.outcome_json);
     assert.equal(receipt.version, 'actql-effect-row-outcome-receipt/0.1');
     assert.equal(receipt.typed_outcome.state, 'applied');
     assert.equal(receipt.dispatch_entry_cid, response.dispatch_entry_cid);

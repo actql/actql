@@ -7864,3 +7864,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/project-file-store-progress-observation.d.mts
 /scripts/project-file-store-progress-observation.test.mjs
 /scripts/project-file-store-progress-observation.test.d.mts
+/scripts/fixtures/project-file-store-ledger-observation.mjs
+/scripts/fixtures/project-file-store-ledger-observation.d.mts
+/scripts/project-file-store-ledger-observation.test.mjs
+/scripts/project-file-store-ledger-observation.test.d.mts
