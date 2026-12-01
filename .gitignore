@@ -7820,3 +7820,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/real-cross-connector-preview.d.mts
 /scripts/real-cross-connector-review.test.mjs
 /scripts/real-cross-connector-review.test.d.mts
+/scripts/initial-control-release-metadata.test.mjs
+/scripts/initial-control-release-metadata.test.d.mts
+/scripts/union-budget-failure-retention.test.mjs
+/scripts/union-budget-failure-retention.test.d.mts

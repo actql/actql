@@ -12,13 +12,18 @@ import {initialControlPackageOriginal, renderInitialControlPackageOriginal}
   from './initial-control-package-images.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
+type PackageMetadata = Parameters<typeof releasePackageMetadata>[0];
+type ImageFact = {path: string; sha256: string; npmRelease?: {version: string; bytes: number; sha256: string}};
+type FixtureInventory = {images: ImageFact[]; localReleaseVersion: string; publicNode: {releaseVersion: string};
+  packages: {releaseVersion: string}[]};
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-const cohort = admitCohort(JSON.parse(await readFile(new URL('../release/client-cohort.json', import.meta.url))));
-const hash = b => createHash('sha256').update(b).digest('hex');
-const wire = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
-const fact = (bytes, release) => ({bytes: bytes.length, sha256: hash(bytes),
+const cohort = admitCohort(JSON.parse(await readFile(new URL('../release/client-cohort.json', import.meta.url)) as unknown as string));
+const hash = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+const wire = (value: unknown) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
+const fact = (bytes: Buffer, release: Buffer) => ({bytes: bytes.length, sha256: hash(bytes),
   npmRelease: {bytes: release.length, sha256: hash(release), version: cohort.packageVersion}});
-const original = name => ({name: '@actql/' + name, version: '0.0.0-development', private: true,
+const original = (name: string): PackageMetadata & {files: string[]} => ({name: '@actql/' + name, version: '0.0.0-development', private: true,
   type: 'module', exports: './index.mjs', files: ['index.mjs'],
   ...(name === 'sdk' ? {dependencies: {'@actql/client-wire': '0.0.0-development'}} : {})});
 
@@ -33,8 +38,8 @@ test('the exact original and normal release metadata bytes are distinct admitted
   assert.equal(captured.sha256, hash(b)); assert.equal(captured.representation, 'release');
   await writeFile(file, a);
   assert.equal(source.captureInitialControlImageSource(file, expected).representation, 'source');
-  for (const changed of [wire({...JSON.parse(b), version: '0.0.3'}),
-    wire({...JSON.parse(b), exports: './foreign.mjs'}), Buffer.from(b.toString().replace('Apache-2.0', 'changed'))]) {
+  for (const changed of [wire({...JSON.parse(b as unknown as string), version: '0.0.3'}),
+    wire({...JSON.parse(b as unknown as string), exports: './foreign.mjs'}), Buffer.from(b.toString().replace('Apache-2.0', 'changed'))]) {
     await writeFile(file, changed);
     assert.throws(() => source.captureInitialControlImageSource(file, expected), {code: 'InitialControlImageChanged'});
   }
@@ -68,9 +73,9 @@ async function recipeFixture() {
   const scratch = await createOwnedScratch({parent: join(root, '_build'), prefix: 'release-image-cohort-',
     label: 'same original release image cohort'});
   const base = scratch.path, local = join(base, 'packages/local-node');
-  const put = async (p, bytes) => {await mkdir(dirname(join(base, p)), {recursive: true}); await writeFile(join(base, p), bytes);};
+  const put = async (p: string, bytes: string | Buffer) => {await mkdir(dirname(join(base, p)), {recursive: true}); await writeFile(join(base, p), bytes);};
   await put('release/client-cohort.json', wire(cohort));
-  const manifests = new Map();
+  const manifests = new Map<string, PackageMetadata>();
   for (const name of cohort.packages) {
     const metadata = original(name);
     if (name === 'local-node') {
@@ -99,20 +104,20 @@ async function recipeFixture() {
   await put('packages/local-node/_build/js/release/build/common/common.js', runtime);
   const rendered = renderInitialControlPackageOriginal({root: base, destination: local,
     inputs: {runtimeFiles: ['common/common.js']}, outputs});
-  const context = {module: {exports: undefined}}; runInNewContext(rendered.toString(), context);
-  const inventory = JSON.parse(JSON.stringify(context.module.exports.imageInventory));
+  const context: {module: {exports: {imageInventory: FixtureInventory} | undefined}} = {module: {exports: undefined}}; runInNewContext(rendered.toString(), context);
+  const inventory: FixtureInventory = JSON.parse(JSON.stringify(context.module.exports!.imageInventory));
   return {scratch, base, local, manifests, inventory, runtime, rendered};
 }
 
 test('the generator binds the one owned release cohort without altering any other image fact', async () => {
   const f = await recipeFixture();
-  const local = f.inventory.images.find(v => v.path === 'package.json');
-  const expected = wire(releasePackageMetadata(f.manifests.get('local-node'), 'local-node', cohort));
+  const local = f.inventory.images.find(v => v.path === 'package.json')!;
+  const expected = wire(releasePackageMetadata(f.manifests.get('local-node')!, 'local-node', cohort));
   assert.deepEqual(local.npmRelease, {version: cohort.packageVersion, bytes: expected.length, sha256: hash(expected)});
   assert.equal(f.inventory.localReleaseVersion, cohort.packageVersion);
   assert.equal(f.inventory.publicNode.releaseVersion, cohort.packageVersion);
   for (const p of f.inventory.packages) assert.equal(p.releaseVersion, cohort.packageVersion);
-  assert.equal(f.inventory.images.find(v => v.path.endsWith('common.js')).sha256, hash(f.runtime));
+  assert.equal(f.inventory.images.find(v => v.path.endsWith('common.js'))!.sha256, hash(f.runtime));
   f.scratch.passed();
 });
 
@@ -121,7 +126,7 @@ test('a normal staged cohort captures exact release images and refuses mixed or 
   await writeFile(join(f.local, initialControlPackageOriginal), f.rendered);
   const development = join(f.base, 'development'), staged = join(f.base, 'staged'), app = join(f.base, 'app');
   await mkdir(development); await mkdir(staged); await mkdir(join(app, 'node_modules/@actql'), {recursive: true});
-  const originals = new Map(), released = new Map();
+  const originals = new Map<string, Buffer>(), released = new Map<string, Buffer>();
   for (const name of cohort.packages) {
     const directory = join(f.base, 'packages', name);
     originals.set(name, await readFile(join(directory, 'package.json')));
@@ -145,7 +150,7 @@ test('a normal staged cohort captures exact release images and refuses mixed or 
       JSON.stringify(entry) + ',' + JSON.stringify(join(app, 'node_modules/@actql/node/selected-infer-startup.cjs')) + ');',
     'globalThis.originalNamespace=originalCustody.initializeHostNamespace();',
   ].join('\n'));
-  const run = body => {
+  const run = (body: string) => {
     return writeFile(entry, body).then(() => spawnSync(process.execPath, ['--require', preload, entry],
       {cwd: app, env: {PATH: process.env.PATH}, encoding: 'utf8', timeout: 30000}));
   };
@@ -153,11 +158,11 @@ test('a normal staged cohort captures exact release images and refuses mixed or 
   assert.equal(positive.error, undefined); assert.equal(positive.status, 0, positive.stderr);
   assert.equal(positive.stdout.trim(), 'coherent-release-images');
   const sdk = join(app, 'node_modules/@actql/sdk/package.json');
-  await writeFile(sdk, originals.get('sdk'));
+  await writeFile(sdk, originals.get('sdk')!);
   const mixed = await run('throw new Error("EntryMustNotRun");');
   assert.notEqual(mixed.status, 0); assert.match(mixed.stderr, /InitialControlPackageImageChanged/);
   assert.doesNotMatch(mixed.stderr, /EntryMustNotRun/);
-  const foreign = {...JSON.parse(released.get('sdk')), version: '0.0.3'};
+  const foreign = {...JSON.parse(released.get('sdk') as unknown as string), version: '0.0.3'};
   await writeFile(sdk, wire(foreign));
   const changed = await run('throw new Error("EntryMustNotRun");');
   assert.notEqual(changed.status, 0); assert.match(changed.stderr, /InitialControlImageChanged/);
