@@ -8517,3 +8517,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/js-action-binding-runtime.test.mjs
 /scripts/js-action-binding-runtime.test.d.mts
+/scripts/fixtures/packed-project-file-store-inventory.mjs
+/scripts/fixtures/packed-project-file-store-inventory.d.mts

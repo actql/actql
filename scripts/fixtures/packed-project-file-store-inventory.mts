@@ -8,6 +8,7 @@ import {userInfo} from 'node:os';
 import {types as nodeTypes} from 'node:util';
 import {setTimeout as delay} from 'node:timers/promises';
 import {open} from '@actql/node';
+import type {CheckpointSummary, RunReference, RunState} from '@actql/sdk';
 import {projectFileStoreRows101, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './project-file-store-inventory-cases.mjs';
 import {observeProjectFileStoreLedger, observeProjectFileStoreAttempts,
@@ -17,23 +18,109 @@ import {observeRecordApprovalDescriptors} from './record-approval/scoped-fds.fix
 import {workflowWorkObservation} from '../../adapters/host-node/fixtures/work-observation.fixture.mjs';
 import {projectFileStoreProgressObservation} from './project-file-store-progress-observation.mjs';
 
+type FileMember = Readonly<{path: string; body: string}>;
+type FileInventoryCase = Readonly<{
+  format: 'json' | 'sql';
+  source: string;
+  inputs: readonly FileMember[];
+  expectedFiles: readonly FileMember[];
+  expectedProjection: readonly object[];
+  expectedWrites: number;
+  expectedDefinitions: number;
+  resultName: string;
+}>;
+type FileStoreRow = Readonly<{path: string; content: {metadata: {content_cid: string}}}>;
+type Diagnostic = string | number | boolean | null | undefined | {[key: string]: Diagnostic};
+type Target = Awaited<ReturnType<typeof assertProjectFileStoreTargets>>[number];
+type Ledger = Awaited<ReturnType<typeof observeProjectFileStoreLedger>>;
+type SourceObservation = Awaited<ReturnType<typeof observeProjectFileStoreSourceAcquisitions>>;
+type RequestMemory = {retainedBytes: number; executionBytes: number};
+type WorkObserver = ReturnType<typeof workflowWorkObservation>;
+type Work = ReturnType<WorkObserver['forOriginal']> | ReturnType<WorkObserver['snapshot']>;
+
+type Handoff = Omit<FileInventoryCase, 'source' | 'inputs'> & {
+  case: string;
+  captureComplete: boolean;
+  approveComplete: boolean;
+  inputPaths: readonly string[];
+  authorization: {
+    accountConfiguration: string;
+    hostKey: {keyId: string; privateKey: string};
+    reviewers: readonly {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
+    reviewReaders: readonly string[];
+  };
+  ref?: RunReference;
+  runId?: string;
+  checkpointId?: string;
+  checkpoint?: CheckpointSummary;
+  reviewBase64?: string;
+  capturePid?: number;
+  approvePid?: number;
+  attempts?: ReturnType<typeof observeProjectFileStoreAttempts>;
+  ledger?: Ledger;
+  rows?: readonly unknown[];
+  targets?: readonly Target[];
+  sourceAcquisitionSummary?: SourceObservation['summary'];
+  sourceAcquisitionSnapshot?: SourceObservation['snapshot'];
+};
+
+type InventoryReport = {
+  case: string;
+  phase: string;
+  pid: number;
+  submits: number;
+  approvals: number;
+  firstClose: string;
+  firstCloseCalls: number;
+  complete: boolean;
+  diagnostics: {name: string; detail: Diagnostic}[];
+  phaseTiming?: ReturnType<typeof projectFileStoreProgressObservation>['data'];
+  requestMemory?: RequestMemory;
+  captureCompletionTimeoutMs?: number;
+  approvalCompletionTimeoutMs?: number;
+  captureState?: RunState;
+  zeroWritesBeforeApproval?: boolean;
+  review?: {checkpointCid: string; artifactCid: string; bytes: number; physicalDigest: string};
+  rows?: readonly unknown[];
+  ref?: RunReference;
+  resultName?: string;
+  runId?: string;
+  checkpointId?: string;
+  checkpointCid?: string;
+  primary?: Diagnostic;
+  workObservation?: Work;
+  aliveScopedFD?: {before: number; after: number};
+  sourceStarts?: number;
+  sourceOperationOriginals?: number;
+  sourceAttempts?: number;
+  newSourceAttempts?: number;
+  modelAttempts?: number;
+  sourceAcquisitionEvidence?: SourceObservation['summary'];
+  successfulStores?: number;
+  memberPreviews?: number;
+  newEffectCommits?: number;
+  targets?: readonly Target[];
+  originalInputsAndProgramAbsent?: boolean;
+  cleanup?: ReadonlyArray<{name?: unknown; code?: unknown; message?: unknown}>;
+};
+
 const [phase, caseId, handoffPath] = process.argv.slice(2);
 assert(['capture', 'approve', 'saved'].includes(phase)); assert(['rows101', 'members17'].includes(caseId));
 assert.equal(typeof handoffPath, 'string');
 const directory = process.cwd(), stateDir = join(directory, 'state');
 const sourceRoot = join(directory, 'source-data'), destinationRoot = join(directory, 'destination-data');
 const programPath = join(directory, 'program.actql');
-const report = {case: caseId, phase, pid: process.pid, submits: 0, approvals: 0,
+const report: InventoryReport = {case: caseId, phase, pid: process.pid, submits: 0, approvals: 0,
   firstClose: 'unobserved', firstCloseCalls: 0, complete: false, diagnostics: []};
-const save = (path, body) => writeFile(path, JSON.stringify(body, null, 2) + '\n', {mode: 0o600});
-const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const snapshot = value => JSON.parse(JSON.stringify(value));
-const diagnosticData = (value, depth = 12, budget = {nodes: 128}) => {
+const save = (path: string, body: unknown) => writeFile(path, JSON.stringify(body, null, 2) + '\n', {mode: 0o600});
+const digest = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+const snapshot = <Value,>(value: Value): Value => JSON.parse(JSON.stringify(value));
+const diagnosticData = (value: unknown, depth = 12, budget = {nodes: 128}): Diagnostic => {
   if (budget.nodes-- <= 0) return undefined;
   if (typeof value === 'string') return value.slice(0, 2048);
   if (value == null || typeof value === 'number' || typeof value === 'boolean') return value;
   if (depth === 0 || typeof value !== 'object') return undefined;
-  const result = {};
+  const result: Record<string, Diagnostic> = {};
   if (nodeTypes.isNativeError(value) && typeof value.stack === 'string') result.stack = value.stack.slice(0, 4096);
   for (const key of ['name', 'code', 'primaryCode', 'issueTag', 'nestedIssueTag', 'phase',
     'kind', 'message', 'primaryDiagnostic', 'cause', '$tag', '_0', '_1']) {
@@ -47,12 +134,12 @@ const diagnosticData = (value, depth = 12, budget = {nodes: 128}) => {
   return result;
 };
 const policyWire = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
-const absent = async path => assert.rejects(access(path), {code: 'ENOENT'});
-const generation = async path => {
+const absent = async (path: string) => assert.rejects(access(path), {code: 'ENOENT'});
+const generation = async (path: string) => {
   const value = await stat(path, {bigint: true});
-  return Object.fromEntries(['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].map(key => [key, String(value[key])]));
+  return Object.fromEntries((['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'] as const).map(key => [key, String(value[key])]));
 };
-export async function assertProjectFileStoreTargets(expected, destinationRoot) {
+export async function assertProjectFileStoreTargets(expected: readonly FileMember[], destinationRoot: string) {
   assert.deepEqual((await readdir(destinationRoot)).sort(), expected.map(file => file.path).sort());
   return Promise.all(expected.map(async file => {
     const path = join(destinationRoot, file.path), bytes = await readFile(path);
@@ -60,16 +147,17 @@ export async function assertProjectFileStoreTargets(expected, destinationRoot) {
     return {path: file.path, contentCid: digest(bytes), generation: await generation(path)};
   }));
 }
-export function assertProjectFileStoreRows(rows, original, caseId) {
+export function assertProjectFileStoreRows(rows: readonly object[], original: Pick<FileInventoryCase, 'expectedFiles' | 'expectedProjection'>, caseId: string) {
   assert.equal(rows.length, original.expectedProjection.length);
   // Listing metadata does not declare a path candidate key or a total order.
   // Compare all literal rows by path without adding an authored sort or
   // changing the actual full Result sequence retained for cold Saved.
+  const members = rows as readonly FileStoreRow[];
   const compared = caseId === 'rows101'
-    ? rows.toSorted((left, right) => left.path.localeCompare(right.path)) : rows;
+    ? members.toSorted((left, right) => left.path.localeCompare(right.path)) : members;
   const filesByPath = new Map(original.expectedFiles.map(file => [file.path, file]));
   for (let index = 0; index < compared.length; index++) {
-    const {content, ...fields} = compared[index];
+    const {content, ...fields} = compared[index]!;
     const expected = original.expectedProjection[index];
     assert.deepEqual(fields, caseId === 'members17'
       ? {...expected, media_type: 'application/x-ndjson'} : expected);
@@ -78,19 +166,23 @@ export function assertProjectFileStoreRows(rows, original, caseId) {
     assert.equal(content.metadata.content_cid, digest(Buffer.from(file.body)));
   }
 }
-const targets = expected => assertProjectFileStoreTargets(expected, destinationRoot);
-const inputsAbsent = async original => {
+const targets = (expected: readonly FileMember[]) => assertProjectFileStoreTargets(expected, destinationRoot);
+const inputsAbsent = async (original: Pick<Handoff, 'inputPaths'>) => {
   await absent(programPath);
   for (const path of original.inputPaths) await absent(join(sourceRoot, path));
   assert.deepEqual(await readdir(sourceRoot), []);
 };
-const selected = caseId === 'rows101' ? projectFileStoreRows101() : projectFileStoreMembers17();
+const selected = (caseId === 'rows101' ? projectFileStoreRows101() : projectFileStoreMembers17()) as FileInventoryCase;
 const timing = projectFileStoreProgressObservation({stateDir, destinationRoot,
   expectedFiles: selected.expectedFiles, instrumented: process.env.ACTQL_TEST_FILE_PROGRESS === '1'});
 report.phaseTiming = timing.data;
 const work = workflowWorkObservation({trackOriginal: true});
-let original, client, primary, attemptsBefore, ledgerBefore;
-const cleanup = [];
+let original!: Handoff;
+let client: Awaited<ReturnType<typeof open>> | undefined;
+let primary: unknown;
+let attemptsBefore: ReturnType<typeof observeProjectFileStoreAttempts> | undefined;
+let ledgerBefore: Ledger | undefined;
+const cleanup: unknown[] = [];
 try {
   if (phase === 'capture') {
     await mkdir(sourceRoot); await mkdir(destinationRoot);
@@ -112,9 +204,9 @@ try {
             connection: {all: true}, resource: {all: true}, operation: {any_of: ['effect']}, exclusions: []},
           {entry_id: 'read-write', outcome: 'allow', principal: {all: true},
             connection: {all: true}, resource: {all: true}, operation: {any_of: ['read', 'write']}, exclusions: []},
-        ]}), hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
+        ]}), hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}) as string},
         reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
-          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
+          publicKey: keys.publicKey.export({type: 'spki', format: 'pem'}) as string}],
         reviewReaders: [userInfo().username]}};
     await save(handoffPath, original);
   } else {
@@ -134,7 +226,7 @@ try {
       ledgerBefore = await observeProjectFileStoreLedger(stateDir, selected.expectedFiles);
       assert.deepEqual(ledgerBefore, original.ledger);
     }
-    attemptsBefore = observeProjectFileStoreAttempts(stateDir, original.ref);
+    attemptsBefore = observeProjectFileStoreAttempts(stateDir, original.ref!);
     assert.deepEqual(attemptsBefore, original.attempts);
   }
   // Each process reloads authored expectations, independently of the handoff or
@@ -145,7 +237,7 @@ try {
   report.requestMemory = {retainedBytes: budget, executionBytes: budget};
   timing.stamp('open-begin');
   client = await open({stateDir, installation: {observation: work.connection, authorization: {...original.authorization,
-    observe(name, detail) {
+    observe(name: string, detail: unknown) {
       if (['dispatch_failed', 'effect_preflight_failed', 'effect_start_failed', 'local_compute_failed'].includes(name)
           && report.diagnostics.length < 8) report.diagnostics.push({name, detail: diagnosticData(detail)});
     }},
@@ -170,7 +262,7 @@ try {
     const page = await client.checkpoints();
     const checkpoints = page.items.filter(item => item.kind === 'effect_set');
     assert.equal(checkpoints.length, 1);
-    const checkpoint = checkpoints[0];
+    const checkpoint = checkpoints[0]!;
     timing.stamp('review-begin');
     const review = await client.reviewCheckpoint(checkpoint, {maxBytes: 1024 * 1024});
     timing.stamp('review-end');
@@ -180,20 +272,20 @@ try {
     await writeFile(join(directory, 'checkpoint-review.json'), review.bytes, {flag: 'wx', mode: 0o600});
     report.review = {checkpointCid: review.checkpointCid, artifactCid: review.artifactCid,
       bytes: review.bytes.byteLength, physicalDigest: digest(review.bytes)};
-    original.checkpoint = snapshot(checkpoint); original.checkpointId = waiting.checkpoint.id;
+    original.checkpoint = snapshot(checkpoint); original.checkpointId = waiting.checkpoint!.id;
     original.runId = waiting.run_id; original.reviewBase64 = Buffer.from(review.bytes).toString('base64');
     await save(handoffPath, original);
   } else {
     timing.stamp('attach-begin');
-    run = await client.attach(original.ref); assert.deepEqual(run.ref, original.ref);
+    run = await client.attach(original.ref!); assert.deepEqual(run.ref, original.ref!);
     timing.stamp('attach-end');
     const state = await run.status();
     assert.equal(state.run_id, original.runId);
     if (phase === 'approve') {
       assert.equal(state.status, 'waiting_checkpoint');
-      assert.equal(state.checkpoint.id, original.checkpointId);
+      assert.equal(state.checkpoint!.id, original.checkpointId);
       timing.stamp('review-begin');
-      const review = await client.reviewCheckpoint(original.checkpoint, {maxBytes: 1024 * 1024});
+      const review = await client.reviewCheckpoint(original.checkpoint!, {maxBytes: 1024 * 1024});
       timing.stamp('review-end');
       assert.equal(Buffer.from(review.bytes).toString('base64'), original.reviewBase64,
         'The cold process must recover the identical sealed original review');
@@ -202,12 +294,12 @@ try {
       report.zeroWritesBeforeApproval = true;
       report.approvals++;
       timing.stamp('resolve-begin');
-      const resolution = await client.resolveCheckpoints([{checkpoint: original.checkpoint, decision: 'approved'}], {
+      const resolution = await client.resolveCheckpoints([{checkpoint: original.checkpoint!, decision: 'approved'}], {
         signer: {keyId: 'reviewer', reviewerId: 'reviewer', authorityScopeCid: run.ref.authorityScopeCid,
-          sign: bytes => sign(null, bytes, original.authorization.hostKey.privateKey)}});
+          sign: (bytes: Uint8Array) => sign(null, bytes, original.authorization.hostKey.privateKey)}});
       timing.stamp('resolve-end');
       await save(join(directory, 'approval.json'), resolution);
-      assert.equal(resolution.results.length, 1); assert.equal(resolution.results[0].status, 'committed');
+      assert.equal(resolution.results.length, 1); assert.equal(resolution.results[0]!.status, 'committed');
       timing.stamp('window-start');
       // This is a bounded functional completion wait, not a latency SLA.
       // The 101 independent durable writes retain their full timing samples.
@@ -233,13 +325,13 @@ try {
   }
   report.ref = run.ref; report.resultName = original.resultName;
   report.runId = original.runId; report.checkpointId = original.checkpointId;
-  report.checkpointCid = original.checkpoint.checkpointCid;
+  report.checkpointCid = original.checkpoint!.checkpointCid;
 } catch (error) {
   primary = error; report.primary = diagnosticData(error);
   timing.stamp('terminal-or-abort');
   await timing.failure();
 } finally {
-  report.ref ??= original?.ref; report.workObservation = original?.ref ? work.forOriginal(original.ref) : work.snapshot();
+  report.ref ??= original?.ref; report.workObservation = original?.ref ? work.forOriginal(original.ref!) : work.snapshot();
   report.firstClose = client === undefined ? 'not-attempted' : 'pending';
   timing.stamp('close-pending');
   try {await save(join(dirname(handoffPath), `${caseId}-${phase}.pending.json`), report);}
@@ -257,15 +349,16 @@ try {
     assert.deepEqual(report.aliveScopedFD, {before: 0, after: 0});
   } catch (error) {cleanup.push(error);}
   if (primary === undefined && cleanup.length === 0) try {
-    report.workObservation = work.forOriginal(original.ref);
+    report.workObservation = work.forOriginal(original.ref!);
     assert.equal(report.workObservation.complete, true);
     assert.equal(report.workObservation.modelCallStarts, 0);
-    assert.equal(report.workObservation.totals.modelCallStarts, 0);
+    const totals = (report.workObservation as Extract<Work, {totals: object}>).totals;
+    assert.equal(totals.modelCallStarts, 0);
     report.sourceStarts = report.workObservation.sourceAcquisitionStarts;
-    assert.equal(report.workObservation.totals.sourceAcquisitionStarts, report.sourceStarts);
+    assert.equal(totals.sourceAcquisitionStarts, report.sourceStarts);
     if (phase === 'capture' && caseId === 'rows101') assert.equal(report.sourceStarts, 1);
     else assert.equal(report.sourceStarts, 0, 'Cold approval and Saved never reacquire completed Sources');
-    const attempts = observeProjectFileStoreAttempts(stateDir, original.ref);
+    const attempts = observeProjectFileStoreAttempts(stateDir, original.ref!);
     // The optional request-Journal table records remote job originals. Local
     // File lookup attempts live in the authenticated captured dependency DAG.
     report.sourceOperationOriginals = attempts.sources.length;
@@ -275,14 +368,14 @@ try {
       assert.deepEqual(attempts, attemptsBefore, 'Cold phases preserve the SAME original acquisitions');
     }
     if (caseId === 'rows101') {
-      const source = await observeProjectFileStoreSourceAcquisitions(stateDir, original.ref,
+      const source = await observeProjectFileStoreSourceAcquisitions(stateDir, original.ref!,
         projectFileStoreInventoryAcceptance.budgetBytes);
       assert.equal(source.summary.receipts, 1);
       assert.equal(source.summary.attempts, selected.inputs.length);
       report.sourceAcquisitionEvidence = source.summary;
       report.sourceAttempts = source.summary.attempts;
       report.newSourceAttempts = report.sourceAttempts -
-        (phase === 'capture' ? 0 : original.sourceAcquisitionSummary.attempts);
+        (phase === 'capture' ? 0 : original.sourceAcquisitionSummary!.attempts);
       if (phase === 'capture') {
         original.sourceAcquisitionSummary = source.summary;
         original.sourceAcquisitionSnapshot = source.snapshot;
@@ -322,7 +415,10 @@ try {
     await save(handoffPath, original);
     report.complete = true;
   } catch (error) {cleanup.push(error);}
-  report.cleanup = cleanup.map(error => ({name: error?.name, code: error?.code, message: error?.message}));
+  report.cleanup = cleanup.map(error => {
+    const failure = error as {name?: unknown; code?: unknown; message?: unknown} | undefined;
+    return {name: failure?.name, code: failure?.code, message: failure?.message};
+  });
   try {await save(join(dirname(handoffPath), `${caseId}-${phase}.observation.json`), report);}
   catch (error) {cleanup.push(error);}
 }
