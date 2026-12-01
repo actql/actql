@@ -60,11 +60,18 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     assert(staged.files.some(entry => entry.path === 'source/' + path && entry.digest === hash(tree.read(path))));
   }
   const inventoryOutputs = pipelineTypeScriptEmits(tree, 'inventory');
-  assert.deepEqual(inventoryOutputs.map(entry => entry.path), [
+  const emittedPaths = new Set(inventoryOutputs.map(entry => entry.path));
+  assert.equal(emittedPaths.size, inventoryOutputs.length);
+  for (const path of [
     ...inventoryBoundaries.flatMap(({path}) => [path, path.slice(0, -4) + '.d.mts']),
     ...authoredSessionStems.flatMap(stem => [stem + '.mjs', stem + '.d.mts']),
-  ]);
+  ]) assert(emittedPaths.has(path), `Missing staged proof output: ${path}`);
   for (const {path, bytes, mode} of inventoryOutputs) {
+    const source = path.replace(/(?:\.d\.mts|\.mjs)$/u, '.mts');
+    assert(tree.entries.has(source), `Missing tracked proof source: ${source}`);
+    assert(inputs.inputs.files.some(entry => entry.path === source && entry.digest === hash(tree.read(source))));
+    assert(emittedPaths.has(source.slice(0, -4) + '.mjs'));
+    assert(emittedPaths.has(source.slice(0, -4) + '.d.mts'));
     assert(!inputs.inputs.files.some(entry => entry.path === path));
     assert(!tree.entries.has(path));
     assert.deepEqual(readFileSync(join(sourceRoot, path)), bytes);
