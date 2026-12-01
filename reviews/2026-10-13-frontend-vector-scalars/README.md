@@ -61,8 +61,8 @@ is included.
 The independent grammar/Values vectors in `preimages/` preserve the prior
 source, Program, Values dependencies, numerical contracts and resolved limits.
 The new source rules reidentify grammar-bound compilation/Run bodies only.
-`vector-scalar-identity-oracle.mjs` hashes authored/retained bytes and normative
-contracts; it imports no product compiler or canonicalizer. Canonical generated
+The rollout oracle hashed authored/retained bytes and normative contracts
+independently of the product compiler and canonicalizer. Canonical generated
 vectors come from the existing generator and are not independent expectations.
 
 `scripts/fixtures/vector-scalar-source-input.mjs` prepares 12 positive controls
