@@ -6363,3 +6363,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/first-m1-public-process.test.d.mts
 /scripts/fixtures/first-m1-public-process.mjs
 /scripts/fixtures/first-m1-public-process.d.mts
+
+# TypeScript output for Run Host Core numeric profile test.
+/packages/run-host-core/numeric-profile.test.mjs
+/packages/run-host-core/numeric-profile.test.d.mts

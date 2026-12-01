@@ -6,10 +6,10 @@ import {admitEnvironment, admitProfileSelection, prepare, compileValues,
   issueAllowedRun, issueSourceFreeRunDefinition, issueSourceFreeRunMaterials,
   privateRunDefinition, prepareEffect, compileEffect, issueAllowedEffectRun,
   issueEffectRunDefinition, issueEffectRunMaterials, admitEffectRunMaterials,
-  privateEffectCompilationWires} from './index.mjs';
-import {createWorkersFiniteRuntime} from './dist/workers_finite.js';
+  privateEffectCompilationWires, type ProfileSelection} from './index.mjs';
+import {createWorkersFiniteRuntime} from '@actql/run-host-core/workers-finite';
 
-const read = path => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 const environmentWire = read('packages/sdk/fixtures/values.environment.json').trimEnd();
 const environmentCid = JSON.parse(environmentWire).evidence_bundle_cid;
 // Independent installed profile identity, not a value observed from execution.
@@ -24,7 +24,7 @@ const document = (operation = 'sum') => JSON.stringify({version: 'actql/0.1',
   ], results: {rows: {from: 'grouped', fields: ['total']}}}],
   results: {answer: {from: {stage: 'main', result: 'rows'}}}});
 
-function configuration(profile) {
+function configuration(profile?: string) {
   const aoa = JSON.parse(read('spec/contracts/actql-aoa.json'));
   const valueLimits = {max_nodes: 10000, max_text_bytes: 100000, max_depth: 100, max_work: 100000};
   return {
@@ -68,7 +68,7 @@ test('numeric profile selection is explicit, closed and detached', () => {
   for (const profile of [undefined, null, true, '', 'sha256:123', 'sha256:' + 'A'.repeat(64)]) {
     assert.throws(() => admitProfileSelection({numericProfileCid: profile}), /InvalidRunHostProfileSelection/);
     assert.throws(() => admitEnvironment(environmentWire, environmentCid,
-      {rela: true, numericProfileCid: profile}), /InvalidRunHostEnvironment/);
+      {rela: true, numericProfileCid: profile} as ProfileSelection), /InvalidRunHostEnvironment/);
   }
 });
 
@@ -98,7 +98,7 @@ test('separate production Worker unit restores the original numeric Run only wit
   assert.ok(host.prepare(text));
   const restored = host.admitMaterials(wire, before.cid);
   assert.ok(restored.preparation && restored.admission && restored.definition);
-  assert.notEqual(restored.preparation.program, prepared, 'only serialized bytes cross link units');
+  assert.notEqual((restored.preparation as {program?: unknown}).program, prepared, 'only serialized bytes cross link units');
   assert.throws(() => host.admitMaterials(wire, 'sha256:' + 'c'.repeat(64)), /MoonBitHostFailure/);
   const unavailable = createWorkersFiniteRuntime(20, configuration()).host;
   assert.ok(unavailable.prepare(document('count')));
@@ -107,7 +107,7 @@ test('separate production Worker unit restores the original numeric Run only wit
   assert.throws(() => createWorkersFiniteRuntime(21, configuration('sha256:' + 'a'.repeat(64))), /MoonBitHostFailure/);
   for (const malformed of [undefined, null, true, 'sha256:123', 'sha256:' + 'A'.repeat(64)]) {
     const invalid = configuration();
-    invalid.environment.numeric_profile_cid = malformed;
+    invalid.environment.numeric_profile_cid = malformed as string | undefined;
     assert.throws(() => createWorkersFiniteRuntime(22, invalid), /InvalidWorkersFiniteInstallation/);
   }
   assert.deepEqual(privateRunDefinition(definition), before, 'restoration never changes the original Run');
@@ -129,7 +129,7 @@ test('Effect materials retain the same explicit numeric selection without issuin
     expiresAt: '2099-01-01T00:00:00.000Z'});
   const definition = issueEffectRunDefinition(allowed, 'numeric-effect-scope', 'original-effect-run',
     '2026-10-23T00:00:00.000Z', '2098-01-01T00:00:00.000Z');
-  const retained = {format: 'json', document: text, environment, environmentWire: wireEnvironment};
+  const retained = {format: 'json' as const, document: text, environment, environmentWire: wireEnvironment};
   const materials = issueEffectRunMaterials(allowed, definition, retained);
   const original = privateRunDefinition(definition);
   const restored = admitEffectRunMaterials(materials, original.cid, admitProfileSelection(selectedProfiles));
