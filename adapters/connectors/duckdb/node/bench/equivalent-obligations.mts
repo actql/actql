@@ -12,14 +12,86 @@ import {equivalentExecutionCapacity} from './equivalent-capacity.mjs';
 import {equivalentAcquisitionMetadata} from
   './equivalent-acquisition-metadata.mjs';
 
+import type {DuckDBConnection} from '@duckdb/node-api';
+import type {LocalRetainedStore} from '../../../../store-local/files.mjs';
+type PhysicalResultLimits = Readonly<{max_rows: number; max_cells: number; max_nodes: number; max_text_bytes: number}>;
+type RowWireLimits = Readonly<{max_columns: number; max_order_work: number; max_bytes: number; max_nodes: number; max_depth: number}>;
+type TransportColumnLimits = Readonly<{max_bytes: number; max_nodes: number; max_columns: number; max_rows: number; max_text_bytes: number}>;
+type GuardMeasureLimits = Readonly<{max_work: number; max_bytes: number; max_nodes: number; max_depth: number}>;
+type LedgerUsage = Readonly<Record<string, bigint | number> & {
+  held_bytes: bigint; reserved_retention_bytes: bigint; reserved_execution_bytes: bigint;
+}>;
+export type DemandUsage = Readonly<{rows: number; field_bytes: bigint; predicate_bytes: bigint; physical_work: number; physical_bytes: number; physical_nodes: number; true_rows: number}>;
+export type FinishReceipt = Readonly<{_0: string; _1: string | undefined; _2: number; _4: number;
+  _5: Readonly<{work: number; bytes: number; nodes: number; records: boolean}>}>;
+export type ObligationRuntime = Readonly<{
+  obligationRetention(bytes: bigint): unknown;
+  obligationReserveOutput(owner: unknown, bytes: number, metadata: number): unknown;
+  obligationHoldOutput(reservation: unknown, bytes: number, metadata: number): unknown;
+  obligationRetentionUsage(owner: unknown): LedgerUsage;
+  obligationRetentionReleased(owner: unknown): unknown;
+  obligationExecution(bytes: bigint, database: bigint, scratch: bigint, tasks: number): unknown;
+  obligationExecutionTaskBegin(owner: unknown): unknown;
+  obligationExecutionTaskFinish(owner: unknown): unknown;
+  obligationExecutionUsage(owner: unknown): LedgerUsage;
+  obligationExecutionReleased(owner: unknown): unknown;
+  obligationBegin(names: readonly string[], kinds: number[], nullable: boolean[], physical: PhysicalResultLimits,
+    canonical: RowWireLimits, transport: TransportColumnLimits, budget: unknown, records: boolean,
+    retain: boolean, identity: boolean, metadataBytes: number): unknown;
+  obligationBudget(work: number, bytes: number, nodes: number, rows: number, ceiling: number): unknown;
+  obligationAppend(stream: unknown, rows: number, columns: string): unknown;
+  obligationFinish(stream: unknown): unknown;
+  obligationReuseMeasurement(summary: unknown, budget: unknown): boolean;
+  obligationComparison(stream: unknown, column: string, rhs: string, ceiling: number, limits: GuardMeasureLimits,
+    resolve: boolean): unknown;
+  obligationComparisonFinish(comparison: unknown, column: number): unknown;
+}>;
+type FixtureSelection = Pick<ReturnType<typeof retainedCase>, 'workload' | 'layout' | 'rows'>;
+type Stage = 'capture' | 'a' | 'b' | 'c' | 'join' | 'count';
+type ScanOptions = {
+  retain?: boolean; identity?: boolean; records?: boolean; maxRows?: number;
+  comparisons?: readonly {consumer: Stage; rhs: number; chargeFieldResolution?: boolean}[];
+  outputReservation?: unknown;
+};
+type LedgerReport = Record<string, string | number>;
+type StageReport = {
+  stage: Stage; rows: number; cid: string; bytes: number; milliseconds: number;
+  parameterInsertRows: number; reusedMeasurements: number; metadataAllowanceBytes: number;
+  metadataActualBytes: number; comparisonDemand?: LedgerReport;
+};
+type Accounting = {
+  nativeSemanticRows: number; nativeSemanticCells: number; nativeSemanticBytes: number;
+  jsMaterializedCells: number; identityPasses: number; identityPreimageBytes: number; retainedStoreBytes: number;
+  measuredGuardWork: number; measuredGuardBytes: number; measuredGuardNodes: number;
+  reusedGuardWork: number; reusedGuardBytes: number; reusedGuardNodes: number;
+  comparisonWork: number; comparisonBytes: number; comparisonNodes: number;
+};
+type Report = {
+  caseId: string; status: 'diagnostic-completed'; acceptanceEligible: false; comparator: 'independent-obligation-assembly';
+  executionMs: number; validationMs: number; warmMs: number; validationRows: number; validationCid: string;
+  stages: StageReport[]; acquisitionEvidenceMetadata: ReturnType<typeof equivalentAcquisitionMetadata>;
+  holding: ReturnType<LocalRetainedStore['status']>; retentionLedger: LedgerReport; executionLedger: LedgerReport;
+  accounting: Readonly<Accounting & {
+    logicalGuardWork: number; logicalGuardBytes: number; logicalGuardNodes: number; domains: Readonly<Record<string, string>>;
+  }>;
+  capacity: {
+    independentRetention: {limitBytes: number; fileReservedBytes: number;
+      metadataAllowanceBytes: number; metadataActualBytes: number; scope: string};
+    execution: {limitBytes: number; configuredEngineBytes: number; scratchBytes: number; admittedBytes: number; scope: string};
+    conformance: 'registered-fixture-bounded';
+  };
+  missing: string[];
+  releasedExecutionLedger?: LedgerReport; releasedRetentionLedger?: LedgerReport; cleanupMs?: number;
+};
+
 const runtime = new URL('../../../../../_build/js/release/build/benchmark_obligations/benchmark_obligations.js',
   import.meta.url);
 
-export async function runEquivalentObligations(fixture, database, directory, suppliedSignal) {
+export async function runEquivalentObligations(fixture: FixtureSelection, database: string, directory: string, suppliedSignal?: AbortSignal) {
   const f = retainedCase(fixture.workload, fixture.layout, fixture.rows);
   const l = f.limits;
   const started = performance.now();
-  const moon = await import(runtime.href);
+  const moon: ObligationRuntime = await import(runtime.href);
   const retention = checked(moon.obligationRetention(1073741824n));
   const executionCapacity = equivalentExecutionCapacity(f);
   const execution = checked(moon.obligationExecution(
@@ -28,7 +100,7 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     executionCapacity.scratchBytes,
     f.workload === workloads[1] ? 4 : 3,
   ));
-  const accounting = {
+  const accounting: Accounting = {
     nativeSemanticRows: 0,
     nativeSemanticCells: 0,
     nativeSemanticBytes: 0,
@@ -55,9 +127,10 @@ export async function runEquivalentObligations(fixture, database, directory, sup
   assertBoundedVectorRuntime();
   const signal = suppliedSignal ? AbortSignal.any([suppliedSignal, AbortSignal.timeout(l.timeoutMs)])
     : AbortSignal.timeout(l.timeoutMs);
-  let store, instance, connection, transaction = false, primary, report;
+  let store: LocalRetainedStore | undefined, instance: DuckDBInstance | undefined, connection: DuckDBConnection | undefined, transaction = false, primary: unknown, report: Report | undefined;
   let acquisitionEvidenceMetadata;
-  const stages = [], completed = new Map();
+  type Scan = Awaited<ReturnType<typeof scan>>;
+  const stages: StageReport[] = [], completed = new Map<Stage, Scan & {names: readonly string[]}>();
   const run = Object.freeze({});
   const check = () => signal.throwIfAborted();
   const interrupt = () => connection?.interrupt();
@@ -69,24 +142,24 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     max_columns: l.maxColumns, max_rows: 2048, max_text_bytes: l.batchBytes};
   const physical = {max_rows: l.intermediateRows, max_cells: l.intermediateRows * l.maxColumns,
     max_nodes: l.cumulativeValueNodes, max_text_bytes: l.cumulativeValueTextBytes};
-  const kind = name => name === 'payload' && f.layout === 'text-1024' ? 1 : 0;
+  const kind = (name: string) => name === 'payload' && f.layout === 'text-1024' ? 1 : 0;
   // The registered field names are ASCII. The product's receipt order is the
   // canonical UTF-16 field order, which JavaScript's default sort shares here.
   const sourceFields = [...f.fields].sort();
-  const quote = name => '"' + name.replaceAll('"', '""') + '"';
-  const list = names => names.map(quote).join(', ');
-  const boundedSql = sql => {
+  const quote = (name: string) => '"' + name.replaceAll('"', '""') + '"';
+  const list = (names: readonly string[]) => names.map(quote).join(', ');
+  const boundedSql = (sql: string) => {
     assert(Buffer.byteLength(sql) <= executionCapacity.maxSqlBytes,
       'equivalent SQL exceeds admitted scratch');
     return sql;
   };
-  const exec = async sql => {
+  const exec = async (sql: string) => {
     check();
-    await connection.run(boundedSql(sql));
+    await connection!.run(boundedSql(sql));
     check();
   };
-  async function scan(sql, names, guardBudget, {retain = false, identity = true, records = false,
-    maxRows = l.intermediateRows, comparisons = [], outputReservation} = {}) {
+  async function scan(sql: string, names: readonly string[], guardBudget: unknown, {retain = false, identity = true, records = false,
+    maxRows = l.intermediateRows, comparisons = [], outputReservation}: ScanOptions = {}) {
     check();
     const stream = checked(moon.obligationBegin(names, names.map(kind), names.map(() => false),
       {...physical, max_rows: maxRows, max_cells: maxRows * names.length}, wire, transport,
@@ -100,9 +173,12 @@ export async function runEquivalentObligations(fixture, database, directory, sup
           max_nodes: l.cumulativeValueNodes, max_depth: 64},
         chargeFieldResolution))]));
     if (retain) assert(outputReservation, 'output capacity must precede native execution');
-    const writer = retain ? store.reserve(l.representationBytes) : undefined;
+    const writer = retain ? store!.reserve(l.representationBytes) : undefined;
     if (writer) await writer.start();
-    const result = await connection.stream(boundedSql(sql));
+    const result = await connection!.stream(boundedSql(sql)) as Awaited<ReturnType<DuckDBConnection['stream']>> & {
+      columnType(index: number): Parameters<typeof physicalType>[0];
+      fetchChunk(): Promise<import('@duckdb/node-api').DuckDBDataChunk | null>;
+    };
     assert.deepEqual(result.columnNames(), names);
     const types = names.map((name, index) => {
       const type = physicalType(result.columnType(index));
@@ -133,12 +209,12 @@ export async function runEquivalentObligations(fixture, database, directory, sup
         accounting.nativeSemanticCells += rows * names.length;
         accounting.nativeSemanticBytes += Buffer.byteLength(transportText);
         accounting.jsMaterializedCells += rows * names.length;
-        const text = checked(moon.obligationAppend(stream, rows, transportText));
+        const text = checked(moon.obligationAppend(stream, rows, transportText)) as string;
         if (writer && text) await writer.append(text);
         chunks++;
       }
     }
-    const receipt = checked(moon.obligationFinish(stream));
+    const receipt = checked(moon.obligationFinish(stream)) as FinishReceipt;
     accounting.measuredGuardWork += receipt._5.work;
     accounting.measuredGuardBytes += receipt._5.bytes;
     accounting.measuredGuardNodes += receipt._5.nodes;
@@ -153,8 +229,8 @@ export async function runEquivalentObligations(fixture, database, directory, sup
       fields: Object.freeze([...names]),
       measurement: receipt._5, body, chunks, demands});
   }
-  let sourceValidation;
-  async function stage(name, query, names, inputs) {
+  let sourceValidation: Scan | undefined;
+  async function stage(name: Stage, query: string, names: string[], inputs: Stage[]) {
     const before = performance.now(), ownBudget = budget();
     if (name !== 'capture') checked(moon.obligationExecutionTaskBegin(execution));
     // Declared bounded metadata allowance, not an observation of heap/RSS.
@@ -164,7 +240,7 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     let reusedMeasurements = 0;
     for (const input of inputs) {
       const producer = completed.get(input);
-      assert(producer?.run === run && producer.body.available(), 'foreign or expired input');
+      assert(producer?.run === run && producer.body!.available(), 'foreign or expired input');
       assert(producer.rows <= l.intermediateRows, 'input row guard');
       // Same immutable table and successful initial content admission; do not
       // import it again or recompute its content hash for the new consumer.
@@ -179,27 +255,27 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     }
     if (name === 'join') {
       // Preflight the complete intermediate occurrence, not the final count.
-      const result = await connection.runAndReadAll('SELECT COALESCE(SUM(l.n * r.n), 0)::HUGEINT AS pairs FROM (SELECT id, COUNT(*)::HUGEINT n FROM bench_a GROUP BY id) l JOIN (SELECT id, COUNT(*)::HUGEINT n FROM bench_b GROUP BY id) r USING (id)');
+      const result = await connection!.runAndReadAll('SELECT COALESCE(SUM(l.n * r.n), 0)::HUGEINT AS pairs FROM (SELECT id, COUNT(*)::HUGEINT n FROM bench_a GROUP BY id) l JOIN (SELECT id, COUNT(*)::HUGEINT n FROM bench_b GROUP BY id) r USING (id)');
       check();
-      assert(result.getRowObjects()[0].pairs <= BigInt(l.intermediateRows), 'join output guard');
+      assert((result.getRowObjects()[0].pairs as bigint) <= BigInt(l.intermediateRows), 'join output guard');
     }
     await exec(`CREATE TEMP TABLE bench_${name} AS ${query}`);
-    const comparisons = name === 'capture' ? [{consumer: 'a', rhs: 0}, {consumer: 'b', rhs: 0}]
+    const comparisons: ScanOptions['comparisons'] = name === 'capture' ? [{consumer: 'a', rhs: 0}, {consumer: 'b', rhs: 0}]
       : name === 'a' && f.workload !== workloads[1] ? [{consumer: 'c', rhs: 0}] : [];
     const output = await scan(`SELECT ${list(names)} FROM bench_${name} ORDER BY rowid`, names,
       ownBudget, {retain: true, comparisons, outputReservation,
         records: name === 'capture'});
     const demandInput = name === 'capture' ? sourceValidation
       : ['a', 'b', 'c'].includes(name) ? completed.get(inputs[0]) : undefined;
-    let demand;
+    let demand: DemandUsage | undefined;
     if (demandInput) {
       assert(demandInput.run === run && demandInput.demands.has(name), 'missing exact input demand');
-      demand = checked(moon.obligationComparisonFinish(demandInput.demands.get(name), output.rows));
+      demand = checked(moon.obligationComparisonFinish(demandInput.demands.get(name), output.rows)) as DemandUsage;
       accounting.comparisonWork += demand.physical_work;
       accounting.comparisonBytes += demand.physical_bytes;
       accounting.comparisonNodes += demand.physical_nodes;
     }
-    const comparisonDemand = demand && Object.fromEntries(
+    const comparisonDemand = demand && Object.fromEntries<string | number>(
       Object.entries(demand).map(([key, value]) =>
         [key, typeof value === 'bigint' ? value.toString() : value]),
     );
@@ -229,7 +305,7 @@ export async function runEquivalentObligations(fixture, database, directory, sup
       metadata,
     }));
     if (name !== 'capture') checked(moon.obligationExecutionTaskFinish(execution));
-    stages.push({stage: name, rows: output.rows, cid: output.cid, bytes: output.bytes,
+    stages.push({stage: name, rows: output.rows, cid: output.cid!, bytes: output.bytes,
       milliseconds: performance.now() - before, parameterInsertRows: 0,
       reusedMeasurements, metadataAllowanceBytes: metadataBytes,
       metadataActualBytes, comparisonDemand});
@@ -257,8 +333,8 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     await stage('capture', `SELECT ${list(names)} FROM records WHERE id > ${f.minimum} ORDER BY rowid`, names, []);
     acquisitionEvidenceMetadata = equivalentAcquisitionMetadata(
       f,
-      validation,
-      completed.get('capture'),
+      validation as typeof validation & {cid: string},
+      completed.get('capture') as Scan & {cid: string},
     );
     await stage('a', `SELECT ${list(names)} FROM bench_capture WHERE id >= 0 ORDER BY rowid`, names, ['capture']);
     await stage('b', `SELECT ${list(names)} FROM bench_capture WHERE id >= 0 ORDER BY rowid`, names, ['capture']);
@@ -278,11 +354,11 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     const warmMs = stages.filter(stage => stage.stage !== 'capture')
       .reduce((sum, stage) => sum + stage.milliseconds, 0);
     const expected = f.identity(); // Independent oracle is not execution work.
-    assert.equal(final.cid, expected.rowsCid); assert.equal(final.rows, expected.rows);
+    assert.equal(final!.cid, expected.rowsCid); assert.equal(final!.rows, expected.rows);
     report = {caseId: f.id, status: 'diagnostic-completed', acceptanceEligible: false,
       comparator: 'independent-obligation-assembly', executionMs, validationMs,
       warmMs,
-      validationRows: validation.rows, validationCid: validation.cid, stages,
+      validationRows: validation.rows, validationCid: validation.cid!, stages,
       acquisitionEvidenceMetadata,
       holding: store.status(), retentionLedger: ledgerReport(),
       executionLedger: executionLedgerReport(),
@@ -324,7 +400,7 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     signal.removeEventListener('abort', interrupt);
     const cleanupStarted = performance.now();
     await settleObligationRun(primary, [
-      ['rollback', async () => { if (transaction) await connection.run('ROLLBACK'); }],
+      ['rollback', async () => { if (transaction) await connection!.run('ROLLBACK'); }],
       ['connection-close', () => connection?.closeSync()],
       ['instance-close', () => {
         instance?.closeSync();
@@ -345,5 +421,5 @@ export async function runEquivalentObligations(fixture, database, directory, sup
     ]);
     if (report) report.cleanupMs = performance.now() - cleanupStarted;
   }
-  return Object.freeze(report);
+  return Object.freeze(report!);
 }

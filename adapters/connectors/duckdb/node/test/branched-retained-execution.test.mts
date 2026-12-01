@@ -17,6 +17,45 @@ import {createLocalRetainedStore} from '../../../../store-local/files.mjs';
 import {installLocalRetainedStore} from
   '../../../../local-node/retained-store.mjs';
 
+type FixtureRuntime = Readonly<{
+  strategyFixtureCreate(...inputs: string[]): object;
+  strategyFixtureAcquisition(fixture: object): unknown;
+  strategyFixtureOpen(fixture: object, source: unknown): boolean;
+  strategyFixtureModuleSubset(fixture: object, module: number): object;
+  strategyFixtureRetainedLocalSubset(fixture: object): object;
+  strategyFixtureCid(fixture: object, task: number): string;
+}>;
+type Catalog = {
+  evidence_bundle_cid: string;
+  host_policy_profile: {capacity: Record<string, number>};
+};
+type Field = {
+  type: 'array' | 'number' | 'object' | 'string';
+  nullable: boolean;
+  fields?: Record<string, Field>;
+  items?: Field;
+  max_items?: number;
+};
+type ValuesStep = {
+  as: string;
+  values: {
+    schema: Record<string, Field>;
+    rows: ({id: number; origin: string} & Record<string, unknown>)[];
+  };
+};
+type Step = {as: string; from?: string; select?: string[]; [operation: string]: unknown};
+type Stage = {
+  id: string;
+  inputs: Readonly<Record<string, {connector: string; resource: string} |
+    {result: {stage: string; result: string}}>>;
+  steps: Step[];
+  results: {r: {from: string; fields: string[]}};
+};
+type ValuesStage = Stage & {steps: [ValuesStep]};
+type Execution = Awaited<ReturnType<typeof runCapturedInternalStrategy>>;
+type Writer = ReturnType<Awaited<ReturnType<typeof createLocalRetainedStore>>['reserve']>;
+type FinalUsage = Readonly<{heldBytes: bigint; reservedExecutionBytes: bigint}>;
+
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 const queryLimits = {
   maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
@@ -32,15 +71,15 @@ test('retained Relation forks execute bounded ranking and row transforms',
       'src/connectors/duckdb/host_node',
       'src/connectors_builtin_node',
     ], {cwd: root});
-    const fixture = await import(pathToFileURL(join(root,
-      '_build/js/release/build/connectors/duckdb/conformance/conformance.js')));
+    const fixture: FixtureRuntime = await import(pathToFileURL(join(root,
+      '_build/js/release/build/connectors/duckdb/conformance/conformance.js')) as URL & string);
     const catalogs = await readFile(join(root,
       'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
     const catalog = catalogs.slice(catalogs.indexOf(
       'fn query_amount_nullable_catalog'))
       .match(/query_catalog_from_wire\(\s*("(?:[^"\\]|\\.)*")\s*,\s*expected="([^"]+)"/);
     assert(catalog);
-    const args = [JSON.parse(catalog[1]), catalog[2],
+    const args = [JSON.parse(catalog[1]) as string, catalog[2],
       ...await pinnedEngineContracts(root),
       await readFile(join(root, 'spec/contracts/actql-query-acquisition.json'),
         'utf8'),
@@ -48,7 +87,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
         'utf8'),
       await readFile(join(root, 'spec/contracts/actql-query-two-receipt.json'),
         'utf8')];
-    const analyticEnvironment = JSON.parse(args[0]);
+    const analyticEnvironment = JSON.parse(args[0]) as Catalog;
     Object.assign(analyticEnvironment.host_policy_profile.capacity, {
       max_analytic_frame_memberships: 10000,
       max_analytic_input_wire_bytes: 10000,
@@ -61,7 +100,8 @@ test('retained Relation forks execute bounded ranking and row transforms',
     analyticEnvironment.evidence_bundle_cid = canonicalHash(analyticBody);
     const analyticArgs = [canonical(analyticEnvironment),
       analyticEnvironment.evidence_bundle_cid, ...args.slice(2)];
-    const base = {
+    const base: {version: string; id: string; params: unknown;
+      stages: [Stage, ValuesStage, ValuesStage, Stage, Stage]; results: unknown} = {
       version: 'actql/0.1', id: 'p',
       params: {minimum: {type: 'number', nullable: false}},
       stages: [
@@ -69,7 +109,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
           steps: [{filter: 'id > $minimum', as: 'filtered'},
             {select: ['id'], as: 'captured'}],
           results: {r: {from: 'captured', fields: ['id']}}},
-        ...['l', 'r'].map((id, index) => ({
+        ...['l', 'r'].map<ValuesStage>((id, index) => ({
           id, inputs: {}, steps: [{values: {
             schema: {id: {type: 'number', nullable: false},
               origin: {type: 'string', nullable: false}},
@@ -77,7 +117,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
               ({id: value, origin: id})),
           }, as: 'out'}],
           results: {r: {from: 'out', fields: ['id', 'origin']}},
-        })),
+        })) as [ValuesStage, ValuesStage],
         {id: 'crossed', inputs: {
           l: {result: {stage: 'l', result: 'r'}},
           r: {result: {stage: 'r', result: 'r'}},
@@ -122,7 +162,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
       ['inner-join-child', false, false],
       ['window-group', false, false],
       ['partitioned-top-k', false, false],
-    ]) {
+    ] as const) {
       const program = structuredClone(base);
       if (name === 'partitioned-top-k') {
         const right = program.stages[2];
@@ -130,7 +170,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
       }
       if (['watermark', 'json-pick', 'unpivot', 'unnest', 'pivot']
         .includes(name)) {
-        for (const stage of program.stages.slice(1, 3)) {
+        for (const stage of program.stages.slice(1, 3) as ValuesStage[]) {
           if (name === 'watermark') {
             stage.steps[0].values.schema.time = {
               type: 'number', nullable: false,
@@ -368,7 +408,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
         ...fixtureArgs, JSON.stringify(program));
       const capture = await runNativeHostQuery(grant,
         fixture.strategyFixtureAcquisition(prepared), queryLimits);
-      let execution;
+      let execution: Execution | undefined;
       try {
         assert.equal(fixture.strategyFixtureOpen(prepared, capture.source()),
           true, name);
@@ -377,15 +417,15 @@ test('retained Relation forks execute bounded ranking and row transforms',
           duckdb: new Proxy({}, {get() { assert.fail('unused DuckDB'); }}),
         });
         assert.equal(execution.status, 'host-tasks-completed',
-          `${name}: ${inspect(execution.failure?.cause ?? execution.failure,
+          `${name}: ${inspect((execution.failure as {cause?: unknown} | undefined)?.cause ?? execution.failure,
             {depth: 8})}`);
       } finally {
         await execution?.close();
         capture.close();
         if (execution) {
           assert.equal(await execution.cleanup(), true);
-          assert.equal(execution.usage().heldBytes, 0n);
-          assert.equal(execution.usage().reservedExecutionBytes, 0n);
+          assert.equal((execution.usage() as FinalUsage).heldBytes, 0n);
+          assert.equal((execution.usage() as FinalUsage).reservedExecutionBytes, 0n);
         }
       }
       if (name === 'combined' || name === 'lag' ||
@@ -405,7 +445,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
           maxFrameBytes: 1024 * 1024,
         });
         const configuration = installLocalRetainedStore((_key, bytes) => {
-          let writer;
+          let writer: Writer | undefined;
           let closed = false;
           return Object.freeze({
             status: () => ({reservedBytes: writer && !closed ? bytes : 0,
@@ -415,7 +455,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
             async cleanup() { await writer?.cleanupHandle?.retry?.(); },
           });
         });
-        let retainedExecution;
+        let retainedExecution: Execution | undefined;
         try {
           assert.equal(fixture.strategyFixtureOpen(retained,
             retainedCapture.source()), true);
@@ -423,7 +463,7 @@ test('retained Relation forks execute bounded ranking and row transforms',
             fixture.strategyFixtureRetainedLocalSubset(retained),
             {local: configuration});
           assert.equal(retainedExecution.status, 'host-tasks-completed',
-            inspect(retainedExecution.failure?.cause, {depth: 8}));
+            inspect((retainedExecution.failure as {cause?: unknown} | undefined)?.cause, {depth: 8}));
           assert.deepEqual(retainedExecution.completed.map(item => item.task),
             [1, 2, 3, 4]);
           assert(retainedExecution.completed.every(item =>
@@ -435,8 +475,8 @@ test('retained Relation forks execute bounded ranking and row transforms',
           await retainedExecution?.close();
           if (retainedExecution) {
             assert.equal(await retainedExecution.cleanup(), true);
-            assert.equal(retainedExecution.usage().heldBytes, 0n);
-            assert.equal(retainedExecution.usage().reservedExecutionBytes, 0n);
+            assert.equal((retainedExecution.usage() as FinalUsage).heldBytes, 0n);
+            assert.equal((retainedExecution.usage() as FinalUsage).reservedExecutionBytes, 0n);
           }
           store.close();
           await store.cleanup();

@@ -44,12 +44,12 @@ test('independent assembly validates hashes and holds every named boundary witho
       assert.deepEqual(result.acquisitionEvidenceMetadata.nativeResult.receivedFields,
         workload === workloads[2] ? [...fixture.fields].sort() : ['id']);
       assert(result.warmMs > 0 && result.warmMs <= result.executionMs);
-      assert.equal(result.stages.at(-1).cid, fixture.identity().rowsCid);
+      assert.equal(result.stages.at(-1)!.cid, fixture.identity().rowsCid);
       assert.equal(result.stages.length, workload === workloads[1] ? 5 : 4);
       for (const stage of result.stages) {
         if (['capture', 'a', 'b', 'c'].includes(stage.stage)) {
-          assert.equal(stage.comparisonDemand.true_rows, stage.rows);
-          assert.equal(stage.comparisonDemand.rows,
+          assert.equal(stage.comparisonDemand!.true_rows, stage.rows);
+          assert.equal(stage.comparisonDemand!.rows,
             stage.stage === 'capture' ? fixture.rows : fixture.cardinalities.capture);
         }
       }
@@ -97,9 +97,9 @@ test('independent assembly validates hashes and holds every named boundary witho
         BigInt(result.capacity.independentRetention.metadataActualBytes));
       assert.equal(BigInt(result.executionLedger.reserved_execution_bytes),
         BigInt(result.capacity.execution.admittedBytes));
-      assert.equal(result.releasedRetentionLedger.held_bytes, '0');
-      assert.equal(result.releasedRetentionLedger.reserved_retention_bytes, '0');
-      assert.equal(result.releasedExecutionLedger.reserved_execution_bytes,
+      assert.equal(result.releasedRetentionLedger!.held_bytes, '0');
+      assert.equal(result.releasedRetentionLedger!.reserved_retention_bytes, '0');
+      assert.equal(result.releasedExecutionLedger!.reserved_execution_bytes,
         '0');
       assert((await readdir(directory)).every(name => /^source-\d-[a-z0-9-]+.duckdb$/.test(name)));
       if (i === 0 && layout === 'narrow') {
@@ -124,11 +124,11 @@ test('independent assembly validates hashes and holds every named boundary witho
     const controller = new AbortController();
     let finished = false, observedWriter = false;
     const outcome = runEquivalentObligations(fixture, database, directory, controller.signal)
-      .then(value => ({value}), error => ({error})).finally(() => { finished = true; });
+      .then<{value: unknown; error?: never}, {value?: never; error: unknown}>(value => ({value}), error => ({error})).finally(() => { finished = true; });
     while (!finished) {
       const stores = (await readdir(directory)).filter(name => name.startsWith('actql-retained-'));
       for (const name of stores) {
-        const files = await readdir(join(directory, name)).catch(error => {
+        const files = await readdir(join(directory, name)).catch((error: NodeJS.ErrnoException): string[] => {
           if (error.code === 'ENOENT') return [];
           throw error;
         });
@@ -176,7 +176,7 @@ test('Store construction failure enters the common settlement boundary',
       await writeFile(invalidParent, 'occupied');
       await assert.rejects(
         runEquivalentObligations(fixture, database, invalidParent),
-        error => error.code === 'ENOTDIR',
+        error => (error as NodeJS.ErrnoException).code === 'ENOTDIR',
       );
       assert.deepEqual((await readdir(directory)).sort(),
         ['not-a-directory', 'source.duckdb']);
@@ -215,7 +215,7 @@ test('filesystem replacement prevents a successful sample and stays pending',
         fixture,
         database,
         directory,
-      ).then(value => ({value}), error => ({error})).finally(() => {
+      ).then<{value: unknown; error?: never}, {value?: never; error: unknown}>(value => ({value}), error => ({error})).finally(() => {
         finished = true;
       });
       while (!finished && !replacedStore) {
@@ -223,7 +223,7 @@ test('filesystem replacement prevents a successful sample and stays pending',
           name.startsWith('actql-retained-'));
         for (const store of stores) {
           const storeDirectory = join(directory, store);
-          const files = await readdir(storeDirectory).catch(error => {
+          const files = await readdir(storeDirectory).catch((error: NodeJS.ErrnoException): string[] => {
             if (error.code === 'ENOENT') return [];
             throw error;
           });
@@ -244,7 +244,7 @@ test('filesystem replacement prevents a successful sample and stays pending',
         'unconfirmed filesystem cleanup cannot yield a timing sample');
       assert(result.error instanceof AggregateError);
       assert.equal(result.error.message, 'ObligationRunCleanupUnconfirmed');
-      assert(result.error.errors.some(error =>
+      assert((result.error.errors as Array<Error & {cause?: {errors?: NodeJS.ErrnoException[]}}>).some(error =>
         error.message === 'ObligationCleanupFailed:store-cleanup' &&
         error.cause?.errors?.some(cause =>
           cause.code === 'RetainedPathReplaced')),

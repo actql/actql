@@ -16,7 +16,7 @@ import {managedCaseConfiguration} from
   '../../../../../benchmarks/retained-results/managed-configuration.mjs';
 import {createManagedExampleHost} from '../examples/managed-host.mjs';
 
-const hash = value => `sha256:${createHash('sha256')
+const hash = (value: unknown) => `sha256:${createHash('sha256')
   .update(JSON.stringify(value)).digest('hex')}`;
 
 test('sample cleanup permits missing completion but never unconfirmed release', async () => {
@@ -38,7 +38,7 @@ test('retained comparator rejects invalid selection before preparing or executin
   for (const options of [null, [], {resident: 'true'}, {nativeMilliseconds: '-1'},
     {nativeMilliseconds: '1.5'}, {nativeMilliseconds: '2147483648'}, {nativeMilliseconds: 20},
     {localTaskMilliseconds: '1'}, {nativeTaskMilliseconds: 1}, {unknown: true}]) {
-    await assert.rejects(runRetainedComparator(undefined, undefined, undefined, undefined, options),
+    await assert.rejects(runRetainedComparator(undefined!, undefined!, undefined!, undefined!, options as Parameters<typeof runRetainedComparator>[4]),
       {code: 'ERR_ASSERTION'});
   }
 });
@@ -51,7 +51,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
     await promisify(execFile)('moon', ['build', '--target', 'js', '--release', `src/${target}`],
       {cwd: fileURLToPath(root)});
   }
-  const text = path => readFile(new URL(path, root), 'utf8');
+  const text = (path: string) => readFile(new URL(path, root), 'utf8');
   const contracts = {adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
     evidence: await text('spec/contracts/actql-query-process-evidence.json'),
@@ -114,7 +114,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
         hash(evidence.records[1]));
       assert.equal(evidence.observation.coverage.select_evidence_cid,
         hash(evidence.records[2]));
-      const taskInputs = report.tasks.flatMap(task => task.phases.inputs);
+      const taskInputs = report.tasks.flatMap(task => task.phases.inputs!);
       const fileInputs = taskInputs.filter(input =>
         input.representation === 'verified-file-native-read');
       const insertedInputs = taskInputs.filter(input =>
@@ -122,18 +122,18 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       assert.equal(fileInputs.length + insertedInputs.length, taskInputs.length);
       assert(fileInputs.every(input =>
         Number.isSafeInteger(input.validationRows) &&
-        input.validationRows >= 0 &&
+        input.validationRows! >= 0 &&
         Number.isSafeInteger(input.validationCells) &&
-        input.validationCells >= 0), JSON.stringify(fileInputs));
+        input.validationCells! >= 0), JSON.stringify(fileInputs));
       assert(insertedInputs.every(input =>
         Number.isSafeInteger(input.rows) && input.rows >= 0 &&
         input.batchRows === input.rows &&
         Number.isFinite(input.insertMilliseconds) &&
-        input.insertMilliseconds >= 0), JSON.stringify(insertedInputs));
+        input.insertMilliseconds! >= 0), JSON.stringify(insertedInputs));
       const inputRows = fileInputs.reduce(
-        (sum, input) => sum + input.validationRows, 0);
+        (sum, input) => sum + input.validationRows!, 0);
       const inputCells = fileInputs.reduce(
-        (sum, input) => sum + input.validationCells, 0);
+        (sum, input) => sum + input.validationCells!, 0);
       const outputRows = report.completionDescriptors.reduce(
         (sum, value) => sum + value.rows, 0);
       assert(
@@ -184,7 +184,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       assert.equal(report.observedInputWork.verifiedFileReads,
         fileInputs.length);
       assert.equal(report.observedInputWork.verifiedFileReadBytes,
-        fileInputs.reduce((sum, input) => sum + input.fileBytes, 0));
+        fileInputs.reduce((sum, input) => sum + input.fileBytes!, 0));
       assert.equal(report.observedInputWork.completedOutputBytes,
         report.completionDescriptors.reduce((sum, value) => sum + value.bytes, 0));
       for (const input of fileInputs) {
@@ -195,7 +195,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
         assert.equal(input.identityReused, true);
         assert.equal(input.physicalIntegrityPasses, 1);
         assert.equal(input.nativeFileReads, 1);
-        assert(input.fileBytes > 0);
+        assert(input.fileBytes! > 0);
       }
       assert(insertedInputs.every(input =>
         input.validationRows === undefined &&
@@ -226,7 +226,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
       );
       for (const domain of ['logicalGuardWork', 'logicalGuardBytes',
         'logicalGuardNodes', 'comparisonWork', 'comparisonBytes',
-        'comparisonNodes']) {
+        'comparisonNodes'] as const) {
         assert.equal(report.accounting[domain], equivalent.accounting[domain],
           `${fixture.id}:${domain}`);
       }
@@ -253,7 +253,7 @@ test('managed host-cycle diagnostic reuses identity and independently releases f
     assert.equal(failedHost.usage().reserved_execution_bytes, 0n);
     assert((await readdir(directory)).every(name => /^source-\d\.duckdb$/.test(name)),
       'failed parallel preparation leaves no retained Store files');
-    const incorrectOracle = {...fixture, identity: () => ({...fixture.identity(), rowsCid: 'sha256:wrong'})};
+    const incorrectOracle = {...fixture, identity: () => ({...fixture.identity(), rowsCid: 'sha256:wrong' as const})};
     await assert.rejects(runRetainedComparator(incorrectOracle, contracts,
       join(directory, 'source-2.duckdb'), directory), {code: 'ERR_ASSERTION'});
     assert((await readdir(directory)).every(name => /^source-\d\.duckdb$/.test(name)),

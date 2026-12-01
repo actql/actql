@@ -9,29 +9,35 @@ import {resolve, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {getCompileCacheDir} from 'node:module';
 
+import type {retainedCase as RetainedCaseFactory} from '../../../../../benchmarks/retained-results/fixtures.mjs';
+import type {productResidentOffer as ProductResidentOffer} from '../../../../../benchmarks/retained-results/managed-configuration.mjs';
+import type {admitRetainedEstimateProfile as AdmitEstimate} from '../../../../../benchmarks/retained-results/estimate-profile.mjs';
+import type {admitRetainedProductSample as AdmitSample} from '../../../../../benchmarks/retained-results/product-sample-admission.mjs';
+import type {runRetainedComparator as RunComparator} from './retained-comparator.mjs';
+
 const [checkout, database, directory, workload, layout, rowText,
   nativeMilliseconds = '1', estimateProfileDirectory, ...extra] = process.argv.slice(2);
 if (!checkout || !database || !directory || !/^\d+$/.test(rowText ?? '') || extra.length) {
   throw new TypeError('InvalidRetainedDiagnosticArguments');
 }
 const root = resolve(checkout);
-const git = async args => (await promisify(execFile)('git', args, {cwd: root})).stdout.trim();
+const git = async (args: string[]) => (await promisify(execFile)('git', args, {cwd: root})).stdout.trim();
 const revision = await git(['rev-parse', 'HEAD']);
 if (await git(['status', '--porcelain'])) throw Error('DiagnosticCheckoutDirty');
-const load = path => import(pathToFileURL(join(root, path)).href);
-const {retainedCase} = await load('benchmarks/retained-results/fixtures.mjs');
-const {runRetainedComparator} = await load('adapters/connectors/duckdb/node/bench/retained-comparator.mjs');
-const {productResidentOffer} = await load('benchmarks/retained-results/managed-configuration.mjs');
-const {admitRetainedEstimateProfile} = await load('benchmarks/retained-results/estimate-profile.mjs');
-const {admitRetainedProductSample} = await load(
+const load = (path: string) => import(pathToFileURL(join(root, path)).href);
+const {retainedCase}: {retainedCase: typeof RetainedCaseFactory} = await load('benchmarks/retained-results/fixtures.mjs');
+const {runRetainedComparator}: {runRetainedComparator: typeof RunComparator} = await load('adapters/connectors/duckdb/node/bench/retained-comparator.mjs');
+const {productResidentOffer}: {productResidentOffer: typeof ProductResidentOffer} = await load('benchmarks/retained-results/managed-configuration.mjs');
+const {admitRetainedEstimateProfile}: {admitRetainedEstimateProfile: typeof AdmitEstimate} = await load('benchmarks/retained-results/estimate-profile.mjs');
+const {admitRetainedProductSample}: {admitRetainedProductSample: typeof AdmitSample} = await load(
   'benchmarks/retained-results/product-sample-admission.mjs');
 const fixture = retainedCase(workload, layout, Number(rowText));
-const fileHash = async path => {
+const fileHash = async (path: string) => {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(path)) hash.update(chunk);
   return hash.digest('hex');
 };
-const read = path => readFile(join(root, path), 'utf8');
+const read = (path: string) => readFile(join(root, path), 'utf8');
 const contracts = {
   adoptedText: await read('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
   query: await read('spec/contracts/actql-query-acquisition.json'),
@@ -39,8 +45,8 @@ const contracts = {
   receipts: await read('spec/contracts/actql-query-two-receipt.json'),
 };
 try {
-  let estimates;
-  let calibration;
+  let estimates: ReturnType<typeof admitRetainedEstimateProfile> | undefined;
+  let calibration: Parameters<typeof admitRetainedProductSample>[0]['calibration'];
   if (estimateProfileDirectory !== undefined) {
     const profileRoot = resolve(estimateProfileDirectory);
     const [profileText, trainingBytes, trainingSourceHash, targetSourceHash] =
@@ -74,7 +80,7 @@ try {
       nativeMilliseconds: estimates?.nativeTaskMilliseconds[0] ?? nativeMilliseconds,
       ...(estimates ? {localEligible: estimates.localEligible,
         ...(estimates.localEligible ? {
-          localTaskMilliseconds: estimates.localTaskMilliseconds,
+          localTaskMilliseconds: estimates.localTaskMilliseconds!,
         } : {}),
         nativeTaskMilliseconds: estimates.nativeTaskMilliseconds,
         estimateSource: estimates.estimateSource} : {})});
@@ -94,6 +100,6 @@ try {
     initialPlacement: 'fixture database; no preexisting resident copies', report}));
 } catch (error) {
   console.log(JSON.stringify({revision, caseId: fixture.id, status: 'failed', acceptanceEligible: false,
-    error: {name: error.name, message: error.message, code: error.code}}));
+    error: {name: (error as NodeJS.ErrnoException).name, message: (error as NodeJS.ErrnoException).message, code: (error as NodeJS.ErrnoException).code}}));
   process.exitCode = 1;
 }

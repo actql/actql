@@ -26,6 +26,28 @@ import {openLocalPublicationStore} from '../../../../store-local/publication-sto
 import {deliverAuthorizedResult, installNodeResultAccessService,
   installResultAccessAuthority} from '../../../../host-node/result-access.mjs';
 
+type FixtureRuntime = Readonly<{
+  strategyFixtureCreate(...inputs: string[]): object;
+  strategyFixtureTaskStepCount(fixture: object, task: number): number;
+  strategyFixtureAcquisition(fixture: object): unknown;
+  strategyFixtureOpen(fixture: object, source: unknown): boolean;
+  strategyFixtureRetainedLocalSubset(fixture: object): object;
+  strategyFixtureCid(fixture: object, task: number): string;
+  strategyFixtureRetainedNestItemLimit(issue: unknown): boolean;
+}>;
+type HostRuntime = Awaited<ReturnType<Parameters<typeof createNodeHostEntry>[0]>> &
+  Parameters<typeof installStrategyContributions>[0];
+type LocalOperations = Readonly<{
+  execution_stopped(): boolean;
+  advance(quantum: number): unknown;
+}>;
+type Progress = Readonly<{complete: boolean; progress: bigint}>;
+type PublicationOwner = Awaited<ReturnType<typeof runPublishedCapturedStrategy>>;
+type Execution = PublicationOwner['execution'];
+type Failure = Readonly<{name?: string; code?: string; cause?: unknown}>;
+type Store = Awaited<ReturnType<typeof createLocalRetainedStore>>;
+type FinalUsage = Readonly<{heldBytes: bigint; reservedExecutionBytes: bigint}>;
+
 const root = fileURLToPath(new URL('../../../../..', import.meta.url));
 const queryLimits = {
   maxRows: 100, maxCells: 1000, maxTransportBytes: 100000,
@@ -103,16 +125,16 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
     'src/connectors_builtin_node', 'src/retained_host_bridge',
     'src/process_host_bridge',
   ], {cwd: root});
-  const loadBuild = name => import(pathToFileURL(join(root,
-    `_build/js/release/build/${name}/${name.split('/').at(-1)}.js`)));
-  const fixture = await loadBuild('connectors/duckdb/conformance');
-  const hostRuntime = await loadBuild('connectors_builtin_node');
+  const loadBuild = (name: string) => import(pathToFileURL(join(root,
+    `_build/js/release/build/${name}/${name.split('/').at(-1)}.js`)) as URL & string);
+  const fixture: FixtureRuntime = await loadBuild('connectors/duckdb/conformance');
+  const hostRuntime: HostRuntime = await loadBuild('connectors_builtin_node');
   const catalogs = await readFile(join(root,
     'src/query_integration/query_amount_catalog_wbtest.mbt'), 'utf8');
   const catalog = catalogs.slice(catalogs.indexOf('fn query_amount_nullable_catalog'))
     .match(/query_catalog_from_wire\(\s*("(?:[^"\\]|\\.)*")\s*,\s*expected="([^"]+)"/);
   assert(catalog);
-  const args = [JSON.parse(catalog[1]), catalog[2],
+  const args = [JSON.parse(catalog[1]) as string, catalog[2],
     ...await pinnedEngineContracts(root),
     ...await Promise.all(['acquisition', 'process-evidence', 'two-receipt'].map(
       name => readFile(join(root, `spec/contracts/actql-query-${name}.json`), 'utf8'))),
@@ -134,7 +156,7 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
     await t.test(mode, async () => {
       const program = nestProgram();
       if (mode === 'item-limit') {
-        program.stages.find(stage => stage.id === 'nested').steps[0].nest.max_items = 1;
+        (program.stages.find(stage => stage.id === 'nested')!.steps[0] as {nest: {max_items: number}}).nest.max_items = 1;
       }
       const prepared = fixture.strategyFixtureCreate(...args, JSON.stringify(program));
       assert.equal(fixture.strategyFixtureTaskStepCount(prepared, 3), 1,
@@ -143,10 +165,10 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
         fixture.strategyFixtureAcquisition(prepared), queryLimits);
       const store = await createLocalRetainedStore({parentDirectory: directory,
         capacityBytes: 8 * 1024 * 1024, maxFrameBytes: 1024 * 1024});
-      const leases = [];
+      const leases: string[] = [];
       const configuration = installLocalRetainedStore((key, bytes) => {
         leases.push(key);
-        let writer, closed = false;
+        let writer: ReturnType<Store['reserve']> | undefined, closed = false;
         return Object.freeze({
           status: () => ({reservedBytes: writer && !closed ? bytes : 0,
             cleanupPending: writer?.cleanupHandle?.status?.().pending ?? false}),
@@ -165,9 +187,9 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
               property !== 'strategyModule_local_ManagedStart') {
             return Reflect.get(target, property, receiver);
           }
-          return (...arguments_) => {
+          return (...arguments_: unknown[]) => {
             const dispatch = ++dispatches;
-            const operations = checked(target[property](...arguments_));
+            const operations = checked((target[property] as (...args: unknown[]) => unknown)(...arguments_)) as LocalOperations;
             return {$tag: 1, _0: new Proxy(operations, {
               get(operation, name, operationReceiver) {
                 if (name === 'execute') assert.fail('Nest ran synchronously');
@@ -177,10 +199,10 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
                   return stopped;
                 };
                 if (name !== 'advance') return Reflect.get(operation, name, operationReceiver);
-                return quantum => {
+                return (quantum: number) => {
                   const result = operation.advance(Math.min(quantum, 1));
                   if (dispatch === 3 && !sawWork) {
-                    const poll = checked(result);
+                    const poll = checked(result) as Progress;
                     if (!poll.complete && poll.progress > 0n) {
                       sawWork = true;
                       setTimeout(() => cancellation.abort(), 0);
@@ -196,7 +218,8 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
       // Publication tokens are owned by the exact runtime identity used by
       // the Host, including the cancellation observer's runtime wrapper.
       const runtime = runtimeCore(mode === 'cancelled' ? observedRuntime : hostRuntime);
-      let owner, execution, publication;
+      let owner: PublicationOwner | undefined, execution: Execution | undefined,
+        publication: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
       try {
         assert.equal(fixture.strategyFixtureOpen(prepared, capture.source()), true);
         const setup = fixture.strategyFixtureRetainedLocalSubset(prepared);
@@ -220,10 +243,10 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
             .runPublishedCapturedStrategy : runPublishedCapturedStrategy;
         const run = async () => {
           try {
-            return await execute(setup, {store: publication, plan},
+            return await execute(setup, {store: publication!, plan},
               {local: configuration}, cancellation.signal);
           } catch (error) {
-            execution = error.execution;
+            execution = (error as {execution?: Execution}).execution;
             throw error;
           }
         };
@@ -252,7 +275,7 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
             limits: {maxWireBytes: 100000, maxNodes: 10000, maxDepth: 64},
             frameLimits: {maxRowBytes: 4096, maxDepth: 32, maxFrameBytes: 4096}});
           for (const resultName of ['producer', 'first', 'second']) {
-            const delivered = [];
+            const delivered: Buffer[] = [];
             await deliverAuthorizedResult(access, {indexKey, principalId: 'principal-a',
               purpose: 'download', resultName, format: 'json',
               attemptId: `retained-nest-${resultName}`}, {
@@ -266,27 +289,27 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
               expectedRows, resultName);
           }
           for (const [task, name] of [[3, 'producer'], [4, 'first consumer'],
-            [5, 'second consumer']]) {
+            [5, 'second consumer']] as const) {
             assert.equal(fixture.strategyFixtureCid(prepared, task), hash(expectedRows),
               `${name} identity uses the independent expected rows`);
           }
         } else {
           await assert.rejects(run, error => {
-            execution = error.execution;
-            return error.code === 'CapturedRunExecutionFailed';
+            execution = (error as {execution?: Execution}).execution;
+            return (error as Failure).code === 'CapturedRunExecutionFailed';
           });
-          assert.equal(execution.status, 'host-tasks-failed');
-          assert.deepEqual(execution.completed.map(item => item.task), [1, 2]);
+          assert.equal((execution as Execution | undefined)!.status, 'host-tasks-failed');
+          assert.deepEqual((execution as Execution | undefined)!.completed.map(item => item.task), [1, 2]);
           assert.equal(leases.length, 2, 'no partial Nest output is retained');
           if (mode === 'cancelled') {
             assert.equal(sawWork, true);
             assert.equal(sawStop, true);
             assert.equal(dispatches, 3, 'cancelled Nest never dispatches either consumer');
-            assert.equal(execution.failure?.name, 'AbortError');
+            assert.equal(((execution as Execution | undefined)!.failure as Failure | undefined)?.name, 'AbortError');
           } else {
-            assert.equal(execution.failure?.code, 'MoonBitHostFailure');
+            assert.equal(((execution as Execution | undefined)!.failure as Failure | undefined)?.code, 'MoonBitHostFailure');
             assert.equal(fixture.strategyFixtureRetainedNestItemLimit(
-              execution.failure.cause), true);
+              ((execution as Execution | undefined)!.failure as Failure).cause), true);
           }
           await assert.rejects(publication.lookupCommittedIndex(indexKey, () => true),
             /PublicationLookupDenied/);
@@ -298,8 +321,8 @@ test('retained Nest uses the real Host, Store, and publication owners', async t 
         if (execution) {
           assert.equal(await execution.cleanup(), true);
           assert.equal(execution.cleanupPending(), false);
-          assert.equal(execution.usage().heldBytes, 0n);
-          assert.equal(execution.usage().reservedExecutionBytes, 0n);
+          assert.equal((execution.usage() as FinalUsage).heldBytes, 0n);
+          assert.equal((execution.usage() as FinalUsage).reservedExecutionBytes, 0n);
         }
         if (mode === 'cancelled') {
           assert.equal(dispatches, dispatchesBeforeCleanup,

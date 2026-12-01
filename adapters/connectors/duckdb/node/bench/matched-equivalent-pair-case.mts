@@ -31,9 +31,9 @@ try {
     status: 'failed',
     acceptanceEligible: false,
     error: {
-      name: error.name,
-      message: error.message,
-      code: error.code,
+      name: (error as NodeJS.ErrnoException).name,
+      message: (error as NodeJS.ErrnoException).message,
+      code: (error as NodeJS.ErrnoException).code,
     },
   }));
   process.exitCode = 1;

@@ -13,6 +13,12 @@ import {sampleControllerMemory} from '../../../../../benchmarks/retained-results
 import {createManagedExampleHost} from '../examples/managed-host.mjs';
 import {createManagedProcessHost} from '../../../../host-node/process-capacity.mjs';
 
+import type {WorkerReport} from '../bench/retained-comparator.mjs';
+type ExampleHost = Awaited<ReturnType<typeof createManagedExampleHost>>;
+type ExampleRun = Awaited<ReturnType<ExampleHost['run']>>;
+type BenchmarkRun = Omit<ExampleRun, 'report'> & {report: WorkerReport};
+type WorkerFailure = Error & {examplePhase?: string};
+
 // Correctness smoke, not a performance sample. The data, Program and expected
 // identity are the same independent fixtures used by the registered experiment.
 test('retained benchmark shapes execute in a managed process and retain exact result identities', async () => {
@@ -25,7 +31,7 @@ test('retained benchmark shapes execute in a managed process and retain exact re
     await promisify(execFile)('moon', ['build', '--target', 'js', '--release', `src/${target}`],
       {cwd: fileURLToPath(root)});
   }
-  const text = path => readFile(new URL(path, root), 'utf8');
+  const text = (path: string) => readFile(new URL(path, root), 'utf8');
   const contracts = {
     adoptedText: await text('adapters/connectors/duckdb/node/contracts/adopted-relation.json'),
     query: await text('spec/contracts/actql-query-acquisition.json'),
@@ -44,7 +50,7 @@ test('retained benchmark shapes execute in a managed process and retain exact re
     console.log('retained-benchmark', JSON.stringify({phase: 'starting', matrix, case: fixture.id}));
     const {workload} = fixture;
     const directory = await mkdtemp(join(tmpdir(), 'actql-retained-benchmark-'));
-    let result;
+    let result: BenchmarkRun | undefined;
     try {
       const database = join(directory, 'source.duckdb');
       // Source generation is outside execution measurement and outside the
@@ -60,16 +66,16 @@ test('retained benchmark shapes execute in a managed process and retain exact re
       let controlMemory;
       try {
         result = await host.run(input, {run: fixture.id, childLimits},
-          AbortSignal.timeout(l.timeoutMs)).catch(error => {
+          AbortSignal.timeout(l.timeoutMs)).catch((error: WorkerFailure) => {
           throw new Error(`${fixture.id}: ${error.message} (${error.examplePhase}): ${JSON.stringify(error.cause)}`, {cause: error});
-        });
+        }) as ExampleRun & BenchmarkRun;
       } finally { controlMemory = memory.stop(); }
       assert.equal(controlMemory.status, 'observed', 'memory sampling must not silently fail');
       assert.equal(result.report.status, 'host-tasks-completed', `${fixture.id}: ${JSON.stringify(result.report)}`);
       const final = result.completion(workload === workloads[1] ? 4 : 3);
-      assert.equal(final.descriptor.rows, fixture.identity().rows, fixture.id);
-      assert.equal(final.descriptor.rows_cid, fixture.identity().rowsCid, fixture.id);
-      assert.equal(final.retained, true);
+      assert.equal(final!.descriptor.rows, fixture.identity().rows, fixture.id);
+      assert.equal(final!.descriptor.rows_cid, fixture.identity().rowsCid, fixture.id);
+      assert.equal(final!.retained, true);
       assert.equal(result.process().exited, true);
       assert(result.report.completed.every(task => task.outputRepresentation === 'retained-file'));
       for (const task of result.report.completed) {
@@ -92,11 +98,11 @@ test('retained benchmark shapes execute in a managed process and retain exact re
         }, {retainedBytes: 0n, executionBytes: limits.execution_bytes,
           childLimits: {...limits, retained_bytes: 0n, holdings: 0, attempts: 1}});
         reading.observe(fresh);
-        let expectedReadBytes;
+        let expectedReadBytes: bigint;
         try {
           const verified = await fresh.request({task: 1, consumer: {task: 3, port: 0},
             application: {...input, database: `${database}.must-not-be-read`}}, AbortSignal.timeout(l.timeoutMs))
-            .catch(error => { throw new Error(`${fixture.id}: readmission ${JSON.stringify(error.cause)}`, {cause: error}); });
+            .catch(error => { throw new Error(`${fixture.id}: readmission ${JSON.stringify(error.cause)}`, {cause: error}); }) as {kind: string; rows_cid: string; rows: number; producer_bound: boolean; producer_read_bytes: number; bytes: number};
           assert.equal(verified.kind, 'completion-readmitted', fixture.id);
           assert.equal(verified.rows_cid, fixture.identity().rowsCid, fixture.id);
           assert.equal(verified.rows, fixture.rows, fixture.id);
@@ -107,11 +113,11 @@ test('retained benchmark shapes execute in a managed process and retain exact re
         assert.equal(reading.cleanupHandle.status().pending, false, fixture.id);
         assert.equal(readerHost.usage().reserved_execution_bytes, 0n, fixture.id);
         assert.equal(readerHost.usage().transferred_bytes, expectedReadBytes, fixture.id);
-        assert.equal(result.completion(1).retained, true, fixture.id);
+        assert.equal(result.completion(1)!.retained, true, fixture.id);
       }
       await result.close();
       assert.equal(result.cleanupHandle.status().pending, false);
-      assert.equal(result.completion(workload === workloads[1] ? 4 : 3).retained, false);
+      assert.equal(result.completion(workload === workloads[1] ? 4 : 3)!.retained, false);
       assert.deepEqual(await readdir(directory), ['source.duckdb']);
       // Diagnostic wall time includes fixture setup, readmission and cleanup.
       // It is not a sample for the preregistered performance comparison.
@@ -122,7 +128,7 @@ test('retained benchmark shapes execute in a managed process and retain exact re
         tasks: result.report.completed}));
     } catch (error) {
       console.log('retained-benchmark', JSON.stringify({phase: 'failed', matrix, case: fixture.id,
-        diagnosticMilliseconds: performance.now() - started, message: error?.message ?? String(error)}));
+        diagnosticMilliseconds: performance.now() - started, message: (error as {message?: string} | undefined)?.message ?? String(error)}));
       throw error;
     } finally {
       await result?.close();

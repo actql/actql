@@ -13,10 +13,14 @@ import {runEquivalentObligations} from
   '../bench/equivalent-obligations.mjs';
 import {runRetainedComparator} from '../bench/retained-comparator.mjs';
 
+type Fixture = ReturnType<typeof retainedCase>;
+type Failure = NodeJS.ErrnoException & {cause?: NodeJS.ErrnoException; examplePhase?: string};
+type Refusal = (error: Failure) => boolean;
+
 const root = new URL('../../../../../', import.meta.url);
 const run = promisify(execFile);
-const text = path => readFile(new URL(path, root), 'utf8');
-let contracts;
+const text = (path: string) => readFile(new URL(path, root), 'utf8');
+let contracts: {adoptedText: string; query: string; evidence: string; receipts: string};
 
 test.before(async () => {
   for (const target of [
@@ -44,7 +48,7 @@ test.before(async () => {
   };
 });
 
-async function source(directory, fixture) {
+async function source(directory: string, fixture: Fixture) {
   const database = join(directory, 'source.duckdb');
   await run(process.execPath, [
     fileURLToPath(new URL('../bench/create-retained-source.mjs', import.meta.url)),
@@ -56,7 +60,7 @@ async function source(directory, fixture) {
   return database;
 }
 
-async function update(database, sql) {
+async function update(database: string, sql: string) {
   const instance = await DuckDBInstance.create(database);
   const connection = await instance.connect();
   try {
@@ -67,15 +71,15 @@ async function update(database, sql) {
   }
 }
 
-async function assertOnlySourceRemains(directory) {
+async function assertOnlySourceRemains(directory: string) {
   assert.deepEqual(await readdir(directory), ['source.duckdb']);
 }
 
-async function assertBothReject(fixture, database, directory, {
+async function assertBothReject(fixture: Fixture, database: string, directory: string, {
   equivalent = error => error.code === 'MoonBitHostFailure',
   product = error => error.code === 'ExecutionFailed' &&
     error.cause?.code === 'MoonBitHostFailure',
-} = {}) {
+}: {equivalent?: Refusal; product?: Refusal} = {}) {
   await assert.rejects(
     runEquivalentObligations(fixture, database, directory),
     equivalent,
@@ -161,9 +165,9 @@ test('both legs reject join expansion before the final count', async () => {
     const database = await source(directory, fixture);
     await update(database, 'UPDATE records SET id = 0');
     await assertBothReject(fixture, database, directory, {
-      equivalent: error => error.message.includes('join output guard'),
+      equivalent: error => error.message!.includes('join output guard'),
       product: error => error.code === 'ERR_ASSERTION' &&
-        error.message.includes('"failure":"Rows"'),
+        error.message!.includes('"failure":"Rows"'),
     });
   } finally {
     await rm(directory, {recursive: true, force: true});
