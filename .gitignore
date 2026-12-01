@@ -7785,3 +7785,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/gmail/test/gmail-thread-read.test.d.mts
 /scripts/packed-account-controls.test.mjs
 /scripts/packed-account-controls.test.d.mts
+
+/scripts/packed-files-content-acceptance.mjs
+/scripts/packed-files-content-acceptance.d.mts
+/scripts/packed-files-content-acceptance.test.mjs
+/scripts/packed-files-content-acceptance.test.d.mts

@@ -8,7 +8,11 @@ import {packedContentBytes, packedContentCases, packedPureContentCases, packedCo
   verifyPackedContentProducerManifest,
   verifyPackedContentScenario} from './packed-files-content-acceptance.mjs';
 
-function observations(scenario) {
+type Scenario = Parameters<typeof verifyPackedContentScenario>[0]['scenario'];
+type Observation = ReturnType<typeof observations>;
+type FixtureProducer = {revision: string; tarballs: Record<string, unknown> | unknown[]};
+
+function observations(scenario: Scenario) {
   const content = {media_type: 'text/csv',
     metadata: {content_cid: packedContentCid, size_bytes: 20}};
   const row = {destination: {$actql_ref: 'resource', version: 'actql-resource-ref/0.1',
@@ -49,7 +53,7 @@ test('Pure selection preserves both transports, intermediate rows, restart and U
     selected.cases.every(Object.isFrozen));
   for (const scenario of selected.cases) verifyPackedContentScenario(observations(scenario));
   const replay = observations(selected.cases[3]);
-  replay.phases.at(-1).sends = 1;
+  replay.phases.at(-1)!.sends = 1;
   assert.throws(() => verifyPackedContentScenario(replay));
 });
 test('unknown or widened packed selection is refused without a fallback', () => {
@@ -65,14 +69,14 @@ test('producer manifest binds the exact revision and all five string digests bef
   verifyPackedContentProducerManifest(original, original.revision);
   assert.throws(() => verifyPackedContentProducerManifest(original, 'b'.repeat(40)));
   for (const mutate of [
-    body => { delete body.tarballs.sdk; },
-    body => { body.tarballs.extra = '1'.repeat(64); },
-    body => { body.tarballs.sdk = ['2'.repeat(64)]; },
-    body => { body.tarballs.sdk = null; },
-    body => { body.tarballs.sdk = '2'.repeat(63); },
+    body => { delete (body.tarballs as Record<string, unknown>).sdk; },
+    body => { (body.tarballs as Record<string, unknown>).extra = '1'.repeat(64); },
+    body => { (body.tarballs as Record<string, unknown>).sdk = ['2'.repeat(64)]; },
+    body => { (body.tarballs as Record<string, unknown>).sdk = null; },
+    body => { (body.tarballs as Record<string, unknown>).sdk = '2'.repeat(63); },
     body => { body.tarballs = []; },
-  ]) {
-    const changed = structuredClone(original);
+  ] satisfies ((body: FixtureProducer) => void)[]) {
+    const changed: FixtureProducer = structuredClone(original);
     mutate(changed);
     assert.throws(() => verifyPackedContentProducerManifest(changed, original.revision));
   }
@@ -97,7 +101,7 @@ test('copied tarballs must match the original five producer digests before insta
     body => { body.sdk = 'f'.repeat(64); },
     body => { delete body.sdk; },
     body => { body.extra = '1'.repeat(64); },
-  ]) {
+  ] satisfies ((body: Record<string, string>) => void)[]) {
     const changed = {...copied};
     mutate(changed);
     assert.throws(() => verifyPackedContentProducerManifest(
@@ -106,14 +110,14 @@ test('copied tarballs must match the original five producer digests before insta
   assert.deepEqual(original.tarballs, copied);
 });
 for (const [name, mutate] of [
-  ['Source replay after restart', facts => { facts.phases.at(-1).reads = 1; }],
-  ['generation replay after restart', facts => { facts.phases.at(-1).generations = 1; }],
-  ['a second send after an unknown reply', facts => { facts.phases.at(-1).sends = 1; }],
-  ['unknown converted to success', facts => { facts.phases.at(-1).status = 'succeeded'; }],
-  ['Run replacement at restart', facts => { facts.phases.at(-1).ref = {run: 'another-run'}; }],
-  ['fake process restart', facts => { facts.phases.at(-1).pid = facts.phases[0].pid; }],
-]) test(`packed acceptance detects ${name}`, () => {
-  const facts = observations(packedContentCases.at(-1));
+  ['Source replay after restart', facts => { facts.phases.at(-1)!.reads = 1; }],
+  ['generation replay after restart', facts => { facts.phases.at(-1)!.generations = 1; }],
+  ['a second send after an unknown reply', facts => { facts.phases.at(-1)!.sends = 1; }],
+  ['unknown converted to success', facts => { facts.phases.at(-1)!.status = 'succeeded'; }],
+  ['Run replacement at restart', facts => { facts.phases.at(-1)!.ref = {run: 'another-run'}; }],
+  ['fake process restart', facts => { facts.phases.at(-1)!.pid = facts.phases[0].pid; }],
+] satisfies [string, (facts: Observation) => void][]) test(`packed acceptance detects ${name}`, () => {
+  const facts = observations(packedContentCases.at(-1)!);
   mutate(facts);
   assert.throws(() => verifyPackedContentScenario(facts));
 });
@@ -132,7 +136,7 @@ test('Model approval cannot grant COMMAND or publish its Result', () => {
 });
 test('intermediate SERIALIZE metadata cannot be lost or changed across processes', () => {
   const facts = observations(packedContentCases[2]);
-  facts.phases.at(-1).attachmentRows = [{name: 'approved.csv'}];
+  facts.phases.at(-1)!.attachmentRows = [{name: 'approved.csv'}] as NonNullable<Observation['phases'][number]['attachmentRows']>;
   assert.throws(() => verifyPackedContentScenario(facts));
 });
 test('packed runner parses without starting a pack or public Run', () => {
