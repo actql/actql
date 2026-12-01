@@ -9,8 +9,10 @@ import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as provider from '../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js';
+import * as commonExports from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import type {TestContext} from 'node:test';
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
@@ -21,19 +23,41 @@ import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
 import {readGmailLabelList, GMAIL_LABEL_LIST_OPERATION} from '../site/gmail-label-list-read.mjs';
 
+type ReadOptions = Parameters<typeof readGmailLabelList>[0];
+type GmailProvider = ReadOptions['moon'] & Readonly<{
+  gmailLabelListSchemaWire(bytes: number, nodes: number, depth: number): unknown;
+  gmailLabelListRelationFactsWire(): string;
+}>;
+type Common = typeof commonExports & Readonly<{
+  clientProgramRowSourcePrepareAcquisition(declaration: unknown, requirement: unknown, query: string, evidence: string): unknown;
+  clientProgramRowSourceChargePage(run: unknown, bytes: Buffer): unknown;
+  clientProgramRowSourceAcceptChargedPage(run: unknown, charge: unknown, rows: Buffer): unknown;
+  clientProgramIdentifyCapturedSourceRelation(source: unknown): unknown;
+  clientProgramCapturedSourceRowCount(source: unknown): number;
+}>;
+type FixtureOptions = {account?: string; factsWire?: string; format?: string; selection?: string; accounted?: boolean};
+type FixtureState = {pages: string[]; rows: unknown[]; charges: number; resolutions: number; status: number; secret: string;
+  beforeResponse?: (request: IncomingMessage, response: ServerResponse) => unknown; resolved?: () => unknown;
+  requests: {path?: string; authorization?: string; method?: string; contentType?: string; body: Buffer}[]};
+type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & Readonly<{views: readonly Readonly<{source_ref: string;
+  view_cid: string; carrier_schema_cid: string}>[]}>;
+const provider = await import(new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js',
+  import.meta.url).href) as GmailProvider;
+const common = commonExports as Common;
+
 const repo = new URL('../../../../', import.meta.url).pathname;
 const control = runtimeCore(common).remoteCredentialControl;
-const cid = c => `sha256:${c.repeat(64)}`;
-const read = name => readFile(join(repo, name), 'utf8');
+const cid = (c: string) => `sha256:${c.repeat(64)}`;
+const read = (name: string) => readFile(join(repo, name), 'utf8');
 export const labelListRowSchema = Object.freeze({id:{type:'string',nullable:false},
   name:{type:'string',nullable:false},type:{type:'string',nullable:false}});
-export const labelListReadLimits = Object.freeze({maxResponseBytes:4096,maxNodes:512,maxDepth:16,
+export const labelListReadLimits: ReadOptions['limits'] = Object.freeze({maxResponseBytes:4096,maxNodes:512,maxDepth:16,
   maxRows:10,maxMailboxBytes:256,maxTargetBytes:1024,maxValueNodes:100,maxValueTextBytes:4096,
   maxRowsWireBytes:4096,maxRowsWireNodes:100,maxRowsWireDepth:8});
 export const labelListResponse = () => ({labels:[{id:'INBOX',name:'Inbox',type:'system'},
   {id:'Label_1',name:'顧客 / é 📩',type:'user'}]});
 
-export async function labelListRowOwner(verifyOriginalTransport, factsWire, format, selection) {
+export async function labelListRowOwner(verifyOriginalTransport: () => boolean, factsWire: string, format: string, selection: string) {
   const wire = '{"id":{"nullable":false,"type":"string"},"name":{"nullable":false,"type":"string"},"type":{"nullable":false,"type":"string"}}';
   assert.deepEqual(JSON.parse(wire),labelListRowSchema);
   assert.equal(checked(provider.gmailLabelListSchemaWire(2048,100,8)),wire);
@@ -43,7 +67,7 @@ export async function labelListRowOwner(verifyOriginalTransport, factsWire, form
       resource_kind: 'gmail_labels', schema_wire: wire,
       schema_cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`,
       facts_wire: factsWire}]}), undefined));
-  const declared = JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration));
+  const declared = JSON.parse(common.clientProgramRowSourceDeclarationJson(declaration)) as Declared;
   const environment = rowSourceCheckEnvironment((await read('spec/local-check-environment.json')).trimEnd(), declared);
   const check = common.clientProgramCheckEnvironment(environment.wire, environment.evidenceCid,
     false, false, true, false, false, false, false);
@@ -76,8 +100,8 @@ export async function labelListRowOwner(verifyOriginalTransport, factsWire, form
   const run = checked(common.clientProgramRowSourceStartAccounted(acquisition, randomUUID(), verifyOriginalTransport,
     ledger, 24576n, 8192n));
   checked(common.clientProgramRowSourceBegin(run, 4096, 2, 10, undefined));
-  return {charge: bytes => checked(common.clientProgramRowSourceChargePage(run, bytes)),
-    page: (rows, charge) => checked(common.clientProgramRowSourceAcceptChargedPage(run, charge, Buffer.from(JSON.stringify(rows)))),
+  return {charge: (bytes: Buffer) => checked(common.clientProgramRowSourceChargePage(run, bytes)),
+    page: (rows: unknown, charge: unknown) => checked(common.clientProgramRowSourceAcceptChargedPage(run, charge, Buffer.from(JSON.stringify(rows)))),
     finish: () => checked(common.clientProgramRowSourceFinish(run)),
     captureCount: () => {
       checked(common.clientProgramRowSourceCaptureBegin(run));
@@ -95,14 +119,14 @@ export async function labelListRowOwner(verifyOriginalTransport, factsWire, form
     close: () => checked(common.clientProgramRowSourceCloseAccounted(run))};
 }
 
-export async function labelListFixture(t, {account = 'allow', factsWire = '{"relation_keys":{"candidate_keys":[["id"]]}}', format='sql', selection='id, name, type', accounted=true} = {}) {
+export async function labelListFixture(t: Pick<TestContext,'after'|'diagnostic'>, {account = 'allow', factsWire = '{"relation_keys":{"candidate_keys":[["id"]]}}', format='sql', selection='id, name, type', accounted=true}: FixtureOptions = {}) {
   const parent = join(repo, '_build', 'gmail-label-list-fixtures'); await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'query-'));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', 'server.key',
     '-out', 'server.crt', '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1'],
     {cwd: root, stdio: 'ignore'});
   const [key, cert] = await Promise.all([readFile(join(root, 'server.key')), readFile(join(root, 'server.crt'))]);
-  const state = {pages: [JSON.stringify(labelListResponse())],
+  const state: FixtureState = {pages: [JSON.stringify(labelListResponse())],
     requests: [], charges: 0, resolutions: 0, rows: [], status: 200, secret:'gmail-fixture-secret', beforeResponse: undefined, resolved: undefined};
   const server = createServer({key, cert}, async (request, response) => {
     const chunks=[];for await(const chunk of request)chunks.push(chunk);
@@ -113,16 +137,18 @@ export async function labelListFixture(t, {account = 'allow', factsWire = '{"rel
       if (response.writableEnded || response.destroyed) return;
       const body = state.pages[state.requests.length - 1]; assert.equal(typeof body, 'string');
       response.writeHead(state.status, {'content-type': 'application/json'}); response.end(body);
-    } catch (error) {response.destroy(error);}
+    } catch (error) {response.destroy(error as Error);}
   });
-  await new Promise((resolve, reject) => {server.once('error', reject);server.listen(0, '127.0.0.1', resolve);});
-  let binding, journal, row;
+  await new Promise<void>((resolve, reject) => {server.once('error', reject);server.listen(0, '127.0.0.1', resolve);});
+  let binding: ReturnType<typeof openHttpsCredentialBinding>,
+    journal: ReturnType<typeof openSqliteCredentialJournal>,
+    row: Awaited<ReturnType<typeof labelListRowOwner>> | undefined;
   t.after(async () => {
     const failures = [];
     try {if (binding) assert.equal(closeHttpsCredentialBinding(binding), 'closed');} catch (cause) {failures.push(cause);}
     try {row?.close();if (row) assert.deepEqual(ledgerUsageFieldsFor(row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n,0n,0n,0n]);} catch (cause) {failures.push(cause);}
     try {journal?.close();} catch (cause) {failures.push(cause);}
-    try {await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));} catch (cause) {failures.push(cause);}
+    try {await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));} catch (cause) {failures.push(cause);}
     t.diagnostic(`Retained original Gmail label-list fixture: ${root}`);
     if (failures.length) throw new AggregateError(failures, 'GmailLabelListFixtureCleanupUnconfirmed');
   });
@@ -133,13 +159,13 @@ export async function labelListFixture(t, {account = 'allow', factsWire = '{"rel
     ['gmail-fixture',new Map([['key',authority.publicKey]])]])});
   const scope = Object.freeze({issuerAuthority:'gmail-fixture',principal:'operator',namespaceId:'fixture',environment:'test',
     siteKey:'site',siteGeneration:1,runtimeBundleCid:cid('a'),connectorRegistration:'gmail',connectorRevision:'gmail/0.1',
-    resourceOrigin:`https://127.0.0.1:${server.address().port}`,operation:GMAIL_LABEL_LIST_OPERATION,
+    resourceOrigin:`https://127.0.0.1:${(server.address() as AddressInfo).port}`,operation:GMAIL_LABEL_LIST_OPERATION,
     runInvocationCid:cid('b'),taskAttempt:1,dispatchRequestCid:cid('c'),expiresUnixMilliseconds:BigInt(Date.now()+60000),maxUses:1});
   const grant = control.prepare(scope);
-  const sign = value => signRemoteCredentialGrant(value,control,{keyId:'key',privateKey:authority.privateKey});
+  const sign = (value: unknown) => signRemoteCredentialGrant(value,control,{keyId:'key',privateKey:authority.privateKey});
   journal.acceptGrant(sign(grant),control);
   const accountPath=join(root,'account.json');
-  const writeAccount = outcome => writeFile(accountPath,canonicalJson({version:'actql-execution-account-config/0.1',account_id:'fixture',entries:[{
+  const writeAccount = (outcome: string) => writeFile(accountPath,canonicalJson({version:'actql-execution-account-config/0.1',account_id:'fixture',entries:[{
     entry_id:'gmail-read',outcome,principal:{all:true},connection:{any_of:['gmail:fixture']},resource:{any_of:['labels']},
     operation:{any_of:['read']},exclusions:[]}]}));
   await writeAccount(account);
@@ -153,9 +179,9 @@ export async function labelListFixture(t, {account = 'allow', factsWire = '{"rel
   const options={moon:provider,mailbox:'support+box@example.test',names:['name'],initialAuthorization,
     credential:{...credential,binding},limits:labelListReadLimits,current,
     authorizationFor:({index}) => ({grant,scope,useId:`query-${index}`}),
-    chargeResponse:body => {state.charges++;return row.charge(body);},
-    consumePage:(rows,{charge}) => {row.page(rows,charge);state.rows.push(...rows);}};
+    chargeResponse:body => {state.charges++;return row!.charge(body);},
+    consumePage:(rows,{charge}) => {row!.page(rows,charge);state.rows.push(...rows as readonly unknown[]);}} satisfies ReadOptions;
   return {root,state,row,journal,binding,scope,grant,control,sign,current,writeAccount,options,
-    read:overrides=>{assert.ok(row,'the direct reader fixture requires its original RowRun');
+    read:(overrides?: Partial<ReadOptions>)=>{assert.ok(row,'the direct reader fixture requires its original RowRun');
       return readGmailLabelList({...options,...overrides});}};
 }

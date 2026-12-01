@@ -7760,3 +7760,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /packages/run-host-core/workers-finite-expression.test.mjs
 /packages/run-host-core/workers-finite-expression.test.d.mts
+/adapters/connectors/gmail/test/gmail-label-list-read.test.mjs
+/adapters/connectors/gmail/test/gmail-label-list-read.test.d.mts
+/adapters/connectors/gmail/test/gmail-label-list.fixture.mjs
+/adapters/connectors/gmail/test/gmail-label-list.fixture.d.mts
