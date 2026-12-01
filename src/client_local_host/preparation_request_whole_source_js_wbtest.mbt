@@ -1051,6 +1051,58 @@ fn check_file_named_result_first_run_rows(
     chunks.map(chunk => chunk.1).join(""),
     @publication_host.client_captured_task_run_materials_wire(materials),
   )
+  let writes : Array[(String, String, Int64?, Bytes)] = []
+  let visit = (mutation : @publication_host.ClientJournalPhysicalMutation) => {
+    writes.push(
+      (
+        mutation.target.namespace_name,
+        mutation.target.key,
+        mutation.expected_revision,
+        mutation.body,
+      ),
+    )
+    Ok(())
+  }
+  assert_true(
+    candidate.visit_mutations(_ => Err("no material copy backing"), visit)
+    is Err("no material copy backing"),
+  )
+  assert_true(writes.is_empty())
+  candidate
+  .visit_mutations(
+    bytes => {
+      if bytes > 0L {
+        Ok(())
+      } else {
+        Err("missing material copy quote")
+      }
+    },
+    visit,
+  )
+  .unwrap()
+  assert_eq(
+    writes[0],
+    ("client_run_custody", "issued", Some(expected_issued_revision), issued),
+  )
+  assert_eq(writes[1], ("client_runs", key, None, run))
+  assert_eq(
+    writes[2],
+    (
+      "client_submitted_intents",
+      preparing.key,
+      Some(preparing.revision),
+      candidate.ready.body,
+    ),
+  )
+  assert_eq(writes.length(), 5 + chunks.length())
+  for i, chunk in chunks {
+    assert_eq(
+      writes[3 + i],
+      ("client_task_run_materials", chunk.0, None, @utf8.encode(chunk.1)),
+    )
+  }
+  assert_eq(writes[writes.length() - 2].3, candidate.locator.body)
+  assert_eq(writes[writes.length() - 1].3, candidate.by_id_write.body)
   let ready = @publication_host.decode_client_submitted_journal_row(
     candidate.ready.body,
   ).unwrap()
