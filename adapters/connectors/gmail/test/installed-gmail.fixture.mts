@@ -26,10 +26,11 @@ type PreparationOptions = {format?: string; selection?: string};
 type Environment = {evidence_bundle_cid: string; schema_snapshots: readonly {
   source_ref: string; source_view_contract_cid: string; carrier_schema_contract_cid: string;
 }[]};
-type Common = typeof CommonExports & LoadOptions['moon'] & Readonly<{
+type Common = Omit<typeof CommonExports, 'clientProgramSourceCaptureExportRows'> & LoadOptions['moon'] & Readonly<{
   clientProgramExportSourceCapture(source: unknown, requirement: unknown, fixture: string): unknown;
   clientProgramSourceCaptureExportRows(exported: unknown): string[];
 }>;
+type LedgerSize = Parameters<Common['clientProgramPrepareSingleCapturedLocalInstalledLedger']>[2];
 const pending=new Set();
 const repo=new URL('../../../../',import.meta.url);
 export async function installedGmailFixture(t: Parameters<typeof installedSourceFixtureLifetime>[0],
@@ -81,7 +82,7 @@ export async function installedGmailFixture(t: Parameters<typeof installedSource
     const preparation={preparedProgram,registry:contracts,values,fragment,ordered};
     const preparedSource=await source.prepare(preparation),planned=source.ledgerCapacity(preparedSource);
     const ledger=common.clientProgramPrepareSingleCapturedLocalInstalledLedger(preparedProgram,
-      planned.capacity,planned.transferBytes,planned.executionBytes,contracts,
+      planned.capacity,planned.transferBytes as LedgerSize,planned.executionBytes as LedgerSize,contracts,
       preparation.values,preparation.fragment,preparation.ordered);
     assert.ok(ledger,`original ${format} Source graph must prepare its same installed Ledger; tasks=${common.clientProgramTaskCount(preparedProgram)}`);
     return{...preparation,preparedSource,ledger};

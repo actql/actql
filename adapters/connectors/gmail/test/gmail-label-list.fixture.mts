@@ -45,6 +45,8 @@ const provider = await import(new URL('../../../../_build/js/release/build/conne
   import.meta.url).href) as GmailProvider;
 const common = commonExports as Common;
 
+type AcquisitionSize = Parameters<Common['clientProgramAcquisitionLedger']>[2];
+
 const repo = new URL('../../../../', import.meta.url).pathname;
 const control = runtimeCore(common).remoteCredentialControl;
 const cid = (c: string) => `sha256:${c.repeat(64)}`;
@@ -96,9 +98,9 @@ export async function labelListRowOwner(verifyOriginalTransport: () => boolean, 
     values, fragment, ordered));
   const acquisition = checked(common.clientProgramRowSourcePrepareAcquisition(declaration, requirement, query, evidence));
   // Explicit independent component bounds, not normal Host funding.
-  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 24576n, 100000000n, 100000000n, 0));
+  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 24576n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const run = checked(common.clientProgramRowSourceStartAccounted(acquisition, randomUUID(), verifyOriginalTransport,
-    ledger, 24576n, 8192n));
+    ledger, 24576n as AcquisitionSize, 8192n as AcquisitionSize));
   checked(common.clientProgramRowSourceBegin(run, 4096, 2, 10, undefined));
   return {charge: (bytes: Buffer) => checked(common.clientProgramRowSourceChargePage(run, bytes)),
     page: (rows: unknown, charge: unknown) => checked(common.clientProgramRowSourceAcceptChargedPage(run, charge, Buffer.from(JSON.stringify(rows)))),

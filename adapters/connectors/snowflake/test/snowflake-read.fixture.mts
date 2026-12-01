@@ -52,6 +52,8 @@ type FixtureState = {requests: SnowflakeRequest[]; sockets: Set<Duplex>; secret:
   resolve?: () => unknown; beforeCurrent?: (call: number) => unknown};
 type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & {views: {source_ref: string; view_cid: string; carrier_schema_cid: string}[]};
 
+type AcquisitionSize = Parameters<FixtureRuntime['clientProgramAcquisitionLedger']>[2];
+
 const repo = new URL('../../../../', import.meta.url).pathname;
 const read = (name: string) => readFile(join(repo, name), 'utf8');
 const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
@@ -102,11 +104,11 @@ async function originalRowOwner(descriptionBody: Buffer) {
     declaration, requirement, query, evidence));
   // Explicit test units, not normal product prices. This is the same ledger
   // and original run consumed by the physical driver, never a second root.
-  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 8192n,
-    100000000n, 100000000n, 0));
+  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 8192n as AcquisitionSize,
+    100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const requestId = randomUUID();
   const run = checked(moon.clientProgramRowSourceStartAccounted(acquisition,
-    requestId, () => true, ledger, 8192n, 4096n));
+    requestId, () => true, ledger, 8192n as AcquisitionSize, 4096n as AcquisitionSize));
   checked(moon.clientProgramRowSourceBegin(run, 4096, 2, 2, undefined));
   return {acquisition, run, ledger, requestId, requirement,
     originals: {description, declaration, declared, environment, program, responseLimits,

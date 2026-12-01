@@ -45,6 +45,8 @@ type FixtureState = {pages: string[]; rows: unknown[]; charges: number; resoluti
   requests: {path?: string; authorization?: string; method?: string; contentType?: string; body: Buffer}[]};
 type Declared = Parameters<typeof rowSourceCheckEnvironment>[1] & Readonly<{views: readonly Readonly<{source_ref: string;
   view_cid: string; carrier_schema_cid: string}>[]}>;
+type AcquisitionSize = Parameters<Common['clientProgramAcquisitionLedger']>[2];
+
 const repo = new URL('../../../../', import.meta.url).pathname;
 const control = runtimeCore(common).remoteCredentialControl;
 const cid = (c: string) => `sha256:${c.repeat(64)}`;
@@ -101,10 +103,10 @@ export async function threadRowOwner(verifyOriginalTransport: () => boolean, fac
     values, fragment, ordered));
   const acquisition = checked(common.clientProgramRowSourcePrepareAcquisition(declaration, requirement, query, evidence));
   // Explicit independent component bounds, not normal Host funding.
-  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 262144n, 100000000n, 100000000n, 0));
+  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 262144n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const requestId = randomUUID();
   const run = checked(common.clientProgramRowSourceStartAccounted(acquisition, requestId, verifyOriginalTransport,
-    ledger, 262144n, 131072n));
+    ledger, 262144n as AcquisitionSize, 131072n as AcquisitionSize));
   checked(common.clientProgramRowSourceBegin(run, 16384, 1, 10, undefined));
   return {originals: Object.freeze({acquisition, run, requestId}),
     charge: (bytes: Buffer) => checked(common.clientProgramRowSourceChargePage(run, bytes)),
