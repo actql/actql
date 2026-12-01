@@ -22,12 +22,15 @@ import {createInstalledConnectorTable, installedConnectorForTable,
 import {auditCarrierContinuationTransport} from '../reviews/2026-10-14-carrier-continuation-release-matrix/public-audit.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 
+import type {QueryFixtureInstallation, QueryFixtureMoon, QueryFixtureObservations, QueryFixturePage}
+  from './fixtures/installed-query-source-fixture-types.mjs';
+
 const root = fileURLToPath(new URL('../', import.meta.url));
-const hash = wire => 'sha256:' + createHash('sha256').update(wire).digest('hex');
-const observe = () => ({sourceIo: 0, sourceReads: 0, sourceReadSessions: 0,
+const hash = (wire: string) => 'sha256:' + createHash('sha256').update(wire).digest('hex');
+const observe = (): QueryFixtureObservations => ({sourceIo: 0, sourceReads: 0, sourceReadSessions: 0,
   sourceReadCommands: [], acceptedPages: 0});
-const request = changes => ({resource: 'r', columns: ['id', 'amount'],
-  requestWire: '{}', operation: 'carrier_fixture:r:read', ...changes});
+const request = (changes: Pick<QueryFixturePage, 'authorizationFor' | 'chargePage'> & Partial<QueryFixturePage>) => ({resource: 'r', columns: ['id', 'amount'],
+  requestWire: '{}', operation: 'carrier_fixture:r:read', ...changes} as QueryFixturePage);
 
 test('normal release keeps all original thirteen cases and fifteen refusals without rewriting them', () => {
   const before = JSON.stringify({successes, refusals}), selected = selectReleaseCarrierContinuationCases();
@@ -53,10 +56,10 @@ test('records schema and complete-extent key facts have independent fixed identi
   assert.deepEqual(carrierContinuationRecordsRows, [{id: 2, amount: 20}, {id: 1, amount: null}, {id: 3, amount: 30}]);
 });
 test('raw records are charged before consumption and WHERE id=1 is never applied by the supplier', async () => {
-  const observed = observe(), calls = [], charge = {};
+  const observed = observe(), calls: ([string] | [string, number])[] = [], charge = {};
   await createCarrierContinuationPageDriver(observed)(request({
     authorizationFor(index) {calls.push(['grant', index]);},
-    chargePage(bytes) {assert.deepEqual(JSON.parse(bytes), carrierContinuationRecordsRows); calls.push(['charge']); return charge;},
+    chargePage(bytes) {assert.deepEqual(JSON.parse(bytes as unknown as string), carrierContinuationRecordsRows); calls.push(['charge']); return charge;},
     consumePage(rows, options) {
       assert.equal(options.charge, charge); assert.deepEqual(rows, carrierContinuationRecordsRows);
       assert.deepEqual(rows.map(item => item.id), [2, 1, 3]);
@@ -98,7 +101,7 @@ test('ordinary records alias retains declared Source/view/schema identity throug
     {resource: 'r', source_ref: 'connector://crm/main/r#records', view_cid: 'v-cid'}],
     view_bodies: [JSON.stringify({contract_cid: 'v-cid', output: {schema: {cid: 's-cid'}}})]};
   let restores = 0;
-  const moon = {
+  const moon: QueryFixtureMoon = {
     clientProgramRowSourceRestoreRelationDeclaration(...args) {
       // The common exported API fixes connector_id before registration.
       // This expectation is independent of the supplier implementation.
@@ -115,8 +118,8 @@ test('ordinary records alias retains declared Source/view/schema identity throug
     // Declaration projection double only, not Catalog/Common admission.
     // Connector-table/module validation uses the actual existing JS owner.
     const installed = await installCarrierContinuationFixture({directory, moon,
-      helpers: {checked: value => value,
-        rowSourceCheckEnvironment() {throw stopAfterDeclaration;}}, createInstalledConnectorTable});
+      helpers: {checked: (value: unknown) => value,
+        rowSourceCheckEnvironment() {throw stopAfterDeclaration;}} as unknown as QueryFixtureInstallation<unknown>['helpers'], createInstalledConnectorTable});
     const profile = JSON.parse(await readFile(installed.sourceProfilePath, 'utf8'));
     assert.equal(profile.connectorId, 'crm/main');
     assert.deepEqual(profile.queryAliases, [{name: 'records', sourceRef: declared.views[0].source_ref,
@@ -127,7 +130,7 @@ test('ordinary records alias retains declared Source/view/schema identity throug
     const module = await loadInstalledConnectorModule(entry);
     const {queryAliases, ...providerProfile} = profile;
     assert.equal(module.check(providerProfile), providerProfile);
-    await assert.rejects(module.load(providerProfile, {moon}),
+    await assert.rejects(module.load(providerProfile, {moon}) as Promise<unknown>,
       error => error === stopAfterDeclaration);
     assert.equal(restores, 2);
     assert.equal(installed.observations.sourceIo, 0);
@@ -137,10 +140,10 @@ test('carrier normal release delivers its complete nine-module closure and bound
   const delivered = new Set(releaseCarrierContinuationFixturePaths.map(path => resolve(root, path)));
   const pending = [resolve(root, 'scripts/fixtures/release-carrier-continuation-worker.mjs')], seen = new Set();
   while (pending.length) {
-    const path = pending.pop(); if (seen.has(path)) continue; seen.add(path);
+    const path = pending.pop()!; if (seen.has(path)) continue; seen.add(path);
     assert.ok(delivered.has(path), `missing relative import: ${path}`);
     for (const match of readFileSync(path, 'utf8').matchAll(/(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) {
-      pending.push(resolve(dirname(path), match[2]));
+      pending.push(resolve(dirname(path), match[2]!));
     }
   }
   assert.equal(seen.size, 9); assert.equal(delivered.size, 9);
@@ -150,8 +153,8 @@ test('carrier normal release delivers its complete nine-module closure and bound
     'reviews/2026-10-14-carrier-continuation-release-matrix/prepared-release-public.mjs']) {
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(/^import\s+.*?\sfrom\s+(['"])(\.[^'"\r\n]+\.mjs)\1/gmu)) {
-      assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2])),
-        `missing relative import: ${path} -> ${match[2]}`);
+      assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2]!)),
+        `missing relative import: ${path} -> ${match[2]!}`);
     }
     execFileSync(process.execPath, ['--check', resolve(root, path)], {timeout: 10000});
   }
@@ -159,11 +162,11 @@ test('carrier normal release delivers its complete nine-module closure and bound
 test('independent carrier audit rejects altered predicate results, schema, scope refusal and acquisition counts', () => {
   const make = () => {
     // Synthetic audit data only, never an actual Run/Result/Source receipt.
-    const inventory = ['successes', 'refusals'].flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
+    const inventory = (['successes', 'refusals'] as const).flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
       JSON.stringify(['carrier-continuation', kind, index, item.name,
         createHash('sha256').update(encodeRetainedFixture(item)).digest('hex')])));
     let reads = 0;
-    const count = (acceptedRuns, sourceReads) => ({acceptedRuns, sourceReads,
+    const count = (acceptedRuns: number, sourceReads: number) => ({acceptedRuns, sourceReads,
       sourceIo: sourceReads, sourceReadSessions: sourceReads});
     const receipt = {version: 'actql-carrier-continuation-acceptance/0.1', mode: 'local', complete: true,
       cases: successes.map((item, index) => {
@@ -179,12 +182,12 @@ test('independent carrier audit rejects altered predicate results, schema, scope
     return {report, receipt};
   };
   const original = make(); assert.equal(auditCarrierContinuationTransport('local', original.report, original.receipt).actualRows, 13);
-  for (const change of [r => {r.receipt.cases[9].results.main.rows[0].node_key = 2;},
-    r => {r.receipt.cases[0].results.answer.columns.reverse();},
+  for (const change of [r => {(r.receipt.cases[9].results.main!.rows[0] as {node_key: number}).node_key = 2;},
+    r => {(r.receipt.cases[0].results.answer!.columns as unknown[]).reverse();},
     r => {r.receipt.cases[0].beforeRead.sourceIo++;},
     r => {r.receipt.cases[9].afterReplay.sourceReadSessions++;},
     r => {r.receipt.refusals[0].outcome.problem.code = 'Other';},
-    r => {r.report.observations.closedSites = 0;}, r => {r.report.completedInventory.pop();}]) {
+    r => {r.report.observations.closedSites = 0;}, r => {r.report.completedInventory.pop();}] satisfies ((record: ReturnType<typeof make>) => void)[]) {
     const altered = make(); change(altered);
     assert.throws(() => auditCarrierContinuationTransport('local', altered.report, altered.receipt));
   }

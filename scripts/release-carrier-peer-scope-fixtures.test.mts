@@ -19,7 +19,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 
 test('all original F03 texts retain their exact scope and no easier replacement is selected', () => {
   const core = readFileSync(resolve(root, 'src/query_program/carrier_peer_scope_test.mbt'), 'utf8');
-  const literals = [...core.matchAll(/"(?:\\.|[^"\\\n])*"/gu)].map(match => JSON.parse(match[0]));
+  const literals: string[] = [...core.matchAll(/"(?:\\.|[^"\\\n])*"/gu)].map(match => JSON.parse(match[0]));
   const prefix = literals.find(text => text.startsWith('WITH v AS') && text.endsWith(' '));
   const suffix = literals.find(text => text.startsWith(' |> NEAREST candidate_rows'));
   assert.ok(prefix && suffix);
@@ -35,7 +35,7 @@ test('all original F03 texts retain their exact scope and no easier replacement 
   assert.equal(textCases[4].text, literals.find(text => text.startsWith('WITH v AS') && text.includes('METRIC cosine K 1')));
   assert.equal(refusals[0].text, prefix + literals.find(text => text.startsWith('FROM (WITH candidate_rows AS (SELECT 1')));
   for (const item of textCases) {
-    assert.equal(successes.find(other => other.name === item.name.replace('-sql', '-aql-text')).text, item.text);
+    assert.equal(successes.find(other => other.name === item.name.replace('-sql', '-aql-text'))!.text, item.text);
   }
   for (const changed of [successes.slice(1), [...successes, successes[0]], [...successes].reverse()]) {
     assert.throws(() => selectReleaseCarrierPeerCases({successes: changed}));
@@ -51,10 +51,10 @@ test('cosine JSON and independent rank/key values keep their original schema and
   assert.equal(JSON.parse(carrierPeerProgramWire).stages[0].steps[4].nearest.k, 1);
   assert.deepEqual(successes.map(item => item.sourceReadSessionCount), [0, 2, 2, 2, 2, 2, 2, 1, 1, 2, 2]);
   assert.equal(successes.reduce((n, item) => n + item.results.answer.rows.length, 0), 15);
-  const shared = successes.find(item => item.name === 'carrier-peer-shared-query-sql');
+  const shared = successes.find(item => item.name === 'carrier-peer-shared-query-sql')!;
   assert.deepEqual(shared.results.answer.rows, [{label: 'same', hit: {
     query_key: {request_id: 'q1'}, candidate_key: {item_id: 'q1'}, score: 1, rank: 1}}]);
-  assert.equal(shared.results.answer.columns[0].contract.max_utf8_bytes, 4);
+  assert.equal((shared.results.answer.columns[0].contract as {max_utf8_bytes: number}).max_utf8_bytes, 4);
   assert.ok(refusals.every(item => item.expectedCode === 'ClientProgramInvalidInput'));
 });
 
@@ -70,11 +70,11 @@ test('omitted KEEP retains declared query fields while the explicit JSON control
   ];
   // Source publication reads fields from the declared canonical schema body.
   assert.deepEqual(columns.slice(0, -1), Object.keys(nearestCarrierSourceSchemas.queries).sort()
-    .map(name => ({name, contract: nearestCarrierSourceSchemas.queries[name]})));
+    .map(name => ({name, contract: nearestCarrierSourceSchemas.queries[name as keyof typeof nearestCarrierSourceSchemas.queries]})));
   const rows = [{...nearestCarrierSourceRows.queries[0],
     neighbor: carrierPeerOriginalExpectation.rows[0].neighbor}];
   for (const format of ['sql', 'aql-text']) {
-    const item = successes.find(value => value.name === `carrier-peer-cosine-${format}`);
+    const item = successes.find(value => value.name === `carrier-peer-cosine-${format}`)!;
     assert.equal(item.text.includes('KEEP'), false);
     assert.deepEqual(item.results.answer.rows, rows);
     assert.deepEqual(item.results.answer.columns, columns);
@@ -91,26 +91,26 @@ test('nested WHERE is residual while the original candidate Source still supplie
     columns: ['label', 'item_id', 'embedding'], requestWire: '{}',
     operation: nearestCarrierReadOperations.candidates,
     authorizationFor() {grants++;}, chargePage(bytes) {
-      assert.deepEqual(JSON.parse(bytes).map(row => row.item_id), ['b', 'a']); return 1;
+      assert.deepEqual((JSON.parse(bytes as unknown as string) as {item_id: string}[]).map(row => row.item_id), ['b', 'a']); return 1;
     }, consumePage(rows, {charge}) {
       assert.equal(charge, 1); assert.deepEqual(rows.map(row => row.item_id), ['b', 'a']);
-      rows[0].embedding[0] = 99;
+      (rows[0].embedding as number[])[0] = 99;
     }});
   assert.equal(grants, 1); assert.equal(observed.sourceReads, 1);
   assert.deepEqual(nearestCarrierSourceRows.candidates[0].embedding, [0, 1]);
-  assert.ok(successes.find(item => item.name === 'carrier-peer-nested-candidate-sql').text.includes("WHERE item_id = 'a'"));
+  assert.ok(successes.find(item => item.name === 'carrier-peer-nested-candidate-sql')!.text.includes("WHERE item_id = 'a'"));
 });
 
 test('normal delivery contains the exact ten-module closure and all four original data files', () => {
-  const closure = paths => {
+  const closure = (paths: readonly string[]) => {
     const delivered = new Set(paths.map(path => resolve(root, path)));
     const pending = [resolve(root, 'scripts/fixtures/release-carrier-peer-scope-worker.mjs')], seen = new Set();
     while (pending.length) {
-      const file = pending.pop(); if (seen.has(file)) continue; seen.add(file);
+      const file = pending.pop()!; if (seen.has(file)) continue; seen.add(file);
       assert.ok(delivered.has(file), `missing relative import: ${file}`);
       for (const match of readFileSync(file, 'utf8').matchAll(
         /(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) {
-        pending.push(resolve(dirname(file), match[2]));
+        pending.push(resolve(dirname(file), match[2]!));
       }
     }
     for (const file of [
@@ -131,7 +131,7 @@ test('normal delivery contains the exact ten-module closure and all four origina
 });
 
 function syntheticAudit() {
-  const inventory = ['successes', 'refusals'].flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
+  const inventory = (['successes', 'refusals'] as const).flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
     JSON.stringify(['carrier-peer-scope', kind, index, item.name,
       createHash('sha256').update(encodeRetainedFixture(item)).digest('hex')])));
   let reads = 0;
@@ -157,13 +157,13 @@ test('independent audit detects incorrect correspondence, lost shadow, duplicate
   // No original text declares ORDER BY; delivery order is not a new guarantee.
   original.receipt.cases[1].results.answer.rows.reverse();
   assert.doesNotThrow(() => auditCarrierPeerTransport('local', original.report, original.receipt));
-  for (const mutate of [r => r.receipt.cases[1].results.answer.rows[0].hit.rank++,
-    r => r.receipt.cases[5].results.answer.rows[0].hit.candidate_key.item_id = 'b',
+  for (const mutate of [r => (r.receipt.cases[1].results.answer.rows[0] as {hit: {rank: number}}).hit.rank++,
+    r => (r.receipt.cases[5].results.answer.rows[0] as {hit: {candidate_key: {item_id: string}}}).hit.candidate_key.item_id = 'b',
     r => r.receipt.cases[7].beforeRead.sourceReads++,
-    r => r.receipt.cases[0].results.answer.columns[0].contract.nullable = true,
+    r => (r.receipt.cases[0].results.answer.columns[0].contract as {nullable: boolean}).nullable = true,
     r => r.receipt.cases[0].afterReplay.sourceIo++,
     r => r.receipt.refusals[0].outcome.problem.code = 'WrongCode',
-    r => r.report.completedInventory.pop(), r => r.report.observations.closedSites = 0]) {
+    r => r.report.completedInventory.pop(), r => r.report.observations.closedSites = 0] satisfies ((record: ReturnType<typeof syntheticAudit>) => unknown)[]) {
     const record = syntheticAudit(); mutate(record);
     assert.throws(() => auditCarrierPeerTransport('local', record.report, record.receipt));
   }
@@ -177,7 +177,7 @@ test('normal consumer and recipes parse with all static imports present, without
     const file = resolve(root, path);
     for (const match of readFileSync(file, 'utf8').matchAll(
       /^\s*(?:import\b[^;\n]*?\bfrom\s*|from\s*|import\s*)(['"])(\.[^'"\n]+\.mjs)\1/gmu)) {
-      assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2])));
+      assert.doesNotThrow(() => readFileSync(resolve(dirname(file), match[2]!)));
     }
     execFileSync(process.execPath, ['--check', file], {timeout: 10000});
   }

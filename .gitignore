@@ -7868,3 +7868,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/project-file-store-ledger-observation.d.mts
 /scripts/project-file-store-ledger-observation.test.mjs
 /scripts/project-file-store-ledger-observation.test.d.mts
+/scripts/release-carrier-continuation-fixtures.test.mjs
+/scripts/release-carrier-continuation-fixtures.test.d.mts
+/scripts/release-carrier-peer-scope-fixtures.test.mjs
+/scripts/release-carrier-peer-scope-fixtures.test.d.mts
+/scripts/release-initial-from-join-cases.test.mjs
+/scripts/release-initial-from-join-cases.test.d.mts

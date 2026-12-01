@@ -9,13 +9,15 @@ import {selectInitialFromJoinCases, initialFromJoinFixture, initialFromJoinNames
   from './release-initial-from-join-cases.mjs';
 import {installTwoSourceFixtures} from './fixtures/two-source-public-query.mjs';
 
-const vector = JSON.parse(readFileSync('scripts/fixtures/initial-from-join/independent-vector.json'));
+import type {InitialFromJoinEnvironment, InitialFromJoinVector} from './release-initial-from-join-cases.mjs';
+
+const vector: InitialFromJoinVector = JSON.parse(readFileSync('scripts/fixtures/initial-from-join/independent-vector.json') as unknown as string);
 const environments = Object.fromEntries(['left', 'right'].map(side => [side,
-  JSON.parse(readFileSync(`adapters/host-node/fixtures/two-source/${side}.environment.json`))]));
-const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
+  JSON.parse(readFileSync(`adapters/host-node/fixtures/two-source/${side}.environment.json`) as unknown as string)])) as {left: InitialFromJoinEnvironment; right: InitialFromJoinEnvironment};
+const canonical = (value: unknown): string => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']'
   : value !== null && typeof value === 'object' ? '{' + Object.keys(value).sort()
-    .map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-const cid = body => 'sha256:' + createHash('sha256').update(canonical(body)).digest('hex');
+    .map(key => JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}' : JSON.stringify(value);
+const cid = (body: unknown) => 'sha256:' + createHash('sha256').update(canonical(body)).digest('hex');
 
 test('only three forms retain the independent four ordered rows, schema and both Source inputs', () => {
   const selected = selectInitialFromJoinCases(vector);
@@ -37,7 +39,7 @@ test('only three forms retain the independent four ordered rows, schema and both
 
 test('missing rows and changed nullable or ordered field declarations cannot be silently selected', () => {
   for (const change of [v => v.expected_rows.pop(), v => v.left_rows.pop(), v => v.right_rows.pop(),
-    v => { v.expected_fields[1].nullable = false; }, v => v.expected_fields.reverse()]) {
+    v => { v.expected_fields[1].nullable = false; }, v => v.expected_fields.reverse()] satisfies ((vector: InitialFromJoinVector) => unknown)[]) {
     const value = structuredClone(vector); change(value);
     assert.throws(() => selectInitialFromJoinCases(value));
   }
@@ -49,7 +51,7 @@ test('typed right Source has new exact schema/View/Catalog/Environment identitie
   assert.deepEqual(environments, before);
   assert.deepEqual(fixture.environments.left, environments.left);
   const right = fixture.environments.right, view = right.source_views[0];
-  const schema = right.contract_registry.find(value => value.kind === 'carrier_schema');
+  const schema = right.contract_registry.find(value => value.kind === 'carrier_schema')!;
   assert.deepEqual(schema.body.fields, {id: {type: 'number', nullable: false},
     tag: {type: 'string', nullable: false}});
   const {cid: schemaCid, ...schemaBody} = schema; assert.equal(schemaCid, cid(schemaBody));
@@ -66,23 +68,25 @@ test('typed right Source has new exact schema/View/Catalog/Environment identitie
   assert.notEqual(viewCid, before.right.source_views[0].contract_cid);
   assert.notEqual(environmentCid, before.right.evidence_bundle_cid);
   assert.deepEqual(right.host_policy_profile, before.right.host_policy_profile);
-  assert.deepEqual(right.connector_capabilities.map(value => value.capability_contract_cids),
-    before.right.connector_capabilities.map(value => value.capability_contract_cids));
+  assert.deepEqual(right.connector_capabilities.map(value => (value as typeof value & {capability_contract_cids: readonly string[]}).capability_contract_cids),
+    before.right.connector_capabilities.map(value => (value as typeof value & {capability_contract_cids: readonly string[]}).capability_contract_cids));
   assert.deepEqual(right.schema_snapshots.map(value => value.source_ref),
     before.right.schema_snapshots.map(value => value.source_ref));
 });
 
 test('wrong base Carrier grammar is rejected rather than retyped as a fallback', () => {
   const changed = structuredClone(environments);
-  changed.right.contract_registry.find(value => value.kind === 'carrier_schema').body.fields.amount.nullable = false;
+  (changed.right.contract_registry.find(value => value.kind === 'carrier_schema')!.body.fields.amount! as {nullable: boolean}).nullable = false;
   assert.throws(() => initialFromJoinFixture(vector, changed));
 });
 
 // This records fixture setup commands only, not product/Provider execution.
-async function recordInstall(fixture) {
+type InstallationOptions = Parameters<typeof installTwoSourceFixtures>[0];
+
+async function recordInstall(fixture: InstallationOptions['fixture']) {
   const root = await mkdtemp(join(tmpdir(), 'actql-initial-join-setup-'));
-  const commands = [];
-  const duckdb = {DuckDBInstance: {async create(database) {
+  const commands: {database: string | undefined; sql: string; values?: (string | number | null)[]}[] = [];
+  const duckdb: InstallationOptions['duckdb'] = {DuckDBInstance: {async create(database) {
     return {async connect() { return {async run(sql, values) { commands.push({database, sql, values}); },
       closeSync() {}}; }, closeSync() {}};
   }}};
@@ -128,7 +132,8 @@ test('retyped environment members and Catalog contracts retain their independent
         'Catalog contracts use their self-CIDs');
       for (const view of catalog.source_views) {
         assert.equal(view.connector_id, catalog.connector_id);
-        assert.equal(view.connector_version, catalog.connector_version);
+        assert.equal((view as typeof view & {connector_version: string}).connector_version,
+          (catalog as typeof catalog & {connector_version: string}).connector_version);
         assert.ok(environment.source_views.some(value => canonical(value) === canonical(view)));
       }
     }
@@ -138,7 +143,7 @@ test('retyped environment members and Catalog contracts retain their independent
 test('right schema has its own logical identity and only byte-identical shared contracts coalesce', () => {
   const fixture = initialFromJoinFixture(vector, environments);
   const right = fixture.environments.right;
-  const schema = right.contract_registry.find(value => value.kind === 'carrier_schema');
+  const schema = right.contract_registry.find(value => value.kind === 'carrier_schema')!;
   const expectedBody = {schema: 'actql.contract/0.1',
     id: 'fixture-initial-join-right-carrier-schema', version: 'fixture', kind: 'carrier_schema',
     body: {type: 'object', nullable: false, additional_properties: false,
@@ -185,10 +190,10 @@ test('independent rows require a nullable amount, keep every occurrence and prov
   assert.equal(vector.right_rows.some(row => row.id === null || row.tag === null), false);
   const keys = expected.map(({amount, tag}) => [amount ?? 0, tag]);
   assert.deepEqual(keys, [[0, 'x'], [0, 'y'], [10, 'x'], [10, 'y']]);
-  assert.equal(new Set(keys.map(JSON.stringify)).size, 4);
+  assert.equal(new Set(keys.map(JSON.stringify as (value: (string | number)[]) => string)).size, 4);
   assert.equal(new Set(expected.map(({id, tag}) => JSON.stringify([id, tag]))).size, 2);
   // This is an independent fixture property, not a product assertion ACK.
   // If later Source values collide, the original assertion must refuse them.
   const collision = [...keys, [0, 'x']];
-  assert.notEqual(new Set(collision.map(JSON.stringify)).size, collision.length);
+  assert.notEqual(new Set(collision.map(JSON.stringify as (value: (string | number)[]) => string)).size, collision.length);
 });
