@@ -4596,3 +4596,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/ordinary-acquired-serialize-regression.mjs
 /scripts/fixtures/ordinary-acquired-serialize-regression.d.mts
+
+/scripts/fixtures/packed-project-file-join.mjs
+/scripts/fixtures/packed-project-file-join.d.mts
