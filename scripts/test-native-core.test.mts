@@ -2402,7 +2402,7 @@ test('full Native Core routes the complete Source package to its existing peer o
 function checkpointControlReplayFixture(t: TestContext) {
   const sourceUrl = new URL('test-native-http-client.mjs', import.meta.url).href;
   const source = readFileSync(new URL(sourceUrl), 'utf8');
-  const start = source.indexOf('  const runCheckpointControlReplay = async environment => {');
+  const start = source.indexOf('const runCheckpointControlReplay = async');
   const end = source.indexOf("  if (focus === 'core-http')", start);
   assert(start >= 0 && end > start);
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-checkpoint-control-handoff-')));

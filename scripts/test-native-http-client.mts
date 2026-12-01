@@ -8,17 +8,19 @@ import {installNativeApplicationBundle} from './native-application-bundle-fixtur
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {nativeFilesystemTestRoot, nativePackageStoreRoot, nativePrivateHostFixture, nativeOriginalSigningFixture} from './native-private-host-fixture.mjs';
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync, spawn, type ChildProcess, type SpawnOptions} from 'node:child_process';
 import {
   createHash,
   generateKeyPairSync,
   X509Certificate,
+  type BinaryLike,
 } from 'node:crypto';
 import {createSocket} from 'node:dgram';
 import {once} from 'node:events';
 import {existsSync} from 'node:fs';
-import {createServer, request as httpsRequest} from 'node:https';
-import {createServer as createNetServer, isIP} from 'node:net';
+import {createServer, request as httpsRequest, type Server as HttpsServer} from 'node:https';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import {createServer as createNetServer, isIP, type AddressInfo} from 'node:net';
 import {
   mkdtemp,
   mkdir,
@@ -47,6 +49,23 @@ import {canonical, hash as canonicalHash} from
 import {pinnedEngineContracts} from
   '../adapters/connectors/duckdb/node/test/pinned-engine-contracts.mjs';
 
+type RemoteSiteControl = ReturnType<typeof runtimeCore>['remoteSiteControl'];
+type TransferControl = ReturnType<typeof runtimeCore>['remoteTransferControl'];
+type TransferChunk = {cid: string; byte_length: number};
+type CapturedExit = {code: number | null; signal: NodeJS.Signals | null; stdout: string; stderr: string};
+type CapturedCommand = {child: ChildProcess; stdoutSnapshot(): string; stderrSnapshot(): string; completed: Promise<CapturedExit>};
+type RunningTransfer = {operation: CapturedCommand; origin: string; stopping?: Promise<void>; shutdown?: () => Promise<void>};
+type TransferAuthority = {certificatePath: string; siteKey: string; siteGeneration: number};
+type TransferServiceConfiguration = {
+  mode: string; instance: number; host: string; port: number; keyPath: string;
+  certificatePath: string; caPath: string; root: string; journalPath: string; readyPath: string;
+  sourceAuthority: TransferAuthority; destinationAuthority: TransferAuthority;
+  destinationSiteKey: string; destinationSiteGeneration: number;
+  sourceGrantCid: string; destinationGrantCid: string; routeCapabilityCid: string;
+  maxControlBytes: number; maxManifestBytes: number; maxChunks: number;
+  maxBytes: number; maxFrameBytes: number; maxObjects: number;
+};
+
 const focus = process.env.ACTQL_TEST_NATIVE_HTTP_FOCUS;
 const sourceCoverage = nativeHttpSourceCoverage(focus);
 if (focus !== undefined &&
@@ -56,10 +75,10 @@ if (focus !== undefined &&
       'resident-review-write'].includes(focus)) {
   throw new Error('unsupported native HTTP test focus');
 }
-const focusedRequests = [];
-const incrementalRequests = [];
-const incrementalStop = Promise.withResolvers();
-async function observeIncremental(request, response) {
+const focusedRequests: IncomingMessage['url'][] = [];
+const incrementalRequests: IncomingMessage['url'][] = [];
+const incrementalStop = Promise.withResolvers<void>();
+async function observeIncremental(request: IncomingMessage, response: ServerResponse) {
   let body = '';
   for await (const chunk of request) body += chunk;
   assert.equal(request.method, 'POST');
@@ -117,7 +136,7 @@ if (isIP(nativeDestinationHost) === 0 ||
     configuredNativeTransferPort < 0 || configuredNativeTransferPort > 65_535) {
   throw new Error('invalid native destination Transfer endpoint');
 }
-const allocatePort = async host => {
+const allocatePort = async (host: string) => {
   const probe = createNetServer();
   probe.listen(0, host);
   await once(probe, 'listening');
@@ -175,16 +194,16 @@ await mkdir(standardRoot, {recursive: true});
 await mkdir(transferStandardRoot, {recursive: true});
 await mkdir(remotePublicationRoot, {recursive: true});
 
-const physicalCid = value => `sha256:${createHash('sha256')
+const physicalCid = (value: BinaryLike) => `sha256:${createHash('sha256')
   .update(value).digest('hex')}`;
 
-const openssl = (...arguments_) => execFileSync(
+const openssl = (...arguments_: string[]) => execFileSync(
   'openssl',
   arguments_,
   {cwd: root, stdio: 'ignore'},
 );
 
-const issue = (authority, name, extension) => {
+const issue = (authority: string, name: string, extension?: string) => {
   openssl('genrsa', '-out', `${name}.key`, '2048');
   openssl(
     'req', '-new', '-key', `${name}.key`, '-out', `${name}.csr`,
@@ -238,36 +257,36 @@ const remoteInputBindingBody = '{}';
 const remoteInputBindingCid = `sha256:${createHash('sha256')
   .update(remoteInputBindingBody).digest('hex')}`;
 
-let server;
-let bearerServers;
-let effectCheckpointServer;
-let effectReviewServer;
-let applicationControlProxy;
-let standardGateway;
-let remoteSiteControl;
+let server: HttpsServer | undefined;
+let bearerServers: Awaited<ReturnType<typeof startNativeBearerServers>> | undefined;
+let effectCheckpointServer: Awaited<ReturnType<typeof startNativeEffectCheckpointServer>> | undefined;
+let effectReviewServer: HttpsServer | undefined;
+let applicationControlProxy: HttpsServer | undefined;
+let standardGateway: Awaited<ReturnType<typeof startHttpsOutboundSiteGateway>> | undefined;
+let remoteSiteControl: RemoteSiteControl | undefined;
 let outboundPolls = 0;
 let placementPolicyAttempts = 0;
 // Push dispatches this server received, as observed by the server (read by
 // the native run-owner authorization test through /remote/received).
 let remoteDispatchesReceived = 0;
-let nativeTransferCid;
+let nativeTransferCid: string | undefined;
 let nativeTransferChunks = 0;
-let nativeTransferManifest = [];
+let nativeTransferManifest: TransferChunk[] = [];
 let nativeTransferCommitted = false;
 let nativeTransferCommitReplyLost = false;
 let nativeTransferInjectLostReply = true;
-let nativeStoreTransferCid;
+let nativeStoreTransferCid: string | undefined;
 let nativeStoreTransferChunks = 0;
 let nativeStoreTransferSealed = false;
-let nativeStoreTransferManifest = [];
-let nativeStoreTransferRequest;
-let nativeStoreCommittedRecord;
+let nativeStoreTransferManifest: TransferChunk[] = [];
+let nativeStoreTransferRequest: ReturnType<TransferControl['admitAdmissionEnvelopeJson']> | undefined;
+let nativeStoreCommittedRecord: ReturnType<TransferControl['commitTransition']> | undefined;
 let nativeStoreAutoCommit = true;
-const nativeStoreTransferBodies = [];
-const nativeStoreUses = new Map();
-const nativeStoreSealedWaiters = new Set();
-const nativeStoreCommitWaiters = new Set();
-const commitNativeStoreDestination = control => {
+const nativeStoreTransferBodies: Buffer[] = [];
+const nativeStoreUses = new Map<string, boolean>();
+const nativeStoreSealedWaiters = new Set<() => void>();
+const nativeStoreCommitWaiters = new Set<() => void>();
+const commitNativeStoreDestination = (control: TransferControl) => {
   let committed = control.open(nativeStoreTransferRequest);
   committed = control.commitTransition(
     control.prepareStart(committed),
@@ -284,7 +303,7 @@ const commitNativeStoreDestination = control => {
   for (const waiter of nativeStoreCommitWaiters) waiter();
   nativeStoreCommitWaiters.clear();
 };
-const nativeStandardTransferCompletions = [];
+const nativeStandardTransferCompletions: Promise<unknown>[] = [];
 const resetNativeStoreTransfer = () => {
   nativeStoreTransferCid = undefined;
   nativeStoreTransferChunks = 0;
@@ -297,18 +316,18 @@ const resetNativeStoreTransfer = () => {
   nativeStoreSealedWaiters.clear();
   nativeStoreCommitWaiters.clear();
 };
-let nativeApplicationInputRequestBody;
-let nativeApplicationInputManifestBody;
-let nativeApplicationOutputRequestBody;
-let nativeApplicationOutputManifestBody;
-let productTransferService;
-let stopProductTransferService;
-let observeStalePoll;
-const stalePollObserved = new Promise(resolve => {
+let nativeApplicationInputRequestBody: string | undefined;
+let nativeApplicationInputManifestBody: string | undefined;
+let nativeApplicationOutputRequestBody: string | undefined;
+let nativeApplicationOutputManifestBody: string | undefined;
+let productTransferService: RunningTransfer | undefined;
+let stopProductTransferService: ((running: RunningTransfer | undefined, signal?: NodeJS.Signals) => Promise<void>) | undefined;
+let observeStalePoll!: () => void;
+const stalePollObserved = new Promise<void>(resolve => {
   observeStalePoll = resolve;
 });
-let releaseStalePoll;
-const stalePollReleased = new Promise(resolve => {
+let releaseStalePoll!: () => void;
+const stalePollReleased = new Promise<void>(resolve => {
   releaseStalePoll = resolve;
 });
 verification: try {
@@ -413,7 +432,7 @@ verification: try {
         '/v1/native-application/output/manifest',
         nativeApplicationOutputManifestBody,
       ],
-    ]).get(request.url);
+    ]).get(request.url!);
     if (applicationInputContract !== undefined) {
       if (request.method !== 'GET') {
         response.writeHead(405).end();
@@ -450,7 +469,7 @@ verification: try {
           '/placement-policy/late',
           '/placement-policy/flaky',
         ]
-          .includes(request.url))) {
+          .includes(request.url!))) {
       response.writeHead(404).end();
       return;
     }
@@ -566,7 +585,7 @@ verification: try {
         return;
       }
       if (!Array.isArray(manifest?.chunks) ||
-          manifest.chunks.some(chunk =>
+          manifest.chunks.some((chunk: Partial<TransferChunk>) =>
             typeof chunk?.cid !== 'string' ||
             !Number.isSafeInteger(chunk?.byte_length))) {
         response.writeHead(400).end();
@@ -620,8 +639,8 @@ verification: try {
         try {
           transferControl.admitAdmissionEnvelopeJson(
             body,
-            request.headers['actql-transfer-cid'],
-            request.headers['actql-manifest-cid'],
+            request.headers['actql-transfer-cid'] as string,
+            request.headers['actql-manifest-cid'] as string,
             {
               maxChunks: 8,
               maxManifestBytes: 4096,
@@ -633,7 +652,7 @@ verification: try {
           return;
         }
         if (nativeStoreCommittedRecord === undefined) {
-          await new Promise((resolve, reject) => {
+          await new Promise<void>((resolve, reject) => {
             const completed = () => {
               request.off('aborted', aborted);
               resolve();
@@ -702,7 +721,7 @@ verification: try {
         return;
       }
       if (!nativeStoreTransferSealed) {
-        await new Promise((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           const sealed = () => {
             request.off('aborted', aborted);
             resolve();
@@ -821,7 +840,7 @@ verification: try {
       return;
     }
     if (nativeTransferRequest && request.url !== nativeTransferBase) {
-      const suffix = request.url.slice(nativeTransferBase.length + 1);
+      const suffix = request.url!.slice(nativeTransferBase.length + 1);
       const parts = suffix.split('/');
       if (decodeURIComponent(parts[0] ?? '') !== nativeTransferCid) {
         response.writeHead(404).end();
@@ -1064,7 +1083,7 @@ verification: try {
     });
     effectReviewServer.listen(0, nativeHttpHost);
     await once(effectReviewServer, 'listening');
-    effectReviewOrigin = `https://${nativeHttpHost}:${effectReviewServer.address().port}`;
+    effectReviewOrigin = `https://${nativeHttpHost}:${(effectReviewServer.address() as AddressInfo).port}`;
   }
   bearerServers = await startNativeBearerServers({
     host: nativeHttpHost,
@@ -1079,7 +1098,7 @@ verification: try {
     host: nativeHttpHost, key: await readFile(join(root, 'server.key')),
     cert: await readFile(join(root, 'server.crt')), ca: await readFile(join(root, 'ca.crt')),
   });
-  const compilerScope = ['http-packages', 'http-controls'].includes(focus)
+  const compilerScope = ['http-packages', 'http-controls'].includes(focus!)
     ? prepareNativeHttpCompilerScope(fileURLToPath(new URL('../', import.meta.url)), root) : undefined;
   const nativeBuildRoot = compilerScope?.targetDirectory ?? fileURLToPath(new URL('../_build', import.meta.url));
   const moon = compilerScope?.moon ?? join(
@@ -1117,7 +1136,7 @@ verification: try {
       `unsupported native HTTP test target ${process.platform}/${process.arch}`,
     );
   }
-  const runCheckpointControlReplay = async environment => {
+  const runCheckpointControlReplay = async (environment: NodeJS.ProcessEnv) => {
     // Both replay cases borrow the existing Client/Slot cleanup fixture. Keep
     // its fresh Slot directory under this invocation's original cleanup root.
     const executorSlotRoot = await mkdtemp(join(root, 'checkpoint-executor-slot-'));
@@ -1148,7 +1167,7 @@ verification: try {
     }
   };
   if (focus === 'core-http') {
-    const args = nativeCoreHttpArguments(JSON.parse(process.env.ACTQL_TEST_NATIVE_CORE_HTTP_ARGS));
+    const args = nativeCoreHttpArguments(JSON.parse(process.env.ACTQL_TEST_NATIVE_CORE_HTTP_ARGS!));
     const expectedTests = Number(process.env.ACTQL_TEST_NATIVE_CORE_HTTP_COUNT);
     assert(Number.isSafeInteger(expectedTests) && expectedTests > 0,
       'Original compiler-owned HTTP case count required');
@@ -1286,7 +1305,7 @@ verification: try {
       // answer until the original Client has retired, without a timeout reply.
       const cancelName = Buffer.from('0663616e63656c056d6f64656c047465737400', 'hex');
       const timeoutName = Buffer.from('0774696d656f7574056d6f64656c047465737400', 'hex');
-      const matchName = name => query.length >= 12 + name.length + 4 &&
+      const matchName = (name: Buffer) => query.length >= 12 + name.length + 4 &&
         query.subarray(12, 12 + name.length).equals(name);
       const scenario = matchName(cancelName) ? 'cancel' : matchName(timeoutName) ? 'timeout' : undefined;
       assert(scenario, 'DNS peer received a foreign question');
@@ -1296,7 +1315,7 @@ verification: try {
     });
     dns.bind(0, '127.0.0.1');
     await once(dns, 'listening');
-    const pendingDnsConnections = [];
+    const pendingDnsConnections: (string | undefined)[] = [];
     const dnsDestination = createNetServer(socket => {
       pendingDnsConnections.push(socket.remoteAddress);
       socket.destroy();
@@ -1326,14 +1345,14 @@ verification: try {
           ACTQL_TEST_NATIVE_HTTP_LIBRARY: library,
           ACTQL_TEST_NATIVE_HTTP_URL: nativeHttpOrigin,
           ACTQL_TEST_NATIVE_HTTP_PROJECTED_URL:
-            `https://${nativeHttpHost}:${projectedPeer.address().port}`,
+            `https://${nativeHttpHost}:${(projectedPeer.address() as AddressInfo).port}`,
           ACTQL_TEST_NATIVE_HTTP_CA: join(root, 'ca.crt'),
           ACTQL_TEST_NATIVE_HTTP_CERT: join(root, 'client.crt'),
           ACTQL_TEST_NATIVE_HTTP_KEY: join(root, 'client.key'),
           ACTQL_TEST_NATIVE_HTTP_SECRET: join(root, 'credential.secret'),
           ACTQL_TEST_NATIVE_HTTP_INCREMENTAL_ROOT: root,
           ACTQL_TEST_NATIVE_HTTP_DNS_PORT: String(dns.address().port),
-          ACTQL_TEST_NATIVE_HTTP_TLS_PORT: String(dnsDestination.address().port),
+          ACTQL_TEST_NATIVE_HTTP_TLS_PORT: String((dnsDestination.address() as AddressInfo).port),
         },
       });
       const [code, signal] = await once(child, 'exit');
@@ -1506,7 +1525,7 @@ verification: try {
     ACTQL_TEST_NATIVE_REMOTE_GATEWAY_ORIGIN: standardGateway.origin,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-      runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}),
+      runtimeKeys.publicKey.export({type: 'spki', format: 'pem'}) as string,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: runtimeEnvelope.body,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID:
       runtimeEnvelope.runtimeBundleCid,
@@ -1527,7 +1546,7 @@ verification: try {
   );
   await writeFile(join(root, 'credential-authority.pem'), credentialPublicKey);
   if (focus === 'core-source') {
-    const args = JSON.parse(process.env.ACTQL_TEST_NATIVE_CORE_SOURCE_ARGS);
+    const args = JSON.parse(process.env.ACTQL_TEST_NATIVE_CORE_SOURCE_ARGS!);
     const expectedTests = Number(process.env.ACTQL_TEST_NATIVE_CORE_SOURCE_COUNT);
     assert(Array.isArray(args) && args.every(value => typeof value === 'string'));
     assert.deepEqual(args.filter(value => value.startsWith('src/')),
@@ -1575,7 +1594,7 @@ verification: try {
     ];
     for (const [selectedFocus, file, name] of selected) {
       if (focus !== 'resident-review-regressions' && focus !== selectedFocus) continue;
-      const child = spawn(process.execPath, ['--input-type=module', '-e',
+      const child: ChildProcess = spawn(process.execPath, ['--input-type=module', '-e',
         "import {runFocusedTests} from './scripts/test-execution.mjs'; " +
         "process.exitCode=runFocusedTests('moon',['--target','native','--jobs','1'," +
         "'src/platform_native/remote_resident_source_compute_tests/'+process.argv[1]," +
@@ -1588,7 +1607,7 @@ verification: try {
           ACTQL_TEST_NATIVE_SALESFORCE_HTTP_SECRET: join(bearerServers.directory, 'control'),
           ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: bearerServers.origin},
       });
-      const [code, signal] = await once(child, 'exit');
+      const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
       assert.equal(code, 0, `focused Resident review failed: ${name}: ${code ?? signal}`);
     }
     break verification;
@@ -1633,7 +1652,7 @@ verification: try {
     // Package tests are independent consumers, not successive recoveries of
     // one Store. Keep retained files and capacity in their original namespace.
     const packageStoreRoot = nativePackageStoreRoot(root);
-    const walFixtureEnvironment = {};
+    const walFixtureEnvironment: NodeJS.ProcessEnv = {};
     if (packagePath === 'src/platform_native/remote_journal') {
       // Same exec-only WAL producer as the Native core harness. In particular,
       // macOS system SQLite must not be entered between fork and exec. Keep
@@ -1657,7 +1676,7 @@ verification: try {
           join(bearerServers.directory, 'control'),
         ACTQL_TEST_NATIVE_SALESFORCE_HTTP_URL: bearerServers.origin,
       } : {};
-    const options = {
+    const options: SpawnOptions = {
       cwd: new URL('../', import.meta.url),
       env: packagePath === 'src/platform_native/filesystem'
         ? {...testEnvironment, ...nativePrivateHostFixture(root),
@@ -1748,7 +1767,7 @@ verification: try {
       '--task-attempt', '3',
       '--dispatch-request-cid', `sha256:${'c'.repeat(64)}`,
     ];
-    const runCredential = (operationArguments, useId = 'use-a') => spawn('sudo', [
+    const runCredential = (operationArguments: string[], useId = 'use-a') => spawn('sudo', [
       'ip', 'netns', 'exec', nativeSiteNamespace,
       'sudo', `--user=${nativeSiteUser}`,
       credentialExecutable,
@@ -1818,14 +1837,14 @@ verification: try {
     'native/debug/build/cmd/native_remote_application_site/' +
       'native_remote_application_site.exe',
   );
-  const applicationVersion = await new Promise(resolve => {
+  const applicationVersion = await new Promise<CapturedExit>(resolve => {
     const child = spawn(applicationExecutable, ['--version'], {
       cwd: new URL('../', import.meta.url),
       env: {PATH: '/usr/bin:/bin', LANG: 'C'},
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const stdout = [];
-    const stderr = [];
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
     child.stdout.on('data', chunk => stdout.push(chunk));
     child.stderr.on('data', chunk => stderr.push(chunk));
     child.on('exit', (code, signal) => resolve({
@@ -1840,12 +1859,12 @@ verification: try {
 
   const repositoryRoot = new URL('../', import.meta.url).pathname;
   const runCapturedIn = (
-    executable_,
-    arguments_,
-    environment,
-    namespace,
-    user,
-  ) => {
+    executable_: string,
+    arguments_: string[],
+    environment: NodeJS.ProcessEnv,
+    namespace?: string,
+    user?: string,
+  ): CapturedCommand => {
     const siteEnvironment = {PATH: '/usr/bin:/bin', LANG: 'C', ...environment};
     const namespaced = namespace !== undefined;
     const command = namespaced ? 'sudo' : executable_;
@@ -1863,8 +1882,8 @@ verification: try {
       env: namespaced ? process.env : siteEnvironment,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const stdout = [];
-    const stderr = [];
+    const stdout: Buffer[] = [];
+    const stderr: Buffer[] = [];
     child.stdout.on('data', chunk => stdout.push(chunk));
     child.stderr.on('data', chunk => stderr.push(chunk));
     return Object.freeze({
@@ -1872,7 +1891,7 @@ verification: try {
       stdoutSnapshot: () => Buffer.concat(stdout).toString('utf8'),
       stderrSnapshot: () => Buffer.concat(stderr).toString('utf8'),
       completed: (async () => {
-        const [code, signal] = await once(child, 'exit');
+        const [code, signal] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
         return Object.freeze({
           code,
           signal,
@@ -1882,7 +1901,7 @@ verification: try {
       })(),
     });
   };
-  const runCaptured = (executable_, arguments_, environment = {}) =>
+  const runCaptured = (executable_: string, arguments_: string[], environment: NodeJS.ProcessEnv = {}) =>
     runCapturedIn(
       executable_,
       arguments_,
@@ -1891,9 +1910,9 @@ verification: try {
       nativeSiteUser,
     );
   const runCapturedAtDestination = (
-    executable_,
-    arguments_,
-    environment = {},
+    executable_: string,
+    arguments_: string[],
+    environment: NodeJS.ProcessEnv = {},
   ) => runCapturedIn(
     executable_,
     arguments_,
@@ -1901,7 +1920,7 @@ verification: try {
     nativeDestinationNamespace ?? nativeSiteNamespace,
     nativeDestinationUser ?? nativeSiteUser,
   );
-  const waitForServiceFile = async (path, operation) => {
+  const waitForServiceFile = async (path: string, operation: CapturedCommand): Promise<{origin: string}> => {
     const deadline = Date.now() + 10_000;
     while (Date.now() < deadline) {
       if (existsSync(path)) return JSON.parse(await readFile(path, 'utf8'));
@@ -1916,9 +1935,9 @@ verification: try {
     throw new Error(`product Transfer service did not create ${path}`);
   };
   const startProductTransferService = async (
-    configuration,
+    configuration: TransferServiceConfiguration,
     {destination = false} = {},
-  ) => {
+  ): Promise<RunningTransfer> => {
     if (configuration.mode === 'direct') {
       assert.equal(destination, true);
       const sourceFingerprint = new X509Certificate(
@@ -2371,7 +2390,7 @@ verification: try {
   const inputSources = inputChunks.map(bytes => Object.freeze({
     cid: physicalCid(bytes),
     bytes: bytes.byteLength,
-    async consume(emit) { await emit(bytes); },
+    async consume(emit: (frame: Buffer) => void | Promise<void>) { await emit(bytes); },
   }));
   await uploadHttpsTransferObject({
     origin: nativeHttpOrigin,
@@ -2442,7 +2461,7 @@ verification: try {
     evidenceIssuerCapabilityCid: issuerCapabilityCid,
     grantCid: operationCapabilityCid,
   });
-  let applicationOutputReceiveArguments;
+  let applicationOutputReceiveArguments: string[] | undefined;
   nativeTransferInjectLostReply = false;
   const publicationAuthorityCid =
     physicalCid('native-application-publication-store');
@@ -2618,9 +2637,10 @@ verification: try {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   let terminalStatusDropped = false;
-  let interruptedCoordinatorExit;
-  const applicationProxyFailures = [];
-  const applicationProxyEvents = [];
+  let interruptedCoordinatorExit: CapturedExit | undefined;
+  const applicationProxyFailures: {path: string | undefined; bodyBytes: number; code?: string; message: string}[] = [];
+  const applicationProxyEvents: {path: string | undefined; bodyBytes: number; terminalStatus: boolean;
+    dropped?: boolean; status?: number}[] = [];
   let applicationControlRequests = 0;
   applicationControlProxy = createServer({
     key: await readFile(join(root, 'server.key')),
@@ -2633,7 +2653,7 @@ verification: try {
     const chunks = [];
     for await (const chunk of incoming) chunks.push(chunk);
     const body = Buffer.concat(chunks);
-    const proxyEvent = {
+    const proxyEvent: typeof applicationProxyEvents[number] = {
       path: incoming.url,
       bodyBytes: body.length,
       terminalStatus: body.includes('"evidence":{'),
@@ -2641,7 +2661,7 @@ verification: try {
     applicationProxyEvents.push(proxyEvent);
     if (applicationProxyEvents.length > 32) applicationProxyEvents.shift();
     if (!terminalStatusDropped &&
-        incoming.url.endsWith('/outbound/observations') &&
+        incoming.url!.endsWith('/outbound/observations') &&
         body.includes('actql-remote-dispatch-status/0.1') &&
         body.includes('"evidence":{')) {
       terminalStatusDropped = true;
@@ -2668,7 +2688,7 @@ verification: try {
       headers: {'content-type': 'application/json'},
     }, response => {
       proxyEvent.status = response.statusCode;
-      outgoing.writeHead(response.statusCode, {
+      outgoing.writeHead(response.statusCode!, {
         'content-type': response.headers['content-type'] ??
           'application/json',
       });
@@ -2678,7 +2698,7 @@ verification: try {
       applicationProxyFailures.push({
         path: incoming.url,
         bodyBytes: body.length,
-        code: error.code,
+        code: (error as NodeJS.ErrnoException).code,
         message: error.message,
       });
       outgoing.destroy(error);
@@ -2687,7 +2707,7 @@ verification: try {
   });
   applicationControlProxy.listen(0, nativeHttpHost);
   await once(applicationControlProxy, 'listening');
-  const proxyPort = applicationControlProxy.address().port;
+  const proxyPort = (applicationControlProxy.address() as AddressInfo).port;
   const applicationControlOrigin =
     `https://${nativeHttpHost}:${proxyPort}`;
   const applicationArguments = [
@@ -2831,7 +2851,7 @@ verification: try {
             },
           )}`,
         );
-        const plan = JSON.parse(planBody);
+        const plan = JSON.parse(planBody!);
         const transferRequest = transferControl.admitJson(
           plan.transfer_request_json,
           plan.physical_manifest_json,
@@ -2922,7 +2942,7 @@ verification: try {
           '--max-bytes', '1048576',
         ];
         const receivedOutput = runCapturedAtDestination(transferReceiver, [
-          ...applicationOutputReceiveArguments,
+          ...(applicationOutputReceiveArguments as string[] | undefined)!,
           '--mode', 'receive-output',
         ]);
         const outcome = await receivedOutput.completed;
@@ -2952,7 +2972,7 @@ verification: try {
   }
   await destinationCompletion;
   const coordinatorExit = await coordinatorRun.completed;
-  assert.equal(interruptedCoordinatorExit?.signal, 'SIGKILL');
+  assert.equal((interruptedCoordinatorExit as CapturedExit | undefined)?.signal, 'SIGKILL');
   assert.equal(
     applicationExit.code,
     0,
@@ -3002,7 +3022,7 @@ verification: try {
   if (applicationOutputRoute === 'store') {
     assert.notEqual(applicationOutputReceiveArguments, undefined);
     const reclaimedOutputRun = runCapturedAtDestination(transferReceiver, [
-      ...applicationOutputReceiveArguments,
+      ...(applicationOutputReceiveArguments as string[] | undefined)!,
       '--mode', 'reclaim',
     ]);
     const reclaimedOutput = await reclaimedOutputRun.completed;

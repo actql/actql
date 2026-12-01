@@ -429,38 +429,6 @@
       "reason": "Existing test or rejection fixture occurrence; frozen to this context."
     },
     {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-dispatch-request/0.2",
-      "contextSha256": "13b6397b226587a985ecbffcc54e0e132ca7b9c4a7ac5d2d6167e941c47bcd16",
-      "line": 172,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "ff1702d289d8ceb3437178470f51a7f2812b9bbf9f5921a578d1307780bf2821",
-      "line": 456,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "aefd4624a4478c14c32141b80e83c67f94d42977b7768d4434e8a453e67545ba",
-      "line": 857,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
-      "path": "scripts/test-native-http-client.mjs",
-      "token": "actql-remote-poll-dispatch/0.2",
-      "contextSha256": "85360afe1764aa603f6a3139b83e8bd700db29f37f2daaed820aae3fc12195f0",
-      "line": 878,
-      "count": 1,
-      "reason": "Existing test or rejection fixture occurrence; frozen to this context."
-    },
-    {
       "path": "spec/dependencies/actql-text-time-unicode-data.json",
       "token": "actql-unicode-data/16.0.0",
       "contextSha256": "083a3e9d4568304f4560fc9fecce0986ec1620a626df99d16b7576c3fbcbc085",

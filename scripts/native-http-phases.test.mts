@@ -254,8 +254,8 @@ test('Source coverage caller omits only the repeated complete package and keeps 
   assert.equal(source.slice(skip.test.start, skip.test.end),
     "packagePath === 'src/platform_native/remote_resident_source_compute_tests' && !sourceCoverage.includeSource");
   assert(source.includes('assert.deepEqual(bearerServers.effectTargets(), sourceCoverage.effectTargets)'));
-  assert(source.includes('sourceCoverage.includeSource ? [{Id: \'001000000000001AAA\', Count__c: 3}] : []'));
-  assert(source.includes('assert.deepEqual(bearerServers.effectTargets(), {reads: 3, writes: 1})'),
+  assert.match(source, /sourceCoverage\.includeSource\s*\?\s*\[\{\s*Id: '001000000000001AAA', Count__c: 3\s*\}\]\s*:\s*\[\]/u);
+  assert.match(source, /assert\.deepEqual\(bearerServers\.effectTargets\(\), \{\s*reads: 3, writes: 1\s*\}\)/u,
     'The complete original Core Source fixture keeps its independent 3/1 oracle');
 });
 
@@ -277,7 +277,7 @@ test('the original complete HTTP path remains and both closed phases retain its 
   const source = readFileSync(new URL('./test-native-http-client.mjs', import.meta.url), 'utf8');
   assert(source.includes("'http-packages', 'http-controls'"));
   assert(source.includes("focus === 'http-controls' ? []"));
-  assert(source.includes("if (focus === 'http-packages') break verification;"));
+  assert.match(source, /if \(focus === 'http-packages'\)\s+break verification;/u);
   assert(source.includes('prepareNativeHttpCompilerScope'));
   assert(source.includes('await standardGateway.close()'));
   assert(source.includes('await effectCheckpointServer?.close()'));

@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {join} from 'node:path';
 
 type SiteControlOptions = {
-  moon: string; nativeBuildRoot: string; repository: string; root: string;
+  moon: string; nativeBuildRoot: string; repository: string | URL; root: string;
   sqliteLibrary: string; library: string; nativeHttpOrigin: string; remoteRequestCid: string;
   stalePollObserved: PromiseLike<unknown>; releaseStalePoll(): void;
 };
