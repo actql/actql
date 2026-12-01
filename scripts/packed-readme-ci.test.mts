@@ -12,7 +12,7 @@ import {parse} from 'yaml';
 import {parse as parseJavaScript} from 'acorn';
 import {packedRecordApprovalInvocation} from './record-approval-ci-input.mjs';
 import {gateJobs, gateJobRequired, selectTargets, verifyGate} from './ci-targets.mjs';
-import {mockWorkflowMetrics} from './health-monitor-adapters.mjs';
+import {mockWorkflowMetrics as installedMockWorkflowMetrics} from './health-monitor-adapters.mjs';
 import {packedReadmeCases, packedCompositionCases} from './test-packed-readme-workflows.mjs';
 import {packedEffectControlCases, assertMockEffectControlOutcome} from './packed-mock-effect-controls.mjs';
 import {nodeBenchmarkFailure} from './node-benchmark-evidence.mjs';
@@ -28,21 +28,133 @@ import {packedProjectFileStoreInventoryCases,
   runPackedProjectFileStoreInventory} from './packed-project-file-store-inventory.mjs';
 import {readWholeResults, checkJoinedSourceRows, readJoinedWholeResults, assertRecordWorkflowWork} from '../adapters/host-node/fixtures/work-observation.fixture.mjs';
 
-const workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+import type {TestContext} from 'node:test';
+
+type WorkflowStep = {name?: string; id?: string; uses?: string; run: string; if: string;
+  with: Record<string, string>; env?: Record<string, string>; 'continue-on-error'?: boolean};
+type Workflow = {jobs: Record<string, {steps: WorkflowStep[]; needs: string[]; env?: Record<string, string>;
+  if: string; strategy: {'fail-fast'?: boolean; matrix: {node: string[]}}}>};
+type ReportMetric = Parameters<NonNullable<Parameters<typeof installedMockWorkflowMetrics>[0]['onMetric']>>[0];
+type FixturePhase = 'capture' | 'approve' | 'saved' | 'large-row-capture' | 'large-row-saved';
+type Budget = {requested: string | number; remaining: string | number; policy?: string; requestedIsLowerBound?: boolean};
+type BudgetDiagnostic = {kind: string; code?: string; phase?: string; task?: number; step?: number; dimension?: string; workLimit?: number; controlWorkLimit?: number; budget?: Budget};
+type CatalogData = {connections: Record<string, {data: readonly unknown[]}>};
+type MockConfig = {mock: {answers: Record<string, string>}};
+type FixtureRow = {id: unknown; name: unknown; account_id?: unknown};
+type MockRows = {salesforce: {Account: {rows: FixtureRow[]}; Opportunity: {rows: FixtureRow[]}};
+  snowflake: {usage_30d: {rows: FixtureRow[]}}; drive: {files: {rows: FixtureRow[]}}};
+type JoinedAnswer = {confirmed?: boolean; changed?: boolean; level?: string};
+type ProgramFixture = {stages: {id: string; from?: unknown; inputs: Record<string, {connector?: string}>;
+  steps: {infer?: {input: Record<string, unknown>; contract: string}; join?: {with: string; select: Record<string, string>}}[];
+  results: Record<string, {fields: string[]}>}[]; results: Record<string, unknown>};
+
+type CommandOptions = {cwd: string; env?: NodeJS.ProcessEnv; timeout?: number; name: string; limits?: unknown};
+type Command = (executable: string, args: readonly string[], options: CommandOptions) => unknown;
+type Timing = {wallNs: number; cpuUserUs: number; cpuSystemUs: number; startedAt: string;
+  endedAt: string; complete: boolean; scope: string};
+type ObservationFile = {phase?: string; pid?: number; submits?: number; completed?: boolean; firstClose?: {state?: string; returned?: boolean};
+  complete?: boolean; pending?: unknown; [property: string]: unknown};
+type RunPhase = {phase: string; status?: string; completed?: boolean; exitCode?: number;
+  actual?: ObservationFile; partialObservation?: ObservationFile; partialObservationUnavailable?: unknown;
+  progressObservation?: ObservationFile; progressObservationUnavailable?: unknown; firstClose?: unknown;
+  largeRowUnexecutedReason?: string; unexecutedReason?: string};
+type ReportCase = RunPhase & {case?: string; template?: string; variant?: string; mode?: string};
+type RowControls = {collection: ReportCase[]; projectFiles: ReportCase[]; cases: ReportCase[];
+  account: ReportCase; acquiredSerialization: {complete: boolean}; controls: ReportCase[];
+  dependencyBoundaries: {complete: boolean; cases: ReportCase[]}; complete: boolean};
+type RunnerPreparation = {consumer: string; manifest?: unknown; manifestPath?: string};
+type RunnerSharedInput = {prepared: RunnerPreparation; root: string; repository: string; command: Command; cleanup: unknown[]};
+type RunnerReportInput = RunnerSharedInput & {report: RowControls};
+type RunnerRecordInput = RunnerSharedInput & {records: ReportCase[]; failures: unknown[]};
+type RunCollectionPhase = (input: {collection: string; command: Command; record: RunPhase; capturePid?: number | null}) => Promise<unknown>;
+type InjectedRunnerPorts = Record<string, unknown> & {
+  runAcquiredSerializationConsumer?(input: RunnerReportInput): unknown;
+  runPackedAccountControls?(input: RunnerReportInput): unknown;
+  runPackedProjectFileStoreInventory?(input: RunnerReportInput): unknown;
+  runPackedDependencyBoundaries?(input: RunnerReportInput): unknown;
+  runPackedModelControls?(input: RunnerRecordInput): unknown;
+  runMockEffectControls?(input: RunnerRecordInput): unknown;
+  runCollectionConsumer?(input: RunnerReportInput): unknown;
+  runProjectFileJoinConsumer?(input: RunnerReportInput): unknown;
+  runReadmeCases?(input: RunnerReportInput & {cases?: ReportCase[]}): unknown;
+  runControl?(input: RunnerSharedInput & {record: ReportCase}): unknown;
+  prepareHealthPackages?(options: {normalLifecycle?: boolean}): unknown;
+  verifyNodeBenchmarkPackages?(manifest: unknown, manifestPath: string, actual: unknown): unknown;
+  mockWorkflowMetrics?(input: {prepared: RunnerPreparation; template: string; variant: string; onMetric(metric: {samples: {completed: boolean; verified: boolean}[]}): unknown}): unknown;
+  command?: Command; execute?: Command; isAbsolute?(value: string): boolean;
+};
+type Save = (path: string, value: unknown) => unknown;
+type Span = (name: string, action: () => unknown) => unknown;
+type CollectionOpen = {stateDir: string; installation: {
+  requestMemory: {retainedBytes: number; executionBytes: number};
+  authorization: {observe(event: string, value: unknown): void}; [key: string]: unknown}};
+type CollectionPorts = Record<string, unknown> & {
+  open?: (options: CollectionOpen) => unknown;
+  save?: Save; span?: Span; getSubmissionOutcome?(value: unknown): unknown;
+  getSubmissionInput?(value: unknown): unknown; getSubmissionAttempt?(value: unknown): unknown;
+};
+type CollectionTiming = {pid: number; complete: boolean; firstClose: string; phases: Timing[];
+  firstFailedStep?: string; diagnosticErrors?: unknown[]};
+type FixtureOutput = {ref?: unknown; resultName?: string; complete?: boolean; disposition?: string; rows?: number | object[]; submits?: number; expectedRefusal?: string};
+type CollectionReport = {
+  cases?: FixtureOutput[]; submits?: number; phase?: string; firstClose?: string; pid?: number;
+  firstFailedStep?: string; complete?: boolean; originalProgramsRemovedAfterFirstClose?: number;
+  diagnosticErrors?: unknown[]; budgetRefusal?: {verified?: boolean}; budgetDisposition?: string;
+  budgetRunTerminal?: unknown; budgetControlFailure?: unknown; workRunTerminal?: unknown;
+  workDiagnosticAvailable?: boolean; previousSavedCreated?: boolean; workRefusal?: unknown;
+  resourceRecovery?: FixtureOutput; previousSaved?: {initialRows?: unknown; rereadRows?: unknown; rows?: object[]; submits?: number; complete?: boolean};
+  publicBudgetReread?: unknown; [property: string]: unknown;
+};
+type CollectionProgram = (count: number) => string;
+type CollectionRun = (ports: CollectionPorts) => Promise<unknown>;
+type EffectOutcome = Omit<Parameters<typeof assertMockEffectControlOutcome>[0], 'workObservation'> & {
+  workObservation: Omit<Parameters<typeof assertRecordWorkflowWork>[0], 'totals'>;
+  mode: EffectMode; pid: number; status: string; originalRun: boolean; targetUnchanged: boolean;
+  firstClose: {attempted: boolean; returned: boolean}; aliveScopedFD: {before: number; after: number};
+  runStatus?: string; refusal?: Record<string, string | boolean>;
+  counts?: Record<string, number>; fault?: Record<string, string | boolean>;
+  state?: {status: string; resultAvailable: boolean; physicalStop: string};
+  primaryCode?: string; cleanupCode?: string; reportCode?: string;
+  modelUnits?: number; modelOccurrences?: number; observationComplete?: boolean;
+};
+type ReadmeMetricSample = NonNullable<ReportMetric['samples']>[number] & {stateId: string; phases: (RunPhase & {error: FixtureError; summary?: ObservationFile})[]};
+type EffectMode = typeof packedEffectControlCases[number];
+type PublishedRows = { [name: string]: readonly unknown[] };
+type ProgramAst = ReturnType<typeof parseJavaScript>;
+type BudgetRecord = BudgetDiagnostic & {verified?: boolean; publicBudget?: {message?: string; phase?: string;
+  dimension?: string; setting?: string; quantities?: unknown; policy?: string}};
+type BudgetOutput = CollectionReport & {workRefusal: BudgetRecord; acceptedMemoryRefusal?: BudgetRecord; cleanup: {code: string}[];
+  memoryRefusal: {phase: string; dimension: string; [field: string]: unknown}; previousSaved: NonNullable<CollectionReport['previousSaved']>;
+  resourceRecovery: FixtureOutput; sourceFreeMaxWork: number; submits: number;
+  aliveScopedFD: {before: number; after: number}};
+type CaptureProgress = {phases: CollectionTiming['phases']; firstClose: string; complete: boolean; pid: number; diagnosticErrors?: unknown[]};
+type FileRecord = {path: string; body: unknown};
+type LocalRunRef = {run: string};
+type MetricOptions = Omit<Parameters<typeof installedMockWorkflowMetrics>[0], 'command'> & {command: Command};
+const mockWorkflowMetrics = installedMockWorkflowMetrics as (options: MetricOptions) => ReturnType<typeof installedMockWorkflowMetrics>;
+type ObservationWrite = {path: string; value: ReadmeObservation};
+type ReadmeObservation = CollectionReport & {phases: (Timing & {name: string})[]; primary: {name: string; code: string}};
+type RunReport = RowControls & {compositions: ReportCase[]; failures: unknown[]; cleanup: unknown[]};
+type CommandRecord = {command?: string; executable?: string; args: readonly string[]; options: CommandOptions};
+type CollectionCheck = {ref?: unknown; columns?: unknown; rows?: number; wireBytes?: number;
+  maxRowWireBytes?: number; disposition?: string; id?: string; complete?: boolean};
+type FixtureError = Error & {code?: string; cleanupPending?: boolean};
+
+const workflow: Workflow = parse(await readFile(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 const name = 'client-readme-packed', job = workflow.jobs[name];
 const repository = new URL('../', import.meta.url).pathname;
 // Explicit command-port outcomes only; actual installed counters are produced
 // by the fixture's configured Host observation, never by this test oracle.
-const explicitWork = (phase, variant = 'readme') => ({complete: true,
+const explicitWork = (phase: string, variant = 'readme') => ({complete: true,
   sourceAcquisitionStarts: phase === 'capture' ? 2 : 0,
   modelCallStarts: phase === 'capture' ? variant === 'readme' ? 2 : 4 : 0,
   effectReplacementReturns: phase === 'approve' ? 2 : 0});
-const explicitDependencySuccess = async ({report}) => {
+const explicitDependencySuccess = async ({report}: {report: {cases: ReportCase[]; complete: boolean}}) => {
   report.cases.push(...packedDependencyBoundaryCases.flatMap(selected =>
     packedDependencyBoundaryPhases.map(phase => ({case: selected.case, phase, status: 'passed', completed: true}))));
   report.complete = true;
 };
-const explicitStep = (phase, step) => ({phase, step, status: 'passed', timing: {
+const explicitStep = (phase: string, step: string) => ({phase, step, status: 'passed', timing: {
   startedAt: '2026-01-01T00:00:00.000Z', endedAt: '2026-01-01T00:00:00.001Z',
   wallNs: 1000000, cpuUserUs: 0, cpuSystemUs: 0, scope: 'Explicit test port, not a runtime measurement'}});
 
@@ -50,15 +162,15 @@ test('required packed dependency boundaries keep cold approval, locked physical 
   assert.deepEqual(packedDependencyBoundaryCases.map(value => value.case), ['count', 'width']);
   assert.deepEqual(packedDependencyBoundaryPhases, ['capture', 'approve', 'saved']);
   assert.deepEqual(job.strategy.matrix.node, ['22.22.0', '24']);
-  const setup = job.steps.find(step => step.name === 'Select the existing locked Table fixture interpreter');
+  const setup = job.steps.find(step => step.name === 'Select the existing locked Table fixture interpreter')!;
   assert.equal(setup.uses, 'actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1');
   assert.equal(setup.with['python-version'], '3.12');
-  const dependencies = job.steps.find(step => step.name === 'Prepare locked physical dependencies for cold Effect restoration');
+  const dependencies = job.steps.find(step => step.name === 'Prepare locked physical dependencies for cold Effect restoration')!;
   assert.match(dependencies.run, /pip install --require-hashes -r adapters\/connectors\/local\/iceberg\/requirements\.lock/u);
-  const functional = job.steps.find(step => step.run === 'node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"');
-  assert.equal(functional.env.ACTQL_TABLE_PYTHON, '${{ runner.temp }}/readme-table-python/bin/python');
-  assert.equal(functional.env.PYTHONDONTWRITEBYTECODE, '1');
-  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures');
+  const functional = job.steps.find(step => step.run === 'node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"')!;
+  assert.equal(functional.env!.ACTQL_TABLE_PYTHON, '${{ runner.temp }}/readme-table-python/bin/python');
+  assert.equal(functional.env!.PYTHONDONTWRITEBYTECODE, '1');
+  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures')!;
   assert.equal(upload.if, 'always()');
   for (const suffix of ['*.observation.json', '*.pending.json', '*.source-progress.json']) {
     assert(upload.with.path.split('\n').includes('${{ runner.temp }}/client-readme-packed/dependency-boundary/*/' + suffix));
@@ -70,7 +182,7 @@ test('required packed dependency boundaries keep cold approval, locked physical 
 test('README artifact retains bounded observations without signing originals or application state', async t => {
   const root = await mkdtemp(join(tmpdir(), 'actql-readme-upload-'));
   t.after(() => rm(root, {recursive: true, force: true}));
-  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures');
+  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures')!;
   assert.equal(upload.if, 'always()');
   const prefix = '${{ runner.temp }}/client-readme-packed/';
   const patterns = upload.with.path.trim().split('\n').map(path => {
@@ -110,8 +222,8 @@ test('README artifact retains bounded observations without signing originals or 
 
 test('README call bounds come from authored joined rows and declared per-row Tasks rather than prior observations', () => {
   for (const template of ['churn-risk-mock', 'deal-review-mock']) {
-    const files = projectTemplateFiles(template), data = JSON.parse(files['mock/data.json']);
-    const config = JSON.parse(files['actql.config.json']), catalog = JSON.parse(files['mock/catalog.json']);
+    const files = projectTemplateFiles(template), data: MockRows = JSON.parse(files['mock/data.json']);
+    const config: MockConfig = JSON.parse(files['actql.config.json']), catalog: CatalogData = JSON.parse(files['mock/catalog.json']);
     assert.equal(Object.values(catalog.connections).reduce((sum, connection) => sum + connection.data.length, 0), 2);
     const left = template === 'churn-risk-mock' ? data.salesforce.Account.rows : data.salesforce.Opportunity.rows;
     const right = template === 'churn-risk-mock' ? data.snowflake.usage_30d.rows : data.drive.files.rows;
@@ -121,15 +233,15 @@ test('README call bounds come from authored joined rows and declared per-row Tas
     assert.equal(joined.length, 2);
     const tasks = JSON.parse(files['model-tasks.json']).tasks;
     assert.equal(Object.keys(tasks).length, 1);
-    const answers = parse(files[Object.values(config.mock.answers)[0].replace(/^\.\//u, '')]).answers.by_key;
+    const answers: Record<string, JoinedAnswer> = parse(files[Object.values(config.mock.answers)[0].replace(/^\.\//u, '')]).answers.by_key;
     assert.deepEqual(Object.keys(answers).sort(), left.map(row => row.id).sort());
     for (const value of Object.values(answers)) assert(template === 'churn-risk-mock' ? value.level === 'high' : value.changed === true);
   }
   for (const make of [twoModelDealReviewFiles, twoModelWholeDealReviewFiles]) {
-    const files = make(), program = JSON.parse(files['deal-review.program.json']);
+    const files = make(), program: ProgramFixture = JSON.parse(files['deal-review.program.json']);
     assert.equal(Object.keys(JSON.parse(files['model-tasks.json']).tasks).length, 2);
     assert.equal(program.stages.flatMap(stage => stage.steps).filter(step => step.infer).length, 2);
-    const answers = parse(files['mock/deal-review-confirm.v1.answers.yaml']).answers.by_key;
+    const answers: Record<string, JoinedAnswer> = parse(files['mock/deal-review-confirm.v1.answers.yaml']).answers.by_key;
     assert.equal(Object.keys(answers).length, 2);
     assert(Object.values(answers).every(value => value.confirmed === true));
   }
@@ -138,8 +250,8 @@ test('README call bounds come from authored joined rows and declared per-row Tas
 test('additional minimal joined input fixture preserves the broader Content case and both real column bindings', () => {
   const broader = twoModelJoinedWholeDealReviewFiles();
   const minimal = twoModelJoinedInputsDealReviewFiles();
-  const original = JSON.parse(broader['deal-review.program.json']);
-  const program = JSON.parse(minimal['deal-review.program.json']);
+  const original: ProgramFixture = JSON.parse(broader['deal-review.program.json']);
+  const program: ProgramFixture = JSON.parse(minimal['deal-review.program.json']);
   assert.deepEqual(program.stages[0], original.stages[0]);
   assert.deepEqual(Object.keys(program.stages[0].inputs).sort(), ['files', 'opportunities']);
   assert.deepEqual(program.stages[0].results.rows.fields,
@@ -147,7 +259,7 @@ test('additional minimal joined input fixture preserves the broader Content case
   assert.equal(Object.keys(program.stages[0].results).length, 1);
   const review = program.stages[1];
   assert.deepEqual(review.inputs, {joined: {result: {stage: 'source_opportunities', result: 'rows'}}});
-  const infer = review.steps.find(step => step.infer !== undefined).infer;
+  const infer = review.steps.find(step => step.infer !== undefined)!.infer!;
   assert.deepEqual(infer.input, {StageName: {field: 'StageName'}, NextStep: {field: 'NextStep'},
     fileVersion: {field: 'version'}});
   const task = parse(minimal['model-tasks/deal-review-joined-inputs.v1.yaml']);
@@ -162,7 +274,7 @@ test('additional minimal joined input fixture preserves the broader Content case
 });
 
 test('distinct Whole producer fixture retains both Model Units and all public Result readers', async () => {
-  const files = twoModelWholeDealReviewFiles(), program = JSON.parse(files['deal-review.program.json']);
+  const files = twoModelWholeDealReviewFiles(), program: ProgramFixture = JSON.parse(files['deal-review.program.json']);
   assert.deepEqual(program.stages.map(stage => stage.id), ['source_opportunities', 'review', 'confirm', 'apply']);
   assert.deepEqual(program.stages[1].inputs.opportunities,
     {result: {stage: 'source_opportunities', result: 'rows'}});
@@ -179,25 +291,25 @@ test('distinct Whole producer fixture retains both Model Units and all public Re
   const updates = sourceRows.map(({name, ...row}) => ({...row, review: {outcome: 'ok', value: {}},
     confirmation: {outcome: 'ok', value: {confirmed: true}}}));
   const reviewed = updates.map(({confirmation, ...row}) => row);
-  const roots = {answer: sourceRows, main: reviewed}, calls = [];
-  const execution = {result(name) {calls.push(name); return {all: async () => roots[name]};}};
-  assert.deepEqual(await readWholeResults(execution, updates), roots);
+  const roots = {answer: sourceRows, main: reviewed}, calls: string[] = [];
+  const execution = {result(name: string) {calls.push(name); return {all: async () => (roots as PublishedRows)[name] as Awaited<ReturnType<ReturnType<Parameters<typeof readWholeResults>[0]['result']>['all']>>};}};
+  assert.deepEqual(await readWholeResults(execution as unknown as Parameters<typeof readWholeResults>[0], updates), roots);
   assert.deepEqual(calls, ['answer', 'main']);
   roots.main = [];
-  await assert.rejects(readWholeResults(execution, updates), {code: 'ERR_ASSERTION'});
+  await assert.rejects(readWholeResults(execution as unknown as Parameters<typeof readWholeResults>[0], updates), {code: 'ERR_ASSERTION'});
 });
 
 test('existing collector keeps the distinct Whole fixture and original cold inputs separate', async t => {
-  const {root, consumer} = await scratch(t), phases = [];
+  const {root, consumer} = await scratch(t), phases: string[] = [];
   const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, template: 'deal-review-mock', variant: 'two-models-whole', onMetric() {},
-    async command(executable, args, options) {
+    async command(executable: string, args: readonly string[], options: CommandOptions) {
       const phase = args[1]; phases.push(phase);
       assert.equal(args.at(-1), 'two-models-whole');
       const input = join(options.cwd, 'deal-review.program.json');
       if (phase !== 'capture') await assert.rejects(readFile(input), {code: 'ENOENT'});
       else assert.equal(JSON.parse(await readFile(input, 'utf8')).stages[0].id, 'source_opportunities');
-      const count = {capture: 10, approve: 11, recover: 7}[phase];
+      const count = {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover'];
       return {pid: 20000 + phases.length, code: 0, signal: null, wallNs: 100,
         stdout: [...Array.from({length: count}, (_, index) => explicitStep(phase, `explicit-${index}`)),
           {phase, status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
@@ -211,8 +323,8 @@ test('existing collector keeps the distinct Whole fixture and original cold inpu
 
 test('record fixture bounds use authored Whole binary and three-Source occurrences on the original Run only', () => {
   const check = assertRecordWorkflowWork;
-  for (const [variant, starts] of [['whole-input', 1], ['binary-source', 2], ['three-source', 3]]) {
-    for (const phase of ['capture', 'approve', 'recover']) {
+  for (const [variant, starts] of [['whole-input', 1], ['binary-source', 2], ['three-source', 3]] as const) {
+    for (const phase of ['capture', 'approve', 'recover'] as const) {
       const writes = phase === 'approve' ? 1 : 0;
       const work = {complete: true, sourceAcquisitionStarts: phase === 'capture' ? starts : 0,
         modelCallStarts: 0, effectReplacementReturns: writes,
@@ -225,7 +337,7 @@ test('record fixture bounds use authored Whole binary and three-Source occurrenc
         {...work, effectReplacementReturns: writes + 1},
       ]) assert.throws(() => check(changed, {phase, variant}));
       if (phase === 'capture') assert.throws(() => check({...work, sourceAcquisitionStarts: starts - 1}, {phase, variant}));
-      assert.throws(() => check(work, {phase, variant: 'inferred-from-observation'}));
+      assert.throws(() => check(work, {phase, variant: 'inferred-from-observation' as NonNullable<Parameters<typeof assertRecordWorkflowWork>[1]>['variant']}));
     }
   }
 });
@@ -297,7 +409,7 @@ test('Whole three-Source and binary JOIN evidence preserves failed commands and 
   `;
   await writeFile(join(root, 'scripts/test-packed-hubspot-source.mjs'), child.replace(
     "const assert=require('node:assert/strict');", "import assert from 'node:assert/strict';"));
-  const git = args => execFileSync('git', args, {cwd: root, encoding: 'utf8', timeout: 5000});
+  const git = (args: string[]) => execFileSync('git', args, {cwd: root, encoding: 'utf8', timeout: 5000});
   git(['init', '--quiet']); git(['add', 'scripts']);
   git(['-c', 'core.hooksPath=/dev/null', '-c', 'user.name=Evidence fixture',
     '-c', 'user.email=evidence@example.invalid', '-c', 'commit.gpgsign=false',
@@ -346,17 +458,17 @@ test('Whole three-Source and binary JOIN CI always collects only the invocation 
     ['packed-hubspot-three-source', '--mock-hubspot-three-source-approval'],
     ['packed-hubspot-binary-source', '--mock-hubspot-binary-source-approval'],
   ]) {
-    const consumer = steps.find(step => step.id === id); assert(consumer);
-    assert.equal(consumer.run, `node scripts/test-packed-hubspot-source.mjs --ci ${selection}`);
-    assert.equal(consumer.if, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
+    const consumer = steps.find(step => step.id === id); assert(consumer)!;
+    assert.equal(consumer!.run, `node scripts/test-packed-hubspot-source.mjs --ci ${selection}`);
+    assert.equal(consumer!.if, "${{ matrix.group == 'connectors' && !cancelled() && steps.client-inputs.outcome == 'success' }}");
     assert.equal(Object.values(workflow.jobs).flatMap(job => job.steps ?? [])
       .filter(step => step.run?.includes(selection)).length, 1, 'Each original consumer runs once');
-    const upload = steps.find(step => step.with?.directory === `\${{ steps.${id}.outputs.evidence-directory }}`);
-    assert(upload); assert(steps.indexOf(upload) > steps.indexOf(consumer));
+    const upload = steps.find(step => step.with?.directory === `\${{ steps.${id}.outputs.evidence-directory }}`)!;
+    assert(upload); assert(steps.indexOf(upload) > steps.indexOf(consumer!));
     assert.equal(upload.if, `matrix.group == 'connectors' && always() && steps.${id}.outputs.evidence-directory != ''`);
     assert.equal(upload.uses, './.github/actions/upload-packed-query-evidence');
     assert.equal(upload['continue-on-error'], undefined);
-    assert.equal(consumer['continue-on-error'], undefined);
+    assert.equal(consumer!['continue-on-error'], undefined);
     assert(!Object.hasOwn(upload.with, 'path'), 'Never upload the private application/state scratch');
   }
   assert(workflow.jobs.client.needs.includes('client-packed'), 'Original consumers remain required');
@@ -365,24 +477,24 @@ test('required README job reuses the exact single producer on Node 22 and 24 wit
   assert(job); assert.deepEqual(job.needs, ['select-targets', 'client-packages']);
   assert.equal(job.strategy['fail-fast'], false);
   assert.deepEqual(job.strategy.matrix.node, ['22.22.0', '24']);
-  const runtime = job.steps.find(step => step.uses?.startsWith('actions/setup-node@'));
+  const runtime = job.steps.find(step => step.uses?.startsWith('actions/setup-node@'))!;
   assert.equal(runtime.with['node-version'], "${{ matrix.node == '24' && '24.21.0' || matrix.node }}");
-  const input = job.steps.find(step => step.uses === './.github/actions/download-client-packages');
+  const input = job.steps.find(step => step.uses === './.github/actions/download-client-packages')!;
   assert.equal(input.id, 'client-inputs');
   assert.equal(input.with['artifact-id'], '${{ needs.client-packages.outputs.artifact-id }}');
   assert(job.steps.some(step => step.run === 'node scripts/test-packed-readme-workflows.mjs "$RUNNER_TEMP/client-readme-packed"'));
-  const union = job.steps.find(step => step.id === 'packed-union-budget');
+  const union = job.steps.find(step => step.id === 'packed-union-budget')!;
   assert.equal(union.run, 'node scripts/test-packed-public-query.mjs --union-budget-only');
   assert.equal(union.if, "${{ !cancelled() && steps.client-inputs.outcome == 'success' }}");
   assert.equal(union['continue-on-error'], undefined);
-  const unionUpload = job.steps.find(step => step.with?.directory === '${{ steps.packed-union-budget.outputs.evidence-directory }}');
+  const unionUpload = job.steps.find(step => step.with?.directory === '${{ steps.packed-union-budget.outputs.evidence-directory }}')!;
   assert.equal(unionUpload.uses, './.github/actions/upload-packed-query-evidence');
   assert.equal(unionUpload.if, "always() && steps.packed-union-budget.outputs.evidence-directory != ''");
   assert.equal(unionUpload['continue-on-error'], undefined);
   assert(!Object.hasOwn(unionUpload.with, 'path'), 'Only the bounded command diagnostics may be uploaded');
   assert(!job.steps.some(step => /npm pack|build:runtime|moon (?:build|test)/u.test(step.run ?? '')));
   assert(job.steps.every(step => !Object.hasOwn(step.env ?? {}, 'CI_PLAN')));
-  const output = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const output = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
   assert.equal(output.if, 'always()'); assert.equal(output.with['if-no-files-found'], 'error');
   assert(output.with.path.includes('raw/*')); assert(output.with.path.includes('*.observation.json'));
   assert(output.with.path.includes('mock-project-*/*.pending.json'));
@@ -407,7 +519,7 @@ test('required README gate selects actual SDK Host Core schema and packaging PR 
     const selection = selectTargets([path], {draft: false, event: 'pull_request'});
     assert.equal(gateJobRequired(selection, name), true, path);
     const results = Object.fromEntries(gateJobs.map(key => [key,
-      {result: gateJobRequired(selection, key) ? 'success' : 'skipped'}]));
+      {result: gateJobRequired(selection, key) ? 'success' : 'skipped'} as {result: string; outputs?: Record<string, string>}]));
     results['python-wheels'].outputs = {'linux-x64': sha};
     const envelope = {sourceRevision: sha, selection};
     const context = {event: 'pull_request', sourceRevision: sha, draft: false};
@@ -416,11 +528,11 @@ test('required README gate selects actual SDK Host Core schema and packaging PR 
       assert.throws(() => verifyGate(envelope, {...results, [name]: {result}}, context), /client-readme-packed/u);
     }
   }
-  assert.equal(gateJobRequired({profile: 'maintenance', event: 'pull_request'}, name), false);
-  assert.equal(gateJobRequired({profile: 'draft', event: 'pull_request'}, name), false);
+  assert.equal(gateJobRequired({profile: 'maintenance', event: 'pull_request'} as Parameters<typeof gateJobRequired>[0], name), false);
+  assert.equal(gateJobRequired({profile: 'draft', event: 'pull_request'} as Parameters<typeof gateJobRequired>[0], name), false);
 });
 
-async function scratch(t) {
+async function scratch(t: TestContext) {
   // Authored callback-only fixture: no Host, Run, database or key is created.
   const root = await mkdtemp(join(tmpdir(), 'actql-readme-ci-unit-'));
   const consumer = join(root, 'consumer'); await mkdir(join(consumer, 'node_modules'), {recursive: true});
@@ -433,16 +545,16 @@ test('required README cases use three distinct project paths and original indepe
     {template: 'deal-review-mock', variant: 'readme'},
     {template: 'deal-review-mock', variant: 'two-models'},
   ]);
-  const {root, consumer} = await scratch(t), commands = [];
+  const {root, consumer} = await scratch(t), commands: CommandRecord[] = [];
   for (const selected of packedReadmeCases) {
-    let originalInputs;
+    let originalInputs!: string[];
     const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
       counts: {coldSamples: 1}, ...selected, onMetric() {},
-      async command(executable, args, options) {
+      async command(executable: string, args: readonly string[], options: CommandOptions) {
         commands.push({executable, args, options});
         assert.deepEqual(await readFile(join(options.cwd, 'work-observation.fixture.mjs')),
           await readFile(new URL('../adapters/host-node/fixtures/work-observation.fixture.mjs', import.meta.url)));
-        const phase = args[1], expected = {capture: 10, approve: 11, recover: 7}[phase];
+        const phase = args[1], expected = {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover'];
         if (phase === 'capture') {
           originalInputs = [selected.variant === 'two-models' ? 'deal-review.program.json'
             : selected.template === 'deal-review-mock' ? 'deal-review.aql' : 'churn-risk.aql',
@@ -462,13 +574,13 @@ test('required README cases use three distinct project paths and original indepe
               firstClose: {attempted: true, returned: true}}].map(value => JSON.stringify(value)).join('\n')};
       }});
     assert.equal(metric.samples.length, 1); assert.equal(metric.samples[0].verified, true);
-    assert.equal(metric.samples[0].phases.length, 3);
+    assert.equal((metric.samples[0] as unknown as ReadmeMetricSample).phases.length, 3);
     const project = join(root, `mock-project-${selected.template}-${selected.variant}-0`);
     assert(!(await readdir(project)).includes('node_modules'));
-    for (const phase of ['capture', 'approve', 'recover']) {
-      const actual = JSON.parse(await readFile(join(project, `${phase}.observation.json`), 'utf8'));
+    for (const phase of ['capture', 'approve', 'recover'] as const) {
+      const actual = JSON.parse(await readFile(join(project, `${phase}.observation.json`), 'utf8')) as {completed: boolean; exitCode: number; operations: ReturnType<typeof explicitStep>[]; inputRemoval: {completed: boolean; paths: string[]}; originalInputsAbsentBeforeApproval?: boolean; originalInputsAbsentBeforeSaved?: boolean; originalInputsAbsentAfterSaved?: boolean; [property: string]: unknown};
       assert.equal(actual.completed, true); assert.equal(actual.exitCode, 0);
-      assert.equal(actual.operations.length, {capture: 10, approve: 11, recover: 7}[phase]);
+      assert.equal(actual.operations.length, {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover']);
       assert(actual.operations.every(value => value.timing.wallNs === 1000000));
       if (phase === 'capture') {
         assert.equal(actual.inputRemoval.completed, true);
@@ -486,7 +598,7 @@ test('required README cases use three distinct project paths and original indepe
 });
 
 test('required README preserves inputs and never starts Saved after an unreturned FIRST close', async t => {
-  const {root, consumer} = await scratch(t), phases = [];
+  const {root, consumer} = await scratch(t), phases: string[] = [];
   await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, onMetric() {},
     async command(_executable, args) {
@@ -506,10 +618,10 @@ test('required README preserves inputs and never starts Saved after an unreturne
 });
 
 test('required README never deletes replaced authored inputs or enters dependent Saved', async t => {
-  const {root, consumer} = await scratch(t), phases = [];
+  const {root, consumer} = await scratch(t), phases: string[] = [];
   await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, onMetric() {},
-    async command(_executable, args, options) {
+    async command(_executable: string, args: readonly string[], options: CommandOptions) {
       const phase = args[1]; phases.push(phase);
       if (phase === 'capture') await writeFile(join(options.cwd, 'mock/churn-risk.v1.answers.yaml'), 'changed input');
       return {pid: 10000 + phases.length, code: 0, signal: null, wallNs: 100,
@@ -529,20 +641,20 @@ test('required README never deletes replaced authored inputs or enters dependent
 
 test('README aggregate refuses missing lost or amplified actual work observation', async t => {
   for (const mode of ['missing', 'lost', 'source-restarted', 'model-restarted', 'write-repeated', 'untimed']) {
-    const {root, consumer} = await scratch(t), phases = [];
+    const {root, consumer} = await scratch(t), phases: string[] = [];
     await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
       counts: {coldSamples: 1}, onMetric() {},
       async command(_executable, args) {
         const phase = args[1]; phases.push(phase);
-        let work = explicitWork(phase);
+        let work: ReturnType<typeof explicitWork> | undefined = explicitWork(phase);
         if (phase === 'capture' && mode === 'missing') work = undefined;
-        if (phase === 'capture' && mode === 'lost') work.complete = false;
-        if (phase === 'approve' && mode === 'source-restarted') work.sourceAcquisitionStarts = 1;
-        if (phase === 'approve' && mode === 'model-restarted') work.modelCallStarts = 1;
-        if (phase === 'approve' && mode === 'write-repeated') work.effectReplacementReturns = 3;
+        if (phase === 'capture' && mode === 'lost') work!.complete = false;
+        if (phase === 'approve' && mode === 'source-restarted') work!.sourceAcquisitionStarts = 1;
+        if (phase === 'approve' && mode === 'model-restarted') work!.modelCallStarts = 1;
+        if (phase === 'approve' && mode === 'write-repeated') work!.effectReplacementReturns = 3;
         const expected = phase === 'capture' ? 10 : 11;
         const operations = Array.from({length: expected}, (_, n) => explicitStep(phase, `explicit-${n}`));
-        if (phase === 'capture' && mode === 'untimed') delete operations[0].timing;
+        if (phase === 'capture' && mode === 'untimed') delete (operations[0] as { timing?: unknown }).timing;
         return {pid: 123, code: 0, signal: null, wallNs: 10,
           stdout: [...operations,
             {phase, status: 'passed', firstFailedStep: null, workObservation: work,
@@ -553,7 +665,7 @@ test('README aggregate refuses missing lost or amplified actual work observation
 });
 
 test('required README aggregate refuses the old capture count before dependent phases', async t => {
-  const {root, consumer} = await scratch(t), phases = [];
+  const {root, consumer} = await scratch(t), phases: string[] = [];
   await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, onMetric() {},
     async command(_executable, args) {
@@ -577,7 +689,7 @@ test('failed README command retains original exit primary and first-close failur
       code: 'OriginalRefusal', cleanupCode: 'ClientCleanupPending',
       firstClose: {attempted: true, returned: false},
       runObservation: {available: true, status: 'failed', terminalCode: 'OriginalRunRefusal'}})}});
-  const observed = [];
+  const observed: ReportMetric[] = [];
   await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, onMetric: value => observed.push(value), command: async () => {throw primary;}}),
   error => error === primary);
@@ -588,11 +700,11 @@ test('failed README command retains original exit primary and first-close failur
   assert.deepEqual(actual.summary.firstClose, {attempted: true, returned: false});
   assert.deepEqual(actual.summary.runObservation,
     {available: true, status: 'failed', terminalCode: 'OriginalRunRefusal'});
-  assert.equal(observed[0].samples[0].verified, false);
-  assert.equal(observed[0].samples[0].phases.length, 1);
+  assert.equal(observed[0].samples![0].verified, false);
+  assert.equal((observed[0].samples![0] as unknown as ReadmeMetricSample).phases.length, 1);
 });
 
-function publicBudgetFixture(data, policy = data.kind === 'resource' ? 536870912 : data.workLimit ?? data.controlWorkLimit) {
+function publicBudgetFixture(data: BudgetDiagnostic, policy = data.kind === 'resource' ? 536870912 : data.workLimit ?? data.controlWorkLimit) {
   const memory = data.kind === 'resource', dimension = memory ? data.dimension : data.kind;
   const setting = memory ? `installation.requestMemory.${dimension === 'retained_bytes' ? 'retainedBytes' : 'executionBytes'}` : 'installation.sourceFreeMaxWork';
   const budget = data.budget;
@@ -607,16 +719,16 @@ const publicBudgetRereadFixture = {sameHost: true, originalFailedRun: true, same
 async function collectionBudgetPorts() {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const load = name => {
-    const node = tree.body.find(value => value.type === 'FunctionDeclaration' && value.id.name === name);
+  const load = (name: string): ReturnType<Function['apply']> => {
+    const node = tree.body.find(value => value.type === 'FunctionDeclaration' && (value.id as {name: string}).name === name);
     assert(node);
     return Function('assert', 'originalPublicBudget', `return (${source.slice(node.start, node.end)});`)(assert,
       name === 'originalPublicBudget' ? undefined : load('originalPublicBudget'));
   };
-  const body = tree.body.find(value => value.type === 'TryStatement').block;
+  const body = tree.body.find(value => value.type === 'TryStatement')!.block;
   // Execute the actual fixture with explicit public/diagnostic ports, not a
   // substitute Core, Ledger, installed acceptance, or successful budget run.
-  return {project: load('originalBudgetRefusal'), program: load('collectionProgram'), budgetProgram: load('oversizedRowProgram'), largeProgram: load('largeRowProgram'),
+  return {project: load('originalBudgetRefusal'), program: load('collectionProgram') as CollectionProgram, budgetProgram: load('oversizedRowProgram') as () => string, largeProgram: load('largeRowProgram'),
     memoryProgram: load('memoryRecoveryProgram'), workProject: load('originalControlWorkRefusal'),
     memoryProject: load('originalAcceptedMemoryRefusal'), publicProject: load('originalPublicBudget'), exact: load('exactRows'),
     recovery: load('sameHostSmallResult'), createPrevious: load('createPreviousSavedResult'), readPrevious: load('readPreviousSavedResult'),
@@ -626,14 +738,14 @@ async function collectionBudgetPorts() {
         collectionProgram,oversizedRowProgram,largeRowProgram,memoryRecoveryProgram,originalControlWorkRefusal,originalAcceptedMemoryRefusal,exactRows,
         sameHostSmallResult,createPreviousSavedResult,readPreviousSavedResult,workObservations,save}=ports;
       let client; ${source.slice(body.start, body.end)}; return client;
-    })();`)(load('originalBudgetReread'))};
+    })();`)(load('originalBudgetReread')) as CollectionRun};
 }
 
 test('collection boundary fixtures keep all required rows and the original larger SQL statements', async () => {
   const {program} = await collectionBudgetPorts();
   // Independently authored SQL preimages: the two small boundaries use four
   // decimal digits. The 10001 and 100000 preimages are the unchanged originals.
-  const vectors = [
+  const vectors: [count: number, joins: number, expected: string][] = [
     [9999, 3, '8b3ac12a23adcd04de6e233b7af641877c850828a2cd7ad63542aadbf1b8d732'],
     [10000, 3, 'd69db9da997b604154532e813d456d7fdb451d9c437a34a47e48c8fb8fccfc1c'],
     [10001, 4, 'e08621d979f5d66165dde28775aa1223a2e87fec1c149434bc2dfe01b43da368'],
@@ -676,31 +788,31 @@ test('normal budget evidence requires the original pre-send snapshot and exact e
 test('normal budget fixture submits once and keeps unrelated public failure as primary', async () => {
   const {project, budgetProgram, run} = await collectionBudgetPorts();
   for (const mode of ['exact', 'no-diagnostic', 'unrelated', 'unexpected-run']) {
-    const report = {cases: [], submits: 0}, observations = [], saved = [];
+    const report: CollectionReport = {cases: [], submits: 0}, observations: ObservationFile[] = [], saved: {path: string; value: unknown}[] = [];
     const primary = Object.assign(new Error('Actual public refusal'), {code: 'MoonBitHostFailure',
       capacity: {phase: 'request_snapshot'}}); // A lookalike error field is insufficient.
     let submissions = 0;
     const execute = () => run({assert, report, phase: 'budget', stateDir: '/fresh-own-budget',
       capacityObservations: observations, originalBudgetRefusal: project, oversizedRowProgram: budgetProgram,
-      span: async (_name, action) => action(), save: async (path, value) => saved.push({path, value}),
-      async open(options) {
+      span: async (_name: string, action: () => unknown) => action(), save: async (path, value) => saved.push({path, value}),
+      async open(options: CollectionOpen) {
         assert.equal(options.stateDir, '/fresh-own-budget');
         assert.deepEqual(options.installation.requestMemory, {retainedBytes: 32768, executionBytes: 32768});
         assert.deepEqual(Object.keys(options.installation.authorization), ['observe']);
-        return {async startSource(text, selection) {
+        return {async startSource(text: string, selection: {format: string}) {
           submissions++; assert.equal(text, budgetProgram()); assert.deepEqual(selection, {format: 'sql'});
           if (mode === 'unexpected-run') return {ref: {original: true}};
-          if (mode !== 'no-diagnostic') options.installation.authorization.observe('preparation_capacity_refused',
+          if (mode !== 'no-diagnostic') options.installation!.authorization.observe('preparation_capacity_refused',
             {phase: 'request_snapshot', dimension: 'retention', requiredRetentionBytes: '131072',
               requiredExecutionBytes: '65536', availableRetentionBytes: '32768', availableExecutionBytes: '32768'});
           throw primary;
         }};
       },
-      getSubmissionOutcome(value) {
+      getSubmissionOutcome(value: unknown) {
         if (mode === 'unexpected-run') return {kind: 'ready'};
         assert.equal(value, primary); return mode === 'unrelated' ? {kind: 'not_accepted'} : undefined;
       }, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined});
-    if (mode === 'exact') {await execute(); assert.equal(report.budgetRefusal.verified, true);}
+    if (mode === 'exact') {await execute(); assert.equal(report.budgetRefusal!.verified, true);}
     else if (mode === 'unexpected-run') {
       await assert.rejects(execute, {code: 'ERR_ASSERTION'});
       assert.deepEqual(saved.at(-1), {path: 'budget-unexpected-ref-before-close.json', value: {original: true}});
@@ -716,7 +828,7 @@ test('normal budget fixture submits once and keeps unrelated public failure as p
 
 test('normal budget parent refuses missing evidence pending close or wrong selected memory', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   for (const mode of ['exact', 'missing', 'outcome', 'memory', 'close', 'fd']) {
     const actual = {phase: 'budget', pid: 12001, sourceFreeMaxWork: 30000000,
       requestMemory: {retainedBytes: 32768, executionBytes: 32768}, submits: 1,
@@ -727,12 +839,12 @@ test('normal budget parent refuses missing evidence pending close or wrong selec
       budgetRefusal: {verified: true, phase: 'request_snapshot', outcome: 'pre_send_capture', classification: 'resource_limit',
         dimension: 'retention', requiredRetentionBytes: '131072', requiredExecutionBytes: '65536',
         availableRetentionBytes: '32768', availableExecutionBytes: '32768'}};
-    if (mode === 'missing') delete actual.budgetRefusal;
+    if (mode === 'missing') delete (actual as { budgetRefusal?: unknown }).budgetRefusal;
     if (mode === 'outcome') actual.budgetRefusal.outcome = 'unknown';
     if (mode === 'memory') actual.requestMemory.executionBytes = 1073741824;
     if (mode === 'close') actual.firstClose = 'pending';
     if (mode === 'fd') actual.aliveScopedFD.after = 1;
-    const record = {phase: 'budget', completed: false};
+    const record: RunPhase = {phase: 'budget', completed: false};
     const execute = () => run({collection: root, record, async command() {
       return {pid: 12001, code: 0, stdout: JSON.stringify(actual)};
     }});
@@ -746,22 +858,22 @@ test('packed collection persists Program-removal failure after FIRST close and n
   // This verifies failure recording, not installed Host or Run behavior.
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const finalizer = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'})
-    .body.find(value => value.type === 'TryStatement').finalizer;
+    .body.find(value => value.type === 'TryStatement')!.finalizer;
   const runFinalizer = Function('client', 'span', 'report', 'cleanup', 'failed', 'phase', 'programs',
     'unlink', 'save', 'observeRecordApprovalDescriptors', 'setTimeout', 'stateDir', 'assert', 'progress',
-    `return (async () => ${source.slice(finalizer.start, finalizer.end)})();`);
+    `return (async () => ${source.slice(finalizer!.start, finalizer!.end)})();`);
   for (const phase of ['budget', 'capture', 'saved', 'large-row-capture', 'large-row-saved']) {
-    const events = [], cleanup = [], report = {firstClose: 'unobserved'}, observations = [];
+    const events: string[] = [], cleanup: unknown[] = [], report: CollectionReport = {firstClose: 'unobserved'}, observations: ObservationWrite[] = [];
     const failure = Object.assign(new Error('Original Program removal failed'), {code: 'EACCES'});
     await runFinalizer({async close() {events.push('FIRST-close');}},
-      async (_name, action) => action(), report, cleanup, false, phase, ['first.sql', 'second.sql'],
-      async path => {events.push(path); if (path === 'second.sql') throw failure;},
-      async (path, value) => observations.push({path, value: structuredClone(value)}),
+      async (_name: string, action: () => unknown) => action(), report, cleanup, false, phase, ['first.sql', 'second.sql'],
+      async (path: string) => {events.push(path); if (path === 'second.sql') throw failure;},
+      async (path: string, value: ReadmeObservation) => observations.push({path, value: structuredClone(value)}),
       async () => ({openPaths: []}), async () => {}, '/authored-test-state', assert, async () => {});
     assert.equal(observations.length, 3);
     assert.equal(observations[0].path, `${phase}.pending.json`);
     assert.equal(observations[0].value.firstClose, 'pending');
-    const final = observations.at(-1);
+    const final = observations.at(-1)!;
     assert.equal(final.path, `${phase}.observation.json`);
     assert.equal(final.value.firstClose, 'returned');
     assert.deepEqual(final.value.aliveScopedFD, {before: 0, after: 0});
@@ -780,23 +892,23 @@ test('packed collection persists Program-removal failure after FIRST close and n
 test('collection saves its original primary before pending close and diagnostic failure never masks it', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const finalizer = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'})
-    .body.find(value => value.type === 'TryStatement').finalizer;
+    .body.find(value => value.type === 'TryStatement')!.finalizer;
   const invoke = Function('client', 'span', 'report', 'cleanup', 'failed', 'phase', 'programs',
     'unlink', 'save', 'observeRecordApprovalDescriptors', 'setTimeout', 'stateDir', 'assert', 'primary', 'console', 'progress',
-    `return (async () => {${source.slice(finalizer.start + 1, finalizer.end - 1)}
-      ${source.slice(finalizer.end)}})();`);
+    `return (async () => {${source.slice(finalizer!.start + 1, finalizer!.end - 1)}
+      ${source.slice(finalizer!.end)}})();`);
   for (const phase of ['capture', 'large-row-capture']) for (const writeFails of [false, true]) {
     const primary = Object.assign(new Error('OriginalWaitRefusal'), {code: 'OriginalWaitRefusal'});
-    const report = {phase, pid: 123, firstFailedStep: 'wait-100000',
+    const report: CollectionReport = {phase, pid: 123, firstFailedStep: 'wait-100000',
       primary: {name: primary.name, code: primary.code}, submits: 4};
-    const events = [], stored = [];
-    let release, entered;
-    const closing = new Promise(resolve => {release = resolve;});
-    const started = new Promise(resolve => {entered = resolve;});
+    const events: string[] = [], stored: ObservationWrite[] = [];
+    let release!: () => void, entered!: () => void;
+    const closing = new Promise<void>(resolve => {release = resolve;});
+    const started = new Promise<void>(resolve => {entered = resolve;});
     const result = invoke({async close() {events.push('close'); entered(); await closing;}},
-      async (_name, action) => action(), report, [], true, phase, [],
+      async (_name: string, action: () => unknown) => action(), report, [], true, phase, [],
       async () => assert.fail('Failed capture cannot remove input'),
-      async (path, value) => {
+      async (path: string, value: ReadmeObservation) => {
         events.push('save'); stored.push({path, value: structuredClone(value)});
         if (writeFails) throw Object.assign(new Error('DiagnosticWriteRefused'), {code: 'EACCES'});
       }, async () => ({openPaths: []}), async () => {}, '/authored-state', assert, primary, {log() {}}, async () => {});
@@ -809,7 +921,7 @@ test('collection saves its original primary before pending close and diagnostic 
     assert.equal(stored[0].value.complete, false);
     release(); await rejected;
     assert.equal(report.firstClose, 'returned');
-    assert.equal(report.diagnosticErrors.length, writeFails ? 3 : 0);
+    assert.equal(report.diagnosticErrors!.length, writeFails ? 3 : 0);
     assert.equal(report.complete, false);
   }
 });
@@ -823,43 +935,43 @@ test('budget failure keeps delivered quantities and completed phase bounds befor
   const invoke = Function('ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
-    ${source.slice(first.start)}
+    ${source.slice(first!.start)}
   })();`);
   const fact = {phase: 'source_free_plan', dimension: 'execution', requiredRetentionBytes: '203770432',
     requiredExecutionBytes: '703186240', availableRetentionBytes: '536870912', availableExecutionBytes: '536870912'};
   for (const mode of ['unrelated-public-failure', 'unexpected-run']) {
-    const stored = [], events = [];
+    const stored: ObservationWrite[] = [], events: string[] = [];
     const primary = Object.assign(new Error('Actual unrelated public failure'), {code: 'ClientHostFailure'});
-    let release, entered, submissions = 0;
-    const closing = new Promise(resolve => {release = resolve;});
-    const started = new Promise(resolve => {entered = resolve;});
+    let release!: () => void, entered!: () => void, submissions = 0;
+    const closing = new Promise<void>(resolve => {release = resolve;});
+    const started = new Promise<void>(resolve => {entered = resolve;});
     const result = invoke({assert,join,
       process: {argv: ['node', 'fixture', 'budget', '/fresh-own/handoff.json'],
         pid: 123, cwd: () => '/fresh-own', hrtime: process.hrtime, cpuUsage: process.cpuUsage},
       console: {log() {}}, readFile: () => assert.fail('No Saved or input read'),
       unlink: () => assert.fail('No failed input removal'), setTimeout: async () => {},
       observeRecordApprovalDescriptors: async () => ({openPaths: []}),
-      async writeFile(path, bytes) {events.push(`save:${path}`); stored.push({path, value: JSON.parse(bytes)});},
-      getSubmissionOutcome(value) {
+      async writeFile(path: string, bytes: string | Buffer) {events.push(`save:${path}`); stored.push({path, value: JSON.parse(bytes as string)});},
+      getSubmissionOutcome(value: unknown) {
         if (mode !== 'unexpected-run') assert.strictEqual(value, primary);
         return undefined;
       }, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined,
-      async open(options) {
+      async open(options: CollectionOpen) {
         return {async startSource() {
           submissions++;
           if (mode === 'unexpected-run') return {ref: {original: true}};
-          options.installation.authorization.observe('preparation_capacity_refused', fact);
+          options.installation!.authorization.observe('preparation_capacity_refused', fact);
           throw primary;
         }, async close() {events.push('FIRST-close'); entered(); await closing;}};
       }});
     const rejected = assert.rejects(result, error => mode === 'unexpected-run'
-      ? error.code === 'ERR_ASSERTION' : error === primary);
+      ? (error as FixtureError).code === 'ERR_ASSERTION' : error === primary);
     await started;
-    const pending = stored.find(value => value.path === 'budget.pending.json').value;
+    const pending = stored.find(value => value.path === 'budget.pending.json')!.value;
     assert.equal(pending.firstClose, 'pending'); assert.equal(pending.complete, false);
     assert.equal(pending.submits, 1); assert.equal(submissions, 1);
     assert.deepEqual(pending.capacityObservations, mode === 'unexpected-run' ? [] : [fact]);
-    assert.deepEqual(pending.phases.map(value => value.name), ['open', 'submit-budget-refusal']);
+    assert.deepEqual(pending.phases.map((value: {name: string}) => value.name), ['open', 'submit-budget-refusal']);
     assert(pending.phases.every(value => value.wallNs > 0 && value.endedAt !== undefined));
     assert.equal(pending.budgetRefusal, undefined, 'Delivered quantities alone never certify a refusal');
     assert.equal(pending.primary.code, mode === 'unexpected-run' ? 'ERR_ASSERTION' : primary.code);
@@ -867,7 +979,7 @@ test('budget failure keeps delivered quantities and completed phase bounds befor
     if (mode === 'unexpected-run') assert.deepEqual(stored.find(value => value.path === 'budget-unexpected-ref-before-close.json'),
       {path: 'budget-unexpected-ref-before-close.json', value: {original: true}});
     release(); await rejected;
-    const final = stored.at(-1).value;
+    const final = stored.at(-1)!.value;
     assert.equal(final.firstClose, 'returned'); assert.equal(final.complete, false);
     assert.deepEqual(final.capacityObservations, pending.capacityObservations);
   }
@@ -879,7 +991,7 @@ test('collection full stream drains all 100k original rows and refuses truncatio
     .body.find(value => value.type === 'FunctionDeclaration' && value.id.name === 'drainOriginalRows');
   assert(declaration);
   const drain = Function('assert', `return (${source.slice(declaration.start, declaration.end)});`)(assert);
-  for (const [count, changed] of [[100000, false], [99999, false], [100000, true]]) {
+  for (const [count, changed] of [[100000, false], [99999, false], [100000, true]] as const) {
     let delivered = 0, closed = 0, opened = 0;
     const result = {rows() {opened++;return (async function* () {
       try {
@@ -898,14 +1010,14 @@ test('collection operation intervals retain actual monotonic and own-child CPU b
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const declarations = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .filter(value => value.type === 'VariableDeclaration').flatMap(value => value.declarations);
-  const load = (name, ports) => {
-    const declaration = declarations.find(value => value.id.name === name); assert(declaration);
-    return Function(...Object.keys(ports), `return (${source.slice(declaration.init.start, declaration.init.end)});`)
+  const load = (name: string, ports: Record<string, unknown>) => {
+    const declaration = declarations.find(value => (value.id as {name: string}).name === name); assert(declaration);
+    return Function(...Object.keys(ports), `return (${source.slice(declaration.init!.start, declaration.init!.end)});`)
       (...Object.values(ports));
   };
-  const report = {pid: process.pid, complete: false, firstClose: 'unobserved', phases: []}, records = [];
+  const report: CollectionTiming = {pid: process.pid, complete: false, firstClose: 'unobserved', phases: []}, records: {path: string; value: CollectionTiming & {event: string; step: unknown}}[] = [];
   const progress = load('progress', {report, process, started: process.hrtime.bigint(), phase: 'capture',
-    async save(path, value) {records.push({path, value: structuredClone(value)});}});
+    async save(path: string, value: CollectionTiming & {event: string; step: unknown}) {records.push({path, value: structuredClone(value)});}});
   const span = load('span', {report, process, progress});
   const primary = new Error('OriginalPublicOperationFailed');
   let called = 0;
@@ -938,14 +1050,14 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
   const declarations = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .map(value => value.type === 'ExportNamedDeclaration' ? value.declaration : value)
     .filter(value => value?.type === 'FunctionDeclaration');
-  return (name, ports) => {
+  return (name: string, ports: InjectedRunnerPorts) => {
     if (name === 'runPackedReadmeWorkflows') {
-      const runAcquiredSerializationConsumer = async ({report}) => {
+      const runAcquiredSerializationConsumer: NonNullable<InjectedRunnerPorts['runAcquiredSerializationConsumer']> = async ({report}) => {
         report.acquiredSerialization.complete = true;
       };
       ports = {runAcquiredSerializationConsumer, ...ports};
     }
-    const node = declarations.find(value => value.id.name === name);
+    const node = declarations.find(value => (value.id as {name: string}).name === name);
     assert(node, `Missing actual runner ${name}`);
     // Retain the original module coordinate when compiling its actual function
     // with explicit test ports; Function itself has no import.meta binding.
@@ -957,7 +1069,7 @@ async function runnerFunctions(relative = './test-packed-readme-workflows.mjs') 
 
 test('collection aggregate requires completed full stream independently of successful all collection', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const actual = {phase: 'capture', pid: 123, complete: true, firstClose: 'returned',
     aliveScopedFD: {before: 0, after: 0}, submits: 6, sourceFreeMaxWork: 30000000,
     requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824},
@@ -971,7 +1083,7 @@ test('collection aggregate requires completed full stream independently of succe
       explicitRefusal: 'ResultRowWireLimit', sameRunRecovery: true, complete: true},
     originalProgramsRemovedAfterFirstClose: 6};
   for (const fullStream of [actual.fullStream, undefined, {rows: 99999, complete: true}]) {
-    const record = {phase: 'capture'};
+    const record: RunPhase = {phase: 'capture'};
     const promise = run({collection: root, record, async command() {
       return {pid: 123, code: 0, wallNs: 10, stdout: JSON.stringify({...actual, fullStream})};
     }});
@@ -986,20 +1098,20 @@ test('collection aggregate requires completed full stream independently of succe
 
 test('collection timeout retains only its actual child pending primary and never infers close return', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const failure = Object.assign(new Error('Whole child timeout'), {commandResult:
     {pid: 123, code: null, signal: 'SIGTERM', wallNs: 10, stdout: ''}});
   const original = {phase: 'capture', pid: 123, primary: {code: 'OriginalWaitRefusal'},
     firstClose: 'pending', complete: false};
   for (const partial of [original, {...original, pid: 456}, {...original, phase: 'saved'}]) {
     await writeFile(join(root, 'capture.pending.json'), JSON.stringify(partial));
-    const record = {phase: 'capture'};
+    const record: RunPhase = {phase: 'capture'};
     await assert.rejects(run({collection: root, record, command: async () => {throw failure;}}),
       error => error === failure);
     assert.equal(record.status, 'failed'); assert.equal(record.completed, undefined);
     if (partial === original) {
       assert.deepEqual(record.partialObservation, original);
-      assert.equal(record.partialObservation.firstClose, 'pending');
+      assert.equal(record.partialObservation!.firstClose, 'pending');
     } else {
       assert.equal(record.partialObservation, undefined); assert(record.partialObservationUnavailable);
     }
@@ -1008,7 +1120,7 @@ test('collection timeout retains only its actual child pending primary and never
 
 test('collection timeout retains bounded same-child last progress separately from its final outcome', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const original = {phase: 'capture', pid: 123, event: 'start', step: 'submit-oversized-row',
     elapsedNs: 118000000000, complete: false, firstClose: 'unobserved',
     currentRunResult: {kind: 'source', purpose: 'oversized-row'},
@@ -1027,8 +1139,8 @@ test('collection timeout retains bounded same-child last progress separately fro
     await writeFile(join(root, 'capture.progress.json'), JSON.stringify(progress));
     const failure = Object.assign(new Error('Whole child timeout'), {commandResult:
       {pid: mode === 'unknown-child' ? null : 123, code: null, signal: 'SIGTERM', stdout: ''}});
-    const record = {phase: 'capture'}; let commands = 0;
-    await assert.rejects(run({collection: root, record, async command(_exe, _args, options) {
+    const record: RunPhase = {phase: 'capture'}; let commands = 0;
+    await assert.rejects(run({collection: root, record, async command(_exe: string, _args: readonly string[], options: CommandOptions) {
       commands++; assert.equal(options.timeout, 120000); throw failure;
     }}), error => error === failure);
     assert.equal(commands, 1); assert.equal(record.status, 'failed'); assert.notEqual(record.completed, true);
@@ -1051,19 +1163,19 @@ test('README timeout retains the same child primary while close is still unconfi
     let metric;
     await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
       counts: {coldSamples: 1}, onMetric: value => {metric = value;},
-      async command(_command, _args, options) {
+      async command(_command: string, _args: readonly string[], options: CommandOptions) {
         assert.equal(options.timeout, 30000);
         await writeFile(join(options.cwd, 'capture.pending.json'), JSON.stringify({phase: 'capture', pid,
           code: 'OriginalWaitRefusal', firstFailedStep: 'wait for original Checkpoint',
           firstClose: {attempted: true, returned: false, state: 'pending'}}));
         throw failure;
       }}), error => error === failure);
-    const record = metric.samples[0].phases[0];
+    const record: RunPhase = (metric!.samples[0] as unknown as ReadmeMetricSample).phases[0];
     assert.equal(record.completed, false);
     if (pid === 123) {
-      assert.equal(record.partialObservation.code, 'OriginalWaitRefusal');
-      assert.equal(record.partialObservation.firstClose.returned, false);
-      assert.equal(record.partialObservation.firstClose.state, 'pending');
+      assert.equal(record.partialObservation!.code, 'OriginalWaitRefusal');
+      assert.equal(record.partialObservation!.firstClose!.returned, false);
+      assert.equal(record.partialObservation!.firstClose!.state, 'pending');
     } else {
       assert.equal(record.partialObservation, undefined); assert(record.partialObservationUnavailable);
     }
@@ -1073,7 +1185,7 @@ test('README timeout retains the same child primary while close is still unconfi
 test('independent normal consumers continue after collection and variant failure and retain all original errors', async t => {
   // Exercise the actual orchestration with explicit package and command ports;
   // these synthetic outcomes do not qualify product or installed execution.
-  const {root, consumer} = await scratch(t), output = join(root, 'out'), calls = [];
+  const {root, consumer} = await scratch(t), output = join(root, 'out'), calls: {template: string; variant: string}[] = [];
   const load = await runnerFunctions();
   const collectionFailure = new Error('Original collection failure'), variantFailure = new Error('Original churn failure');
   const cleanupFailure = new Error('Original alias cleanup failure');
@@ -1099,7 +1211,7 @@ test('independent normal consumers continue after collection and variant failure
     nodeBenchmarkFailure, execute: async () => assert.fail('No product command'),
     prepareHealthPackages: async () => ({consumer, manifest: {}, manifestPath: '/authored-manifest'}),
     runCollectionConsumer: async ({report, cleanup}) => {
-      report.collection.find(value => value.phase === 'capture').status = 'failed';
+      report.collection.find(value => value.phase === 'capture')!.status = 'failed';
       cleanup.push(cleanupFailure); throw collectionFailure;
     }, runProjectFileJoinConsumer: async ({report}) => report.projectFiles.forEach(row => {row.completed = true; row.status = 'passed';}),
     runReadmeCases, verifyNodeBenchmarkPackages});
@@ -1108,13 +1220,13 @@ test('independent normal consumers continue after collection and variant failure
     assert.deepEqual(error.errors, [collectionFailure, variantFailure, cleanupFailure]); return true;
   });
   assert.deepEqual(calls, [...packedReadmeCases, ...packedCompositionCases]);
-  const report = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+  const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.equal(report.complete, false);
   assert.deepEqual(report.cases.map(value => value.status), ['failed', 'passed', 'passed']);
   assert.deepEqual(report.compositions.map(value => value.status), packedCompositionCases.map(() => 'passed'));
-  const saved = report.collection.find(value => value.phase === 'saved');
+  const saved = report.collection.find(value => value.phase === 'saved')!;
   assert.equal(saved.status, 'unexecuted');
-  assert.match(saved.unexecutedReason, /completed original 100000 Result/u);
+  assert.match(saved.unexecutedReason!, /completed original 100000 Result/u);
   assert.equal(report.failures.length, 2); assert.equal(report.cleanup.length, 1);
 });
 
@@ -1127,13 +1239,13 @@ test('each required Model composition is distinct from README three and cannot p
     {template: 'churn-risk-mock', variant: 'terminal-infer'},
     {template: 'churn-risk-mock', variant: 'terminal-content'},
   ]);
-  assert(packedCompositionCases.every(selected => !packedReadmeCases.some(value => value.variant === selected.variant)));
-  const scenarios = [{mode: 'passed'}, ...packedCompositionCases.flatMap(({variant}) =>
+  assert(packedCompositionCases.every(selected => !packedReadmeCases.some(value => (value.variant as string) === selected.variant)));
+  const scenarios: {mode: string; selected?: string}[] = [{mode: 'passed'}, ...packedCompositionCases.flatMap(({variant}) =>
     ['failed', 'unexecuted'].map(mode => ({mode, selected: variant})))];
   for (const {mode, selected} of scenarios) {
-    const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions(), calls = [];
+    const {root, consumer} = await scratch(t), output = join(root, 'out'), load = await runnerFunctions(), calls: unknown[] = [];
     const failure = new Error('OriginalMixedCompositionFailed'), prepared = {consumer, manifest: {}, manifestPath: '/exact-original'};
-    const verifyNodeBenchmarkPackages = async (manifest, manifestPath, actual) => {
+    const verifyNodeBenchmarkPackages = async (manifest: unknown, manifestPath: string, actual: unknown) => {
       assert.strictEqual(manifest, prepared.manifest); assert.equal(manifestPath, prepared.manifestPath);
       assert.equal(actual, consumer);
     };
@@ -1164,10 +1276,10 @@ test('each required Model composition is distinct from README three and cannot p
           mode !== 'unexecuted' || value.variant !== selected)});
       }, verifyNodeBenchmarkPackages});
     if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === failure : error.code === 'ERR_ASSERTION');
+    else await assert.rejects(run(output), error => mode === 'failed' ? error === failure : (error as FixtureError).code === 'ERR_ASSERTION');
     assert.deepEqual(calls, [...packedReadmeCases, ...packedCompositionCases].filter(value =>
       mode !== 'unexecuted' || value.variant !== selected));
-    const report = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+    const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
     assert.equal(report.complete, mode === 'passed');
     for (const composition of report.compositions) {
       assert.equal(composition.status, composition.variant === selected ? mode : 'passed');
@@ -1180,8 +1292,10 @@ test('each required Model composition is distinct from README three and cannot p
 test('required normal install enables lifecycle explicitly and preserves original install failure', async t => {
   const {root} = await scratch(t);
   const source = await readFile(new URL('./health-monitor-adapters.mjs', import.meta.url), 'utf8');
-  const node = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(value => value.type === 'ExportNamedDeclaration' && value.declaration?.id?.name === 'prepareHealthPackages').declaration;
+  const node = (parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
+    .find(value => value.type === 'ExportNamedDeclaration' &&
+      (value.declaration as {id?: {name?: string}} | undefined)?.id?.name === 'prepareHealthPackages') as
+      {declaration: {start: number; end: number}}).declaration;
   const names = ['client-wire', 'sdk', 'run-host-core', 'local-node', 'node'];
   const manifest = {sourceSha: 'a'.repeat(40), packages: names.map(name =>
     ({name: '@actql/' + name, file: name + '.tgz'}))};
@@ -1193,13 +1307,13 @@ test('required normal install enables lifecycle explicitly and preserves origina
   const prepare = Function('assert', 'mkdir', 'join', 'lstat', 'readFile', 'writeFile', 'CLIENT_PACKAGES',
     'resolve', 'dirname', 'verifyNodeBenchmarkPackages', `return (${source.slice(node.start, node.end)});`)(
     assert, mkdir, join, async () => ({isDirectory: () => false}), readFile, writeFile, names,
-    value => value, dirname, async () => {verified++;});
+    (value: unknown) => value, dirname, async () => {verified++;});
   for (const mode of [undefined, false, true, 'install-failed']) {
     const directory = join(root, 'install-' + String(mode)); await mkdir(directory);
-    const primary = new Error('Original lifecycle failure'), calls = [], before = verified;
+    const primary = new Error('Original lifecycle failure'), calls: unknown[] = [], before = verified;
     const execute = () => prepare({repository, root: directory, source: {sha: manifest.sourceSha, dirty: false},
       retained, ...(mode === undefined ? {} : {normalLifecycle: mode === 'install-failed' ? true : mode}),
-      async command(command, args, options) {
+      async command(command: string, args: readonly string[], options: CommandOptions) {
         calls.push({command, args, options});
         if (mode === 'install-failed') throw primary;
       }});
@@ -1207,11 +1321,11 @@ test('required normal install enables lifecycle explicitly and preserves origina
       await assert.rejects(execute, error => error === primary);
       assert.equal(verified, before, 'Never qualify a failed lifecycle install');
     } else {await execute(); assert.equal(verified, before + 1);}
-    assert.equal(calls.length, 1); assert.equal(calls[0].command, 'npm');
-    assert.deepEqual(calls[0].args.slice(0, 3), ['install', '--offline',
+    assert.equal(calls.length, 1); assert.equal((calls[0] as CommandRecord).command, 'npm');
+    assert.deepEqual((calls[0] as CommandRecord).args.slice(0, 3), ['install', '--offline',
       mode === true || mode === 'install-failed' ? '--ignore-scripts=false' : '--ignore-scripts']);
-    assert.equal(calls[0].args.filter(arg => arg.startsWith('--ignore-scripts')).length, 1);
-    assert.equal(calls[0].options.name, 'install-node');
+    assert.equal((calls[0] as CommandRecord).args.filter((arg: string) => arg.startsWith('--ignore-scripts')).length, 1);
+    assert.equal((calls[0] as CommandRecord).options.name, 'install-node');
   }
 });
 
@@ -1235,7 +1349,7 @@ test('failed shared package preparation records every dependent as unexecuted an
     runReadmeCases: async () => assert.fail('No README with failed shared input'),
     verifyNodeBenchmarkPackages: async () => assert.fail('No successful prepared input')});
   await assert.rejects(run(output), error => error === failure);
-  const report = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+  const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.deepEqual(report.collection.map(value => value.phase), ['budget', 'memory-recovery', 'work-recovery', 'accepted-memory-recovery', 'capture', 'saved', 'large-row-capture', 'large-row-saved']);
   assert.equal(report.complete, false);
   assert([report.account, ...report.collection, ...report.projectFiles, ...report.cases, ...report.compositions, ...report.controls].every(value =>
@@ -1244,17 +1358,17 @@ test('failed shared package preparation records every dependent as unexecuted an
 });
 
 test('failed collection capture never runs its dependent Saved and returns its exact software alias', async t => {
-  const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands = [];
+  const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands: string[] = [];
   const failure = Object.assign(new Error('Original capture failure'), {commandResult:
     {pid: 123, code: 1, signal: null, wallNs: 10, stdout: ''}});
-  const report = {collection: ['capture', 'saved'].map(phase =>
-    ({phase, completed: false, status: 'unexecuted'}))}, cleanup = [];
-  const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const report: {collection: RunPhase[]} = {collection: ['capture', 'saved'].map(phase =>
+    ({phase, completed: false, status: 'unexecuted'}))}, cleanup: unknown[] = [];
+  const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile, join, assert});
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
     symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
-    async command(_executable, _args, options) {commands.push(options.name); throw failure;}}),
+    async command(_executable: string, _args: readonly string[], options: CommandOptions) {commands.push(options.name); throw failure;}}),
   error => error === failure);
   assert.deepEqual(commands, ['collection-capture']); assert.deepEqual(cleanup, []);
   assert.equal(report.collection[0].status, 'failed'); assert.equal(report.collection[0].exitCode, 1);
@@ -1266,33 +1380,38 @@ test('required Native counter stays case-scoped and nonzero through the original
   const source = await readFile(new URL('./test-native-core.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
   const file = 'src/cmd/native_client/local_project_mock_physical_scoped_wbtest.mbt';
-  const matches = [], nodes = [];
-  function visit(node, parents) {
+  type Node = {type: string; start: number; end: number; name?: string; value?: Node | string; async?: boolean;
+    callee: Node; arguments: Node[]; params: Node[]; imported?: Node; local: Node;
+    body: Node & Node[]; properties: Node[]; argument: Node; declarations: Node[];
+    id: Node; init: Node; test: Node; consequent: Node; left: Node; right: Node; elements: Node[];
+    object: Node; property: Node; key: Node; expression: Node; source: Node; specifiers: Node[]};
+  const matches: {node: Node; parents: Node[]; environment: Node}[] = [], nodes: Node[] = [];
+  function visit(node: Node, parents: Node[]) {
     if (node === null || typeof node !== 'object') return;
     nodes.push(node);
     if (node.type === 'CallExpression' && node.callee.name === 'spawn') {
-      const environment = node.arguments[2]?.properties?.find(value => value.key?.name === 'env')?.value;
+      const environment = node.arguments[2]?.properties?.find(value => value.key?.name === 'env')?.value as Node | undefined;
       if (environment?.type === 'CallExpression' &&
         environment.callee.name === 'nativeCoreScopedChildEnvironment') {
         matches.push({node, parents, environment});
       }
     }
-    for (const value of Object.values(node)) {
+    for (const value of Object.values(node!)) {
       if (Array.isArray(value)) value.forEach(child => visit(child, [...parents, node]));
-      else if (value && typeof value === 'object') visit(value, [...parents, node]);
+      else if (value && typeof value === 'object') visit(value as Node, [...parents, node]);
     }
   }
-  visit(tree, []); assert.equal(matches.length, 1);
+  visit(tree as unknown as Node, []); assert.equal(matches.length, 1);
   const {node, parents, environment} = matches[0];
-  assert.equal(parents.at(-1).type, 'VariableDeclarator');
-  assert.equal(parents.at(-1).id.name, 'child');
+  assert.equal(parents.at(-1)!.type, 'VariableDeclarator');
+  assert.equal(parents.at(-1)!.id.name, 'child');
   const profile = parents.find(value => value.type === 'VariableDeclarator' && value.id.name === 'runScopedProfile');
-  assert.equal(profile.init.async, true);
+  assert.equal(profile!.init.async, true);
   const result = parents.find(value => value.type === 'VariableDeclarator' && value.id.name === 'result');
-  assert.equal(result.init.type, 'AwaitExpression');
-  assert.equal(result.init.argument.type, 'NewExpression');
-  assert.equal(result.init.argument.callee.name, 'Promise');
-  const executor = result.init.argument.arguments[0];
+  assert.equal(result!.init.type, 'AwaitExpression');
+  assert.equal(result!.init.argument.type, 'NewExpression');
+  assert.equal(result!.init.argument.callee.name, 'Promise');
+  const executor = result!.init.argument.arguments[0];
   const close = nodes.find(value => value.type === 'CallExpression' && value.start >= executor.start &&
     value.end <= executor.end && value.callee.type === 'MemberExpression' &&
     value.callee.object.name === 'child' && value.callee.property.name === 'once' && value.arguments[0].value === 'close');
@@ -1302,34 +1421,34 @@ test('required Native counter stays case-scoped and nonzero through the original
   assert.equal(resolved.callee.name, 'resolve');
   assert.deepEqual(resolved.arguments[0].properties.map(value => value.key.name), ['status', 'signal', 'error']);
   const loop = [...parents].reverse().find(value => value.type === 'ForOfStatement');
-  const resultIndex = loop.body.body.findIndex(value => value.type === 'VariableDeclaration' &&
+  const resultIndex = loop!.body.body.findIndex(value => value.type === 'VariableDeclaration' &&
     value.declarations.some(declaration => declaration === result));
-  const guard = loop.body.body[resultIndex + 1];
+  const guard = loop!.body.body[resultIndex + 1];
   assert.equal(guard.type, 'IfStatement');
   assert.equal(source.slice(guard.test.start, guard.test.end), 'result.error || result.status !== 0');
   assert.equal(guard.consequent.type, 'ReturnStatement');
   assert.equal(guard.consequent.argument.name, 'result');
-  assert.equal(loop.right.callee.name, 'nativeCoreScopedSavedPolicyPhases');
-  assert.equal(loop.right.arguments[0].name, 'test');
-  assert.equal(resultIndex + 2, loop.body.body.length);
+  assert.equal(loop!.right.callee.name, 'nativeCoreScopedSavedPolicyPhases');
+  assert.equal(loop!.right.arguments[0].name, 'test');
+  assert.equal(resultIndex + 2, loop!.body.body.length);
   const cases = parents.findLast(value => value.type === 'ForOfStatement' && value !== loop);
-  assert.equal(cases.right.callee.object.name, 'tests');
-  assert.equal(cases.right.callee.property.name, 'entries');
-  const phaseIndex = cases.body.body.indexOf(loop);
+  assert.equal(cases!.right.callee.object.name, 'tests');
+  assert.equal(cases!.right.callee.property.name, 'entries');
+  const phaseIndex = cases!.body.body.indexOf(loop!);
   assert(phaseIndex >= 0);
-  const increment = cases.body.body[phaseIndex + 1].expression;
+  const increment = cases!.body.body[phaseIndex + 1].expression;
   assert.equal(increment.type, 'UpdateExpression'); assert.equal(increment.argument.name, 'passedCases');
   const calls = nodes.filter(value => value.type === 'CallExpression');
   assert(calls.some(value => source.slice(value.start, value.end) === 'Promise.allSettled(profiles.map(runScopedProfile))'));
   assert(calls.some(value => source.slice(value.start, value.end) === 'checkChild(outcome.value)'));
-  assert(tree.body.some(value => value.type === 'ImportDeclaration' &&
+  assert((tree as unknown as Node).body.some(value => value.type === 'ImportDeclaration' &&
     value.source.value === './native-core-test-selection.mjs' && value.specifiers.some(specifier =>
       specifier.imported?.name === 'nativeCoreScopedChildEnvironment' &&
       specifier.local.name === 'nativeCoreScopedChildEnvironment')));
   assert.equal(environment.arguments.length, 2);
   assert.equal(environment.arguments[0].type, 'Identifier');
   assert.equal(environment.arguments[0].name, 'test');
-  const childEnvironment = test => nativeCoreScopedChildEnvironment(test, {
+  const childEnvironment = (test: Parameters<typeof nativeCoreScopedChildEnvironment>[0]) => nativeCoreScopedChildEnvironment(test, {
     fixtureEnvironment: {}, profileEnvironment: {},
     physical: {}, content: {}, fileReceiptCheckpoint: {},
   });
@@ -1352,8 +1471,8 @@ test('required Native counter stays case-scoped and nonzero through the original
   });
   const prefix = "import {runFocusedTests} from './scripts/test-execution.mjs'; ";
   assert(childCode.startsWith(prefix));
-  const execution = {};
-  runInNewContext(childCode.slice(prefix.length), {process: execution, runFocusedTests(kind, args, options) {
+  const execution: {exitCode?: number} = {};
+  runInNewContext(childCode.slice(prefix.length), {process: execution, runFocusedTests(kind: string, args: string[], options: {cwd?: string; env?: NodeJS.ProcessEnv; expectedTests?: number; timeout?: number; evidenceScratch?: string}) {
     assert.equal(kind, 'moon'); assert.deepEqual(Array.from(args), originalArgs);
     assert.equal(options.expectedTests, 1); assert.equal(options.timeout, 1234);
     assert.equal(options.evidenceScratch, '/original/evidence');
@@ -1368,20 +1487,20 @@ test('required Native counter stays case-scoped and nonzero through the original
 
 
 test('completed original collection Saved is independent of a later capture case failure', async t => {
-  const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands = [];
+  const {root, consumer} = await scratch(t), load = await runnerFunctions(), commands: string[] = [];
   const original = {ref: {nonce: 'authored-reference'}, resultName: 'actual-sole-result', count: 100000};
   const capture = {phase: 'capture', pid: 123, complete: false, firstClose: 'returned',
     aliveScopedFD: {before: 0, after: 0}, cleanup: [], cases: [{...original, complete: true}]};
   const failure = Object.assign(new Error('Later oversized case refused'), {commandResult:
     {pid: 123, code: 1, signal: null, wallNs: 10, stdout: ''}});
-  const report = {collection: ['capture', 'saved'].map(phase =>
-    ({phase, completed: false, status: 'unexecuted'}))}, cleanup = [];
-  const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const report: {collection: RunPhase[]} = {collection: ['capture', 'saved'].map(phase =>
+    ({phase, completed: false, status: 'unexecuted'}))}, cleanup: unknown[] = [];
+  const runCollectionPhase = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile, join, assert});
   const run = load('runCollectionConsumer', {join, dirname, mkdir, copyFile, writeFile,
     symlink, unlink, readlink, assert, process, nodeBenchmarkFailure, runCollectionPhase, completedCollectionCapture});
   await assert.rejects(run({prepared: {consumer}, root, repository, report, cleanup,
-    async command(_executable, args, options) {
+    async command(_executable: string, args: readonly string[], options: CommandOptions) {
       assert.equal(options.timeout, 120000); commands.push(args[1]);
       if (args[1] === 'capture') {
         await writeFile(join(options.cwd, 'capture.observation.json'), JSON.stringify(capture));
@@ -1414,7 +1533,7 @@ test('completed original collection Saved is independent of a later capture case
 });
 
 
-function assertSmallLintProfiles(step) {
+function assertSmallLintProfiles(step: WorkflowStep) {
   const condition = (step.if ?? 'true').replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
     .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, key) => `needs[${JSON.stringify(key)}]`);
   assert(!/\b(?:always|failure|cancelled)\s*\(/u.test(condition), 'Keep the implicit success prerequisite');
@@ -1428,15 +1547,15 @@ test('small policy and oracle units run during Draft while normal required gates
   const steps = workflow.jobs.lint.steps;
   for (const name of ['Test collection budget and required packed README selection',
     'Test ordinary operation performance policy oracles', 'Test plain-init Native numeric result and refusal oracles']) {
-    const step = steps.find(value => value.name === name); assert(step); assertSmallLintProfiles(step);
+    const step = steps.find(value => value.name === name); assert(step); assertSmallLintProfiles(step)!;
   }
-  const collection = steps.find(value => value.name === 'Test collection budget and required packed README selection');
+  const collection = steps.find(value => value.name === 'Test collection budget and required packed README selection')!;
   for (const file of ['local-result-read-policy', 'client-result-collection-policy', 'request-memory-policy'])
     assert(collection.run.includes(`adapters/host-node/${file}.test.mjs`));
   assert.equal(collection.run.split(/\s+/u).filter(file =>
     file === 'adapters/local-node/managed-advance-diagnostic.test.mjs').length, 1);
-  const policy = steps.find(value => value.name === 'Test ordinary operation performance policy oracles');
-  const rest = steps.find(value => value.name === 'Test ordinary operation performance assessment');
+  const policy = steps.find(value => value.name === 'Test ordinary operation performance policy oracles')!;
+  const rest = steps.find(value => value.name === 'Test ordinary operation performance assessment')!;
   assert(rest.if.includes('draft'));
   const recipes = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).scripts;
   const scheduled = [policy, rest].flatMap(step => {
@@ -1465,7 +1584,7 @@ test('small original Model failure and preclose units run once in Draft lint wit
     'adapters/host-node/logical-task-observation.test.mjs',
     'adapters/host-common/sqlite-transaction.test.mjs',
     'scripts/owner-fault-mutations.test.mjs'];
-  const step = workflow.jobs.lint.steps.find(value => value.name === 'Test original Model failure and workflow observation');
+  const step = workflow.jobs.lint.steps.find(value => value.name === 'Test original Model failure and workflow observation')!;
   assert(step, 'The actual small original failure cases must have a CI caller');
   assertSmallLintProfiles(step);
   assert(!workflow.jobs.lint.if.includes('draft'));
@@ -1480,7 +1599,7 @@ test('small original Model failure and preclose units run once in Draft lint wit
 
 // Command-port evidence below checks driver selection and refusal of incomplete
 // outcomes. It does not stand in for installed constructors or normal controls.
-const explicitEffectControl = (mode, pid = 7000) => ({mode, pid, status: 'passed', originalRun: true,
+const explicitEffectControl = (mode: typeof packedEffectControlCases[number], pid = 7000): EffectOutcome => ({mode, pid, status: 'passed', originalRun: true,
   targetUnchanged: true, firstClose: {attempted: true, returned: true}, aliveScopedFD: {before: 0, after: 0},
   workObservation: {complete: true, sourceAcquisitionStarts: 0, modelCallStarts: 0, effectReplacementReturns: 0},
   ...(mode === 'approve-deny' ? {runStatus: 'waiting_checkpoint',
@@ -1499,85 +1618,85 @@ const explicitEffectControl = (mode, pid = 7000) => ({mode, pid, status: 'passed
 test('normal Effect controls require original current refusals, zero actual writes and FIRST close', () => {
   assert.deepEqual(packedEffectControlCases, ['approve-deny', 'paused-cancel', 'changed-current', 'publication-io-failure']);
   for (const mode of packedEffectControlCases.filter(mode => mode !== 'publication-io-failure')) {
-    assertMockEffectControlOutcome(explicitEffectControl(mode), mode, 7000);
-    for (const mutate of [value => value.workObservation.complete = false,
-      value => value.workObservation.effectReplacementReturns++, value => value.workObservation.modelCallStarts++,
-      value => value.workObservation.sourceAcquisitionStarts++, value => value.targetUnchanged = false,
+    assertMockEffectControlOutcome(explicitEffectControl(mode) as Parameters<typeof assertMockEffectControlOutcome>[0], mode, 7000);
+    for (const mutate of [value => value.workObservation!.complete = false,
+      value => value.workObservation!.effectReplacementReturns++, value => value.workObservation!.modelCallStarts++,
+      value => value.workObservation!.sourceAcquisitionStarts++, value => value.targetUnchanged = false,
       value => value.firstClose.returned = false, value => value.aliveScopedFD.after++,
-      value => value.originalRun = false, value => value.status = 'unknown', value => value.pid++]) {
+      value => value.originalRun = false, value => value.status = 'unknown', value => value.pid++] as ((value: EffectOutcome) => unknown)[]) {
       const value = explicitEffectControl(mode); mutate(value);
-      assert.throws(() => assertMockEffectControlOutcome(value, mode, 7000));
+      assert.throws(() => assertMockEffectControlOutcome(value as Parameters<typeof assertMockEffectControlOutcome>[0], mode, 7000));
     }
   }
-  const changed = explicitEffectControl('changed-current'); changed.refusal.code = 'ACTQL_E_UNPUBLISHED_RUN';
-  assert.throws(() => assertMockEffectControlOutcome(changed, changed.mode, changed.pid));
-  const deny = explicitEffectControl('approve-deny'); deny.refusal.operation = 'write';
-  assert.throws(() => assertMockEffectControlOutcome(deny, deny.mode, deny.pid));
+  const changed = explicitEffectControl('changed-current'); changed.refusal!.code = 'ACTQL_E_UNPUBLISHED_RUN';
+  assert.throws(() => assertMockEffectControlOutcome(changed as Parameters<typeof assertMockEffectControlOutcome>[0], changed.mode, changed.pid));
+  const deny = explicitEffectControl('approve-deny'); deny.refusal!.operation = 'write';
+  assert.throws(() => assertMockEffectControlOutcome(deny as Parameters<typeof assertMockEffectControlOutcome>[0], deny.mode, deny.pid));
 });
 
 test('publication I/O control requires real refusal after all Model responses and separate FIRST close', () => {
   const mode = 'publication-io-failure';
-  assertMockEffectControlOutcome(explicitEffectControl(mode), mode, 7000);
+  assertMockEffectControlOutcome(explicitEffectControl(mode) as Parameters<typeof assertMockEffectControlOutcome>[0], mode, 7000);
   for (const mutate of [
-    value => value.counts.sourceStarts--, value => value.counts.modelStarts--,
-    value => value.counts.modelResponses--, value => value.counts.modelSuccesses--,
-    value => value.counts.effectWrites++, value => value.modelUnits--, value => value.modelOccurrences--,
-    value => value.fault.armed = false, value => value.fault.restored = false,
-    value => value.fault.failed = true, value => value.fault.probeCode = 'ENOENT',
-    value => value.state.status = 'needs_reconciliation', value => value.state.resultAvailable = true,
-    value => value.state.physicalStop = 'unknown', value => value.primaryCode = 'ClientHostFailure',
+    value => value.counts!.sourceStarts--, value => value.counts!.modelStarts--,
+    value => value.counts!.modelResponses--, value => value.counts!.modelSuccesses--,
+    value => value.counts!.effectWrites++, value => (value.modelUnits!)--, value => (value.modelOccurrences!)--,
+    value => value.fault!.armed = false, value => value.fault!.restored = false,
+    value => value.fault!.failed = true, value => value.fault!.probeCode = 'ENOENT',
+    value => value.state!.status = 'needs_reconciliation', value => value.state!.resultAvailable = true,
+    value => value.state!.physicalStop = 'unknown', value => value.primaryCode = 'ClientHostFailure',
     value => value.cleanupCode = 'ClientCleanupPending', value => value.reportCode = 'EIO',
-    value => value.observationComplete = false, value => value.observationStatus.closed = false,
-    value => value.observationStatus.cleanupPending = true, value => value.observationStatus.repeated = -1,
-    value => value.observationStatus.loss = {delivery_failed: 1},
+    value => value.observationComplete = false, value => value.observationStatus!.closed = false,
+    value => value.observationStatus!.cleanupPending = true, value => value.observationStatus!.repeated = -1,
+    value => value.observationStatus!.loss = {delivery_failed: 1},
     value => value.firstClose.returned = false, value => value.aliveScopedFD.after++,
     value => value.originalRun = false, value => value.targetUnchanged = false,
     value => value.status = 'failed', value => value.pid++,
-    ...['dropped', 'budgetUnavailable', 'queueOverflow', 'deliveryFailed', 'limited',
-      'queued', 'active', 'activeSegments'].map(name => value => value.observationStatus[name]++),
-  ]) {
+    ...(['dropped', 'budgetUnavailable', 'queueOverflow', 'deliveryFailed', 'limited',
+      'queued', 'active', 'activeSegments'] as const).map(name => (value: EffectOutcome) => ((value.observationStatus as unknown as Record<string, number>)[name])++),
+  ] as ((value: EffectOutcome) => unknown)[]) {
     const value = explicitEffectControl(mode); mutate(value);
-    assert.throws(() => assertMockEffectControlOutcome(value, mode, 7000));
+    assert.throws(() => assertMockEffectControlOutcome(value as Parameters<typeof assertMockEffectControlOutcome>[0], mode, 7000));
   }
 });
 
 test('publication I/O fixture restores the SAME directory before FIRST close and preserves its original primary', async () => {
   const source = await readFile(new URL('./fixtures/mock-project-publication-io-failure.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const dependency = tree.body.find(node => node.type !== 'ImportDeclaration');
+  const dependency = tree.body.find(node => node.type !== 'ImportDeclaration')!;
   assert.equal(dependency.type, 'VariableDeclaration');
-  const [observation] = dependency.declarations;
-  assert.deepEqual(observation.id.properties.map(property => property.key.name), ['workflowObservationComplete']);
-  assert.equal(observation.init.argument.type, 'ImportExpression');
+  const [observation] = (dependency as Extract<typeof dependency, {type: 'VariableDeclaration'}>).declarations;
+  assert.deepEqual((observation.id as {properties: {key: {name: string}}[]}).properties.map(property => property.key.name), ['workflowObservationComplete']);
+  assert.equal((observation.init as {argument: {type: string}}).argument.type, 'ImportExpression');
   const body = source.slice(dependency.end);
   const load = await runnerFunctions('../adapters/host-node/fixtures/work-observation.fixture.mjs');
   const complete = load('workflowObservationComplete', {});
   for (const scenario of ['passed', 'wait-refusal-and-close-pending', 'probe-not-EACCES']) {
-    const saved = new Map(), events = [], rows = [];
-    let deliver, mode = 0o700, closes = 0, fdChecks = 0;
+    const saved = new Map<string, EffectOutcome>(), events: string[] = [], rows: EffectOutcome[] = [];
+    let deliver: ((value: unknown) => void) | undefined, mode = 0o700, closes = 0, fdChecks = 0;
     const primary = Object.assign(new Error('Original wait failure'), {code: 'OriginalWaitFailure'});
     const terminal = {run_id: 'explicit-original', status: 'failed', result_available: false,
       control: {physical_stop: 'confirmed'}, terminal_error: {code: 'OriginalPublicationFailure'}};
-    const ports = {assert, resolve: (...parts) => '/explicit/' + parts.join('/'),
-      process: {argv: ['node', 'fixture', '/explicit/receipt'], pid: 7000, getuid: () => 501},
-      console: {log: text => rows.push(JSON.parse(text))},
-      mkdir: async () => {}, readFile: async name => name === 'deal-review.program.json' ? 'explicit-program' : 'unchanged-target',
+    const ports = {assert, resolve: (...parts: string[]) => '/explicit/' + parts.join('/'),
+      process: {argv: ['node', 'fixture', '/explicit/receipt'], pid: 7000, getuid: () => 501} as {argv: string[]; pid: number; getuid(): number; exitCode?: number},
+      console: {log: (text: string) => rows.push(JSON.parse(text))},
+      mkdir: async () => {}, readFile: async (name: string) => name === 'deal-review.program.json' ? 'explicit-program' : 'unchanged-target',
       lstat: async () => ({dev: 1n, ino: 2n, size: 16n, mtimeNs: 3n}),
-      writeFile: async (path, bytes, options) => {
-        assert.equal(options.flag, 'wx'); assert(!saved.has(path)); saved.set(path, JSON.parse(bytes));
+      writeFile: async (path: string, bytes: string | Buffer, options: {flag: string}) => {
+        assert.equal(options.flag, 'wx'); assert(!saved.has(path)); saved.set(path, JSON.parse(bytes as string));
         if (path.endsWith('.before-close.json')) events.push('primary-before-close');
       },
       lstatSync: () => ({dev: 1, ino: 9, uid: 501, mode, isDirectory: () => true, isSymbolicLink: () => false}),
-      realpathSync: path => path,
-      chmodSync(_path, selected) {mode = selected; events.push(selected === 0o700 ? 'restore-same-directory' : 'arm');},
-      openSync(_path, flag, permissions) {
+      realpathSync: (path: string) => path,
+      chmodSync(_path: string, selected: number) {mode = selected; events.push(selected === 0o700 ? 'restore-same-directory' : 'arm');},
+      openSync(_path: string, flag: string, permissions: number) {
         assert.equal(mode, 0o500); assert.equal(flag, 'wx'); assert.equal(permissions, 0o600);
         events.push('probe'); throw Object.assign(new Error('Explicit I/O refusal'),
           {code: scenario === 'probe-not-EACCES' ? 'ENOENT' : 'EACCES'});
       },
       closeSync: () => assert.fail('A refused probe has no descriptor'),
       unlinkSync: () => assert.fail('A refused probe has no file'),
-      createHostObservationConnection(options) {
+      createHostObservationConnection(options: {deliver(value: unknown): void}) {
         deliver = options.deliver;
         return {status: () => ({closed: closes === 1, cleanupPending: scenario === 'wait-refusal-and-close-pending',
           repeated: 31, dropped: 0, budgetUnavailable: 0, queueOverflow: 0, deliveryFailed: 0,
@@ -1586,15 +1705,15 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
       workflowObservationComplete: complete,
       observeRecordApprovalDescriptors: async () => {fdChecks++; return {openPaths: []};},
       connect: async () => ({
-        async startSource(program, options) {
+        async startSource(program: string, options: {format: string;stopBefore?: string}) {
           assert.equal(program, 'explicit-program'); assert.deepEqual(options, {format: 'json', stopBefore: 'commit'});
           return {ref: {original: 'explicit-only'},
             async wait() {
               assert(saved.has('/explicit/receipt.started.json'), 'Original reference precedes first wait');
-              for (let i = 0; i < 2; i++) deliver({operation: 'source', event: 'attempt_started'});
+              for (let i = 0; i < 2; i++) deliver!({operation: 'source', event: 'attempt_started'});
               for (let i = 0; i < 4; i++) {
-                deliver({operation: 'infer', event: 'attempt_started'});
-                deliver({operation: 'infer', event: 'attempt_observed', attributes: {'actql.outcome': 'succeeded',
+                deliver!({operation: 'infer', event: 'attempt_started'});
+                deliver!({operation: 'infer', event: 'attempt_observed', attributes: {'actql.outcome': 'succeeded',
                   'actql.task.ordinal': Math.floor(i / 2), 'actql.model.slot.ordinal': i % 2, 'actql.attempt.ordinal': 0}});
               }
               if (scenario === 'wait-refusal-and-close-pending') throw primary;
@@ -1615,19 +1734,19 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
     assert.equal(closes, 1); assert.equal(fdChecks, 2); assert.equal(rows.length, 1);
     assert.deepEqual(events, ['arm', 'probe', 'restore-same-directory', 'primary-before-close', 'first-close']);
     const actual = rows[0], beforeClose = saved.get('/explicit/receipt.before-close.json');
-    assert.equal(beforeClose.pid, 7000); assert.deepEqual(beforeClose.firstClose, {attempted: false, returned: false});
-    assert.equal(actual.fault.restored, true); assert.equal(actual.targetUnchanged, true);
+    assert.equal(beforeClose!.pid, 7000); assert.deepEqual(beforeClose!.firstClose, {attempted: false, returned: false});
+    assert.equal(actual.fault!.restored, true); assert.equal(actual.targetUnchanged, true);
     if (scenario === 'passed') {
-      assertMockEffectControlOutcome(actual, 'publication-io-failure', 7000);
+      assertMockEffectControlOutcome(actual as Parameters<typeof assertMockEffectControlOutcome>[0], 'publication-io-failure', 7000);
       assert.equal(ports.process.exitCode, undefined);
     } else {
       assert.equal(actual.status, 'failed'); assert.equal(ports.process.exitCode, 1);
-      assert.throws(() => assertMockEffectControlOutcome(actual, 'publication-io-failure', 7000));
+      assert.throws(() => assertMockEffectControlOutcome(actual as Parameters<typeof assertMockEffectControlOutcome>[0], 'publication-io-failure', 7000));
       if (scenario === 'wait-refusal-and-close-pending') {
-        assert.equal(beforeClose.primaryCode, primary.code); assert.equal(actual.primaryCode, primary.code);
+        assert.equal(beforeClose!.primaryCode, primary.code); assert.equal(actual.primaryCode, primary.code);
         assert.equal(actual.cleanupCode, 'ClientCleanupPending'); assert.equal(actual.firstClose.returned, false);
       } else {
-        assert.equal(actual.fault.probeCode, 'ENOENT'); assert.equal(actual.fault.failed, true);
+        assert.equal(actual.fault!.probeCode, 'ENOENT'); assert.equal(actual.fault!.failed, true);
       }
     }
   }
@@ -1635,14 +1754,14 @@ test('publication I/O fixture restores the SAME directory before FIRST close and
 
 test('normal Effect driver selects each fresh two-Model capture and public control exactly once', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions('./packed-mock-effect-controls.mjs');
-  const prepared = {consumer, manifest: {}, manifestPath: '/exact-unchanged-normal-input'}, calls = [];
+  const prepared = {consumer, manifest: {}, manifestPath: '/exact-unchanged-normal-input'}, calls: unknown[] = [];
   const workflowSource = await readFile(join(repository, 'adapters/host-node/fixtures/mock-project-effect-public.mjs'), 'utf8');
   const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
     twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
     verifyNodeBenchmarkPackages: async (...args) => assert.deepEqual(args, [prepared.manifest, prepared.manifestPath, consumer])});
   for (const mode of packedEffectControlCases) {
-    const record = {mode, phases: []};
-    await run({prepared, root, repository, record, async command(_exe, args, options) {
+    const record: {mode: typeof mode; phases: RunPhase[]} = {mode, phases: []};
+    await run({prepared, root, repository, record, async command(_exe: string, args: readonly string[], options: CommandOptions) {
       assert.equal(options.timeout, 30000);
       assert.equal(await readlink(join(options.cwd, 'node_modules')), join(consumer, 'node_modules'));
       const capture = args[1] === 'capture', publication = mode === 'publication-io-failure';
@@ -1675,12 +1794,12 @@ test('normal Effect driver selects each fresh two-Model capture and public contr
 
 test('normal Effect driver retains failed capture and does not dispatch its public action', async t => {
   const {root, consumer} = await scratch(t), load = await runnerFunctions('./packed-mock-effect-controls.mjs');
-  const failure = new Error('Original captured Run failed'), record = {mode: 'paused-cancel', phases: []};
+  const failure = new Error('Original captured Run failed'), record = {mode: 'paused-cancel', phases: [] as RunPhase[]};
   const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
     twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
     verifyNodeBenchmarkPackages: async () => {}});
   let calls = 0;
-  await assert.rejects(run({prepared: {consumer}, root, repository, record, async command(_exe, args) {
+  await assert.rejects(run({prepared: {consumer}, root, repository, record, async command(_exe: string, args: string[]) {
     calls++; assert.equal(args[1], 'capture'); throw failure;
   }}), error => error === failure);
   assert.equal(calls, 1); assert.equal(record.phases.length, 1); assert.equal(record.phases[0].completed, false);
@@ -1689,7 +1808,7 @@ test('normal Effect driver retains failed capture and does not dispatch its publ
 
 test('required normal controls preserve original errors and cannot pass an unexecuted control', async t => {
   const load = await runnerFunctions('./packed-mock-effect-controls.mjs'), failure = new Error('Original denial unknown');
-  const records = packedEffectControlCases.map(mode => ({mode, completed: false, status: 'unexecuted'})), failures = [];
+  const records = packedEffectControlCases.map(mode => ({mode, completed: false, status: 'unexecuted'})), failures: unknown[] = [];
   const run = load('runMockEffectControls', {assert, packedEffectControlCases, nodeBenchmarkFailure,
     runControl: async ({record}) => {if (record.mode === 'approve-deny') throw failure;}});
   await run({records, failures});
@@ -1712,7 +1831,7 @@ test('required normal controls preserve original errors and cannot pass an unexe
     runMockEffectControls: async ({records}) => records.filter(row => row.mode !== 'publication-io-failure')
       .forEach(row => {row.completed = true; row.status = 'passed';}), verifyNodeBenchmarkPackages: async () => {}});
   await assert.rejects(execute(output), {code: 'ERR_ASSERTION'});
-  const report = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+  const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
   assert.equal(report.complete, false);
   assert(report.controls.filter(row => row.mode !== 'publication-io-failure').every(row => row.completed));
   assert.deepEqual(report.controls.filter(row => !row.completed).map(row => [row.mode, row.status]),
@@ -1727,12 +1846,12 @@ test('normal Effect control timeout retains only the same child primary and neve
     {commandResult: {pid: 7000, code: 1, stdout: JSON.stringify(final)}});
   for (const partialPid of [7000, 7001]) {
     const parent = join(root, String(partialPid)); await mkdir(parent);
-    const record = {mode: 'paused-cancel', phases: []};
+    const record: {mode: string; phases: RunPhase[]} = {mode: 'paused-cancel', phases: []};
     const run = load('runControl', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink, unlink, join, dirname,
       twoModelDealReviewFiles, packedEffectControlCases, assertMockEffectControlOutcome, process, nodeBenchmarkFailure,
       verifyNodeBenchmarkPackages: async () => {}});
     await assert.rejects(run({prepared: {consumer}, root: parent, repository, record,
-      async command(_exe, args, options) {
+      async command(_exe: string, args: readonly string[], options: CommandOptions) {
         if (args[1] !== 'capture') {
           await writeFile(join(options.cwd, 'handoff.json.cancel.before-close.json'), JSON.stringify({
             phase: 'cancel', pid: partialPid, failed: true, primaryCode: 'OriginalCurrentRefusal',
@@ -1746,12 +1865,12 @@ test('normal Effect control timeout retains only the same child primary and neve
           .map(value => JSON.stringify(value)).join('\n')};
       }}), error => error === failure);
     const result = record.phases[1]; assert.equal(result.completed, false);
-    assert.equal(result.actual.primaryCode, 'OriginalCurrentRefusal');
-    assert.equal(result.actual.firstClose.returned, false);
+    assert.equal(result.actual!.primaryCode, 'OriginalCurrentRefusal');
+    assert.equal(result.actual!.firstClose!.returned, false);
     assert.equal(result.exitCode, 1);
     if (partialPid === 7000) {
-      assert.equal(result.partialObservation.primaryCode, 'OriginalCurrentRefusal');
-      assert.deepEqual(result.partialObservation.firstClose, {attempted: false, returned: false});
+      assert.equal(result.partialObservation!.primaryCode, 'OriginalCurrentRefusal');
+      assert.deepEqual(result.partialObservation!.firstClose, {attempted: false, returned: false});
     } else assert.equal(result.partialObservation, undefined);
   }
 });
@@ -1767,10 +1886,10 @@ test('publication I/O driver retains same-child failure and timeout without infe
       firstClose: {attempted: true, returned: false}};
     const failure = Object.assign(new Error('Original publication failure'),
       {commandResult: {pid: 7000, code, signal: code === 124 ? 'SIGTERM' : null, stdout: JSON.stringify(final)}});
-    const record = {mode: 'publication-io-failure', phases: []};
+    const record: {mode: string; phases: RunPhase[]} = {mode: 'publication-io-failure', phases: []};
     let calls = 0;
     await assert.rejects(run({prepared: {consumer}, root: parent, repository, record,
-      async command(_exe, args, options) {
+      async command(_exe: string, args: readonly string[], options: CommandOptions) {
         calls++; assert.equal(options.timeout, 30000);
         assert.deepEqual(args, [join(options.cwd, 'publication-failure.mjs'), join(options.cwd, 'handoff.json')]);
         await writeFile(join(options.cwd, 'handoff.json.before-close.json'), JSON.stringify({
@@ -1780,10 +1899,10 @@ test('publication I/O driver retains same-child failure and timeout without infe
       }}), error => error === failure);
     assert.equal(calls, 1); assert.equal(record.phases.length, 1);
     const result = record.phases[0]; assert.equal(result.completed, false); assert.equal(result.exitCode, code);
-    assert.equal(result.actual.primaryCode, 'OriginalStoreRefusal'); assert.equal(result.actual.firstClose.returned, false);
+    assert.equal(result.actual!.primaryCode, 'OriginalStoreRefusal'); assert.equal(result.actual!.firstClose!.returned, false);
     if (partialPid === 7000) {
-      assert.equal(result.partialObservation.primaryCode, 'OriginalStoreRefusal');
-      assert.deepEqual(result.partialObservation.firstClose, {attempted: false, returned: false});
+      assert.equal(result.partialObservation!.primaryCode, 'OriginalStoreRefusal');
+      assert.deepEqual(result.partialObservation!.firstClose, {attempted: false, returned: false});
     } else assert.equal(result.partialObservation, undefined);
     await assert.rejects(readlink(join(parent, 'mock-effect-control-publication-io-failure', 'node_modules')), {code: 'ENOENT'});
   }
@@ -1792,7 +1911,7 @@ test('publication I/O driver retains same-child failure and timeout without infe
 test('normal resource work evidence refuses generic unpublished memory row and foreign-run causes', async () => {
   const {workProject} = await collectionBudgetPorts(), ref = {original: 'same-run'};
   const terminal = {status: 'failed', result_available: false};
-  const data = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000};
+  const data: BudgetRecord = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000};
   const publicFixture = publicBudgetFixture(data);
   Object.assign(terminal, publicFixture.terminal);
   const event = {ref, code: 'CapturedRunExecutionFailed', primaryCode: 'MoonBitHostFailure', primaryDiagnostic: data};
@@ -1811,17 +1930,17 @@ test('normal resource work evidence refuses generic unpublished memory row and f
 test('normal resource fixture reuses the SAME finite-policy Host for a later independently fitting Result', async () => {
   const {project, program, memoryProgram, workProject, recovery, createPrevious, readPrevious, run} = await collectionBudgetPorts();
   for (const phase of ['memory-recovery', 'work-recovery']) {
-    const report = {phase, cases: [], submits: 0}, observations = [], work = [], events = [];
+    const report: CollectionReport = {phase, cases: [], submits: 0}, observations: ObservationFile[] = [], work: unknown[] = [], events: string[] = [];
     const primary = new Error('Original snapshot refusal'), failedRef = {original: 'work-run'};
-    let opens = 0, starts = 0, selected;
+    let opens = 0, starts = 0, selected!: CollectionOpen['installation'];
     const failedState = publicBudgetFixture({code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'control_work', task: 3, controlWorkLimit: 100000}).terminal;
-    const client = {async startSource(document, options) {
+    const client = {async startSource(document: string, options: {format: string}) {
       assert.strictEqual(this, client); starts++;
       assert.deepEqual(options, {format: 'sql'});
       if (starts === 1) {
         assert.equal(document, 'SELECT 41 AS n'); events.push('previous-Saved');
         return {ref: {original: 'previous-Saved'}, async wait() {return {status: 'succeeded', next_action: {results: ['prior']}};},
-          result(name) {assert.equal(name, 'prior'); return {async all() {return [{n: 41}];}};}};
+          result(name: string) {assert.equal(name, 'prior'); return {async all() {return [{n: 41}];}};}};
       }
       if (starts === 2) {
         if (phase === 'memory-recovery') {
@@ -1841,12 +1960,12 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
       }
       assert.equal(starts, 3); assert.equal(document, 'SELECT 7 AS n'); events.push('later-small');
       return {ref: {original: 'new-small'}, async wait() {return {status: 'succeeded', next_action: {results: ['answer']}};},
-        result(name) {assert.equal(name, 'answer'); return {async all() {return [{n: 7}];}};}};
-    }, async attach(ref) {
+        result(name: string) {assert.equal(name, 'answer'); return {async all() {return [{n: 7}];}};}};
+    }, async attach(ref: unknown) {
       if (ref === failedRef) return {async status() {return failedState;}};
       assert.equal(starts, 3); assert.deepEqual(ref, {original: 'previous-Saved'}); events.push('attach-prior');
       let read = false;
-      return {result(name) {assert.equal(name, 'prior'); return {async all() {read = true;return [{n: 41}];}};},
+      return {result(name: string) {assert.equal(name, 'prior'); return {async all() {read = true;return [{n: 41}];}};},
         async status() {assert.equal(read, true);return {status: 'succeeded'};}};
     }};
     const original = await run({assert, report, phase, stateDir: '/fresh-resource',
@@ -1854,8 +1973,8 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
       originalBudgetRefusal: project, originalControlWorkRefusal: workProject,
       collectionProgram: program, memoryRecoveryProgram: memoryProgram, sameHostSmallResult: recovery,
       createPreviousSavedResult: createPrevious, readPreviousSavedResult: readPrevious,
-      span: async (_name, action) => action(), save: async () => {},
-      async open(options) {opens++; selected = options.installation;
+      span: async (_name: string, action: () => unknown) => action(), save: async () => {},
+      async open(options: CollectionOpen) {opens++; selected = options.installation;
         assert.equal(selected.sourceFreeMaxWork, phase === 'work-recovery' ? 100000 : 30000000);
         const bytes = phase === 'memory-recovery' ? 268435456 : 1073741824;
         assert.deepEqual(selected.requestMemory, {retainedBytes: bytes, executionBytes: bytes}); return client;},
@@ -1871,25 +1990,25 @@ test('normal resource fixture reuses the SAME finite-policy Host for a later ind
 test('normal resource small recovery refuses missing wrong or failed Result without reopening the Host', async () => {
   const {recovery} = await collectionBudgetPorts();
   for (const mode of ['failed', 'missing', 'wrong-rows']) {
-    let starts = 0; const report = {phase: 'work-recovery', submits: 1};
+    let starts = 0; const report: CollectionReport = {phase: 'work-recovery', submits: 1};
     const client = {async startSource() {starts++;return {ref: {},
       async wait() {return {status: mode === 'failed' ? 'failed' : 'succeeded',
         next_action: {results: mode === 'missing' ? [] : ['answer']}};},
       result() {return {async all() {return [{n: 8}];}};}};}};
-    await assert.rejects(recovery(client, report, async (_name, action) => action(), async () => {}));
+    await assert.rejects(recovery(client, report, async (_name: string, action: () => unknown) => action(), async () => {}));
     assert.equal(starts, 1); assert.equal(report.submits, 2); assert.equal(report.resourceRecovery, undefined);
   }
 });
 
 test('normal resource parent rejects missing recovery wrong policies misclassification and unclosed ownership', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   for (const phase of ['memory-recovery', 'work-recovery']) for (const mode of [
     'exact', 'wrong-owner-limit', 'missing-recovery', 'wrong-rows', 'missing-prior', 'changed-prior', 'wrong-policy', 'wrong-kind', 'extra-submit', 'pending-close', 'open-fd', 'cleanup',
     ...(phase === 'work-recovery' ? ['missing-public', 'wrong-public-phase', 'wrong-public-dimension',
       'wrong-public-policy', 'wrong-public-setting', 'wrong-public-message', 'wrong-public-quantities', 'missing-public-reread'] : [])]) {
     const bytes = phase === 'memory-recovery' ? 268435456 : 1073741824;
-    const actual = {phase, pid: 12345, complete: true, firstClose: 'returned', cleanup: [],
+    const actual: BudgetOutput = {phase, pid: 12345, complete: true, firstClose: 'returned', cleanup: [],
       aliveScopedFD: {before: 0, after: 0}, submits: 3,
       previousSavedCreated: true, previousSaved: {complete: true, rows: [{n: 41}], submits: 0},
       sourceFreeMaxWork: phase === 'work-recovery' ? 100000 : 30000000,
@@ -1905,17 +2024,17 @@ test('normal resource parent rejects missing recovery wrong policies misclassifi
       actual.publicBudgetReread = {...publicBudgetRereadFixture};
     }
     if (mode === 'missing-public') delete actual.workRefusal.publicBudget;
-    if (mode === 'wrong-public-phase') actual.workRefusal.publicBudget.phase = 'source_free_plan';
-    if (mode === 'wrong-public-dimension') actual.workRefusal.publicBudget.dimension = 'execution_bytes';
-    if (mode === 'wrong-public-policy') actual.workRefusal.publicBudget.policy = '30000000';
-    if (mode === 'wrong-public-setting') actual.workRefusal.publicBudget.setting = 'installation.requestMemory.executionBytes';
-    if (mode === 'wrong-public-message') actual.workRefusal.publicBudget.message = 'generic failure';
-    if (mode === 'wrong-public-quantities') actual.workRefusal.publicBudget.quantities = {requested: '100001', remaining: '100000'};
+    if (mode === 'wrong-public-phase') actual.workRefusal.publicBudget!.phase = 'source_free_plan';
+    if (mode === 'wrong-public-dimension') actual.workRefusal.publicBudget!.dimension = 'execution_bytes';
+    if (mode === 'wrong-public-policy') actual.workRefusal.publicBudget!.policy = '30000000';
+    if (mode === 'wrong-public-setting') actual.workRefusal.publicBudget!.setting = 'installation.requestMemory.executionBytes';
+    if (mode === 'wrong-public-message') actual.workRefusal.publicBudget!.message = 'generic failure';
+    if (mode === 'wrong-public-quantities') actual.workRefusal.publicBudget!.quantities = {requested: '100001', remaining: '100000'};
     if (mode === 'missing-public-reread') delete actual.publicBudgetReread;
-    if (mode === 'wrong-owner-limit') {actual.workRefusal.controlWorkLimit--; actual.memoryRefusal.dimension = 'control_work';}
-    if (mode === 'missing-recovery') delete actual.resourceRecovery;
+    if (mode === 'wrong-owner-limit') {(actual.workRefusal.controlWorkLimit!)--; actual.memoryRefusal.dimension = 'control_work';}
+    if (mode === 'missing-recovery') delete (actual as { resourceRecovery?: unknown }).resourceRecovery;
     if (mode === 'wrong-rows') actual.resourceRecovery.rows = [{n: 8}];
-    if (mode === 'missing-prior') delete actual.previousSaved;
+    if (mode === 'missing-prior') delete (actual as { previousSaved?: unknown }).previousSaved;
     if (mode === 'changed-prior') actual.previousSaved.rows = [{n: 7}];
     if (mode === 'wrong-policy') actual.sourceFreeMaxWork++;
     if (mode === 'wrong-kind') {actual.workRefusal.kind = 'execution'; actual.memoryRefusal.phase = 'source_free_plan';}
@@ -1938,10 +2057,10 @@ test('collection progress persists START and original ref before a blocked wait 
   const invoke = Function('ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
-    ${source.slice(first.start)}
+    ${source.slice(first!.start)}
   })();`);
-  const entered = Promise.withResolvers(), waiting = Promise.withResolvers();
-  const stored = new Map(), events = [], ref = {original: 'same-waiting-run'};
+  const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers<void>();
+  const stored = new Map(), events: string[] = [], ref = {original: 'same-waiting-run'};
   const primary = new Error('Original wait failure'); let closes = 0, submits = 0;
   const running = invoke({assert,join,
     process: {argv: ['node', 'fixture', 'capture', '/fresh-progress/handoff.json'],
@@ -1950,8 +2069,8 @@ test('collection progress persists START and original ref before a blocked wait 
     getSubmissionOutcome: () => undefined, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined,
     observeRecordApprovalDescriptors: async () => ({openPaths: []}),
     unlink: () => assert.fail('No failed Program may be removed'),
-    async readFile(path) {return stored.get(path);},
-    async writeFile(path, wire) {stored.set(path, wire); events.push(path);},
+    async readFile(path: string) {return stored.get(path);},
+    async writeFile(path: string, wire: string) {stored.set(path, wire); events.push(path);},
     async open() {return {async startSource() {submits++;return {ref, async wait() {
       entered.resolve(); return waiting.promise;
     }};}, async close() {closes++;}};}});
@@ -1978,22 +2097,22 @@ test('collection progress bounds history and preserves original diagnostic failu
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const tree = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
   const declaration = tree.body.flatMap(node => node.type === 'VariableDeclaration' ? node.declarations : [])
-    .find(node => node.id.name === 'progress');
-  const load = ports => Function(...Object.keys(ports), `return (${source.slice(declaration.init.start, declaration.init.end)});`)
+    .find(node => (node.id as {name: string}).name === 'progress')!;
+  const load = (ports: Record<string, unknown> & {save?: Save}) => Function(...Object.keys(ports), `return (${source.slice(declaration.init!.start, declaration.init!.end)});`)
     (...Object.values(ports));
-  const report = {pid: 1, complete: false, firstClose: 'pending', phases: new Array(100).fill({name: 'own-phase'})};
-  let record;
+  const report: CaptureProgress = {pid: 1, complete: false, firstClose: 'pending', phases: new Array(100).fill({name: 'own-phase'})};
+  let record: CaptureProgress;
   await load({report,phase:'capture',process,started:process.hrtime.bigint(),
-    save:async (_path, value) => {record = value;}})('start', {name: 'FIRST-close'});
-  assert.equal(record.phases.length, 64); assert.equal(record.complete, false); assert.equal(record.firstClose, 'pending');
+    save:async (_path, value) => {record = value as CaptureProgress;}})('start', {name: 'FIRST-close'});
+  assert.equal(record!.phases.length, 64); assert.equal(record!.complete, false); assert.equal(record!.firstClose, 'pending');
   const refusal = new Error('progress writer refusal');
   const failed = load({report,phase:'capture',process,started:process.hrtime.bigint(), save:async () => {throw refusal;}});
   for (let n = 0; n < 10; n++) await failed('start', {name: 'FIRST-close'});
-  assert.equal(report.diagnosticErrors.length, 4); assert.equal(report.firstClose, 'pending');
+  assert.equal(report.diagnosticErrors!.length, 4); assert.equal(report.firstClose, 'pending');
 });
 
 test('collection CI always retains bounded progress and original pre-wait references without raising timeout', () => {
-  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures');
+  const upload = job.steps.find(step => step.name === 'Preserve actual functional outcomes and failures')!;
   assert.equal(upload.if, 'always()');
   assert(upload.with.path.includes('/collection/*.progress.json'));
   assert(upload.with.path.includes('/collection/*ref-before-wait*.json'));
@@ -2005,21 +2124,21 @@ test('normal resource unavailable work diagnostic retains original failure and r
   const ref={original:'same-failed-work'},terminal={status:'failed',result_available:false};
   const event={ref,code:'CapturedRunExecutionFailed',primaryCode:'MoonBitHostFailure'};
   for(const diagnostic of [undefined,null])assert.throws(()=>workProject([{...event,primaryDiagnostic:diagnostic}],ref,terminal,100000),
-    error=>error.code==='ERR_ASSERTION' && /OriginalControlWorkDiagnosticUnavailable/u.test(error.message));
-  const report={phase:'work-recovery',cases:[],submits:0},work=[];
-  let installation,starts=0;
+    error=>(error as FixtureError).code==='ERR_ASSERTION' && /OriginalControlWorkDiagnosticUnavailable/u.test((error as FixtureError).message));
+  const report: CollectionReport={phase:'work-recovery',cases:[],submits:0},work: unknown[]=[];
+  let installation: CollectionOpen['installation'] | undefined,starts=0;
   const client={async startSource(){
     starts++;
     if(starts===1)return {ref:{original:'prior'},async wait(){return {status:'succeeded',next_action:{results:['prior']}};},
       result(){return {async all(){return [{n:41}];}};}};
     assert.equal(starts,2,'No later query is allowed without the original typed cause');
-    return {ref,async wait(){installation.authorization.observe('dispatch_failed',event);return terminal;}};
+    return {ref,async wait(){installation!.authorization.observe('dispatch_failed',event);return terminal;}};
   }};
   await assert.rejects(run({assert,report,phase:'work-recovery',stateDir:'/fresh-diagnostic',
     capacityObservations:[],workObservations:work,originalControlWorkRefusal:workProject,
     collectionProgram:()=> 'same-original-program',createPreviousSavedResult:createPrevious,
-    span:async(_name,action)=>action(),save:async()=>{},async open(options){installation=options.installation;return client;}}),
-    error=>error.code==='ERR_ASSERTION' && /OriginalControlWorkDiagnosticUnavailable/u.test(error.message));
+    span:async(_name: string,action: () => unknown)=>action(),save:async()=>{},async open(options){installation=options.installation;return client;}}),
+    error=>(error as FixtureError).code==='ERR_ASSERTION' && /OriginalControlWorkDiagnosticUnavailable/u.test((error as FixtureError).message));
   assert.deepEqual(report.workRunTerminal,terminal);
   assert.equal(report.workDiagnosticAvailable,false);
   assert.equal(report.previousSavedCreated,true);assert.equal(report.submits,2);assert.equal(starts,2);
@@ -2030,7 +2149,7 @@ test('normal resource unavailable work diagnostic retains original failure and r
 test('normal resource original value capture work evidence remains distinct from control and generic CaptureLimit', async () => {
   const {workProject}=await collectionBudgetPorts(),ref={original:'same-run'};
   const terminal={status:'failed',result_available:false};
-  const data={code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000};
+  const data: BudgetRecord={code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000};
   data.budget = {requested: '8', remaining: '7', policy: '100000', requestedIsLowerBound: true};
   const publicFixture = publicBudgetFixture(data);
   Object.assign(terminal, publicFixture.terminal);
@@ -2045,11 +2164,11 @@ test('normal resource parent preserves exact value capture work evidence through
   const {root}=await scratch(t),load=await runnerFunctions();
   const run=load('runCollectionPhase',{readFile,join,assert,process,nodeBenchmarkFailure});
   for(const mode of ['exact','wrong-limit','missing-step','generic-capture','foreign-control']){
-    const data={code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000,verified:true};
+    const data: BudgetRecord={code:'MoonBitHostFailure',phase:'local_managed_advance',kind:'value_capture_work',task:41,step:41,workLimit:100000,verified:true};
     data.budget = {requested: '8', remaining: '7', policy: '100000', requestedIsLowerBound: true};
     data.publicBudget = publicBudgetFixture(data).publicBudget;
-    if(mode==='wrong-limit')data.workLimit--;
-    if(mode==='missing-step')delete data.step;
+    if(mode==='wrong-limit')(data.workLimit!)--;
+    if(mode==='missing-step')delete (data as { step?: unknown }).step;
     if(mode==='generic-capture')data.kind='capture';
     if(mode==='foreign-control')data.controlWorkLimit=100000;
     const actual={phase:'work-recovery',pid:12345,complete:true,firstClose:'returned',cleanup:[],
@@ -2069,13 +2188,13 @@ test('capture FD wrapper observes after rejection and rethrows the same original
   const source = await readFile(new URL('./fixtures/mock-project-effect-control-capture.mjs', import.meta.url), 'utf8');
   const body = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
     .find(node => node.type === 'FunctionDeclaration' && node.id.name === 'observeOriginalCapture');
-  const observe = Function('assert', 'process', `return (${source.slice(body.start, body.end)});`)(assert, {pid: 123});
+  const observe = Function('assert', 'process', `return (${source.slice(body!.start, body!.end)});`)(assert, {pid: 123});
   for (const primary of [new Error('Original failure'), undefined]) {
     for (const diagnosticFails of [false, true]) {
-      const calls = [], records = [], diagnostic = new Error('Descriptor observer failed');
+      const calls: unknown[] = [], records: unknown[] = [], diagnostic = new Error('Descriptor observer failed');
       await assert.rejects(observe(async () => {calls.push('original module settled'); throw primary;},
         async () => {calls.push('observe after original'); if (diagnosticFails) throw diagnostic; return {openPaths: []};},
-        value => {calls.push('report'); records.push(value);}), error => error === primary);
+        (value: unknown) => {calls.push('report'); records.push(value);}), error => error === primary);
       assert.deepEqual(calls, diagnosticFails ? ['original module settled', 'observe after original']
         : ['original module settled', 'observe after original', 'report']);
       if (!diagnosticFails) assert.deepEqual(records, [{phase: 'capture', event: 'after-original-module', pid: 123,
@@ -2090,7 +2209,7 @@ test('accepted Compute memory oracle requires same original typed dimension and 
   const {memoryProject} = await collectionBudgetPorts();
   const ref = {original: 'accepted-compute'};
   const terminal = {status: 'failed', result_available: false, control: {physical_stop: 'confirmed'}};
-  const data = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes'};
+  const data: BudgetRecord = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes'};
   data.budget = {requested: '8', remaining: '7', policy: '536870912', requestedIsLowerBound: false};
   const publicFixture = publicBudgetFixture(data);
   Object.assign(terminal, publicFixture.terminal);
@@ -2109,15 +2228,15 @@ test('accepted Compute memory oracle requires same original typed dimension and 
 test('accepted Compute fixed512 fixture checks refusal recovery and every legitimately successful row', async () => {
   const {run, program, recovery, createPrevious, readPrevious, memoryProject, exact} = await collectionBudgetPorts();
   for (const mode of ['refused', 'succeeded', 'wrong-row', 'unknown', 'generic']) {
-    const report = {phase: 'accepted-memory-recovery', cases: [], submits: 0}, work = [], saved = new Map();
-    let starts = 0, opens = 0, attached = 0, selected;
+    const report: CollectionReport = {phase: 'accepted-memory-recovery', cases: [], submits: 0}, work: unknown[] = [], saved = new Map();
+    let starts = 0, opens = 0, attached = 0, selected!: CollectionOpen['installation'];
     const ref = {original: 'accepted-compute'}, previousRef = {original: 'previous-Saved'};
-    const memoryData = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes', budget: {requested: '8', remaining: '7', policy: '536870912', requestedIsLowerBound: false}};
+    const memoryData: BudgetDiagnostic = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes', budget: {requested: '8', remaining: '7', policy: '536870912', requestedIsLowerBound: false}};
     const failedState = publicBudgetFixture(memoryData).terminal;
-    const result = n => ({ref: n === 41 ? previousRef : {original: 'small'},
+    const result = (n: number) => ({ref: n === 41 ? previousRef : {original: 'small'},
       async wait() {return {status: 'succeeded', next_action: {results: ['answer']}};},
       result() {return {async all() {return [{n}];}};}});
-    const client = {async startSource(document) {
+    const client = {async startSource(document: string) {
       starts++;
       if (starts === 1) {assert.equal(document, 'SELECT 41 AS n'); return result(41);}
       if (starts === 3) {assert.equal(document, 'SELECT 7 AS n'); return result(7);}
@@ -2135,7 +2254,7 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
         if (mode === 'wrong-row') rows[99999].n = 1;
         return rows;
       }};}};
-    }, async attach(original) {
+    }, async attach(original: unknown) {
       attached++; if (original === ref) return {async status() {return failedState;}};
       assert.deepEqual(original, previousRef);
       return {result() {return {async all() {return [{n: 41}];}};}, async status() {return {status: 'succeeded'};}};
@@ -2144,8 +2263,8 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
       capacityObservations: [], workObservations: work, originalAcceptedMemoryRefusal: memoryProject,
       collectionProgram: program, exactRows: exact, sameHostSmallResult: recovery,
       createPreviousSavedResult: createPrevious, readPreviousSavedResult: readPrevious,
-      span: async (_name, action) => action(), save: async (name, value) => saved.set(name, value),
-      async open(options) {opens++; selected = options.installation;
+      span: async (_name: string, action: () => unknown) => action(), save: async (name, value) => saved.set(name, value),
+      async open(options: CollectionOpen) {opens++; selected = options.installation;
         assert.equal(selected.sourceFreeMaxWork, 30000000);
         assert.deepEqual(selected.requestMemory, {retainedBytes: 536870912, executionBytes: 536870912}); return client;}});
     if (mode === 'refused' || mode === 'succeeded') {
@@ -2153,8 +2272,8 @@ test('accepted Compute fixed512 fixture checks refusal recovery and every legiti
       assert.equal(starts, 3); assert.equal(attached, mode === 'refused' ? 2 : 1); assert.equal(report.submits, 3);
       assert.deepEqual(report.resourceRecovery, {complete: true, rows: [{n: 7}], submits: 1});
       assert.deepEqual(report.previousSaved, {complete: true, rows: [{n: 41}], submits: 0});
-      assert.equal(report.cases[0].disposition, mode === 'refused' ? 'resource_refused' : 'succeeded');
-      if (mode === 'succeeded') assert.equal(report.cases[0].rows, 100000);
+      assert.equal(report.cases![0].disposition, mode === 'refused' ? 'resource_refused' : 'succeeded');
+      if (mode === 'succeeded') assert.equal(report.cases![0].rows, 100000);
     } else {
       await assert.rejects(checking); assert.equal(starts, 2); assert.equal(attached, 0);
       assert.equal(report.resourceRecovery, undefined);
@@ -2169,9 +2288,9 @@ test('accepted Compute child saves original ref and progress before a blocked wa
   const invoke = Function('ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
-    ${source.slice(first.start)}
+    ${source.slice(first!.start)}
   })();`);
-  const entered = Promise.withResolvers(), waiting = Promise.withResolvers(), stored = new Map();
+  const entered = Promise.withResolvers<void>(), waiting = Promise.withResolvers(), stored = new Map();
   const ref = {original: 'accepted-before-wait'}, primary = new Error('Original wait failure');
   let starts = 0, closes = 0;
   const running = invoke({assert, join,
@@ -2180,7 +2299,7 @@ test('accepted Compute child saves original ref and progress before a blocked wa
     console: {log() {}}, setTimeout: async () => {}, unlink: () => assert.fail('No prior state removal'),
     getSubmissionOutcome: () => undefined, getSubmissionInput: () => undefined, getSubmissionAttempt: () => undefined,
     observeRecordApprovalDescriptors: async () => ({openPaths: []}),
-    async readFile(path) {return stored.get(path);}, async writeFile(path, wire) {stored.set(path, wire);},
+    async readFile(path: string) {return stored.get(path);}, async writeFile(path: string, wire: string) {stored.set(path, wire);},
     async open() {return {async startSource() {
       starts++;
       if (starts === 1) return {ref: {original: 'seed'}, async wait() {return {status: 'succeeded', next_action: {results: ['prior']}};},
@@ -2203,7 +2322,7 @@ test('accepted Compute child saves original ref and progress before a blocked wa
 
 test('required accepted Compute parent rejects generic Unknown incomplete recovery and close evidence', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   for (const mode of ['exact', 'success', 'generic', 'unknown', 'stop-unknown', 'wrong-dimension', 'foreign-ref',
     'missing-recovery', 'missing-Saved', 'wrong-memory', 'wrong-work', 'missing-ref', 'two-closes', 'pending-close', 'open-fd', 'short-success', 'missing-public', 'wrong-setting', 'missing-reread']) {
     const ref = {original: 'accepted'}, data = {code: 'MoonBitHostFailure', phase: 'local_managed_advance', kind: 'resource', task: 44, dimension: 'retained_bytes', budget: {requested: '8', remaining: '7', policy: '536870912', requestedIsLowerBound: false}};
@@ -2216,16 +2335,16 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
       acceptedComputeRef: ref, acceptedComputeTerminal: {status: 'failed', result_available: false, physical_stop: 'confirmed'},
       capacityObservations: [], workObservations: [{ref, code: 'CapturedRunExecutionFailed', primaryCode: 'MoonBitHostFailure', primaryDiagnostic: data}],
       publicBudgetReread: publicBudgetRereadFixture, acceptedMemoryRefusal: {...data, publicBudget: publicFixture.publicBudget, verified: true}, cases: [{count: 100000, disposition: 'resource_refused', complete: true}]};
-    if (mode === 'generic') delete actual.acceptedMemoryRefusal;
-    if (mode === 'missing-public') delete actual.acceptedMemoryRefusal.publicBudget;
+    if (mode === 'generic') delete (actual as { acceptedMemoryRefusal?: unknown }).acceptedMemoryRefusal;
+    if (mode === 'missing-public') delete (actual.acceptedMemoryRefusal as { publicBudget?: unknown }).publicBudget;
     if (mode === 'wrong-setting') actual.acceptedMemoryRefusal.publicBudget.setting = 'installation.sourceFreeMaxWork';
-    if (mode === 'missing-reread') delete actual.publicBudgetReread;
+    if (mode === 'missing-reread') delete (actual as { publicBudgetReread?: unknown }).publicBudgetReread;
     if (mode === 'unknown') actual.acceptedComputeTerminal.status = 'needs_reconciliation';
     if (mode === 'stop-unknown') actual.acceptedComputeTerminal.physical_stop = 'unknown';
     if (mode === 'wrong-dimension') actual.acceptedMemoryRefusal.dimension = 'memory';
     if (mode === 'foreign-ref') actual.workObservations[0].ref = {original: 'foreign'};
-    if (mode === 'missing-recovery') delete actual.resourceRecovery;
-    if (mode === 'missing-Saved') delete actual.previousSaved;
+    if (mode === 'missing-recovery') delete (actual as { resourceRecovery?: unknown }).resourceRecovery;
+    if (mode === 'missing-Saved') delete (actual as { previousSaved?: unknown }).previousSaved;
     if (mode === 'wrong-memory') actual.requestMemory.retainedBytes *= 2;
     if (mode === 'wrong-work') actual.sourceFreeMaxWork++;
     if (mode === 'missing-ref') actual.originalRefRecordedBeforeWait = false;
@@ -2234,11 +2353,11 @@ test('required accepted Compute parent rejects generic Unknown incomplete recove
     if (mode === 'open-fd') actual.aliveScopedFD.after = 1;
     if (mode === 'success' || mode === 'short-success') {
       actual.acceptedComputeTerminal = {status: 'succeeded', result_available: true, physical_stop: 'confirmed'};
-      actual.workObservations = []; delete actual.acceptedMemoryRefusal;
-      actual.cases = [{count: 100000, disposition: 'succeeded', rows: mode === 'success' ? 100000 : 99999, complete: true}];
+      actual.workObservations = []; delete (actual as { acceptedMemoryRefusal?: unknown }).acceptedMemoryRefusal;
+      (actual as {cases: (typeof actual.cases[number] & {rows?: number})[]}).cases = [{count: 100000, disposition: 'succeeded', rows: mode === 'success' ? 100000 : 99999, complete: true}];
     }
-    const record = {phase: actual.phase, completed: false};
-    const promise = run({collection: root, record, async command(_executable, args, options) {
+    const record: RunPhase = {phase: actual.phase, completed: false};
+    const promise = run({collection: root, record, async command(_executable: string, args: readonly string[], options: CommandOptions) {
       assert.equal(args[1], 'accepted-memory-recovery'); assert.equal(options.timeout, 120000);
       return {pid: 12345, code: 0, stdout: JSON.stringify(actual)};
     }});
@@ -2261,7 +2380,7 @@ function independentJoinedFixtureVersions() {
       versionWire: "{\"declared_version\":\"mock-revision-globex-1\",\"row_version_cid\":\"sha256:80dbf4f97480f4475705cf7568a5dde292506b2eff2fbb11efcdcad70e20c084\"}",
       declared: "mock-revision-globex-1", version: "sha256:ee260c4ffcd3129c8950438225a62d46fa6078f63464ba4aed6f0d034f7ebdb2"},
   ];
-  const cid = wire => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
+  const cid = (wire: string) => 'sha256:' + createHash('sha256').update(wire, 'utf8').digest('hex');
   return vectors.map(vector => {
     assert.equal(cid(vector.rowWire), vector.rowVersion);
     assert.equal(JSON.stringify({declared_version: vector.declared, row_version_cid: vector.rowVersion}), vector.versionWire);
@@ -2272,25 +2391,25 @@ function independentJoinedFixtureVersions() {
 
 test('joined Whole composition has one genuine six-field Result and preserves both Source inputs for Model binding', async () => {
   const files = twoModelJoinedWholeDealReviewFiles();
-  const program = JSON.parse(files['deal-review.program.json']);
+  const program: ProgramFixture = JSON.parse(files['deal-review.program.json']);
   const [source, model] = program.stages;
   assert.deepEqual(Object.keys(source.inputs), ['opportunities', 'files']);
   assert.equal(source.steps.length, 1);
-  assert.equal(source.steps[0].join.with, 'files');
+  assert.equal(source.steps[0].join!.with, 'files');
   assert.deepEqual(Object.keys(source.results), ['rows']);
   assert.deepEqual(source.results.rows.fields, ['id', 'name', 'StageName', 'NextStep', 'resource', 'version']);
   assert.deepEqual(model.inputs.joined, {result: {stage: source.id, result: 'rows'}});
   assert.equal(model.from, 'joined');
-  assert.equal(model.steps[0].join.with, 'contents');
-  assert.equal(model.steps[0].join.select.StageName, 'left.StageName');
-  assert.equal(model.steps[0].join.select.notes, 'right.content');
-  const infer = model.steps.find(step => step.infer).infer;
-  assert.deepEqual(infer.input.StageName, {field: 'StageName'});
-  assert.deepEqual(infer.input.notes, {field: 'notes'});
+  assert.equal(model.steps[0].join!.with, 'contents');
+  assert.equal(model.steps[0].join!.select.StageName, 'left.StageName');
+  assert.equal(model.steps[0].join!.select.notes, 'right.content');
+  const infer = model.steps.find(step => step.infer)!.infer;
+  assert.deepEqual(infer!.input.StageName, {field: 'StageName'});
+  assert.deepEqual(infer!.input.notes, {field: 'notes'});
   assert.deepEqual(program.results.answer, {from: {stage: source.id, result: 'rows'}});
   assert.deepEqual(Object.keys(program.results), ['answer', 'main', 'updates']);
   const check = checkJoinedSourceRows;
-  const resource = identity => ({$actql_ref: 'resource', version: 'actql-resource-ref/0.1',
+  const resource = (identity: string) => ({$actql_ref: 'resource', version: 'actql-resource-ref/0.1',
     provider_namespace: 'drive', resource_kind: 'file', provider_identity_cid: 'sha256:' + 'a'.repeat(64),
     authority_scope_cid: 'sha256:' + 'b'.repeat(64), boundary_cid: 'sha256:' + 'a'.repeat(64),
     identity_cid: 'sha256:' + createHash('sha256').update(JSON.stringify({collection: 'files', identity,
@@ -2304,8 +2423,8 @@ test('joined Whole composition has one genuine six-field Result and preserves bo
   ];
   check(rows);
   for (const change of [row => ({...row, version: 'wrong'}), row => ({...row, version: 'mock-revision-acme-1'}), row => ({...row, StageName: 'wrong'}),
-    row => ({...row, resource: rows[1].resource}), row => ({...row, resource: 'synthetic'})]) {
-    assert.throws(() => check([change(rows[0]), rows[1]]));
+    row => ({...row, resource: rows[1].resource}), row => ({...row, resource: 'synthetic'})] as ((row: typeof rows[number]) => unknown)[]) {
+    assert.throws(() => check([change(rows[0]), rows[1]] as Parameters<typeof check>[0]));
   }
   assert.throws(() => check(rows.slice(0, 1)));
   assert.throws(() => check([rows[0], rows[0]]));
@@ -2313,30 +2432,30 @@ test('joined Whole composition has one genuine six-field Result and preserves bo
   const updates = rows.map(({id, StageName, NextStep}) => ({id, StageName, NextStep,
     review: {outcome: 'ok', value: {}}, confirmation: {outcome: 'ok', value: {confirmed: true}}}));
   const reviewed = updates.map(({confirmation, ...row}) => row);
-  const roots = {answer: rows, main: reviewed}, calls = [];
-  const execution = {result(name) {calls.push(name); return {all: async () => roots[name]};}};
-  assert.deepEqual(await readJoinedWholeResults(execution, updates), roots);
+  const roots = {answer: rows, main: reviewed}, calls: string[] = [];
+  const execution = {result(name: string) {calls.push(name); return {all: async () => (roots as PublishedRows)[name] as Awaited<ReturnType<ReturnType<Parameters<typeof readWholeResults>[0]['result']>['all']>>};}};
+  assert.deepEqual(await readJoinedWholeResults(execution as unknown as Parameters<typeof readJoinedWholeResults>[0], updates), roots);
   assert.deepEqual(calls, ['answer', 'main']);
   roots.answer = [{...rows[0], version: 'wrong'}, rows[1]];
-  await assert.rejects(readJoinedWholeResults(execution, updates), {code: 'ERR_ASSERTION'});
+  await assert.rejects(readJoinedWholeResults(execution as unknown as Parameters<typeof readJoinedWholeResults>[0], updates), {code: 'ERR_ASSERTION'});
   roots.answer = rows; roots.main = reviewed.slice(0, 1);
-  await assert.rejects(readJoinedWholeResults(execution, updates), {code: 'ERR_ASSERTION'});
+  await assert.rejects(readJoinedWholeResults(execution as unknown as Parameters<typeof readJoinedWholeResults>[0], updates), {code: 'ERR_ASSERTION'});
 });
 
 for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
   test(`existing normal collector routes ${variant} through capture approval and cold original`, async t => {
-    const {root, consumer} = await scratch(t), phases = [];
+    const {root, consumer} = await scratch(t), phases: string[] = [];
     const files = variant === 'two-models-joined-inputs' ? twoModelJoinedInputsDealReviewFiles()
       : twoModelJoinedWholeDealReviewFiles();
     const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
       counts: {coldSamples: 1}, template: 'deal-review-mock', variant, onMetric() {},
-      async command(executable, args, options) {
+      async command(executable: string, args: readonly string[], options: CommandOptions) {
         const phase = args[1]; phases.push(phase);
         assert.equal(executable, process.execPath);
         assert.equal(args.at(-1), variant);
         assert.equal(options.timeout, 30_000, 'Keep the original whole-child bound');
         const input = join(options.cwd, 'deal-review.program.json');
-        const answers = Object.values(JSON.parse(files['actql.config.json']).mock.answers)
+        const answers = Object.values((JSON.parse(files['actql.config.json']) as MockConfig).mock.answers)
           .map(path => path.replace(/^\.\//u, ''));
         if (phase === 'capture') {
           for (const [path, bytes] of Object.entries(files)) assert.equal(await readFile(join(options.cwd, path), 'utf8'), bytes);
@@ -2346,7 +2465,7 @@ for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
           }
         }
         return {pid: 21000 + phases.length, code: 0, signal: null, wallNs: 100,
-          stdout: [...Array.from({length: {capture: 10, approve: 11, recover: 7}[phase]},
+          stdout: [...Array.from({length: {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover']},
             (_, index) => explicitStep(phase, `explicit-${index}`)),
             {phase, status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
               ...(phase === 'capture' ? {modelInputObservation:
@@ -2356,16 +2475,16 @@ for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
     assert.deepEqual(phases, ['capture', 'approve', 'recover']);
     assert.equal(metric.variant, variant);
     assert.equal(metric.samples[0].verified, true);
-    for (const record of metric.samples[0].phases) {
+    for (const record of (metric.samples[0] as unknown as ReadmeMetricSample).phases) {
       assert.equal(record.completed, true);
-      assert.equal(record.summary.firstClose.returned, true);
-      assert.deepEqual(record.summary.workObservation, explicitWork(record.phase, variant));
+      assert.equal(record.summary!.firstClose!.returned, true);
+      assert.deepEqual(record.summary!.workObservation, explicitWork(record.phase, variant));
     }
   });
 
   test(`${variant} refuses reexecuted Source or Model and an unreturned first close`, async t => {
     for (const phase of ['approve', 'recover']) for (const failure of ['source', 'model', 'close']) {
-      const {root, consumer} = await scratch(t), phases = [];
+      const {root, consumer} = await scratch(t), phases: string[] = [];
       await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
         counts: {coldSamples: 1}, template: 'deal-review-mock', variant, onMetric() {},
         async command(_executable, args) {
@@ -2375,7 +2494,7 @@ for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
             work[failure === 'source' ? 'sourceAcquisitionStarts' : 'modelCallStarts'] = 1;
           }
           return {pid: 22000 + phases.length, code: 0, signal: null, wallNs: 100,
-            stdout: [...Array.from({length: {capture: 10, approve: 11, recover: 7}[current]},
+            stdout: [...Array.from({length: {capture: 10, approve: 11, recover: 7}[current as 'capture' | 'approve' | 'recover']},
               (_, index) => explicitStep(current, `explicit-${index}`)),
               {phase: current, status: 'passed', firstFailedStep: null, workObservation: work,
                 ...(current === 'capture' ? {modelInputObservation:
@@ -2394,12 +2513,12 @@ for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
 
 // Independently authored Content DATA from the public literal notes and closed
 // local-capture preimages. This is not an issuer, Store read or permission.
-function independentJoinedNotesReference(notes, subject, overrides = {}, issuerOverrides = {}) {
-  const canonical = value => {
+function independentJoinedNotesReference(notes: string, subject: {authorityScopeCid: string; runDefinitionCid: string}, overrides = {}, issuerOverrides = {}) {
+  const canonical = (value: unknown): string => {
     if (value === null || typeof value !== 'object') return JSON.stringify(value);
-    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}';
+    return '{' + Object.keys(value).sort().map(key => JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}';
   };
-  const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+  const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
   const contentCid = 'sha256:' + createHash('sha256').update(notes, 'utf8').digest('hex');
   const storeAuthorityCid = 'sha256:' + 'b'.repeat(64), expiresAt = '2099-01-01T00:00:00.000Z';
   const issuerBody = {version: 'actql-content-issuer-evidence/0.1', issuer_kind: 'connector_capture',
@@ -2423,10 +2542,10 @@ function independentJoinedNotesReference(notes, subject, overrides = {}, issuerO
 test('joined input oracle consumes bounded original typed input and refuses swapped columns slots and subjects', async () => {
   const source = await readFile(new URL('../adapters/host-node/fixtures/mock-project-effect-public.mjs', import.meta.url), 'utf8');
   const node = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(value => value.id?.name === 'joinedModelInputEvidence');
-  const make = Function('assert', 'C', 'Buffer', 'createHash', `return (${source.slice(node.start, node.end)});`)(
+    .find(value => (value as {id?: {name: string}}).id?.name === 'joinedModelInputEvidence');
+  const make = Function('assert', 'C', 'Buffer', 'createHash', `return (${source.slice(node!.start, node!.end)});`)(
     assert, /^sha256:[0-9a-f]{64}$/u, Buffer, createHash);
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const subject = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
   const versions = independentJoinedFixtureVersions();
   const expected = [
@@ -2439,7 +2558,7 @@ test('joined input oracle consumes bounded original typed input and refuses swap
   ];
   // Explicit Evidence delivery ports exercise the actual fixture consumer.
   // They are not an installed Model execution or normal package acceptance.
-  const deliveries = variant => ['review', 'confirm'].flatMap((role, group) => expected.map((row, index) => {
+  const deliveries = (variant: string) => ['review', 'confirm'].flatMap((role, group) => expected.map((row, index) => {
     const original = {modelCallSlotCid: cid(String(3 + group * 2 + index)),
       semanticRequestCid: cid('7'), modelTaskCid: cid(group ? '9' : '8')};
     return {kind: 'typed-input', subject, target: 'assessment', attemptCid: cid('a'), original,
@@ -2477,8 +2596,8 @@ test('joined input oracle consumes bounded original typed input and refuses swap
       if (mode === 'key') input.key = ['foreign'];
       if (mode === 'slot') input.model_call_slot_cid = cid('f');
       value.wires.typedInput = JSON.stringify(input);
-      let primary;
-      await assert.rejects(oracle.configuration.sink.capture(value), error => {primary = error; return error.code === 'ERR_ASSERTION';});
+      let primary: unknown;
+      await assert.rejects(oracle.configuration.sink.capture(value), error => {primary = error; return (error as FixtureError).code === 'ERR_ASSERTION';});
       assert.throws(() => oracle.verify(subject), error => error === primary);
     }
     const duplicate = make(variant);
@@ -2493,7 +2612,7 @@ test('joined composition cannot replace actual typed input comparison by success
   for (const variant of ['two-models-joined-inputs', 'two-models-joined-whole']) {
     for (const observation of [undefined, {complete: false, modelCalls: 4, joinedInputs: 2, confirmationInputs: 2},
       {complete: true, modelCalls: 4, joinedInputs: 1, confirmationInputs: 3}]) {
-      const {root, consumer} = await scratch(t), phases = [];
+      const {root, consumer} = await scratch(t), phases: string[] = [];
       await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
         counts: {coldSamples: 1}, template: 'deal-review-mock', variant, onMetric() {},
         async command(_executable, args) {
@@ -2514,22 +2633,22 @@ test('joined composition cannot replace actual typed input comparison by success
 test('joined Whole typed input keeps Content references bound to literal bytes and closed metadata', async () => {
   const source = await readFile(new URL('../adapters/host-node/fixtures/mock-project-effect-public.mjs', import.meta.url), 'utf8');
   const node = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body
-    .find(value => value.id?.name === 'joinedModelInputEvidence');
-  const make = Function('assert', 'C', 'Buffer', 'createHash', `return (${source.slice(node.start, node.end)});`)(
+    .find(value => (value as {id?: {name: string}}).id?.name === 'joinedModelInputEvidence');
+  const make = Function('assert', 'C', 'Buffer', 'createHash', `return (${source.slice(node!.start, node!.end)});`)(
     assert, /^sha256:[0-9a-f]{64}$/u, Buffer, createHash);
   const files = twoModelJoinedWholeDealReviewFiles();
   const model = parse(files['model-tasks/deal-review.v1.yaml']);
   assert.deepEqual(model.input.notes, {type: 'content_ref', nullable: false});
-  const program = JSON.parse(files['deal-review.program.json']);
-  assert.equal(program.stages[1].steps[0].join.select.notes, 'right.content');
-  assert.deepEqual(program.stages[1].steps.find(step => step.infer).infer.input.notes, {field: 'notes'});
-  const cid = digit => 'sha256:' + digit.repeat(64);
+  const program: ProgramFixture = JSON.parse(files['deal-review.program.json']);
+  assert.equal(program.stages[1].steps[0].join!.select.notes, 'right.content');
+  assert.deepEqual(program.stages[1].steps.find(step => step.infer)!.infer!.input.notes, {field: 'notes'});
+  const cid = (digit: string) => 'sha256:' + digit.repeat(64);
   const subject = {runDefinitionCid: cid('1'), authorityScopeCid: cid('2')};
   const notes = 'Acme renewal meeting: move the deal to Negotiation. Send revised pricing by Friday.\n';
   const reference = independentJoinedNotesReference(notes, subject);
   assert.equal(reference.metadata.size_bytes, 84);
   assert.equal(reference.metadata.content_cid, 'sha256:e610e873efbdbf84be4f12255b0b77ff8cd84f4f0c56373c8892f8153bc284e5');
-  const delivery = value => ({kind: 'typed-input', subject, target: 'assessment', attemptCid: cid('a'),
+  const delivery = (value: unknown) => ({kind: 'typed-input', subject, target: 'assessment', attemptCid: cid('a'),
     original: {modelCallSlotCid: cid('3'), semanticRequestCid: cid('7'), modelTaskCid: cid('8')},
     wires: {typedInput: JSON.stringify({model_task_contract_cid: cid('8'), model_call_slot_cid: cid('3'),
       semantic_request_cid: cid('7'), key: ['006Acme'], inputs: {StageName: 'Proposal', NextStep: null, notes: value}})}});
@@ -2543,7 +2662,8 @@ test('joined Whole typed input keeps Content references bound to literal bytes a
     value => {value.metadata.size_bytes++;}, value => {value.metadata.truncated = true;},
     value => {value.metadata.data_classification = 'unknown';},
     value => {value.metadata.retention_class = 'foreign';},
-    value => {value.metadata.extra = true;}, value => {value.extra = true;}]) {
+    value => {value.metadata.extra = true;}, value => {value.extra = true;}] as ((value: ReturnType<typeof independentJoinedNotesReference> &
+    {extra?: boolean; metadata: ReturnType<typeof independentJoinedNotesReference>['metadata'] & {extra?: boolean}}) => void)[]) {
     const value = structuredClone(reference); mutate(value); negatives.push(value);
   }
   negatives.push(independentJoinedNotesReference(notes, subject, {truncated: true}),
@@ -2580,18 +2700,18 @@ test('normal Project file JOIN outcome requires both independent file values fir
 test('normal Project file JOIN driver uses one verified install and refuses failed capture or foreign Saved before accepting', async t => {
   const load = await runnerFunctions(), check = load('assertProjectFileJoinOutcome', {assert});
   for (const mode of ['passed', 'capture-failed', 'foreign-saved']) {
-    const {root, consumer} = await scratch(t), commands = [], cleanup = [];
+    const {root, consumer} = await scratch(t), commands: string[] = [], cleanup: unknown[] = [];
     const report = {projectFiles: ['capture', 'saved'].map(phase => ({phase, completed: false, status: 'unexecuted'}))};
     const originalRef = {runDefinitionCid: 'same-original'}, first = new Error('OriginalProjectCaptureFailed');
     const run = load('runProjectFileJoinConsumer', {assert, mkdir, writeFile, readFile, copyFile, symlink, readlink,
       unlink, join, dirname, process, nodeBenchmarkFailure, assertProjectFileJoinOutcome: check,
       verifyNodeBenchmarkPackages: async (_manifest, _path, installation) => assert.equal(installation, consumer)});
     const execute = run({prepared: {consumer}, root, repository, report, cleanup,
-      async command(executable, args, options) {
+      async command(executable: string, args: readonly string[], options: CommandOptions) {
         assert.equal(executable, process.execPath); assert.equal(options.timeout, 30000);
         assert.equal(options.cwd, join(root, 'collection/project-files'));
-        assert.equal(options.env.HOME, join(options.cwd, 'home'));
-        assert.equal(options.env.ACTQL_PACKED_CLIENT_PACKAGES, undefined);
+        assert.equal(options.env!.HOME, join(options.cwd, 'home'));
+        assert.equal(options.env!.ACTQL_PACKED_CLIENT_PACKAGES, undefined);
         const phase = args[1]; commands.push(phase);
         if (mode === 'capture-failed' && phase === 'capture') throw first;
         await writeFile(args[2], JSON.stringify({complete: true, ref: originalRef, resultName: 'main'}));
@@ -2604,7 +2724,7 @@ test('normal Project file JOIN driver uses one verified install and refuses fail
         return {pid: actual.pid, code: 0, signal: null, stdout: JSON.stringify(actual)};
       }});
     if (mode === 'passed') {await execute; assert(report.projectFiles.every(row => row.completed));}
-    else await assert.rejects(execute, error => mode === 'capture-failed' ? error === first : error.code === 'ERR_ASSERTION');
+    else await assert.rejects(execute, error => mode === 'capture-failed' ? error === first : (error as FixtureError).code === 'ERR_ASSERTION');
     assert.deepEqual(commands, mode === 'capture-failed' ? ['capture'] : ['capture', 'saved']);
     assert.deepEqual(cleanup, []);
     await assert.rejects(readlink(join(root, 'collection/project-files/node_modules')), {code: 'ENOENT'});
@@ -2616,23 +2736,24 @@ test('normal Project file JOIN driver uses one verified install and refuses fail
 test('normal Project file JOIN fixture stays on public SDK and actual project declarations without a custom Source profile', async () => {
   const source = await readFile(new URL('./fixtures/packed-project-file-join.mjs', import.meta.url), 'utf8');
   const ast = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'});
-  const imports = ast.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value);
-  assert(imports.includes('@actql/node')); assert(!imports.some(name => name.includes('_build') || name.includes('host-node')));
+  const imports = ast.body.filter(node => node.type === 'ImportDeclaration').map(node => node.source.value as string);
+  assert(imports.includes('@actql/node')); assert(!imports.some(name => name!.includes('_build') || name!.includes('host-node')));
   assert.match(source, /LIST_FILES\(left_source\)/u); assert.match(source, /JOIN LIST_FILES\(right_source\)/u);
   assert.match(source, /left_source:\s*\{\s*connector: 'local', root: '\.\/left-data'/u);
   assert.match(source, /right_source:\s*\{\s*connector: 'local', root: '\.\/right-data'/u);
-  const pending = [ast], calls = [];
+  type Node = {type: string; key?: {name: string}; callee?: {type: string; object: {name: string}; property: {name: string}}};
+  const pending: Node[] = [ast], calls: string[] = [];
   while (pending.length) {
     const node = pending.pop();
-    if (node.type === 'Property' && ['sourceProfile', 'runtime', 'sourceProfilePaths'].includes(node.key?.name)) {
+    if (node!.type === 'Property' && ['sourceProfile', 'runtime', 'sourceProfilePaths'].includes(node!.key?.name!)) {
       assert.fail('No custom runtime/Source route in ordinary Project fixture');
     }
-    if (node.type === 'CallExpression' && node.callee?.type === 'MemberExpression' && node.callee.object.name === 'client') {
-      calls.push(node.callee.property.name);
+    if (node!.type === 'CallExpression' && node!.callee?.type === 'MemberExpression' && node!.callee.object.name === 'client') {
+      calls.push(node!.callee.property.name);
     }
-    for (const value of Object.values(node)) {
+    for (const value of Object.values(node!)) {
       if (Array.isArray(value)) pending.push(...value.filter(child => child?.type));
-      else if (value?.type) pending.push(value);
+      else if ((value as Node | undefined)?.type) pending.push(value as Node);
     }
   }
   assert.equal(calls.filter(name => name === 'startSource').length, 1);
@@ -2661,9 +2782,9 @@ test('normal Project file JOIN cannot pass with an unexecuted capture or Saved',
       runMockEffectControls: async ({records}) => records.forEach(row => row.completed = true),
       verifyNodeBenchmarkPackages: async () => {}});
     await assert.rejects(run(output), {code: 'ERR_ASSERTION'});
-    const report = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+    const report: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
     assert.equal(report.complete, false);
-    assert.equal(report.projectFiles.find(row => row.phase === missing).status, 'unexecuted');
+    assert.equal(report.projectFiles.find(row => row.phase === missing)!.status, 'unexecuted');
   }
 });
 
@@ -2684,21 +2805,21 @@ test('required collection Saved consumes the original large-row handoff and chec
   const invoke = Function('ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
-    ${source.slice(first.start)}
+    ${source.slice(first!.start)}
   })();`);
   const expected = Object.fromEntries(Array.from({length: 17}, (_, index) => ['f'+index, 'x'.repeat(64000)]));
   assert.equal(Buffer.byteLength(JSON.stringify(expected)), 1088144);
   for (const mode of ['exact', 'last-field-short', 'missing-field', 'foreign-ref']) {
-    const events = [], stored = new Map(); let output, closes = 0;
+    const events: string[] = [], stored = new Map(); let output, closes = 0;
     const original = {ref: {run: 'same-small'}, resultName: 'small', count: 100000,
       largeRow: {ref: {run: mode === 'foreign-ref' ? 'foreign' : 'same-large'}, resultName: 'large',
         rows: 1, fields: 17, textUnitsPerField: 64000, wireBytes: 1088144}};
     const running = invoke({assert, join,
       process: {argv: ['node','fixture','saved','/fresh/original.json'], pid: 456,
         cwd: () => '/fresh', hrtime: process.hrtime, cpuUsage: process.cpuUsage},
-      console: {log(wire) {output = JSON.parse(wire);}}, setTimeout: async () => {},
-      async readFile(path) {assert.equal(path, '/fresh/original.json'); return JSON.stringify(original);},
-      async writeFile(path, wire) {stored.set(path, wire);},
+      console: {log(wire: string) {output = JSON.parse(wire);}}, setTimeout: async () => {},
+      async readFile(path: string) {assert.equal(path, '/fresh/original.json'); return JSON.stringify(original);},
+      async writeFile(path: string, wire: string) {stored.set(path, wire);},
       unlink: () => assert.fail('Saved must not acquire or remove a Program'),
       getSubmissionOutcome: () => assert.fail('No Saved submission outcome'),
       getSubmissionInput: () => assert.fail('No Saved submit input'),
@@ -2706,10 +2827,10 @@ test('required collection Saved consumes the original large-row handoff and chec
       observeRecordApprovalDescriptors: async () => ({openPaths: []}),
       async open() {return {
         startSource() {assert.fail('Saved must not submit');},
-        async attach(ref) {
+        async attach(ref: LocalRunRef) {
           assert(['same-small','same-large'].includes(ref.run), 'Only original references may be attached');
           events.push('attach:'+ref.run);
-          return {result(name) {
+          return {result(name: string) {
             assert.equal(name, ref.run === 'same-large' ? 'large' : 'small');
             return {async all() {
               events.push('all:'+ref.run);
@@ -2727,17 +2848,17 @@ test('required collection Saved consumes the original large-row handoff and chec
       await running;
       assert.deepEqual(events, ['attach:same-small','all:same-small','status:same-small',
         'attach:same-large','all:same-large','status:same-large']);
-      assert.deepEqual(output.largeRow, {...original.largeRow, complete: true});
-      assert.equal(output.submits, 0); assert.equal(output.firstCloseCalls, 1);
-      assert.equal(output.complete, true);
-    } else {await assert.rejects(running); assert.equal(output.complete, false);}
+      assert.deepEqual(output!.largeRow, {...original.largeRow, complete: true});
+      assert.equal(output!.submits, 0); assert.equal(output!.firstCloseCalls, 1);
+      assert.equal(output!.complete, true);
+    } else {await assert.rejects(running); assert.equal(output!.complete, false);}
     assert.equal(closes, 1);
   }
 });
 
 test('required collection parent rejects missing or foreign large Saved evidence while preserving independent small Saved', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const large = {ref: {run: 'same-large'}, resultName: 'large', rows: 1, fields: 17,
     textUnitsPerField: 64000, wireBytes: 1088144};
   for (const mode of ['exact', 'missing-report', 'foreign-ref', 'short-wire', 'missing-handoff',
@@ -2751,18 +2872,18 @@ test('required collection parent rejects missing or foreign large Saved evidence
       aliveScopedFD: {before: 0, after: 0}, submits: 0, sourceFreeMaxWork: 30000000,
       requestMemory: {retainedBytes: 1073741824, executionBytes: 1073741824},
       cases: [{count: 100000, complete: true}], largeRow: {...large, complete: true}};
-    if (mode === 'missing-report') delete actual.largeRow;
+    if (mode === 'missing-report') delete (actual as { largeRow?: unknown }).largeRow;
     if (mode === 'foreign-ref') actual.largeRow.ref = {run: 'foreign'};
     if (mode === 'short-wire') actual.largeRow.wireBytes--;
-    if (mode === 'missing-handoff') delete original.largeRow;
+    if (mode === 'missing-handoff') delete (original as { largeRow?: unknown }).largeRow;
     if (mode === 'foreign-capture') captured.largeRow.ref = {run: 'foreign'};
     if (mode === 'partial-capture') {
-      delete original.largeRow; delete captured.largeRow; captured.complete = false;
-      actual.largeRow = {complete: false, unexecutedReason: 'Requires completed original large-row handoff'};
+      delete (original as { largeRow?: unknown }).largeRow; delete (captured as { largeRow?: unknown }).largeRow; captured.complete = false;
+      (actual as {largeRow: {complete: boolean; unexecutedReason?: string}}).largeRow = {complete: false, unexecutedReason: 'Requires completed original large-row handoff'};
     }
     await writeFile(join(root, 'original.json'), JSON.stringify(original));
     await writeFile(join(root, 'capture.observation.json'), JSON.stringify(captured));
-    const record = {phase: 'saved'};
+    const record: RunPhase = {phase: 'saved'};
     const checking = run({collection: root, capturePid: 123, record, async command() {
       return {pid: 456, code: 0, wallNs: 10, stdout: JSON.stringify(actual)};
     }});
@@ -2778,9 +2899,9 @@ test('required collection parent rejects missing or foreign large Saved evidence
 test('16MiB regression SQL and complete tuple oracles retain263 fields and272 small rows', async () => {
   const source = await readFile(new URL('./fixtures/packed-result-collection.mjs', import.meta.url), 'utf8');
   const declarations = parseJavaScript(source, {ecmaVersion: 'latest', sourceType: 'module'}).body;
-  const load = name => {
-    const node = declarations.find(value => value.type === 'FunctionDeclaration' && value.id.name === name);
-    return Function('assert', 'Buffer', `return (${source.slice(node.start, node.end)});`)(assert, Buffer);
+  const load = (name: string) => {
+    const node = declarations.find(value => value.type === 'FunctionDeclaration' && (value.id as {name: string}).name === name);
+    return Function('assert', 'Buffer', `return (${source.slice(node!.start, node!.end)});`)(assert, Buffer);
   };
   const program = load('largeRow16Program'), exact = load('exactLargeRow16Rows');
   const text = 'x'.repeat(64000);
@@ -2804,41 +2925,41 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
   const invoke = Function('ports', `return (async () => {
     const {assert,readFile,writeFile,unlink,join,setTimeout,open,getSubmissionOutcome,getSubmissionInput,getSubmissionAttempt,
       observeRecordApprovalDescriptors,process,console}=ports;
-    ${source.slice(first.start)}
+    ${source.slice(first!.start)}
   })();`);
-  const text = 'x'.repeat(64000), files = new Map(), observations = [], events = [], policies = [];
-  const expected = {
+  const text = 'x'.repeat(64000), files = new Map(), observations: ObservationFile[] = [], events: string[] = [], policies: CollectionOpen[] = [];
+  const expected: Record<string, object[]> = {
     'one-row': [Object.fromEntries(Array.from({length: 263}, (_, n) => ['f'+n, text]))],
     'many-rows': Array.from({length: 17}, (_, a) => Array.from({length: 16}, (_, b) => ({a,b,t:text}))).flat(),
   };
-  let selectedPhase, submissions = 0, failedTerminal;
-  const run = id => ({ref: {run: id}, async wait() {
+  let selectedPhase!: string, submissions = 0, failedTerminal: object;
+  const run = (id: string) => ({ref: {run: id}, async wait() {
     events.push('wait:'+id);
     assert(files.has('large-row16-ref-before-wait-'+id+'.json'));
     const progress = JSON.parse(files.get(selectedPhase+'.progress.json'));
     assert.equal(progress.event, 'start'); assert.equal(progress.step, 'wait-large-row16-'+id);
     return failedTerminal ?? {status: 'succeeded', result_available: true, control: {physical_stop: 'confirmed'}, next_action: {results: ['answer']}};
-  }, result(name) {assert.equal(name, 'answer'); return {async all(options) {
+  }, result(name: string) {assert.equal(name, 'answer'); return {async all(options?: {maxRows?: number;maxWireBytes?: number;maxRetainedValueBytes?: number}) {
     if (options) {assert.deepEqual(options, {maxRowWireBytes: 16777216});
       events.push('refusal:'+id); throw Object.assign(new Error('Explicit smaller reader'), {code: 'ResultRowWireLimit'});}
     events.push('all:'+id); return expected[id];
   }};}, async status() {events.push('status:'+id); return {status: 'succeeded'};}});
-  const execute = async (phase, pid) => {
+  const execute = async (phase: FixturePhase, pid: number) => {
     selectedPhase = phase;
     await invoke({assert, join, process: {argv: ['node','fixture',phase,'/fresh/large-row-original.json'], pid,
       cwd: () => '/fresh', hrtime: process.hrtime, cpuUsage: process.cpuUsage},
-      console: {log(wire) {observations.push(JSON.parse(wire));}}, setTimeout: async () => {},
-      async readFile(path) {if (!files.has(path)) throw Object.assign(new Error('Absent'), {code: 'ENOENT'}); return files.get(path);},
-      async writeFile(path, wire, options) {if (options?.flag === 'wx') assert(!files.has(path)); files.set(path, wire);},
-      async unlink(path) {events.push('unlink:'+path); assert(files.delete(path));},
+      console: {log(wire: string) {observations.push(JSON.parse(wire));}}, setTimeout: async () => {},
+      async readFile(path: string) {if (!files.has(path)) throw Object.assign(new Error('Absent'), {code: 'ENOENT'}); return files.get(path);},
+      async writeFile(path: string, wire: string, options?: {flag?: string}) {if (options?.flag === 'wx') assert(!files.has(path)); files.set(path, wire);},
+      async unlink(path: string) {events.push('unlink:'+path); assert(files.delete(path));},
       getSubmissionOutcome: () => assert.fail('No refusal submission'), getSubmissionInput: () => assert.fail('No refusal input'),
       getSubmissionAttempt: () => assert.fail('No refusal attempt'),
       observeRecordApprovalDescriptors: async () => ({openPaths: []}),
-      async open(options) {policies.push(options); return {
-        async startSource(sql, selected) {
+      async open(options: CollectionOpen) {policies.push(options); return {
+        async startSource(sql: string, selected: {format: string}) {
           assert.equal(phase, 'large-row-capture'); assert.deepEqual(selected, {format: 'sql'}); submissions++;
           const id = sql.includes('t AS f262') ? 'one-row' : 'many-rows'; events.push('submit:'+id); return run(id);
-        }, async attach(ref) {assert.equal(phase, 'large-row-saved');
+        }, async attach(ref: LocalRunRef) {assert.equal(phase, 'large-row-saved');
           assert.deepEqual(ref, {run: ref.run}); assert(Object.hasOwn(expected, ref.run)); events.push('attach:'+ref.run); return run(ref.run);},
         async close() {
           const pending = JSON.parse(files.get(phase+'.pending.json'));
@@ -2877,15 +2998,15 @@ test('16MiB fixture captures once per SQL, refuses a smaller reader, closes then
   for (const receipt of [failure, pending]) {
     assert.equal(receipt.complete, false); assert.equal(receipt.primary.code, 'ERR_ASSERTION');
     assert.deepEqual(receipt.currentRunResult.terminal, {status: 'failed', result_available: false,
-      physical_stop: 'confirmed', terminal_error: {...failedTerminal.terminal_error, messageTruncated: false}});
+      physical_stop: 'confirmed', terminal_error: {...(failedTerminal as {terminal_error?: object}).terminal_error, messageTruncated: false}});
   }
-  assert.equal(failure.firstCloseCalls, 1); assert.equal(failure.firstClose, 'returned');
+  assert.equal(failure!.firstCloseCalls, 1); assert.equal(failure!.firstClose, 'returned');
   assert(files.has('/fresh/collection-large-row16-one-row.sql'), 'Failed original input is retained');
 });
 
 test('16MiB collection capture requires both original successful stopped terminals', async t => {
   const {root} = await scratch(t), load = await runnerFunctions();
-  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure});
+  const run = load('runCollectionPhase', {readFile, join, assert, process, nodeBenchmarkFailure}) as RunCollectionPhase;
   const cases = [{id:'one-row',ref:{run:'one'},resultName:'answer',rows:1,wireBytes:16834521,maxRowWireBytes:16834521,complete:true},
     {id:'many-rows',ref:{run:'many'},resultName:'answer',rows:272,wireBytes:17413654,maxRowWireBytes:64022,complete:true}];
   const terminals = cases.map(({id}) => ({id, status:'succeeded', resultAvailable:true, physicalStop:'confirmed'}));
@@ -2896,14 +3017,14 @@ test('16MiB collection capture requires both original successful stopped termina
       firstClose:'returned',firstCloseCalls:1,aliveScopedFD:{before:0,after:0},cleanup:[],complete:true,cases,
       explicitRefusal:'ResultRowWireLimit',sameRunRecovery:true,originalProgramsRemovedAfterFirstClose:2,
       largeRowTerminals:structuredClone(terminals)};
-    if (mode === 'missing') delete actual.largeRowTerminals;
+    if (mode === 'missing') delete (actual as { largeRowTerminals?: unknown }).largeRowTerminals;
     if (mode === 'one-only') actual.largeRowTerminals.pop();
     if (mode === 'unknown-stop') actual.largeRowTerminals[1].physicalStop = 'unknown';
     if (mode === 'failed') actual.largeRowTerminals[0].status = 'failed';
     if (mode === 'no-result') actual.largeRowTerminals[0].resultAvailable = false;
     if (mode === 'foreign-case') actual.largeRowTerminals[0].id = 'foreign';
     if (mode === 'duplicate') actual.largeRowTerminals[1] = actual.largeRowTerminals[0];
-    const record = {phase:'large-row-capture'};
+    const record: RunPhase = {phase:'large-row-capture'};
     const checking = run({collection:root,record,async command() {
       return {pid:123,code:0,signal:null,wallNs:10,stdout:JSON.stringify(actual)};
     }});
@@ -2913,16 +3034,16 @@ test('16MiB collection capture requires both original successful stopped termina
 });
 
 test('16MiB collection routing uses SAME staged artifact and separate Saved PID within the existing timeout', async t => {
-  const {root, consumer} = await scratch(t), load = await runnerFunctions(), phases = [], cleanup = [];
-  const runCollectionPhase = load('runCollectionPhase', {readFile,join,assert,process,nodeBenchmarkFailure});
+  const {root, consumer} = await scratch(t), load = await runnerFunctions(), phases: string[] = [], cleanup: unknown[] = [];
+  const runCollectionPhase = load('runCollectionPhase', {readFile,join,assert,process,nodeBenchmarkFailure}) as RunCollectionPhase;
   const completedCollectionCapture = load('completedCollectionCapture', {readFile,join,assert});
   const completedLargeRowCapture = load('completedLargeRowCapture', {readFile,join,assert});
   const invoke = load('runCollectionConsumer', {join,dirname,mkdir,copyFile,writeFile,symlink,unlink,readlink,assert,process,
     runCollectionPhase,completedCollectionCapture,completedLargeRowCapture});
   const cases = [{id:'one-row',ref:{run:'one'},resultName:'answer',rows:1,wireBytes:16834521,maxRowWireBytes:16834521,complete:true},
     {id:'many-rows',ref:{run:'many'},resultName:'answer',rows:272,wireBytes:17413654,maxRowWireBytes:64022,complete:true}];
-  const report = {collection: ['large-row-capture','large-row-saved'].map(phase => ({phase,completed:false,status:'unexecuted'}))};
-  await invoke({prepared:{consumer},root,repository,report,cleanup,async command(executable,args,options) {
+  const report: {collection: RunPhase[]} = {collection: ['large-row-capture','large-row-saved'].map(phase => ({phase,completed:false,status:'unexecuted'}))};
+  await invoke({prepared:{consumer},root,repository,report,cleanup,async command(executable: string,args: string[],options: CommandOptions) {
     assert.equal(executable,process.execPath); assert.equal(options.timeout,120000);
     assert.equal(await readlink(join(options.cwd,'node_modules')),join(consumer,'node_modules'));
     assert.deepEqual(await readFile(args[0]),await readFile(join(repository,'scripts/fixtures/packed-result-collection.mjs')));
@@ -2953,8 +3074,8 @@ test('required Account and Source serialization consumers use the same artifact 
     const {root,consumer} = await scratch(t), output = join(root,'out'), load = await runnerFunctions();
     const before = {clean:true,revision:'a'.repeat(40)}, prepared = {consumer,manifest:{},manifestPath:'/same-normal'};
     const primary = new Error('OriginalRequiredConsumerFailure');
-    const calls = [];
-    const checkOptions = options => {
+    const calls: unknown[] = [];
+    const checkOptions = (options: RunnerSharedInput) => {
       assert.strictEqual(options.prepared, prepared);
       assert.equal(options.repository, repository);
       assert.equal(options.root, output);
@@ -2985,9 +3106,9 @@ test('required Account and Source serialization consumers use the same artifact 
       runReadmeCases:async({report,cases=report.cases})=>cases.forEach(row=>row.completed=true),
       runMockEffectControls:async({records})=>records.forEach(row=>row.completed=true),verifyNodeBenchmarkPackages:async()=>{}});
     if(mode==='passed') assert.equal((await run(output)).complete,true);
-    else await assert.rejects(run(output),error=>mode==='failed'?error===primary:error.code==='ERR_ASSERTION');
+    else await assert.rejects(run(output),error=>mode==='failed'?error===primary:(error as FixtureError).code==='ERR_ASSERTION');
     assert.deepEqual(calls, ['account', 'acquiredSerialization']);
-    const report=JSON.parse(await readFile(join(output,'summary.json'),'utf8'));
+    const report: RunReport=JSON.parse(await readFile(join(output,'summary.json'),'utf8'));
     assert.equal(report.complete, mode === 'passed');
     assert.equal(report.account.status, required !== 'account' || mode === 'passed' ? 'passed' : mode);
     assert.equal(report.acquiredSerialization.complete, required !== 'acquiredSerialization' || mode === 'passed');
@@ -3026,7 +3147,7 @@ test('required Model controls use the same artifact and every phase must complet
       runMockEffectControls: async ({records}) => records.forEach(row => {row.completed = true;}),
       verifyNodeBenchmarkPackages: async () => {}});
     if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : error.code === 'ERR_ASSERTION');
+    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : (error as FixtureError).code === 'ERR_ASSERTION');
     assert.equal(calls, 1);
     assert.equal(JSON.parse(await readFile(join(output, 'summary.json'), 'utf8')).complete, mode === 'passed');
   }
@@ -3063,7 +3184,7 @@ test('required packed File boundaries reject missing, failed or duplicate phases
       runMockEffectControls: async ({records}) => records.forEach(row => {row.completed = true;}),
       verifyNodeBenchmarkPackages: async () => {}});
     if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : error.code === 'ERR_ASSERTION');
+    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : (error as FixtureError).code === 'ERR_ASSERTION');
     assert.equal(calls, 1);
     assert.equal(JSON.parse(await readFile(join(output, 'summary.json'), 'utf8')).complete, mode === 'passed');
   }
@@ -3097,9 +3218,9 @@ test('required dependency restoration cannot pass an unexecuted consumer and ret
       runMockEffectControls: async ({records}) => records.forEach(row => {row.completed = true;}),
       verifyNodeBenchmarkPackages: async () => {}});
     if (mode === 'passed') assert.equal((await run(output)).complete, true);
-    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : error.code === 'ERR_ASSERTION');
+    else await assert.rejects(run(output), error => mode === 'failed' ? error === primary : (error as FixtureError).code === 'ERR_ASSERTION');
     assert.equal(calls, 1);
-    const summary = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
+    const summary: RunReport = JSON.parse(await readFile(join(output, 'summary.json'), 'utf8'));
     assert.equal(summary.complete, mode === 'passed');
     assert(summary.cases.every(row => row.completed), 'Independent README consumers still execute after this refusal');
   }
@@ -3111,9 +3232,9 @@ test('File inventory capture keeps finite functional headroom inside the origina
   const {root} = await scratch(t), consumer = join(root, 'consumer');
   await mkdir(join(consumer, 'node_modules'), {recursive: true});
   const primary = new Error('Explicit command-port refusal');
-  const report = {cases: []}, cleanup = [];
+  const report: Parameters<typeof runPackedProjectFileStoreInventory>[0]['report'] = {cases: []}, cleanup: unknown[] = [];
   let commands = 0;
-  await assert.rejects(runPackedProjectFileStoreInventory({prepared: {consumer},
+  await assert.rejects(runPackedProjectFileStoreInventory({prepared: {consumer} as Parameters<typeof runPackedProjectFileStoreInventory>[0]['prepared'],
     root: join(root, 'file-inventory'), repository, report, cleanup,
     verifyPreparedPackages: async () => {},
     command: async (_executable, args, options) => {
@@ -3122,13 +3243,13 @@ test('File inventory capture keeps finite functional headroom inside the origina
       assert(Number.isSafeInteger(options.timeout) && options.timeout > timeout,
         'The child leaves finite time for open, original functional wait and first close');
       const copied = await import(pathToFileURL(join(options.cwd,
-        'scripts/fixtures/project-file-store-inventory-cases.mjs')));
+        'scripts/fixtures/project-file-store-inventory-cases.mjs')) as unknown as string) as typeof import('./fixtures/project-file-store-inventory-cases.mjs');
       assert.deepEqual(copied.projectFileStoreInventoryAcceptance, projectFileStoreInventoryAcceptance);
       throw primary;
     }}), error => error === primary);
   assert.equal(commands, 1);
-  assert.equal(report.cases[0].completed, false);
-  assert.equal(report.cases[0].status, 'failed');
+  assert.equal(report.cases![0].completed, false);
+  assert.equal(report.cases![0].status, 'failed');
   assert.deepEqual(cleanup, []);
 });
 
@@ -3156,9 +3277,9 @@ test('File inventory phase oracle requires three cold processes and no completed
     ref, checkpointId: 'checkpoint', runId: 'run', checkpoint: {checkpointCid: 'sealed-checkpoint'},
     rows: actual.rows, targets: actual.targets, ledger: {receipts: Array(101).fill({})}};
   const run = (row = actual, prior = [before]) => check({selected, phase, actual: row,
-    pid: row.pid, original, previous: prior});
+    pid: row.pid, original, previous: prior} as unknown as Parameters<typeof check>[0]);
   run();
-  const mutations = [row => row.pid = 101, row => row.submits++, row => row.approvals = 0,
+  const mutations: ((row: typeof actual & {ref: object}) => unknown)[] = [row => row.pid = 101, row => row.submits++, row => row.approvals = 0,
     row => row.newEffectCommits++, row => row.sourceStarts = 1,
     row => row.workObservation.sourceAcquisitionStarts = 1,
     row => row.workObservation.complete = false, row => row.workObservation.modelCallStarts++,
@@ -3167,7 +3288,7 @@ test('File inventory phase oracle requires three cold processes and no completed
     row => row.sourceAcquisitionEvidence.attempts--,
     row => row.sourceAcquisitionEvidence.snapshotCid = 'sha256:' + 'c'.repeat(64),
     row => row.firstCloseCalls++,
-    row => row.firstClose = 'pending', row => row.aliveScopedFD.after++, row => row.ref = {},
+    row => row.firstClose = 'pending', row => row.aliveScopedFD.after++, row => (row as {ref: object}).ref = {},
     row => row.checkpointCid = 'foreign', row => row.rows.pop(), row => row.targets.pop(),
     row => row.originalInputsAndProgramAbsent = false];
   for (const mutate of mutations) {
@@ -3177,7 +3298,7 @@ test('File inventory phase oracle requires three cold processes and no completed
   const saved = {...structuredClone(actual), phase: 'saved', pid: 303, approvals: 0,
     newEffectCommits: 0};
   const savedCheck = (row = saved, prior = [before, actual]) => check({selected, phase: 'saved',
-    actual: row, pid: row.pid, original, previous: prior});
+    actual: row, pid: row.pid, original, previous: prior} as unknown as Parameters<typeof check>[0]);
   savedCheck();
   assert.throws(() => savedCheck({...saved, pid: 202}));
   assert.throws(() => savedCheck(saved, [before]));
@@ -3185,16 +3306,16 @@ test('File inventory phase oracle requires three cold processes and no completed
 });
 
 test('File inventory uses independent per-key bytes across shuffled inputs and member definitions', async t => {
-  const authored = projectFileStoreRows101();
+  const authored = projectFileStoreRows101() as Omit<ReturnType<typeof projectFileStoreRows101>, 'inputs' | 'expectedFiles'> & {inputs: {path: string}[]; expectedFiles: {path: string; body: string}[]};
   assert.equal(authored.inputs.length, 101);
   assert.notDeepEqual(authored.inputs.map(row => row.path), authored.expectedFiles.map(row => row.path));
   assert.equal(new Set(authored.expectedFiles.map(row => row.body)).size, 101);
-  const members = projectFileStoreMembers17(), program = JSON.parse(members.source);
-  const destinations = Object.values(program.stages[0].effects).map(value => value.command.input.path.literal);
+  const members = projectFileStoreMembers17() as Omit<ReturnType<typeof projectFileStoreMembers17>, 'expectedFiles'> & {expectedFiles: {path: string; body: string}[]}, program = JSON.parse(members.source);
+  const destinations = (Object.values(program.stages[0].effects) as {command: {input: {path: {literal: string}}}}[]).map(value => value.command.input.path.literal);
   assert.notDeepEqual(destinations, members.expectedFiles.map(row => row.path));
   assert.deepEqual(destinations.toSorted(), members.expectedFiles.map(row => row.path).toSorted());
   const load = await runnerFunctions('./fixtures/packed-project-file-store-inventory.mjs');
-  const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+  const digest = (bytes: string | Uint8Array) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
   const checkRows = load('assertProjectFileStoreRows', {assert, Buffer, digest});
   const rows = authored.expectedFiles.toReversed().map(file => ({path: file.path,
     size_bytes: Buffer.byteLength(file.body), content: {metadata: {content_cid: digest(Buffer.from(file.body))}}}));
@@ -3207,7 +3328,7 @@ test('File inventory uses independent per-key bytes across shuffled inputs and m
   const expected = authored.expectedFiles.slice(0, 2);
   for (const file of expected) await writeFile(join(destination, file.path), file.body);
   const checkTargets = load('assertProjectFileStoreTargets', {assert, Buffer, readdir, readFile, join, digest,
-    generation: async path => ({testPath: path})});
+    generation: async (path: string) => ({testPath: path})});
   assert.equal((await checkTargets(expected, destination)).length, 2);
   await writeFile(join(destination, expected[0].path), expected[1].body);
   await assert.rejects(checkTargets(expected, destination));
@@ -3216,10 +3337,10 @@ test('File inventory uses independent per-key bytes across shuffled inputs and m
 // Explicit command-port receipts only. These cases qualify fixture selection
 // and failure retention, never a normal Host, physical write or Saved result.
 test('plural Mock collector selects the existing three-phase shared-file fixture without a Model', async t => {
-  const {root, consumer} = await scratch(t), phases = [];
+  const {root, consumer} = await scratch(t), phases: string[] = [];
   const metric = await mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, template: 'churn-risk-mock', variant: 'multiple-targets', onMetric() {},
-    async command(executable, args, options) {
+    async command(executable: string, args: readonly string[], options: CommandOptions) {
       const phase = args[1];phases.push(phase);
       assert.deepEqual(args.slice(3), ['churn-risk-mock', 'multiple-targets']);
       assert.equal(options.timeout, 30_000);
@@ -3232,7 +3353,7 @@ test('plural Mock collector selects the existing three-phase shared-file fixture
         assert.deepEqual(JSON.parse(await readFile(join(project, 'model-tasks.json'), 'utf8')).tasks, {});
         assert.equal(JSON.parse(await readFile(join(project, 'actql.config.json'), 'utf8')).mock.data, './mock/data.json');
       } else await assert.rejects(readFile(program), {code: 'ENOENT'});
-      const count = {capture: 10, approve: 11, recover: 7}[phase];
+      const count = {capture: 10, approve: 11, recover: 7}[phase as 'capture' | 'approve' | 'recover'];
       return {pid: 31000 + phases.length, code: 0, signal: null, wallNs: 100,
         stdout: [...Array.from({length: count}, (_, index) => explicitStep(phase, `explicit-plural-${index}`)),
           {phase, status: 'passed', firstFailedStep: null, firstClose: {attempted: true, returned: true},
@@ -3243,21 +3364,21 @@ test('plural Mock collector selects the existing three-phase shared-file fixture
   assert.deepEqual(phases, ['capture', 'approve', 'recover']);
   assert.equal(metric.variant, 'multiple-targets');assert.equal(metric.samples.length, 1);
   assert.equal(metric.samples[0].verified, true);
-  await assert.rejects(lstat(join(metric.samples[0].stateId, 'node_modules')), {code: 'ENOENT'});
+  await assert.rejects(lstat(join((metric.samples[0] as unknown as ReadmeMetricSample).stateId, 'node_modules')), {code: 'ENOENT'});
 });
 
 test('plural Mock collector keeps the first original failed child and never starts approval or recovery', async t => {
-  const {root, consumer} = await scratch(t), calls = [], observations = [];
+  const {root, consumer} = await scratch(t), calls: unknown[] = [], observations: ObservationFile[] = [];
   const original = Object.assign(new Error('original plural child timeout'), {code: 'ETIMEDOUT'});
   await assert.rejects(mockWorkflowMetrics({prepared: {consumer}, root, repository,
     counts: {coldSamples: 1}, template: 'churn-risk-mock', variant: 'multiple-targets',
-    onMetric(metric) {observations.push(metric);}, async command(executable, args, options) {
+    onMetric(metric) {observations.push(metric);}, async command(executable: string, args: readonly string[], options: CommandOptions) {
       calls.push(args[1]);assert.equal(options.timeout, 30_000);
       assert.deepEqual(args.slice(3), ['churn-risk-mock', 'multiple-targets']);
       throw original;
     }}), cause => cause === original);
   assert.deepEqual(calls, ['capture']);assert.equal(observations.length, 1);
-  const sample = observations[0].samples[0];
+  const sample = (observations[0] as ReportMetric).samples![0] as unknown as ReadmeMetricSample;
   assert.equal(sample.completed, false);assert.equal(sample.verified, false);
   assert.equal(sample.phases.length, 1);assert.equal(sample.phases[0].phase, 'capture');
   assert.equal(sample.phases[0].error.code, 'ETIMEDOUT');

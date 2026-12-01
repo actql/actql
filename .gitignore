@@ -8805,3 +8805,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/fixtures/capacity-driver.d.mts
 /proofs/relation-pipeline/run.mjs
 /proofs/relation-pipeline/run.d.mts
+
+/scripts/packed-readme-ci.test.mjs
+/scripts/packed-readme-ci.test.d.mts
