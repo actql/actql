@@ -10,11 +10,15 @@ import {createPublicationContractControlFixture} from
 import {preparePrivatePublicationHolding} from
   '../host-common/private-publication-holding.mjs';
 
-const digest = value => `sha256:${createHash('sha256').update(value).digest('hex')}`;
+const digest = (value: string | Uint8Array) => `sha256:${createHash('sha256').update(value).digest('hex')}`;
 
 test('Catalog physical holding keeps exact role bytes across lost reply and reopen', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-effect-catalog-role-'));
-  t.after(() => rm(directory, {recursive: true, force: true}));
+  let activeStore: Awaited<ReturnType<typeof openLocalPublicationStore>> | undefined;
+  t.after(async () => {
+    await activeStore?.close();
+    await rm(directory, {recursive: true, force: true});
+  });
   const configuration = {
     directory, storeAuthorityCid: digest('original-store'),
     capacityBytes: 65536, maxObjectBytes: 8192, maxObjects: 8,
@@ -25,9 +29,9 @@ test('Catalog physical holding keeps exact role bytes across lost reply and reop
   // evidence, Provider rights, Reviewer approval or a public Effect.
   const control = createPublicationContractControlFixture();
   const store = await openLocalPublicationStore(configuration, control);
-  t.after(() => store.close());
+  activeStore = store;
   const binding = {
-    name: 'effect_catalog', semanticCid: digest('original-catalog-slot'),
+    name: 'effect_catalog' as const, semanticCid: digest('original-catalog-slot'),
     holdingCid: digest('original-catalog-holding'),
     wire: '["original-binding","e\u0301\\r\\n"]',
   };
@@ -44,10 +48,10 @@ test('Catalog physical holding keeps exact role bytes across lost reply and reop
   await owner.commit();
   await owner.retry();
   assert.equal(commits, 1);
-  assert.equal((await store.confirmPrivateEvidence(binding)).holding_cid, binding.holdingCid);
+  assert.equal((await store.confirmPrivateEvidence(binding))!.holding_cid, binding.holdingCid);
   await store.close();
   const reopened = await openLocalPublicationStore(configuration, control);
-  t.after(() => reopened.close());
+  activeStore = reopened;
   assert.equal((await reopened.readPrivateEvidence(binding.name,
     binding.semanticCid, binding.holdingCid)).toString(), binding.wire);
   await assert.rejects(reopened.readPrivateEvidence('effect_capture',

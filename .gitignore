@@ -6355,3 +6355,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/run-equivalent-matrix.d.mts
 /scripts/fixtures/ci-supported-node.mjs
 /scripts/fixtures/ci-supported-node.d.mts
+
+# TypeScript output for private effect catalog tests.
+/adapters/store-local/effect-catalog-private.test.mjs
+/adapters/store-local/effect-catalog-private.test.d.mts
