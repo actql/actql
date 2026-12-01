@@ -210,6 +210,8 @@
     "proofs/relation-pipeline/evidence-reader.mts",
     "proofs/relation-chain/mutation-retirement.test.mts",
     "proofs/bounded-session/mutation-command.mts",
+    "proofs/bounded-session/proof-command.mts",
+    "proofs/bounded-session/proof-command.test.mts",
     "proofs/bounded-session/native-command.mts",
     "proofs/bounded-session/native-command.test.mts",
     "proofs/relation-chain/retirement-evidence.mts",

@@ -6320,3 +6320,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/two-source-public-query.d.mts
 /scripts/fixtures/two-source-restart.mjs
 /scripts/fixtures/two-source-restart.d.mts
+# TypeScript outputs for bounded proof commands.
+/proofs/bounded-session/proof-command.mjs
+/proofs/bounded-session/proof-command.d.mts
+/proofs/bounded-session/proof-command.test.mjs
+/proofs/bounded-session/proof-command.test.d.mts

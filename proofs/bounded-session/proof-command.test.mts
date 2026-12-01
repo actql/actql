@@ -4,19 +4,29 @@ import {mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync} from 'node
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {runProofCommand} from './proof-command.mjs';
+
+type ProofOptions = Parameters<typeof runProofCommand>[2];
+type ProofResult = Awaited<ReturnType<typeof runProofCommand>>;
+type ProofReceipt = Omit<ProofResult, 'error'> & {error: string | null};
+type ChildIds = {pid: number | null; grandchild: number | null};
+type Terminal = Pick<ProofResult, 'status' | 'signal'>;
+type Observation = {result: ProofReceipt; terminal: Terminal};
 
 const helper = fileURLToPath(new URL('proof-command.mjs', import.meta.url));
 const pause = () => new Promise(resolve => setTimeout(resolve, 10));
-async function waitFor(predicate) {
+async function waitFor(predicate: () => boolean) {
   for (let i = 0; i < 3000; i++) { if (predicate()) return; await pause(); }
   assert.fail('Owned child did not reach the expected boundary');
 }
-function absent(pid) {
+function absent(pid: number) {
   try { process.kill(pid, 0); return false; }
-  catch (error) { assert.equal(error.code, 'ESRCH'); return true; }
+  catch (error) { assert.equal((error as NodeJS.ErrnoException).code, 'ESRCH'); return true; }
 }
-async function fixture(t, mode, options = {}, callerTimeout = false) {
+function fixture(t: TestContext, mode: string, options?: ProofOptions, callerTimeout?: false): Promise<Observation>;
+function fixture(t: TestContext, mode: string, options: ProofOptions, callerTimeout: true): Promise<void>;
+async function fixture(t: TestContext, mode: string, options: ProofOptions = {}, callerTimeout = false): Promise<Observation | void> {
   const directory = mkdtempSync(join(tmpdir(), 'actql-proof-child-'));
   t.after(() => rmSync(directory, {recursive: true, force: true}));
   const ready = join(directory, 'ready.json'), resultPath = join(directory, 'result.json');
@@ -53,12 +63,13 @@ process.exitCode=result.error||result.signal||result.status!==0?1:0;
 `);
   if (callerTimeout) {
     const parent = spawnSync(process.execPath, [runner], {encoding: 'utf8', timeout: 60000});
-    assert.equal(parent.error?.code, 'ETIMEDOUT');
-    const ids = JSON.parse(readFileSync(ready));
+    assert.equal((parent.error as NodeJS.ErrnoException | undefined)?.code, 'ETIMEDOUT');
+    const ids = JSON.parse(readFileSync(ready, 'utf8')) as ChildIds;
+    assert(ids.pid !== null && ids.grandchild !== null);
     assert(absent(ids.pid));
     assert(absent(ids.grandchild));
     assert(absent(-ids.pid));
-    const result = JSON.parse(readFileSync(resultPath));
+    const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ProofReceipt;
     assert.equal(result.error, 'EINTR');
     assert.equal(result.interrupted, 'SIGTERM');
     assert.equal(result.groupClosed, true);
@@ -68,13 +79,13 @@ process.exitCode=result.error||result.signal||result.status!==0?1:0;
   let output = '';
   parent.stdout.on('data', b => { output += b; });
   parent.stderr.on('data', b => { output += b; });
-  const closed = new Promise(resolve => parent.on('close', (status, signal) => resolve({status, signal})));
+  const closed = new Promise<Terminal>(resolve => parent.on('close', (status, signal) => resolve({status, signal})));
   t.after(() => { if (parent.exitCode === null && parent.signalCode === null) parent.kill('SIGTERM'); });
   if (['timeout', 'overflow', 'stdin-close'].includes(mode)) await waitFor(() => existsSync(resultPath));
   else await waitFor(() => existsSync(ready));
-  const ids = existsSync(ready) ? JSON.parse(readFileSync(ready))
-    : {pid: JSON.parse(readFileSync(resultPath)).childPid, grandchild: null};
-  assert(Number.isInteger(ids.pid), 'Retain the actual spawned child identity even before ready');
+  const ids: ChildIds = existsSync(ready) ? JSON.parse(readFileSync(ready, 'utf8')) as ChildIds
+    : {pid: (JSON.parse(readFileSync(resultPath, 'utf8')) as ProofReceipt).childPid, grandchild: null};
+  assert(ids.pid !== null && Number.isInteger(ids.pid), 'Retain the actual spawned child identity even before ready');
   if (mode === 'term') parent.kill('SIGTERM');
   if (mode === 'output-close') {
     assert.equal(absent(ids.pid), false);
@@ -87,7 +98,7 @@ process.exitCode=result.error||result.signal||result.status!==0?1:0;
   assert(absent(ids.pid), 'Original child must be reaped');
   if (ids.grandchild) assert(absent(ids.grandchild), 'Original grandchild must be reaped');
   if (process.platform !== 'win32') assert(absent(-ids.pid), 'Original group must be gone');
-  const result = JSON.parse(readFileSync(resultPath));
+  const result = JSON.parse(readFileSync(resultPath, 'utf8')) as ProofReceipt;
   assert.equal(result.outputClosed, true);
   if (process.platform !== 'win32') assert.equal(result.groupClosed, true);
   return {result, terminal};
