@@ -3,17 +3,44 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 
+type ReviewInput = {bytes: Uint8Array; artifactCid: string};
+type ReviewIdentity = {artifactCid: string; byteLength: number; sha256: string};
+type PreviewOptions = {catalogCid?: string; mappingCid?: string; original?: ReviewIdentity};
+type ReviewCheckpoint = {reviewProjectionCid: string; kind: string; phase: string;
+  subject: {kind: string; runId: string; runDefinitionCid: string};
+  requiredArtifact: {type: string; cid: string}; requirements: readonly string[]};
+type ReviewOptions = {catalogCid?: string; checkpoint?: ReviewCheckpoint; runRef?: {
+  runDefinitionCid: string; authorityScopeCid: string}; runId?: string; original?: ReviewIdentity};
+type LegacyOperation = {version: string; action: string; catalog_identity_cid: string; namespace: readonly string[];
+  table_name: string; expected_table: unknown; schema_cid: string; input_artifact_cid: string;
+  input_carrier: {cid: string; kind: string}; effect_identity_cid: string; storage_mapping_cid: string; request_cid: string};
+type LegacyMember = {effect_kind: string; target: string; mapping: string; resolved_mapping_contract_cid: string;
+  approval: string; executed: boolean; count: number; max_items: number; result_artifact_cid: string;
+  source_binding_cid: string; effect_identity_cid: string; changes: readonly {target_guard: unknown;
+    before: unknown; after: unknown; intended_changes: {state: string; value: LegacyOperation}; target_row_identity: string}[]};
+export type ReviewOperation = LegacyOperation & {logical_request_scope_cid?: string; data_policy_cid: string};
+export type ReviewBody = {version: string; effect_preview_cid: string; authority_scope_cid: string;
+  approval_claims: string[]; authoring_context_cid: string; redaction_policy_cid: string;
+  sensitivity: string; retention_class: string; encryption_required: boolean; executed?: boolean;
+  displayed_scope: {effects: {effect_id: string; kind: string; target: string; count: number}[]};
+  displayed_permissions: string[]; displayed_authoring_context: {version: string; authoring_context_cid: string;
+    program_definition_cid: string; annotations: unknown[]}[];
+  displayed_rows: {effect_id: string; row_preview_cid: string; target_row_identity: string; preview_strength: string;
+    target_guard?: unknown; before: unknown; after: unknown; mapping?: string;
+    intended_changes: {state: string; value?: ReviewOperation}}[];
+  review_projection_cid: string};
+
 // Independent canonical recursive field map, following relation_schema_identity.
 export const realRouteSchemaWire = '{"id":{"nullable":false,"type":"number"},"tag":{"nullable":false,"type":"string"}}';
-const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const cid = value => assert.match(value, /^sha256:[0-9a-f]{64}$/u);
+const sha256 = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const cid = (value: unknown) => assert.match(value as string, /^sha256:[0-9a-f]{64}$/u);
 
-export function checkRealRoutePreview(review, {catalogCid, mappingCid, original} = {}) {
+export function checkRealRoutePreview(review: ReviewInput, {catalogCid, mappingCid, original}: PreviewOptions = {}) {
   const bytes = Buffer.from(review.bytes);
   cid(review.artifactCid);
   const identity = {artifactCid: review.artifactCid, byteLength: bytes.length, sha256: sha256(bytes)};
   if (original !== undefined) assert.deepEqual(identity, original, 'Restore must review the original sealed Preview');
-  const body = JSON.parse(bytes.toString('utf8'));
+  const body: {version: string; executed: boolean; effects: readonly LegacyMember[]} = JSON.parse(bytes.toString('utf8'));
   assert.equal(body.version, 'actql-effect-preview/0.1');
   assert.equal(body.executed, false);
   assert.equal(body.effects.length, 1);
@@ -54,7 +81,7 @@ export function checkRealRoutePreview(review, {catalogCid, mappingCid, original}
 // The public review is a separately bound projection. The legacy private
 // checker above remains an unchanged compatibility oracle for its old input;
 // it must not be used as the shape of reviewCheckpoint()'s public response.
-function reviewCanonical(value) {
+function reviewCanonical(value: unknown): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'number') {
     assert(Number.isFinite(value) && !Object.is(value, -0));
@@ -65,18 +92,18 @@ function reviewCanonical(value) {
   }
   if (Array.isArray(value)) return '[' + value.map(reviewCanonical).join(',') + ']';
   assert(value && Object.getPrototypeOf(value) === Object.prototype);
-  return '{' + Object.keys(value).sort().map(key => {
-    assert(key.isWellFormed() && value[key] !== undefined);
-    return JSON.stringify(key) + ':' + reviewCanonical(value[key]);
+  return '{' + Object.keys(value as object).sort().map(key => {
+    assert(key.isWellFormed() && (value as Record<string, unknown>)[key] !== undefined);
+    return JSON.stringify(key) + ':' + reviewCanonical((value as Record<string, unknown>)[key]);
   }).join(',') + '}';
 }
 
-export function checkRealRouteReviewProjection(review, {catalogCid, checkpoint, runRef, runId, original} = {}) {
+export function checkRealRouteReviewProjection(review: ReviewInput, {catalogCid, checkpoint, runRef, runId, original}: ReviewOptions = {}) {
   const bytes = Buffer.from(review.bytes);
   cid(review.artifactCid);
   const identity = {artifactCid: review.artifactCid, byteLength: bytes.length, sha256: sha256(bytes)};
   if (original !== undefined) assert.deepEqual(identity, original, 'Restore must review the original sealed projection');
-  const wire = new TextDecoder('utf-8', {fatal: true}).decode(bytes), body = JSON.parse(wire);
+  const wire = new TextDecoder('utf-8', {fatal: true}).decode(bytes), body: ReviewBody = JSON.parse(wire);
   assert.equal(body.version, 'actql-review-projection/0.1');
   assert.deepEqual(Object.keys(body).sort(), ['version', 'effect_preview_cid', 'authority_scope_cid',
     'approval_claims', 'authoring_context_cid', 'redaction_policy_cid', 'sensitivity', 'retention_class',
@@ -86,17 +113,17 @@ export function checkRealRouteReviewProjection(review, {catalogCid, checkpoint, 
   const {review_projection_cid: self, ...preimage} = body;
   assert.equal(self, `sha256:${sha256(Buffer.from(reviewCanonical(preimage)))}`);
   assert.equal(self, review.artifactCid);
-  assert.equal(self, checkpoint.reviewProjectionCid);
-  assert.equal(checkpoint.kind, 'effect_set');
-  assert.equal(checkpoint.phase, 'commit');
-  assert.equal(checkpoint.subject.kind, 'run_unit');
-  assert.equal(typeof runId, 'string'); assert(runId.length > 0);
-  assert.equal(checkpoint.subject.runId, runId);
-  assert.equal(checkpoint.subject.runDefinitionCid, runRef.runDefinitionCid);
-  assert.equal(checkpoint.requiredArtifact.type, 'effect_set_preview');
-  assert.equal(body.effect_preview_cid, checkpoint.requiredArtifact.cid);
-  assert.equal(body.authority_scope_cid, runRef.authorityScopeCid);
-  assert.deepEqual(body.approval_claims, checkpoint.requirements);
+  assert.equal(self, checkpoint!.reviewProjectionCid);
+  assert.equal(checkpoint!.kind, 'effect_set');
+  assert.equal(checkpoint!.phase, 'commit');
+  assert.equal(checkpoint!.subject.kind, 'run_unit');
+  assert.equal(typeof runId, 'string'); assert(runId!.length > 0);
+  assert.equal(checkpoint!.subject.runId, runId);
+  assert.equal(checkpoint!.subject.runDefinitionCid, runRef!.runDefinitionCid);
+  assert.equal(checkpoint!.requiredArtifact.type, 'effect_set_preview');
+  assert.equal(body.effect_preview_cid, checkpoint!.requiredArtifact.cid);
+  assert.equal(body.authority_scope_cid, runRef!.authorityScopeCid);
+  assert.deepEqual(body.approval_claims, checkpoint!.requirements);
   assert(body.approval_claims.includes('effect_scope_approved'));
   for (const value of [body.effect_preview_cid, body.authority_scope_cid,
     body.authoring_context_cid, body.redaction_policy_cid]) cid(value);
@@ -125,7 +152,7 @@ export function checkRealRouteReviewProjection(review, {catalogCid, checkpoint, 
   assert.deepEqual(row.after, {state: 'not_applicable'});
   assert.deepEqual(Object.keys(row.intended_changes).sort(), ['state', 'value']);
   assert.equal(row.intended_changes.state, 'present');
-  const operation = row.intended_changes.value;
+  const operation = row.intended_changes.value!;
   assert.deepEqual(Object.keys(operation).sort(), ['version', 'logical_request_scope_cid',
     'effect_identity_cid', 'action', 'catalog_identity_cid', 'namespace', 'table_name',
     'expected_table', 'input_artifact_cid', 'input_carrier', 'schema_cid',

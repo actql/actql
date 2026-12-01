@@ -7816,3 +7816,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/events-bridge/evidence.d.mts
 /proofs/events-bridge/proof-check.test.mjs
 /proofs/events-bridge/proof-check.test.d.mts
+/scripts/fixtures/real-cross-connector-preview.mjs
+/scripts/fixtures/real-cross-connector-preview.d.mts
+/scripts/real-cross-connector-review.test.mjs
+/scripts/real-cross-connector-review.test.d.mts

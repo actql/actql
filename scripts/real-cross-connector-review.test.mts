@@ -4,15 +4,18 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {canonicalText} from './check-canonical-json.mjs';
 import {checkRealRoutePreview, checkRealRouteReviewProjection} from './fixtures/real-cross-connector-preview.mjs';
-const vector = JSON.parse(readFileSync(new URL('./fixtures/real-cross-connector-review-vector.json', import.meta.url)));
-const cid = digit => 'sha256:' + digit.repeat(64);
-const digest = bytes => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
-const clone = value => JSON.parse(JSON.stringify(value));
+import type {ReviewBody} from './fixtures/real-cross-connector-preview.mjs';
+type ReviewExpectation = Required<NonNullable<Parameters<typeof checkRealRouteReviewProjection>[1]>>;
+const vector: {body: ReviewBody; expected: ReviewExpectation} = JSON.parse(readFileSync(
+  new URL('./fixtures/real-cross-connector-review-vector.json', import.meta.url)) as unknown as string);
+const cid = (digit: string) => 'sha256:' + digit.repeat(64);
+const digest = (bytes: Uint8Array | string) => 'sha256:' + createHash('sha256').update(bytes).digest('hex');
+const clone = <Value,>(value: Value): Value => JSON.parse(JSON.stringify(value));
 function fixture() {
   const body = clone(vector.body), expected = clone(vector.expected);
   return {body, expected, review: {artifactCid: body.review_projection_cid, bytes: Buffer.from(canonicalText(body))}};
 }
-function reseal(value) {
+function reseal(value: ReturnType<typeof fixture>) {
   const {review_projection_cid: ignored, ...preimage} = value.body; void ignored;
   value.body.review_projection_cid = digest(canonicalText(preimage));
   value.review = {artifactCid: value.body.review_projection_cid, bytes: Buffer.from(canonicalText(value.body))};
@@ -44,7 +47,7 @@ test('restored public Table review requires identical original bytes and identit
 test('each of the fourteen public review fields remains mandatory', () => {
   assert.equal(Object.keys(vector.body).length, 14);
   for (const key of Object.keys(vector.body)) {
-    const f = fixture(); delete f.body[key]; f.review.bytes = Buffer.from(canonicalText(f.body));
+    const f = fixture(); delete (f.body as Partial<ReviewBody>)[key as keyof ReviewBody]; f.review.bytes = Buffer.from(canonicalText(f.body));
     assert.throws(() => checkRealRouteReviewProjection(f.review, f.expected), key);
   }
 });
@@ -107,7 +110,7 @@ test('each original row strength, guard, intended operation and before/after sta
 
 test('the complete public Table operation retains original create target, schema, carrier and request identity', () => {
   for (const fault of ['catalog', 'action', 'namespace', 'table', 'expected', 'schema', 'carrier', 'input', 'missing', 'request']) {
-    const f = fixture(), operation = f.body.displayed_rows[0].intended_changes.value;
+    const f = fixture(), operation = f.body.displayed_rows[0].intended_changes.value!;
     if (fault === 'catalog') operation.catalog_identity_cid = cid('f');
     if (fault === 'action') operation.action = 'replace';
     if (fault === 'namespace') operation.namespace = ['foreign'];
