@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
+import type {AddressInfo} from 'node:net';
 import {nativeFilesystemTestRoot, nativePackageStoreRoot, nativePrivateHostFixture, nativeOriginalSigningFixture} from './native-private-host-fixture.mjs';
 import {nativeEffectReviewFixture} from './fixtures/native-effect-review-fixture.mjs';
 
@@ -21,11 +22,11 @@ for (const path of ['/fixture/effect-review-report', '/fixture/effect-review', '
     });
     t.after(async () => {
       server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
+      await new Promise<Error | undefined>(resolve => server.close(resolve));
     });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
-    const response = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
       method: 'POST', headers: {authorization: 'Bearer foreign-secret', 'content-type': 'application/json'},
       body: '{}',
     });
@@ -44,11 +45,11 @@ test('Native review peer isolates independent original reports and retains each 
   });
   t.after(async () => {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<Error | undefined>(resolve => server.close(resolve));
   });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const origin = `http://127.0.0.1:${server.address().port}`;
-  const cid = body => 'sha256:' + createHash('sha256').update(body).digest('hex');
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const cid = (body: string) => 'sha256:' + createHash('sha256').update(body).digest('hex');
   const dispatch = cid('same authored dispatch in independent Native fixture journals');
   const reports = ['first original', 'second original', 'first original'].map((name, index) => {
     const checkpoint = cid(name);
@@ -56,13 +57,13 @@ test('Native review peer isolates independent original reports and retains each 
       dispatch_request_cid: dispatch, checkpoint_wire: JSON.stringify({checkpoint_cid: checkpoint})});
     return {wire, checkpoint, identity: cid(wire), journal: cid('independent journal ' + index)};
   });
-  const post = (path, report, wire = report.wire) => fetch(origin + path + '?original=' + report.identity + '&journal=' + report.journal, {
+  const post = (path: string, report: typeof reports[number], wire = report.wire) => fetch(origin + path + '?original=' + report.identity + '&journal=' + report.journal, {
     method: 'POST', headers: {authorization: 'Bearer original-secret', 'content-type': 'application/json',
       'actql-dispatch-cid': dispatch}, body: wire});
   for (const original of reports) {
     const bare = await post('/fixture/effect-review-report', original);
     assert.equal(bare.status, 200); assert.deepEqual(await bare.json(), {});
-    const other = reports.find(report => report.wire !== original.wire);
+    const other = reports.find(report => report.wire !== original.wire)!;
     const foreign = await post('/fixture/effect-review-report', original, other.wire);
     assert.equal(foreign.status, 409); assert.equal(await foreign.text(), '');
     const replaced = await post('/fixture/effect-review-report', {...other, journal: original.journal});
