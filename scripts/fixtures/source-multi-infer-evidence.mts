@@ -1,12 +1,47 @@
 // Independent application inputs and expected results. Neither is extracted
 // from a checker, planner, Model response, or Evidence manifest.
 import {canonical, cid, configuration as singleConfiguration} from './installed-infer-fixture.mjs';
+
+export interface FixtureModelPorts {
+  clientProgramModelRequestPreflight(start: () => {_0: boolean; _1: unknown}, cleanup: () => boolean): unknown;
+  clientProgramModelPhysicalRequestPlan(request: unknown, bytes: bigint, tokens: bigint, cost: bigint,
+    duration: bigint, send: () => unknown): {readonly $tag: number; readonly _0: unknown};
+  clientProgramModelRequestInput(request: unknown, name: string): string;
+  clientProgramModelResponse(request: unknown, wire: string, model: string, requestId: string,
+    inputTokens: bigint, outputTokens: bigint, observedAt: string): unknown;
+}
+
+interface FixtureContract {
+  cid: string;
+  kind: string;
+  body: {
+    classification?: string;
+    fields: Record<string, {nullable: boolean; type: string}>;
+  };
+}
+
+interface FixtureSourceView {
+  contract_cid: string;
+  output: {data_policy: {cid: string}; schema: {cid: string}};
+}
+
+export type FixtureEnvironment = Record<string, unknown> & {
+  evidence_bundle_cid?: string;
+  contract_registry: FixtureContract[];
+  source_views: FixtureSourceView[];
+  connector_catalogs: {catalog_cid?: string; contracts: FixtureContract[]; source_views: FixtureSourceView[]}[];
+  connector_capabilities: {source_contract_cid: string; source_view_contract_cid: string; capability_contract_cids: string[]}[];
+  schema_snapshots: {carrier_schema_contract_cid: string; source_contract_cid: string; source_view_contract_cid: string;
+    source_data_policy_cid: string; data_classification: string}[];
+  host_policy_profile: Record<string, unknown> & {capacity: Record<string, number>};
+};
+
 export const sourceRows = Object.freeze([
   Object.freeze({id: 2, amount: 'é\n'}),
   Object.freeze({id: 1, amount: 'e\u0301\r'}),
 ]);
 
-const inferStage = (id, target, contract) => ({id,
+const inferStage = (id: string, target: string, contract: string) => ({id,
   inputs: {items: {result: {stage: 'source', result: 'rows'}}},
   steps: [{assert_rows: {unique_by: ['id']}},
     {infer: {contract, key: 'id', input: {text: {field: 'amount'}}}, as: target}],
@@ -93,7 +128,7 @@ export const scenarios = {
     ]},
 };
 
-export function modelConfiguration(base, {firstInstructions = 'Return the original text.',
+export function modelConfiguration(base: Record<string, unknown>, {firstInstructions = 'Return the original text.',
   secondInstructions = 'Return the original text independently.'} = {}) {
   const configurations = [firstInstructions, secondInstructions].map((instructions, index) => {
     const configured = singleConfiguration(base, {instructions});
@@ -104,7 +139,7 @@ export function modelConfiguration(base, {firstInstructions = 'Return the origin
     task.task_id = index === 0 ? 'model-task:first-assessment.v1' : 'model-task:second-assessment.v1';
     const taskCid = cid(task);
     environment.model_task_contracts = [{...task, contract_cid: taskCid}];
-    const execution = JSON.parse(configured.installation.executionContracts[0].bodyWire);
+    const execution = JSON.parse(configured.installation.executionContracts[0]!.bodyWire);
     delete execution.self_cid;
     execution.model_task_contract_cid = taskCid;
     // Two independently admitted item calls, without provider batching/retries.
@@ -134,25 +169,25 @@ export function modelConfiguration(base, {firstInstructions = 'Return the origin
 
 // Reissue the owned synthetic Source metadata together. This declares the
 // original input's policy; it never relabels Model output provenance.
-export function sourceEnvironment(original, hostProfile) {
+export function sourceEnvironment(original: FixtureEnvironment, hostProfile: FixtureEnvironment['host_policy_profile']) {
   const source = structuredClone(original);
-  const policy = source.contract_registry.find(value => value.kind === 'data_policy');
+  const policy = source.contract_registry.find(value => value.kind === 'data_policy')!;
   const {cid: oldPolicy, ...policyBody} = policy;
   if (cid(policyBody) !== oldPolicy) throw new Error('SourceFixturePolicyMismatch');
   policy.body.classification = 'public';
   policy.cid = cid({...policyBody, body: policy.body});
-  const schema = source.contract_registry.find(value => value.kind === 'carrier_schema');
+  const schema = source.contract_registry.find(value => value.kind === 'carrier_schema')!;
   const {cid: oldSchema, ...schemaBody} = schema;
   if (cid(schemaBody) !== oldSchema) throw new Error('SourceFixtureSchemaMismatch');
   schema.body.fields.amount = {nullable: true, type: 'string'};
   schema.cid = cid({...schemaBody, body: schema.body});
-  const view = source.source_views[0];
+  const view = source.source_views[0]!;
   const {contract_cid: oldView, ...viewBody} = view;
   if (cid(viewBody) !== oldView) throw new Error('SourceFixtureViewMismatch');
   view.output.data_policy.cid = policy.cid;
   view.output.schema.cid = schema.cid;
   view.contract_cid = cid({...viewBody, output: view.output});
-  const catalog = source.connector_catalogs[0];
+  const catalog = source.connector_catalogs[0]!;
   catalog.contracts = structuredClone(source.contract_registry).sort((a, b) => a.cid < b.cid ? -1 : a.cid > b.cid ? 1 : 0);
   catalog.source_views = [structuredClone(view)];
   delete catalog.catalog_cid;

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
 import {generateKeyPairSync} from 'node:crypto';
 import {appendFileSync, readFileSync, writeFileSync} from 'node:fs';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
@@ -19,9 +21,12 @@ const resultName = 'main';
 const [transport, phase, caseName = 'minimal'] = process.argv.slice(2);
 assert.ok(['local', 'remote'].includes(transport));
 assert.ok(['success', 'capture', 'replay', 'refusal', 'runtime-refusal'].includes(phase));
-const fixture = sourceCases[caseName];
-const source = phase === 'refusal' ? sourceRefusals[caseName] :
-  phase === 'runtime-refusal' ? sourceRuntimeRefusals[caseName] : fixture?.source;
+const fixture: typeof sourceCases[keyof typeof sourceCases] & {
+  inputWire?: string;
+  noResponse?: boolean;
+} = sourceCases[caseName as keyof typeof sourceCases];
+const source = phase === 'refusal' ? sourceRefusals[caseName as keyof typeof sourceRefusals] :
+  phase === 'runtime-refusal' ? sourceRuntimeRefusals[caseName as keyof typeof sourceRuntimeRefusals] : fixture?.source;
 assert.equal(typeof source, 'string', 'select one explicitly authored input');
 const root = join(process.cwd(), `${transport}-${caseName}-${phase === 'replay' ? 'capture' : phase}`);
 const requestId = `packed-infer-source-${transport}-${caseName}-${phase === 'replay' ? 'capture' : phase}`;
@@ -30,7 +35,7 @@ const {installation, taskCid} = configuration(baseEnvironment);
 const keys = generateKeyPairSync('ed25519');
 let calls = 0;
 const authorization = {
-  observe(name, detail) {
+  observe(name: string, detail: unknown) {
     if (name === 'infer_preparation_rejected') {
       // Keep the existing Host's first typed boundary in command stderr.
       // This deterministic fixture contains no external Model input or secrets.
@@ -49,7 +54,7 @@ const authorization = {
       connection: {all: true}, resource: {all: true}, operation: {all: true},
       exclusions: []}],
   }),
-  faultInjection(name) {
+  faultInjection(name: string) {
     if (phase === 'capture' && name === 'infer_capture_committed') {
       assert.equal(calls, 1);
       // This is the existing owner's committed-capture boundary. Exit before
@@ -60,15 +65,15 @@ const authorization = {
     }
   },
 };
-const checked = result => {
+const checked = (result: {$tag: number; _0: unknown}) => {
   assert.equal(result.$tag, 1, 'physical request must pass common admission');
   return result._0;
 };
-const registerModelProviders = moon => [{providerId: 'models/packed',
+const registerModelProviders = (moon: FixtureModelPorts) => [{providerId: 'models/packed',
   bindingOriginals: providerBindingOriginals('models/packed',
     {selector: 'packed-risk-model'}),
   invoke() { throw new Error('UnpreparedModelCall'); },
-  validatePrompt(actual, selector, wire) {
+  validatePrompt(actual: string, selector: string, wire: string) {
     return actual === taskCid && selector === 'packed-risk-model' &&
       JSON.parse(wire).format === 'packed-risk/0.1';
   },
@@ -76,7 +81,7 @@ const registerModelProviders = moon => [{providerId: 'models/packed',
     limits: {tokens: 33n, costUnits: 0n, durationMs: 500n},
     perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
   observeEgress: () => ({_0: 'public', _1: 'fixture-region', _2: false, _3: false}),
-  physicalPreflight: request => moon.clientProgramModelRequestPreflight(
+  physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
     () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
       request, 1000n, 33n, 0n, 500n, () => {
         calls++;
@@ -95,7 +100,7 @@ const registerModelProviders = moon => [{providerId: 'models/packed',
       }))}), () => true),
 }];
 let host;
-let server;
+let server: Server | undefined;
 let client;
 try {
   if (transport === 'remote') {
@@ -105,9 +110,9 @@ try {
       modelInstallation: installation, registerModelProviders});
     server = createServer({cert: readFileSync('remote.crt'),
       key: readFileSync('remote.key')}, host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
     client = await connect({mode: 'remote', durability: 'durable',
-      endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'fixture-owner'});
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'fixture-owner'});
   } else {
     client = await connect({mode: 'local', owner: 'local', durability: 'durable',
       installation: {directory: root, authorization,
@@ -127,15 +132,15 @@ try {
   const journalCount = () => {
     const journal = new DatabaseSync(join(root, 'requests', 'client-requests.sqlite3'),
       {readOnly: true});
-    try { return journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get().count; }
+    try { return journal.prepare('SELECT COUNT(*) AS count FROM client_requests').get()!.count as number; }
     finally { journal.close(); }
   };
   if (phase === 'refusal') {
     const before = journalCount();
-    let outcome;
+    let outcome: Readonly<{kind: string; submissionRef: unknown; problem: {code: string}}> | undefined;
     await assert.rejects(client.startSource(source, {format: 'aql-text', submissionRef}), error => {
-      assert.equal(error.code, 'SubmissionNotAccepted');
-      outcome = error.outcome;
+      assert.equal((error as {code: string}).code, 'SubmissionNotAccepted');
+      outcome = (error as {outcome: NonNullable<typeof outcome>}).outcome;
       assert.equal(outcome.kind, 'not_accepted');
       assert.deepEqual(outcome.submissionRef, submissionRef);
       assert.ok(['ClientProgramInvalidInput', 'ClientProgramRejected',
@@ -147,14 +152,14 @@ try {
     assert.deepEqual(await client.lookupSubmission(submissionRef), outcome);
     console.log(JSON.stringify({transport, phase, caseName, calls, admittedRuns: 0}));
   } else if (phase === 'runtime-refusal') {
-    const assertFailedRun = state => {
+    const assertFailedRun = (state: import('@actql/sdk').RunState) => {
       assert.equal(state.status, 'failed', 'ordinary row assertion must fail the admitted Run');
       // This is the existing public unpublished-Run code, not an invented
       // projection of the private AssertionDuplicate/AssertionNullKey causes.
-      assert.equal(state.terminal_error.code, 'ACTQL_E_UNPUBLISHED_RUN');
+      assert.equal(state.terminal_error!.code, 'ACTQL_E_UNPUBLISHED_RUN');
       assert.equal(state.result_available, false);
-      assert.equal(state.result_availability[resultName].state, 'unavailable');
-      assert.equal(state.result_availability[resultName].reason, 'not_published');
+      assert.equal(state.result_availability![resultName]!.state, 'unavailable');
+      assert.equal(state.result_availability![resultName]!.reason, 'not_published');
       assert.deepEqual(state.next_action, {kind: 'none'});
     };
     const before = journalCount();
@@ -220,7 +225,7 @@ try {
       {readOnly: true});
     try {
       assert.equal(journal.prepare('SELECT COUNT(*) AS count FROM client_requests')
-        .get().count, 1, 'reread, attach and resend must not create another Run');
+        .get()!.count, 1, 'reread, attach and resend must not create another Run');
     } finally { journal.close(); }
     console.log(JSON.stringify({transport, phase, caseName, status: terminal.status,
       calls, ref: run.ref, columns: description.columns, rows: fixture.rows}));
@@ -229,7 +234,7 @@ try {
   await client?.close();
   if (server) {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<Error | undefined>(resolve => server!.close(resolve));
   }
   await host?.close();
 }

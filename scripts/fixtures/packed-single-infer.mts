@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
+import type {FixtureModelPorts} from './source-multi-infer-evidence.mjs';
 import {scopedModelHolding} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
 import {inferTerminalFailureData, createInferFailureObserver} from './packed-infer-preparation-diagnostic.mjs';
 import {execFileSync} from 'node:child_process';
 import {createDecipheriv, createHash, generateKeyPairSync, sign} from 'node:crypto';
 import {appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
@@ -23,7 +25,7 @@ const replaying = mode.endsWith('-replay');
 // The deferred path must retain these exact data bytes across custody/restart.
 const approvalText = 'urgent e\u0301 \u00e9\r\nline';
 const submittedProgram = structuredClone(program);
-if (approval) submittedProgram.stages[0].steps[0].values.rows[0].text = approvalText;
+if (approval) submittedProgram.stages[0]!.steps[0]!.values!.rows[0]!.text = approvalText;
 assert.ok(['success', 'cancel', 'failure', 'capture', 'replay',
   'approval-wait', 'approval-approve', 'approval-replay',
   'approval-stop-wait', 'approval-stop-cancel',
@@ -46,7 +48,16 @@ const keyMaterial = approval && existsSync(keyPath)
   };
 if (approval && !existsSync(keyPath)) writeFileSync(keyPath,
   JSON.stringify(keyMaterial), {mode: 0o600});
-const authorization = {
+const authorization: {
+  leaseMs: number;
+  reviewReaders: string[];
+  hostKey: {keyId: string; privateKey: string};
+  reviewers: {keyId: string; reviewerId: string; principalId: string; publicKey: string}[];
+  accountConfiguration: string;
+  observe?: ReturnType<typeof createInferFailureObserver>;
+  faultInjection?: (name: string) => Promise<void>;
+  [name: string]: unknown;
+} = {
   leaseMs: 1000,
   reviewReaders: [userInfo().username],
   hostKey: {keyId: 'packed-host', privateKey: keyMaterial.privateKey},
@@ -72,15 +83,15 @@ const authorization = {
   }),
 };
 let calls = 0;
-let run;
+let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
 let cancelled = false;
 let physicalStopConfirmed = mode !== 'approval-stop-cancel';
-let releasePhysicalStop;
-const physicalStop = new Promise(resolve => { releasePhysicalStop = resolve; });
+let releasePhysicalStop!: () => void;
+const physicalStop = new Promise<void>(resolve => { releasePhysicalStop = resolve; });
 let stopBeforeAcknowledgement;
-let started;
-const ready = new Promise(resolve => { started = resolve; });
-const inferFailureObservations = [];
+let started!: () => void;
+const ready = new Promise<void>(resolve => { started = resolve; });
+const inferFailureObservations: unknown[] = [];
 authorization.observe = createInferFailureObserver({
   record:value=>inferFailureObservations.push(value),
   emit:value=>console.error(JSON.stringify(value)), readCalls:()=>calls,
@@ -106,17 +117,17 @@ authorization.faultInjection = async name => {
     await run.cancel();
   }
 };
-const checked = result => {
+const checked = (result: {$tag: number; _0: unknown}) => {
   assert.equal(result.$tag, 1, 'physical request must pass common admission');
   return result._0;
 };
 const installationOptions = {directory: hostRoot, authorization,
     hostCapacityPolicy: baseEnvironment.host_policy_profile.capacity,
     modelInstallation: installation,
-    registerModelProviders: moon => [{providerId: 'models/packed',
+    registerModelProviders: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-risk-model'}),
       invoke() { throw new Error('UnpreparedModelCall'); },
-      validatePrompt(actual, selector, wire) {
+      validatePrompt(actual: string, selector: string, wire: string) {
         return actual === taskCid && selector === 'packed-risk-model' &&
           JSON.parse(wire).format === 'packed-risk/0.1';
       },
@@ -125,7 +136,7 @@ const installationOptions = {directory: hostRoot, authorization,
         perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
       observeEgress: () => ({_0: 'public', _1: 'fixture-region',
         _2: false, _3: false}),
-      physicalPreflight: request => moon.clientProgramModelRequestPreflight(
+      physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
         () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
           request, 1000n, 33n, 0n, 500n, () => {
             calls++;
@@ -145,7 +156,8 @@ const installationOptions = {directory: hostRoot, authorization,
             return physicalStopConfirmed;
           }),
     }]};
-let host, server;
+let host;
+let server: Server | undefined;
 let client;
 const priorCertificates = getCACertificates('default');
 if (transport === 'http') {
@@ -161,9 +173,9 @@ if (transport === 'http') {
       ? userInfo().username : undefined});
   server = createServer({key: readFileSync(join(certificateRoot, 'host.key')),
     cert: certificate}, host.handler);
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
   client = await connect({mode: 'remote',
-    endpoint: `https://127.0.0.1:${server.address().port}/`,
+    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
     token: 'fixture-owner', durability: 'durable'});
 } else {
   client = await connect({mode: 'local', owner: 'local',
@@ -227,7 +239,7 @@ try {
         } while (Date.now() < deadline);
         assert.equal(terminal.status, 'cancelled');
         assert.equal(terminal.run_id, saved.runId);
-        assert.equal(JSON.parse(readFileSync(join(root, 'physical-stop.json'))).confirmed, true);
+        assert.equal(JSON.parse(readFileSync(join(root, 'physical-stop.json'), 'utf8')).confirmed, true);
         await assert.rejects(run.result('answer').all());
         console.log(JSON.stringify({mode, transport, beforePhysicalStop: stopBeforeAcknowledgement, afterPhysicalStop: terminal.status, calls}));
       } else {
@@ -242,7 +254,7 @@ try {
       assert.equal(state.run_id, saved.runId);
       if (stopped) {
         await assert.rejects(run.result('answer').all());
-        assert.equal(JSON.parse(readFileSync(join(root, 'physical-stop.json'))).confirmed, true);
+        assert.equal(JSON.parse(readFileSync(join(root, 'physical-stop.json'), 'utf8')).confirmed, true);
       } else assert.deepEqual(await run.result('answer').all(), expected);
       assert.equal(calls, mode === 'approval-approve' ? 1 : 0);
       console.log(JSON.stringify({mode, transport, status: state.status, calls,
@@ -276,7 +288,7 @@ try {
     principalId: userInfo().username})).digest('hex')}`;
   for (const role of ['model_call_attempt', 'model_attempt_accounting',
     'model_attempt_outcome', 'model_dispatch_authority']) {
-    const holding = scopedModelHolding(root, run.ref.runDefinitionCid, storeCid, role);
+    const holding: string = scopedModelHolding(root, run.ref.runDefinitionCid, storeCid, role);
     const record = JSON.parse(readFileSync(join(root, 'publication',
       'physical-holdings', `${holding.slice(7)}.json`), 'utf8'));
     assert.equal(record.holding_cid, holding);
@@ -288,7 +300,7 @@ try {
     assert.equal(bytes.byteLength, object.byte_count);
     assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`,
       object.cid);
-    const envelope = JSON.parse(bytes);
+    const envelope = JSON.parse(bytes.toString());
     assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
     const key = readFileSync(join(root, 'checkpoints', 'private-evidence.key'));
     let evidence;
@@ -300,7 +312,7 @@ try {
       decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
       evidence = JSON.parse(Buffer.concat([
         decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-        decipher.final()]));
+        decipher.final()]).toString());
     } finally { key.fill(0); }
     if (role === 'model_attempt_accounting') {
       assert.equal(evidence.input_tokens, 1);
@@ -324,7 +336,7 @@ try {
   await client.close();
   if (server !== undefined) {
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<Error | undefined>(resolve => server!.close(resolve));
   }
   await host?.close();
   setDefaultCACertificates(priorCertificates);

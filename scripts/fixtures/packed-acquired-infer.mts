@@ -1,5 +1,6 @@
 // Independent application run from an installed package directory.
 import assert from 'node:assert/strict';
+import type {FixtureEnvironment, FixtureModelPorts} from './source-multi-infer-evidence.mjs';
 import {scopedModelHolding} from './model-custody-fixture.mjs';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
 import {appendFileSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -16,24 +17,24 @@ assert.ok(['success', 'cancel', 'capture', 'replay'].includes(mode));
 const root = resolve(mode === 'replay' ? 'capture' : mode);
 mkdirSync(root, {recursive: true});
 const base = JSON.parse(readFileSync('base-environment.json', 'utf8'));
-const environment = JSON.parse(readFileSync('source-environment.json', 'utf8'));
-const policy = environment.contract_registry.find(item => item.kind === 'data_policy');
+const environment: FixtureEnvironment = JSON.parse(readFileSync('source-environment.json', 'utf8'));
+const policy = environment.contract_registry.find(item => item.kind === 'data_policy')!;
 const {cid: oldPolicy, ...policyBody} = policy;
 assert.equal(cid(policyBody), oldPolicy);
 policy.body.classification = 'public';
 policy.cid = cid({...policyBody, body: policy.body});
-const schema = environment.contract_registry.find(item => item.kind === 'carrier_schema');
+const schema = environment.contract_registry.find(item => item.kind === 'carrier_schema')!;
 const {cid: oldSchema, ...schemaBody} = schema;
 assert.equal(cid(schemaBody), oldSchema);
 schema.body.fields.amount = {nullable: true, type: 'string'};
 schema.cid = cid({...schemaBody, body: schema.body});
-const view = environment.source_views[0];
+const view = environment.source_views[0]!;
 const {contract_cid: oldView, ...viewBody} = view;
 assert.equal(cid(viewBody), oldView);
 view.output.data_policy.cid = policy.cid;
 view.output.schema.cid = schema.cid;
 view.contract_cid = cid({...viewBody, output: view.output});
-const catalog = environment.connector_catalogs[0];
+const catalog = environment.connector_catalogs[0]!;
 catalog.contracts = environment.contract_registry.map(item => structuredClone(item))
   .sort((a, b) => a.cid < b.cid ? -1 : a.cid > b.cid ? 1 : 0);
 catalog.source_views = [structuredClone(view)];
@@ -96,15 +97,15 @@ const keys = mode === 'replay' ? JSON.parse(readFileSync(keyPath, 'utf8')) :
 if (mode === 'capture') writeFileSync(keyPath, JSON.stringify(keys), {mode: 0o600});
 let calls = 0;
 let cancelled = false;
-let run;
-let started;
-const startedRun = new Promise(resolve => { started = resolve; });
+let run: Awaited<ReturnType<import('@actql/sdk').Client['start']>>;
+let started!: () => void;
+const startedRun = new Promise<void>(resolve => { started = resolve; });
 const authorization = {
   accountConfiguration,
   hostKey: {keyId: 'host', privateKey: keys.privateKey},
   reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer',
     principalId: userInfo().username, publicKey: keys.publicKey}],
-  async faultInjection(name) {
+  async faultInjection(name: string) {
     if (mode === 'cancel' && calls === 1 && !cancelled &&
         name === 'infer_execution_advanced') {
       cancelled = true;
@@ -118,7 +119,7 @@ const authorization = {
     }
   },
 };
-const checked = value => {
+const checked = (value: {$tag: number; _0: unknown}) => {
   assert.equal(value.$tag, 1);
   return value._0;
 };
@@ -127,10 +128,10 @@ const client = await connect({mode: 'local', owner: 'local',
     sourceProfilePath: join(root, 'source-profile.json'),
     hostCapacityPolicy: base.host_policy_profile.capacity,
     modelInstallation: installation, authorization,
-    registerModelProviders: moon => [{providerId: 'models/packed',
+    registerModelProviders: (moon: FixtureModelPorts) => [{providerId: 'models/packed',
       bindingOriginals: providerBindingOriginals('models/packed', {selector: 'packed-acquired-risk-model'}),
       invoke() { throw new Error('UnpreparedModelCall'); },
-      validatePrompt(actual, selector, wire) {
+      validatePrompt(actual: string, selector: string, wire: string) {
         return actual === taskCid &&
           selector === 'packed-acquired-risk-model' &&
           JSON.parse(wire).format === 'packed-acquired-risk/0.1';
@@ -140,7 +141,7 @@ const client = await connect({mode: 'local', owner: 'local',
         perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
       observeEgress: () => ({_0: 'public', _1: 'fixture-region',
         _2: false, _3: false}),
-      physicalPreflight: request => moon.clientProgramModelRequestPreflight(
+      physicalPreflight: (request: unknown) => moon.clientProgramModelRequestPreflight(
         () => ({_0: true,
           _1: checked(moon.clientProgramModelPhysicalRequestPlan(
             request, 1000n, 33n, 0n, 500n, () => {
@@ -182,7 +183,7 @@ try {
     principalId: userInfo().username})).digest('hex')}`;
   for (const role of ['source_evidence', 'model_attempt_accounting',
     'model_attempt_outcome', 'model_dispatch_authority']) {
-    const holding = mode === 'cancel' && role !== 'source_evidence'
+    const holding: string = mode === 'cancel' && role !== 'source_evidence'
       ? scopedModelHolding(hostRoot, run.ref.runDefinitionCid, storeCid, role)
       : cid({role, slot: 0,
       run_definition_cid: run.ref.runDefinitionCid,
@@ -199,7 +200,7 @@ try {
     assert.equal(bytes.byteLength, object.byte_count);
     assert.equal(`sha256:${createHash('sha256').update(bytes).digest('hex')}`,
       object.cid);
-    const envelope = JSON.parse(bytes);
+    const envelope = JSON.parse(bytes.toString());
     assert.equal(envelope.version, 'actql-private-publication-evidence/0.1');
     const key = readFileSync(join(hostRoot, 'checkpoints', 'private-evidence.key'));
     let evidence;
@@ -211,7 +212,7 @@ try {
       decipher.setAuthTag(Buffer.from(envelope.tag, 'base64'));
       evidence = JSON.parse(Buffer.concat([
         decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
-        decipher.final()]));
+        decipher.final()]).toString());
     } finally { key.fill(0); }
     if (role === 'source_evidence') {
       assert.equal(evidence.source_ref, 'connector://crm/main/r#v');

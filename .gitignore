@@ -8478,3 +8478,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/synthetic-historical-held-typed-values.d.mts
 /scripts/fixtures/synthetic-historical-held-values.mjs
 /scripts/fixtures/synthetic-historical-held-values.d.mts
+
+/scripts/fixtures/packed-acquired-infer.mjs
+/scripts/fixtures/packed-acquired-infer.d.mts
+/scripts/fixtures/packed-infer-source.mjs
+/scripts/fixtures/packed-infer-source.d.mts
+/scripts/fixtures/packed-single-infer.mjs
+/scripts/fixtures/packed-single-infer.d.mts
+/scripts/fixtures/source-multi-infer-evidence.mjs
+/scripts/fixtures/source-multi-infer-evidence.d.mts
