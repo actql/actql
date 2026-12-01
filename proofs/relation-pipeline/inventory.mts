@@ -132,6 +132,9 @@ const pipelineStem = (name: string) => `proofs/relation-pipeline/${name}`;
 const snapshotTypeScriptStems = [
   ...pipelineTypeScriptStems.map(pipelineStem),
   'proofs/bounded-session/proof-check.test',
+  'proofs/bounded-session/run',
+  'proofs/relation-chain/run',
+  'proofs/relation-capacity/run',
   ...sessionTypeScriptStems,
   'proofs/relation-chain/mutation-retirement.test',
   'proofs/relation-chain/mutation-retirement',

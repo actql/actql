@@ -13,15 +13,23 @@ import { bridgeSnapshot, checkBridgeRoute, bridgeClaim, validateBridgeEvidence }
 import { observationUnits } from '../ci-evidence/receipts.mjs';
 import {observeBridgeCases} from '../events-bridge/observations.mjs';
 
+type Execution = Omit<Parameters<typeof validate>[1]['runs'][string], 'coverage'> & {
+  coverage?: Parameters<typeof validate>[1]['runs'][string]['coverage'];
+  milliseconds: number;
+  bridgeSourceDigest?: string;
+  cases?: ReturnType<typeof observeBridgeCases>;
+};
+type CurrentSnapshot = {-readonly [Key in keyof ReturnType<typeof snapshot>]: ReturnType<typeof snapshot>[Key]};
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const selected = process.argv[2] ?? 'all';
 if (selected !== 'all' && !targets.includes(selected)) throw new Error('Use all, js, wasm or native');
 const recipes = checkExecutionRecipes(readCatalog());
-const pin = JSON.parse(readFileSync(join(root, 'toolchain.json'), 'utf8'));
+const pin = JSON.parse(readFileSync(join(root, 'toolchain.json'), 'utf8')) as {version: string; moonc: string};
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);
 const moon = join(home, 'bin/moon');
 const env = { ...process.env, MOON_HOME: home, PATH: `${home}/bin:${process.env.PATH}` };
-const bindings = JSON.parse(readFileSync(new URL('bindings.json', import.meta.url)));
+const bindings: Parameters<typeof checkBindings>[1] = JSON.parse(readFileSync(new URL('bindings.json', import.meta.url)) as unknown as string);
 checkBindings(root, bindings);
 checkBridgeRoute(root);
 const bridgeSource = bridgeSnapshot(root);
@@ -34,7 +42,8 @@ const worktreeDirty = spawnSync('git', ['status', '--porcelain'], { cwd: root, e
 const compiler = spawnSync(join(home, 'bin/moonc'), ['-v'], { env, encoding: 'utf8' });
 if (compiler.status !== 0 || compiler.stdout.trim() !== pin.moonc) throw new Error('Wrong MoonBit toolchain');
 
-function run(id, command, args, target = 'model', packagePath = null, action = null) {
+function run(id: string, command: string, args: readonly string[], target = 'model',
+  packagePath: string | null = null, action: Parameters<typeof observationUnits>[0] | null = null): Execution {
   const start = performance.now();
   const result = spawnProofCommand(command, args, target, { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const milliseconds = Math.round(performance.now() - start);
@@ -44,7 +53,7 @@ function run(id, command, args, target = 'model', packagePath = null, action = n
     process.stderr.write(output);
     throw result.error ?? new Error(`${id} failed`);
   }
-  const count = observationUnits(action, output, result.status);
+  const count = observationUnits(action!, output, result.status);
   console.log(`${id}: passed${count ? ` ${count} tests` : ''} (${milliseconds} ms)`);
   const execution = {
     command: [command === moon ? 'moon' : command === process.execPath ? 'node' : command, ...args], target, exit: result.status,
@@ -71,11 +80,11 @@ console.log(`Lean input inventory: ${actionInputs.inputs.files.length} entries (
 const modelRuns = Object.fromEntries(recipes.filter(recipe => recipe.role === 'model').map(recipe =>
   [recipe.runId, run(recipe.runId, process.execPath, recipe.action.command.slice(1), 'model', null, recipe.action)]));
 for (const target of selected === 'all' ? targets : [selected]) {
-  const runs = { ...modelRuns };
+  const runs: Record<string, Execution> = { ...modelRuns };
   const targetRecipes = recipes.filter(recipe => recipe.action.target === target && recipe.role !== 'external');
   for (const recipe of targetRecipes) {
     const action = recipe.action;
-    const execution = run(recipe.runId, moon, action.command.slice(1), target, action.package.slice('src/'.length), action);
+    const execution = run(recipe.runId, moon, action.command.slice(1), target, action.package!.slice('src/'.length), action);
     if (execution.count < action.minimumUnits) throw new Error(`${action.id} executed fewer than its required tests`);
     if (recipe.role === 'connection') execution.coverage = recipe.coverage;
     runs[recipe.runId] = execution;
@@ -88,9 +97,9 @@ for (const target of selected === 'all' ? targets : [selected]) {
       'reviewed source connection plus executed integration fixture',
       'finite correspondence domains; operation/kernel premises remain obligations'],
   };
-  const current = snapshot(root);
+  const current: CurrentSnapshot = snapshot(root);
   current.builtArtifacts = Object.assign({}, ...[...new Set(targetRecipes.map(recipe => recipe.action.package))]
-    .map(packagePath => artifacts(root, target, packagePath.slice('src/'.length))));
+    .map(packagePath => artifacts(root, target, packagePath!.slice('src/'.length))));
   const derived = validate(report.claims, report, current, target);
   validateBridgeEvidence(report, current, bridgeSnapshot(root), target);
   writeFileSync(join(directory, `${target}.json`), `${JSON.stringify(report, null, 2)}\n`);

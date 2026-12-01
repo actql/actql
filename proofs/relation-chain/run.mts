@@ -6,6 +6,8 @@ import {spawnProofCommand} from '../bounded-session/native-command.mjs';
 import { performance } from 'node:perf_hooks';
 import { modelExecution, modelObservationUnits, retirementModelExecution, retirementBindings, retirementFixture, executedRetirementCoverage, artifacts, bindings, stopBindings, pauseBindings, pauseFixture, executedPauseCoverage, stopFixture, checkBindings, executedCoverage, executedStopCoverage, graph, snapshot, targets, validate } from './evidence.mjs';
 
+type Execution = Parameters<typeof validate>[1]['runs'][string] & {milliseconds: number};
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const selected = process.argv[2] ?? 'all';
 if (selected !== 'all' && !targets.includes(selected)) throw new Error('Use all, js, wasm or native');
@@ -23,7 +25,8 @@ const worktreeDirty = spawnSync('git', ['status', '--porcelain'], { cwd: root, e
 const compiler = spawnSync(join(home, 'bin/moonc'), ['-v'], { env, encoding: 'utf8' });
 if (compiler.status !== 0 || compiler.stdout.trim() !== pin.moonc) throw new Error('Wrong MoonBit toolchain');
 
-function run(id, command, args, target = 'model', packagePath = null, expectedModel = modelExecution) {
+function run(id: string, command: string, args: readonly string[], target = 'model',
+  packagePath: string | null = null, expectedModel = modelExecution): Execution {
   const start = performance.now();
   const result = spawnProofCommand(command, args, target, { cwd: root, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   const milliseconds = Math.round(performance.now() - start);
@@ -45,7 +48,7 @@ function run(id, command, args, target = 'model', packagePath = null, expectedMo
 const lean = run('lean', modelExecution.command[0], modelExecution.command.slice(1), modelExecution.target);
 const retirementLean = run('retirement-lean', retirementModelExecution.command[0], retirementModelExecution.command.slice(1), retirementModelExecution.target, null, retirementModelExecution);
 for (const target of selected === 'all' ? targets : [selected]) {
-  const runs = { lean, 'retirement-lean': retirementLean };
+  const runs: Record<string, Execution> = { lean, 'retirement-lean': retirementLean };
   runs[`session-${target}`] = run(`session-${target}`, moon,
     ['test', 'src/bounded_execution', '--target', target, '--deny-warn'], target, 'bounded_execution');
   runs[`connection-${target}`] = run(`connection-${target}`, moon,

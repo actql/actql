@@ -8491,3 +8491,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-single-infer.d.mts
 /scripts/fixtures/source-multi-infer-evidence.mjs
 /scripts/fixtures/source-multi-infer-evidence.d.mts
+/proofs/bounded-session/run.mjs
+/proofs/bounded-session/run.d.mts
+/proofs/relation-chain/run.mjs
+/proofs/relation-chain/run.d.mts
+/proofs/relation-capacity/run.mjs
+/proofs/relation-capacity/run.d.mts
