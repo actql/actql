@@ -132,6 +132,67 @@ test "bootstrap routed late failure rolls back the same generated originals" {
 }
 
 ///|
+test "bootstrap name schema refusal rolls back its original genesis and catalogue" {
+  let crypto = epoch_test_crypto()
+  let session = local_journal_test_session(
+    "bootstrap-name-schema-refusal", crypto,
+  )
+  let (database, first) = local_journal_test_open_first(session, crypto)
+  let calls : Array[String] = []
+  let access = journal_test_bootstrap_access(database, calls)
+  let observed : Array[Bool] = []
+  let access = {
+    ..access,
+    install_names: () => {
+      observed.push(
+        database.transaction_state() is Ok(@sqlite.ActiveSqliteTransaction),
+      )
+      for key in ["issued", "retained"] {
+        observed.push(
+          database.read("client_submission_name_custody", key) is Ok(row) &&
+          row.revision == 0L &&
+          row.body == b"0",
+        )
+      }
+      // The original two counters allow CREATE. The foreign row makes the
+      // physical installer reject the resulting catalogue in its final check.
+      observed.push(
+        database.insert("client_submission_name_custody", "foreign", b"0")
+        is Ok(_),
+      )
+      let installed = (access.install_names)()
+      observed.push(submission_name_schema_ffi(database) == -1)
+      installed
+    },
+  }
+  assert_true(
+    initialize_native_local_client_custody(
+      database,
+      crypto,
+      first,
+      bootstrap=Some(access),
+    )
+    is Err(Journal(CustodyLost)),
+  )
+  assert_eq(observed, [true, true, true, true, true])
+  assert_eq(calls[calls.length() - 1], "rollback")
+  assert_true(
+    database.transaction_state() is Ok(@sqlite.NoActiveSqliteTransaction),
+  )
+  assert_eq(submission_name_schema_ffi(database), 0)
+  for
+    table_name in [
+      "client_submission_epoch", "client_run_custody", "client_submitted_intent_custody",
+      "client_submission_name_custody", "client_local_settings", "client_local_adoption",
+    ] {
+    assert_true(database.scan_after(table_name, "") is Err(@sqlite.NotFound))
+  }
+  database.close_checked().unwrap()
+  assert_true(session.close())
+  crypto.close_checked().unwrap()
+}
+
+///|
 test "bootstrap foreign database refuses before original callbacks" {
   let database = epoch_test_database("bootstrap-original-db")
   let foreign = epoch_test_database("bootstrap-foreign-db")

@@ -68,6 +68,11 @@ fn initialize_native_local_client_custody(
       let (genesis, installation) = parts
       insert_bootstrap_journal_mutations(database, genesis, bootstrap)
       .bind(_ => {
+        // The physical name triggers verify the two original genesis counters.
+        if canonical_queries is None &&
+          !install_bootstrap_submission_name_schema(database, bootstrap) {
+          return Err(Journal(CustodyLost))
+        }
         if initialization is WithOperationCustody {
           initialize_native_journal_operation_custody(
             database, crypto, adoption, initial_signing, bootstrap,
@@ -175,9 +180,6 @@ fn check_native_journal_bootstrap_empty(
     match install_bootstrap_read_evidence_schema(database, 0L, bootstrap) {
       Ok(_) => ()
       Err(issue) => return Err(Physical(issue))
-    }
-    if !install_bootstrap_submission_name_schema(database, bootstrap) {
-      return Err(Journal(CustodyLost))
     }
   }
   Ok(())
