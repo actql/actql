@@ -13,6 +13,16 @@ import {checkGcsAcceptanceEnvironment} from './gcs-files-content-environment.mjs
 import {stagePackedGcsFixture} from './packed-gcs-content-fixture.mjs';
 import {verifyPackedGcsObservations} from './packed-gcs-content-observations.mjs';
 
+type GcsObservation = Parameters<typeof verifyPackedGcsObservations>[0];
+type GcsReceipt = {
+  version: string; source: ReturnType<typeof checkoutState>;
+  environment: ReturnType<typeof checkGcsAcceptanceEnvironment>;
+  complete: boolean;
+  cases: {entrance: GcsObservation['entrance']; phases: GcsObservation['phases']; custodyDirectory: string}[];
+  fixture?: Awaited<ReturnType<typeof stagePackedGcsFixture>>;
+  packages?: {name: string; sha256: string}[];
+  limitations: string[];
+};
 const repository = fileURLToPath(new URL('../', import.meta.url));
 assert.ok(isAbsolute(process.argv[2] ?? ''), 'Explicit authorized GCS manifest required');
 const manifest = checkGcsAcceptanceEnvironment(JSON.parse(await readFile(process.argv[2], 'utf8')));
@@ -25,16 +35,16 @@ const scratch = await createOwnedScratch({parent: scratchParent,
   prefix: 'packed-gcs-content-install-', label: 'packed GCS disposable installation'});
 const application = join(scratch.path, 'application');
 await mkdir(application);
-const env = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
+const env: NodeJS.ProcessEnv = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
 for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS']) delete env[key];
-const capture = (command, args, cwd = application, childEnv = env, timeout = 120000) => {
+const capture = (command: string, args: string[], cwd = application, childEnv = env, timeout = 120000) => {
   const {result, outcome, writeFailure} = evidence.capture(command, args, {cwd, env: childEnv, timeout});
   if (writeFailure) throw writeFailure;
   assert.equal(result.status, 0, `PackedGcsCommandFailed:${outcome.id}`);
   assert.equal(result.signal, null);
-  return result.stdout;
+  return result.stdout!;
 };
-const record = {version: 'actql-packed-gcs-content-acceptance/0.1', source: initial,
+const record: GcsReceipt = {version: 'actql-packed-gcs-content-acceptance/0.1', source: initial,
   environment: manifest, complete: false, cases: [],
   limitations: ['not typed INFER/COMMAND or pending capture recovery', 'no GCS mutation/deletion',
     'response reservations are upper bounds, not measured network bytes', 'not Hosted CI or full Core']};
@@ -61,28 +71,28 @@ try {
   const childManifest = checkGcsAcceptanceEnvironment({...manifest, limits: {...manifest.limits,
     maxRequests: Math.floor(manifest.limits.maxRequests / 2),
     maxResponseBytes: Math.floor(manifest.limits.maxResponseBytes / 2)}});
-  const childEnv = {...env, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
+  const childEnv: NodeJS.ProcessEnv = {...env, PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
   delete childEnv.ACTQL_PACKED_CLIENT_PACKAGES;
-  for (const entrance of ['Local', 'HTTPS']) {
+  for (const entrance of ['Local', 'HTTPS'] as const) {
     const root = join(evidence.directory, 'custody', entrance);
     await mkdir(root, {recursive: true, mode: 0o700});
     const configuration = join(root, 'fixture.json');
     const keys = generateKeyPairSync('ed25519');
     await writeFile(configuration, JSON.stringify({root, entrance, manifest: childManifest, deadlineUnixMs,
       privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}), {flag: 'wx', mode: 0o600});
-    const phases = [];
+    const phases: [...Partial<GcsObservation['phases']>] = [];
     for (const phase of ['capture', 'read']) {
       const output = capture(process.execPath, [record.fixture.entry, configuration, phase],
         application, childEnv, 60000);
-      const value = JSON.parse(output.trim().split('\n').at(-1));
+      const value: GcsObservation['phases'][number] = JSON.parse(output.trim().split('\n').at(-1)!);
       assert.equal(value.complete, true);
       assert.equal(value.phase, phase);
       assert.equal(value.entrance, entrance);
       assert.equal(value.cases.length, 2);
       phases.push(value);
     }
-    verifyPackedGcsObservations({entrance, phases, manifest});
-    record.cases.push({entrance, phases, custodyDirectory: root});
+    verifyPackedGcsObservations({entrance, phases: phases as typeof phases & GcsObservation['phases'], manifest});
+    record.cases.push({entrance, phases: phases as typeof phases & GcsObservation['phases'], custodyDirectory: root});
     await save();
     console.log(`PACKED_GCS ${entrance}: capture and separate-process read passed`);
   }

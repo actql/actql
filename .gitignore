@@ -8261,3 +8261,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/graph-match-binding-vocabulary.test.d.mts
 /scripts/graph-merge-vocabulary.test.mjs
 /scripts/graph-merge-vocabulary.test.d.mts
+/scripts/fixtures/release-sourcefree-query.mjs
+/scripts/fixtures/release-sourcefree-query.d.mts
+/scripts/fixtures/release-time-series-reread.mjs
+/scripts/fixtures/release-time-series-reread.d.mts
+/scripts/test-package-release-sourcefree-query.mjs
+/scripts/test-package-release-sourcefree-query.d.mts
+/scripts/test-packed-files-content.mjs
+/scripts/test-packed-files-content.d.mts
+/scripts/test-packed-gcs-content.mjs
+/scripts/test-packed-gcs-content.d.mts

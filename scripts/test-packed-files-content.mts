@@ -14,6 +14,17 @@ import {stagePackedContentFixtures} from './packed-files-content-fixtures.mjs';
 import {packedContentSelection, verifyPackedContentProducerManifest,
   verifyPackedContentScenario} from './packed-files-content-acceptance.mjs';
 
+type Scenario = Parameters<typeof verifyPackedContentScenario>[0];
+type PackageDigest = {name: string; sha256: string};
+type ContentReceipt = {
+  version: string; sourceRevision: string; scope: string; complete: boolean;
+  cases: {id: string; entrance: Scenario['scenario']['entrance']; passed: boolean;
+    custodyDirectory: string; retainedUnknown: boolean; phases: Scenario['phases']}[];
+  packages?: PackageDigest[];
+  fixture?: Awaited<ReturnType<typeof stagePackedContentFixtures>>;
+  producerManifestSha256?: string;
+  limitations: string[];
+};
 const selected = packedContentSelection(process.argv.slice(2));
 const producerDirectory = process.env.ACTQL_PACKED_CLIENT_PACKAGES;
 if (selected.scope === 'pure' &&
@@ -39,21 +50,21 @@ const scratch = await createOwnedScratch({parent: scratchParent,
   digests: () => CLIENT_PACKAGES.map(name => `actql-${name}-0.0.0-development.tgz`)});
 const application = join(scratch.path, 'application');
 await mkdir(application);
-const environment = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
+const environment: NodeJS.ProcessEnv = {...process.env, npm_config_cache: packedNpmCache(scratch.path)};
 for (const key of ['NODE_PATH', 'NODE_OPTIONS', 'NODE_EXTRA_CA_CERTS',
   'ACTQL_LOCAL_SOURCE_PROFILE', 'ACTQL_LOCAL_EFFECT_PROFILE', 'ACTQL_CONTENT_CPU_PROFILE']) {
   delete environment[key];
 }
-function run(command, args, cwd = application, env = environment, timeout = 120000) {
+function run(command: string, args: string[], cwd = application, env = environment, timeout = 120000) {
   const {result, outcome, writeFailure} = evidence.capture(command, args,
     {cwd, env, timeout});
   if (result.error || result.signal || result.status !== 0) throw Object.assign(
     new Error(`PackedContentCommandFailed:${outcome.id}`, {cause: result.error}),
     {code: 'PackedContentCommandFailed', evidenceDirectory: evidence.directory});
   if (writeFailure) throw writeFailure;
-  return result.stdout;
+  return result.stdout!;
 }
-const nonsecretReceipt = {version: 'actql-packed-files-content-acceptance/0.1',
+const nonsecretReceipt: ContentReceipt = {version: 'actql-packed-files-content-acceptance/0.1',
   sourceRevision: initial.revision, scope: selected.scope, complete: false, cases: [],
   ...(producerManifest === undefined ? {} : {producerManifestSha256:
     createHash('sha256').update(producerManifest).digest('hex')}),
@@ -66,11 +77,11 @@ try {
         join(repository, 'packages', name), environment, 600000)});
   }
   if (producerManifest !== undefined) assert.deepEqual(
-    await readFile(join(producerDirectory, 'packed-client-packages.json')), producerManifest,
+    await readFile(join(producerDirectory!, 'packed-client-packages.json')), producerManifest,
     'PackedContentProducerManifestChanged');
   assert.deepEqual(checkoutState(repository), initial, 'packing changed source identity');
   nonsecretReceipt.packages = [];
-  const copiedTarballs = {};
+  const copiedTarballs: Record<string, string> = {};
   // Bind the actual copied bytes before npm can install them. Checking only
   // the producer path before copying does not establish destination identity.
   for (const name of CLIENT_PACKAGES) {
@@ -89,7 +100,7 @@ try {
   auditPackedPackages(application, CLIENT_PACKAGES);
   const staged = await stagePackedContentFixtures({repository, application});
   nonsecretReceipt.fixture = staged;
-  const childEnvironment = {...environment,
+  const childEnvironment: NodeJS.ProcessEnv = {...environment,
     PATH: [dirname(process.execPath), '/usr/bin', '/bin'].join(':')};
   delete childEnvironment.ACTQL_PACKED_CLIENT_PACKAGES;
   for (const scenario of selected.cases) {
@@ -103,12 +114,12 @@ try {
       expiresAt: new Date(Date.now() + 120000).toISOString(),
       privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'}),
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}), {flag: 'wx', mode: 0o600});
-    const phases = [];
+    const phases: Scenario['phases'][number][] = [];
     for (const phase of scenario.model
       ? ['capture', 'approve-model', 'approve', 'read'] : ['capture', 'approve', 'read']) {
       const output = run(process.execPath, [staged.entry, config, phase],
         application, childEnvironment, 30000);
-      phases.push(JSON.parse(output.trim().split('\n').at(-1)));
+      phases.push(JSON.parse(output.trim().split('\n').at(-1)!));
     }
     verifyPackedContentScenario({scenario, phases,
       bytes: await readFile(join(root, 'approved.csv')),
@@ -121,7 +132,7 @@ try {
   }
   assert.deepEqual(checkoutState(repository), initial, 'source changed during packed acceptance');
   if (producerManifest !== undefined) assert.deepEqual(
-    await readFile(join(producerDirectory, 'packed-client-packages.json')), producerManifest,
+    await readFile(join(producerDirectory!, 'packed-client-packages.json')), producerManifest,
     'PackedContentProducerManifestChanged');
   nonsecretReceipt.complete = true;
   await writeFile(join(evidence.directory, 'content-acceptance.json'),
