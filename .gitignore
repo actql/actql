@@ -4579,3 +4579,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/packed-readme-quickstart.mjs
 /scripts/fixtures/packed-readme-quickstart.d.mts
+
+/scripts/test-native-https-server.mjs
+/scripts/test-native-https-server.d.mts

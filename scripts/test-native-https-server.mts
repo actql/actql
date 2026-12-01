@@ -3,7 +3,7 @@ import {execFileSync, spawn} from 'node:child_process';
 import {X509Certificate} from 'node:crypto';
 import {once} from 'node:events';
 import {request} from 'node:https';
-import {createServer} from 'node:net';
+import {createServer, type AddressInfo} from 'node:net';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -20,12 +20,12 @@ const executable = process.env.ACTQL_NATIVE_HTTPS_SERVER_EXECUTABLE ??
       'native_https_echo.exe',
   );
 
-const openssl = (...arguments_) => execFileSync(
+const openssl = (...arguments_: string[]) => execFileSync(
   'openssl',
   arguments_,
   {cwd: root, stdio: 'ignore'},
 );
-const issue = (authority, name, extension) => {
+const issue = (authority: string, name: string, extension: string) => {
   openssl('genrsa', '-out', `${name}.key`, '2048');
   openssl(
     'req', '-new', '-key', `${name}.key`, '-out', `${name}.csr`,
@@ -45,19 +45,21 @@ const unusedPort = async () => {
   const address = listener.address();
   assert.notEqual(address, null);
   assert.equal(typeof address, 'object');
-  const port = address.port;
+  const port = (address as AddressInfo).port;
   listener.close();
   await once(listener, 'close');
   return port;
 };
 
-const call = async ({port, certificate, key, path, body}) => {
+type TestRequest = {port: number; certificate: string; key: string; path: string; body: string};
+type TestResponse = {status: number | undefined; body: string};
+const call = async ({port, certificate, key, path, body}: TestRequest) => {
   const [ca, cert, privateKey] = await Promise.all([
     readFile(join(root, 'ca.crt')),
     readFile(join(root, certificate)),
     readFile(join(root, key)),
   ]);
-  return new Promise((resolve, reject) => {
+  return new Promise<TestResponse>((resolve, reject) => {
     const operation = request({
       hostname: 'localhost',
       port,
@@ -68,7 +70,7 @@ const call = async ({port, certificate, key, path, body}) => {
       key: privateKey,
       headers: {'content-length': Buffer.byteLength(body)},
     }, response => {
-      const chunks = [];
+      const chunks: Buffer[] = [];
       response.on('data', chunk => chunks.push(chunk));
       response.once('end', () => resolve({
         status: response.statusCode,
@@ -113,7 +115,7 @@ try {
     '--ca', join(root, 'ca.crt'),
     '--max-request-bytes', '64',
   ], {stdio: ['ignore', 'pipe', 'pipe']});
-  const errorChunks = [];
+  const errorChunks: Buffer[] = [];
   child.stderr.on('data', chunk => errorChunks.push(chunk));
   assert.ok(Number.isInteger(port) && port > 0);
   const expectedFingerprint = new X509Certificate(
@@ -133,14 +135,14 @@ try {
     } catch (error) {
       if (child.exitCode !== null || attempt === 29) {
         throw new Error(
-          `${error.message}: ` + Buffer.concat(errorChunks).toString('utf8'),
+          `${(error as Error).message}: ` + Buffer.concat(errorChunks).toString('utf8'),
         );
       }
       await new Promise(resolve => setTimeout(resolve, 50));
     }
   }
-  assert.equal(success.status, 200);
-  assert.deepEqual(JSON.parse(success.body), {
+  assert.equal(success!.status, 200);
+  assert.deepEqual(JSON.parse(success!.body), {
     method: 'POST',
     path: '/echo',
     body_bytes: 11,
