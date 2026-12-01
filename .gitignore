@@ -8040,3 +8040,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-native-source-free-shape-diagnostic.d.mts
 /scripts/native-stub-header-inputs.test.mjs
 /scripts/native-stub-header-inputs.test.d.mts
+/scripts/ci-native-cli-installed.mjs
+/scripts/ci-native-cli-installed.d.mts
+/scripts/ci-native-cli-installed.test.mjs
+/scripts/ci-native-cli-installed.test.d.mts

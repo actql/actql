@@ -1,7 +1,7 @@
 // Ordinary Native CLI build/pack followed by an external, fresh installation.
 // This is a private CI cohort, never a registry release or Linux Local claim.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {copyFile, mkdir, readFile, readdir, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
@@ -16,26 +16,34 @@ import {publicConsumerEnvironment, releaseConsumerDestination} from './release-p
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {sharedHostSourceScenarios} from './fixtures/shared-host-source-acceptance.mjs';
 
+type CommandRecord = Awaited<ReturnType<typeof runNativeInstallCommand>>;
+type CommandOptions = Partial<NonNullable<Parameters<typeof runNativeInstallCommand>[2]>>;
+type AuthorizationReceipt = {version: string; receipts: AuthorizationCase[]};
+type AuthorizationCase = {omitted: string; computes: number; ref: unknown; denials: unknown;
+  rows?: unknown; resultReadAttempts?: number; pendingResultReads?: unknown;
+  clientCloseReturned: boolean; serverCloseReturned: boolean; hostCloseReturned: boolean};
+
 const repository = fileURLToPath(new URL('../', import.meta.url));
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 // An explicit immutable test input, not a proposed public package version.
 export const nativeCliTestCohort = Object.freeze({packageVersion: '0.0.2-rc.0',
   registry: 'https://registry.npmjs.org/', access: 'public', tag: 'rc'});
 
-export function requireNativeCliCiInputs(environment, source, platform = process.platform, arch = process.arch) {
+export function requireNativeCliCiInputs(environment: NodeJS.ProcessEnv, source: Pick<ReturnType<typeof checkoutState>, 'clean'>,
+  platform: NodeJS.Platform = process.platform, arch: string = process.arch) {
   assert.equal(platform, 'linux'); assert.equal(arch, 'x64');
   assert(source.clean, 'Native CLI installed acceptance requires clean source');
   assert(environment.ACTQL_PACKED_CLIENT_PACKAGES,
     'Use the same-run normal Client package producer; do not repack inside this consumer');
 }
 
-export function requireNativeHostAuthorizationReceipt(value) {
+export function requireNativeHostAuthorizationReceipt(value: AuthorizationReceipt) {
   assert.equal(value?.version, 'actql-native-release-host-authorization/0.1');
   assert(Array.isArray(value.receipts));
   assert.deepEqual(value.receipts.map(receipt => receipt?.omitted), ['run-read', 'result-main-read']);
   for (const receipt of value.receipts) {
     assert.equal(receipt.computes, 1);
-    for (const field of ['clientCloseReturned', 'serverCloseReturned', 'hostCloseReturned'])
+    for (const field of ['clientCloseReturned', 'serverCloseReturned', 'hostCloseReturned'] as const)
       assert.equal(receipt[field], true);
     assert(receipt.ref && typeof receipt.ref === 'object' && !Array.isArray(receipt.ref) &&
       Object.keys(receipt.ref).length > 0);
@@ -44,9 +52,9 @@ export function requireNativeHostAuthorizationReceipt(value) {
         .map(operation => ({operation, code: 'ClientConnectionDenied'})));
       assert.deepEqual(receipt.rows, [{id: 1}, {id: 2}]);
       assert(Number.isSafeInteger(receipt.resultReadAttempts) &&
-        receipt.resultReadAttempts >= 1 && receipt.resultReadAttempts <= 300);
+        receipt.resultReadAttempts! >= 1 && receipt.resultReadAttempts! <= 300);
       assert.deepEqual(receipt.pendingResultReads, Array.from(
-        {length: receipt.resultReadAttempts - 1}, (_, index) =>
+        {length: receipt.resultReadAttempts! - 1}, (_, index) =>
           ({attempt: index + 1, code: 'ResultAccessDenied', rowsYielded: 0})));
     } else {
       assert.deepEqual(receipt.denials, [
@@ -58,7 +66,7 @@ export function requireNativeHostAuthorizationReceipt(value) {
   return value;
 }
 
-export async function acceptInstalledNativeCli(directory) {
+export async function acceptInstalledNativeCli(directory: string) {
   const source = checkoutState(repository);
   requireNativeCliCiInputs(process.env, source);
   const manifest = await verifyNativeCliRelease(directory);
@@ -84,21 +92,22 @@ export async function acceptInstalledNativeCli(directory) {
   const transport = await stageLockedClientTransport(transportCache, transportDirectory);
   const env = publicConsumerEnvironment(process.env, consumer);
   await mkdir(env.HOME); await mkdir(env.TMPDIR);
-  const records = [], registry = await openReleaseTestRegistry([{directory, manifest}, {
+  const records: CommandRecord[] = [], registry = await openReleaseTestRegistry([{directory, manifest}, {
     directory: transportDirectory, manifest: {packages: [transport]},
   }]);
-  const save = body => writeFile(join(directory, 'installed-ci.json'), `${JSON.stringify(body, null, 2)}\n`);
-  const run = async (command, args, options = {}) => {
+  const save = (body: unknown) => writeFile(join(directory, 'installed-ci.json'), `${JSON.stringify(body, null, 2)}\n`);
+  const run = async (command: string, args: string[], options: CommandOptions = {}) => {
     try {
       const record = await runNativeInstallCommand(command, args, {cwd: consumer, env, ...options});
       records.push(record); await save({source: source.revision, status: 'running', consumer, records});
       return record;
     } catch (failure) {
-      if (failure?.commandRecord) records.push(failure.commandRecord);
+      if ((failure as {commandRecord?: CommandRecord} | undefined)?.commandRecord)
+        records.push((failure as {commandRecord: CommandRecord}).commandRecord);
       throw failure;
     }
   };
-  let receipt, failure, rejected = false;
+  let receipt: object | undefined, failure: unknown, rejected = false;
   try {
     Object.assign(env, {npm_config_registry: registry.url, NO_PROXY: '127.0.0.1,localhost'});
     await writeFile(env.npm_config_userconfig, `registry=${registry.url}\n@actql:registry=${registry.url}\n`);
@@ -126,8 +135,8 @@ export async function acceptInstalledNativeCli(directory) {
           if (existing) {
             assert.deepEqual(await readdir(target), []);
             const after = await stat(target);
-            assert.equal(after.ino, before.ino); assert.equal(after.mode, before.mode);
-            assert.equal(after.mtimeMs, before.mtimeMs);
+            assert.equal(after.ino, before!.ino); assert.equal(after.mode, before!.mode);
+            assert.equal(after.mtimeMs, before!.mtimeMs);
           } else await assert.rejects(stat(target), {code: 'ENOENT'});
         }
       }
@@ -224,7 +233,7 @@ export async function acceptInstalledNativeCli(directory) {
     rejected = true;
   }
   if (rejected) {
-    await save({source: source.revision, status: 'failed', consumer, error: failure?.message, records});
+    await save({source: source.revision, status: 'failed', consumer, error: (failure as Error | undefined)?.message, records});
     throw failure;
   }
   // A receipt is successful only after every owned resource has closed.
@@ -232,7 +241,7 @@ export async function acceptInstalledNativeCli(directory) {
   scratch.passed();
 }
 
-export async function runNativeCliInstalledCi(output) {
+export async function runNativeCliInstalledCi(output: string) {
   requireNativeCliCiInputs(process.env, checkoutState(repository));
   const destination = resolve(output);
   await mkdir(destination);
