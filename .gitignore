@@ -4623,3 +4623,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/native-private-host-fixture.test.mjs
 /scripts/native-private-host-fixture.test.d.mts
+
+/scripts/fixtures/installed-node-guide.mjs
+/scripts/fixtures/installed-node-guide.d.mts
