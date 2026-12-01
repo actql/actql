@@ -8,9 +8,9 @@ import { generatedObservers } from './capacity/instrument.mjs';
 import { auditCustody, auditCustodyMutations, custodyInput, custodyCleanupStep, custodyOverlay, custodyDirectory } from './capacity/parent-control/custody.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-function fixture(target = 'js', mode = 'normal') {
-  const entries = new Map();
-  const read = path => entries.get(path) ?? readFileSync(join(root, path));
+function fixture(target: Parameters<typeof auditCustody>[1] = 'js', mode: Parameters<typeof auditCustody>[2] = 'normal') {
+  const entries = new Map<string, Buffer>();
+  const read = (path: string) => entries.get(path) ?? readFileSync(join(root, path));
   const current = snapshot(root);
   const { overlay, fixture: sourceFixture, variable } = custodyOverlay(read, mode);
   const overlays = Object.fromEntries(Object.entries({ ...generatedObservers, ...overlay }).map(([p, code]) => [p, hash(code)]));
@@ -42,8 +42,8 @@ function fixture(target = 'js', mode = 'normal') {
   entries.set('test-input.json', Buffer.from(JSON.stringify(custodyInput())));
   entries.set('test-fixture.mbt', Buffer.from(overlay[sourceFixture]));
   entries.set('test.log', Buffer.from(log)); entries.set(archive, binary);
-  const report = { version: 'actql-relation-custody/0.1', target, mode, source: current,
-    toolchain: JSON.parse(read('toolchain.json')), overlays,
+  const report: Parameters<typeof auditCustody>[0] = { version: 'actql-relation-custody/0.1', target, mode, source: current,
+    toolchain: JSON.parse(read('toolchain.json') as unknown as string), overlays,
     executedSource: { sources: exact, digest: hash(JSON.stringify(exact)) },
     command: ['moon', 'test', sourceFixture, '--target', target, '--deny-warn'], exit: 0,
     inputVariable: variable, inputPath: 'test-input.json', fixturePath: 'test-fixture.mbt',
@@ -52,13 +52,13 @@ function fixture(target = 'js', mode = 'normal') {
     physicalGcCompletion: false, completeAllocationUpper: false, prematureReleaseCandidate: false };
   return { report, current, read, entries };
 }
-for (const target of ['js', 'wasm', 'native']) for (const mode of ['normal', 'pending', 'success']) {
+for (const target of ['js', 'wasm', 'native'] as const) for (const mode of ['normal', 'pending', 'success'] as const) {
   test(`custody auditor accepts internally bound ${target}/${mode} records`, () => {
     const f = fixture(target, mode);
     assert.equal(auditCustody(f.report, target, mode, f.current, f.read).target, target);
   });
 }
-for (const target of ['js', 'wasm']) {
+for (const target of ['js', 'wasm'] as const) {
   test(`custody auditor rejects a whole consistent native record requested as ${target}`, () => {
     const f = fixture('native');
     assert.throws(() => auditCustody(f.report, target, 'normal', f.current, f.read), /target differs/);
@@ -92,7 +92,7 @@ for (const [name, mutate] of [
   }],
   ['pending observation moved to explicit retry', log => log.replace('ACTQL_CUSTODY_RETRY:false\n', '')
     .replace('ACTQL_CUSTODY_RETRY:error\n', 'ACTQL_CUSTODY_RETRY:false\nACTQL_CUSTODY_RETRY:error\n')],
-]) test(`successful completion custody rejects ${name}`, () => {
+] satisfies [string, (log: string) => string][]) test(`successful completion custody rejects ${name}`, () => {
   const f = fixture('js', 'success'), log = mutate(f.read('test.log').toString());
   f.entries.set('test.log', Buffer.from(log)); f.report.logDigest = hash(log);
   assert.throws(() => auditCustody(f.report, 'js', 'success', f.current, f.read));
@@ -115,7 +115,7 @@ for (const [name, mutate] of [
     const input = custodyInput(); input.case.steps[0].op = 'select';
     f.entries.set('test-input.json', Buffer.from(JSON.stringify(input)));
   }],
-]) {
+] satisfies [string, (value: ReturnType<typeof fixture>) => void][]) {
   test(`custody auditor rejects ${name}`, () => {
     const f = fixture(); mutate(f);
     assert.throws(() => auditCustody(f.report, 'js', 'normal', f.current, f.read));
@@ -123,8 +123,8 @@ for (const [name, mutate] of [
 }
 
 function mutationFixture() {
-  const entries = new Map();
-  const read = path => entries.get(path) ?? readFileSync(join(root, path));
+  const entries = new Map<string, Buffer>();
+  const read = (path: string) => entries.get(path) ?? readFileSync(join(root, path));
   const current = snapshot(root);
   const site = 'src/physical_strategy_host/task_execution.mbt', code = read(site).toString();
   const variants = [
@@ -156,7 +156,7 @@ for (const [name, patch] of [
     f.entries.set(f.records[1].logPath, Buffer.from(log)); f.records[1].logDigest = hash(log);
   }],
   ['normal success counted as mutation detection', f => { f.records[1].exit = 0; }],
-]) test(`custody mutation audit rejects ${name}`, () => {
+] satisfies [string, (value: ReturnType<typeof mutationFixture>) => void][]) test(`custody mutation audit rejects ${name}`, () => {
   const f = mutationFixture(); patch(f);
   assert.throws(() => auditCustodyMutations(f.records, f.current, f.read));
 });
@@ -165,9 +165,9 @@ test('custody modes select the checked cancellation and final-completion owners'
   assert.equal(custodyCleanupStep('normal'), 1);
   assert.equal(custodyCleanupStep('pending'), 1);
   assert.equal(custodyCleanupStep('success'), 2);
-  const read = path => readFileSync(join(root, path));
+  const read = (path: string) => readFileSync(join(root, path));
   const selected = 'src/connectors/local/selected_relation_provider.mbt';
-  for (const [mode, step] of [['normal', 1], ['pending', 1], ['success', 2]]) {
+  for (const [mode, step] of [['normal', 1], ['pending', 1], ['success', 2]] as const) {
     const {overlay,fixture: path}=custodyOverlay(read, mode);
     const code = overlay[selected];
     // The corpus's three-field output is independent of its two-column import
@@ -187,7 +187,7 @@ for (const [name, change] of [
   ['only intermediate DISTINCT cleanup', log => log.replaceAll(/ACTQL_CUSTODY_CLEANUP:2:(?:before|after)\n/g, '')],
   ['duplicate selected cleanup', log => log.replace('ACTQL_CUSTODY_CLEANUP:2:before\n',
     'ACTQL_CUSTODY_CLEANUP:2:before\nACTQL_CUSTODY_CLEANUP:2:before\n')],
-]) test(`successful custody refuses ${name} even with a consistent log digest`, () => {
+] satisfies [string, (log: string) => string][]) test(`successful custody refuses ${name} even with a consistent log digest`, () => {
   const f = fixture('js', 'success'), log = change(f.read('test.log').toString());
   f.entries.set('test.log', Buffer.from(log)); f.report.logDigest = hash(log);
   assert.throws(() => auditCustody(f.report, 'js', 'success', f.current, f.read));
@@ -202,7 +202,7 @@ for (const [name, mutate] of [
   ['detached driver request', log => log.replace('"working":16384', '"working":16385')],
   ['detached reservation before growth', log => log.replace('"before":100,"after":16484', '"before":99,"after":16483')],
   ['resize outside finalization', log => {
-    const row = log.match(/^ACTQL_CUSTODY_TASK_GROWTH:.*\n/m)[0];
+    const row = log.match(/^ACTQL_CUSTODY_TASK_GROWTH:.*\n/m)![0];
     return row + log.replace(row, '');
   }],
   ['duplicated constructor resize', log => log.replace(/^(ACTQL_CUSTODY_TASK_GROWTH:.*\n)/m, '$1$1')],
@@ -210,7 +210,7 @@ for (const [name, mutate] of [
   ['missing driver constructor', log => log.replace(/^ACTQL_CUSTODY_DRIVER_GROWTH:.*\n/m, '')],
   ['different workspace debt', log => log.replace('"metadata":0', '"metadata":1')],
   ['missing constructor boundary', log => log.replace('ACTQL_CUSTODY_FINALIZATION:before\n', '')],
-]) test(`successful custody rejects ${name} with a recomputed log digest`, () => {
+] satisfies [string, (log: string) => string][]) test(`successful custody rejects ${name} with a recomputed log digest`, () => {
   const f = fixture('js', 'success'), log = mutate(f.read('test.log').toString());
   f.entries.set('test.log', Buffer.from(log)); f.report.logDigest = hash(log);
   assert.throws(() => auditCustody(f.report, 'js', 'success', f.current, f.read));

@@ -8,8 +8,8 @@ import {inspectDriverRetirement} from './driver-retirement-inspect.mjs';
 import {snapshot,hash} from '../../inventory.mjs';
 import {omitUnselectedTests,helperCompilation,helperImports,retirementCompilation,retirementPackageTargets,retirementJsOnlyFixtures} from './driver-retirement-compilation.mjs';
 const root = fileURLToPath(new URL('../../../../',import.meta.url));
-const read = p => readFileSync(root+p);
-const changed = (path, from, to, anchor) => {
+const read = (p: string) => readFileSync(root+p);
+const changed = (path: string, from: string, to: string, anchor?: string | string[]) => {
   const original = read(path).toString();
   const anchors = anchor === undefined ? [] : Array.isArray(anchor) ? anchor : [anchor];
   const body = anchors.reduce((source, entry) => blockAfter(source, entry), original);
@@ -19,7 +19,7 @@ const changed = (path, from, to, anchor) => {
     'Mutation must reach unique actual boundary');
   const replacement = body.replace(pattern,to);
   assert.equal(original.split(body).length, 2, "Mutation owner closure must be unique");
-  return p => p === path ? original.replace(body,replacement) : read(p);
+  return (p: string) => p === path ? original.replace(body,replacement) : read(p);
 };
 test('executed Native artifact excludes same-basename Darwin debug data and missing executable',()=>{
   const debug=retirementExecutable+'.dSYM/Contents/Resources/DWARF/query_integration.whitebox_test.exe';
@@ -77,7 +77,7 @@ for(const [name,from,to,anchor,reason] of [
     ['transfers.push(LocalManagedInputTransfer::', 'append: row =>'], /Current, transfer, grow, counter commit and append must stay inside the fence/],
   ['after-grow original bridge check omitted', 'physical_equal(current, bridge)',
     'true', ['transfers.push(LocalManagedInputTransfer::', 'append: row =>'], /Original import calculation\/current\/bridge checks/],
-]) test('import mutation source rejects '+name,()=>{
+] satisfies [string, string, string, string | string[] | undefined, RegExp][]) test('import mutation source rejects '+name,()=>{
   assert.throws(()=>checkDriverRetirementSource(changed(driverPath,from,to,anchor)),reason);
 });
 
@@ -91,7 +91,7 @@ for(const [name,from,to,anchor,reason] of [
     ['retained_transfers.push(','begin: fn()'],/Retained import begin\/finish/],
   ['retained finish permits mutation','!import_mutating.val','true',
     ['retained_transfers.push(','finish: fn()'],/Retained import begin\/finish/],
-]) test('retained import source rejects '+name,()=>{
+] satisfies [string, string, string, string[], RegExp][]) test('retained import source rejects '+name,()=>{
   assert.throws(()=>checkDriverRetirementSource(changed(driverPath,from,to,anchor)),reason);
 });
 
@@ -122,7 +122,7 @@ test('completed scratch cannot acknowledge cleanup or discard original hooks',()
   assert.equal(original.split(branch).length,2, 'Completed scratch branch must be unique');
   for (const replacement of ['return Ok(true)', 'execution.hooks = None\nreturn Ok(false)']) {
     const replaced=branch.slice(0,-ending.length)+'\n    '+replacement+'\n  }';
-    const mutated=path=>path===strategyPath?original.replace(branch,replaced):read(path);
+    const mutated=(path: string)=>path===strategyPath?original.replace(branch,replaced):read(path);
     assert.throws(()=>checkDriverRetirementSource(mutated));
   }
 });
@@ -170,7 +170,7 @@ test('Native fixture projection retains both original JS-only targets and native
   assert.equal(projected.replace(added,clause),original);
   for(const path of retirementJsOnlyFixtures) {
     const name=path.split('/').at(-1);
-    for(const changed of [original.replace(name,'unknown_wbtest.mbt'),
+    for(const changed of [original.replace(name!,'unknown_wbtest.mbt'),
       original.replace(`"${name}": [ "js" ]`,`"${name}": [ "native" ]`),
       original.replace(clause,clause+'\n'+clause)]) {
       assert.throws(()=>retirementPackageTargets(changed),/Changed reviewed query fixture targets/);
@@ -182,12 +182,12 @@ test('Native fixture projection keeps both compiler-excluded JS files and refuse
   const pkg='src/query_integration/moon.pkg',fixture='src/query_integration/driver_retirement_native_wbtest.mbt';
   const host='src/query_integration/host_wbtest.mbt',unknown='src/query_integration/unreviewed_wbtest.mbt';
   const js='#external\npriv type Loader\nextern "js" fn load() -> Loader = "load"\n';
-  const sources={[host]:'fn run_current_host_graph_relation_path() {}\n',
+  const sources: Record<string, string>={[host]:'fn run_current_host_graph_relation_path() {}\n',
     ...Object.fromEntries(retirementJsOnlyFixtures.map(path=>[path,js]))};
   const originalPkg=read(pkg).toString();
   const source={sources:Object.fromEntries(Object.entries(sources).map(([path,text])=>[path,hash(text)]))};
-  const overlay={[pkg]:retirementPackageTargets(originalPkg),[fixture]:'test { run_current_host_graph_relation_path() }'};
-  const reader=path=>path===pkg?originalPkg:sources[path];
+  const overlay: Record<string, string>={[pkg]:retirementPackageTargets(originalPkg),[fixture]:'test { run_current_host_graph_relation_path() }'};
+  const reader=(path: string)=>path===pkg?originalPkg:sources[path];
   const result=retirementCompilation(reader,source,overlay);
   for(const path of retirementJsOnlyFixtures) {
     assert.equal(overlay[path],js);
@@ -197,7 +197,7 @@ test('Native fixture projection keeps both compiler-excluded JS files and refuse
       {[pkg]:retirementPackageTargets(originalPkg),[fixture]:overlay[fixture],[path]:''}),
       /Changed compiler-excluded JS fixture/);
   }
-  const extra={...sources,[unknown]:js};
+  const extra: Record<string, string>={...sources,[unknown]:js};
   const extraSource={sources:{...source.sources,[unknown]:hash(js)}};
   assert.throws(()=>retirementCompilation(path=>path===pkg?originalPkg:extra[path],extraSource,
     {[pkg]:retirementPackageTargets(originalPkg),[fixture]:overlay[fixture]}),/Unsupported helper declaration #/);
@@ -319,8 +319,8 @@ for (const [name,path,from,to,anchor] of [
 function records() {
   return ['current_filter','current_edge_filter'].flatMap((variant,i)=> {
     const root=String(100+i),provider=String(900+i);
-    const rootRecord=(phase,p)=>'ACTQL_DRIVER_ROOT:'+JSON.stringify({task:phase >= 2 ? 0 : 3,phase,root,rootRequestedBytes:16,provider:p});
-    const ledger=(phase,execution)=>'ACTQL_DRIVER_LEDGER:'+JSON.stringify({phase,execution,retention:20,held:phase==='pending'?40:24,transfer:0,retiredHoldingBytes:16,liveOutputBytes:20});
+    const rootRecord=(phase: number,p: string | null)=>'ACTQL_DRIVER_ROOT:'+JSON.stringify({task:phase >= 2 ? 0 : 3,phase,root,rootRequestedBytes:16,provider:p});
+    const ledger=(phase: string,execution: number)=>'ACTQL_DRIVER_LEDGER:'+JSON.stringify({phase,execution,retention:20,held:phase==='pending'?40:24,transfer:0,retiredHoldingBytes:16,liveOutputBytes:20});
     return ['ACTQL_DRIVER_CASE:'+variant,rootRecord(0,null),rootRecord(1,provider),
       rootRecord(2,provider),rootRecord(2,provider),ledger('pending',100),rootRecord(3,null),
       ledger('cleaned',60),rootRecord(4,null),ledger('repeated',60),'ACTQL_DRIVER_CASE_DONE:'+variant];
@@ -343,6 +343,6 @@ for (const [name,mutate] of [
   ['missing original holding quote',a=>{a[5]=a[5].replace(',"retiredHoldingBytes":16','');}],
   ['missing second Host completion',a=>{a.pop();}],
   ['wrong ABI extent',a=>{a[1]=a[1].replace('"rootRequestedBytes":16','"rootRequestedBytes":24');}],
-]) test('observation rejects '+name,()=>{
+] satisfies [string, (lines: string[]) => void][]) test('observation rejects '+name,()=>{
   const a=records();mutate(a);assert.throws(()=>inspectDriverRetirement(a.join('\n')));
 });

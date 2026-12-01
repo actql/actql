@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {inspectScalarCode, scalarSites, providerSymbolText, nativeArtifactPath} from './provider-callback-code.mjs';
 import {inspectProviderConstructionPoint} from './provider-construction.mjs';
@@ -7,18 +7,18 @@ import {dirname, join} from 'node:path';
 import {tmpdir} from 'node:os';
 
 // Synthetic file transport only; no object is loaded and no Native tool runs.
-function relocatedNativeInput(t) {
+function relocatedNativeInput(t: TestContext) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'actql-native-input-path-')));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const path='.artifacts/relation-pipeline/current-chain-native/code/original.o';
   const physical=join(root,'extracted/code/original.o'),bytes=Buffer.from([0,255,128,1]);
   mkdirSync(dirname(physical),{recursive:true});writeFileSync(physical,bytes);
-  const read=selected=>{assert.equal(selected,path);return readFileSync(physical);};
+  const read=(selected: string)=>{assert.equal(selected,path);return readFileSync(physical);};
   return {root,path,physical,bytes,read};
 }
 test('Native tool input resolves the same relocated original without a producer-root copy',t=>{
   const f=relocatedNativeInput(t),producer=join(f.root,'absent-producer');let calls=0;
-  Object.defineProperty(f.read,'resolveArtifact',{value:function(path){
+  Object.defineProperty(f.read,'resolveArtifact',{value:function(path: string){
     assert.equal(this,f.read);assert.equal(path,f.path);calls++;return f.physical;
   }});
   assert.equal(nativeArtifactPath(producer,f.read,f.path),f.physical);
@@ -47,7 +47,7 @@ test('Native tool input refuses malformed own resolvers without invoking accesso
   const f=relocatedNativeInput(t);
   for(const descriptor of [{value:undefined},{value:1},{value:()=>undefined},
     {get(){assert.fail('Resolver getter must not run');}}]) {
-    const read=path=>f.read(path);Object.defineProperty(read,'resolveArtifact',descriptor);
+    const read=(path: string)=>f.read(path);Object.defineProperty(read,'resolveArtifact',descriptor);
     assert.throws(()=>nativeArtifactPath(f.root,read,f.path),/Invalid Native artifact/);
   }
 });
@@ -133,7 +133,7 @@ const read = retainedConstructionFixtureRead;
 const constructionFacts = () => [{...facts()[0], kind:'provider construction observation',
   providers:11, records:11, arraySlots:11, callbacks:24, defaultArrays:1,
   indexedBytes:1504, unclassifiedCaptures:0}];
-const constructionCode = f => inspectScalarCode(f,symbols,object,linked);
+const constructionCode = (f: ReturnType<typeof constructionFacts>) => inspectScalarCode(f,symbols,object,linked);
 const point = (f=constructionFacts(),code=constructionCode(f)) =>
   inspectProviderConstructionPoint(f,code,read,'native',{retained:true});
 
@@ -153,7 +153,7 @@ test('independent code evidence closes only the same finite constructor point',(
 });
 test('equal byte totals and callback counts cannot join different observations',()=>{
   for(const change of [f=>f[0].scalarCodes[0].identity='5678',
-    f=>f[0].scalarCodes[0].codeDelta='-8159',f=>f[0].callbacks--]) {
+    f=>f[0].scalarCodes[0].codeDelta='-8159',f=>f[0].callbacks--] satisfies ((facts: ReturnType<typeof constructionFacts>) => unknown)[]) {
     const f=constructionFacts(),code=constructionCode(f);change(f);
     assert.throws(()=>point(f,code),/Different constructor observation input/);
   }
@@ -165,7 +165,7 @@ test('incomplete extents or altered sums cannot be supplied as the audited point
   for(const change of [c=>c.observations.pop(),c=>c.observations[0].callbacks=[],
     c=>c.observations[0].callbacks[0].identity='5678',c=>c.observations[0].indexedRequestedBytes++,
     c=>c.observations[0].callbacks[0].requestedBytes++,c=>c.observations[0].scalarRequestedBytes++,
-    c=>c.observations[0].pointRequestedBytes++,c=>c.maxPointRequestedBytes++]) {
+    c=>c.observations[0].pointRequestedBytes++,c=>c.maxPointRequestedBytes++] satisfies ((code: ReturnType<typeof constructionCode>) => unknown)[]) {
     const f=constructionFacts(),code=constructionCode(f);change(code);
     assert.throws(()=>point(f,code));
   }
@@ -177,7 +177,8 @@ test('indexed and scalar components must fit the envelope together',()=>{
 test('count-only or stronger-scope claims cannot close compiled point correspondence',()=>{
   for(const change of [c=>c.scalarAllocationRequestsEstablished=false,
     c=>c.scalarPayloadBytesMeasured=true,c=>c.completeConstructorLifetimeUpper=true,
-    c=>c.completeParentUpper=true,c=>c.completePipelineUpper=true]) {
+    c=>c.completeParentUpper=true,c=>c.completePipelineUpper=true] satisfies ((code: Record<
+      'scalarAllocationRequestsEstablished' | 'scalarPayloadBytesMeasured' | 'completeConstructorLifetimeUpper' | 'completeParentUpper' | 'completePipelineUpper', boolean>) => unknown)[]) {
     const f=constructionFacts(),code=constructionCode(f);change(code);
     assert.throws(()=>point(f,code));
   }

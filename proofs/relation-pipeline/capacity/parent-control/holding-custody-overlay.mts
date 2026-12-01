@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {checkHoldingCustodySource} from './holding-custody-source.mjs';
-export const holdingTemporary = ['src/physical_resources/holding_custody_native.mbt', 'src/physical_strategy_host/holding_custody_native.mbt'];
-export const holdingPaths = ['src/physical_resources/moon.pkg', 'src/physical_strategy_host/moon.pkg'];
-const once = (s, from, to) => {
+export const holdingTemporary: readonly string[] = ['src/physical_resources/holding_custody_native.mbt', 'src/physical_strategy_host/holding_custody_native.mbt'];
+export const holdingPaths: readonly string[] = ['src/physical_resources/moon.pkg', 'src/physical_strategy_host/moon.pkg'];
+const once = (s: string, from: string, to: string) => {
   assert.equal(s.split(from).length, 2, 'Changed holding observation attachment');
   return s.replace(from, to);
 };
-export function holdingCustodyOverlay(read, overlay) {
+export function holdingCustodyOverlay(read: Parameters<typeof checkHoldingCustodySource>[0], overlay: Record<string, string>): void {
   checkHoldingCustodySource(read);
   const path = 'src/query_integration/graph_host_custody_wbtest.mbt';
   let host = overlay[path];
-  const observe = phase => `  println(@strategy.native_holding_custody_observation(run, 4, custody_token, filtered, "${phase}"))\n`;
+  const observe = (phase: string) => `  println(@strategy.native_holding_custody_observation(run, 4, custody_token, filtered, "${phase}"))\n`;
   host = once(host, '  let second_live = Ref(true)\n  let mut closed_parent_bytes',
     '  let custody_token = @strategy.native_holding_custody_token(run, 4, filtered).unwrap()\n  let second_live = Ref(true)\n  let mut closed_parent_bytes');
   // The first consumer has already returned its own allocation here. Compare

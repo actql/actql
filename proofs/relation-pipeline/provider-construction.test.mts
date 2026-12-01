@@ -13,12 +13,12 @@ import {retainedConstructionFixtureRead} from './fixtures/retained-construction-
 const reconstructedRead = retainedConstructionFixtureRead;
 // Boundary-specific laws below refer to the independently pinned final Graph
 // variant, not the older generated premise in the Calendar reverse-delta proof.
-const read = path => path === 'src/execution_relation/generated_sequence.mbt'
+const read = (path: string) => path === 'src/execution_relation/generated_sequence.mbt'
   ? execFileSync('git', ['--no-replace-objects', 'show',
     `2bff752cb0eef171aa8f7ba614b301e052b7dff3:${path}`],
     {cwd: fileURLToPath(new URL('../../', import.meta.url))})
   : reconstructedRead(path);
-const inspectProviderConstruction = (facts, read, target) => inspectConstruction(facts, read, target, {retained: true});
+const inspectProviderConstruction = (facts: Parameters<typeof inspectConstruction>[0], read: Parameters<typeof inspectConstruction>[1], target: string) => inspectConstruction(facts, read, target, {retained: true});
 // Synthetic admission tests, separate from the archived real native reader.
 const fact = () => ({ kind: 'provider construction observation', providers: 11,
   records: 11, arraySlots: 11, callbacks: 30, defaultArrays: 1, indexedBytes: 1504,
@@ -62,7 +62,7 @@ test('scalar callback counts never become measured extents or a complete byte gu
 // The actual recipe-introduction sources remain the review baseline. These
 // checks distinguish the reviewed source changes from arbitrary digest refresh.
 const recipeIntroduction = '58fd19eade59cf3bcbf6a859c9821471346e3b41';
-const historical = (path, revision = recipeIntroduction) => execFileSync('git', ['--no-replace-objects', 'show',
+const historical = (path: string, revision = recipeIntroduction) => execFileSync('git', ['--no-replace-objects', 'show',
   `${revision}:${path}`], {cwd:fileURLToPath(new URL('../../',import.meta.url))});
 test('input-only support changes only the exact acceptance and execution branches', () => {
   const path = 'src/connectors/local/selected_relation_provider.mbt';
@@ -97,7 +97,7 @@ test('retained historical lifecycle review changes only cleanup completion and d
   assert.equal(bound.completePipelineUpper, false);
 });
 test('all eleven candidate providers retain exact constructor grounds through cleanup completion adaptation', () => {
-  const recipe = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json'));
+  const recipe = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json') as unknown as string);
   assert.equal(recipe.providers.length, 11);
   for (const provider of recipe.providers.slice(1)) {
     const source = read(provider.path).toString();
@@ -256,7 +256,7 @@ test('historical reviewed Graph rejection branches and traversal ledger preserve
   // The new ledger belongs to the prepared configuration, not to the eleven
   // candidate factories or the retained parent-core component. Its allocation
   // and old/new lifetime overlap remain explicit unresolved census obligations.
-  const replaceOnce = (text, from, to) => {
+  const replaceOnce = (text: string, from: string, to: string) => {
     assert.equal(text.split(from).length, 2, 'Changed reviewed traversal ledger premise');
     return text.replace(from, to);
   };
@@ -353,12 +353,12 @@ test('retained historical construction does not accept a historical pin as a cur
   assert.equal(hash(oldRecipe), constructionSourceReview.originalRecipeDigest);
   assert.throws(() => providerConstructionBound(p => p === recipe ? oldRecipe : read(p)),
     /Changed current provider recipe/);
-  const current = JSON.parse(read(recipe));
+  const current = JSON.parse(read(recipe) as unknown as string);
   const bound = providerConstructionBound(read);
   assert.equal(current.providers[0].sourceDigest, bound.sourceReview.selectedDigest);
   assert.equal(current.sourcePremises['src/connectors/local/managed_provider.mbt'], bound.sourceReview.managedDigest);
   assert.equal(bound.sourceReview.recipeDigest, hash(read(recipe)));
-  const changed = JSON.parse(read(recipe));
+  const changed = JSON.parse(read(recipe) as unknown as string);
   changed.bounds.callbackReferenceCaptures++;
   assert.throws(() => providerConstructionBound(p => p === recipe ? Buffer.from(JSON.stringify(changed)) : read(p)),
     /Changed current provider recipe/);
@@ -416,7 +416,7 @@ for(const [name,path,normalizer,from,to] of [
     '      | @lower.CompletedProducerBoundary(_) => false','      | @lower.CompletedProducerBoundary(_) => true'],
   ['missing completed-producer exclusion','src/execution_relation/generated_sequence.mbt',generatedBeforeBoundaryExclusions,
     '      | @lower.SerializationBoundary(_)\n',''],
-]) test('boundary source review rejects '+name,()=>{
+] satisfies [string, string, (source: string) => string, string, string][]) test('boundary source review rejects '+name,()=>{
   const source=read(path).toString();assert.equal(source.split(from).length,2);
   assert.throws(()=>normalizer(source.replace(from,to)),/reviewed representation delta/);
 });

@@ -4,8 +4,22 @@ import {parseTestExecution} from '../../../../scripts/test-execution.mjs';
 import {retirementOverlay,retirementExecutable} from './driver-retirement-overlay.mjs';
 import {inspectDriverRetirement} from './driver-retirement-inspect.mjs';
 import {inspectHoldingCustody} from './holding-custody-inspect.mjs';
+import type {checkNativeRuntime} from '../backing/source.mjs';
 
-export function acceptDriverRetirement(receipt, {root, revision, runtime, read,holdingCustody=false}) {
+type Source = ReturnType<typeof snapshot>;
+type Runtime = ReturnType<typeof checkNativeRuntime>;
+type Archived = {path: string; digest: string};
+export type DriverRetirementReceipt = {version: string; authority: string; reuseAuthorized: boolean; revision: string;
+  target: string; exit: number | null; restored: boolean; holdingCustody: boolean; source: Source; runtime: Runtime;
+  boundary: ReturnType<typeof retirementOverlay>['boundary']; buildIdentity: string;
+  executedSource: Source; log: Archived; binaries: Record<string, Archived>};
+type DriverRetirementInput = {root: string; revision: string; runtime: Runtime; read(path: string): Buffer; holdingCustody?: boolean};
+type DriverRetirementAcceptance = {version: string; revision: string; sourceDigest: string; receiptValueDigest: string;
+  execution: ReturnType<typeof parseTestExecution>['counts']; observation: ReturnType<typeof inspectDriverRetirement>;
+  holdingCustody?: ReturnType<typeof inspectHoldingCustody>; reuseAuthorized: false};
+
+export function acceptDriverRetirement(receipt: DriverRetirementReceipt,
+  {root, revision, runtime, read,holdingCustody=false}: DriverRetirementInput): DriverRetirementAcceptance {
   assert.equal(receipt.version, 'actql-native-driver-retirement/0.1');
   assert.equal(receipt.authority, 'local Native finite correspondence; no Actions identity');
   assert.equal(receipt.reuseAuthorized, false);

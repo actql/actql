@@ -15,8 +15,8 @@ import {adoptedConstructionFixtureRead} from '../../fixtures/retained-constructi
 
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = 'proofs/relation-pipeline/capacity/parent-control/';
-const read = path => readFileSync(new URL('../../../../' + path, import.meta.url));
-const historicalProfile = JSON.parse(read(directory + 'provider-construction.json'));
+const read = (path: string) => readFileSync(new URL('../../../../' + path, import.meta.url));
+const historicalProfile = JSON.parse(read(directory + 'provider-construction.json') as unknown as string);
 const selectedPath = 'src/connectors/local/selected_relation_provider.mbt';
 const managedPath = 'src/connectors/local/managed_provider.mbt';
 const generatedPath = 'src/execution_relation/generated_sequence.mbt';
@@ -38,7 +38,7 @@ test('archived constructor review retains its authenticated historical preimages
   for (const entry of currentConstructionReview.sources) {
     // Actual retained Git bytes are independent of the literal reversal.
     const gitBytes = execFileSync('git', ['--no-replace-objects', 'show',
-      `${entry.previousRevision}:${entry.path}`], {cwd: root});
+      `${(entry as typeof entry & {previousRevision: string}).previousRevision}:${entry.path}`], {cwd: root});
     assert.equal(hash(gitBytes), entry.previousSha256);
     assert.equal(historicalConstructionSource(beforeAdoptedConstructionSource(
       adoptedConstructionFixtureRead(entry.path).toString(), entry.path), entry), gitBytes.toString());
@@ -112,7 +112,7 @@ test('unrelated runtime helpers retain complete source provenance without changi
     [managedPath, source => source + '\n///|\nfn unrelated_runtime_helper() -> Int {\n  0\n}\n'],
     [generatedPath, source => source + '\n///|\nfn unrelated_runtime_helper() -> Int {\n  0\n}\n'],
     [managedPath, source => source.replace('    reported_work: Ok(0L),', '    reported_work: Ok(0L + 0L),')],
-  ]) {
+  ] satisfies [string, (source: string) => string][]) {
     const original = read(path).toString();
     const changed = change(original);
     assert.notEqual(changed, original);
@@ -158,8 +158,8 @@ test('current construction requires no historical recipe, review or Git source',
     return read(file);
   });
   assert.equal(bound.bytes, 2552);
-  assert.equal(bound.sourceReview.historicalSourceReview, undefined);
-  assert.equal(bound.sourceReview.retainedSourceReview, undefined);
+  assert.equal((bound.sourceReview as {historicalSourceReview?: unknown}).historicalSourceReview, undefined);
+  assert.equal((bound.sourceReview as {retainedSourceReview?: unknown}).retainedSourceReview, undefined);
 });
 
 test('literal reversal refuses omitted or changed historical preimages', () => {

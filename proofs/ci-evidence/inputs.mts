@@ -61,8 +61,9 @@ export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
   // Current authored inventory and the historical evidence inputs it supersedes.
-  authoredDigest: '8ddacf10312888d4a454981f5de8a029de9ae21642e67a659d7dfe286e8f6d57',
+  authoredDigest: '110dbc759899b87d3b6d90d71de2c579b2fc10c6e53643fcce283759a977e61c',
   previousAuthoredDigests: Object.freeze([
+    '8ddacf10312888d4a454981f5de8a029de9ae21642e67a659d7dfe286e8f6d57',
     'c82be0cb947df548080ccd32b8a1a1d08918dec2292118682643535d8d27f537',
     '5fd840b79fad396dd798e53ab73d4818d82c638ed62d9830046da589f9cfa647',
     '9b05b757c2e92014cf8de0be746ebc8bf8e993a822c520c0f69b07ae6d1f070e',

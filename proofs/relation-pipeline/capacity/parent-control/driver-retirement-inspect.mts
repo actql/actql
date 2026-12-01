@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict';
 const variants = ['current_filter', 'current_edge_filter'];
-const fields = ['execution', 'retention', 'held', 'transfer'];
-const holdingFields = ['retiredHoldingBytes', 'liveOutputBytes'];
-const address = value => typeof value === 'string' && /^[1-9][0-9]*$/.test(value);
+const fields = ['execution', 'retention', 'held', 'transfer'] as const;
+const holdingFields = ['retiredHoldingBytes', 'liveOutputBytes'] as const;
+const address = (value: unknown) => typeof value === 'string' && /^[1-9][0-9]*$/.test(value);
+
+type RootObservation = {task: number; phase: number; root: string; rootRequestedBytes: number; provider: string | null};
+type DriverRoot = {root: string; started: boolean; cleared: boolean; pending: number; repeated: number; provider?: string};
+type LedgerObservation = {phase: string} & Record<(typeof fields)[number] | (typeof holdingFields)[number], number>;
+type HostCase = {variant: string; roots: Map<number, DriverRoot>; ledger: LedgerObservation[]};
+type DriverCaseSummary = {variant: string; driverRoots: number; delayedProviders: number;
+  rootRequestedBytes: number; pendingExecution: number; cleanedExecution: number};
+type DriverInspection = {cases: DriverCaseSummary[]; scope: string; wholePhysicalLifetimeUpper: false;
+  ledgerGenerationCorrespondence: false; physicalGCDestruction: false};
 
 // Addresses identify borrowed objects only within one fixture invocation.
 // Root clearing proves loss of this reference, not GC or reservation generation.
-export function inspectDriverRetirement(log) {
-  const cases = [];
-  let current;
+export function inspectDriverRetirement(log: string): DriverInspection {
+  const cases: HostCase[] = [];
+  let current: HostCase | undefined;
   for (const line of log.split('\n')) {
     if (line.startsWith('ACTQL_DRIVER_CASE:')) {
       assert(!current, 'Overlapping Host observations');
@@ -19,7 +28,7 @@ export function inspectDriverRetirement(log) {
       cases.push(current); current = undefined;
     } else if (line.startsWith('ACTQL_DRIVER_ROOT:')) {
       assert(current, 'Root outside actual Host case');
-      const r = JSON.parse(line.slice(18));
+      const r: RootObservation = JSON.parse(line.slice(18));
       assert(Number.isInteger(r.task) && r.task >= 0 && address(r.root));
       assert.equal(r.rootRequestedBytes, 16, 'Unreviewed Ref ABI');
       assert(r.provider === null || address(r.provider));
@@ -57,7 +66,7 @@ export function inspectDriverRetirement(log) {
       }
     } else if (line.startsWith('ACTQL_DRIVER_LEDGER:')) {
       assert(current, 'Ledger outside actual Host case');
-      const r = JSON.parse(line.slice(20));
+      const r: LedgerObservation = JSON.parse(line.slice(20));
       assert.equal(r.phase, ['pending', 'cleaned', 'repeated'][current.ledger.length]);
       for (const f of [...fields, ...holdingFields]) assert(Number.isSafeInteger(r[f]) && r[f] >= 0, 'Unrepresentable ledger observation');
       current.ledger.push(r);
@@ -78,7 +87,7 @@ export function inspectDriverRetirement(log) {
     assert(pending.retiredHoldingBytes > 0 && pending.liveOutputBytes > 0);
     assert.equal(cleaned.held, pending.held - pending.retiredHoldingBytes, 'Changed original task holding return');
     assert(cleaned.held >= pending.liveOutputBytes, 'Lost live output backing');
-    for (const f of ['retention', 'transfer', ...holdingFields]) assert.equal(cleaned[f], pending[f], 'Changed unrelated custody or original quote');
+    for (const f of ['retention', 'transfer', ...holdingFields] as const) assert.equal(cleaned[f], pending[f], 'Changed unrelated custody or original quote');
     for (const f of [...fields, ...holdingFields]) assert.equal(repeated[f], cleaned[f], 'Duplicate reservation return or changed quote');
     return {variant: c.variant, driverRoots: groups.length, delayedProviders: delayed.length,
       rootRequestedBytes: 16, pendingExecution: pending.execution, cleanedExecution: cleaned.execution};

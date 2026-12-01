@@ -1,10 +1,17 @@
 import assert from 'node:assert/strict';
-export const custodyPhases = ['acquired', 'parent-port-closed', 'consumer-completed', 'owner-cleaned', 'last-consumer-closed', 'duplicate-parent-close'];
-const flags = ['ownerMatches','available','resourcePresent','sameHolding','slotMatches','portLive','runningConsumer','outputAvailable'];
-const naturals = ['task','serial','reservationSerial','bytes','pins','children','schedulerGeneration','heldBytes'];
-export function inspectHoldingCustody(log) {
-  const cases = [];
-  let current;
+export const custodyPhases: readonly string[] = ['acquired', 'parent-port-closed', 'consumer-completed', 'owner-cleaned', 'last-consumer-closed', 'duplicate-parent-close'];
+const flags = ['ownerMatches','available','resourcePresent','sameHolding','slotMatches','portLive','runningConsumer','outputAvailable'] as const;
+const naturals = ['task','serial','reservationSerial','bytes','pins','children','schedulerGeneration','heldBytes'] as const;
+type HoldingObservation = {phase: string; outputBytes: number} &
+  Record<(typeof flags)[number], boolean> & Record<(typeof naturals)[number], number>;
+type HostCase = {variant: string; records: HoldingObservation[]};
+type HoldingCaseSummary = {variant: string; holdingSerial: number; reservationSerial: number;
+  outputBytes: number; phases: number; releasedOnce: boolean};
+type HoldingInspection = {scope: string; physicalGCDestruction: false; wholePhysicalLifetimeUpper: false; cases: HoldingCaseSummary[]};
+
+export function inspectHoldingCustody(log: string): HoldingInspection {
+  const cases: HostCase[] = [];
+  let current: HostCase | undefined;
   for (const line of log.split('\n')) {
     if (line.startsWith('ACTQL_DRIVER_CASE:')) {
       assert(!current,'Overlapping holding cases');
@@ -12,7 +19,7 @@ export function inspectHoldingCustody(log) {
       assert.equal(current.variant,['current_filter','current_edge_filter'][cases.length]);
     } else if (line.startsWith('ACTQL_HOLDING_CUSTODY:')) {
       assert(current,'Holding outside actual Host case');
-      const r=JSON.parse(line.slice('ACTQL_HOLDING_CUSTODY:'.length));
+      const r: HoldingObservation=JSON.parse(line.slice('ACTQL_HOLDING_CUSTODY:'.length));
       assert.equal(r.phase,custodyPhases[current.records.length],'Missing/reordered holding boundary');
       for (const f of flags) assert.equal(typeof r[f],'boolean','Missing actual flag '+f);
       for (const f of naturals) assert(Number.isSafeInteger(r[f]) && r[f]>=0,'Invalid holding observation '+f);
@@ -33,7 +40,7 @@ export function inspectHoldingCustody(log) {
       assert(acquired.bytes>0 && acquired.outputBytes===acquired.bytes,'Output allocation bytes do not correspond');
       assert(acquired.slotMatches && acquired.portLive,'Missing exact completion attachment');
       for (const r of c.records) {
-        for (const f of ['serial','reservationSerial','bytes']) assert.equal(r[f],acquired[f],'Replaced original holding '+f);
+        for (const f of ['serial','reservationSerial','bytes'] as const) assert.equal(r[f],acquired[f],'Replaced original holding '+f);
         assert(r.ownerMatches,'Foreign Ledger holding');
         assert.equal(r.pins,0,'Different retention path from unpinned child dependency');
       }

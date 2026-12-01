@@ -10,8 +10,10 @@ import {providerConstructionBound, retainedProviderConstructionBound, inspectPro
 import {adoptedConstructionReview, beforeAdoptedConstructionSource, retainedConstructionRead} from './capacity/parent-control/provider-construction-adopted-review.mjs';
 import {adoptedConstructionFixtureRead, retainedConstructionFixtureRead}
   from './fixtures/retained-construction-source.mjs';
+type ProviderProfile = {providers: {name: string; path: string; sourceDigest: string}[]};
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const read = path => readFileSync(new URL(`../../${path}`, import.meta.url));
+const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url));
 test('reviewed chain quote cannot discard a retained or unreclaimed suffix floor', () => {
   const source=read('src/connectors/local/selected_relation_provider.mbt').toString();
   for(const [from,to] of [
@@ -23,31 +25,31 @@ test('reviewed chain quote cannot discard a retained or unreclaimed suffix floor
   }
 });
 test('retained constructor fixtures bind every provider to its original source identity', () => {
-  const original = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json'));
+  const original: ProviderProfile = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction.json') as unknown as string);
   assert.equal(original.providers.length, 11);
   for (const provider of original.providers) {
     assert.equal(hash(retainedConstructionFixtureRead(provider.path)), provider.sourceDigest, provider.name);
   }
   for (const name of ['selected_relation_provider', 'append_provider', 'values_provider']) {
     const provider = original.providers.find(provider => provider.name === name);
-    assert.notEqual(hash(read(provider.path)), provider.sourceDigest, 'Current Source must not replace retained fixture input');
+    assert.notEqual(hash(read(provider!.path)), provider!.sourceDigest, 'Current Source must not replace retained fixture input');
   }
 });
 test('archived execution reviews remain bound to their exact inputs without freezing current helpers', () => {
-  const providerPaths = new Set([...JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction-current.json')).providers.map(p => p.path),
+  const providerPaths = new Set([...(JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction-current.json') as unknown as string) as ProviderProfile).providers.map(p => p.path),
     'src/connectors/local/managed_provider.mbt', 'src/execution_relation/generated_sequence.mbt']);
-  const archived = new Map();
+  const archived = new Map<string, Buffer>();
   const currentRead = read;
-  const readArchived = path => {
+  const readArchived = (path: string) => {
     if (!providerPaths.has(path)) return currentRead(path);
     if (!archived.has(path)) archived.set(path, execFileSync('git', ['--no-replace-objects', 'show',
       `67dc8d72c3bdf378a82a9a5d56399070b06e7fae^:${path}`], {cwd: root}));
-    return archived.get(path);
+    return archived.get(path)!;
   };
   return checkArchivedExecutionReviews(readArchived);
 });
 
-function checkArchivedExecutionReviews(read) {
+function checkArchivedExecutionReviews(read: (path: string) => Buffer) {
   // The reviewed Set change replaces only the capacity callback's query.
   // Its constructor arguments, binding, captures and lifecycle callbacks keep
   // the complete preimage from before 06f0975a12, independently of its quote.
@@ -86,7 +88,7 @@ function checkArchivedExecutionReviews(read) {
   {cwd: root}).toString();
   assert.equal(hash(archivedSelected),
     '187ea820725576df7510584c9b1c5707cc1ab338c4f9c6d3bf60f1728b9094e4');
-  const factory = source => reviewedFunction(source, 'selected_relation_provider');
+  const factory = (source: string) => reviewedFunction(source, 'selected_relation_provider');
   assert.equal(factory(read('src/connectors/local/selected_relation_provider.mbt').toString()),
     factory(archivedSelected), 'Current factory and its callback/capture declarations remain exact');
   const selectedBytes = Buffer.from(selectedBeforeBoundedChainQuote(
@@ -205,7 +207,7 @@ for (const [name, path, from, to] of [
 });
 
 test('current census binds complete factories without freezing unrelated module text', () => {
-  const profile = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction-current.json'));
+  const profile: ProviderProfile = JSON.parse(read('proofs/relation-pipeline/capacity/parent-control/provider-construction-current.json') as unknown as string);
   for (const provider of profile.providers) {
     const path = provider.path;
     const unrelated = Buffer.concat([read(path), Buffer.from('\n// No candidate construction changes.\n')]);

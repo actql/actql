@@ -9,7 +9,7 @@ import {checkHoldingCustodySource} from './holding-custody-source.mjs';
 import {inspectHoldingCustody,custodyPhases} from './holding-custody-inspect.mjs';
 import {redactCommandEvidence} from '../../../../scripts/packed-query-evidence.mjs';
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
-const read=p=>readFileSync(root+p);
+const read=(p: string)=>readFileSync(root+p);
 test('source guards and Native-only observation attach without changing existing Host assertions',()=>{
   checkHoldingCustodySource(read);
   const path='src/query_integration/graph_host_custody_wbtest.mbt';
@@ -87,7 +87,7 @@ for (const [name,index,patch] of [
   ['no allocation retirement',5,{available:true}],['duplicate credit',6,{heldBytes:59}],
   ['false scheduler/allocation identity',3,{schedulerGeneration:5}],['reopened public slot',4,{portLive:true}],
   ['read permission confused with allocation release',4,{available:false,outputAvailable:false,outputBytes:-1}],
-]) test('consumer rejects '+name,()=>{
+] satisfies [string, number, Record<string, boolean | number>][]) test('consumer rejects '+name,()=>{
   const a=records();const prefix='ACTQL_HOLDING_CUSTODY:';
   a[index]=prefix+JSON.stringify({...JSON.parse(a[index].slice(prefix.length)),...patch});
   assert.throws(()=>inspectHoldingCustody(a.join('\n')));

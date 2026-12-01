@@ -2,7 +2,7 @@
 // altered guards, publication, parent retention or release ordering require review.
 import assert from 'node:assert/strict';
 import {blockAfter} from './driver-retirement-source.mjs';
-const normalize=s=>s.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,\)/g,')');
+const normalize=(s: string)=>s.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,\)/g,')');
 const reviewed = [
   {path:"src/physical_resources/ledger.mbt", anchor:"pub fn retain_allocation(", body:`{
   match reservation_check(ledger, reservation) {
@@ -237,7 +237,7 @@ const reviewed = [
   Ok(())
 }`},
 ]
-export function checkHoldingCustodySource(read) {
+export function checkHoldingCustodySource(read: (path: string) => Buffer | string): {scope: string; wholePhysicalLifetimeUpper: false} {
   for (const {path,anchor,body} of reviewed)
     assert.equal(normalize(blockAfter(read(path).toString(),anchor)),normalize(body),'Changed reviewed holding custody boundary '+anchor);
   return {scope:'managed completion token transfer, Ledger retain/release and captured parent retention',wholePhysicalLifetimeUpper:false};

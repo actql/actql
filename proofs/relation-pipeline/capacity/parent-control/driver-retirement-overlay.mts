@@ -8,7 +8,7 @@ export const retirementHelper='src/connectors/local/driver/driver_retirement_nat
 export const retirementStub='src/connectors/local/driver/driver_retirement_stub.c';
 export const retirementFixture='src/query_integration/driver_retirement_native_wbtest.mbt';
 export const retirementExecutable='_build/native/debug/test/query_integration/query_integration.whitebox_test.exe';
-export function retirementExecutionArtifacts(inventory) {
+export function retirementExecutionArtifacts(inventory: Readonly<Record<string, string>>): Record<typeof retirementExecutable, string> {
   assert(Object.hasOwn(inventory,retirementExecutable),'Missing selected Native executable');
   // A Darwin dSYM can contain a DWARF file with exactly the same basename.
   // It is generated debug data, not a second executed test binary.
@@ -16,9 +16,14 @@ export function retirementExecutionArtifacts(inventory) {
 }
 const hostPath='src/query_integration/graph_host_custody_wbtest.mbt';
 const pkg='src/connectors/local/driver/moon.pkg';
-export const retirementPaths=[driverPath,scratchRetirementPath,pkg,hostPath,'src/query_integration/moon.pkg'];
-const once=(s,from,to)=>{assert.equal(s.split(from).length,2,'Changed retirement observation attachment');return s.replace(from,to);};
-export function retirementOverlay(read,source,{holdingCustody=false}={}) {
+export const retirementPaths: readonly string[]=[driverPath,scratchRetirementPath,pkg,hostPath,'src/query_integration/moon.pkg'];
+const once=(s: string,from: string,to: string)=>{assert.equal(s.split(from).length,2,'Changed retirement observation attachment');return s.replace(from,to);};
+type Source = Parameters<typeof retirementCompilation>[1] & {digest: string};
+type Boundary = {sourceDigest: string; target: string; command: string[]; holdingCustody: boolean;
+  compilation: ReturnType<typeof retirementCompilation>; observationInputs: Record<string, string>};
+type Overlay = {overlay: Record<string, string>; boundary: Boundary; buildIdentity: string};
+export function retirementOverlay(read: Parameters<typeof retirementCompilation>[0], source: Source,
+  {holdingCustody=false}: {holdingCustody?: boolean}={}): Overlay {
   checkDriverRetirementSource(read);
   let driver=read(driverPath).toString();
   const roots=read(scratchRetirementPath).toString();
@@ -34,12 +39,12 @@ export function retirementOverlay(read,source,{holdingCustody=false}={}) {
   driver=once(driver,'            provider_execution.val = Some(started)','            provider_execution.val = Some(started)\n            println(driver_retirement_probe(provider_execution, setup.task, 1))');
   let host=read(hostPath).toString();
   const helper=blockAfter(host,'fn retry_graph_host_match_cleanup(');
-  const emit=(name,value)=>`  println("ACTQL_DRIVER_LEDGER:{\\"phase\\":\\"${name}\\",\\"execution\\":" + ${value}.reserved_execution_bytes.to_string() + ",\\"retention\\":" + ${value}.reserved_retention_bytes.to_string() + ",\\"held\\":" + ${value}.held_bytes.to_string() + ",\\"transfer\\":" + ${value}.transferred_bytes.to_string() + ",\\"retiredHoldingBytes\\":" + retired_task_bytes.to_string() + ",\\"liveOutputBytes\\":" + live_output_bytes.to_string() + "}")\n`;
+  const emit=(name: string,value: string)=>`  println("ACTQL_DRIVER_LEDGER:{\\"phase\\":\\"${name}\\",\\"execution\\":" + ${value}.reserved_execution_bytes.to_string() + ",\\"retention\\":" + ${value}.reserved_retention_bytes.to_string() + ",\\"held\\":" + ${value}.held_bytes.to_string() + ",\\"transfer\\":" + ${value}.transferred_bytes.to_string() + ",\\"retiredHoldingBytes\\":" + retired_task_bytes.to_string() + ",\\"liveOutputBytes\\":" + live_output_bytes.to_string() + "}")\n`;
   let h=once(helper,'  let work =',emit('pending','pending')+'  let work =');
   h=once(h,'  assert_true(\n    cleaned.reserved_execution_bytes',emit('cleaned','cleaned')+'  assert_true(\n    cleaned.reserved_execution_bytes');
   h=once(h,'  assert_eq(attempts.val, 3)\n  assert_eq(','  assert_eq(attempts.val, 3)\n'+emit('repeated','@resources.ledger_usage(@strategy.captured_dag_ledger(run))')+'  assert_eq(');
   host=once(host,helper,h);
-  const overlay={[driverPath]:driver,[scratchRetirementPath]:observedRoots,[pkg]:read(pkg).toString()+'\noptions("native-stub": ["driver_retirement_stub.c"], targets: {"driver_retirement_native.mbt": ["native"]})\n',
+  const overlay: Record<string, string>={[driverPath]:driver,[scratchRetirementPath]:observedRoots,[pkg]:read(pkg).toString()+'\noptions("native-stub": ["driver_retirement_stub.c"], targets: {"driver_retirement_native.mbt": ["native"]})\n',
     [hostPath]:host,[retirementHelper]:readFileSync(new URL('./driver-retirement-observe.mbt',import.meta.url),'utf8'),
     [retirementStub]:readFileSync(new URL('./driver-retirement-reader.c',import.meta.url),'utf8'),
     [retirementFixture]:readFileSync(new URL('./driver-retirement-fixture.mbt',import.meta.url),'utf8')};
