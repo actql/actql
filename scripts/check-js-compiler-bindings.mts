@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {runLocalCheck} from './local-checks-guard.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const child=(name,args,timeout)=>({name,command:process.execPath,args:[
+const child=(name: string,args: string[],timeout: number)=>({name,command:process.execPath,args:[
   '--input-type=module','-e',
   `import {spawnSync} from 'node:child_process';const result=spawnSync('moon',${JSON.stringify(args)},`+
   `{stdio:'inherit',timeout:${timeout},killSignal:'SIGTERM'});process.exitCode=result.status??1;`,

@@ -20,7 +20,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -32,7 +32,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -44,7 +44,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -56,7 +56,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -68,7 +68,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -80,7 +80,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -92,7 +92,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -104,7 +104,7 @@
         "anchor": "generateActionBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },
@@ -116,7 +116,7 @@
         "anchor": "generateCompilerBindings"
       },
       "freshness": {
-        "path": "scripts/check-js-compiler-bindings.mjs",
+        "path": "scripts/check-js-compiler-bindings.mts",
         "anchor": "'--check'"
       }
     },

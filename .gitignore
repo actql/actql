@@ -7428,3 +7428,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/normalization-catalog-preimages.d.mts
 /scripts/fixtures/expression-contract-history.mjs
 /scripts/fixtures/expression-contract-history.d.mts
+
+/scripts/check-js-compiler-bindings.mjs
+/scripts/check-js-compiler-bindings.d.mts
