@@ -5,7 +5,8 @@ import {createHook} from 'node:async_hooks';
 import {execFileSync} from 'node:child_process';
 import {createHash, generateKeyPairSync} from 'node:crypto';
 import {createRequire, registerHooks} from 'node:module';
-import {realpathSync} from 'node:fs';
+import {realpathSync, type Dirent} from 'node:fs';
+import type {AddressInfo} from 'node:net';
 import {access, lstat, mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import {setTimeout as waitFor} from 'node:timers/promises';
 import {createServer} from 'node:https';
@@ -18,6 +19,21 @@ import {observeOwnScopedStateFds} from './conformance.mjs';
 import {closedModelRawEvidence, modelPlanFixtureDigest, normalProviderDiagnostics, observeEnteredCancellation, omitFixtureModelPlanBinding,
   verifyFixtureModelPlanBindingStillAbsent} from './normal-provider-diagnostics.fixture.mjs';
 
+type NodeEntry = typeof import('../../packages/node/index.mjs');
+type OpenOptions = NonNullable<Parameters<NodeEntry['open']>[0]>;
+type Registration = NonNullable<NonNullable<OpenOptions['installation']>['modelSdkRegistrations']>[number];
+type RawEvidenceInput = Parameters<typeof closedModelRawEvidence>[0];
+type SdkEntry = typeof import('../../packages/sdk/index.mjs');
+type Client = Awaited<ReturnType<NodeEntry['open']>>;
+type Run = Awaited<ReturnType<Client['attach']>>;
+type RunRef = Run['ref'];
+type ModelRoute = ReturnType<typeof route>;
+type ModelIssue = Error & {code?: string; cause?: {$tag?: number; kind?: string}};
+type BindingProjection = () => [revision: unknown, contract: unknown, wire: string];
+type RegisteringContext = {registeredSdkSelected(id: string): boolean; prepareBindingOriginals(project: BindingProjection): unknown};
+type UsageAuthorization = {kind: string;target: string;destination: string;policy: object;subject: object};
+type UsageCapture = {wires: Record<string,string>;original: {modelCallSlotCid: string;captureBundleCid: string}; attemptCid: string};
+type UsageReceipt = {manifest: {kind: string;status: string;items: {status: string}[]}};
 const phase = process.argv[2];
 assert(['warm', 'cold', 'missing-key', 'project-key', 'rate-limit', 'usage-reported', 'usage-zero', 'usage-absent',
   'timeout-headers', 'timeout-body', 'timeout-call', 'registered-project', 'registered-too-late', 'registered-invalid',
@@ -51,12 +67,12 @@ const providerPackage = directHttp ? '@actql/local-node' : '@actql/provider-ai-s
 const publicModules = new Map(['@actql/node', '@actql/sdk', providerPackage, '@actql/local-node/observation']
   .map(name => [name, import.meta.resolve(name)]));
 const standaloneProviderPackages = ['@actql/provider-ai-sdk', '@actql/provider-http', 'ai', '@ai-sdk/openai'];
-const isSdkDependency = name => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
+const isSdkDependency = (name: string) => name === 'ai' || name === '@actql/provider-ai-sdk' || name.startsWith('@ai-sdk/');
 
 async function installedDirectDependencyClosure() {
-  const installed = [];
+  const installed: string[] = [];
   const pending = [modules];
-  async function inspect(entry, directory, scope = '') {
+  async function inspect(entry: Dirent, directory: string, scope = '') {
     assert(entry.isDirectory(), 'Direct HTTP package ownership requires a real installed directory');
     const path = resolve(directory, entry.name);
     const manifest = JSON.parse(await readFile(resolve(path, 'package.json'), 'utf8'));
@@ -73,7 +89,7 @@ async function installedDirectDependencyClosure() {
   }
   for (const directory of pending) {
     const status = await lstat(directory).catch(error => {
-      if (error.code === 'ENOENT') return undefined;
+      if ((error as ModelIssue).code === 'ENOENT') return undefined;
       throw error;
     });
     if (status === undefined) continue;
@@ -113,11 +129,11 @@ for (const [name, url] of publicModules) {
     'The public entrance must be the expected installed package entry');
 }
 // Resolve and validate all public entrances before any package can execute.
-const {open} = await import(publicModules.get('@actql/node'));
-const {getSubmissionAttempt} = await import(publicModules.get('@actql/sdk'));
+const {open}: Pick<NodeEntry,'open'> = await import(publicModules.get('@actql/node')!);
+const {getSubmissionAttempt}: Pick<SdkEntry,'getSubmissionAttempt'> = await import(publicModules.get('@actql/sdk')!);
 const providerModule = publicModules.get(providerPackage);
-const {createHostObservationConnection} = await import(publicModules.get('@actql/local-node/observation'));
-const {workflowWorkObservation} = await import('./work-observation.fixture.mjs');
+const {createHostObservationConnection} = await import(publicModules.get('@actql/local-node/observation')!);
+const {workflowWorkObservation} = await import('./work-observation.fixture.mjs' as string) as typeof import('../../adapters/host-node/fixtures/work-observation.fixture.mjs');
 
 // Local authored fixture configuration only. A cold process must use the same
 // selected physical inputs; absence is not a reason to guess another profile.
@@ -215,7 +231,7 @@ const routeFixtures = {
     resolvedModelId: 'mistral-small-2603', path: '_internal/mistral-chat.mjs', version: '4.0.89',
     exportName: 'createMistral', apiMode: 'chat_completions', options: {strictJsonSchema: true}},
 };
-const route = (name, providerId, index) => ({...routeFixtures[name], name: name === 'responses' ? 'openai' : name, providerId, index,
+const route = (name: keyof typeof routeFixtures, providerId: string, index: number) => ({...routeFixtures[name], name: name === 'responses' ? 'openai' : name, providerId, index,
   selector: name === 'anthropic' && mixed ? 'fixture-messages' : 'fixture-chat'});
 const routes = [route(providerName, 'models/http', 0)];
 if (mixed) routes.push(route('anthropic', 'models/messages', 1));
@@ -224,10 +240,10 @@ const deniedAlias = 'fixture-unsupported';
 const {credentialReference} = selectedRoute;
 const routesByHost = new Map(routes.map(original => [original.officialHost, original]));
 const fixtureCredential = 'actql-synthetic-project-credential';
-const credentialValue = original => mixed ? fixtureCredential + '-' + original.name : fixtureCredential;
+const credentialValue = (original: ModelRoute) => mixed ? fixtureCredential + '-' + original.name : fixtureCredential;
 const independentAdapter = '@actql-acceptance/external-openai-adapter';
-let externalDuplicateSource;
-function frozenPackageImages(value) {
+let externalDuplicateSource: URL | undefined;
+function frozenPackageImages(value: object) {
   for (const member of Object.values(value)) {
     if (member !== null && typeof member === 'object') frozenPackageImages(member);
   }
@@ -236,21 +252,21 @@ function frozenPackageImages(value) {
 const originals = [];
 if (!directHttp) {
   const adapterModule = external ? import.meta.resolve(independentAdapter) : providerModule;
-  if (external) assert.equal(realpathSync(fileURLToPath(adapterModule)), resolve(modules, independentAdapter, 'index.mjs'));
+  if (external) assert.equal(realpathSync(fileURLToPath(adapterModule!)), resolve(modules, independentAdapter, 'index.mjs'));
   const packageImages = external ? frozenPackageImages(JSON.parse(await readFile('external-package-images.fixture.json', 'utf8'))) : undefined;
-  const adapterManifest = JSON.parse(await readFile(new URL('package.json', adapterModule), 'utf8'));
+  const adapterManifest = JSON.parse(await readFile(new URL('package.json', adapterModule!), 'utf8'));
   assert.equal(adapterManifest.name, external ? independentAdapter : '@actql/provider-ai-sdk');
   const adapterPackage = {packageName: adapterManifest.name, version: adapterManifest.version};
   for (const original of routes) {
     const packageName = '@ai-sdk/' + original.name;
-    const sdkEntry = createRequire(new URL(adapterModule)).resolve(packageName);
+    const sdkEntry = createRequire(new URL(adapterModule!)).resolve(packageName);
     assert.equal(sdkEntry, realpathSync(sdkEntry));
     assert(sdkEntry.startsWith(modules + '/') && sdkEntry.endsWith('/' + packageName + '/dist/index.js'));
-    const image = async (path, file) => Object.freeze({path,
+    const image = async (path: string, file: string | URL) => Object.freeze({path,
       cid: 'sha256:' + createHash('sha256').update(await readFile(file)).digest('hex')});
     const {version, exportName, apiMode, options} = original;
     const path = externalDuplicate ? 'second-fetch.mjs' : external ? 'index.mjs' : original.path;
-    if (externalDuplicate) externalDuplicateSource = new URL(path, adapterModule);
+    if (externalDuplicate) externalDuplicateSource = new URL(path, adapterModule!);
     const exact = Object.freeze({modelId: changedRoute ? 'fixture-changed-model' : original.resolvedModelId,
       selector: original.selector, apiMode, endpoint: 'https://' + original.officialHost + original.requestPath,
       structuredCapability: Object.freeze({operation: 'structured_generate', adapter: 'supported', model: 'supported'}),
@@ -263,8 +279,8 @@ if (!directHttp) {
     const unsupported = capabilities ? [Object.freeze({...exact, selector: deniedAlias, modelId: 'fixture-model-without-json',
       structuredCapability: Object.freeze({...exact.structuredCapability, model: 'unsupported'})})] : [];
     originals.push(Object.freeze({
-      adapter: Object.freeze({...await image(path, new URL(path, adapterModule)), ...adapterPackage}),
-      lock: Object.freeze({...await image('npm-shrinkwrap.json', new URL('npm-shrinkwrap.json', adapterModule)), ...adapterPackage}),
+      adapter: Object.freeze({...await image(path, new URL(path, adapterModule!)), ...adapterPackage}),
+      lock: Object.freeze({...await image('npm-shrinkwrap.json', new URL('npm-shrinkwrap.json', adapterModule!)), ...adapterPackage}),
       ...(packageImages === undefined ? {} : {packageImages}),
       sdk: Object.freeze({...await image('dist/index.js', sdkEntry), packageName, version, exportName}),
       providerId: original.providerId, defaultSelector: original.selector,
@@ -272,12 +288,12 @@ if (!directHttp) {
     }));
   }
 }
-const modelSdkRegistrations = Object.freeze(originals);
+const modelSdkRegistrations = Object.freeze(originals) as unknown as readonly Registration[];
 if (phase === 'registered-invalid') {
   const original = modelSdkRegistrations[0];
   const sdk = Object.freeze({...original.sdk, cid: 'sha256:' + '0'.repeat(64)});
   assert.notEqual(sdk.cid, original.sdk.cid);
-  const invalid = Object.freeze([Object.freeze({...original, sdk})]);
+  const invalid = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
   const initialRegisterHooks = registerHooks;
   let registrations = 0;
   await writeFile('actql.config.json', '{"version":"actql-config/0.1"}', {flag: 'wx', mode: 0o600});
@@ -300,10 +316,10 @@ if (phase === 'registered-too-late') {
   const initial = await open({stateDir: '.initial-state', installation: {modelSdkRegistrations}});
   await initial.close();
   const original = modelSdkRegistrations[0];
-  const sdkEntry = createRequire(new URL(providerModule)).resolve('@ai-sdk/openai/internal');
+  const sdkEntry = createRequire(new URL(providerModule!)).resolve('@ai-sdk/openai/internal');
   const sdk = Object.freeze({...original.sdk, path: 'dist/internal/index.js',
     cid: 'sha256:' + createHash('sha256').update(await readFile(sdkEntry)).digest('hex')});
-  const late = Object.freeze([Object.freeze({...original, sdk})]);
+  const late = Object.freeze([Object.freeze({...original, sdk})]) as readonly Registration[];
   let registrations = 0;
   await assert.rejects(open({stateDir: '.state', installation: {modelSdkRegistrations: late,
     registerModelProviders() {registrations++; return [];}}}), {code: 'InitialControlSdkImageUnavailable'});
@@ -324,7 +340,7 @@ const transportTimeouts = {
 
 if (fresh) {
   await assert.rejects(access('.state'), {code: 'ENOENT'});
-  const put = (path, value, mode = 0o600) => writeFile(path, value, {flag: 'wx', mode});
+  const put = (path: string, value: string | Buffer, mode = 0o600) => writeFile(path, value, {flag: 'wx', mode});
   await put('case-profile.fixture.json', JSON.stringify(selection));
   await put('actql.config.json', JSON.stringify({version: 'actql-config/0.1', model_tasks: './model-tasks.json'}));
   await put('model-tasks.json', JSON.stringify({version: 'actql-model-tasks/0.1',
@@ -340,7 +356,7 @@ if (fresh) {
       ...(mixed ? {model: {provider: routes[1].providerId, name: routes[1].selector}}
         : capabilities ? {model: {provider: selectedRoute.providerId, name: deniedAlias}} : {}),
       input: {quantity: 'number'}, output: {label: 'string'}, limits: {max_items: 2, max_output_tokens: 100}}],
-  ]) await put(path, JSON.stringify(task));
+  ] as const) await put(path, JSON.stringify(task));
   const keys = generateKeyPairSync('ed25519');
   await put('operator-private.fixture', keys.privateKey.export({type: 'pkcs8', format: 'pem'}));
   await put('operator-public.fixture', keys.publicKey.export({type: 'spki', format: 'pem'}));
@@ -359,7 +375,7 @@ setDefaultCACertificates([...getCACertificates('default'), certificate]);
 let calls = 0, egressChecks = 0, projectTlsConnects = 0, unexpectedProjectConnection = false;
 let peerTcpAccepts = 0, peerTlsHandshakes = 0, peerSocketCloses = 0, modelCredentialReads = 0;
 let originalDirectResponseCid;
-let directDnsStarted = 0, directDnsCompleted = 0, directDnsOriginal, peerServerName = null;
+let directDnsStarted = 0, directDnsCompleted = 0, directDnsOriginal: number | undefined, peerServerName = null;
 const directDnsObserver = directHttp ? createHook({
   init(id, type) {
     if (type !== 'GETADDRINFOREQWRAP') return;
@@ -370,13 +386,13 @@ const directDnsObserver = directHttp ? createHook({
     if (id === directDnsOriginal) directDnsCompleted++;
   },
 }).enable() : undefined;
-let pulse, continuousWrites = 0, responseClosedBeforeFirstClose = false, finishContinuousResponse;
+let pulse: ReturnType<typeof setInterval> | undefined, continuousWrites = 0, responseClosedBeforeFirstClose = false, finishContinuousResponse: (() => void) | undefined;
 let completedHttpFailures = 0;
 const continuousResponseClosed = fresh && timeoutMode === 'call'
-  ? new Promise(resolve => {finishContinuousResponse = resolve;}) : undefined;
-const enteredRequest = Promise.withResolvers(), interruptedResponse = Promise.withResolvers();
+  ? new Promise<void>(resolve => {finishContinuousResponse = resolve;}) : undefined;
+const enteredRequest = Promise.withResolvers<void>(), interruptedResponse = Promise.withResolvers<void>();
 const cancelTraceStart = performance.now();
-function recordEnteredCancellation(stage) {
+function recordEnteredCancellation(stage: string) {
   if (fresh && enteredCancel) {
     // Fixed stage names and monotonic offsets survive a red in the raw child
     // log. The original Run, credentials and peer payload stay in the fixture.
@@ -384,7 +400,7 @@ function recordEnteredCancellation(stage) {
       elapsedMs: Math.round(performance.now() - cancelTraceStart)}) + '\n');
   }
 }
-async function awaitPeer(pending, issue) {
+async function awaitPeer(pending: Promise<unknown>, issue: string) {
   let deadline;
   try {
     await Promise.race([pending, new Promise((_, reject) => {
@@ -392,13 +408,13 @@ async function awaitPeer(pending, issue) {
     })]);
   } finally {clearTimeout(deadline);}
 }
-const schemas = [], dispatchedProviders = new Set(), connectedHosts = new Set();
+const schemas: unknown[] = [], dispatchedProviders = new Set(), connectedHosts = new Set();
 const server = createServer({cert: certificate, key: await readFile('provider.key')}, async (request, response) => {
   calls++;
   assert.equal(missingKey, false, 'Missing project credential must never use the fixture transport');
   diagnostic.request(request);
   assert.equal(fresh, true, 'A Saved read must never contact the provider');
-  const original = mixed ? routesByHost.get(request.headers.host) : selectedRoute;
+  const original = mixed ? routesByHost.get(request.headers.host!) : selectedRoute;
   assert(original !== undefined, 'The request must belong to one selected Provider');
   const {officialHost, credentialHeader, credentialPrefix, requestPath, resolvedModelId} = original;
   const anthropic = original.name === 'anthropic', google = original.name === 'google';
@@ -408,11 +424,11 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
   assert.equal(request.url, requestPath);
   if (directHttp) {
     assert.equal(request.method, 'POST');
-    assert.equal(request.headers.host, directPeerHost + ':' + server.address().port);
-    assert.equal(request.socket.servername || null, directResponseLoss ? null : directPeerHost);
+    assert.equal(request.headers.host, directPeerHost + ':' + (server.address() as AddressInfo).port);
+    assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername || null, directResponseLoss ? null : directPeerHost);
   } else {
     assert.equal(request.headers.host, officialHost);
-    assert.equal(request.socket.servername, officialHost);
+    assert.equal((request.socket as tls.TLSSocket & {servername?: string}).servername, officialHost);
   }
   assert(request.headers[credentialHeader] === credentialPrefix + credentialValue(original),
     'Unexpected synthetic credential');
@@ -526,7 +542,7 @@ const server = createServer({cert: certificate, key: await readFile('provider.ke
     // prevents the 2000ms idle-body timeout from being this case's cause.
     response.write('{'); continuousWrites++;
     pulse = setInterval(() => {response.write(' '); continuousWrites++;}, 25);
-    response.once('close', () => {clearInterval(pulse); finishContinuousResponse();});
+    response.once('close', () => {clearInterval(pulse); finishContinuousResponse!();});
     return;
   }
 
@@ -579,10 +595,10 @@ if (directHttp) {
   });
 }
 const port = fresh ? 0 : Number(await readFile('endpoint.fixture', 'utf8'));
-await new Promise(resolve => server.listen(port, '127.0.0.1', resolve));
-if (fresh) await writeFile('endpoint.fixture', String(server.address().port), {flag: 'wx', mode: 0o600});
+await new Promise<void>(resolve => server.listen(port as number, '127.0.0.1', resolve));
+if (fresh) await writeFile('endpoint.fixture', String((server.address() as AddressInfo).port), {flag: 'wx', mode: 0o600});
 const authorization = {
-  observe: (event, detail) => diagnostic.dispatchFailure(event, detail),
+  observe: (event: string, detail: Record<string, unknown>) => diagnostic.dispatchFailure(event, detail),
   hostKey: {keyId: 'fixture-host', privateKey: await readFile('operator-private.fixture', 'utf8')},
   reviewers: [{keyId: 'fixture-reviewer', reviewerId: 'fixture-reviewer', principalId: userInfo().username,
     publicKey: await readFile('operator-public.fixture', 'utf8')}],
@@ -604,21 +620,22 @@ const fixtureHandling = {schema: 'actql.contract/0.1', id: 'registered-sdk-fixtu
   body: {accepted_classifications: ['public'], allowed_regions: ['global'],
     retention: 'provider_contract', training_use: 'forbidden'},
   cid: 'sha256:45514e22d8ea4714fb2d6a4bfac3a963f51fd8ef0b5c5e12229f053b9f8955aa'};
-function configureDirectProvider({createHttpChatProvider}) {
+function configureDirectProvider({createHttpChatProvider}: Pick<typeof import('../../packages/local-node/index.d.ts'), 'createHttpChatProvider'>) {
   const data = '{"classification":"unknown","source_data_policy_cids":[],"source_response_policy_cids":[],"unknown_provenance":true,"version":"actql-effective-data-policy/0.1"}';
-  const original = wire => Object.freeze({wire, cid: 'sha256:' + createHash('sha256').update(wire).digest('hex')});
+  const original = (wire: string) => Object.freeze({wire, cid: 'sha256:' + createHash('sha256').update(wire).digest('hex')});
   const rawPolicies = Object.fromEntries(['retention', 'metadata', 'clock'].map(role =>
-    [role, original(JSON.stringify({name: 'direct-http-fixture-' + role, version: 'actql-installed-local-policy/0.1'}))]));
+    [role, original(JSON.stringify({name: 'direct-http-fixture-' + role, version: 'actql-installed-local-policy/0.1'}))])) as
+    Record<'retention' | 'metadata' | 'clock', ReturnType<typeof original>>;
   return createHttpChatProvider({...providerOptions, providerId: 'models/http',
     modelId: 'fixture-chat', modelSelector: 'fixture-chat', credentialEnvironment: credentialReference,
-    endpoint: 'https://' + directPeerHost + ':' + server.address().port + selectedRoute.requestPath,
+    endpoint: 'https://' + directPeerHost + ':' + (server.address() as AddressInfo).port + selectedRoute.requestPath,
     dataHandlingContractWire: JSON.stringify(fixtureHandling), rawPolicies: {...rawPolicies, data: original(data)}});
 }
 const dataHandlingContractWire = JSON.stringify(fixtureHandling);
 let bindingProjections = 0;
-async function registerSdkProviders(runtime, context) {
+async function registerSdkProviders(runtime: unknown, context: RegisteringContext) {
   for (const original of routes) assert.equal(context.registeredSdkSelected(original.providerId), true);
-  const provider = await import(providerModule);
+  const provider: typeof import('../../packages/provider-ai-sdk/index.d.ts') = await import(providerModule!);
   assert.deepEqual(Object.keys(provider).sort(), ['createRegisteredSdkProvider', 'createRegisteredSdkProviders']);
   if (!mixed) {
     const register = provider.createRegisteredSdkProvider({...providerOptions, providerId: selectedRoute.providerId,
@@ -628,7 +645,7 @@ async function registerSdkProviders(runtime, context) {
     if (!bindingRefusal) return register(runtime, context);
     // Supply one invalid DATA projection to the ordinary funded constructor.
     // The selected, preloaded registration and capability stay untouched.
-    return register(runtime, {...context, prepareBindingOriginals(project) {
+    return register(runtime, {...context, prepareBindingOriginals(project: BindingProjection) {
       return context.prepareBindingOriginals(() => {
         const [revision, contract, wire] = project();
         const configuration = JSON.parse(wire);
@@ -649,7 +666,7 @@ async function registerSdkProviders(runtime, context) {
     dataHandlingContractWire})));
   return provider.createRegisteredSdkProviders(options)(runtime, context);
 }
-const program = (task, field, value, type) => ({version: 'actql/0.1', id: 'installed-' + field,
+const program = (task: string, field: string, value: unknown, type: string) => ({version: 'actql/0.1', id: 'installed-' + field,
   stages: [{id: 'main', inputs: {}, steps: [
     {values: {schema: {id: {type: 'string', nullable: false}, [field]: {type, nullable: false}},
       rows: [{id: 'original-' + field, [field]: value}]}, as: 'input'},
@@ -658,7 +675,7 @@ const program = (task, field, value, type) => ({version: 'actql/0.1', id: 'insta
     results: {answer: {from: 'inferred', fields: ['id', 'outcome', 'value']}}}],
   results: {answer: {from: {stage: 'main', result: 'answer'}}}});
 const textContract = {type: 'string', nullable: false};
-async function checkResult(run, expected, index, resultName = 'answer') {
+async function checkResult(run: Run, expected: object, index: number, resultName = 'answer') {
   const result = await run.result(resultName);
   const rows = await result.all();
   assert.deepEqual(rows, [expected]);
@@ -673,7 +690,7 @@ async function checkResult(run, expected, index, resultName = 'answer') {
   ]);
   return {ref: description.ref, resultName: description.resultName, columns: description.columns, rows};
 }
-const mixedCases = [
+const mixedCases: {stage: string; input: Parameters<typeof program>; row: object}[] = [
   {stage: 'first', input: ['model-task:first', 'text', 'first', 'string'],
     row: {id: 'original-text', outcome: 'ok', value: {answer: true}}},
   {stage: 'second', input: ['model-task:second', 'quantity', 7, 'number'],
@@ -684,19 +701,19 @@ function mixedProgram() {
     ({...program(...input).stages[0], id: stage})), results: Object.fromEntries(mixedCases.map(({stage}) =>
     [stage, {from: {stage, result: 'answer'}}]))};
 }
-async function checkMixedResults(run) {
+async function checkMixedResults(run: Run) {
   for (const [index, {stage, row}] of mixedCases.entries()) await checkResult(run, row, index, stage);
 }
 // New explicit usage-aware local callback contract. This small authored Sink
 // persists only the bounded seven-field projection; it is not the old five-part
 // evidence Sink, an independent Model issuer or physical-cleanup observation.
-let originalRef, usageReceipt, originalRawArtifactCid, originalTerminalStatus;
+let originalRef: RunRef | undefined, usageReceipt, originalRawArtifactCid, originalTerminalStatus;
 let directResult, directResultRefusal, directPeerClosedBeforeFirstClose;
-async function checkUnpublishedDirectResult(run, state) {
+async function checkUnpublishedDirectResult(run: Run, state: Awaited<ReturnType<Run['status']>>) {
   assert.equal(state.result_available, false);
   await assert.rejects(async () => (await run.result('answer')).all(), error => {
-    assert.equal(error.code, 'ResultAccessDenied');
-    directResultRefusal = error.code;
+    assert.equal((error as ModelIssue).code, 'ResultAccessDenied');
+    directResultRefusal = (error as ModelIssue).code;
     return true;
   });
 }
@@ -706,17 +723,17 @@ const policy = {kind: 'data_policy',
   cid: 'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563'};
 const inferEvidence = usageMode === undefined ? undefined : {
   kind: 'usage', target: 'inferred', destination: 'local:installed-usage', maxBytes: 4096,
-  authorize(binding) {
+  authorize(binding: UsageAuthorization) {
     usageAuthorizations++;
     assert.equal(binding.kind, 'usage'); assert.equal(binding.target, 'inferred');
     assert.equal(binding.destination, 'local:installed-usage');
     assert.deepEqual(binding.policy, policy);
-    assert.deepEqual(binding.subject, {runDefinitionCid: originalRef.runDefinitionCid,
-      authorityScopeCid: originalRef.authorityScopeCid});
+    assert.deepEqual(binding.subject, {runDefinitionCid: originalRef!.runDefinitionCid,
+      authorityScopeCid: originalRef!.authorityScopeCid});
     return true;
   },
   sink: {
-    async capture(binding) {
+    async capture(binding: UsageCapture) {
       usageCaptures++;
       assert.deepEqual(Object.keys(binding.wires), ['usage']);
       const wire = binding.wires.usage;
@@ -741,7 +758,7 @@ const inferEvidence = usageMode === undefined ? undefined : {
       await writeFile('usage-original.json', wire, {flag: 'wx', mode: 0o600});
       return {status: 'complete'};
     },
-    async record(receipt) {
+    async record(receipt: UsageReceipt) {
       assert.equal(receipt.manifest.kind, 'usage'); assert.equal(receipt.manifest.status, 'complete');
       assert.equal(receipt.manifest.items.length, 1);
       assert.equal(receipt.manifest.items[0].status, 'complete');
@@ -752,27 +769,27 @@ const inferEvidence = usageMode === undefined ? undefined : {
     },
   },
 };
-const registerModelProviders = directHttp ? configureDirectProvider(await import(providerModule)) : registerSdkProviders;
+const registerModelProviders = directHttp ? configureDirectProvider(await import(providerModule!)) : registerSdkProviders;
 const openOptions = {stateDir: '.state', installation: {
   registerModelProviders, authorization, observation: work.connection,
   ...(directHttp ? {} : {modelSdkRegistrations}),
-  ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}};
+  ...(inferEvidence === undefined ? {} : {inferEvidence, resultDataPolicy: policy})}} as unknown as OpenOptions;
 const checkpointPath = '.state/checkpoints/journal/checkpoint-journal.sqlite3';
 async function startupModelJournalCounts() {
   const counts = {modelScopes: 0, modelAttempts: 0};
   try { await access(checkpointPath); }
   catch (error) {
-    if (error?.code === 'ENOENT') return counts;
+    if ((error as ModelIssue | undefined)?.code === 'ENOENT') return counts;
     throw error;
   }
   const journal = new DatabaseSync(checkpointPath, {readOnly: true});
   try {
     const tableExists = journal.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = ?");
     if (tableExists.get('resume_model_scopes')) {
-      counts.modelScopes = journal.prepare('SELECT count(*) AS n FROM resume_model_scopes').get().n;
+      counts.modelScopes = journal.prepare('SELECT count(*) AS n FROM resume_model_scopes').get()!.n as number;
     }
     if (tableExists.get('resume_model_attempts')) {
-      counts.modelAttempts = journal.prepare('SELECT count(*) AS n FROM resume_model_attempts').get().n;
+      counts.modelAttempts = journal.prepare('SELECT count(*) AS n FROM resume_model_attempts').get()!.n as number;
     }
     return counts;
   } finally {journal.close();}
@@ -794,7 +811,7 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
     throw Error('ExpectedPreparationRefusalReachedTls');
   };
   try {
-    const opening = await open(openOptions).then(client => ({client}), error => ({error}));
+    const opening = await open(openOptions).then((client: Client) => ({client}), (error: ModelIssue) => ({error}));
     if ('client' in opening) {
       await opening.client.close();
       assert.fail('Expected Host preparation to reject before returning a client');
@@ -814,7 +831,7 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
     process.env = env;
     tls.connect = connect;
     server.closeAllConnections();
-    await new Promise(resolve => server.close(resolve));
+    await new Promise<void>(resolve => server.close(resolve as (error?: Error) => void));
   }
   if (!credentialMismatch) {
     const journal = await startupModelJournalCounts();
@@ -837,12 +854,12 @@ if (credentialMismatch || responsesOverLimit || bindingRefusal) {
   } else console.log(JSON.stringify({phase, rejected, credentialReads, tlsAttempts, calls}));
   process.exit(0);
 }
-let client, primary, failed = false;
+let client: Client | undefined, primary, failed = false;
 const originalEnv = process.env;
 let externalCredentialReads = 0, trackedCredentialReads = 0, duplicateObservation, externalTerminal;
 let cancellation, unknownControl;
 let deniedRef, capabilityIssue, changedIssue, changedReason, historicalSavedAfterChange;
-function readDirectModelJournal(ref, expectedState) {
+function readDirectModelJournal(ref: RunRef, expectedState: string) {
   const requests = new DatabaseSync('.state/requests/client-requests.sqlite3', {readOnly: true});
   let journal;
   try {
@@ -851,7 +868,7 @@ function readDirectModelJournal(ref, expectedState) {
         WHERE namespace_id = ? AND authority_scope_cid = ? AND run_definition_cid = ?`
     ).get(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid);
     assert(row, 'Missing the selected original Run');
-    const definition = JSON.parse(row.run_definition_wire);
+    const definition = JSON.parse(row.run_definition_wire as string);
     assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
     journal = new DatabaseSync(checkpointPath, {readOnly: true});
     const scopes = journal.prepare(
@@ -860,7 +877,7 @@ function readDirectModelJournal(ref, expectedState) {
     assert.equal(scopes.length, 1);
     const [scope] = scopes;
     assert.equal(scope.slot_count, 1);
-    const inventory = JSON.parse(scope.inventory_json);
+    const inventory = JSON.parse(scope.inventory_json as string);
     assert.deepEqual([inventory.runId, inventory.runDefinitionCid, inventory.scopeCid],
       [definition.run_id, ref.runDefinitionCid, scope.scope_cid]);
     const slots = journal.prepare(
@@ -875,14 +892,14 @@ function readDirectModelJournal(ref, expectedState) {
     const [attempt] = attempts;
     assert.deepEqual([slot.ordinal, slot.attempt_index, slot.state, attempt.ordinal, attempt.attempt_index, attempt.state],
       [0, 1, expectedState, 0, 1, expectedState]);
-    const entry = JSON.parse(attempt.entry_json);
+    const entry = JSON.parse(attempt.entry_json as string);
     assert.deepEqual([entry.runId, entry.runDefinitionCid, entry.scopeCid, entry.slotCid, entry.attemptCid,
       entry.ordinal, entry.attemptIndex, entry.providerBindingCid],
     [definition.run_id, ref.runDefinitionCid, scope.scope_cid, slot.slot_cid, attempt.attempt_cid,
       0, 1, inventory.providerBindingCid]);
     if (expectedState === 'EnteredUnknown') assert.equal(attempt.settlement_json, '');
     else {
-      const saved = JSON.parse(attempt.settlement_json);
+      const saved = JSON.parse(attempt.settlement_json as string);
       assert.equal(saved.state, expectedState);
       assert.equal(saved.entry.attemptCid, attempt.attempt_cid);
     }
@@ -893,7 +910,7 @@ function readDirectModelJournal(ref, expectedState) {
   }
 }
 let missingBinding, savedAdmissionBefore, savedEgressChecks;
-function readSelectedModelJournal(ref, expected, unboundMember) {
+function readSelectedModelJournal(ref: RunRef, expected: string, unboundMember?: string) {
   const refused = expected === 'refused';
   const requests = new DatabaseSync('.state/requests/client-requests.sqlite3', {readOnly: true});
   try {
@@ -906,8 +923,8 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
     assert.equal(row.dispatch_reserved, 1);
     assert.equal(row.pre_dispatch_failure_confirmed, refused ? 1 : 0);
     assert.equal(row.physical_start_reserved, refused ? 0 : 1);
-    const definition = JSON.parse(row.run_definition_wire);
-    const {modelPlanBindings} = JSON.parse(row.run_admission_evidence_json);
+    const definition = JSON.parse(row.run_definition_wire as string);
+    const {modelPlanBindings} = JSON.parse(row.run_admission_evidence_json as string);
     assert.equal(definition.run_definition_cid, ref.runDefinitionCid);
     let member;
     if (unboundMember === undefined) {
@@ -935,7 +952,7 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
       }
       assert.equal(scopes.length, 1);
       const [scope] = scopes;
-      const inventory = JSON.parse(scope.inventory_json);
+      const inventory = JSON.parse(scope.inventory_json as string);
       assert.equal(inventory.runId, definition.run_id);
       assert.equal(inventory.runDefinitionCid, ref.runDefinitionCid);
       assert.equal(inventory.taskIndex, member.task);
@@ -950,8 +967,8 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
         assert.equal(attempt.state, 'SavedSuccess');
         const saved = {providerBindingCid: member.providerBindingCid, savedAttempts: 1};
         if (unboundMember === undefined) return saved;
-        const entry = JSON.parse(attempt.entry_json);
-        const settlement = JSON.parse(attempt.settlement_json);
+        const entry = JSON.parse(attempt.entry_json as string);
+        const settlement = JSON.parse(attempt.settlement_json as string);
         assert.equal(entry.attemptCid, attempt.attempt_cid);
         assert.equal(entry.runDefinitionCid, ref.runDefinitionCid);
         assert.equal(entry.providerBindingCid, member.providerBindingCid);
@@ -960,10 +977,10 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
           'attemptCid', 'attemptIndex', 'authorityCid', 'inputArtifactCid']) {
           assert.equal(settlement.entry[field], entry[field]);
         }
-        assert(Number.isFinite(Date.parse(attempt.settled_at)));
+        assert(Number.isFinite(Date.parse(attempt.settled_at as string)));
         assert.match(settlement.evidence.model_attempt_accounting.cid, /^sha256:[0-9a-f]{64}$/u);
-        return {...saved, attemptCid: entry.attemptCid, entrySha256: modelPlanFixtureDigest(attempt.entry_json),
-          settlementSha256: modelPlanFixtureDigest(attempt.settlement_json)};
+        return {...saved, attemptCid: entry.attemptCid, entrySha256: modelPlanFixtureDigest(attempt.entry_json as string),
+          settlementSha256: modelPlanFixtureDigest(attempt.settlement_json as string)};
       }
       const unknownAttempt = expected === 'unknown';
       assert(unknownAttempt || expected === 'failed');
@@ -972,12 +989,12 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
       const slot = checkpoints.prepare(
         'SELECT slot_cid, state, attempt_index FROM resume_model_slots WHERE scope_cid = ? AND ordinal = ?'
       ).get(scope.scope_cid, attempt.ordinal);
-      const entry = JSON.parse(attempt.entry_json);
+      const entry = JSON.parse(attempt.entry_json as string);
       assert.equal(entry.runDefinitionCid, ref.runDefinitionCid);
       assert.equal(entry.runId, definition.run_id);
       assert.equal(entry.providerBindingCid, member.providerBindingCid);
       assert.equal(entry.attemptCid, attempt.attempt_cid);
-      assert.deepEqual([entry.slotCid, slot.state, slot.attempt_index], [slot.slot_cid, state, 1]);
+      assert.deepEqual([entry.slotCid, slot!.state, slot!.attempt_index], [slot!.slot_cid, state, 1]);
       for (const cid of [scope.scope_cid, entry.slotCid, entry.attemptCid]) assert.match(cid, /^sha256:[0-9a-f]{64}$/u);
       assert.equal(entry.scopeCid, scope.scope_cid);
       const identity = {scopeCid: entry.scopeCid, slotCid: entry.slotCid, attemptCid: entry.attemptCid,
@@ -986,13 +1003,13 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
         assert.deepEqual([attempt.settlement_json, attempt.settled_at], ['', '']);
         return {...identity, settled: false};
       }
-      assert(Number.isFinite(Date.parse(attempt.settled_at)));
-      const settlement = JSON.parse(attempt.settlement_json);
+      assert(Number.isFinite(Date.parse(attempt.settled_at as string)));
+      const settlement = JSON.parse(attempt.settlement_json as string);
       assert.equal(settlement.entry.attemptCid, entry.attemptCid);
       assert.equal(settlement.entry.runDefinitionCid, ref.runDefinitionCid);
       assert.equal(settlement.entry.scopeCid, entry.scopeCid);
       assert.equal(settlement.entry.slotCid, entry.slotCid);
-      const evidence = settlement.evidence;
+      const evidence = settlement.evidence as Record<string,{cid: string;holdingCid: string}>;
       assert.deepEqual(Object.keys(evidence).sort(), ['model_attempt_accounting', 'model_attempt_outcome',
         'model_call_attempt', 'model_capture_bundle', 'model_dispatch_authority', 'model_slot_capture']);
       for (const {cid, holdingCid} of Object.values(evidence)) {
@@ -1005,20 +1022,20 @@ function readSelectedModelJournal(ref, expected, unboundMember) {
 }
 let deniedModel = false, capabilityCredentialReads = 0, deniedCredentialReads = 0;
 let externalResultIssue;
-async function checkExternalRejectedRun(run, status) {
+async function checkExternalRejectedRun(run: Run, status: Awaited<ReturnType<Run['status']>>) {
   assert.equal(status.status, 'failed');
   externalTerminal = status.status;
   await assert.rejects(async () => (await run.result('answer')).all(), error => {
-    externalResultIssue = error.code;
+    externalResultIssue = (error as ModelIssue).code;
     return typeof externalResultIssue === 'string' && /^[A-Za-z0-9_]+$/.test(externalResultIssue);
   });
-  const adapter = await import(externalDuplicateSource);
+  const adapter = await import(externalDuplicateSource as unknown as string);
   duplicateObservation = adapter.observedFetches();
   assert.deepEqual(duplicateObservation, fresh
     ? {attempts: 2, additionalIssue: 'SdkAdditionalRequestRefused'}
     : {attempts: 0, additionalIssue: undefined});
 }
-const firstClose = {attempted: false, returned: false, calls: 0}, cleanup = [];
+const firstClose: {attempted: boolean;returned: boolean;calls: number;error?: {name?: string;code?: string}} = {attempted: false, returned: false, calls: 0}, cleanup = [];
 let close;
 const connectTls = tls.connect;
 const expectedSends = fresh && !missingKey && !externalDuplicate ? capabilities ? 1 : taskCount : 0;
@@ -1040,23 +1057,23 @@ try {
   }
   // Keep the original hostname, certificate verification and installed HTTPS
   // transport while routing the fixture's only physical connections locally.
-  if (!directHttp) tls.connect = (options, ...args) => {
+  if (!directHttp) tls.connect = ((options: tls.ConnectionOptions, ...args: unknown[]) => {
     const host = options?.host;
-    if (projectTlsConnects >= expectedSends || !routesByHost.has(host) ||
-        mixed && connectedHosts.has(host) || options.servername !== host || Number(options.port) !== 443 ||
+    if (projectTlsConnects >= expectedSends || !routesByHost.has(host!) ||
+        mixed && connectedHosts.has(host!) || options.servername !== host || Number(options.port) !== 443 ||
         options.socket !== undefined || options.rejectUnauthorized === false) {
       unexpectedProjectConnection = true;
       throw new Error('Unexpected registered TLS connection');
     }
-    connectedHosts.add(host);
+    connectedHosts.add(host!);
     projectTlsConnects++;
-    return connectTls.call(tls, {...options, host: '127.0.0.1', port: server.address().port}, ...args);
-  };
+    return (connectTls as (...args: unknown[]) => tls.TLSSocket).call(tls, {...options, host: '127.0.0.1', port: (server.address() as AddressInfo).port}, ...args);
+  }) as typeof tls.connect;
   if (retainedUnbound) {
     originalRef = JSON.parse(await readFile('run-0.json', 'utf8'));
     await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
-    missingBinding = omitFixtureModelPlanBinding(originalRef);
-    savedAdmissionBefore = readSelectedModelJournal(originalRef, 'saved', missingBinding.member);
+    missingBinding = omitFixtureModelPlanBinding(originalRef!);
+    savedAdmissionBefore = readSelectedModelJournal(originalRef!, 'saved', missingBinding.member);
   }
   client = await open(openOptions);
   if (fresh && !missingKey) {
@@ -1082,10 +1099,10 @@ try {
     const submissionRef = JSON.parse(await readFile('submission-0.json', 'utf8'));
     originalRef = ref;
     const readOriginal = async () => {
-      const lookup = await client.lookupSubmission(submissionRef);
+      const lookup = await client!.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready');
       assert.deepEqual(lookup.admission.ref, ref);
-      await checkResult(await client.attach(ref),
+      await checkResult(await client!.attach(ref),
         {id: 'original-text', outcome: 'ok', value: {answer: true}}, 0);
     };
     if (retainedUnbound) {
@@ -1097,13 +1114,13 @@ try {
     const expectedCode = retainedUnbound ? 'SubmissionRefused' : 'SubmissionConflict';
     await assert.rejects(client.start(program('model-task:first', 'text', 'first', 'string'), {submissionRef}),
       error => {
-        changedIssue = error.code;
-        const attempt = getSubmissionAttempt(error);
+        changedIssue = (error as ModelIssue).code;
+        const attempt = getSubmissionAttempt(error) as (Extract<NonNullable<ReturnType<SdkEntry['getSubmissionAttempt']>>, {kind: 'refused'}> & {submissionRef?: Parameters<Client['lookupSubmission']>[0]}) | undefined;
         changedReason = attempt?.reason;
         if (retainedUnbound) {
           assert.deepEqual(attempt?.submissionRef, submissionRef);
-          assert.equal(attempt.kind, 'refused');
-          assert.equal(attempt.guarantee, 'attempt_uncommitted_unconsumed');
+          assert.equal(attempt!.kind, 'refused');
+          assert.equal(attempt!.guarantee, 'attempt_uncommitted_unconsumed');
         }
         return changedIssue === expectedCode && changedReason === expectedReason;
       });
@@ -1111,7 +1128,7 @@ try {
     historicalSavedAfterChange = true;
     assert.equal(calls, 0);
   } else if (fresh) {
-    const cases = [
+    const cases: [number, Parameters<typeof program>, {id: string;outcome: string;value: object|null}][] = [
       [0, ['model-task:first', 'text', 'first', 'string'], {id: 'original-text', outcome: 'ok', value: {answer: true}}],
       [1, ['model-task:second', 'quantity', 7, 'number'], {id: 'original-quantity', outcome: 'ok', value: {label: 'exact-label'}}],
     ];
@@ -1120,8 +1137,8 @@ try {
     for (const [index, args, expected] of cases) {
       const selectedProgram = program(...args);
       if (directHttp) {
-        const checked = await client.check(selectedProgram, {kind: 'program', scope: 'bound_input'});
-        assert.equal(checked.report.verdict, 'verified');
+        const checked: Awaited<ReturnType<Client['check']>> = await client.check(selectedProgram, {kind: 'program', scope: 'bound_input'});
+        assert.equal((checked as {report: {verdict: string}}).report.verdict, 'verified');
         assert.deepEqual([modelCredentialReads, directDnsStarted, directDnsCompleted, peerTcpAccepts, peerTlsHandshakes, calls],
           [0, 0, 0, 0, 0, 0]);
         checkedWithoutPhysicalWork = true;
@@ -1130,19 +1147,19 @@ try {
       await writeFile('submission-' + index + '.json', JSON.stringify(submissionRef), {flag: 'wx', mode: 0o600});
       const denied = capabilities && index === 1;
       deniedModel = denied;
-      const run = await client.start(selectedProgram, {submissionRef});
+      const run: Run = await client.start(selectedProgram, {submissionRef});
       await writeFile('run-' + index + '.json', JSON.stringify(run.ref), {flag: 'wx', mode: 0o600});
       if (denied) deniedRef = run.ref;
       else originalRef = run.ref;
-      const wait = () => interruption === undefined ? run.wait() : run.wait({signal: AbortSignal.timeout(15000)});
-      const waited = enteredCancel ? await observeEnteredCancellation({
+      const wait = (): ReturnType<Run['wait']> => interruption === undefined ? run.wait() : run.wait({signal: AbortSignal.timeout(15000)});
+      const waited = (enteredCancel ? await observeEnteredCancellation({
         awaitEntry: () => awaitPeer(enteredRequest.promise, 'OriginalEnteredRequestUnavailable'),
         wait,
         record: recordEnteredCancellation,
         async cancel() {
           const before = await run.status();
           recordEnteredCancellation('status_observed');
-          const cancelRef = {...run.ref, cancelId: 'entered-fixture-cancel', expectedRevision: before.control.revision};
+          const cancelRef = {...run.ref, cancelId: 'entered-fixture-cancel', expectedRevision: before.control!.revision};
           const accepted = await run.cancel({cancelId: cancelRef.cancelId, expectedRevision: cancelRef.expectedRevision,
             attemptId: 'original-entered-fixture-cancel'});
           assert.equal(accepted.kind, 'accepted');
@@ -1154,7 +1171,7 @@ try {
           recordEnteredCancellation('receipt_confirmed');
           await writeFile('entered-cancellation.json', JSON.stringify(cancellation), {flag: 'wx', mode: 0o600});
         },
-      }) : await wait();
+      }) : await wait()) as Awaited<ReturnType<Run['wait']>>;
       await diagnostic.terminal(index, waited);
       originalTerminalStatus = waited.status;
       assert.equal(waited.status, missingKey || externalDuplicate || denied ? 'failed'
@@ -1165,7 +1182,7 @@ try {
         assert.equal(recorded.dispatchFailures.length, 1);
         capabilityIssue = recorded.dispatchFailures[0].capabilityRefusal;
         assert.equal(capabilityIssue, 'InstalledModelStructuredModelUnsupported');
-        assert.equal(work.forOriginal(deniedRef).modelCallStarts, 0);
+        assert.equal(work.forOriginal(deniedRef!).modelCallStarts, 0);
         assert.equal(deniedCredentialReads, 0);
         await assert.rejects(async () => (await run.result('answer')).all(), {code: 'ResultAccessDenied'});
       } else if (missingKey) {
@@ -1178,7 +1195,7 @@ try {
       } else {
         const current = await run.status();
         assert.equal(current.status, 'needs_reconciliation');
-        assert.equal(current.control.cancellation_requested, enteredCancel);
+        assert.equal(current.control!.cancellation_requested, enteredCancel);
         if (directUnknown) {
           for (let attempt = 0; peerSocketCloses === 0 && attempt < 100; attempt++) await waitFor(10);
           assert.equal(peerSocketCloses, 1);
@@ -1189,7 +1206,7 @@ try {
           await awaitPeer(interruptedResponse.promise, 'OriginalInterruptedPeerCloseNotObserved');
           responseClosedBeforeFirstClose = true;
           unknownControl = current.control;
-          assert(Object.values(current.result_availability).every(result => result.state !== 'available'));
+          assert(Object.values(current.result_availability).every((result: {state: string}) => result.state !== 'available'));
         }
         if (timeoutMode === 'call') {
           let closeGuard;
@@ -1204,7 +1221,7 @@ try {
           responseClosedBeforeFirstClose = true;
         }
       }
-      const lookup = await client.lookupSubmission(submissionRef);
+      const lookup = await client!.lookupSubmission(submissionRef);
       assert.equal(lookup.kind, 'ready'); assert.deepEqual(lookup.admission.ref, run.ref);
     }
     assert.equal(calls, expectedSends);
@@ -1240,11 +1257,11 @@ try {
       const current = await run.status();
       originalTerminalStatus = current.status;
       assert.equal(current.status, 'needs_reconciliation');
-      assert.equal(current.control.cancellation_requested, enteredCancel);
+      assert.equal(current.control!.cancellation_requested, enteredCancel);
       if (directUnknown) await checkUnpublishedDirectResult(run, current);
       if (interruption !== undefined) {
         unknownControl = current.control;
-        assert(Object.values(current.result_availability).every(result => result.state !== 'available'));
+        assert(Object.values(current.result_availability).every((result: {state: string}) => result.state !== 'available'));
         if (enteredCancel) {
           cancellation = JSON.parse(await readFile('entered-cancellation.json', 'utf8'));
           assert.deepEqual(await run.lookupCancellation(cancellation.cancelRef), {kind: 'found', cancellation});
@@ -1274,7 +1291,7 @@ finally {
     }
     catch (cause) {
       recordEnteredCancellation('first_close_failed');
-      firstClose.error = {name: cause?.name, code: cause?.code};
+      firstClose.error = {name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code};
       if (!failed) {failed = true;primary = cause;}
     }
   }
@@ -1286,14 +1303,14 @@ finally {
     if (peerSocketCloses !== 1) {failed = true; primary = Error('DirectModelPeerRetirementNotObserved');}
   }
   clearInterval(pulse);
-  try {server.closeAllConnections(); await new Promise(resolve => server.close(resolve));}
-  catch (cause) {cleanup.push({name: cause?.name, code: cause?.code});if (!failed) {failed = true;primary = cause;}}
+  try {server.closeAllConnections(); await new Promise<void>(resolve => server.close(resolve as (error?: Error) => void));}
+  catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
   directDnsObserver?.disable();
   try {close = observeOwnScopedStateFds([resolve('.state')]);}
-  catch (cause) {cleanup.push({name: cause?.name, code: cause?.code});if (!failed) {failed = true;primary = cause;}}
+  catch (cause) {cleanup.push({name: (cause as ModelIssue | undefined)?.name, code: (cause as ModelIssue | undefined)?.code});if (!failed) {failed = true;primary = cause;}}
   const recorded = await diagnostic.finish(firstClose, close, cleanup);
   if (!recorded.complete && !failed) {failed = true;primary = Error('NormalProviderDiagnosticIncomplete');}
-  if (missingKey && !failed) assert.equal(recorded.value.work.modelCallStarts, 0);
+  if (missingKey && !failed) assert.equal((recorded.value.work as {modelCallStarts?: number}).modelCallStarts, 0);
 }
 if (failed) throw primary;
 assert.equal(unexpectedProjectConnection, false);
@@ -1304,7 +1321,7 @@ if (directHttp) {
     [resolved, resolved, resolved === 1 ? directPeerHost : null]);
 }
 if (trackOriginal) {
-  const observed = work.forOriginal(originalRef);
+  const observed = work.forOriginal(originalRef!);
   assert.equal(observed.complete, true);
   assert.equal(observed.modelCallStarts, fresh && !externalDuplicate ? routes.length : 0);
   assert.equal(observed.totals.modelCallStarts, observed.modelCallStarts);
@@ -1320,9 +1337,9 @@ if (externalDuplicate) {
   assert.equal(usageAuthorizations, 0);
   await assert.rejects(access('usage-original.json'), {code: 'ENOENT'});
 }
-assert.equal(close.aliveAfterClose, true); assert.equal(close.scopedStateFd0, true);
+assert.equal(close!.aliveAfterClose, true); assert.equal(close!.scopedStateFd0, true);
 await assert.rejects(access('.state/publication/owner/owner.json'), {code: 'ENOENT'});
-const directJournal = directHttp ? readDirectModelJournal(originalRef, directUnknown ? 'EnteredUnknown' : 'SavedSuccess')
+const directJournal = directHttp ? readDirectModelJournal(originalRef!, directUnknown ? 'EnteredUnknown' : 'SavedSuccess')
   : undefined;
 let directRaw, directRawAbsent;
 if (directJournal !== undefined) {
@@ -1332,37 +1349,37 @@ if (directJournal !== undefined) {
   })).digest('hex');
   directRaw = await closedModelRawEvidence({
     publication: resolve(root, 'publication'), keyPath: resolve(root, 'checkpoints/private-evidence.key'),
-    storeAuthorityCid, definitionCid: originalRef.runDefinitionCid, ...directJournal, expectMissing: directResponseLoss,
-  });
+    storeAuthorityCid, definitionCid: originalRef!.runDefinitionCid, ...directJournal, expectMissing: directResponseLoss,
+  } as unknown as RawEvidenceInput);
   if (directResponseLoss) {
     assert.equal(directRaw, undefined);
     directRawAbsent = true;
   } else {
-    assert.equal(directRaw.transportEof, !directPartialRaw);
-    assert.equal(directRaw.httpStatus, directPartialRaw ? 503 : 200);
+    assert.equal(directRaw!.transportEof, !directPartialRaw);
+    assert.equal(directRaw!.httpStatus, directPartialRaw ? 503 : 200);
     if (directPartialRaw) {
-      assert.equal(directRaw.byteCount, Buffer.byteLength(partialProviderBody));
-      assert.equal(directRaw.contentCid, 'sha256:' + createHash('sha256').update(partialProviderBody).digest('hex'));
+      assert.equal(directRaw!.byteCount, Buffer.byteLength(partialProviderBody));
+      assert.equal(directRaw!.contentCid, 'sha256:' + createHash('sha256').update(partialProviderBody).digest('hex'));
     } else if (fresh) {
-      assert.equal(directRaw.contentCid, originalDirectResponseCid);
-      assert.equal(directRaw.descriptorCid, originalRawArtifactCid);
+      assert.equal(directRaw!.contentCid, originalDirectResponseCid);
+      assert.equal(directRaw!.descriptorCid, originalRawArtifactCid);
     }
   }
 }
 if (directJournal !== undefined) assert.equal(observeOwnScopedStateFds([resolve('.state')]).scopedStateFd0, true);
-const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef, 'saved', missingBinding?.member),
+const capabilityJournal = capabilities ? {supported: readSelectedModelJournal(originalRef!, 'saved', missingBinding?.member),
   ...(deniedRef === undefined ? {} : {refused: readSelectedModelJournal(deniedRef, 'refused')})} : undefined;
 if (retainedUnbound) {
-  assert.deepEqual(capabilityJournal.supported, savedAdmissionBefore);
-  verifyFixtureModelPlanBindingStillAbsent(originalRef, missingBinding.evidence);
+  assert.deepEqual(capabilityJournal!.supported, savedAdmissionBefore);
+  verifyFixtureModelPlanBindingStillAbsent(originalRef!, missingBinding!.evidence);
 }
-const unknownJournal = interruption === undefined ? undefined : readSelectedModelJournal(originalRef, 'unknown');
+const unknownJournal = interruption === undefined ? undefined : readSelectedModelJournal(originalRef!, 'unknown');
 if (interruption !== undefined) {
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(usageAuthorizations, 0);
   assert.equal(usageCaptures, 0);
 }
-const failureJournal = httpFailure === undefined ? undefined : readSelectedModelJournal(originalRef, 'failed');
+const failureJournal = httpFailure === undefined ? undefined : readSelectedModelJournal(originalRef!, 'failed');
 if (httpFailure !== undefined) {
   assert.equal(trackedCredentialReads, fresh ? 1 : 0);
   assert.equal(completedHttpFailures, fresh ? 1 : 0);
@@ -1375,11 +1392,11 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     ...(deniedRef === undefined ? {} : {deniedRunDefinitionCid: deniedRef.runDefinitionCid,
       deniedModelStarts: work.forOriginal(deniedRef).modelCallStarts}),
     ...(changedIssue === undefined ? {} : {changedIssue, changedReason, historicalSavedAfterChange})} : {}),
-  ...(retainedUnbound ? {missingBindingEvidence: missingBinding.evidence, savedEgressChecks} : {}),
+  ...(retainedUnbound ? {missingBindingEvidence: missingBinding!.evidence, savedEgressChecks} : {}),
   ...(mixed ? {mixedProviders: routes.map(original => original.providerId),
     dispatchedProviders: [...dispatchedProviders].sort()} : {}),
-  ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef).modelCallStarts,
-    originalRunDefinitionCid: originalRef.runDefinitionCid} : {}),
+  ...(trackOriginal ? {originalModelStarts: work.forOriginal(originalRef!).modelCallStarts,
+    originalRunDefinitionCid: originalRef!.runDefinitionCid} : {}),
   ...(directHttp ? {directHttp, peerTcpAccepts, peerTlsHandshakes, peerSocketCloses, modelCredentialReads,
     directDnsStarted, directDnsCompleted, peerServerName, originalTerminalStatus, directJournal, directDependencyClosure,
     ...(directRaw === undefined ? {} : {directRaw}),
@@ -1387,7 +1404,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
     ...(directResult === undefined ? {} : {directResult}),
     ...(directResultRefusal === undefined ? {} : {directResultRefusal}),
     ...(directPeerClosedBeforeFirstClose === undefined ? {} : {directPeerClosedBeforeFirstClose}),
-    originalAuthorityScopeCid: originalRef.authorityScopeCid,
+    originalAuthorityScopeCid: originalRef!.authorityScopeCid,
     ...(fresh ? {checkedWithoutPhysicalWork} : {}),
     ...(originalRawArtifactCid === undefined ? {} : {originalRawArtifactCid})} : {}),
   ...(usageMode === 'reported' || failedAnswer !== undefined ? {maxCalls: Number(maxCalls)} : {}),
@@ -1397,7 +1414,7 @@ console.log(JSON.stringify({phase, calls, firstCloseReturned: true, aliveScopedF
   ...(httpFailure === undefined ? {} : {pid: process.pid, httpStatus, failureJournal,
     completedHttpFailures, failureCredentialReads: trackedCredentialReads}),
   ...(externalDuplicate ? {externalTerminal, externalResultIssue, externalTcp, externalCredentialReads,
-    interceptedFetches: duplicateObservation.attempts, additionalIssue: duplicateObservation.additionalIssue,
+    interceptedFetches: duplicateObservation!.attempts, additionalIssue: duplicateObservation!.additionalIssue,
     usageCaptures, usageAuthorizations} : {}),
   ...(changedRoute || retainedUnbound ? {egressChecks} : phase === 'cold' ? {egressChecks,
     ...(externalDuplicate ? {originalFailureObserved: true}

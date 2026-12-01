@@ -8747,3 +8747,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/site-node/https-transfer-store.test.d.mts
 /adapters/site-node/installation-metadata-https.integration.test.mjs
 /adapters/site-node/installation-metadata-https.integration.test.d.mts
+
+/scripts/fixtures/normal-openai-installed.fixture.mjs
+/scripts/fixtures/normal-openai-installed.fixture.d.mts
