@@ -7843,3 +7843,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-cli-linux-local-ci.test.d.mts
 /proofs/ci-evidence/isolated-contract.mjs
 /proofs/ci-evidence/isolated-contract.d.mts
+/scripts/native-cli-local-runtime.test.mjs
+/scripts/native-cli-local-runtime.test.d.mts

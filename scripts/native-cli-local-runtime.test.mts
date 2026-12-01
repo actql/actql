@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
 import {mkdtemp, mkdir, readFile, rm, symlink, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
@@ -9,10 +9,16 @@ import {admitNativeArtifact} from './native-cli-release.mjs';
 import {admitInstalledNativeRemoteHttp} from './release-native-install.mjs';
 import {admitInstalledLocalRuntime, admitLocalRuntimePlatform, validateLocalRuntimeManifest, installedLocalRuntimeEnvironment, LOCAL_RUNTIME_MAX_BYTES} from '../packages/native-cli/lib/local-runtime.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+type PrepareOptions = Parameters<typeof prepareNativeLocalRuntime>[1];
+type InstalledPlatform = Parameters<typeof admitInstalledNativeRemoteHttp>[2]['platform'];
+type ExitFailure = Error & {exitCode?: number};
+type MutableManifest = {libraries: {role: string}[]; assets: {role: string; authority?: boolean}[];
+  authority?: boolean};
+
+const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const sourceSha = 'a'.repeat(40), platform = 'darwin-arm64';
 // Fixed tool observations for the synthetic headers, not real ABI evidence.
-const inspectFixture = (tool, args) => {
+const inspectFixture = (tool: string, args: readonly string[]) => {
   if (tool === 'otool') {
     if (args[0] === '-D') return 'fixture:\n /fixture/original-id.dylib\n';
     if (args[0] === '-l') return 'cmd LC_BUILD_VERSION\n cmdsize 32\n platform 1\n minos 14.0\n sdk 14.1\n';
@@ -21,18 +27,18 @@ const inspectFixture = (tool, args) => {
   return args[0] === '-d' ? ' (NEEDED) Shared library: [libc.so.6]\n' : 'GLIBC_2.2.5 GLIBC_2.34';
 };
 
-async function fixture(t, selectedPlatform = platform) {
+async function fixture(t: TestContext, selectedPlatform: InstalledPlatform = platform) {
   const root = await mkdtemp(join(tmpdir(), 'actql-cli-local-runtime-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const source = join(root, 'input'), output = join(root, 'output');
   await mkdir(source); await mkdir(output);
-  const original = async (name, bytes) => {
+  const original = async (name: string, bytes: Uint8Array) => {
     const path = join(source, name); await writeFile(path, bytes);
     return {path, bytes: bytes.length, sha256: hash(bytes)};
   };
   // Deliberately synthetic architecture headers. No dlopen, compiler, Provider
   // or CLI process runs, and these fixtures are not distribution artifacts.
-  const library = tag => {
+  const library = (tag: string) => {
     const bytes = Buffer.alloc(64);
     if (selectedPlatform === 'darwin-arm64') {
       bytes.writeUInt32LE(0xfeedfacf, 0); bytes.writeUInt32LE(0x0100000c, 4); bytes.writeUInt32LE(6, 12);
@@ -44,7 +50,7 @@ async function fixture(t, selectedPlatform = platform) {
   };
   const raw = Buffer.from('{"value":"e\\u0301","nested":{"value":"é\\r\\n"},"missing":null}\r\n');
   const dependencies = selectedPlatform === 'darwin-arm64' ? ['/usr/lib/libSystem.B.dylib'] : ['libc.so.6'];
-  const options = {sourceSha, platform: selectedPlatform,
+  const options: PrepareOptions = {sourceSha, platform: selectedPlatform,
     libraries: [
       {role: 'sqlite', name: selectedPlatform === platform ? 'libsqlite3.dylib' : 'libsqlite3.so', original: await original('sqlite', library('sqlite-fixture')), license: 'sqlite.txt', dependencies},
       {role: 'crypto', name: selectedPlatform === platform ? 'libcrypto.3.dylib' : 'libcrypto.so.3', original: await original('crypto', library('crypto-fixture')), license: 'crypto.txt', dependencies},
@@ -87,7 +93,7 @@ test('Native Query runtime retains both original members and refuses partial or 
   const manifest = admitInstalledLocalRuntime({root: output, metadata, expected});
   assert.equal(manifest.assets.length, 7);
   for (const asset of assets) {
-    const member = manifest.assets.find(value => value.role === asset.role);
+    const member = manifest.assets.find(value => value.role === asset.role)!;
     assert.equal(member.sha256, asset.original.sha256);
     assert.deepEqual(await readFile(join(output, member.path)), await readFile(asset.original.path));
   }
@@ -95,10 +101,10 @@ test('Native Query runtime retains both original members and refuses partial or 
     const partial = {...manifest, assets: manifest.assets.filter(value => value.role !== missing)};
     assert.throws(() => validateLocalRuntimeManifest(partial, expected));
   }
-  const member = manifest.assets.find(value => value.role === 'query');
+  const member = manifest.assets.find(value => value.role === 'query')!;
   const changed = await readFile(join(output, member.path)); changed[0] ^= 1;
   await writeFile(join(output, member.path), changed);
-  assert.throws(() => admitInstalledLocalRuntime({root: output, metadata, expected}), error => error.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: output, metadata, expected}), (error: ExitFailure) => error.exitCode === 65);
 });
 
 test('Linux x64 shared-library headers use the same explicit closure and source binding', async t => {
@@ -154,7 +160,7 @@ test('Selected installed Remote HTTP requires its exact member before returning 
   contents[32] ^= 1;
   await writeFile(path, contents);
   assert.throws(() => admitInstalledNativeRemoteHttp(f.output, expected, {...artifact, localRuntime: metadata}),
-    error => error.exitCode === 65);
+    (error: ExitFailure) => error.exitCode === 65);
 });
 
 test('foreign source platform or manifest digest is refused without dependency discovery', async t => {
@@ -162,7 +168,7 @@ test('foreign source platform or manifest digest is refused without dependency d
   for (const expected of [
     {...f.expected, sourceSha: 'b'.repeat(40)}, {...f.expected, platform: 'linux-x64-gnu'},
     {...f.expected, localRuntimeSha256: 'c'.repeat(64)},
-  ]) assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected}), e => e.exitCode === 65);
+  ]) assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected}), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('closed runtime metadata rejects missing roles duplicate paths and unknown fields', async t => {
@@ -174,7 +180,7 @@ test('closed runtime metadata rejects missing roles duplicate paths and unknown 
     m => { m.libraries[1].role = 'sqlite'; },
     m => { m.assets[0].authority = true; },
     m => { m.authority = true; },
-  ]) {
+  ] satisfies ((manifest: MutableManifest) => void)[]) {
     const manifest = structuredClone(f.manifest); change(manifest);
     assert.throws(() => validateLocalRuntimeManifest(manifest, f.expected));
   }
@@ -204,26 +210,26 @@ test('unreferenced absent and blank license originals do not form an admitted ru
   const destination = join(f.root, 'blank-license'); await mkdir(destination);
   await assert.rejects(prepareNativeLocalRuntime(destination, options, inspectFixture));
   await rm(join(f.output, f.manifest.licenses[0].path));
-  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('full runtime admission checks exact dependency bytes after copy', async t => {
   const f = await fixture(t);
   const path = join(f.output, f.manifest.libraries[0].path), bytes = await readFile(path); bytes[40] ^= 1;
   await writeFile(path, bytes);
-  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('library file data directory and installation root symlinks are refused', async t => {
   const f = await fixture(t), item = f.manifest.libraries[0];
   const saved = join(f.root, 'saved-library'); await writeFile(saved, await readFile(join(f.output, item.path)));
   await rm(join(f.output, item.path)); await symlink(saved, join(f.output, item.path));
-  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), (e: ExitFailure) => e.exitCode === 65);
   await rm(join(f.output, item.path)); await writeFile(join(f.output, item.path), await readFile(saved));
   await symlink(f.output, join(f.root, 'linked-root'));
-  assert.throws(() => admitInstalledLocalRuntime({root: join(f.root, 'linked-root'), metadata: f.metadata, expected: f.expected}), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: join(f.root, 'linked-root'), metadata: f.metadata, expected: f.expected}), (e: ExitFailure) => e.exitCode === 65);
   const data = join(f.output, 'data'); await rm(data, {recursive: true}); await symlink(f.source, data);
-  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime({root: f.output, metadata: f.metadata, expected: f.expected}), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('finite sidecar envelope rejects invalid byte counts and aggregate overflow', async t => {
@@ -256,7 +262,7 @@ test('producer refuses architecture mismatch and symlinked input instead of sele
 
 test('physical loader observations reject undeclared dependencies and ambient search paths', () => {
   const names = new Set(['libcrypto.3.dylib']);
-  const linked = (tool, args) => args[0] === '-L' ? inspectFixture(tool, args)
+  const linked = (tool: string, args: readonly string[]) => args[0] === '-L' ? inspectFixture(tool, args)
     .replace('/usr/lib/libSystem.B.dylib', '@loader_path/libcrypto.3.dylib') : inspectFixture(tool, args);
   assert.deepEqual(inspectLocalLibrary('fixture', platform, names, linked),
     {dependencies: ['libcrypto.3.dylib'], abi: {minimumMacOS: '14.0'}});
@@ -266,7 +272,7 @@ test('physical loader observations reject undeclared dependencies and ambient se
   }
   assert.throws(() => inspectLocalLibrary('fixture', platform, names, (tool, args) => args[0] === '-l'
     ? `${inspectFixture(tool, args)}cmd LC_RPATH\n path /opt/homebrew/lib\n` : inspectFixture(tool, args)));
-  const linux = (_tool, args) => args[0] === '-d'
+  const linux = (_tool: string, args: readonly string[]) => args[0] === '-d'
     ? ' (NEEDED) Shared library: [libcrypto.so.3]\n (RUNPATH) Library runpath: [$ORIGIN]\n' : 'GLIBC_2.34';
   assert.deepEqual(inspectLocalLibrary('fixture', 'linux-x64-gnu', new Set(['libcrypto.so.3']), linux),
     {dependencies: ['libcrypto.so.3'], abi: {minimumGlibc: '2.34'}});
@@ -281,7 +287,7 @@ test('physical loader observations reject undeclared dependencies and ambient se
 test('Darwin admits the exact OS zlib install name through producer and launcher only', async t => {
   const f = await fixture(t), output = join(f.root, 'os-zlib'); await mkdir(output);
   const dependencies = ['/usr/lib/libSystem.B.dylib', '/usr/lib/libz.1.dylib'];
-  const observe = (tool, args) => args[0] === '-L'
+  const observe = (tool: string, args: readonly string[]) => args[0] === '-L'
     ? `${inspectFixture(tool, args)} /usr/lib/libz.1.dylib (compatibility version 1.0.0, current version 1.2.12)\n`
     : inspectFixture(tool, args);
   assert.deepEqual(inspectLocalLibrary('fixture', platform, new Set(), observe),
@@ -294,7 +300,7 @@ test('Darwin admits the exact OS zlib install name through producer and launcher
   assert.deepEqual(selected.libraries[0].dependencies, dependencies);
   const launched = installedLocalRuntimeEnvironment({root: output, expected, metadata,
     platformFacts: {macOS: '14.0'}, environment: {PATH: '/usr/bin'}});
-  assert.deepEqual(JSON.parse(launched.ACTQL_NATIVE_LOCAL_RUNTIME), {
+  assert.deepEqual(JSON.parse(launched.ACTQL_NATIVE_LOCAL_RUNTIME!), {
     root: output, sourceSha, platform, manifestSha256: metadata.sha256,
   });
   for (const dependency of ['/usr/lib/libz.dylib', '/usr/lib/libz.2.dylib',
@@ -324,9 +330,9 @@ test('declared dependency list cannot hide the physically observed loader requir
 test('bundled library deployment requirements are checked separately from Native binary integrity', async t => {
   const darwin = await fixture(t), linux = await fixture(t, 'linux-x64-gnu');
   for (const macOS of ['14.0', '14.1', '15.0']) admitLocalRuntimePlatform(darwin.manifest, {macOS});
-  for (const macOS of ['13.9', undefined, 'unknown']) assert.throws(() => admitLocalRuntimePlatform(darwin.manifest, {macOS}), e => e.exitCode === 64);
+  for (const macOS of ['13.9', undefined, 'unknown']) assert.throws(() => admitLocalRuntimePlatform(darwin.manifest, {macOS}), (e: ExitFailure) => e.exitCode === 64);
   for (const glibc of ['2.34', '2.34.1', '2.36']) admitLocalRuntimePlatform(linux.manifest, {glibc});
-  for (const glibc of ['2.33', undefined, 'musl']) assert.throws(() => admitLocalRuntimePlatform(linux.manifest, {glibc}), e => e.exitCode === 64);
+  for (const glibc of ['2.33', undefined, 'musl']) assert.throws(() => admitLocalRuntimePlatform(linux.manifest, {glibc}), (e: ExitFailure) => e.exitCode === 64);
 });
 
 test('existing artifact admission consumes the optional fixed Local profile and rejects altered sidecars', async t => {
@@ -341,7 +347,7 @@ test('existing artifact admission consumes the optional fixed Local profile and 
   await writeFile(join(f.output, 'artifact.json'), JSON.stringify(metadata));
   assert.deepEqual(await admitNativeArtifact(f.output, sourceSha), metadata);
   await writeFile(join(f.output, 'data/result-policy.json'), Buffer.from('{"changed":true}'));
-  await assert.rejects(admitNativeArtifact(f.output, sourceSha), e => e.exitCode === 65);
+  await assert.rejects(admitNativeArtifact(f.output, sourceSha), (e: ExitFailure) => e.exitCode === 65);
 });
 
 
@@ -350,7 +356,7 @@ test('Native launch context binds verified manifest metadata and preserves expli
   const environment = {PATH: '/finite', ACTQL_NATIVE_LOCAL_RUNTIME: 'foreign', SENTINEL: 'preserved'};
   const result = installedLocalRuntimeEnvironment({root: f.output, expected: f.expected, metadata: f.metadata,
     platformFacts: {macOS: '14.0'}, environment});
-  assert.deepEqual(JSON.parse(result.ACTQL_NATIVE_LOCAL_RUNTIME), {
+  assert.deepEqual(JSON.parse(result.ACTQL_NATIVE_LOCAL_RUNTIME!), {
     root: f.output, sourceSha, platform, manifestSha256: f.metadata.sha256,
   });
   assert.equal(result.PATH, '/finite'); assert.equal(result.SENTINEL, 'preserved');
@@ -377,11 +383,11 @@ test('Native launch selects the manifest without duplicating physical member adm
     await rm(join(f.output, directory), {recursive: true});
   }
   const selected = installedLocalRuntimeEnvironment(options);
-  assert.deepEqual(JSON.parse(selected.ACTQL_NATIVE_LOCAL_RUNTIME), {
+  assert.deepEqual(JSON.parse(selected.ACTQL_NATIVE_LOCAL_RUNTIME!), {
     root: f.output, sourceSha, platform, manifestSha256: f.metadata.sha256,
   });
   // Full package admission still refuses these same missing originals.
-  assert.throws(() => admitInstalledLocalRuntime(options), e => e.exitCode === 65);
+  assert.throws(() => admitInstalledLocalRuntime(options), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('Native launch metadata retains exact manifest integrity and root identity checks', async t => {
@@ -389,15 +395,15 @@ test('Native launch metadata retains exact manifest integrity and root identity 
   const options = {root: f.output, expected: f.expected, metadata: f.metadata,
     platformFacts: {macOS: '14.0'}, environment: {}};
   const linked = join(f.root, 'linked-runtime'); await symlink(f.output, linked);
-  assert.throws(() => installedLocalRuntimeEnvironment({...options, root: linked}), e => e.exitCode === 65);
+  assert.throws(() => installedLocalRuntimeEnvironment({...options, root: linked}), (e: ExitFailure) => e.exitCode === 65);
   const path = join(f.output, f.metadata.path), bytes = await readFile(path);
   const changed = Buffer.from(bytes); changed[changed.length - 1] ^= 1;
   await writeFile(path, changed);
-  assert.throws(() => installedLocalRuntimeEnvironment(options), e => e.exitCode === 65);
+  assert.throws(() => installedLocalRuntimeEnvironment(options), (e: ExitFailure) => e.exitCode === 65);
   await writeFile(path, bytes);
   const saved = join(f.root, 'manifest'); await writeFile(saved, bytes);
   await rm(path); await symlink(saved, path);
-  assert.throws(() => installedLocalRuntimeEnvironment(options), e => e.exitCode === 65);
+  assert.throws(() => installedLocalRuntimeEnvironment(options), (e: ExitFailure) => e.exitCode === 65);
 });
 
 test('Model HTTP members cannot share dynamic dependencies with ordinary runtime members', async t => {
@@ -439,7 +445,7 @@ test('one runtime can admit distinct synchronous Remote and async Model HTTP mem
     const [sqlite, crypto] = f.manifest.libraries;
     const remote = {...sqlite, role: 'remote-http', path: remotePath, dependencies: [system]};
     const model = {...sqlite, role: 'model-http', path: modelPath, dependencies: [system]};
-    const withBoth = libraries => ({...f.manifest, libraries});
+    const withBoth = (libraries: ReturnType<typeof admitInstalledLocalRuntime>['libraries']) => ({...f.manifest, libraries});
     const joint = withBoth([sqlite, crypto, remote, model]);
     assert.equal(validateLocalRuntimeManifest(joint, f.expected), joint);
     assert.throws(() => validateLocalRuntimeManifest(withBoth([
@@ -467,7 +473,7 @@ test('physical loader metadata must match the selected HTTP role', () => {
     ['linux-x64-gnu', 'model-http', 'libcurl-model.so.4', 'libcurl.so.4'],
   ];
   for (const [platform, role, expected, foreign] of cases) {
-    const observe = identity => (tool, args) => {
+    const observe = (identity: string) => (tool: string, args: readonly string[]) => {
       if (tool === 'otool') return inspectFixture(tool, args).replaceAll('/fixture/original-id.dylib', identity);
       const wire = inspectFixture(tool, args);
       return args[0] === '-d' ? `${wire} (SONAME) Library soname: [${identity}]\n` : wire;
