@@ -5,6 +5,11 @@ import {realpathSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {join, relative, isAbsolute} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import type {AddressInfo} from 'node:net';
+import type {Client, RunReference} from '@actql/sdk';
+
+type LocalApi = Pick<typeof import('@actql/node'), 'open'>;
+type RemoteApi = Pick<typeof import('@actql/sdk'), 'connect'>;
 
 const [profile, expectedVersion] = process.argv.slice(2);
 assert.equal(process.versions.node, expectedVersion);
@@ -14,14 +19,14 @@ const entry = realpathSync(fileURLToPath(import.meta.resolve(name)));
 const suffix = relative(realpathSync(join(process.cwd(), 'node_modules')), entry);
 assert(suffix && suffix !== '..' && !suffix.startsWith('../') && !isAbsolute(suffix),
   'Version consumer resolved outside its installed packages');
-const api = await import(name);
+const api: LocalApi | RemoteApi = await import(name);
 if (profile === 'local') {
-  const client = await api.open({stateDir: join(process.cwd(), 'state')});
+  const client = await (api as LocalApi).open({stateDir: join(process.cwd(), 'state')});
   try { assert.deepEqual(await client.sql('SELECT 42 AS n').all(), [{n: 42}]); }
   finally { await client.close(); }
 } else {
-  const calls = [], failures = [];
-  const ref = {namespaceId: 'version-smoke', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
+  const calls: (string | undefined)[] = [], failures: unknown[] = [];
+  const ref: RunReference = {namespaceId: 'version-smoke', authorityScopeCid: 'sha256:' + 'a'.repeat(64),
     runDefinitionCid: 'sha256:' + 'b'.repeat(64)};
   const profileReply = {version: 'actql-client-host/0.1', mode: 'remote', owner: 'remote',
     durability: 'durable', workspaceId: 'versions', scopeRef: 'version-smoke', capabilities: [],
@@ -32,7 +37,7 @@ if (profile === 'local') {
   const server = createServer(async (request, response) => {
     try {
       let text = ''; for await (const chunk of request) text += chunk;
-      const body = JSON.parse(text), operation = request.url.split('/').at(-1); calls.push(operation);
+      const body: {connection: {workspaceId: string}} = JSON.parse(text), operation = request.url!.split('/').at(-1); calls.push(operation);
       assert.equal(request.headers.authorization, 'Bearer version-fixture');
       assert.equal(body.connection.workspaceId, 'versions');
       if (operation === 'read') {
@@ -40,18 +45,18 @@ if (profile === 'local') {
         response.end('{"n":42}\n\x1e'); return;
       }
       response.writeHead(200, {'content-type': 'application/json'});
-      assert(['connect', 'attach'].includes(operation));
+      assert(['connect', 'attach'].includes(operation!));
       response.end(JSON.stringify(operation === 'connect' ? profileReply : {ref, durability: 'durable', revision: 1}));
     } catch (error) { failures.push(error); response.writeHead(500); response.end('{}'); }
   });
-  await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
-  let client;
+  await new Promise<void>((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
+  let client: Client | undefined;
   try {
-    client = await api.connect(`actql://localhost:${server.address().port}/versions?transport=http`, {token: 'version-fixture'});
+    client = await (api as RemoteApi).connect(`actql://localhost:${(server.address() as AddressInfo).port}/versions?transport=http`, {token: 'version-fixture'});
     assert.deepEqual(await (await client.attach(ref)).result('answer').all(), [{n: 42}]);
   } finally {
     try { await client?.close(); }
-    finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    finally { server.closeAllConnections(); await new Promise<Error | undefined>(resolve => server.close(resolve)); }
   }
   assert.deepEqual(failures, []); assert.deepEqual(calls, ['connect', 'attach', 'read']);
 }

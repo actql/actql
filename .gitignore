@@ -6353,3 +6353,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /benchmarks/retained-results/native-equivalent-admission.d.mts
 /benchmarks/retained-results/run-equivalent-matrix.mjs
 /benchmarks/retained-results/run-equivalent-matrix.d.mts
+/scripts/fixtures/ci-supported-node.mjs
+/scripts/fixtures/ci-supported-node.d.mts
