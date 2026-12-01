@@ -161429,7 +161429,7 @@
             "resources": [
               {
                 "path": "adapters/host-node/ordinary-values-run-submission.mts",
-                "anchor": "selectPublicationBinding, fundBody, fundDecode: fundRun, fundConstruction: fundEncode"
+                "anchor": "selectPublicationBinding, fundBody, fundDecode: fundSubmission, fundConstruction: fundEncode"
               }
             ],
             "extension": [
