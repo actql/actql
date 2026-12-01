@@ -34,14 +34,24 @@ type BenchmarkSource = BenchmarkPackageManifest & {sourceSha: string};
 type FunctionalRow = {operation: string; completed: boolean; expectedSha256: string; actualSha256?: string; fixtureSha256?: string};
 type ReportIdentity = {sourceSha: string; cohortSha256: string; environmentSha256: string; historyProtocolSha256: string};
 type LatencyCase = Parameters<typeof assessLatency>[0];
-type ExchangeReport = ReportIdentity & {
+type ExchangeReport<Series extends LatencyCase> = ReportIdentity & {
   mode: WarmMode; ordinaryPackageManifest: string; observedEnvironment: unknown; load: string; qualification: string;
-  latency: LatencyCase[]; functional: Omit<ReportIdentity, 'sourceSha'> & {rows: FunctionalRow[]};
+  latency: Series[]; functional: Omit<ReportIdentity, 'sourceSha'> & {rows: FunctionalRow[]};
   cleanup: {closed: boolean; failure?: Failure; wallNs?: number};
   firstFailure?: {operation: string} & Failure;
   installedPayloadsUnchanged?: boolean; packageFailure?: string; stoppedAt?: string; fullAcceptance?: false;
 };
-type WarmReport = ExchangeReport & {
+type WarmQuery = (typeof nodeWarmSmallQueryFixtures)[number];
+type WarmSeries = LatencyCase & {
+  query?: WarmQuery;
+  hostId: string;
+  executableSha256: string;
+  expectedSha256?: string;
+  comparisonMatch?: unknown;
+  comparisonSettings?: unknown;
+  resultStorageMatch?: unknown;
+};
+type WarmReport = ExchangeReport<WarmSeries> & {
   historyProtocol: ReturnType<typeof nodeWarmProtocol> | ReturnType<typeof nodeOperationProtocol>;
   diagnosticFindings: string[]; comparison?: unknown; originalRun?: RunReference;
   initialOpenAndResultNs?: number; initialLatencyExceeded?: boolean;
@@ -56,13 +66,41 @@ type SelectedOperation = {publicOperationId?: string; traceId: string; spanId: s
   runRefSha256?: string; completed?: boolean; observationSequence?: number};
 type Observer = HostObservationConnection & {close(): unknown};
 type ObserverStatus = ReturnType<Observer['status']>;
-type PriorityReport = ExchangeReport & {
+type ObservationReport<Operation, Row> = Omit<ReportIdentity, 'sourceSha'> & {
+  scope: string;
+  status: 'failed' | 'incomplete' | 'passed';
+  operations: Operation[];
+  records: Row[];
+  beforeClose: ObserverStatus;
+  afterClose: ObserverStatus;
+  failures: {message: string}[];
+  missing: string[];
+  qualification: string;
+};
+type PrioritySeries = Omit<LatencyCase, 'samples'> & {
+  hostId: string;
+  publicWorkload: {kind: string} & (
+    {fixtures: {querySha256: string; expectedSha256: string}[]} |
+    {originals: {runRefSha256: string; resultRefSha256: string; expectedSha256: string}[]}
+  );
+  samples: readonly (LatencyCase['samples'][number] & QueryIdentity)[];
+};
+type InitialQuery = QueryIdentity & {
+  pid: number;
+  hostId: string;
+  stateId: string;
+  completed: boolean;
+  verified: boolean;
+};
+type PriorityReport = ExchangeReport<PrioritySeries> & {
   executionPath: string; selection: string; historyProtocol: ReturnType<typeof nodePriorityProtocol>;
   priorityConditions: Partial<Record<'noCompetingLargeBuild' | 'guaranteesUnchanged' | 'startedHost', boolean>>;
   publicCallAttempts: {sql: number; savedResultAll: number};
   moduleImportAndOpen?: NodeJS.CpuUsage & {wallNs: number; cpuScope: string};
-  firstQuery?: QueryIdentity; savedOriginals?: Pick<OriginalQuery, 'runRef' | 'resultRef' | 'expected'>[];
-  managedRunObservations?: object; selectedRowObservations?: object;
+  firstQuery?: InitialQuery; savedOriginals?: Pick<OriginalQuery, 'runRef' | 'resultRef' | 'expected'>[];
+  managedRunObservations?: ObservationReport<SelectedOperation, ReturnType<typeof nodeManagedRunObservation>>;
+  selectedRowObservations?: ObservationReport<SelectedOperation & {rowObservationSequences: number[]},
+    ReturnType<typeof nodeSelectedRowObservation>>;
   priorityAssessment?: ReturnType<typeof assessPriorityTransition>;
 };
 
@@ -207,7 +245,7 @@ export async function runNodeWarmBenchmark({manifestPath, consumer, output, cont
     await save();
   }
   if (hasPrimary) throw primary;
-  return report;
+  return report as WarmReport & Required<Pick<WarmReport, 'assessments' | 'fullAcceptance'>>;
 }
 
 // This is a smaller selection of the same ordinary public route, not a
@@ -516,7 +554,7 @@ export async function runNodePriorityBenchmark({manifestPath, consumer, output, 
     report.fullAcceptance = false;
     await save();
   }
-  return report;
+  return report as PriorityReport & Required<Pick<PriorityReport, 'priorityAssessment' | 'savedOriginals' | 'fullAcceptance'>>;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

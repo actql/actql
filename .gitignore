@@ -7924,3 +7924,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-connector-table.d.mts
 /scripts/operation-performance-policy.test.mjs
 /scripts/operation-performance-policy.test.d.mts
+
+/scripts/benchmark-node-operations.test.mjs
+/scripts/benchmark-node-operations.test.d.mts

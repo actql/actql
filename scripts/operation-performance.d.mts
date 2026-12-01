@@ -87,7 +87,7 @@ export function assessPerformanceEvidence(report: AssessmentInput): Gate & {
 
 type PriorityOperation = 'warm-select' | 'warm-result';
 type PriorityCheck = {checks: Partial<Record<`${PriorityOperation} latency`, Pick<ReturnType<typeof assessLatencyTarget>, 'summary'>> &
-  Record<`${PriorityOperation} workload`, {firstQueryMs?: number | null}>>};
+  Record<`${PriorityOperation} workload`, {status: string; firstQueryMs?: number | null}>>};
 type PriorityTransitionInput = {sourceSha: string;
   platforms?: Partial<Record<'node' | 'python', readonly AssessmentInput[]>>; collectorAttempt?: unknown};
 export const priorityTransitionTarget: Readonly<{samples: 100; medianMs: 250; p95Ms: 500}>;
