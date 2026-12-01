@@ -1,11 +1,27 @@
 import assert from 'node:assert/strict';
 import {isNativeFunctionSymbol} from './native-code-disassembly.mjs';
 
+type NativeInstruction = {
+  address: bigint;
+  op: string;
+  reloc?: {address: bigint; kind: string; symbol: string};
+};
+export type ScalarAllocationSite = {
+  constructor: string | undefined;
+  symbol: string;
+  allocationOffset: string;
+  payloadBytes: number;
+  headerBytes: number;
+  requestedBytes: number;
+};
+
 // Only the pinned debug compiler's contiguous noncapturing closure sequence
 // is accepted. A header or a code address alone does not establish an extent.
-export function scalarSitesX64(text, linkedSymbols) {
-  const sites=new Map(); let constructor, start, instructions=[];
-  const addresses=linkedSymbols && new Map();
+export function scalarSitesX64(text: string,
+  linkedSymbols?: Iterable<readonly [string,bigint]>): Map<string,ScalarAllocationSite> {
+  const sites=new Map<string,ScalarAllocationSite>();
+  let constructor: string | undefined, start: bigint | undefined, instructions: NativeInstruction[]=[];
+  const addresses=linkedSymbols && new Map<string,string | undefined>();
   if(addresses) for(const [name,address] of linkedSymbols) {
     // A debug block may have the same address as the owning function.
     if(!isNativeFunctionSymbol(name)) continue;
@@ -42,7 +58,7 @@ export function scalarSitesX64(text, linkedSymbols) {
       }
       if(!symbol) continue;
       assert.equal(BigInt(request[1]),8n,'Scalar callback request is not code-pointer-only');
-      const site={constructor,symbol,allocationOffset:(call.address-start).toString(),payloadBytes:8,headerBytes:8,requestedBytes:16};
+      const site={constructor:constructor!,symbol,allocationOffset:(call.address-start!).toString(),payloadBytes:8,headerBytes:8,requestedBytes:16};
       const prior=sites.get(symbol);
       assert(!prior || JSON.stringify(prior)===JSON.stringify(site),'Ambiguous callback allocation site');
       sites.set(symbol,site);
@@ -64,7 +80,7 @@ export function scalarSitesX64(text, linkedSymbols) {
     const ins=line.match(/^\s*([0-9a-f]+):\s+([a-z][a-z0-9.]*)\s*(.*)$/);
     if(ins) {
       assert(constructor,'Instruction outside constructor');
-      const address=BigInt('0x'+ins[1]); assert(!instructions.length || address>instructions.at(-1).address,'Unordered Native instructions');
+      const address=BigInt('0x'+ins[1]); assert(!instructions.length || address>instructions.at(-1)!.address,'Unordered Native instructions');
       const op=`${ins[2]} ${ins[3].split('#')[0].split(' <')[0].trim()}`.trim().replace(/\s+/g,' ').replace(/,\s*/g,',');
       instructions.push({address,op});
     }

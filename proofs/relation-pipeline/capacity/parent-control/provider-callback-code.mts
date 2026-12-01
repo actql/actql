@@ -2,12 +2,46 @@ import assert from 'node:assert/strict';
 import {readFileSync, existsSync, mkdirSync, writeFileSync, copyFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {runCodeInspection as run,readNativeSymbols} from './native-code-inspection.mjs';
-import {scalarSitesX64} from './provider-callback-x64.mjs';
+import {scalarSitesX64, type ScalarAllocationSite} from './provider-callback-x64.mjs';
 import {nativeFunctionEntries,disassembleNativeRanges} from './native-code-disassembly.mjs';
 import {hash} from '../../inventory.mjs';
 
+type ArtifactReader = (path: string) => Buffer | string;
+type ScalarFact = {
+  scalarCodes: readonly {identity: string; codeDelta: string}[];
+  scalarDynamicCallbacks: number;
+  indexedBytes: number;
+};
+type ScalarObservation = {
+  observationDigest: string;
+  scalarRequestedBytes: number;
+  indexedRequestedBytes: number;
+  pointRequestedBytes: number;
+  callbacks: (ScalarAllocationSite & {identity: string})[];
+};
+type ScalarInspection = {
+  scope: string;
+  observations: ScalarObservation[];
+  maxPointRequestedBytes: number;
+  scalarPayloadBytesMeasured: false;
+  scalarAllocationRequestsEstablished: true;
+  completeConstructorLifetimeUpper: false;
+  completeParentUpper: false;
+  completePipelineUpper: false;
+};
+type Instruction = {address: string; op: string; reloc?: {kind: string; symbol: string}};
+type CodeLog = {path: string; digest: string};
+type CodeLogs = Record<'symbols' | 'disassembly' | 'linkedDisassembly', CodeLog>;
+type UnresolvedCode = {status: 'unresolved'; reason: string};
+type ScalarCode = UnresolvedCode | {
+  status: 'established'; platform: string; objectDigest: string; archive: string; logs: CodeLogs;
+  constructors: string[]; tools: {nm: string; objdump: string};
+};
+type Runtime = {platform: string};
+type ArtifactReport = {providerCallbackCode?: ScalarCode; runtime: Runtime; archives: Record<string,string>};
+
 const nm = '/usr/bin/nm';
-function toolsFor(platform) {
+function toolsFor(platform: string) {
   assert(['darwin-arm64','linux-x64'].includes(platform),'Unsupported scalar code platform');
   return platform==='darwin-arm64'
     ? {anchorName:'_actql_proof_provider_construction',malloc:'_moonbit_malloc',objdump:'/Library/Developer/CommandLineTools/usr/bin/llvm-objdump'}
@@ -18,7 +52,7 @@ const exePath = '_build/native/debug/test/connectors/local/local.whitebox_test.e
 // Transport can relocate an immutable original without changing its report
 // path. Resolve through the SAME reader and bind the on-disk tool input to its
 // bytes; never copy an input back into the producer's namespace.
-export function nativeArtifactPath(root,read,path) {
+export function nativeArtifactPath(root: string, read: ArtifactReader, path: string): string {
   const resolver=Object.getOwnPropertyDescriptor(read,'resolveArtifact');
   assert(!resolver || (Object.hasOwn(resolver,'value') && typeof resolver.value==='function'),
     'Invalid Native artifact path resolver');
@@ -27,8 +61,8 @@ export function nativeArtifactPath(root,read,path) {
   assert.equal(hash(readFileSync(physical)),hash(read(path)),'Detached Native artifact physical input');
   return physical;
 }
-export function codeSymbols(text) {
-  const symbols = new Map();
+export function codeSymbols(text: string): Map<string,bigint> {
+  const symbols = new Map<string,bigint>();
   for (const line of text.split('\n')) {
     const m = line.match(/^([0-9a-f]+)\s+[tT]\s+(\S+)$/);
     if (m) { assert(!symbols.has(m[2]), 'Duplicate Native symbol'); symbols.set(m[2], BigInt(`0x${m[1]}`)); }
@@ -39,8 +73,9 @@ export function codeSymbols(text) {
 // Unknown sequences do not receive a guessed size. Only a direct malloc
 // request, SCALAR header and the matching relocation stored at offset zero
 // establish a live noncapturing callback's requested extent.
-export function scalarSites(text, linkedSymbols) {
-  const sites = new Map(); let instructions = [], constructor;
+export function scalarSites(text: string, linkedSymbols?: Iterable<readonly [string,bigint]>): Map<string,ScalarAllocationSite> {
+  const sites = new Map<string,ScalarAllocationSite>();
+  let instructions: Instruction[] = [], constructor: string | undefined;
   function finish() {
     if (linkedSymbols) {
       const byAddress=new Map([...linkedSymbols].map(([name,address])=>[address.toString(),name]));
@@ -53,8 +88,8 @@ export function scalarSites(text, linkedSymbols) {
         if(page && offset && page[1]===offset[1] && page[1]===offset[2]) {
           const address=BigInt(page[2])+BigInt(offset[3]),symbol=byAddress.get(address.toString());
           if(symbol) {
-            ins.reloc={kind:'PAGE21',symbol};next.reloc={kind:'PAGEOFF12',symbol};
-            next.op=`add ${page[1]}, ${page[1]}, #0x0`;
+            ins.reloc={kind:'PAGE21',symbol};next!.reloc={kind:'PAGEOFF12',symbol};
+            next!.op=`add ${page[1]}, ${page[1]}, #0x0`;
           }
         }
       }
@@ -97,14 +132,15 @@ export function scalarSites(text, linkedSymbols) {
   }
   finish(); return sites;
 }
-export function inspectScalarCode(facts, symbolText, disassembly, linkedDisassembly, platform='darwin-arm64') {
+export function inspectScalarCode(facts: readonly ScalarFact[], symbolText: string, disassembly: string,
+  linkedDisassembly: string, platform='darwin-arm64'): ScalarInspection {
   const {anchorName}=toolsFor(platform);
   const decode=platform==='linux-x64'?scalarSitesX64:scalarSites;
   const symbols = codeSymbols(symbolText), anchor = symbols.get(anchorName);
   assert(anchor !== undefined, 'Missing constructor observer code anchor');
-  const byAddress = new Map();
+  const byAddress = new Map<string,string[]>();
   for (const [name,address] of symbols) {
-    const key=address.toString(); const names=byAddress.get(key) ?? []; names.push(name); byAddress.set(key,names);
+    const key=address.toString(); const names: string[]=byAddress.get(key) ?? []; names.push(name); byAddress.set(key,names);
   }
   const sites=decode(disassembly);
   const linkedSites=decode(linkedDisassembly,symbols);
@@ -117,10 +153,10 @@ export function inspectScalarCode(facts, symbolText, disassembly, linkedDisassem
     for (const c of f.scalarCodes) {
       assert.match(c.identity,/^[0-9a-f]+$/); assert(!identities.has(c.identity), 'Repeated scalar allocation identity'); identities.add(c.identity);
       assert.match(c.codeDelta,/^-?(0|[1-9][0-9]*)$/);
-      const names=byAddress.get((anchor+BigInt(c.codeDelta)).toString()) ?? [];
+      const names: string[]=byAddress.get((anchor+BigInt(c.codeDelta)).toString()) ?? [];
       const matches=names.filter(name=>sites.has(name));
       assert.equal(matches.length,1,'Live callback lacks an unambiguous generated allocation site');
-      const site=sites.get(matches[0]); callbacks.push({identity:c.identity,...site}); bytes+=site.requestedBytes;
+      const site=sites.get(matches[0])!; callbacks.push({identity:c.identity,...site}); bytes+=site.requestedBytes;
     }
     maximum=Math.max(maximum,f.indexedBytes+bytes);
     // The consumer composing this result with the indexed census must match
@@ -133,26 +169,26 @@ export function inspectScalarCode(facts, symbolText, disassembly, linkedDisassem
     scalarPayloadBytesMeasured:false,scalarAllocationRequestsEstablished:true,
     completeConstructorLifetimeUpper:false,completeParentUpper:false,completePipelineUpper:false};
 }
-export function providerSymbolText(text) {
+export function providerSymbolText(text: string): string {
   return text.split('\n').filter(line=>/\s(?:_?actql_proof_provider_construction|_?moonbit_malloc)$/.test(line) ||
     /\s\S*connectors5local\S*$/.test(line)).join('\n')+'\n';
 }
-export function providerConstructors(names, providerNames) {
-  const allowed=new Set([...providerNames.map(p=>p.replaceAll('_','__')),
+export function providerConstructors(names: Iterable<string>, providerNames: readonly string[]): string[] {
+  const allowed=new Set<string | undefined>([...providerNames.map(p=>p.replaceAll('_','__')),
     'managed__provider','managed__provider__with__inputs','managed__provider__with__numeric',
     'selected__relation__provider_2einner']);
   const constructors=[...names].filter(name=>allowed.has(name.match(/connectors5local[0-9]+(.+)$/)?.[1]));
   assert.equal(constructors.length,allowed.size,'Missing or duplicate generated provider constructors');
   return constructors;
 }
-function generatedCode(root, object, exe, providerNames, platform) {
+function generatedCode(root: string, object: string, exe: string, providerNames: readonly string[], platform: string) {
   const {anchorName,malloc,objdump}=toolsFor(platform);
   const full=readNativeSymbols(nm,['-n',exe],{names:[anchorName,malloc]});
   const names=codeSymbols(providerSymbolText(full));
   const constructors=providerConstructors(names.keys(),providerNames);
   const symbols=[...names].filter(([name])=>name===anchorName || name===malloc || name.includes('connectors5local'))
     .map(([name,address])=>`${address.toString(16)} T ${name}`).join('\n')+'\n';
-  function dump(file,relocations) {
+  function dump(file: string, relocations: boolean) {
     if(platform==='darwin-arm64') {
       const raw=run(objdump,[...(relocations?['--reloc']:[]),`--disassemble-symbols=${constructors.join(',')}`,'--no-show-raw-insn',file]);
       assert(raw.includes('Disassembly of section'),'Missing Native disassembly');
@@ -165,7 +201,7 @@ function generatedCode(root, object, exe, providerNames, platform) {
   }
   return {symbols,disassembly:dump(object,true),linkedDisassembly:dump(exe,false),constructors};
 }
-export function collectScalarCode(root, runtime, providerNames) {
+export function collectScalarCode(root: string, runtime: Runtime, providerNames: readonly string[]): ScalarCode {
   if(!['darwin-arm64','linux-x64'].includes(runtime.platform)) return {status:'unresolved',reason:'unsupported generated scalar-site platform'};
   const {objdump}=toolsFor(runtime.platform);
   assert(existsSync(objdump),'Missing generated-code inspection tool');
@@ -175,8 +211,8 @@ export function collectScalarCode(root, runtime, providerNames) {
   if(!existsSync(join(root,archive)))copyFileSync(join(root,objectPath),join(root,archive));
   assert.equal(hash(readFileSync(join(root,archive))),objectDigest);
   const generated=generatedCode(root,join(root,archive),join(root,exePath),providerNames,runtime.platform);
-  const logs={};
-  for(const key of ['symbols','disassembly','linkedDisassembly']) {
+  const logs={} as CodeLogs;
+  for(const key of ['symbols','disassembly','linkedDisassembly'] as const) {
     const digest=hash(generated[key]),path=`${dir}/${digest}.${key}`;
     if(!existsSync(join(root,path)))writeFileSync(join(root,path),generated[key],{flag:'wx'});
     logs[key]={path,digest};
@@ -184,7 +220,8 @@ export function collectScalarCode(root, runtime, providerNames) {
   return {status:'established',platform:runtime.platform,objectDigest,archive,logs,constructors:generated.constructors,
     tools:{nm:hash(readFileSync(nm)),objdump:hash(readFileSync(objdump))}};
 }
-export function auditScalarCode(report, facts, root, read, providerNames) {
+export function auditScalarCode(report: ArtifactReport, facts: readonly ScalarFact[], root: string,
+  read: ArtifactReader, providerNames: readonly string[]): ScalarInspection | {status: 'unresolved'; completeConstructorLifetimeUpper: false} {
   const proof=report.providerCallbackCode; assert(proof,'Missing scalar code correspondence status');
   if(proof.status==='unresolved') {
     assert(!['darwin-arm64','linux-x64'].includes(report.runtime.platform),'Supported scalar code correspondence missing');
@@ -200,10 +237,10 @@ export function auditScalarCode(report, facts, root, read, providerNames) {
   const regenerated=generatedCode(root,nativeArtifactPath(root,read,proof.archive),
     nativeArtifactPath(root,read,exe),providerNames,proof.platform);
   assert.deepEqual(proof.constructors,regenerated.constructors,'Changed generated constructor selection');
-  for(const key of ['symbols','disassembly','linkedDisassembly']) {
+  for(const key of ['symbols','disassembly','linkedDisassembly'] as const) {
     assert.match(proof.logs[key].digest,/^[0-9a-f]{64}$/);
     assert.equal(proof.logs[key].path,`.artifacts/relation-pipeline/current-chain-native/code/${proof.logs[key].digest}.${key}`);
-    const text=read(proof.logs[key].path).toString(); assert.equal(hash(text),proof.logs[key].digest);
+    const text: string=read(proof.logs[key].path).toString(); assert.equal(hash(text),proof.logs[key].digest);
     assert.equal(text,regenerated[key],'Code observations do not match archived Native bytes');
   }
   return inspectScalarCode(facts,regenerated.symbols,regenerated.disassembly,regenerated.linkedDisassembly,proof.platform);

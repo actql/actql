@@ -7956,3 +7956,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/events-bridge/evidence.test.mjs
 /proofs/events-bridge/evidence.test.d.mts
+
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-code.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-code.d.mts
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-x64.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-x64.d.mts
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-x64.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-callback-x64.test.d.mts
