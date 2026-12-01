@@ -20,7 +20,7 @@ import {packedModelControlPhases} from './packed-model-controls.mjs';
 import {twoModelDealReviewFiles, twoModelWholeDealReviewFiles, twoModelJoinedWholeDealReviewFiles, twoModelJoinedInputsDealReviewFiles} from './fixtures/deal-review-two-models.mjs';
 import {projectTemplateFiles} from '../packages/native-cli/lib/project-template.mjs';
 import {createCommandEvidence, checkCommandEvidenceUpload} from './packed-query-evidence.mjs';
-import {nativeCoreScopedTestEnvironment} from './native-core-test-selection.mjs';
+import {nativeCoreScopedChildEnvironment} from './native-core-test-selection.mjs';
 import {projectFileStoreRows101, projectFileStoreMembers17,
   projectFileStoreInventoryAcceptance} from './fixtures/project-file-store-inventory-cases.mjs';
 import {packedDependencyBoundaryCases, packedDependencyBoundaryPhases} from './packed-project-dependency-boundary.mjs';
@@ -1272,10 +1272,10 @@ test('required Native counter stays case-scoped and nonzero through the original
     nodes.push(node);
     if (node.type === 'CallExpression' && node.callee.name === 'spawn') {
       const environment = node.arguments[2]?.properties?.find(value => value.key?.name === 'env')?.value;
-      const selected = environment?.properties?.find(value => value.type === 'SpreadElement' &&
-        value.argument.type === 'CallExpression' &&
-        value.argument.callee.name === 'nativeCoreScopedTestEnvironment');
-      if (selected) matches.push({node, parents, selected});
+      if (environment?.type === 'CallExpression' &&
+        environment.callee.name === 'nativeCoreScopedChildEnvironment') {
+        matches.push({node, parents, environment});
+      }
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(child => visit(child, [...parents, node]));
@@ -1283,7 +1283,7 @@ test('required Native counter stays case-scoped and nonzero through the original
     }
   }
   visit(tree, []); assert.equal(matches.length, 1);
-  const {node, parents, selected} = matches[0];
+  const {node, parents, environment} = matches[0];
   assert.equal(parents.at(-1).type, 'VariableDeclarator');
   assert.equal(parents.at(-1).id.name, 'child');
   const profile = parents.find(value => value.type === 'VariableDeclarator' && value.id.name === 'runScopedProfile');
@@ -1309,26 +1309,37 @@ test('required Native counter stays case-scoped and nonzero through the original
   assert.equal(source.slice(guard.test.start, guard.test.end), 'result.error || result.status !== 0');
   assert.equal(guard.consequent.type, 'ReturnStatement');
   assert.equal(guard.consequent.argument.name, 'result');
-  const increment = loop.body.body[resultIndex + 2].expression;
+  assert.equal(loop.right.callee.name, 'nativeCoreScopedSavedPolicyPhases');
+  assert.equal(loop.right.arguments[0].name, 'test');
+  assert.equal(resultIndex + 2, loop.body.body.length);
+  const cases = parents.findLast(value => value.type === 'ForOfStatement' && value !== loop);
+  assert.equal(cases.right.callee.object.name, 'tests');
+  assert.equal(cases.right.callee.property.name, 'entries');
+  const phaseIndex = cases.body.body.indexOf(loop);
+  assert(phaseIndex >= 0);
+  const increment = cases.body.body[phaseIndex + 1].expression;
   assert.equal(increment.type, 'UpdateExpression'); assert.equal(increment.argument.name, 'passedCases');
   const calls = nodes.filter(value => value.type === 'CallExpression');
   assert(calls.some(value => source.slice(value.start, value.end) === 'Promise.allSettled(profiles.map(runScopedProfile))'));
   assert(calls.some(value => source.slice(value.start, value.end) === 'checkChild(outcome.value)'));
   assert(tree.body.some(value => value.type === 'ImportDeclaration' &&
     value.source.value === './native-core-test-selection.mjs' && value.specifiers.some(specifier =>
-      specifier.imported?.name === 'nativeCoreScopedTestEnvironment' &&
-      specifier.local.name === 'nativeCoreScopedTestEnvironment')));
-  assert.equal(selected.argument.arguments.length, 1);
-  assert.equal(selected.argument.arguments[0].type, 'Identifier');
-  assert.equal(selected.argument.arguments[0].name, 'test');
-  const environment = nativeCoreScopedTestEnvironment;
+      specifier.imported?.name === 'nativeCoreScopedChildEnvironment' &&
+      specifier.local.name === 'nativeCoreScopedChildEnvironment')));
+  assert.equal(environment.arguments.length, 2);
+  assert.equal(environment.arguments[0].type, 'Identifier');
+  assert.equal(environment.arguments[0].name, 'test');
+  const childEnvironment = test => nativeCoreScopedChildEnvironment(test, {
+    fixtureEnvironment: {}, profileEnvironment: {},
+    physical: {}, content: {}, fileReceiptCheckpoint: {},
+  });
   const selectedTest = {source: file, index: 31,
     name: 'Native Mock Account opens its original consuming Journal Read before Model dispatch'};
-  assert.deepEqual(environment(selectedTest), {ACTQL_NATIVE_TIMINGS: '1'});
+  assert.equal(childEnvironment(selectedTest).ACTQL_NATIVE_TIMINGS, '1');
   for (const test of [{source: file, index: selectedTest.index},
     {...selectedTest, name: 'An unrelated scoped Native case'},
     {...selectedTest, source: 'src/platform_native/client_host/another.mbt'}]) {
-    assert.deepEqual(environment(test), {});
+    assert.equal(childEnvironment(test).ACTQL_NATIVE_TIMINGS, undefined);
   }
   const command = source.slice(node.start, node.end);
   assert(command.includes("runFocusedTests('moon'"));
