@@ -2793,7 +2793,7 @@ jobs:
         with:
           python: 'true'
       - name: Install selected Linux compiler
-        timeout-minutes: 5
+        timeout-minutes: 10
         run: bash scripts/ci-install-linux-clang.sh
       - name: Install existing component producer Python dependencies
         run: python3 -m pip install --disable-pip-version-check httpx==0.28.1 rfc8785==0.1.4
