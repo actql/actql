@@ -5,11 +5,27 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {validCheckOutcome, checkReasonSchemaCid, checkOutcomeSchemaCid} from '../packages/client-wire/index.mjs';
 const revision = 'rev:' + '1'.repeat(64);
-const condition = {code: 'parameter_consumer_condition', facts: {
+type Json = null | boolean | number | string | Json[] | {[key: string]: Json};
+type Requirement = {code: string; facts: Record<string, string | number | undefined>;
+  location?: {kind: string; document_id: string; revision: string; pointer: string}};
+type Condition = Requirement & {location: NonNullable<Requirement['location']>};
+type Outcome = {version: string; reason_schema_cid: string; outcome_schema_cid: string; outcome: string;
+  report: {scope: {kind: string}; verdict: string; context_ref: string;
+    runnable: {verdict: string; reasons: {code: string}[]};
+    inputs: {document_id: string; revision: string; kind: string; byte_length: number}[];
+    requirements: Requirement[]; reasons: Requirement[];
+    coverage: {limits: unknown[]; unresolved: unknown[]}; omissions?: {requirements: boolean}}};
+type SchemaName = 'reason' | 'outcome';
+type HistoricalFixture = Record<SchemaName, Json> & Record<`${SchemaName}_cid`, string> & {
+  source: string; currentLiteralPinAdoptions:
+    {path: string; sha256: string; gitBlob: string; replacements: Record<string, string>}[];
+  checkSchemas: Record<SchemaName, {body: Json; canonicalPreimage: string; cid: string}>;
+};
+const condition: Condition = {code: 'parameter_consumer_condition', facts: {
   argument: 'count', constraint: 'safe_integer', expected_type: 'int64', maximum: 9007199254740991,
   minimum: 1, operation: 'take', parameter: 'count', stage: 'binding'},
 location: {kind: 'structured', document_id: 'parameter_declarations', revision, pointer: '/count'}};
-const outcome = requirements => ({version: 'actql-check-outcome/0.1',
+const outcome = (requirements: Requirement[]): Outcome => ({version: 'actql-check-outcome/0.1',
   reason_schema_cid: checkReasonSchemaCid, outcome_schema_cid: checkOutcomeSchemaCid,
   outcome: 'completed', report: {scope: {kind: 'template_only'}, verdict: 'verified', context_ref: 'ctx:original',
     runnable: {verdict: 'no', reasons: [{code: 'parameter_consumer_condition'}]},
@@ -29,7 +45,7 @@ test('Take binding conditions are closed template Requirements, independent of m
     value => {value.facts.expected_type = 'decimal';}, value => {value.facts.stage = 'execution';},
     value => {value.facts.default = 0;}, value => {delete value.facts.minimum;},
     value => {value.location.document_id = 'parameters';},
-  ]) {
+  ] satisfies ((value: Condition) => void)[]) {
     const bad = structuredClone(condition); change(bad);
     assert.equal(validCheckOutcome(outcome([bad])), false, JSON.stringify(bad));
   }
@@ -43,17 +59,17 @@ test('Take binding conditions are closed template Requirements, independent of m
   assert.equal(validCheckOutcome(outcome([other])), false);
 });
 
-const canonical = v => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
+const canonical = (v: Json): string => Array.isArray(v) ? '[' + v.map(canonical).join(',') + ']'
   : v !== null && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k)+':'+canonical(v[k])).join(',')+'}' : JSON.stringify(v);
-const cid = v => 'sha256:' + createHash('sha256').update(canonical(v)).digest('hex');
+const cid = (v: Json) => 'sha256:' + createHash('sha256').update(canonical(v)).digest('hex');
 test('complete historical reason/outcome bodies retain their independent original identities', () => {
-  const fixture = JSON.parse(readFileSync('scripts/fixtures/check-consumer-condition-historical.json', 'utf8'));
+  const fixture = JSON.parse(readFileSync('scripts/fixtures/check-consumer-condition-historical.json', 'utf8')) as HistoricalFixture;
   const historical = JSON.parse(execFileSync('git', ['show', fixture.source + ':spec/contracts/actql-protocol-schemas.json'],
     {encoding: 'utf8', maxBuffer: 16*1024*1024}));
-  for (const name of ['reason', 'outcome']) {
+  for (const name of ['reason', 'outcome'] as const) {
     assert.deepEqual(fixture[name], historical.artifact_schemas['check_' + name]);
-    assert.equal(cid(fixture[name]), fixture[name + '_cid']);
-    assert.notEqual(fixture[name + '_cid'], name === 'reason' ? checkReasonSchemaCid : checkOutcomeSchemaCid);
+    assert.equal(cid(fixture[name]), fixture[`${name}_cid`]);
+    assert.notEqual(fixture[`${name}_cid`], name === 'reason' ? checkReasonSchemaCid : checkOutcomeSchemaCid);
   }
   const prior = outcome([{code: 'parameter_value_required', facts: {parameter: 'count', expected_type: 'int64'}}]);
   prior.report.runnable.reasons = [{code: 'parameter_value_required'}];
@@ -63,7 +79,7 @@ test('complete historical reason/outcome bodies retain their independent origina
 });
 
 test('current literal vectors change only independently admitted containing identities', () => {
-  const fixture = JSON.parse(readFileSync('scripts/fixtures/check-consumer-condition-historical.json', 'utf8'));
+  const fixture = JSON.parse(readFileSync('scripts/fixtures/check-consumer-condition-historical.json', 'utf8')) as HistoricalFixture;
   for (const entry of fixture.currentLiteralPinAdoptions) {
     const original = execFileSync('git', ['show', fixture.source + ':' + entry.path], {maxBuffer: 16*1024*1024});
     assert.equal(createHash('sha256').update(original).digest('hex'), entry.sha256);
@@ -72,7 +88,7 @@ test('current literal vectors change only independently admitted containing iden
     for (const [before, after] of Object.entries(entry.replacements)) expected = expected.replaceAll(before, after);
     assert.equal(readFileSync(entry.path, 'utf8'), expected, entry.path);
   }
-  for (const name of ['reason', 'outcome']) {
+  for (const name of ['reason', 'outcome'] as const) {
     const current = fixture.checkSchemas[name];
     assert.equal(canonical(current.body), current.canonicalPreimage);
     assert.equal(cid(current.body), current.cid);
@@ -88,7 +104,7 @@ test('Python Remote admits the same independent Take condition and refuses malfo
     ['private value', value => {value.report.requirements[0].facts.value = 1;}],
     ['wrong consumer', value => {value.report.requirements[0].facts.operation = 'top_k';}],
     ['bound condition', value => {value.report.scope.kind = 'bound_input';}],
-  ]) {
+  ] satisfies [string, (value: Outcome) => void][]) {
     const value = outcome([structuredClone(condition)]); change(value);
     cases.push({name, operation: 'check_outcome', valueJSON: JSON.stringify(value), expected: false});
   }

@@ -9308,7 +9308,7 @@
                 "anchor": "test('Signed64 check facts extend exactly"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {

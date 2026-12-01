@@ -1113,7 +1113,7 @@
                 "anchor": "\"requirement_id\": \"actql.protocol.contracts/public-check.runnable-is-not-validity-or-authority\""
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               },
               {
@@ -1695,7 +1695,7 @@
                 "anchor": "actual generated structural type validator keeps enum shape"
               },
               {
-                "path": "scripts/check-consumer-condition.test.mjs",
+                "path": "scripts/check-consumer-condition.test.mts",
                 "anchor": "test('Take binding conditions are closed template Requirements"
               }
             ]

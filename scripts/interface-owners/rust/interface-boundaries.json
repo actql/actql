@@ -1396,7 +1396,7 @@
                 "anchor": "fn named_operations_preserve_types_receivers_and_skip_only_test_module("
               },
               {
-                "path": "scripts/check-rust-interface-owners.mjs",
+                "path": "scripts/check-rust-interface-owners.mts",
                 "anchor": "interfaceOwnerCoverage({root, modules: source.modules, owners})"
               }
             ]
@@ -1493,7 +1493,7 @@
                 "anchor": "fn named_operations_preserve_types_receivers_and_skip_only_test_module("
               },
               {
-                "path": "scripts/check-rust-interface-owners.mjs",
+                "path": "scripts/check-rust-interface-owners.mts",
                 "anchor": "interfaceOwnerCoverage({root, modules: source.modules, owners})"
               }
             ]
@@ -1503,7 +1503,7 @@
     },
     {
       "module": "scripts/rust-interface-sources.mjs",
-      "sha256": "49124cb2210805330a26cbdb9e8dc0a7b897b0a6e7cd284e70dbd908b433b3b5",
+      "sha256": "ccf3015b618c2bfb6a03cfffaedb46c089ab618914c39a46f99737b8216baea1",
       "exports": [
         "rustInterfaceSources"
       ],
@@ -1652,7 +1652,7 @@
                 "anchor": "fn named_operations_preserve_types_receivers_and_skip_only_test_module("
               },
               {
-                "path": "scripts/check-rust-interface-owners.mjs",
+                "path": "scripts/check-rust-interface-owners.mts",
                 "anchor": "interfaceOwnerCoverage({root, modules: source.modules, owners})"
               }
             ]
@@ -1662,7 +1662,7 @@
     },
     {
       "module": "scripts/check-rust-interface-owners.mjs",
-      "sha256": "48bee79f811d73d82ccd3ac0b57cc0f06b2b2aa2b460105c21083dcf472e0c49",
+      "sha256": "7335be91b2bdb221a1b370f0e8ce2a7dc00a43e4c0b6a489539a3e9a0789bf8d",
       "exports": [
         "checkRustInterfaceOwners"
       ],
@@ -1764,7 +1764,7 @@
                 "anchor": "fn named_operations_preserve_types_receivers_and_skip_only_test_module("
               },
               {
-                "path": "scripts/check-rust-interface-owners.mjs",
+                "path": "scripts/check-rust-interface-owners.mts",
                 "anchor": "interfaceOwnerCoverage({root, modules: source.modules, owners})"
               }
             ]

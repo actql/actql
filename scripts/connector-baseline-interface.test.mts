@@ -1,7 +1,7 @@
 // Existing Reader checks only: product adapters, native drivers, credentials,
 // Catalogs and provider transports are never imported by this test.
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
@@ -15,22 +15,33 @@ import {pythonModuleInterfaces, pythonSourceBlobInterfaces} from './python-inter
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sidecar = 'scripts/interface-owners/connector-baseline/interface-boundaries.json';
-const index = JSON.parse(readFileSync(new URL(sidecar, `file://${root}`), 'utf8'));
+type CoverageInput = Parameters<typeof assertInterfaceCoverage>[0];
+type Declaration = CoverageInput['declarations'][number] & {
+  sha256?: string;
+  contracts: {
+    exports: unknown;
+    operations: string[];
+    attributes: {identity: {anchor: string}[]};
+  }[];
+};
+const index = JSON.parse(readFileSync(new URL(sidecar, `file://${root}`), 'utf8')) as {
+  declarations: Declaration[];
+};
 const {declarations} = index;
-const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const read = module => readFileSync(new URL(module, `file://${root}`), 'utf8');
+const digest = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+const read = (module: string) => readFileSync(new URL(module, `file://${root}`), 'utf8');
 // Resolve runtime imports through the normal builder's actual finite inputs.
 // A changed reference cannot inherit another module's original resolution.
 const sourceClosure = await sourceInterfaceClosure(root, {distributionRoots:
   npmInterfaceRoots(root).filter(value => value.name === '@actql/local-node')});
-const jsModule = (module, text = read(module)) => ({module, sha256: digest(text),
+const jsModule = (module: string, text = read(module)) => ({module, sha256: digest(text),
   ...javascriptInterface(text, {resolveRuntimeImport(reference) {
     return sourceClosure.runtimeBindings.find(value => value.module === module &&
       isDeepStrictEqual(value.reference, reference))?.targets;
   }})});
 const python = process.env.ACTQL_INTERFACE_PYTHON ?? 'python3.12';
-let projection;
-function modules() {
+let projection: CoverageInput['modules'] | undefined;
+function modules(): CoverageInput['modules'] {
   return projection ??= [
     ...declarations.filter(value => value.module.endsWith('.mjs')).map(value => jsModule(value.module)),
     ...pythonModuleInterfaces(root, declarations.filter(value => value.module.endsWith('.py'))
@@ -54,9 +65,9 @@ test('standard owner discovery and aggregate intake preserve this facet alongsid
     'src/connectors/sheets/interface-boundaries.json',
     'src/connectors/local/data-interface-boundaries.json']);
   assert.equal(owners.length, 3);
-  assert.equal(owners.find(value => value.id === sidecar).declarations.length, 53);
-  assert.equal(owners.find(value => value.id.includes('/sheets/')).declarations.length, 25);
-  assert.equal(owners.find(value => value.id.includes('/local/')).declarations.length, 3);
+  assert.equal(owners.find(value => value.id === sidecar)!.declarations.length, 53);
+  assert.equal(owners.find(value => value.id.includes('/sheets/'))!.declarations.length, 25);
+  assert.equal(owners.find(value => value.id.includes('/local/'))!.declarations.length, 3);
   const result = interfaceOwnerCoverage({root, modules: modules(), owners});
   assert.equal(result.complete, true);
   assert.equal(result.covered, 53);
@@ -69,7 +80,7 @@ test('new private Connector decisions do not inherit module or directory approva
   const mutated = jsModule(module, read(module) +
     '\nfunction inferUnknownAsUnsent() { return "unsent"; }\n');
   const freshDigest = structuredClone(declarations);
-  freshDigest.find(value => value.module === module).sha256 = mutated.sha256;
+  freshDigest.find(value => value.module === module)!.sha256 = mutated.sha256;
   assert.throws(() => assertInterfaceCoverage({root, modules: [mutated], declarations: freshDigest}),
     /Unregistered interface operation/u);
   assert.throws(() => assertInterfaceCoverage({root,
@@ -83,7 +94,7 @@ test('a real Python AST addition cannot inherit the existing Catalog custody con
     '\n\ndef infer_unknown_as_noncommit():\n    return True\n'}], python);
   assert(mutated.operations.some(value => value.name === 'infer_unknown_as_noncommit'));
   const freshExport = structuredClone(declarations);
-  const declaration = freshExport.find(value => value.module === module);
+  const declaration = freshExport.find(value => value.module === module)!;
   declaration.sha256 = mutated.sha256;
   declaration.exports = mutated.exports;
   declaration.contracts[0].exports = mutated.exports;
@@ -97,7 +108,7 @@ test('complete operation registration cannot hide compiler fields inside a physi
     '\nfunction leakedCompilerRepresentation(value) { return value.$tag; }\n');
   assert.deepEqual(mutated.compilerFields, ['$tag']);
   const declared = structuredClone(declarations);
-  const declaration = declared.find(value => value.module === module);
+  const declaration = declared.find(value => value.module === module)!;
   declaration.sha256 = mutated.sha256;
   declaration.operations = mutated.operations;
   declaration.contracts[0].operations.push('leakedCompilerRepresentation');
