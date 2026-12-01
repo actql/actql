@@ -6139,6 +6139,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/native-journal-private-index.test.mjs
 /scripts/native-store-reopen-format.test.d.mts
 /scripts/native-store-reopen-format.test.mjs
+/scripts/fixtures/host-capacity-policy-scope.mjs
+/scripts/fixtures/host-capacity-policy-scope.d.mts
 /scripts/fixtures/native-model-confirmation-observation.mjs
 /scripts/fixtures/native-model-confirmation-observation.d.mts
 /scripts/native-model-confirmation-observation.test.mjs
