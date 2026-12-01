@@ -8579,3 +8579,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/local-node-external-package-inputs.test.d.mts
 /scripts/credential-final-fence-mutation.test.mjs
 /scripts/credential-final-fence-mutation.test.d.mts
+/scripts/fixtures/registered-model-checkpoint.fixture.mjs
+/scripts/fixtures/registered-model-checkpoint.fixture.d.mts
