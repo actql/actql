@@ -7,8 +7,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import type {auditTargetRegressions} from './audit.mjs';
 
-function run(scenario) {
+function run(scenario: string) {
   const root = mkdtempSync(join(tmpdir(), 'actql-synthetic-audit-batch-'));
   try {
     const result = spawnSync(process.execPath, ['--experimental-test-module-mocks',
@@ -21,7 +22,7 @@ function run(scenario) {
     rmSync(root, { recursive: true, force: true });
   }
 }
-function accepted(scenario) {
+function accepted(scenario: string) {
   const result = run(scenario);
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const summary = result.stdout.split('\n').find(line => line.startsWith('SYNTHETIC_AUDIT_BATCH:'));
@@ -55,7 +56,8 @@ test('ordinary audit CLI retains successful three-target checks', () => {
 });
 test('target regression CLI accepts only expected target-binding rejections', () => {
   const { stdout } = accepted('cli-targets');
-  const { results: result, preparation } = JSON.parse(stdout.split('\n').find(line => line.startsWith('{')));
+  const { results: result, preparation }: ReturnType<typeof auditTargetRegressions> =
+    JSON.parse(stdout.split('\n').find(line => line.startsWith('{'))!);
   assert.deepEqual(Object.keys(preparation), ['baselineMs', 'sourceMs', 'snapshotMs', 'decisionMs']);
   assert.deepEqual(result.map(entry => entry.name), ['native-in-js-slot', 'native-in-wasm-slot', 'native-in-base-js-slot']);
   assert(result.every(entry => entry.rejected === true && !Object.hasOwn(entry, 'exit')));
@@ -64,7 +66,7 @@ for (const [scenario, reason] of [
   ['cli-admitted-negative', /Audit accepted|accepted unexpectedly|unexpectedly-healthy|admitted/i],
   ['cli-wrong-rejection', /Wrong rejection|unrelated|requested audit target js/i],
   ['cli-preparation-failure', /Synthetic baseline preparation failure/],
-]) {
+] as const) {
   test(`target regression CLI exits nonzero for ${scenario.replace('cli-', '')}`, () => {
     const result = run(scenario);
     assert.notEqual(result.status, 0, `${scenario} was admitted`);

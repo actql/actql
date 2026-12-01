@@ -29,7 +29,7 @@ type Expected = Pick<ReceiptOrigin,'repository'|'repositoryId'|'workflowId'> &
   {candidateRevision?: string; headRepositoryId?: number; ancestors?: readonly string[]};
 type Request = (path: string) => Promise<unknown>;
 type Repo = {id: number; full_name?: string};
-type WorkflowRun = {id: number; run_attempt: number; workflow_id: number; path: string; repository?: Repo;
+export type WorkflowRun = {id: number; run_attempt: number; workflow_id: number; path: string; repository?: Repo;
   head_repository?: Repo; head_sha: string; event: string; head_branch: string; status: string; conclusion: string | null};
 type WorkflowJob = Pick<WorkflowRun,'id'|'run_attempt'|'head_sha'|'status'|'conclusion'> & {name: string; run_id: number};
 type Artifact = {id: number; name: string; expired: boolean; digest: string; size_in_bytes: number; expires_at: string;

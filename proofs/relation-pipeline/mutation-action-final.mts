@@ -10,15 +10,32 @@ import {encode} from '../bounded-session/action-inputs.mjs';
 import {gitTree} from '../ci-evidence/inputs.mjs';
 import {downloadArtifact} from '../ci-evidence/transport.mjs';
 import {actionsReader} from '../../scripts/ci-main-base.mjs';
+import type {WorkflowRun} from '../ci-evidence/receipts.mjs';
 import {readMutationActionOriginal} from './mutation-action-archive.mjs';
 import {decision} from './exploration-impact.mjs';
 
+type ReadOriginal = Parameters<typeof readMutationActionOriginal>[0];
+type VerifyCurrent = Pick<ReadOriginal, 'archive' | 'artifactId' | 'request'> & {
+  root?: string; context: ReadOriginal['expected'] & {candidateRevision: string}; expectedDigest?: string;
+  expectedDecision?: ReadOriginal['expectedDecision']; tree?: ReadOriginal['tree'];
+};
+
+type Record = Awaited<ReturnType<typeof readMutationActionOriginal>>;
+type Admission = Record['original']['admission'];
+type Acceptance = {
+  version: string; context: VerifyCurrent['context']; sourceArtifact: {id: number; digest: string};
+  originalDigest: string; authority: string; freshActions: number; required: Admission['actions'][number]['required'][];
+  applications: Admission['actions'][number]['application'][]; certificate: Admission['certificate'];
+  scientificObservations: {action: string; digest: string}[];
+  unresolved: string[]; verificationMilliseconds: number; reuseAuthorized: boolean;
+};
+
 export async function verifyCurrentMutationActions({root, context, artifactId, expectedDigest, archive, request,
-  expectedDecision = decision(root), tree = gitTree(root, context.candidateRevision)}) {
+  expectedDecision = decision(root!), tree = gitTree(root!, context.candidateRevision)}: VerifyCurrent): Promise<Acceptance> {
   assert(typeof expectedDigest === 'string' && /^(?:sha256:)?[a-f0-9]{64}$/u.test(expectedDigest), 'Missing producer artifact digest');
   assert(Number.isSafeInteger(artifactId) && artifactId > 0, 'Missing producer artifact ID');
   assert.equal(expectedDecision.revision, context.candidateRevision, 'Independent policy has another checkout');
-  const metadata = await request(`/actions/artifacts/${artifactId}`);
+  const metadata = await request(`/actions/artifacts/${artifactId}`) as {id: number; digest: string};
   assert.equal(metadata.id, artifactId);
   assert.equal(metadata.digest, `sha256:${expectedDigest.replace(/^sha256:/u, '')}`, 'Producer/API archive digest differs');
   const result = await readMutationActionOriginal({archive, artifactId, expected: context, expectedDecision, tree,
@@ -41,11 +58,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const root = fileURLToPath(new URL('../../', import.meta.url));
   const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
   assert.equal(revision, process.env.GITHUB_SHA);
-  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH));
-  const repository = process.env.GITHUB_REPOSITORY, token = process.env.ACTIONS_READ_TOKEN;
+  const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH!, 'utf8'));
+  const repository = process.env.GITHUB_REPOSITORY!, token = process.env.ACTIONS_READ_TOKEN!;
   const request = actionsReader({repository, token});
   const runId = Number(process.env.GITHUB_RUN_ID), runAttempt = Number(process.env.GITHUB_RUN_ATTEMPT);
-  const run = await request(`/actions/runs/${runId}`);
+  const run = await request(`/actions/runs/${runId}`) as WorkflowRun;
   assert.equal(run.id, runId); assert.equal(run.run_attempt, runAttempt);
   assert.equal(run.repository?.id, event.repository.id); assert.equal(run.event, process.env.GITHUB_EVENT_NAME);
   const context = {repository, repositoryId: event.repository.id, candidateRevision: revision,

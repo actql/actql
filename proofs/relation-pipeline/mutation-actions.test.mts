@@ -14,9 +14,13 @@ import {mutationNamesByPart} from './proof-parts.mjs';
 import {variants} from './mutation-registry.mjs';
 import {fixturePath} from './fixture.mjs';
 import {cohort, inputTree, snapshot} from './fixtures/mutation-action-sample.mjs';
+import type {PipelineReceipt} from './execute.mjs';
 import {mutationActions, mutationSourceInputs, mutationActionObservation, mutationActionRecords, archivedMutationActionObservations} from './mutation-actions.mjs';
 
-const digest = value => hash(JSON.stringify(value));
+const digest = (value: unknown) => hash(JSON.stringify(value));
+type FixtureCohort = ReturnType<typeof cohort>;
+type WorkflowStep = {run?: string; if?: string; 'continue-on-error'?: boolean};
+type Observation = PipelineReceipt['cases'][number]['observation'];
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 test('the source adapter binds the actual committed wide pipeline inventory', () => {
@@ -54,7 +58,7 @@ test('the consumer refuses working checker bytes and input modes that differ fro
 
 test('the existing final consumer prepares typed tooling and the audited Lean pin before action admission', () => {
   const workflow = parse(readFileSync(new URL('../../.github/workflows/ci.yml', import.meta.url), 'utf8'));
-  const steps = workflow.jobs['pipeline-evidence'].steps;
+  const steps: WorkflowStep[] = workflow.jobs['pipeline-evidence'].steps;
   const prepare = steps.findIndex(step => step.run === 'npm ci');
   const join = steps.findIndex(step => step.run === 'node proofs/relation-pipeline/ci-parts.mjs join');
   const install = steps.findIndex(step => step.run?.includes('node proofs/bounded-session/setup-lean.mjs'));
@@ -64,12 +68,12 @@ test('the existing final consumer prepares typed tooling and the audited Lean pi
   assert.equal(steps[prepare]['continue-on-error'], undefined);
   assert(install >= 0 && audit > install, 'Final action checker lacks its prepared Lean runtime');
   const pin = readFileSync(new URL('../bounded-session/lean-toolchain', import.meta.url), 'utf8').trim().split(':v')[1];
-  assert(steps[install].run.includes(`.toolchains/lean-${pin}-linux/bin`));
-  assert(steps[install].run.includes('"$GITHUB_PATH"'));
+  assert(steps[install].run!.includes(`.toolchains/lean-${pin}-linux/bin`));
+  assert(steps[install].run!.includes('"$GITHUB_PATH"'));
 });
 // Controlled registration/receipt fixtures only. They do not claim MoonBit
 // execution, original Actions provenance or a successful full scientific audit.
-function reseal(entry) {entry.bytesDigest = hash(`${JSON.stringify(entry.report, null, 2)}\n`);}
+function reseal(entry: FixtureCohort['reports'][number]) {entry.bytesDigest = hash(`${JSON.stringify(entry.report, null, 2)}\n`);}
 
 test('required obligations independently retain all parts, targets, modes and three phases', () => {
   assert.equal(mutationActions({required: true}).length, 72);
@@ -90,21 +94,21 @@ test('required obligations independently retain all parts, targets, modes and th
 
 test('a reviewed non-exploration condition still requires all hosted parts and every target/phase', () => {
   assert.equal(mutationActionRecords(cohort(false)).actions.length, 36);
-  assert.throws(() => mutationActions({}), /independent exploration/);
+  assert.throws(() => mutationActions({} as Parameters<typeof mutationActions>[0]), /independent exploration/);
 });
 
 for (const [label, change] of Object.entries({
-  missingPart: c => c.reports.splice(2), missingExplore: c => c.reports.splice(1, 1),
-  duplicatePart: c => {c.reports[2] = c.reports[0];},
-  missingReceiptAudit: c => c.auditedReceipts.delete(c.reports[0].report.results[0].executions[0].path),
-  wrongReceiptAudit: c => {c.auditedReceipts.get(c.reports[0].report.results[0].executions[0].path).receiptDigest = 'f'.repeat(64);},
-  wrongOriginalBytes: c => {c.reports[0].bytesDigest = 'f'.repeat(64);},
-  changedSourceKey: c => {c.sourceInputs.key = 'f'.repeat(64);},
-  erasedRuntimeBoundary: c => {c.sourceInputs.unresolved = [];},
-  missingRestoration: c => {c.reports[0].report.results[0].postRestore.executions.pop(); reseal(c.reports[0]);},
-  oldRestorationOwner: c => {c.reports[0].report.restorationOwner.id = c.reports[0].report.workspaces.mutable.id; reseal(c.reports[0]);},
-  missingSearch: c => {c.reports[1].report.results[0].executions.shift(); reseal(c.reports[1]);},
-  wrongTarget: c => {c.reports[0].report.results[0].executions[1].receipt.target = 'js'; reseal(c.reports[0]);},
+  missingPart: (c: FixtureCohort) => c.reports.splice(2), missingExplore: (c: FixtureCohort) => c.reports.splice(1, 1),
+  duplicatePart: (c: FixtureCohort) => {c.reports[2] = c.reports[0];},
+  missingReceiptAudit: (c: FixtureCohort) => c.auditedReceipts.delete(c.reports[0].report.results[0].executions[0].path),
+  wrongReceiptAudit: (c: FixtureCohort) => {c.auditedReceipts.get(c.reports[0].report.results[0].executions[0].path)!.receiptDigest = 'f'.repeat(64);},
+  wrongOriginalBytes: (c: FixtureCohort) => {c.reports[0].bytesDigest = 'f'.repeat(64);},
+  changedSourceKey: (c: FixtureCohort) => {c.sourceInputs.key = 'f'.repeat(64);},
+  erasedRuntimeBoundary: (c: FixtureCohort) => {c.sourceInputs.unresolved = [];},
+  missingRestoration: (c: FixtureCohort) => {c.reports[0].report.results[0].postRestore.executions.pop(); reseal(c.reports[0]);},
+  oldRestorationOwner: (c: FixtureCohort) => {c.reports[0].report.restorationOwner.id = c.reports[0].report.workspaces.mutable.id; reseal(c.reports[0]);},
+  missingSearch: (c: FixtureCohort) => {c.reports[1].report.results[0].executions.shift(); reseal(c.reports[1]);},
+  wrongTarget: (c: FixtureCohort) => {c.reports[0].report.results[0].executions[1].receipt.target = 'js'; reseal(c.reports[0]);},
 })) test(`fresh action admission refuses ${label}`, () => {
   const c = cohort(); change(c); assert.throws(() => mutationActionRecords(c));
 });
@@ -118,7 +122,7 @@ test('a failed compile/execution cannot be admitted even with a carried audit di
 
 test('Git bytes, mode and membership remain input dependencies outside the compiled site', () => {
   const tree = inputTree(), source = snapshot(tree), before = mutationSourceInputs({tree, source});
-  tree.entries.get('src/query_integration/moon.pkg').mode = '100755';
+  tree.entries.get('src/query_integration/moon.pkg')!.mode = '100755';
   assert.notEqual(mutationSourceInputs({tree, source}).key, before.key);
   tree.contents.set('proofs/ci-evidence/Reuse.lean', Buffer.from('changed checker'));
   assert.notEqual(mutationSourceInputs({tree, source}).key, before.key);
@@ -129,7 +133,7 @@ test('Git bytes, mode and membership remain input dependencies outside the compi
     if (alteration === 'add') {next.entries.set('src/new-file.mbt', {kind: 'blob', mode: '100644'}); next.contents.set('src/new-file.mbt', Buffer.from('new'));}
     if (alteration === 'delete' || alteration === 'rename') next.entries.delete(variants[0].path);
     if (alteration === 'rename') {next.entries.set('src/renamed.mbt', {kind: 'blob', mode: '100644'}); next.contents.set('src/renamed.mbt', Buffer.from('renamed'));}
-    if (alteration === 'symlink') next.entries.get(variants[0].path).mode = '120000';
+    if (alteration === 'symlink') next.entries.get(variants[0].path)!.mode = '120000';
     assert.throws(() => mutationSourceInputs({tree: next, source: original}), /membership differs|nonregular/);
   }
   const next = inputTree(); next.entries.delete('proofs/ci-evidence/Claims.lean');
@@ -141,15 +145,16 @@ test('Git bytes, mode and membership remain input dependencies outside the compi
 
 test('scientific identity preserves row identity, Unicode, order, NULL, schema, failure, work and stage observations', () => {
   const {reports} = cohort(false), report = reports[0].report;
-  const action = mutationActions(report.decision).find(entry => entry.part === report.part.id && entry.target === 'js' && entry.phase === 'mutated');
+  const action = mutationActions(report.decision).find(entry => entry.part === report.part.id && entry.target === 'js' && entry.phase === 'mutated')!;
   const before = mutationActionObservation(report, action).scientificDigest;
-  for (const change of [
+  const changes: ((o: Observation) => void)[] = [
     o => {o.rows.reverse(); o.rows.push(['different', null]);},
     o => {o.rows[0][0] = 0;}, o => {o.wireRows[0].text = '\u00e9';},
     o => {o.columns.reverse();}, o => {o.schemaColumns.push('new');},
     o => {o.kind = 'complete';}, o => {o.work++;}, o => {o.faults = [];},
-    o => {o.stageValues[0].rows[0][1] = '\u00e9';},
-  ]) {
+    o => {(o.stageValues![0] as NonNullable<Observation['stageValues']>[number] & {rows: unknown[][]}).rows[0][1] = '\u00e9';},
+  ];
+  for (const change of changes) {
     const next = structuredClone(report); change(next.results[0].executions[0].receipt.cases[0].observation);
     assert.notEqual(mutationActionObservation(next, action).scientificDigest, before);
   }
@@ -166,7 +171,7 @@ test('the exact archived mutation part projects nine historical observations wit
   const bytes = gunzipSync(readFileSync(new URL('../../docs/reviews/evidence/2026-10-06-pipeline-main-37198759659-L-M0-fixed.json.gz', import.meta.url)),
     {maxOutputLength: 4 * 1024 * 1024});
   assert.equal(hash(bytes), '5ce6b98807105317e43a3496e08045ff403afad2081d9e8dfeca61ea146d9e22');
-  const report = JSON.parse(bytes), before = JSON.stringify(report);
+  const report = JSON.parse(bytes.toString('utf8')), before = JSON.stringify(report);
   const selected = mutationActions(report.decision).filter(action => action.part === 'L-M2' && action.mode === 'fixed');
   assert.equal(selected.length, 9);
   // Current-plan admission must continue refusing this older plan unchanged.

@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, symlinkS
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import type {auditTargetRegressions} from './audit.mjs';
 import {mutationPartIds} from './proof-parts.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
@@ -15,7 +16,7 @@ const output = mkdtempSync(join(parent, 'run-'));
 const partBaselines = mutationPartIds.map(id => `base-js-${id}.json`);
 const baselineSlots = partBaselines.some(path => existsSync(join(directory, path))) ? partBaselines : ['base-js.json'];
 const reports = new Set([...baselineSlots, 'js.json', 'wasm.json', 'native.json']);
-const cases = [
+const cases: {name: string; replacements: Record<string, string>; expected: string | null}[] = [
   { name: 'healthy-three-targets', replacements: {}, expected: null },
   { name: 'native-in-js-slot', replacements: { 'js.json': 'native.json' }, expected: 'Report target differs from requested audit target js' },
   { name: 'native-in-wasm-slot', replacements: { 'wasm.json': 'native.json' }, expected: 'Report target differs from requested audit target wasm' },
@@ -55,12 +56,12 @@ const actual = spawnSync(process.execPath, ['proofs/relation-pipeline/audit.mjs'
 assert.ifError(actual.error);
 writeFileSync(join(output, 'batch.log'), `${actual.stdout ?? ''}${actual.stderr ?? ''}`);
 assert.equal(actual.status, 0, `Target regression batch failed: ${actual.stdout ?? ''}${actual.stderr ?? ''}`);
-const batch = JSON.parse(actual.stdout);
+const batch: ReturnType<typeof auditTargetRegressions> = JSON.parse(actual.stdout);
 assert.deepEqual(batch.results.map(entry => entry.name), negatives.map(entry => entry.name), 'Incomplete target regression batch');
 for (const [index, entry] of negatives.entries()) {
   const result = batch.results[index];
   assert.equal(result.rejected, true, `Audit accepted ${entry.name}`);
-  assert(result.log.includes(entry.expected), `Wrong rejection for ${entry.name}: ${result.log}`);
+  assert(result.log.includes(entry.expected!), `Wrong rejection for ${entry.name}: ${result.log}`);
   writeFileSync(join(output, `${entry.name}.log`), result.log);
   results.push({ ...entry, rejected: result.rejected, batchExit: actual.status });
   console.log(`${entry.name}: rejected at requested target binding`);
