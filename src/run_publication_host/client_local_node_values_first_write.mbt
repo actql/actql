@@ -204,18 +204,24 @@ pub fn visit_client_local_node_values_first_writes(
   value : ClientLocalNodeValuesFirstWrite,
   write : (String, String, Int64?, Bytes) -> Bool,
 ) -> Bool {
-  let (key, run_body, issued_revision, issued_body) = client_run_journal_append_rows(
-    value.run,
-  )
-  write("client_run_custody", "issued", Some(issued_revision), issued_body) &&
-  write("client_runs", key, None, run_body) &&
-  write("client_run_reference_index", value.locator.0, None, value.locator.1) &&
+  let (issued, run) = value.run.mutations()
+  let write_mutation = (row : ClientJournalPhysicalMutation) => {
+    write(
+      row.target.namespace_name,
+      row.target.key,
+      row.expected_revision,
+      row.body,
+    )
+  }
+  write_mutation(issued) &&
+  write_mutation(run) &&
   write(
-    value.by_id.target.namespace_name,
-    value.by_id.target.key,
+    CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
+    value.locator.0,
     None,
-    value.by_id.body,
+    value.locator.1,
   ) &&
+  write_mutation(value.by_id) &&
   value.task_materials.all(row => {
     write("client_task_run_materials", row.0, None, row.1)
   })
@@ -295,7 +301,7 @@ fn[E] confirm_node_values_first_run_rows(
   match
     confirm_node_values_exact_row(
       read,
-      "client_run_reference_index",
+      CLIENT_LOCAL_RUN_REFERENCE_INDEX_NAMESPACE,
       value.locator.0,
       0L,
       value.locator.1,

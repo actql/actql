@@ -5227,7 +5227,7 @@ pub fn client_project_model_registry_task_file(@run_publication_host.ClientProje
 
 pub fn client_project_model_registry_task_name(@run_publication_host.ClientProjectModelRegistry, Int) -> String?
 
-pub fn client_project_node_local_settings(Array[(String, Bytes, Array[Double])], String, Array[Double], (String, String, Bytes) -> Bool) -> Result[Bytes, @run_publication_host.ClientLocalOriginalCodecIssue]
+pub fn client_project_node_local_settings(Array[(String, Bytes, Array[Double])], String, Array[Double], (Bytes) -> String, ((String, String, Bytes) -> Bool)?) -> Result[@run_publication_host.ClientLocalJournalSettingsOriginal, @run_publication_host.ClientLocalOriginalCodecIssue]
 
 pub fn client_project_profile_matches(@run_publication_host.ClientProjectProfileSelection, @run_publication_host.ClientProjectConfiguration?, String?) -> Bool
 
@@ -5309,9 +5309,9 @@ pub fn client_select_local_node_publication_clock(String, String?) -> Result[(@r
 
 pub fn client_select_local_node_read_clock(String) -> Result[(@run_publication_host.ClientLocalNodeReadClock, String), Unit]
 
-pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, Array[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (Bool, String, String, Double, Double, Bytes) -> Bool) -> Result[Unit, @run_publication_host.ClientLocalJournalAdoptionIssue]
+pub fn client_select_node_local_journal_adoption(ClientNodeLocalJournalInstallation, String, Array[Double], (Bytes, Bytes) -> (String, Bytes, Bytes, Bytes), (String, String, Double, Double, Bytes) -> Bool) -> Result[@run_publication_host.ClientLocalJournalFirstAdoption?, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
-pub fn client_select_node_local_journal_installation(AuthorizationAccount, Bytes, Bytes, String, String, String, String, Array[Double], (Bytes) -> Bytes) -> Result[ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalJournalAdoptionIssue]
+pub fn client_select_node_local_journal_installation(AuthorizationAccount, Bytes, @run_publication_host.ClientLocalJournalSettingsOriginal, String, String, String, String, Array[Double], (Bytes) -> Bytes) -> Result[ClientNodeLocalJournalInstallation, @run_publication_host.ClientLocalJournalAdoptionIssue]
 
 pub fn client_select_node_local_publication_store(ClientNodeLocalJournalInstallation, String, String, String, Array[Double]) -> Result[@run_publication_host.ClientLocalPublicationStoreOriginal, @run_publication_host.ClientLocalPublicationStoreIssue]
 
@@ -5367,6 +5367,8 @@ pub fn client_submitted_intent_transition(String, String) -> Bool
 
 pub fn client_submitted_intent_wire(@run_publication_host.ClientSubmittedIntent) -> String
 
+pub fn client_visit_node_local_journal_first_write(@run_publication_host.ClientLocalJournalFirstAdoption, Bytes, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
+
 pub fn client_visit_node_local_publication_commit_rows(ClientNodeLocalPublicationCommit, (String, String, Bytes, Bool) -> Bool) -> Result[Unit, @run_publication.PublicationCommitIssue]
 
 pub fn client_visit_node_local_standard_source(String, String, AuthorizationAccount, Bytes, String, String, (String, Bytes) -> Bool) -> Result[Unit, @run_publication_host.ClientLocalProductConfigurationIssue]
@@ -5384,8 +5386,6 @@ pub fn client_visit_node_values_cancellation_storage(ClientNodeValuesCancellatio
 pub fn client_visit_node_values_dispatch_step_storage(ClientNodeValuesDispatchStep, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 pub fn client_visit_node_values_first_write_storage(@run_publication_host.ClientLocalNodeValuesFirstWrite, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
-
-pub fn client_visit_node_values_genesis(Bytes, Int, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
 pub fn client_visit_node_values_lookup_floor_storage(ClientNodeValuesLookupFloor, (String, String, Double, Double, Bytes) -> Bool, (String, String, Bool, Double, Double, Bytes) -> Bool) -> Bool
 
