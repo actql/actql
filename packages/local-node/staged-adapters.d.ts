@@ -83,6 +83,8 @@ declare module '*_build/js/release/build/connectors_builtin_node/connectors_buil
   export const strategyHostRecordManagedFailureExecutionSettled: FailureProgress['strategyHostRecordManagedFailureExecutionSettled'];
   export const strategyHostRecordManagedFailureCleanupRefreshed: FailureProgress['strategyHostRecordManagedFailureCleanupRefreshed'];
   export const clientProgramCheckEnvironment: CheckEnvironment['clientProgramCheckEnvironment'];
+  export const clientProgramRunWaitDecision: Parameters<typeof import(
+    '../../adapters/host-common/run-state-observation.mjs').installedRunWaitDecision>[0]['clientProgramRunWaitDecision'];
 
   export const clientLocalResourcePolicyOriginal: Initialization['clientLocalResourcePolicyOriginal'];
   export const clientLocalPreparationResourceLimits: Initialization['clientLocalPreparationResourceLimits'];
