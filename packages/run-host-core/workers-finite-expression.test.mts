@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createWorkersFiniteRuntime} from './dist/workers_finite.js';
+import {createWorkersFiniteRuntime} from '@actql/run-host-core/workers-finite';
 import {exerciseWorkersFinitePackage} from '../../scripts/fixtures/workers-finite-package-acceptance.mjs';
 import {finiteExpressionConfiguration, finiteExpressionInput, finiteCountDocument, finiteNumericProfileCid} from './fixtures/finite-expression.mjs';
+
+type Configuration = ReturnType<typeof finiteExpressionConfiguration>;
 
 const expected = [{region: 'east', order_count: 2}, {region: 'west', order_count: 1}];
 
@@ -30,7 +32,8 @@ test('the original 100-row filter and COUNT shape preserves every input row', as
 
 test('finite package executes SUM after filter and derive with the explicit numeric contract', async () => {
   const configuration = finiteExpressionConfiguration();
-  configuration.environment.numeric_profile_cid = finiteNumericProfileCid;
+  (configuration.environment as Configuration['environment'] & {numeric_profile_cid?: string})
+    .numeric_profile_cid = finiteNumericProfileCid;
   const document = JSON.parse(finiteCountDocument());
   document.stages[0].steps[3].group.aggregates.total = {fn: 'sum', field: 'net'};
   document.stages[0].results.rows.fields.push('total');
@@ -42,22 +45,22 @@ test('finite package executes SUM after filter and derive with the explicit nume
 
 test('finite expression installation cannot infer missing contracts or partial budgets', async () => {
   const configuration = finiteExpressionConfiguration();
-  delete configuration.fragments;
+  delete (configuration as Partial<Configuration>).fragments;
   const input = finiteExpressionInput(finiteCountDocument(), configuration);
   await assert.rejects(exerciseWorkersFinitePackage(createWorkersFiniteRuntime, input, 128));
-  for (const mutate of [value => {delete value.fragments.limits.logical.max_work;},
-    value => {value.fragments.contract = '{}';},
-    value => {value.fragments.ordered = '{}';},
-    value => {value.fragments = undefined;},
-    value => {value.fragments.limits.logical.max_input_rows = 100;}]) {
+  for (const mutate of [(value: Configuration) => {delete (value.fragments.limits.logical as Partial<Configuration['fragments']['limits']['logical']>).max_work;},
+    (value: Configuration) => {value.fragments.contract = '{}';},
+    (value: Configuration) => {value.fragments.ordered = '{}';},
+    (value: Configuration) => {value.fragments = undefined as unknown as Configuration['fragments'];},
+    (value: Configuration) => {value.fragments.limits.logical.max_input_rows = 100 as unknown as bigint;}]) {
     const changed = finiteExpressionConfiguration(); mutate(changed);
     assert.throws(() => createWorkersFiniteRuntime(0, changed));
   }
 });
 
 test('finite expression execution preserves explicit selected row and work ceilings', async () => {
-  for (const mutate of [value => {value.fragments.limits.logical.max_input_rows = 1n;},
-    value => {value.fragments.limits.logical.max_work = 1n;}]) {
+  for (const mutate of [(value: Configuration) => {value.fragments.limits.logical.max_input_rows = 1n;},
+    (value: Configuration) => {value.fragments.limits.logical.max_work = 1n;}]) {
     const configuration = finiteExpressionConfiguration(); mutate(configuration);
     const input = finiteExpressionInput(finiteCountDocument(), configuration);
     await assert.rejects(exerciseWorkersFinitePackage(createWorkersFiniteRuntime, input, 128));

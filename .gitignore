@@ -7757,3 +7757,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.d.mts
 /scripts/package-release.test.mjs
 /scripts/package-release.test.d.mts
+
+/packages/run-host-core/workers-finite-expression.test.mjs
+/packages/run-host-core/workers-finite-expression.test.d.mts

@@ -36935,7 +36935,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
@@ -37059,7 +37059,7 @@
                 "anchor": "pub fn[E] assemble_compute_contributions(@connector_sdk.CapabilityRegistry, Int, with_local? : (@driver.LocalDispatchModule, (@driver.LocalDispatchIssue) -> E, (@driver.LocalEstimateIssue) -> E)?) -> Result[@connector_sdk.CapabilityImplementations[@physical_host_dispatch.ComputeContribution[Unit, E]], @connector_sdk.CapabilityInstallationIssue]"
               },
               {
-                "path": "packages/run-host-core/workers-finite-expression.test.mjs",
+                "path": "packages/run-host-core/workers-finite-expression.test.mts",
                 "anchor": "test('finite expression execution preserves explicit selected row and work ceilings', async () => {"
               }
             ]
