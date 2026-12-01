@@ -8363,3 +8363,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-remote-site-controls.d.mts
 /scripts/fixtures/union-budget-public.mjs
 /scripts/fixtures/union-budget-public.d.mts
+
+/scripts/fixtures/external-rest/cancel-consumer.mjs
+/scripts/fixtures/external-rest/cancel-consumer.d.mts
+/scripts/fixtures/external-rest/construction-consumer.mjs
+/scripts/fixtures/external-rest/construction-consumer.d.mts
+/scripts/fixtures/external-rest/consumer.mjs
+/scripts/fixtures/external-rest/consumer.d.mts
+/scripts/fixtures/external-rest/timed-consumer.mjs
+/scripts/fixtures/external-rest/timed-consumer.d.mts

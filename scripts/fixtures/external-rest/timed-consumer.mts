@@ -6,32 +6,69 @@ import {join, resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {observeOwnScopedStateFds} from './conformance.mjs';
-import {withInstalledFamilyFirstClose, assertFamilyReadState,
-  installedFamilyResultOnOriginal} from './fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs';
 import {loadExternalRestModules} from './installed-modules.mjs';
 import {resolveInstalledCompletionModules} from './timed-installed-context.fixture.mjs';
 import {createTimedLogicalObservation, assertTimedLogicalObservation} from './logical-observation.fixture.mjs';
 import {timedValuesProgram, timedSourceProgram, assertTimedRows, wallObservation,
   assertTimedValuesExplanation} from './timed-inputs.fixture.mjs';
 
+import * as installedFamilyRead from './fixture-source/adapters/host-node/fixtures/installed-family-read.fixture.mjs';
+import type {Client, DynamicRow, Execution, RunReference} from '@actql/sdk';
+import type {NodeConnectionOptions} from '@actql/node';
+import type {HostInstallation, InstalledConnectorTable} from '@actql/local-node';
+import type {HostObservationConnection, createHostObservationConnection as observationFactory} from '@actql/local-node/observation';
+
+type Configuration = {outputRoot: string; requestKind: 'values' | 'source'; consumerRoot: string;
+  connectorId: string; connectorPackage: string; fixtureSecretPath: string; stateRoots: readonly string[];
+  installation: Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
+  executionProfile?: 'debug'; logicalObservation?: true};
+type Status = Awaited<ReturnType<Execution['status']>>;
+type ReadState = Status & {status: 'succeeded'; result_available: true; run_id: string};
+type Explanation = Awaited<ReturnType<Execution['explain']>>;
+type PriorRead = {reference: RunReference; rows: readonly DynamicRow[]; state: ReadState; explanation?: Explanation};
+type Settlement = {value: Execution; failed?: never} | {failed: true; cause: unknown};
+type Fixture = {
+  withInstalledFamilyFirstClose: (client: Pick<Client, 'close'>, path: string, operate: () => Promise<void>) => Promise<unknown>;
+  assertFamilyReadState: (state: Status, originalRunId?: string) => asserts state is ReadState;
+  installedFamilyResultOnOriginal: (execution: Execution, ref: RunReference, name: string) => ReturnType<Execution['result']>;
+};
+
+const fixture = installedFamilyRead as Fixture;
+const {withInstalledFamilyFirstClose, installedFamilyResultOnOriginal} = fixture;
+const assertFamilyReadState: Fixture['assertFamilyReadState'] = fixture.assertFamilyReadState;
+
 const [configurationPath, phase] = process.argv.slice(2);
-assert(configurationPath && ['read', 'saved'].includes(phase));
-const configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
+assert(configurationPath && (phase === 'read' || phase === 'saved'));
+const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const requestKind = configuration.requestKind;
 assert(['values', 'source'].includes(requestKind));
 const outputRoot = resolve(configuration.outputRoot, phase);
 await mkdir(outputRoot, {recursive: true});
-const save = (name, value) => writeFile(join(outputRoot, name), JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
-const scalarFailure = cause => ({name: String(cause?.name ?? 'Error'),
-  message: String(cause?.message ?? cause), ...(typeof cause?.code === 'string' ? {code: cause.code} : {})});
-const report = {requestKind, phase, counters: {installedResolutionAttempts: 0, publicStart: 0,
+const save = (name: string, value: unknown) => writeFile(join(outputRoot, name), JSON.stringify(value, null, 2) + '\n', {flag: 'wx'});
+const scalarFailure = (failure: unknown) => {
+  const cause = failure as {name?: unknown; message?: unknown; code?: unknown} | null | undefined;
+  return {name: String(cause?.name ?? 'Error'), message: String(cause?.message ?? cause),
+    ...(typeof cause?.code === 'string' ? {code: cause.code} : {})};
+};
+const initialReport = {requestKind, phase, counters: {installedResolutionAttempts: 0, publicStart: 0,
   publicStartSource: 0, publicAttach: 0, publicWait: 0, publicStatus: 0, publicResultAll: 0,
   publicClose: 0, publicExplain: 0, secretResolutions: 0}, firstCloseAcknowledged: false,
   compilerInvocations: {observable: false, value: null},
   internalModuleInitializationCount: {observable: false, value: null},
   generatedInstallationLoadBoundary: {required: requestKind === 'source', observed: false},
   performanceAcceptance: false};
-let client, primary, observation, countedClose, logicalObservation, originalExplanation, originalRef, originalRunId;
+const report: typeof initialReport & {
+  generatedInstallationLoadBoundary: {loadedInstallationExports?: readonly string[]; initializationCount?: string};
+  firstCloseFailure?: ReturnType<typeof scalarFailure>; primary?: ReturnType<typeof scalarFailure>;
+  logicalObservationPersistenceFailure?: ReturnType<typeof scalarFailure>; physicalStop?: string;
+  structuralExplanation?: ReturnType<typeof assertTimedValuesExplanation>;
+  logicalObservation?: ReturnType<typeof assertTimedLogicalObservation>;
+  fdAfterFirstClose?: ReturnType<typeof observeOwnScopedStateFds>; physicalObservationBoundary?: string;
+  passed?: boolean;
+} = initialReport;
+let client: Client | undefined, primary: unknown, countedClose: Client['close'] | undefined;
+let logicalObservation: ReturnType<typeof createTimedLogicalObservation<ReturnType<HostObservationConnection['status']>, HostObservationConnection>> | undefined;
+let originalExplanation: Explanation | undefined, originalRef: RunReference | undefined, originalRunId: string | undefined;
 try {
   if (Object.hasOwn(configuration, 'executionProfile')) {
     assert.equal(configuration.executionProfile, 'debug');
@@ -41,7 +78,11 @@ try {
     assert.equal(configuration.logicalObservation, true);
     assert.equal(requestKind, 'values', 'LogicalMetadataSelectionIsSourceFreeOnly');
   }
-  let connect, publicSdk, connectorTable, productModules, loadedInstallationExports;
+  let connect: (options: NodeConnectionOptions) => Promise<Client>;
+  let publicSdk: typeof import('@actql/sdk'), connectorTable: InstalledConnectorTable | undefined;
+  let productModules: Awaited<ReturnType<typeof resolveInstalledCompletionModules>> |
+    Awaited<ReturnType<typeof loadExternalRestModules>>['paths'];
+  let loadedInstallationExports: readonly string[] | undefined;
   report.counters.installedResolutionAttempts++;
   if (requestKind === 'source') {
     const modules = await loadExternalRestModules({consumerRoot: resolve(configuration.consumerRoot),
@@ -50,13 +91,14 @@ try {
     report.generatedInstallationLoadBoundary = {required: true, observed: true,
       loadedInstallationExports, initializationCount: 'UNOBSERVABLE'};
   } else {
-    const modules = await resolveInstalledCompletionModules(resolve(configuration.consumerRoot),
+    const modules: Awaited<ReturnType<typeof resolveInstalledCompletionModules>> & {observation?: string} = await resolveInstalledCompletionModules(resolve(configuration.consumerRoot),
       {observation: configuration.logicalObservation === true});
     publicSdk = createRequire(modules.node)('@actql/sdk');
-    ({connect} = await import(pathToFileURL(modules.node).href));
+    ({connect} = await import(pathToFileURL(modules.node).href) as Pick<typeof import('@actql/node'), 'connect'>);
     productModules = modules;
     if (modules.observation !== undefined) {
-      const {createHostObservationConnection} = await import(pathToFileURL(modules.observation).href);
+      const {createHostObservationConnection} = await import(pathToFileURL(modules.observation).href) as
+        {createHostObservationConnection: typeof observationFactory};
       assert.equal(typeof createHostObservationConnection, 'function');
       logicalObservation = createTimedLogicalObservation(createHostObservationConnection);
     }
@@ -73,7 +115,7 @@ try {
     ? ['authorization', 'directory', 'sourceProfilePath', 'sourceProfilePaths']
     : ['authorization', 'directory'];
   assert(configuration.installation && Object.keys(configuration.installation).every(key => keys.includes(key)));
-  let original;
+  let original: PriorRead | undefined;
   if (phase === 'saved') {
     const root = resolve(configuration.outputRoot, 'read');
     const outcome = JSON.parse(await readFile(join(root, 'outcome.json'), 'utf8'));
@@ -100,10 +142,11 @@ try {
       ownPhysicalObservation: observeOwnScopedStateFds(configuration.stateRoots)});
     throw cause;
   }
-  const close = client.close;
-  countedClose = (...args) => {
+  const currentClient = client;
+  const close = currentClient.close;
+  countedClose = (...args: Parameters<Client['close']>) => {
     report.counters.publicClose++;
-    const pending = Reflect.apply(close, client, args);
+    const pending = Reflect.apply(close, currentClient, args) as ReturnType<Client['close']>;
     // Observe the real public return without replacing its Promise or issuing
     // another close. A rejected original close cannot manufacture an ACK.
     Promise.resolve(pending).then(() => {report.firstCloseAcknowledged = true;},
@@ -112,18 +155,19 @@ try {
   };
   await withInstalledFamilyFirstClose({close: countedClose}, join(outputRoot, 'first-close.json'), async () => {
     const before = wallObservation();
-    let execution;
+    let execution: Execution;
     if (phase === 'read') {
       const program = requestKind === 'values' ? timedValuesProgram() : timedSourceProgram(configuration.connectorId);
       let pending;
       if (requestKind === 'values') {
         report.counters.publicStart++;
         pending = Object.hasOwn(configuration, 'executionProfile')
-          ? client.start(program, {executionProfile: configuration.executionProfile}) : client.start(program);
+          ? currentClient.start(program, {executionProfile: configuration.executionProfile}) : currentClient.start(program);
       }
-      else {report.counters.publicStartSource++; pending = client.startSource(JSON.stringify(program), {format: 'json'});}
-      const settled = Promise.resolve(pending).then(value => ({value}), cause => ({failed: true, cause}));
-      let input;
+      else {report.counters.publicStartSource++; pending = currentClient.startSource(JSON.stringify(program), {format: 'json'});}
+      const settled: Promise<Settlement> = Promise.resolve(pending).then(value => ({value}),
+        cause => ({failed: true as const, cause}));
+      let input: unknown;
       try {input = Reflect.apply(getSubmissionInput, publicSdk, [pending]);}
       catch (cause) {await save('original-submission-input.json', {available: false,
         projectionFailure: scalarFailure(cause)}); throw cause;}
@@ -138,8 +182,8 @@ try {
       await save('original-wait.json', waited); assertFamilyReadState(waited);
     } else {
       report.counters.publicAttach++;
-      execution = await client.attach(original.reference);
-      assert.deepEqual(execution.ref, original.reference);
+      execution = await currentClient.attach(original!.reference);
+      assert.deepEqual(execution.ref, original!.reference);
     }
     const result = installedFamilyResultOnOriginal(execution, execution.ref, 'rows');
     report.counters.publicResultAll++;
@@ -148,13 +192,13 @@ try {
     const rows = await result.all();
     await save(phase === 'read' ? 'original-rows.json' : 'saved-rows.json', rows);
     const after = wallObservation();
-    observation = {before, after, ...assertTimedRows(rows,
+    const observation = {before, after, ...assertTimedRows(rows,
       {requestKind, phase, before, after, originalRows: original?.rows})};
     await save('clock-observation.json', observation);
     report.counters.publicStatus++;
     const state = await execution.status();
     await save(phase === 'read' ? 'original-state.json' : 'saved-state.json', state);
-    if (phase === 'saved') assertFamilyReadState(state, original.state.run_id);
+    if (phase === 'saved') assertFamilyReadState(state, original!.state.run_id);
     else assertFamilyReadState(state);
     report.physicalStop = state.control?.physical_stop ?? 'UNOBSERVABLE';
     assert.equal(report.physicalStop, 'confirmed', 'ActualPublicPhysicalStopNotConfirmed');
@@ -176,7 +220,7 @@ try {
     const snapshot = logicalObservation.snapshot();
     await save('logical-observation.json', snapshot);
     report.logicalObservation = assertTimedLogicalObservation(snapshot,
-      originalExplanation, originalRef, originalRunId, phase);
+      originalExplanation as Parameters<typeof assertTimedLogicalObservation>[1], originalRef!, originalRunId!, phase);
   }
   assert.equal(report.counters.publicStart, phase === 'read' && requestKind === 'values' ? 1 : 0);
   assert.equal(report.counters.publicStartSource, phase === 'read' && requestKind === 'source' ? 1 : 0);

@@ -6,18 +6,29 @@ import {join, resolve} from 'node:path';
 import {performance} from 'node:perf_hooks';
 import {captureStandardRestRead, recoverStandardRestRead, observeOwnScopedStateFds} from './conformance.mjs';
 import {externalRestProgram, externalRestProvider} from './provider.fixture.mjs';
-import {assertAuthorRestRows} from './conformance-input.mjs';
+import {assertAuthorRestRows, type AuthorRestCase} from './conformance-input.mjs';
 import {loadExternalRestModules} from './installed-modules.mjs';
 import {notionUsersProgram,notionUsersProvider} from './notion-users.fixture.mjs';
 
+import type {Client, DynamicRow, RunReference} from '@actql/node';
+import type {HostInstallation} from '@actql/local-node';
+
+type Installation = Pick<HostInstallation, 'authorization' | 'directory' | 'sourceProfilePath' | 'sourceProfilePaths'>;
+type Configuration = {
+  consumerRoot: string; outputRoot: string; connectorId: string; connectorPackage: string;
+  family?: string; installation: Installation; fixtureSecretPath: string; stateRoots: string[];
+  author?: Pick<AuthorRestCase, 'program' | 'parameters' | 'expected'>; mode?: string;
+};
+
 const [configurationPath, phase] = process.argv.slice(2);
-assert(configurationPath && ['read', 'saved'].includes(phase),
+assert(configurationPath && (phase === 'read' || phase === 'saved'),
   'Usage: consumer.mjs <fresh-own-configuration.json> read|saved');
-const configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
+const configuration: Configuration = JSON.parse(await readFile(configurationPath, 'utf8'));
 const consumerRoot = resolve(configuration.consumerRoot);
 const {connect, publicSdk, connectorTable, paths: productModules,
-  loadedInstallationExports} = await loadExternalRestModules({consumerRoot,
-  ...(configuration.family==='notion-users'?{builtin:'notion'}:{connectorPackage: configuration.connectorPackage})});
+  loadedInstallationExports} = await loadExternalRestModules(configuration.family === 'notion-users'
+    ? {consumerRoot, builtin: 'notion'}
+    : {consumerRoot, connectorPackage: configuration.connectorPackage});
 const outputRoot = resolve(configuration.outputRoot, phase);
 await mkdir(outputRoot, {recursive: true});
 await writeFile(join(outputRoot, 'installation-module.json'), JSON.stringify({
@@ -31,7 +42,7 @@ assert(configuration.installation && Object.keys(configuration.installation)
   .every(key => sourceProfileKeys.includes(key)), 'Only original public installation configuration is accepted');
 const author = configuration.author;
 const provider = author ? undefined : configuration.family==='notion-users'?notionUsersProvider():externalRestProvider({mode: configuration.mode});
-let original;
+let original: {reference: RunReference; originalRows: DynamicRow[]} | undefined;
 if (phase === 'saved') {
   const originalRoot = resolve(configuration.outputRoot, 'read');
   const outcome = JSON.parse(await readFile(join(originalRoot, 'outcome.json'), 'utf8'));
@@ -44,7 +55,7 @@ if (phase === 'saved') {
   };
 }
 let secretResolutions = 0;
-let client;
+let client: Client;
 try {
   client = await connect({mode: 'local', owner: 'local', installation: {
     ...configuration.installation,
@@ -55,7 +66,8 @@ try {
       return readFile(configuration.fixtureSecretPath, 'utf8');
     },
   }});
-} catch (cause) {
+} catch (failure) {
+  const cause = failure as {name?: unknown; message?: unknown; code?: unknown} | null | undefined;
   await writeFile(join(outputRoot, 'connect-failure.json'), JSON.stringify({clientReturned: false,
     publicCloseAttempted: false, publicCloseAcknowledged: false,
     primary: {name: String(cause?.name ?? 'Error'), message: String(cause?.message ?? cause),
@@ -65,7 +77,7 @@ try {
 }
 const connected = performance.now();
 const common = {outputRoot, stateRoots: configuration.stateRoots,
-  assertRows: rows => author ? assertAuthorRestRows(author.expected, rows) : provider.assertRows(rows)};
+  assertRows: (rows: DynamicRow[]) => author ? assertAuthorRestRows(author.expected, rows) : provider!.assertRows(rows)};
 let outcome;
 if (phase === 'read') {
   outcome = await captureStandardRestRead(client, {...common, publicSdk,
@@ -75,13 +87,13 @@ if (phase === 'read') {
 } else {
   // The parent must spawn this phase asynchronously while it owns TLS. It
   // uses only the successfully completed original, never a failed Run retry.
-  outcome = await recoverStandardRestRead(client, {...common, ...original});
+  outcome = await recoverStandardRestRead(client, {...common, ...original!});
 }
 await writeFile(join(outputRoot, 'consumer-binding.json'), JSON.stringify({
   phase, startedAt, endedAt: new Date().toISOString(),
   connectMs: connected - started, wholeConsumerMs: performance.now() - started,
   productModules,
-  secretResolutions, reference: outcome.reference,
+  secretResolutions, reference: outcome!.reference,
   actualPublicCloseAndFdFacts: 'first-close.json',
   instrumentedOrPerformanceAcceptance: false,
 }, null, 2) + '\n', {flag: 'wx'});
