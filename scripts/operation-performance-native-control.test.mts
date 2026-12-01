@@ -9,14 +9,14 @@ import {assessNativeSqliteDiagnostic, assessPerformanceEvidence} from './operati
 
 // Entirely synthetic process/timing evidence tests the assessor, not SQLite or
 // product performance. Unknown counters stay unknown even in these fixtures.
-const hash = text => createHash('sha256').update(text).digest('hex');
+const hash = (text: string) => createHash('sha256').update(text).digest('hex');
 function fixture() {
   const output = '{"x":1}\n', settings = {journalMode: 'wal', lockingMode: 'normal', synchronous: 2,
     fullfsync: 1, checkpointFullfsync: 0, cacheSize: -2000, tempStore: 1, queryOnly: 1, pageSize: 4096};
   const protocol = {nodeExecutable: '/synthetic/node', sqliteExecutable: '/synthetic/sqlite3',
     concurrency: 1, prepared: 'one-shot/fresh process', samplesPerOperation: 2, warmupsPerOperation: 1,
     expectedSettings: settings, expectedJsonl: output,
-    mmapSettingObservation: {requestedBytes: 0, actualBytes: 0, probeSql: 'PRAGMA mmap_size;'},
+    mmapSettingObservation: {requestedBytes: 0, actualBytes: 0 as number | null, probeSql: 'PRAGMA mmap_size;'},
     operations: {select: {sql: 'SELECT 1 AS x;\n', materialization: 'SQLite JSON to JSONL', durableLogicalTransitions: 0},
       savedRow: {sql: "SELECT row_json,schema_json FROM saved_result WHERE result_key='answer';\n",
         materialization: 'Indexed row and schema to JSONL', durableLogicalTransitions: 0}},
@@ -36,7 +36,7 @@ function fixture() {
         parentPid: 1, stateId: 'synthetic-state', nodeExecutable: protocol.nodeExecutable,
         outputBytes: 8, outputSha256: hash(output), sqliteProcessElapsedNs: String(sqlite),
         conversionAndOracleElapsedNs: String(conversion), adapterElapsedNs: String(sqlite + conversion + 1e6),
-        engineOnlyElapsedNs: null, durableLogicalTransitions: 0}});
+        engineOnlyElapsedNs: null as string | null, durableLogicalTransitions: 0}});
   }
   const control = {kind: 'native-cli-sqlite-process-control-diagnostic', schemaVersion: 1,
     protocol: {bytes: Buffer.byteLength(protocolText), sha256: hash(protocolText)},
@@ -52,13 +52,15 @@ function fixture() {
       databaseAfter: {path: 'synthetic-state', bytes: 8192, sha256: '3'.repeat(64)}},
     operations: {select: {count: 2, minMs: 9, medianMs: 11, maxMs: 11, p95Ms: null},
       savedRow: {count: 2, minMs: 8, medianMs: 10, maxMs: 10, p95Ms: null}},
-    raw, actualPhysicalDbReads: null, sqlPrepareCalls: null, engineOnlyElapsedNs: null, fullfsyncCalls: null,
-    childrenAllExitedSynchronously: true, liveDuties: [], externalRunOrKeyStateOpened: false,
-    publicActqlOperationMeasured: false, productAcceptance: 'incomplete', comparisonProfile: null,
-    essentialOverheadAllowance: null, missingCorrespondence: protocol.missingCorrespondence};
-  return {control, protocolText};
+    raw, actualPhysicalDbReads: null as number | null, sqlPrepareCalls: null, engineOnlyElapsedNs: null, fullfsyncCalls: null,
+    childrenAllExitedSynchronously: true, liveDuties: [] as string[], externalRunOrKeyStateOpened: false,
+    publicActqlOperationMeasured: false, productAcceptance: 'incomplete' as string | boolean, comparisonProfile: null as object | null,
+    essentialOverheadAllowance: null as number | null, missingCorrespondence: protocol.missingCorrespondence};
+  return {control, protocolText} as {protocolText: string; control: Omit<typeof control, 'sqlPrepareCalls'> & {
+    sqlPrepareCalls?: number | null; firstFailure?: {message: string}; packageFailure?: string; cleanupFailure?: string}};
 }
-function report(native) {
+type Fixture = ReturnType<typeof fixture>;
+function report(native: Fixture) {
   return {sourceSha: 'a'.repeat(40), cohortSha256: 'b'.repeat(64), environmentSha256: 'c'.repeat(64),
     historyProtocolSha256: 'd'.repeat(64), comparison: {nativeSqliteDiagnostic: native}};
 }
@@ -83,7 +85,7 @@ test('Native control preserves startup components, unknown counters and incomple
 test('Native diagnostic cannot supply a public gate or overwrite missing coverage', () => {
   const result = assessPerformanceEvidence(report(fixture()));
   assert.equal(result.status, 'incomplete');
-  assert.equal(result.diagnostics.nativeSqlite.status, 'incomplete');
+  assert.equal(result.diagnostics!.nativeSqlite.status, 'incomplete');
   assert.ok(result.missing.includes('warm-select'));
   assert.ok(result.missing.includes('functional'));
 });
@@ -107,7 +109,7 @@ test('Native control rejects protocol, process, output, clock and settings misma
     ({control}) => control.operations.select.medianMs = 1,
     ({control}) => control.raw[0] = structuredClone(control.raw[1]),
     ({control}) => control.raw.pop(),
-  ]) {
+  ] satisfies ((facts: Fixture) => unknown)[]) {
     const value = fixture(); mutate(value);
     assert.throws(() => assessNativeSqliteDiagnostic(value.control, value.protocolText));
   }
@@ -127,7 +129,7 @@ test('Native control refuses known failures, unclosed work and invented acceptan
     ({control}) => delete control.sqlPrepareCalls,
     ({control}) => control.raw[0].child.engineOnlyElapsedNs = '0',
     ({control}) => control.missingCorrespondence = [],
-  ]) {
+  ] satisfies ((facts: Fixture) => unknown)[]) {
     const value = fixture(); mutate(value);
     assert.throws(() => assessNativeSqliteDiagnostic(value.control, value.protocolText));
   }
@@ -138,14 +140,14 @@ test('Native diagnostic CLI consumes explicit paired files and remains nonpassin
   try {
     const {control, protocolText} = fixture();
     const input = join(dir, 'report.json'), raw = join(dir, 'control.json'), protocol = join(dir, 'protocol.json');
-    const empty = report(fixture()); delete empty.comparison;
+    const empty: Partial<ReturnType<typeof report>> = report(fixture()); delete empty.comparison;
     writeFileSync(input, JSON.stringify(empty)); writeFileSync(raw, JSON.stringify(control)); writeFileSync(protocol, protocolText);
     const base = ['scripts/operation-performance.mjs', '--input', input];
-    const run = extra => spawnSync(process.execPath, [...base, ...extra], {encoding: 'utf8'});
+    const run = (extra: string[]) => spawnSync(process.execPath, [...base, ...extra], {encoding: 'utf8'});
     const paired = run(['--native-sqlite-control', raw, '--native-sqlite-protocol', protocol]);
     assert.equal(paired.status, 1, paired.stderr);
     const result = JSON.parse(paired.stdout);
-    assert.equal(result.status, 'incomplete'); assert.equal(result.diagnostics.nativeSqlite.status, 'incomplete');
+    assert.equal(result.status, 'incomplete'); assert.equal(result.diagnostics!.nativeSqlite.status, 'incomplete');
     assert.equal(result.diagnostics.nativeSqlite.operations.select.total.medianMs, 11);
     const unpaired = run(['--native-sqlite-control', raw]);
     assert.equal(unpaired.status, 2); assert.match(unpaired.stderr, /supplied together/u);

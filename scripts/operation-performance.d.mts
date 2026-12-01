@@ -27,3 +27,19 @@ export function assessHistory(rows: readonly History[]): Gate;
 export function assessHistoryOperations(rows: readonly History[], requiredOperations: readonly string[]): Gate;
 export function assessChunks(rows: readonly Chunk[]): Gate;
 export function assessBoundaries(rows: readonly Boundary[]): Gate;
+
+
+type NativeDiagnosticSummary = {count: number; minMs: number; medianMs: number; maxMs: number;
+  p95Ms: null; medianMethod: 'upper-middle order statistic'};
+type NativeDiagnosticOperation = {total: NativeDiagnosticSummary; sqliteProcess: NativeDiagnosticSummary;
+  conversionAndOracle: NativeDiagnosticSummary; launcherAndRemaining: NativeDiagnosticSummary};
+type NativeDiagnostic = Gate & {operations: Readonly<Record<'select' | 'savedRow', NativeDiagnosticOperation>>;
+  unmeasuredCounters: Readonly<Record<string, null>>; comparisonProfile: null; essentialOverheadAllowance: null};
+type AssessmentInput = {sourceSha: string; cohortSha256: string; environmentSha256: string; historyProtocolSha256: string;
+  comparison?: {nativeSqliteDiagnostic?: {control: unknown; protocolText: string}; [field: string]: unknown};
+  [section: string]: unknown};
+
+export function assessNativeSqliteDiagnostic(control: unknown, protocolText: string): NativeDiagnostic;
+export function assessPerformanceEvidence(report: AssessmentInput): Gate & {
+  diagnostics?: {nativeSqlite: NativeDiagnostic};
+};
