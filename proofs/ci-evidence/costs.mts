@@ -20,12 +20,17 @@ type Collection = {
   comparison: ComparisonCosts;
   acquisitionMilliseconds: number;
 };
+type AcquisitionDecision = Awaited<ReturnType<typeof acquisitionPlan<object>>>['actions'][number];
+type CostAcquisitionDecision = Pick<AcquisitionDecision, 'actionId' | 'acquisition' | 'candidateActionKey'> &
+  {origin: Pick<NonNullable<AcquisitionDecision['origin']>, 'revision' | 'runId' | 'runAttempt' |
+    'actionKey' | 'receiptDigest'> | null};
+
 export type CostObservationInput<Context extends object> = {
   collectionBytes: Buffer;
   certificate: {context: Context; collectionCostsDigest: string; milliseconds: number};
   state: {context: Context; origin: Producer; runtime: unknown};
   catalog: {actions: readonly Action[]};
-  acquisition: Pick<Awaited<ReturnType<typeof acquisitionPlan<Context>>>, 'context' | 'actions' | 'milliseconds'>;
+  acquisition: {context: Context; milliseconds: number; actions: readonly CostAcquisitionDecision[]};
   comparison: {context: Context; costs: ComparisonCosts};
   receipts: readonly CostReceipt[];
   isolatedExecution?: {owner: string; costs: IsolatedCosts} | null;

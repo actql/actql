@@ -7720,3 +7720,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/slack/test/installed-slack-source.test.d.mts
 /adapters/connectors/slack/test/installed-slack.fixture.mjs
 /adapters/connectors/slack/test/installed-slack.fixture.d.mts
+/proofs/ci-evidence/costs.test.mjs
+/proofs/ci-evidence/costs.test.d.mts

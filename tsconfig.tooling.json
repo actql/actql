@@ -45,6 +45,7 @@
     "proofs/bounded-session/proof-command-lean.test.mts",
     "proofs/ci-evidence/costs.mts",
     "proofs/ci-evidence/costs-fixture.mts",
+    "proofs/ci-evidence/costs.test.mts",
     "proofs/bounded-session/evidence.mts",
     "proofs/relation-pipeline/extension.test.mts",
     "proofs/relation-chain/retirement-check.mts",
