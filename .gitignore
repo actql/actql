@@ -8271,3 +8271,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/test-packed-files-content.d.mts
 /scripts/test-packed-gcs-content.mjs
 /scripts/test-packed-gcs-content.d.mts
+
+/benchmarks/retained-results/native-case-probe.mjs
+/benchmarks/retained-results/native-case-probe.d.mts
+/benchmarks/retained-results/native-estimate-calibration.mjs
+/benchmarks/retained-results/native-estimate-calibration.d.mts
+/scripts/test-native-direct-pair.mjs
+/scripts/test-native-direct-pair.d.mts

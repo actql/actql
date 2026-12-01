@@ -8,6 +8,8 @@ import {fileURLToPath} from 'node:url';
 import {retainedCase} from '../benchmarks/retained-results/fixtures.mjs';
 import {runNativeDirectPair} from '../benchmarks/retained-results/native-direct-pair.mjs';
 
+type PairInput = Parameters<typeof runNativeDirectPair>[0];
+
 const root = fileURLToPath(new URL('../', import.meta.url));
 const scratchRoot = join(process.env.ACTQL_TEST_SCRATCH_ROOT ?? tmpdir(),
   'actql-native-direct-pair');
@@ -22,10 +24,10 @@ try {
       database, fixture.workload, fixture.layout, String(fixture.rows)],
     {cwd: root, timeout: fixture.limits.timeoutMs});
   const profilePath = process.env.ACTQL_NATIVE_CALIBRATION_PROFILE;
-  const nativeEstimateProfile = profilePath
+  const nativeEstimateProfile: PairInput['nativeEstimateProfile'] = profilePath
     ? JSON.parse(await readFile(profilePath, 'utf8')) : undefined;
   const residentPath = process.env.ACTQL_NATIVE_RESIDENT_CALIBRATION_PROFILE;
-  const nativeResidentEstimateProfile = residentPath
+  const nativeResidentEstimateProfile: PairInput['nativeResidentEstimateProfile'] = residentPath
     ? JSON.parse(await readFile(residentPath, 'utf8')) : undefined;
   const pair = await runNativeDirectPair({checkout: root, fixture, database,
     directory, index: 0, nativeEstimateProfile, nativeResidentEstimateProfile});

@@ -9,12 +9,15 @@ import {promisify} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import {retainedCase, retainedMatrix, workloads} from './fixtures.mjs';
 import {registeredLocalEligibility} from './candidate-eligibility.mjs';
-import {admitNativeEstimateProfile} from './native-estimate-profile.mjs';
+import {admitNativeEstimateProfile, type NativeFreshCalibrationObservation} from './native-estimate-profile.mjs';
 
+type Fixture = ReturnType<typeof retainedCase>;
+type Candidate = 'local' | 'duckdb' | 'ordinary';
+type ProbeObservation = Omit<NativeFreshCalibrationObservation, 'selected'> & {selections: string[]};
 const exec = promisify(execFile);
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const sha256 = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
-const parseCase = id => {
+const sha256 = (bytes: string | Uint8Array) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+const parseCase = (id: string) => {
   const [workload, layout, rowText, ...remaining] = id.split('/');
   if (remaining.length || !/^[1-9][0-9]*$/.test(rowText ?? '')) {
     throw new TypeError('InvalidNativeCalibrationCase');
@@ -43,7 +46,7 @@ const localEligible = registeredLocalEligibility(training).eligible;
 assert.equal(localEligible, registeredLocalEligibility(target).eligible,
   'NativeCalibrationEligibilityMismatch');
 const taskCount = target.workload === workloads[1] ? 4 : 3;
-const git = async args => (await exec('git', args, {cwd: root})).stdout.trim();
+const git = async (args: string[]) => (await exec('git', args, {cwd: root})).stdout.trim();
 const revision = await git(['rev-parse', 'HEAD']);
 if (await git(['status', '--porcelain'])) {
   throw new Error('NativeCalibrationRequiresCleanCheckout');
@@ -58,8 +61,8 @@ const binary = join(root,
   '_build/native/release/build/cmd/native_retained_case_probe/native_retained_case_probe.exe');
 const binaryDigest = sha256(await readFile(binary));
 const probeScript = join(root, 'benchmarks/retained-results/native-case-probe.mjs');
-const observations = [];
-const runProbe = async (fixture, candidate, round, flags) => {
+const observations: Awaited<ReturnType<typeof runProbe>>[] = [];
+const runProbe = async (fixture: Fixture, candidate: Candidate, round: number, flags: string[]) => {
   await unchanged();
   const args = [probeScript, fixture.id,
     ...(retainedMatrix().some(item => item.id === fixture.id) ? [] : ['--training']),
@@ -69,7 +72,7 @@ const runProbe = async (fixture, candidate, round, flags) => {
     timeout: fixture.limits.timeoutMs + 30000,
     maxBuffer: 1024 * 1024,
   });
-  const observation = JSON.parse(stdout.trim().split('\n').at(-1));
+  const observation = JSON.parse(stdout.trim().split('\n').at(-1)!) as ProbeObservation;
   assert.equal(observation.status, 'verified-diagnostic');
   assert.equal(observation.case, fixture.id);
   assert.equal(observation.result.rows_cid, fixture.identity().rowsCid);
@@ -78,7 +81,7 @@ const runProbe = async (fixture, candidate, round, flags) => {
   const selected = new Map(observation.selections.map(line => {
     const match = /^selection:([1-9][0-9]*):(local|duckdb)$/.exec(line);
     assert(match, 'InvalidNativeSelectionObservation');
-    return [Number(match[1]), match[2]];
+    return [Number(match[1]), match[2]] as const;
   }));
   assert.equal(selected.size, taskCount);
   if (candidate !== 'ordinary') {
@@ -93,8 +96,8 @@ const runProbe = async (fixture, candidate, round, flags) => {
 try {
   for (let round = 0; round < 3; round++) {
     const candidates = localEligible
-      ? round % 2 ? ['duckdb', 'local'] : ['local', 'duckdb']
-      : ['duckdb'];
+      ? round % 2 ? ['duckdb', 'local'] as const : ['local', 'duckdb'] as const
+      : ['duckdb'] as const;
     for (const candidate of candidates) {
       const observation = await runProbe(training, candidate, round,
         // This calibration measures fresh DuckDB, never the resident offer
@@ -110,8 +113,8 @@ try {
           item.elapsedMilliseconds)}));
     }
   }
-  const median = values => [...values].sort((left, right) => left - right)[1];
-  const rates = candidate => Array.from({length: taskCount}, (_, task) => {
+  const median = (values: number[]) => [...values].sort((left, right) => left - right)[1];
+  const rates = (candidate: Candidate) => Array.from({length: taskCount}, (_, task) => {
     const values = observations.filter(item => item.candidate === candidate)
       .map(item => item.taskIntervals[task].elapsedMilliseconds);
     assert.equal(values.length, 3);
@@ -125,7 +128,7 @@ try {
   const flags = [
     '--resident-policy=false',
     '--native-ms=' + nativeTaskMilliseconds[0],
-    ...(localEligible ? ['--local-task-ms=' + localTaskMilliseconds.join(',')] : []),
+    ...(localEligible ? ['--local-task-ms=' + localTaskMilliseconds!.join(',')] : []),
     '--native-task-ms=' + nativeTaskMilliseconds.join(','),
   ];
   const ordinary = await runProbe(target, 'ordinary', 3, flags);
@@ -145,7 +148,8 @@ try {
   console.log(JSON.stringify({event: 'finished', revision,
     trainingCaseId: training.id, targetCaseId: target.id,
     estimateSource, ordinarySelection: ordinary.selected, outputPath: destination}));
-} catch (error) {
+} catch (caught) {
+  const error = caught as Error & {code?: unknown};
   await writeFile(destination, JSON.stringify({status: 'failed', revision,
     trainingCaseId: training.id, targetCaseId: target.id, observations,
     error: {name: error.name, message: error.message, code: error.code}}, null, 2));

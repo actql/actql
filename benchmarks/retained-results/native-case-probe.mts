@@ -16,7 +16,7 @@ import {prepareNativeDirectProduct, executeNativeDirectProduct,
 // independently; formal four-comparator acceptance remains a separate run.
 const [caseId, ...extra] = process.argv.slice(2);
 if (!caseId) throw new TypeError('Expected one exact registered case ID');
-const options = new Map();
+const options = new Map<string, string | true>();
 for (const arg of extra) {
   if (arg === '--training' && !options.has('training')) {
     options.set('training', true);
@@ -36,9 +36,9 @@ if (!fixture && options.get('training') === true) {
   fixture = retainedCase(workload, layout, Number(rowText));
 }
 if (!fixture) throw new TypeError(`Unknown registered case: ${caseId}`);
-const nativeMs = options.get('native-ms') ?? '1000';
-const rates = name => {
-  const raw = options.get(name);
+const nativeMs = (options.get('native-ms') as string | undefined) ?? '1000';
+const rates = (name: string) => {
+  const raw = options.get(name) as string | undefined;
   if (raw === undefined) return undefined;
   const values = raw.split(',');
   if (!values.every(value => /^(0|[1-9][0-9]*)$/.test(value) &&
@@ -49,17 +49,17 @@ if (!/^(0|[1-9][0-9]*)$/.test(nativeMs) ||
     BigInt(nativeMs) > 2147483647n) throw new TypeError('InvalidNativeProbeEstimate');
 // Absent: the product selection (nativeRegisteredResidentOffer). Present: an explicit
 // diagnostic override.
-const residentText = options.get('resident-policy');
+const residentText = options.get('resident-policy') as string | undefined;
 if (residentText !== undefined && !['true', 'false'].includes(residentText)) {
   throw new TypeError('InvalidNativeResidentPolicy');
 }
 const residentPolicy = residentText === undefined
   ? nativeRegisteredResidentOffer : residentText === 'true';
-const phaseObserverText = options.get('phase-observer') ?? 'false';
+const phaseObserverText = (options.get('phase-observer') as string | undefined) ?? 'false';
 if (!['true', 'false'].includes(phaseObserverText)) throw new TypeError('InvalidNativePhaseObserver');
 const phaseObserver = phaseObserverText === 'true';
-const residentEstimates = options.has('resident-estimates')
-  ? JSON.parse(await readFile(resolve(options.get('resident-estimates')), 'utf8')) : undefined;
+const residentEstimates: unknown = options.has('resident-estimates')
+  ? JSON.parse(await readFile(resolve(options.get('resident-estimates') as string), 'utf8')) : undefined;
 const localRates = rates('local-task-ms');
 const nativeRates = rates('native-task-ms');
 const localEligible = registeredLocalEligibility(fixture).eligible;
@@ -73,11 +73,11 @@ const scratchRoot = resolve(process.env.ACTQL_TEST_SCRATCH_ROOT ?? tmpdir(),
 await mkdir(scratchRoot, {recursive: true});
 const directory = await mkdtemp(join(scratchRoot, 'run-'));
 const run = promisify(execFile);
-let observedExecution;
+let observedExecution: Awaited<ReturnType<typeof executeNativeDirectProduct>> | undefined;
 
 try {
   const database = options.has('source-database')
-    ? resolve(options.get('source-database')) : join(directory, 'source.duckdb');
+    ? resolve(options.get('source-database') as string) : join(directory, 'source.duckdb');
   if (options.has('source-database')) {
     assert(existsSync(database), 'NativeMatchedSourceUnavailable');
   } else {
@@ -96,8 +96,8 @@ try {
   if (options.has('stop-after-task')) {
     const {stdout} = await run(invocation.binary, invocation.arguments,
       {cwd: root, timeout: fixture.limits.timeoutMs, maxBuffer: 1024 * 1024});
-    const record = JSON.parse(stdout.trim().split('\n').at(-1));
-    assert.equal(record.status, 'stopped-between-tasks');
+    const record: unknown = JSON.parse(stdout.trim().split('\n').at(-1)!);
+    assert.equal((record as {status?: unknown}).status, 'stopped-between-tasks');
     console.log(JSON.stringify({kind: 'native-case-probe-diagnostic',
       status: 'stopped-between-tasks-diagnostic', case: fixture.id, host: 'native', record,
       observations: stdout.split('\n').filter(line =>
@@ -131,7 +131,8 @@ try {
         residentPolicy, phaseObserver, residentEstimates},
     }));
   }
-} catch (error) {
+} catch (caught) {
+  const error = caught as Error & {stdout?: string; stderr?: string; code?: unknown; signal?: string};
   const output = String(error.stdout ?? observedExecution?.stdout ?? '').trim().split('\n');
   console.log(JSON.stringify({
     kind: 'native-case-probe-diagnostic', status: 'failed', case: fixture.id,
