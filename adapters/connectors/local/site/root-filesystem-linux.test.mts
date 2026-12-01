@@ -4,9 +4,9 @@ import {mkdirSync} from 'node:fs';
 import {dirname,join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
-import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
-let scratch,module;
+let scratch: OwnedScratch | undefined, module: string;
 test.before(async()=>{
   assert.equal(process.platform,'linux');assert.equal(process.arch,'x64');
   assert.equal(process.versions.node,'22.22.0');
@@ -21,8 +21,8 @@ test.before(async()=>{
   assert.ifError(compiled.error);assert.equal(compiled.status,0,compiled.stderr);
 });
 test.after(()=>scratch?.passed());
-const isolated=(name,code)=>{
-  const directory=join(scratch.path,name);mkdirSync(directory);
+const isolated=(name: string,code: string)=>{
+  const directory=join(scratch!.path,name);mkdirSync(directory);
   const child=spawnSync(process.execPath,['--input-type=module','-e',`
     import assert from 'node:assert/strict';import {createRequire} from 'node:module';
     import {readFileSync,writeFileSync,existsSync,symlinkSync,readlinkSync} from 'node:fs';
@@ -34,7 +34,7 @@ const isolated=(name,code)=>{
   assert.ifError(child.error);assert.equal(child.signal,null);assert.equal(child.status,0,child.stdout+'\n'+child.stderr);
 };
 for(const [mode,label,code,renames] of [[1,'unsupported-kernel','LocalFilePublishFailed',1],
-  [2,'unsupported-filesystem','LocalFilePublishFailed',1],[3,'file-sync','LocalFileSyncFailed',0]]){
+  [2,'unsupported-filesystem','LocalFilePublishFailed',1],[3,'file-sync','LocalFileSyncFailed',0]] as const){
   test(`Linux ${label} failure never publishes and cleans only original staging`,()=>isolated(label,`
     fault.select(${mode});const writer=make();writer.start();writer.write(Buffer.from('exact'));
     assert.throws(()=>writer.publish(),{code:${JSON.stringify(code)}});

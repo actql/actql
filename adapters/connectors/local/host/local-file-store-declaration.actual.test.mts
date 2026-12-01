@@ -29,12 +29,37 @@ import {createLocalFileStoreDriver,LOCAL_STORE_LIMITS} from './installed-project
 import {releaseCompletedRunPreparedPayloads, suspendCompletedEffectfulComputation,
   recoverCompletedEffectfulComputation} from '../../../host-common/completed-run-publication.mjs';
 
+type OwnerInput = Parameters<typeof createInstalledRowEffect>[0];
+type DriverInput = Parameters<typeof createLocalFileStoreDriver>[0];
+type OwnerFixture = Awaited<ReturnType<typeof storeOwnerFixture>>;
+type OwnerScenario = {withMapping?: boolean; driverKinds?: string[]; continuationBinding?: OwnerInput['continuationBinding'];
+  serializationOptions?: string; authoredResult?: boolean; withCollection?: boolean; requestBoundary?: Error;
+  inspectRequest?: (facts: unknown) => void; withLocalDriver?: boolean; withContentContracts?: boolean};
+type Prepared = ReturnType<typeof fixture> & {serializationOptions?: string; authoredResult?: boolean};
+type CapturedInput = Parameters<OwnerFixture['owner']['prepareCaptured']>[0];
+type Captured = NonNullable<Awaited<ReturnType<OwnerFixture['owner']['prepareCaptured']>>>;
+type Family = ReturnType<ReturnType<typeof installNodeContentRun>['effectFamily']>;
+type FamilyPause = Parameters<Family['handlePause']>[0];
+type FamilyInput = Parameters<ReturnType<typeof installNodeContentRun>['effectFamily']>[0];
+type ContentStore = Awaited<ReturnType<typeof openLocalPublicationStore>>;
+type Execution = Awaited<ReturnType<ReturnType<typeof createNodeHostEntry>['runCapturedEffectComputation']>>;
+type Recovered = Awaited<ReturnType<typeof recoverCompletedEffectfulComputation>>;
+type EffectAdmission = Parameters<typeof acquiredEffectPublicationAdmission>[0];
+type EffectPlan = Parameters<typeof sourceFreeContentEffectPublicationPlan>[0];
+type SuspendInput = Parameters<typeof suspendCompletedEffectfulComputation>[0];
+type RecoverInput = Parameters<typeof recoverCompletedEffectfulComputation>[0];
+type ClosedSchema = {cid: string; wire: string};
+type PlanCommand = {contract: string; target: unknown; input: Record<string, unknown>; from: {result: string}};
+type PlanStage = {id: string; effects?: Record<string, {command: PlanCommand}>;
+  results: Record<string, {fields: string[]; from: string}>;
+  steps: {as: string; select: (string | {overwrite?: string})[]; derive: Record<string, unknown>}[]};
+
 const commonRuntime=process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME
   ?pathToFileURL(process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME)
   :new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url);
-const moon=await import(commonRuntime);
-const canonical=value=>canonicalJson(value,{dataKeys:true});
-const cid=value=>'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');
+const moon=await import(commonRuntime as unknown as string);
+const canonical=(value: unknown)=>canonicalJson(value,{dataKeys:true});
+const cid=(value: unknown)=>'sha256:'+createHash('sha256').update(canonical(value)).digest('hex');
 const base=(await readFile(new URL('../../../../spec/local-check-environment.json',import.meta.url),'utf8')).trimEnd();
 const options={connectorId:'local',rootPath:'/original/data-e\u0301',maxBytes:131072};
 function original(){
@@ -56,11 +81,11 @@ function fixture(){
   assert.equal(moon.clientProgramSourcePublicationValid(admitted,publication),true);
   return{wire,data,admitted,publication,environment};
 }
-const source=(set,serializationOptions='',authoredResult=false)=>"SELECT 1 AS id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'one.jsonl'"+
+const source=(set: string,serializationOptions='',authoredResult=false)=>"SELECT 1 AS id |> SERIALIZE FORMAT JSONL ORDER BY id OPTIONS (name = 'one.jsonl'"+
   serializationOptions+") "+
   (authoredResult?'|> RESULT answer ':'')+
   '|> EFFECT STORE local.files SET ('+set+')';
-const prepare=(fixture,set)=>moon.clientProgramPrepareSourceComputationWithParameters(source(set,fixture.serializationOptions,fixture.authoredResult),'sql',
+const prepare=(fixture: Prepared,set: string)=>moon.clientProgramPrepareSourceComputationWithParameters(source(set,fixture.serializationOptions,fixture.authoredResult),'sql',
   fixture.admitted,fixture.publication,undefined,undefined,true,[]);
 
 test('actual Local STORE declaration retains complete Source originals and requires exact typed Content and approval',()=>{
@@ -107,8 +132,8 @@ test('actual SQL Local STORE normalizes once to its checked Command and preserve
     let compilation;
     try{compilation=checked(moon.clientProgramCompileLocalEffectsWithSourceFreePolicyBody(prepared,
       'sha256:470e10d347bfe887c4a91d9f616b01b3e1aba211a2fd2ba20ebf63d136543563',policyWire,1000000,100000,100));}
-    catch(cause){assert.fail(inspect(cause.cause,{depth:16}));}
-    const plan=JSON.parse(moon.clientProgramEffectCompilationPlanWire(compilation));
+    catch(cause){assert.fail(inspect((cause as Error).cause,{depth:16}));}
+    const plan=JSON.parse(moon.clientProgramEffectCompilationPlanWire(compilation)) as {execution_material: {program: {stages: PlanStage[]}}};
     const effects=plan.execution_material.program.stages.flatMap(stage=>Object.values(stage.effects??{}));
     assert.equal(effects.length,1);assert(effects[0].command);
     const command=effects[0].command;
@@ -122,15 +147,15 @@ test('actual SQL Local STORE normalizes once to its checked Command and preserve
       assert.deepEqual(command.input.overwrite,{field:'overwrite'});
       const stage=plan.execution_material.program.stages.find(value=>
         Object.values(value.effects??{}).some(effect=>effect.command===command));
-      const result=Object.entries(stage.results).find(([name])=>
-        command.from.result===name||command.from.result===`${stage.id}.${name}`)?.[1];
+      const result=Object.entries(stage!.results).find(([name])=>
+        command.from.result===name||command.from.result===`${stage!.id}.${name}`)?.[1];
       assert(result);assert(result.fields.includes('overwrite'));
-      const selected=stage.steps.find(step=>step.as===result.from);
-      const slot=selected.select.find(value=>typeof value==='object'&&value.overwrite)?.overwrite;
+      const selected=stage!.steps.find(step=>step.as===result.from);
+      const slot=(selected!.select.find(value=>typeof value==='object'&&value.overwrite) as {overwrite?: string} | undefined)?.overwrite;
       assert.equal(typeof slot,'string');
-      const producer=stage.steps.slice(0,stage.steps.indexOf(selected))
-        .find(step=>Object.hasOwn(step.derive??{},slot));
-      assert.deepEqual(producer?.derive[slot],{literal:true});
+      const producer=stage!.steps.slice(0,stage!.steps.indexOf(selected!))
+        .find(step=>Object.hasOwn(step.derive??{},slot!));
+      assert.deepEqual(producer?.derive[slot!],{literal:true});
     }
   }
 });
@@ -161,7 +186,7 @@ test('actual Local STORE refuses missing or wrong typed inputs and conflicting o
 
 async function storeOwnerFixture({withMapping=true,driverKinds=['command'],continuationBinding,serializationOptions='',authoredResult=false,
   withCollection=false,requestBoundary,inspectRequest,withLocalDriver=false,
-  withContentContracts=false}={}) {
+  withContentContracts=false}: OwnerScenario = {}) {
   const f={...fixture(),serializationOptions,authoredResult},mapping=JSON.parse(f.data.mappingWire),command=JSON.parse(f.data.commandWire);
   // The fixture owns one actual installed sequence-contract admission, just
   // as the normal Host retains its original selection before creating Content.
@@ -186,11 +211,11 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
   const runOriginal=Object.freeze({explicitComponentResourcePort:true});
   const driverLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1000000};
   const resources={bindRunOriginal:()=>runOriginal,
-    assertCurrent(value){assert.strictEqual(value,runOriginal);},limits:()=>driverLimits};
+    assertCurrent(value: object){assert.strictEqual(value,runOriginal);},limits:()=>driverLimits};
   const local=withLocalDriver?createLocalFileStoreDriver({
-    entry:{connection:'local',limits:{maxPathBytes:4096,maxFileBytes:1000000}},
-    target,command,bindingCid:'sha256:'+'b'.repeat(64),principalId:'component',
-    authorization:{},assertCurrent(){},resources,limits:driverLimits,
+    entry:{connection:'local',limits:{maxPathBytes:4096,maxFileBytes:1000000}} as DriverInput['entry'],
+    target: target!,command,bindingCid:'sha256:'+'b'.repeat(64),principalId:'component',
+    authorization:{} as DriverInput['authorization'],assertCurrent(){},resources,limits:driverLimits,
     nativeFilesystem:()=>assert.fail('A component Preview must not send or mutate a target'),
   }):undefined;
   const owner=await createInstalledRowEffect({moon,environmentWire:f.environment.wire,
@@ -208,12 +233,12 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
     authorization:{authorize:unavailable},
     driver:local===undefined?{kinds:driverKinds,...Object.fromEntries(['prepareRequest','requestFacts','writeOperation',
       'send','project','footprint','recheckRequests','recoveryEntry','recoverRequests','requestCid']
-      .map(name=>[name,name==='prepareRequest'&&requestBoundary!==undefined?facts=>{
+      .map(name=>[name,name==='prepareRequest'&&requestBoundary!==undefined?(facts: unknown)=>{
         inspectRequest?.(facts);throw requestBoundary;
-      }:unavailable]))}:local.driver});
+      }:unavailable]))}:local.driver} as unknown as OwnerInput);
   try{
     const publication=JSON.parse(f.publication);
-    publication.storeTargets[0].installationOwnerCid=installedRowEffectOwnerBinding(owner).cid;
+    publication.storeTargets[0].installationOwnerCid=installedRowEffectOwnerBinding(owner)!.cid;
     const outcome=prepare({...f,publication:JSON.stringify(publication)},"path = 'copy.jsonl', content = content");
     const prepared=moon.clientProgramEffectPreparationReady(moon.clientProgramSourceComputationEffect(outcome));
     assert(prepared);
@@ -223,8 +248,8 @@ async function storeOwnerFixture({withMapping=true,driverKinds=['command'],conti
     const originals=installUpdateTargetOriginals({moon,control:runtimeCore(moon).publicationControl,
       installedEffect:{effects:[owner],environmentWire:f.environment.wire},
       limits:{maxWireBytes:1000000,maxNodes:100000,maxDepth:100}});
-    const selections=originals.selectionsOf(prepared);
-    const descriptor=installedRowEffectDescriptors(moon,prepared,compilation)[0];
+    const selections=originals.selectionsOf(prepared)!;
+    const descriptor=installedRowEffectDescriptors(moon,prepared,compilation)[0] as Extract<ReturnType<typeof installedRowEffectDescriptors>[number], {kind: 'command'}>;
     const stageIndex=installedRowEffectUnit(moon,compilation).stageIndex;
     const member={effect_id:descriptor.effectId,effect_kind:'command',target:descriptor.target,
       contract:descriptor.commandRef,resolved_command_contract_cid:descriptor.commandCid};
@@ -249,7 +274,7 @@ test('actual Local STORE selection reaches its same command Owner without UPDATE
     }
     assert.throws(()=>originals.validateRecoveredSelectionMembers({...facts,selections:[...selections]}));
     assert.throws(()=>originals.validateRecoveredSelectionMembers({...facts,stageIndex:facts.stageIndex+1}));
-    const saved=originals.capturePrepared(prepared,compilation);
+    const saved=originals.capturePrepared(prepared,compilation)!;
     assert.equal(typeof saved.preparedWire,'string');
     assert.throws(()=>validateInstalledUpdateOwnerSelections(owner,[...selections],prepared),
       {code:'InstalledRowEffectInstallationChanged'});
@@ -273,24 +298,24 @@ test('actual Local STORE with authored RESULT reaches its postcompute member fen
       updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){liveChecks++;},
       execution:{},checkedHost:{},identity:{},definition:{},previewContext:{},
       unit:installedRowEffectUnit(moon,f.compilation),plan};
-    await assert.rejects(f.owner.prepareCaptured(facts),error=>error===boundary);
+    await assert.rejects(f.owner.prepareCaptured(facts as unknown as CapturedInput),error=>error===boundary);
     assert.equal(liveChecks,1);assert.equal(publicationReads,1);
-    await assert.rejects(f.owner.prepareCaptured({...facts,updateTargetSelections:[...f.selections]}),
+    await assert.rejects(f.owner.prepareCaptured({...facts,updateTargetSelections:[...f.selections]} as unknown as CapturedInput),
       {code:'InstalledRowEffectInstallationChanged'});
     foreign=await storeOwnerFixture({authoredResult:true});
     await assert.rejects(f.owner.prepareCaptured({...facts,prepared:foreign.prepared,
-      compilation:foreign.compilation}),{code:'InstalledRowEffectInstallationChanged'});
-    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent:undefined}),
+      compilation:foreign.compilation} as unknown as CapturedInput),{code:'InstalledRowEffectInstallationChanged'});
+    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent:undefined} as unknown as CapturedInput),
       {code:'InstalledRowEffectInstallationChanged'});
     const changed=new Error('ActualCurrentRefusal');
-    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent(){throw changed;}}),
+    await assert.rejects(f.owner.prepareCaptured({...facts,assertUpdateSelectionCurrent(){throw changed;}} as unknown as CapturedInput),
       error=>error===changed);
     assert.equal(publicationReads,1,'foreign/copied/missing/current-refused selections never reach publication');
   }finally{await foreign?.close();await f.close();}
 });
 
 test('actual Local STORE current selection refuses missing purpose foreign owner and foreign preparation',async()=>{
-  const original=await storeOwnerFixture(),others=[];
+  const original=await storeOwnerFixture(),others: OwnerFixture[] = [];
   try{
     for(const options of [{withMapping:false},{driverKinds:['create']},
       {continuationBinding:'sha256:'+'f'.repeat(64)}]){
@@ -308,10 +333,10 @@ test('actual Local STORE current selection refuses missing purpose foreign owner
 test('actual Local STORE saved preparation restores its original source-free policy',async t=>{
   const f=await storeOwnerFixture();
   try{
-    const saved=f.originals.capturePrepared(f.prepared,f.compilation);
+    const saved=f.originals.capturePrepared(f.prepared,f.compilation)!;
     let restored;
     try { restored=f.originals.restorePrepared(saved); }
-    catch(cause) { t.diagnostic(inspect(cause.cause,{depth:8})); throw cause; }
+    catch(cause) { t.diagnostic(inspect((cause as Error).cause,{depth:8})); throw cause; }
     restored.assertUpdateSelectionCurrent();
   }finally{await f.close();}
 });
@@ -322,19 +347,19 @@ test('actual Local STORE saved Run retains its policy request and same installed
     const authority='sha256:'+'a'.repeat(64);
     const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
       'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
-    const define=runId=>checked(moon.clientProgramIssueEffectRunDefinition(allowed,
+    const define=(runId: string)=>checked(moon.clientProgramIssueEffectRunDefinition(allowed,
       'store-original-scope',runId,'2026-10-21T00:00:00.000Z','2098-01-01T00:00:00.000Z'));
     const control=runtimeCore(moon).publicationControl;
     const limits={maxWireBytes:1000000,maxNodes:100000,maxDepth:100};
-    const admit=definition=>control.admit('run_definition',moon.strategyPublicationContractJson(definition),limits);
-    const request=requestId=>moon.clientProgramEffectRequestIdentity(f.prepared,
+    const admit=(definition: unknown)=>control.admit('run_definition',moon.strategyPublicationContractJson(definition),limits);
+    const request=(requestId: string)=>moon.clientProgramEffectRequestIdentity(f.prepared,
       authority,requestId,moon.clientProgramSourceFreeInputIntentCid());
     const definition=define('store-original-run'),run=admit(definition),identity=request('store-original-request');
     assert(identity);
     const original=f.originals.captureRun({...f,allowed,definition,identity});
     // Exercise the production saved-material adapter, not a copied selection
     // as an authority. Durable storage and public approval are separate cases.
-    const retained=JSON.parse(JSON.stringify(original));
+    const retained=JSON.parse(JSON.stringify(original)) as NonNullable<ReturnType<OwnerFixture['originals']['captureRun']>>;
     const restored=f.originals.restoreRun(retained,run,identity);
     restored.assertUpdateSelectionCurrent();
     assert.deepEqual(f.originals.captureRun({...restored,identity}),original);
@@ -361,10 +386,10 @@ test('actual Local STORE saved Run retains its policy request and same installed
 
 test('actual Local STORE family admits its original source-free Host capacity',async t=>{
   const f=await storeOwnerFixture({withContentContracts:true});
-  let family;
+  let family: Family | undefined;
   try{
     const core=runtimeCore(moon),control=core.publicationControl;
-    const {registry,values,fragment,ordered}=f.contentBodies;
+    const {registry,values,fragment,ordered}=f.contentBodies!;
     const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
       'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
     const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
@@ -381,7 +406,7 @@ test('actual Local STORE family admits its original source-free Host capacity',a
       authorize:()=>true});
     family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
       serializationGraph:control.compiledSerializationGraph(compiled)},
-      store:{storeAuthorityCid,status:()=>({closed:false})},principalId:'fixture'});
+      store:{storeAuthorityCid,status:()=>({closed:false})},principalId:'fixture'} as unknown as FamilyInput);
     assert(family.provider);
     const capacity=moon.clientProgramEffectContentLedgerLimits(f.prepared,
       registry,values,fragment,ordered,family.provider);
@@ -392,7 +417,7 @@ test('actual Local STORE family admits its original source-free Host capacity',a
   }finally{await family?.close();await f.close();}
 });
 
-function compiledStoreGeneration(f,runId){
+function compiledStoreGeneration(f: OwnerFixture,runId: string){
   const control=runtimeCore(moon).publicationControl;
   const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
     'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
@@ -407,7 +432,7 @@ function compiledStoreGeneration(f,runId){
 for(const [name,serializationOptions,expected] of [
   ['Host defaults','',{maxRows:1000,maxBytes:1000,jsonLeafFields:1}],
   ['authored tighter ceilings',', max_rows = 7, max_bytes = 41',{maxRows:7,maxBytes:41,jsonLeafFields:1}],
-])test(`actual Local STORE generation retains original ${name} before encoding`,async()=>{
+] as const)test(`actual Local STORE generation retains original ${name} before encoding`,async()=>{
   const f=await storeOwnerFixture({serializationOptions});let foreign;
   try{
     const {control,compiled,graph}=compiledStoreGeneration(f,'same-generation');
@@ -460,9 +485,10 @@ test('actual Local STORE authored Content captures Preview with its original pub
   const directory=await mkdtemp(join(tmpdir(),'actql-store-reference-component-'));
   t.diagnostic(`Fresh component Store retained at ${directory}`);
   const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store,family,execution,stage;
+  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
+    stage: Captured | undefined;
   try{
-    const {registry,values,fragment,ordered}=f.contentBodies;
+    const {registry,values,fragment,ordered}=f.contentBodies!;
     const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
       'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
     const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
@@ -478,13 +504,13 @@ test('actual Local STORE authored Content captures Preview with its original pub
       namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
       storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
     family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'});
+      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
     const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
       registry,values,fragment,ordered,[family.provider]);
     assert(host,'the actual authored Content has its original family Host');
     const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
     execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family.handlePause(boundary))});
+      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
     assert.equal(execution.status,'host-tasks-completed');
     assert(family.generation());
     assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
@@ -494,11 +520,11 @@ test('actual Local STORE authored Content captures Preview with its original pub
     const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
       compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
       namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)});
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()});
-    try{stage=await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
+      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
+    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
+    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
       prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family});}
+      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family} as unknown as CapturedInput))!;}
     catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
     assert(stage.preview);
     const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
@@ -506,14 +532,14 @@ test('actual Local STORE authored Content captures Preview with its original pub
     assert.equal(preview.effects[0].effect_kind,'command');
     assert.equal(preview.effects[0].changes.length,1);
     assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target.resourceWire));
+    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
   }finally{
     await stage?.dispose();
     if(stage)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
     await execution?.close();
-    if(execution)assert.equal(execution.cleanupPending(),false);
+    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
     await family?.close();
-    if(family)assert.equal(family.cleanupPending(),false);
+    if(family)assert.equal((family as Family).cleanupPending(),false);
     await store?.close();
     await f.close();
   }
@@ -525,9 +551,10 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
   const directory=await mkdtemp(join(tmpdir(),'actql-store-cold-component-'));
   t.diagnostic(`Fresh component Store retained at ${directory}`);
   const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store,family,execution,stage,recoveredComputation,suspended=false;
+  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
+    stage: Captured | undefined,recoveredComputation: Recovered | undefined,suspended=false;
   try{
-    const {registry,values,fragment,ordered}=f.contentBodies;
+    const {registry,values,fragment,ordered}=f.contentBodies!;
     const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
       'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
     const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
@@ -543,13 +570,13 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
       namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
       storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
     family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'});
+      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
     const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
       registry,values,fragment,ordered,[family.provider]);
     assert(host,'the actual authored Content has its original family Host');
     const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
     execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family.handlePause(boundary))});
+      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
     assert.equal(execution.status,'host-tasks-completed');
     assert(family.generation());
     assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
@@ -559,11 +586,11 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
     const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
       compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
       namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)});
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()});
-    try{stage=await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
+      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
+    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
+    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
       prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family});}
+      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family} as unknown as CapturedInput))!;}
     catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
     assert(stage.preview);
     const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
@@ -571,7 +598,7 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
     assert.equal(preview.effects[0].effect_kind,'command');
     assert.equal(preview.effects[0].changes.length,1);
     assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target.resourceWire));
+    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
     const materials=JSON.parse(JSON.stringify(f.originals.captureRun({
       prepared:f.prepared,compilation:f.compilation,allowed,definition,identity})));
     // The actual Host beforeDefer callback prepares these SAME unsent intents
@@ -579,7 +606,7 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
     assert.equal(stage.apply.ledger.prepareCapturedSetIntents(
       stage.apply.capturedInputs,stage.apply.members,stage.apply.maxFrontierWork),1);
     await suspendCompletedEffectfulComputation({execution,store,storedResults:stage.storedResults,
-      control,computation:stage.computation,preview:stage.preview});
+      control,computation:stage.computation,preview:stage.preview} as unknown as SuspendInput);
     suspended=true;
     await stage.dispose();
     await execution.close();assert.equal(execution.cleanupPending(),false);execution=undefined;
@@ -611,12 +638,12 @@ test('actual Local STORE cold capture retains Source artifact and saved Run owne
     await stage?.dispose();
     if(recoveredComputation)await suspendCompletedEffectfulComputation({execution:null,store,
       storedResults:recoveredComputation.storedResults,control,
-      computation:recoveredComputation.computation,preview:recoveredComputation.preview});
+      computation:recoveredComputation.computation,preview:recoveredComputation.preview} as unknown as SuspendInput);
     if(stage&&!suspended)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
     await execution?.close();
-    if(execution)assert.equal(execution.cleanupPending(),false);
+    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
     await family?.close();
-    if(family)assert.equal(family.cleanupPending(),false);
+    if(family)assert.equal((family as Family).cleanupPending(),false);
     await store?.close();
     await f.close();
   }
@@ -628,9 +655,10 @@ test('actual Local STORE cold capture refuses altered original source schema',as
   const directory=await mkdtemp(join(tmpdir(),'actql-store-schema-controls-'));
   t.diagnostic(`Fresh component Store retained at ${directory}`);
   const storeAuthorityCid='sha256:'+'8'.repeat(64);
-  let store,family,execution,stage,recoveredStage,recoveredComputation,suspended=false;
+  let store: ContentStore | undefined, family: Family | undefined, execution: Execution | undefined,
+    stage: Captured | undefined, recoveredStage: Captured | undefined, recoveredComputation: Recovered | undefined,suspended=false;
   try{
-    const {registry,values,fragment,ordered}=f.contentBodies;
+    const {registry,values,fragment,ordered}=f.contentBodies!;
     const allowed=checked(moon.clientProgramIssueAllowedEffectRun(f.compilation,
       'sha256:'+'1'.repeat(64),'sha256:'+'2'.repeat(64),'2099-01-01T00:00:00.000Z'));
     const definition=checked(moon.clientProgramIssueEffectRunDefinition(allowed,
@@ -646,13 +674,13 @@ test('actual Local STORE cold capture refuses altered original source schema',as
       namespaceId:'store-reference-component',authorityScopeCid:'sha256:'+'a'.repeat(64),
       storeAuthorityCid,ownerPrincipal:'component',now:()=> '2026-10-21T00:00:00.000Z',authorize:()=>true});
     family=content.effectFamily({prepared:f.prepared,plan:{kind:'effect',compiled,runDefinition,
-      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'});
+      serializationGraph:control.compiledSerializationGraph(compiled)},store,principalId:'component'} as FamilyInput);
     const host=moon.clientProgramOpenSourceFreeFamilyEffectHost(owner,
       registry,values,fragment,ordered,[family.provider]);
     assert(host,'the actual authored Content has its original family Host');
     const entry=createNodeHostEntry(()=>Promise.resolve(moon),installStrategyContributions);
     execution=await entry.runCapturedEffectComputation(host,
-      {local:withLocalExecutionPauseHandler(undefined,boundary=>family.handlePause(boundary))});
+      {local:withLocalExecutionPauseHandler(undefined,boundary=>family!.handlePause(boundary as FamilyPause))});
     assert.equal(execution.status,'host-tasks-completed');
     assert(family.generation());
     assert(moon.clientProgramEffectCompilationResultNames(f.compilation).includes('answer'));
@@ -662,11 +690,11 @@ test('actual Local STORE cold capture refuses altered original source schema',as
     const acquired=acquiredEffectPublicationAdmission({moon,control,prepared:f.prepared,
       compilation:f.compilation,allowed,definition,authorityScopeCid:'sha256:'+'a'.repeat(64),
       namespaceId:'store-reference-component',storeAuthorityCid,now:()=> '2026-10-21T00:00:00.000Z',
-      resultDataPolicy:control.compiledSerializationPolicy(compiled)});
-    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()});
-    try{stage=await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
+      resultDataPolicy:control.compiledSerializationPolicy(compiled)} as unknown as EffectAdmission);
+    const plan=sourceFreeContentEffectPublicationPlan({acquired,compiled,generation:family.generation()} as unknown as EffectPlan);
+    try{stage=(await f.owner.prepareCaptured({moon,control,store,execution,checkedHost:host,
       prepared:f.prepared,compilation:f.compilation,identity,definition,publicationPlan:plan,
-      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family});}
+      updateTargetSelections:f.selections,assertUpdateSelectionCurrent(){},contentOwner:family} as unknown as CapturedInput))!;}
     catch(error){t.diagnostic(`Original postcompute consumer: ${inspect(error,{depth:6})}`);throw error;}
     assert(stage.preview);
     const preview=JSON.parse(control.effectComputationPreviewWire(stage.preview));
@@ -674,7 +702,7 @@ test('actual Local STORE cold capture refuses altered original source schema',as
     assert.equal(preview.effects[0].effect_kind,'command');
     assert.equal(preview.effects[0].changes.length,1);
     assert.equal(preview.effects[0].changes[0].intended_changes.value.path,'copy.jsonl');
-    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target.resourceWire));
+    assert.deepEqual(preview.effects[0].changes[0].target_row_identity,JSON.parse(f.target!.resourceWire));
     const materials=JSON.parse(JSON.stringify(f.originals.captureRun({
       prepared:f.prepared,compilation:f.compilation,allowed,definition,identity})));
     const continuation=JSON.parse(stage.continuationWire);
@@ -683,7 +711,7 @@ test('actual Local STORE cold capture refuses altered original source schema',as
     assert.equal(stage.apply.ledger.prepareCapturedSetIntents(
       stage.apply.capturedInputs,stage.apply.members,stage.apply.maxFrontierWork),1);
     await suspendCompletedEffectfulComputation({execution,store,storedResults:stage.storedResults,
-      control,computation:stage.computation,preview:stage.preview});
+      control,computation:stage.computation,preview:stage.preview} as unknown as SuspendInput);
     suspended=true;
     await stage.dispose();
     await execution.close();assert.equal(execution.cleanupPending(),false);execution=undefined;
@@ -694,7 +722,7 @@ test('actual Local STORE cold capture refuses altered original source schema',as
     assert.equal(original.effect_source_artifacts.length,1);
     const originalSchema=original.effect_source_artifacts[0].schema;
     assert.equal(originalSchema.cid,JSON.parse(original.effect_source_artifacts[0].artifact).result_schema_cid);
-    const changes=[
+    const changes: {name: string; code: string; change(schema: ClosedSchema): void}[] = [
       {name:'foreign schema identity',code:'InvalidCompletedEffectSourceSchema',
         change:schema=>{schema.cid='sha256:'+'f'.repeat(64);}},
       // The Store hashes the complete schema wire before creating its holder.
@@ -712,11 +740,11 @@ test('actual Local STORE cold capture refuses altered original source schema',as
       // neither a schema identity nor its holder is fabricated as authority.
       const changedBytes=Buffer.from(JSON.stringify(changed));
       let consumers=0;
-      const changedStore=Object.freeze({...store,readPrivateEvidence:async(...args)=>{
-        if(args[0]!=='effect_capture')return Reflect.apply(store.readPrivateEvidence,store,args);
+      const changedStore=Object.freeze({...store,readPrivateEvidence:async(...args: Parameters<ContentStore['readPrivateEvidence']>)=>{
+        if(args[0]!=='effect_capture')return Reflect.apply(store!.readPrivateEvidence,store,args);
         const [kind,semanticCid,holdingCid,consume,beforeRead]=args;
         assert.equal(typeof consume,'function','recovery keeps the original Store consumer');
-        return Reflect.apply(store.readPrivateEvidence,store,[kind,semanticCid,holdingCid,(plaintext,read)=>{
+        return Reflect.apply(store!.readPrivateEvidence,store,[kind,semanticCid,holdingCid,(plaintext: Buffer,read: Parameters<NonNullable<typeof consume>>[1])=>{
           assert.equal(++consumers,1,'one actual protected Store consumer');
           assert(Buffer.isBuffer(plaintext));
           assert(changedBytes.byteLength<=plaintext.byteLength,'mutation fits the SAME original byte extent');
@@ -724,12 +752,12 @@ test('actual Local STORE cold capture refuses altered original source schema',as
           // reader/context, beforeRead, bounds and finally retirement intact.
           plaintext.fill(0x20);
           changedBytes.copy(plaintext);
-          return consume(plaintext,read);
+          return consume!(plaintext,read);
         },beforeRead]);
       }});
       await assert.rejects(recoverCompletedEffectfulComputation({store:changedStore,control,runDefinition,
-        contractLimits:{maxWireBytes:1000000,maxNodes:100000,maxDepth:100}}),
-        error=>{assert.equal(error?.code,code,name);return true;});
+        contractLimits:{maxWireBytes:1000000,maxNodes:100000,maxDepth:100}} as unknown as RecoverInput),
+        error=>{assert.equal((error as {code?: string})?.code,code,name);return true;});
       assert.equal(consumers,1,name);
     }
     assert.deepEqual(JSON.parse((await store.readPrivateEvidence('effect_capture',
@@ -739,9 +767,9 @@ test('actual Local STORE cold capture refuses altered original source schema',as
     await stage?.dispose();
     if(stage&&!suspended)await releaseCompletedRunPreparedPayloads(stage.storedResults,control);
     await execution?.close();
-    if(execution)assert.equal(execution.cleanupPending(),false);
+    if(execution)assert.equal((execution as Execution).cleanupPending(),false);
     await family?.close();
-    if(family)assert.equal(family.cleanupPending(),false);
+    if(family)assert.equal((family as Family).cleanupPending(),false);
     await store?.close();
     await f.close();
   }

@@ -7881,6 +7881,24 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/connectors/local/host/local-file-store-authorization.test.mjs
 /adapters/connectors/local/host/local-file-store-authorization.test.d.mts
+/adapters/connectors/local/host/installed-project-files-content.test.mjs
+/adapters/connectors/local/host/installed-project-files-content.test.d.mts
+/adapters/connectors/local/host/installed-project-files-managed.test.mjs
+/adapters/connectors/local/host/installed-project-files-managed.test.d.mts
+/adapters/connectors/local/host/local-file-store-authorization-physical.test.mjs
+/adapters/connectors/local/host/local-file-store-authorization-physical.test.d.mts
+/adapters/connectors/local/host/local-file-store-declaration.actual.test.mjs
+/adapters/connectors/local/host/local-file-store-declaration.actual.test.d.mts
+/adapters/connectors/local/host/local-file-store-driver.test.mjs
+/adapters/connectors/local/host/local-file-store-driver.test.d.mts
+/adapters/connectors/local/host/local-file-store-plan.test.mjs
+/adapters/connectors/local/host/local-file-store-plan.test.d.mts
+/adapters/connectors/local/site/root-filesystem-linux.test.mjs
+/adapters/connectors/local/site/root-filesystem-linux.test.d.mts
+/adapters/connectors/local/site/root-filesystem-native.test.mjs
+/adapters/connectors/local/site/root-filesystem-native.test.d.mts
+/adapters/connectors/local/test/fixtures/file-store-authorization.mjs
+/adapters/connectors/local/test/fixtures/file-store-authorization.d.mts
 
 /scripts/release-promotion-review.test.mjs
 /scripts/release-promotion-review.test.d.mts

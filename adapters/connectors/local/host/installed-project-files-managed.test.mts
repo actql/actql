@@ -2,17 +2,33 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import {parse} from 'acorn';
+import {parse, type Identifier, type FunctionDeclaration} from 'acorn';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {runtimeOptionalField} from '../../../host-common/compiler-binding.generated.mjs';
 import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs';
 import {defaultFileMediaType as mime} from '../../../host-common/file-media-type.mjs';
 import {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
+import type {installPreparedProjectLocalFiles} from './installed-project-files.mjs';
 import {physicalReadChild} from '../site/root-filesystem.mjs';
 
 // Exact Local installer with explicit original Host/Core ports. No test here
 // issues a real Resource admission, Native filesystem or public Run.
+type Install = typeof installPreparedProjectLocalFiles;
+type Profile = Awaited<ReturnType<Install>>;
+type PrepareRun = Parameters<NonNullable<Parameters<Install>[0]['prepareManagedRun']>>[0];
+type SourceOptions = Parameters<typeof createInstalledRowSource>[0];
+type ReadFacts = Parameters<NonNullable<SourceOptions['prepareSourceRead']>>[0];
+type ReadOptions = {
+  prepareSourceRead(facts: Omit<ReadFacts, 'requirement'>): unknown;
+  closeSourceRead(read: Parameters<NonNullable<SourceOptions['closeSourceRead']>>[0]): Promise<unknown>;
+};
+type Occurrence = ReadFacts['occurrence'];
+type OriginalUnknown = AcquisitionOpenError & {recovery: {cleanupPending(): boolean; cleanup(): Promise<boolean>}};
+type Scenario = {pendingClose?: boolean; currentAfterRead?: boolean; closeGate?: Promise<void>; expectedInvocation?: unknown};
+type RowScenario = {pending?: boolean; empty?: boolean; readFailure?: 'owned' | 'unowned' | 'getter';
+  recoveryGate?: Promise<void>; accountFailureAfterClose?: boolean};
+
 const moduleUrl = new URL('./installed-project-files.mjs', import.meta.url);
 const source = await readFile(moduleUrl, 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
@@ -21,10 +37,10 @@ const selected = new Set(['fail', 'canonical', 'cid', 'positive', 'text',
 const statements = ast.body.flatMap(node => {
   const value = node.type === 'ExportNamedDeclaration' ? node.declaration : node;
   const names = value?.type === 'VariableDeclaration'
-    ? value.declarations.map(item => item.id.name) : [value?.id?.name];
-  if (!names.some(name => selected.has(name))) return [];
-  names.forEach(name => assert(selected.delete(name), name));
-  return [source.slice(value.start, value.end)];
+    ? value.declarations.map(item => (item.id as Identifier).name) : [(value as FunctionDeclaration | undefined)?.id?.name];
+  if (!names.some(name => selected.has(name!))) return [];
+  names.forEach(name => assert(selected.delete(name!), name));
+  return [source.slice(value!.start, value!.end)];
 });
 assert.equal(selected.size, 0);
 const factory = new Function('createHash', 'canonicalJson', 'checked', 'runtimeOptionalField',
@@ -32,12 +48,12 @@ const factory = new Function('createHash', 'canonicalJson', 'checked', 'runtimeO
   'composeInstalledCheckEnvironment', 'retainInstalledHostInitializationFailure',
   'AcquisitionOpenError', 'openLocalFileRoot', 'mime', 'physicalReadChild',
   statements.join('\n').replaceAll('import.meta.url', 'moduleUrl') + '\nreturn installPreparedProjectLocalFiles;');
-const ok = value => ({$tag: 1, _0: value});
+const ok = <T = undefined,>(value?: T) => ({$tag: 1, _0: value});
 
-async function fixture({pendingClose = false, currentAfterRead = true, closeGate, expectedInvocation} = {}) {
+async function fixture({pendingClose = false, currentAfterRead = true, closeGate, expectedInvocation}: Scenario = {}) {
   const prepared = {}, request = {}, managed = {}, declaration = {}, admission = {}, oldOriginal = {};
-  const calls = [], scopeCid = 'sha256:' + 'a'.repeat(64), contextCid = 'sha256:' + 'b'.repeat(64);
-  let options, valid = true, closeAllowed = !pendingClose;
+  const calls: string[] = [], scopeCid = 'sha256:' + 'a'.repeat(64), contextCid = 'sha256:' + 'b'.repeat(64);
+  let options: ReadOptions, valid = true, closeAllowed = !pendingClose;
   const entry = {connection: 'local', rootPath: '/not-opened', declaration, scopeCid,
     tables: [], csvTransports: {},
     limits: {maxReadBytes: 4096, maxPages: 4, maxPageBytes: 1024, maxFileBytes: 1024,
@@ -47,11 +63,11 @@ async function fixture({pendingClose = false, currentAfterRead = true, closeGate
       view_cid: 'view', carrier_schema_cid: 'schema'}]})};
   const bundle = {sources: [entry], realizationKey: 'installed-multi-acquired'};
   const moon = {clientProgramLocalFileTimestamp() {}, clientProgramResourceReferenceIssuer: () => ({}),
-    clientProgramNodeManagedRunPrepare(value, owner) {
+    clientProgramNodeManagedRunPrepare(value: unknown, owner: unknown) {
       assert.strictEqual(value, oldOriginal); assert.strictEqual(owner, prepared);
       calls.push('legacy-admission'); return ok(admission);
     },
-    clientProgramInstalledManagedRunBegin(value, owner, intent) {
+    clientProgramInstalledManagedRunBegin(value: unknown, owner: unknown, intent: unknown) {
       assert.strictEqual(value, admission); assert.strictEqual(owner, prepared);
       assert.strictEqual(intent, request); calls.push('legacy-begin'); return ok(managed);
     },
@@ -66,7 +82,7 @@ async function fixture({pendingClose = false, currentAfterRead = true, closeGate
   };
   const sourceManaged = {assertCurrent() {if (!valid) throw new Error('OriginalProjectSourceChanged');},
     prepareRun() {calls.push('legacy-root'); return oldOriginal;},
-    prepareRead(owner, selected, parent, occurrence, intent) {
+    prepareRead(owner: unknown, selected: unknown, parent: unknown, occurrence: Occurrence, intent: unknown) {
       assert.strictEqual(owner, prepared); assert.strictEqual(selected, declaration);
       assert.strictEqual(parent, managed); assert.strictEqual(intent, request);
       assert.equal(occurrence.stage, 0);
@@ -75,19 +91,19 @@ async function fixture({pendingClose = false, currentAfterRead = true, closeGate
       assert(occurrence.task < 2);
       calls.push('same-native-parent'); valid = currentAfterRead; return newRaw();
     }};
-  let profile;
+  let profile: Profile;
   const install = factory(createHash, canonicalJson, checked, runtimeOptionalField, readFile, moduleUrl,
-    async value => {options = value; return {connectorBindings: [], admitsSource: () => true};}, () => ({wire: '{}'}),
-    () => '{}', async cause => cause, AcquisitionOpenError,
+    async (value: ReadOptions) => {options = value; return {connectorBindings: [], admitsSource: () => true};}, () => ({wire: '{}'}),
+    () => '{}', async (cause: unknown) => cause, AcquisitionOpenError,
     () => assert.fail('No Native constructor selected'), mime, physicalReadChild);
   profile = await install({moon, preparation: {originalsForRuntime: () => bundle}, sourceManaged,
     baseEnvironmentWire: '{}', authorizationFor: async () => ({context: {contextCid}, assertAccountCurrent() {}}),
-    prepareManagedRun({preparedProgram: owner, requestIdentity: intent, sourceProfile: originalProfile, prepareInvocation: invocation}) {
+    prepareManagedRun({preparedProgram: owner, requestIdentity: intent, sourceProfile: originalProfile, prepareInvocation: invocation}: PrepareRun) {
       assert.strictEqual(owner, prepared); assert.strictEqual(intent, request);
       assert.strictEqual(originalProfile, profile); assert.strictEqual(invocation, expectedInvocation); calls.push('same-host-parent'); return managed;
     }});
   return {profile, prepared, request, managed, declaration, calls, get options() {return options;},
-    allowClose() {closeAllowed = true;}, prepareRead(originalRead = {}, occurrence = {stage: 0, input: 0, task: 0}) {
+    allowClose() {closeAllowed = true;}, prepareRead(originalRead = {}, occurrence: Occurrence = {stage: 0, input: 0, task: 0}) {
       return options.prepareSourceRead({checkedOwner: prepared, effectful: false, declaration,
         occurrence, managedRun: managed, originalRead, requestIdentity: request});
     }};
@@ -169,12 +185,12 @@ test('Local partial read retains original cleanup before a post-acquisition curr
 });
 
 test('Local concurrent closes await the same original external cleanup without releasing twice', async () => {
-  let release;
-  const closeGate = new Promise(resolve => {release = resolve;});
+  let release: () => void;
+  const closeGate = new Promise<void>(resolve => {release = resolve;});
   const f = await fixture({closeGate}); f.profile.prepareManagedRun({preparedProgram: f.prepared, requestIdentity: f.request});
   const original = f.prepareRead();
   const first = f.options.closeSourceRead(original), second = f.options.closeSourceRead(original);
-  release();
+  release!();
   assert.deepEqual(await Promise.all([first, second]), [{pending: false}, {pending: false}]);
   assert.equal(f.calls.filter(value => value === 'same-raw-close').length, 1);
   await f.profile.close();
@@ -182,10 +198,10 @@ test('Local concurrent closes await the same original external cleanup without r
 
 // Actual shared Source and RowRun consumer, with explicit nominal Core ports.
 // This checks routing/retirement; it does not issue a Ledger or file authority.
-async function rowFixture({pending = false, empty = true, readFailure, recoveryGate, accountFailureAfterClose = false} = {}) {
+async function rowFixture({pending = false, empty = true, readFailure, recoveryGate, accountFailureAfterClose = false}: RowScenario = {}) {
   const owner = {}, request = {}, parent = {}, declaration = {}, originalRead = {}, requirement = {};
   const acquisition = {}, capacity = {}, ledger = {}, row = {}, captured = {}, source = {}, identity = {};
-  const calls = [], occurrence = {stage: 0, input: 0, task: 0};
+  const calls: string[] = [], occurrence = {stage: 0, input: 0, task: 0};
   let closeAllowed = !pending;
   const originalRecovery = {
     async cleanup() {assert.strictEqual(this, originalRecovery); calls.push('original-native-recovery');
@@ -201,24 +217,24 @@ async function rowFixture({pending = false, empty = true, readFailure, recoveryG
   const accountFailure = new AcquisitionOpenError(new Error('OriginalAccountUnknown'), 'unknown');
   const moon = {
     clientProgramInstalledManagedRunCheck: () => ok(),
-    clientProgramDirectSourceCoordinates(checked) {
+    clientProgramDirectSourceCoordinates(checked: unknown) {
       assert.strictEqual(checked, owner); return ok([[0, 0, 0, 0]]);
     },
-    clientProgramInstalledManagedSourceOccurrence(run, checked, intent, task) {
+    clientProgramInstalledManagedSourceOccurrence(run: unknown, checked: unknown, intent: unknown, task: number) {
       assert.strictEqual(run, parent); assert.strictEqual(checked, owner);
       assert.strictEqual(intent, request); assert.equal(task, occurrence.task);
       return ok({_0: occurrence.stage, _1: occurrence.input, _2: occurrence.task});
     },
-    clientProgramInstalledManagedSourceInputKind(run, checked, intent) {
+    clientProgramInstalledManagedSourceInputKind(run: unknown, checked: unknown, intent: unknown) {
       assert.strictEqual(run, parent); assert.strictEqual(checked, owner);
       assert.strictEqual(intent, request); return ok('query');
     },
-    clientProgramInstalledManagedCaptureSourceRead(run, checked, intent, selected, index) {
+    clientProgramInstalledManagedCaptureSourceRead(run: unknown, checked: unknown, intent: unknown, selected: unknown, index: number) {
       assert.deepEqual([run, checked, intent, selected, index], [parent, owner, request, declaration, 0]);
       calls.push('same-plan-tuple'); return ok({_0: originalRead, _1: requirement, _2: acquisition, _3: capacity});
     },
     clientProgramInstalledSourceReadCheckCurrent: () => assert.fail('Bind already checks the same current boundary'),
-    clientProgramInstalledSourceReadBindProgram(read, checked) {
+    clientProgramInstalledSourceReadBindProgram(read: unknown, checked: unknown) {
       assert.strictEqual(read, originalRead); assert.strictEqual(checked, owner); calls.push('bind-original'); return ok();
     },
     clientProgramInstalledSourceReadBindEffectProgram: () => assert.fail('No Effect'),
@@ -230,7 +246,7 @@ async function rowFixture({pending = false, empty = true, readFailure, recoveryG
     clientProgramQueryRequirementOutputContractCid: () => 'output',
     clientProgramInstalledRowCaptureCapacity: () => assert.fail('No repeated capacity construction'),
     clientProgramRowSourceColumns: () => ['path'],
-    clientProgramInstalledSourceReadCheckLedger(read, actual) {
+    clientProgramInstalledSourceReadCheckLedger(read: unknown, actual: unknown) {
       assert.strictEqual(read, originalRead); assert.strictEqual(actual, ledger); return ok();
     },
     clientProgramInstalledSourceReadStartRows: () => ok(row),
@@ -245,29 +261,29 @@ async function rowFixture({pending = false, empty = true, readFailure, recoveryG
     clientProgramRowSourceCapture: () => ok(captured),
     clientProgramRowSourceCaptureSource: () => ok(source),
     clientProgramCapturedTaskSourceMatches: () => true,
-    clientProgramIdentifyRowCaptureSourceRelation(selected, output) {
+    clientProgramIdentifyRowCaptureSourceRelation(selected: unknown, output: unknown) {
       assert.strictEqual(selected, source); assert.strictEqual(output, captured); return ok(identity);
     },
-    clientProgramIssueCapturedTaskSourceLogical(checked, selected, original, plan, task) {
+    clientProgramIssueCapturedTaskSourceLogical(checked: unknown, selected: unknown, original: unknown, plan: unknown, task: number) {
       assert.strictEqual(checked, owner); assert.strictEqual(selected, source);
       assert.strictEqual(original, identity); assert.strictEqual(plan, requirement); assert.equal(task, 0);
       return ok({});
     },
     clientProgramRowSourceCloseAccounted() {calls.push('close-row'); return ok();},
     clientProgramRowSourceCaptureCleanup: () => ok(true),
-    clientProgramInstalledSourceReadRetire(read) {
+    clientProgramInstalledSourceReadRetire(read: unknown) {
       assert.strictEqual(read, originalRead); assert(closeAllowed); calls.push('retire-core'); return ok();
     },
     clientProgramRowSourceCaptureCleanupAdvance: () => ok(true),
   };
-  const adapter = await createInstalledRowSource({moon, declaration,
-    declared: {views: [{resource: 'files', source_ref: 'local:files'}]},
+  const adapter = await createInstalledRowSource({moon: moon as unknown as SourceOptions['moon'], declaration,
+    declared: {views: [{resource: 'files', source_ref: 'local:files'}]} as unknown as SourceOptions['declared'],
     environmentWire: '{}', connectorId: 'local', connectorRegistration: 'local', connectorRevision: 'local/0.1',
     bindingCid: 'sha256:' + 'c'.repeat(64), site: {connection: 'local', close() {},
       issueReadGrant() {assert.fail('No native credential grant');}},
     authorization: {context: {}, authorize: async () => {
       if (accountFailureAfterClose && calls.includes('close-native')) throw accountFailure;
-      return {action: 'dispatch'};
+      return {action: 'dispatch'} as Awaited<ReturnType<SourceOptions['authorization']['authorize']>>;
     }},
     readOperation: 'read', physicalTarget: () => ({root: '/not-opened'}),
     limits: {maxPages: 2, maxPageBytes: 1024, maxPageRows: 4, maxCaptureRows: 4},
@@ -280,9 +296,9 @@ async function rowFixture({pending = false, empty = true, readFailure, recoveryG
     },
     async readPages() {calls.push('read-native'); if (readFailure !== undefined) throw originalFailure;},
   });
-  const prepared = await adapter.prepare({preparedProgram: owner, requestIdentity: request, managedRun: parent, occurrence});
+  const prepared = await adapter.prepare({preparedProgram: owner, requestIdentity: request, managedRun: parent, occurrence} as Parameters<typeof adapter.prepare>[0]);
   return {calls, capacity, adapter, prepared, originalRecovery, originalFailure, accountFailure, allowClose() {closeAllowed = true;},
-    open: () => adapter.openCapture({preparedProgram: owner, preparedSource: prepared, ledger, occurrence})};
+    open: () => adapter.openCapture!({preparedProgram: owner, preparedSource: prepared, ledger, occurrence})};
 }
 
 test('shared native Source uses its retained Plan tuple and closes empty listing control before completion', async () => {
@@ -296,13 +312,13 @@ test('shared native Source uses its retained Plan tuple and closes empty listing
 
 test('shared native Source never retires Core rows before original external cleanup acknowledgment', async () => {
   const f = await rowFixture({pending: true});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
   assert.equal(f.calls.includes('close-row'), false);
   assert.equal(f.calls.filter(value => value === 'close-native').length, 1);
-  assert.equal(failure.recovery.cleanupPending(), true);
-  f.allowClose(); assert.equal(await failure.recovery.cleanup(), true);
-  assert.equal(failure.recovery.cleanupPending(), false);
+  assert.equal(failure!.recovery.cleanupPending(), true);
+  f.allowClose(); assert.equal(await failure!.recovery.cleanup(), true);
+  assert.equal(failure!.recovery.cleanupPending(), false);
   assert.deepEqual(f.calls.slice(-3), ['close-native', 'close-row', 'retire-core']);
 });
 
@@ -317,65 +333,65 @@ test('shared native Source closes its actual selected read before completing a n
 
 test('shared native Source retains its original unknown recovery without an automatic second close', async () => {
   const f = await rowFixture({empty: false, pending: true, readFailure: 'owned'});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
   assert.equal(f.calls.includes('close-native'), false);
   assert.equal(f.calls.includes('original-native-recovery'), false);
   assert.equal(f.calls.includes('close-row'), false);
   // The existing RowRun owner must retain original methods and receiver,
   // rather than discover replacement callbacks during a later cleanup.
   f.originalRecovery.cleanup = f.originalRecovery.cleanupPending = () => assert.fail('No replacement recovery');
-  assert.equal(await failure.recovery.cleanup(), false);
-  assert.equal(failure.recovery.cleanupPending(), true);
+  assert.equal(await failure!.recovery.cleanup(), false);
+  assert.equal(failure!.recovery.cleanupPending(), true);
   assert.equal(f.calls.includes('close-row'), false);
   f.allowClose();
-  assert.equal(await failure.recovery.cleanup(), true);
-  assert.equal(await failure.recovery.cleanup(), true);
-  assert.equal(failure.recovery.cleanupPending(), false);
+  assert.equal(await failure!.recovery.cleanup(), true);
+  assert.equal(await failure!.recovery.cleanup(), true);
+  assert.equal(failure!.recovery.cleanupPending(), false);
   assert.deepEqual(f.calls.slice(-3), ['original-native-recovery', 'close-row', 'retire-core']);
   assert.equal(f.calls.filter(value => value === 'original-native-recovery').length, 2);
 });
 
 test('shared native Source preserves an unknown without a recovery instead of inferring stop from another close', async () => {
   const f = await rowFixture({empty: false, readFailure: 'unowned'});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
   assert.equal(f.calls.includes('close-native'), false);
-  assert.equal(await failure.recovery.cleanup(), false);
-  assert.equal(failure.recovery.cleanupPending(), true);
+  assert.equal(await failure!.recovery.cleanup(), false);
+  assert.equal(failure!.recovery.cleanupPending(), true);
   assert.equal(f.calls.includes('close-row'), false);
 });
 
 test('shared native Source retains uncertain cleanup when original recovery method capture throws', async () => {
   const f = await rowFixture({empty: false, readFailure: 'getter'});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
-  assert.equal(await failure.recovery.cleanup(), false);
-  assert.equal(failure.recovery.cleanupPending(), true);
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
+  assert.equal(await failure!.recovery.cleanup(), false);
+  assert.equal(failure!.recovery.cleanupPending(), true);
   assert.equal(f.calls.filter(value => value === 'original-recovery-getter').length, 1);
   assert.equal(f.calls.includes('close-native'), false);
   assert.equal(f.calls.includes('close-row'), false);
 });
 
 test('shared native Source concurrent recovery awaits one original operation before one Core close', async () => {
-  let release;
-  const recoveryGate = new Promise(resolve => {release = resolve;});
+  let release: () => void;
+  const recoveryGate = new Promise<void>(resolve => {release = resolve;});
   const f = await rowFixture({empty: false, pending: true, readFailure: 'owned', recoveryGate});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
   f.allowClose();
-  const first = failure.recovery.cleanup(), second = failure.recovery.cleanup();
-  release();
+  const first = failure!.recovery.cleanup(), second = failure!.recovery.cleanup();
+  release!();
   assert.deepEqual(await Promise.all([first, second]), [true, true]);
   assert.equal(f.calls.filter(value => value === 'original-native-recovery').length, 1);
   assert.equal(f.calls.filter(value => value === 'close-row').length, 1);
-  assert.equal(failure.recovery.cleanupPending(), false);
+  assert.equal(failure!.recovery.cleanupPending(), false);
 });
 
 test('shared native Source keeps post-close Account uncertainty separate from native recovery', async () => {
   const f = await rowFixture({accountFailureAfterClose: true});
-  let failure;
-  await assert.rejects(f.open(), error => {failure = error; return error.outcome === 'unknown';});
+  let failure: OriginalUnknown | undefined;
+  await assert.rejects(f.open(), error => {failure = error as OriginalUnknown; return (error as OriginalUnknown).outcome === 'unknown';});
   assert.equal(f.calls.includes('close-row'), true);
   assert.equal(f.calls.includes('retire-core'), true);
   assert.equal(f.calls.includes('original-native-recovery'), false);
@@ -392,7 +408,7 @@ test('timed original Local wrapper forwards the same Host invocation constructor
 // nominal Core/Host ports. No file, Ledger, Resource or public Run is opened.
 async function effectSourceFixture({pending = false, changedAfterRead = false} = {}) {
   const owner = {}, request = {}, parent = {}, declaration = {}, read = {};
-  const requirement = {}, acquisition = {}, capacity = {}, calls = [];
+  const requirement = {}, acquisition = {}, capacity = {}, calls: string[] = [];
   const occurrence = Object.freeze({stage: 0, input: 0, task: 0});
   let valid = true, closeAllowed = !pending;
   const scopeCid = 'sha256:' + 'a'.repeat(64), contextCid = 'sha256:' + 'b'.repeat(64);
@@ -415,29 +431,29 @@ async function effectSourceFixture({pending = false, changedAfterRead = false} =
     clientProgramInstalledSourceReadCheckCurrent: () => assert.fail('No repeated current before binding'),
     clientProgramInstalledSourceReadBindProgram: () => assert.fail('No Pure input'),
     clientProgramInstalledSourceReadAttachAcquisition: () => assert.fail('No replacement acquisition'),
-    clientProgramEffectDirectSourceCoordinates(checkedOwner) {
+    clientProgramEffectDirectSourceCoordinates(checkedOwner: unknown) {
       assert.strictEqual(checkedOwner, owner); return ok([[0, 0, 0, 0]]);
     },
-    clientProgramInstalledEffectManagedSourceOccurrence(run, checkedOwner, intent, task) {
+    clientProgramInstalledEffectManagedSourceOccurrence(run: unknown, checkedOwner: unknown, intent: unknown, task: number) {
       assert.strictEqual(run, parent); assert.strictEqual(checkedOwner, owner);
       if (intent !== request) throw new Error('OriginalEffectRequestMismatch');
       assert.equal(task, occurrence.task);
       return ok({_0: occurrence.stage, _1: occurrence.input, _2: occurrence.task});
     },
-    clientProgramInstalledEffectManagedSourceInputKind(run, checkedOwner, intent, index) {
+    clientProgramInstalledEffectManagedSourceInputKind(run: unknown, checkedOwner: unknown, intent: unknown, index: number) {
       assert.strictEqual(run, parent); assert.strictEqual(checkedOwner, owner);
       assert.strictEqual(intent, request); assert.equal(index, 0); return ok('query');
     },
-    clientProgramInstalledEffectManagedRunCheck(run, checkedOwner, intent) {
+    clientProgramInstalledEffectManagedRunCheck(run: unknown, checkedOwner: unknown, intent: unknown) {
       assert.strictEqual(run, parent); assert.strictEqual(checkedOwner, owner);
       if (intent !== request) throw new Error('OriginalEffectRequestMismatch');
       calls.push('effect-current'); return ok();
     },
-    clientProgramInstalledEffectManagedSourceRead(run, selected, index) {
+    clientProgramInstalledEffectManagedSourceRead(run: unknown, selected: unknown, index: number) {
       assert.strictEqual(run, parent); assert.strictEqual(selected, declaration); assert.equal(index, 0);
       calls.push('same-plan-read'); return ok({_0: read, _1: requirement, _2: acquisition, _3: capacity});
     },
-    clientProgramInstalledSourceReadBindEffectProgram(original, checkedOwner) {
+    clientProgramInstalledSourceReadBindEffectProgram(original: unknown, checkedOwner: unknown) {
       assert.strictEqual(original, read); assert.strictEqual(checkedOwner, owner); return ok();
     },
     clientProgramQueryRequirementSourceEvidenceFacts: () => ok(['local:files', 'source', 'schema', 'policy', 'class', 'view']),
@@ -445,30 +461,30 @@ async function effectSourceFixture({pending = false, changedAfterRead = false} =
     clientProgramQueryRequirementCid: () => 'requirement',
     clientProgramQueryRequirementInputContractCid: () => 'input',
     clientProgramQueryRequirementOutputContractCid: () => 'output',
-    clientProgramInstalledSourceReadRetire(original) {assert.strictEqual(original, read); calls.push('core-read-retire'); return ok();},
+    clientProgramInstalledSourceReadRetire(original: unknown) {assert.strictEqual(original, read); calls.push('core-read-retire'); return ok();},
   };
   const sourceManaged = {assertCurrent() {if (!valid) throw new Error('OriginalProjectSourceChanged');},
-    prepareRead(checkedOwner, selected, run, occurrence) {
+    prepareRead(checkedOwner: unknown, selected: unknown, run: unknown, occurrence: Occurrence) {
       assert.strictEqual(checkedOwner, owner); assert.strictEqual(selected, declaration);
       assert.strictEqual(run, parent); assert.deepEqual(occurrence, {stage: 0, input: 0, task: 0});
       calls.push('same-host-read'); valid = !changedAfterRead; return raw;
     }};
   const install = factory(createHash, canonicalJson, checked, runtimeOptionalField, readFile, moduleUrl,
-    createInstalledRowSource, () => ({wire: '{}'}), () => '{}', async cause => cause,
+    createInstalledRowSource, () => ({wire: '{}'}), () => '{}', async (cause: unknown) => cause,
     AcquisitionOpenError, () => assert.fail('No native filesystem selected'), mime, physicalReadChild);
-  const profile = await install({moon, preparation: {originalsForRuntime: () => bundle}, sourceManaged,
+  const profile: Profile = await install({moon, preparation: {originalsForRuntime: () => bundle}, sourceManaged,
     baseEnvironmentWire: '{}', authorizationFor: async () => ({context: {contextCid}, assertAccountCurrent() {},
       authorize: async () => ({action: 'dispatch'})}),
     prepareManagedRun: () => assert.fail('Already adopted Effect must not issue a Pure Run')});
   const prepare = (intent = request, managedRun = parent) => profile.sources[0].prepare({
-    preparedEffect: owner, requestIdentity: intent, managedRun, occurrence});
+    preparedEffect: owner, requestIdentity: intent, managedRun, occurrence} as Parameters<Profile['sources'][number]['prepare']>[0]);
   return {profile, calls, prepare, allowClose() {closeAllowed = true;}};
 }
 
 test('Local Effect Source consumes its same adopted Host Run and original read without a second admission', async () => {
   const f = await effectSourceFixture();
   const selected = await f.prepare();
-  assert.equal(selected.readTuple.resource, 'files');
+  assert.equal((selected as {readTuple: {resource: string}}).readTuple.resource, 'files');
   assert.deepEqual(f.calls, ['effect-current', 'same-plan-read', 'same-host-read', 'effect-current']);
   await f.profile.close();
   assert.deepEqual(f.calls.slice(-2), ['same-raw-close', 'core-read-retire']);

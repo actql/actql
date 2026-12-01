@@ -6,15 +6,29 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
+import {parse, type AnyNode, type Identifier} from 'acorn';
 import test from 'node:test';
 import {canonicalJson} from '../../../../packages/sdk/host-port.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {createLocalFileStoreDriver,LOCAL_STORE_LIMITS} from './installed-project-file-effects.mjs';
 
-const cid=digit=>'sha256:'+digit.repeat(64);
-const wire=value=>canonicalJson(value,{dataKeys:true});
-function fixture(runBounds={},countLimits=LOCAL_STORE_LIMITS,installation={}){
+type Input = Parameters<typeof createLocalFileStoreDriver>[0];
+type Driver = ReturnType<typeof createLocalFileStoreDriver>['driver'];
+type Prepare = Parameters<Driver['prepareRequestChild']>[0];
+type Send = Parameters<Driver['send']>[0];
+type Recover = Parameters<Driver['recoverRequests']>[0];
+type RecoverContent = Parameters<Driver['prepareRecoveredContentChild']>[0];
+type Issue = Parameters<ReturnType<typeof createLocalFileStoreDriver>['site']['issueEffectGrant']>[0];
+type Prepared = ReturnType<ReturnType<Driver['prepareRequestChild']>['prepare']>;
+type Child = ReturnType<Driver['prepareRequestChild']>;
+type Fixture = ReturnType<typeof fixture>;
+type Installation = Partial<Pick<Input, 'bindingCid' | 'maxRecoveryBytes'>> & {rootPath?: string};
+type CleanupFailure = Error & {code: string; cleanupPending: boolean; cleanupHandle: {status: unknown; retry: unknown}};
+
+const cid=(digit: string)=>'sha256:'+digit.repeat(64);
+const wire=(value: unknown)=>canonicalJson(value,{dataKeys:true});
+function fixture(runBounds: Record<string, number> = {}, countLimits: Partial<Input['limits']> = LOCAL_STORE_LIMITS,
+  installation: Installation = {}){
   const run=Object.freeze({}),binding=Object.freeze({});
   const resource=Object.freeze({$actql_ref:'resource',version:'actql-resource-ref/0.1',
     provider_namespace:'local',resource_kind:'file_collection',provider_identity_cid:cid('a'),
@@ -23,7 +37,7 @@ function fixture(runBounds={},countLimits=LOCAL_STORE_LIMITS,installation={}){
   const value={path:'out.jsonl',content:{...content}};
   const command={command_id:'command:local.local.files.store.v1',contract_cid:cid('f')};
   const member={kind:'command',resource:'files',command:{commandRef:command.command_id,
-    commandCid:command.contract_cid}};
+    commandCid:command.contract_cid}} as Prepare['member'];
   const limits={maxRequestBytes:LOCAL_STORE_LIMITS.maxRequestBytes,
     maxResponseBytes:LOCAL_STORE_LIMITS.maxResponseBytes,maxFileBytes:1024,...countLimits};
   const retainedLimits={...LOCAL_STORE_LIMITS,maxFileBytes:1024,...runBounds};
@@ -32,15 +46,15 @@ function fixture(runBounds={},countLimits=LOCAL_STORE_LIMITS,installation={}){
     'openRootFileWriter','fileRootCurrent','fileRootWrite','fileRootPublish','fileRootClose']
     .map(name=>[name,()=>{nativeCalls++;assert.fail('No native use before approved send');}])));
   const borrowed=Object.freeze({binding,current:()=>live,wire:()=>wire(content)});
-  const contentOwner=Object.freeze({consumeContent(){assert.fail('No byte read before approved send');}});
+  const contentOwner=Object.freeze({consumeContent(){assert.fail('No byte read before approved send');}}) as unknown as Prepare['contentOwner'];
   const {driver,site}=createLocalFileStoreDriver({entry:{connection:'local',rootPath:installation.rootPath??'/original/root',
-    limits:{maxPathBytes:1024}},target:{resourceWire:wire(resource)},command,bindingCid:installation.bindingCid??cid('1'),
+    limits:{maxPathBytes:1024} as Input['entry']['limits']},target:{resourceWire:wire(resource)},command,bindingCid:installation.bindingCid??cid('1'),
     principalId:'reader',authorization:{configurationCid:cid('2')},assertCurrent(){},
-    resources:{assertCurrent(original){assert.strictEqual(original,run);},limits(original){
-      assert.strictEqual(original,run);return retainedLimits;}},limits,nativeFilesystem,
+    resources:{assertCurrent(original: object){assert.strictEqual(original,run);},limits(original: object){
+      assert.strictEqual(original,run);return retainedLimits;}} as unknown as Input['resources'], limits,nativeFilesystem,
     ...(installation.maxRecoveryBytes===undefined?{}:{maxRecoveryBytes:installation.maxRecoveryBytes})});
   const selected=driver.describe({member,runOriginal:run,runInvocationCid:cid('3'),dispatchRequestCid:cid('4')});
-  const prepare=(changes={})=>driver.prepareRequestChild({member,runOriginal:run,value,
+  const prepare=(changes: Partial<Prepare> = {})=>driver.prepareRequestChild({member,runOriginal:run,value,
     selector:resource,current:selected,content:name=>{assert.equal(name,'content');return borrowed;},
     contentOwner,...changes});
   return{driver,site,run,member,selected,resource,value,prepare,contentOwner,
@@ -51,7 +65,7 @@ test('Local STORE retains original Content borrower and exact input before appro
   const f=fixture(),child=f.prepare(),prepared=child.prepare();
   f.value.path='changed';f.value.content.identity_cid=cid('9');
   const facts=f.driver.requestFacts(prepared.request);
-  assert.equal(facts.value.path,'out.jsonl');assert.equal(facts.value.content.identity_cid,cid('e'));
+  assert.equal(facts.value.path,'out.jsonl');assert.equal((facts.value.content as typeof f.value.content).identity_cid,cid('e'));
   assert.deepEqual(facts.target,f.resource);
   f.driver.recheckRequests({member:f.member,entries:[prepared],runOriginal:f.run});
   assert.equal(f.nativeCalls(),0);
@@ -64,7 +78,7 @@ test('Local STORE retains original Content borrower and exact input before appro
 });
 
 test('Local STORE proves distinct portable targets from every retained request and preserves recovery footprint',async()=>{
-  const f=fixture(),children=[],entries=[];
+  const f=fixture(),children: Child[] = [],entries: Prepared[] = [];
   try{
     for(let index=0;index<17;index++){
       const child=f.prepare({value:{...f.value,path:`nested/Member-${String(index).padStart(2,'0')}.jsonl`}});
@@ -87,9 +101,9 @@ test('Local STORE proves distinct portable targets from every retained request a
 
 test('Local STORE conflict domains cannot manufacture independence with root or installation aliases',async()=>{
   const f=fixture(),other=fixture({},LOCAL_STORE_LIMITS,{rootPath:'/aliased/root',bindingCid:cid('9')});
-  const children=[];
+  const children: Child[] = [];
   try{
-    const capture=(owner,path)=>{
+    const capture=(owner: Fixture,path: string)=>{
       const child=owner.prepare({value:{...owner.value,path}});children.push(child);
       return owner.driver.footprint({member:owner.member,entries:[child.prepare()]});
     };
@@ -103,7 +117,7 @@ test('Local STORE conflict domains cannot manufacture independence with root or 
       assert.equal(opaque.provider_boundary_cid,upper.provider_boundary_cid);
       assert.deepEqual(opaque.provider_object_identity_cids,[]);
     }
-    const duplicate=[];
+    const duplicate: Prepared[] = [];
     for(const path of ['one/out.jsonl','two/OUT.jsonl']){
       const child=f.prepare({value:{...f.value,path}});children.push(child);duplicate.push(child.prepare());
     }
@@ -116,7 +130,7 @@ test('Local STORE conflict domains cannot manufacture independence with root or 
 });
 
 test('Local STORE retained inventory reconstructs 101 rows across 17 definitions before any send',async()=>{
-  const f=fixture({maxRows:1717,maxEffects:17},{}),children=[],entries=[];
+  const f=fixture({maxRows:1717,maxEffects:17},{}),children: Child[] = [],entries: Prepared[] = [];
   try{
     for(let index=0;index<101;index++){
       const child=f.prepare({value:{...f.value,path:`out-${index}.jsonl`}});
@@ -135,7 +149,7 @@ test('Local STORE retained inventory reconstructs 101 rows across 17 definitions
     }
     const narrow=fixture();
     assert.throws(()=>narrow.driver.recoverRequests({runOriginal:narrow.run,members,
-      body:{effects:members.map(()=>({changes:[{}]}))},durable:{connectorRecovery:[]}}),
+      body:{effects:members.map(()=>({changes:[{}]}))},durable:{connectorRecovery:[]}} as unknown as Recover),
       {code:'InvalidLocalStoreRecovery'});
     await narrow.site.close();
     assert.equal(f.nativeCalls(),0);
@@ -143,7 +157,7 @@ test('Local STORE retained inventory reconstructs 101 rows across 17 definitions
 });
 
 test('Local STORE explicit driver count limits narrow larger retained Run inventory before recovery or send',async()=>{
-  const f=fixture({maxRows:1717,maxEffects:17},{maxRows:2,maxEffects:2}),children=[],entries=[];
+  const f=fixture({maxRows:1717,maxEffects:17},{maxRows:2,maxEffects:2}),children: Child[] = [],entries: Prepared[] = [];
   try{
     for(let index=0;index<3;index++){
       const child=f.prepare({value:{...f.value,path:`policy-${index}.jsonl`}});
@@ -152,7 +166,7 @@ test('Local STORE explicit driver count limits narrow larger retained Run invent
     const saved2=f.driver.recoveryEntry({entries:entries.slice(0,2)}),
       saved3=f.driver.recoveryEntry({entries});
     const member={...f.member,memberIndex:0};
-    const recover=(count,saved,rows)=>{
+    const recover=(count: number,saved: ReturnType<Driver['recoveryEntry']>,rows: number)=>{
       const members=Array.from({length:count},(_,memberIndex)=>({...member,memberIndex}));
       return f.driver.recoverRequests({runOriginal:f.run,members,
         body:{effects:members.map(()=>({changes:Array.from({length:rows},()=>({}))}))},
@@ -167,14 +181,14 @@ test('Local STORE explicit driver count limits narrow larger retained Run invent
     // Count admission still supplies no Account grant. The accepted two-row
     // prefix reaches the unchanged authorization gate, before any native use.
     for(const request of restored.requests[0])await assert.rejects(
-      f.driver.send({member,request,current:restored.currents[0],runOriginal:f.run}),
+      f.driver.send({member,request,current:restored.currents[0],runOriginal:f.run} as Send),
       {code:'ForeignLocalStoreUse'});
     const recovered={prepared:{},allowed:{},runDefinition:{}};
     let contentConstructed=0;
     assert.throws(()=>f.driver.prepareRecoveredContentChild({recovered,members:[member],
       entries:[entries],memberIndexes:[0],runOriginal:f.run,principalId:'reader',
       control:{adoptCheckedClientEffectSerializationRun:()=>({})},
-      contentRun:{prepareRecoveredCommandContent(){contentConstructed++;assert.fail('No third row');}}}),
+      contentRun:{prepareRecoveredCommandContent(){contentConstructed++;assert.fail('No third row');}}} as unknown as RecoverContent),
     {code:'LocalStoreRecoveryLimit'});
     assert.equal(contentConstructed,0);
     assert.equal(f.nativeCalls(),0);
@@ -189,7 +203,7 @@ test('Local STORE rejects changed, missing and foreign originals before native a
     {value:{path:'../escape',content:f.value.content}},
     {selector:{...f.resource,identity_cid:cid('9')}},
   ]){
-    const child=f.prepare(changes);
+    const child=f.prepare(changes as Partial<Prepare>);
     assert.throws(()=>child.prepare());
     assert.equal(await child.release(),true);
   }
@@ -207,7 +221,7 @@ test('Local STORE accepts no structural Account or approval substitute',async()=
     runInvocationCid:cid('3'),dispatchRequestCid:cid('4'),subjectCid:cid('5'),
     decision:{action:'dispatch',boundary:'effect_commit',subjectCid:cid('5'),basis:'resumed',
       checkpointCid:cid('6'),resolutionCid:cid('7'),
-      tuple:{connection:'local',resource:'files',operation:'effect'}}}),{code:'LocalStoreNotAuthorized'});
+      tuple:{connection:'local',resource:'files',operation:'effect'}} as unknown as Issue['decision']}),{code:'LocalStoreNotAuthorized'});
   assert.equal(f.nativeCalls(),0);await f.site.close();
 });
 
@@ -220,24 +234,24 @@ test('Local STORE recovered request connects the retained original Content child
     body:{effects:[{changes:[{}]}]},runOriginal:f.run,members:[member],
     runInvocationCid:cid('3'),dispatches:[cid('4')]});
   const request=restored.requests[0][0],entries=[[{request,requestCid:f.driver.requestCid(request)}]];
-  const prepared={},allowed={},definition={},source={},events=[];
+  const prepared={},allowed={},definition={},source={},events: string[] = [];
   let pending=true;
   const borrowed={binding:{},current:()=>pending};
   const contentOwner={consumeContent(){assert.fail('No bytes are sent during recovery preparation');}};
   const recovered={prepared,allowed,runDefinition:definition,computation:{
     effectSources:[{memberIndex:0,source}],preview:{},invocation:{},computation:{capturedRun:{}}}};
   const child=f.driver.prepareRecoveredContentChild({recovered,members:[member],entries,memberIndexes:[0],
-    control:{adoptCheckedClientEffectSerializationRun(value,run){
+    control:{adoptCheckedClientEffectSerializationRun(value: unknown,run: unknown){
       assert.strictEqual(value,allowed);assert.strictEqual(run,definition);return{};}},
     store:{},principalId:'reader',runOriginal:f.run,limits:{maxFields:10,maxWork:1000,
       body:{maxBytes:10000,maxNodes:1000,maxDepth:64}},
-    contentRun:{prepareRecoveredCommandContent(options){
+    contentRun:{prepareRecoveredCommandContent(options: Readonly<Record<string, unknown>>){
       assert.strictEqual(options.prepared,prepared);assert.strictEqual(options.source,source);
       assert.equal(options.row,0);assert.equal(options.inputName,'content');
       assert.equal(options.referenceWire,wire(f.value.content));
       events.push('construct');return{
-        async prepare(){events.push('prepare');return{borrow:borrowed,contentOwner};},
-        async release(){events.push('release');pending=false;return true;},status:()=>({pending})};}}});
+        async prepare(){events.push('prepare');return{borrow:borrowed,contentOwner} as unknown as Awaited<ReturnType<ReturnType<NonNullable<RecoverContent['contentRun']>['prepareRecoveredCommandContent']>['prepare']>>;},
+        async release(){events.push('release');pending=false;return true;},status:()=>({pending})};}}} as unknown as RecoverContent);
   assert.deepEqual(events,[]);assert.equal(child.status().pending,true);
   await child.prepare();assert.deepEqual(events,['construct','prepare']);
   f.driver.recheckRequests({member,entries:entries[0],runOriginal:f.run});
@@ -252,13 +266,13 @@ test('Local STORE projects a Command outcome admitted by actual Common without a
   const url=process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME
     ?pathToFileURL(process.env.ACTQL_TEST_PROJECT_COMMON_RUNTIME)
     :new URL('../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js',import.meta.url);
-  const moon=await import(url),hash=bytes=>createHash('sha256').update(bytes).digest('hex');
-  const contentCid=value=>'sha256:'+hash(wire(value));
+  const moon=await import(url as unknown as string),hash=(bytes: string | Buffer)=>createHash('sha256').update(bytes).digest('hex');
+  const contentCid=(value: unknown)=>'sha256:'+hash(wire(value));
   const f=fixture(),child=f.prepare(),prepared=child.prepare();
   const response={request_cid:prepared.requestCid,path:'out.jsonl',bytes:9,action:'stored'};
   const body=Buffer.from(wire(response));
   const observation={useCid:cid('8'),statusCode:200,body};
-  const admitShape=outcome=>{
+  const admitShape=(outcome: unknown)=>{
     // Only protocol/self-CID admission is selected here. No Preview binding,
     // dispatch claim, Ledger commit or external outcome is issued by this DATA.
     const receipt={version:'actql-effect-row-outcome-receipt/0.1',
@@ -293,7 +307,7 @@ test('Local STORE projects a Command outcome admitted by actual Common without a
 
 
 test('Local STORE aggregate recovery keeps101 admitted records beyond one request ceiling',async()=>{
-  const f=fixture({maxRows:101,maxEffects:1},{},{maxRecoveryBytes:1024*1024}),children=[],entries=[];
+  const f=fixture({maxRows:101,maxEffects:1},{},{maxRecoveryBytes:1024*1024}),children: Child[] = [],entries: Prepared[] = [];
   try{
     for(let index=0;index<101;index++){
       const child=f.prepare({value:{...f.value,path:'p'.repeat(800)+`-${index}.jsonl`}});
@@ -302,7 +316,7 @@ test('Local STORE aggregate recovery keeps101 admitted records beyond one reques
     const saved=f.driver.recoveryEntry({entries});
     assert(Buffer.byteLength(saved.wire)>LOCAL_STORE_LIMITS.maxRequestBytes);
     assert(Buffer.byteLength(saved.wire)<=1024*1024);
-    const decoded=JSON.parse(saved.wire);
+    const decoded=JSON.parse(saved.wire) as {requests: {value: {path: string}}[]};
     assert(decoded.requests.every(record=>Buffer.byteLength(wire(record))<=LOCAL_STORE_LIMITS.maxRequestBytes));
     const restored=f.driver.recoverRequests({runOriginal:f.run,members:[f.member],
       body:{effects:[{changes:entries.map(()=>({}))}]},
@@ -330,7 +344,7 @@ test('Local STORE aggregate recovery keeps101 admitted records beyond one reques
 });
 
 test('Local STORE aggregate refusal keeps its admitted prefix and preserves per-request narrowing',async()=>{
-  const f=fixture({maxRows:101,maxEffects:1},{},{maxRecoveryBytes:4096}),children=[],entries=[];
+  const f=fixture({maxRows:101,maxEffects:1},{},{maxRecoveryBytes:4096}),children: Child[] = [],entries: Prepared[] = [];
   try{
     for(let index=0;index<4;index++){
       const child=f.prepare({value:{...f.value,path:'p'.repeat(800)+`-${index}.jsonl`}});
@@ -352,9 +366,9 @@ test('Local STORE aggregate refusal keeps its admitted prefix and preserves per-
 
 test('Local STORE approved send preserves an original undefined failure after confirmed writer close', async () => {
   const source=readFileSync(new URL('./installed-project-file-effects.mjs',import.meta.url),'utf8');
-  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'}),found=[];
-  const visit=node=>{if(!node||typeof node!=='object')return;
-    if(node.type==='Property'&&node.method&&node.key.name==='send')found.push(node.value);
+  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'}),found: AnyNode[] = [];
+  const visit=(node: AnyNode)=>{if(!node||typeof node!=='object')return;
+    if(node.type==='Property'&&node.method&&(node.key as Identifier).name==='send')found.push(node.value);
     for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);}};
   visit(tree);assert.equal(found.length,1);
   const proof={},run={},request={},selected={},authorization={proof,useId:'original'};
@@ -369,19 +383,19 @@ test('Local STORE approved send preserves an original undefined failure after co
     'return (async function '+source.slice(found[0].start,found[0].end)+');')(
     ()=>{},()=>observed,()=>original,new WeakMap([[proof,grant]]),()=>{},()=>writer,{},
     {rootPath:'/original'},()=> 'temporary',{maxFileBytes:1024,maxResponseBytes:65536},()=>{},
-    value=>cid('5'),wire,code=>{throw Object.assign(new Error(code),{code});});
+    (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});});
   let caught=false;try{await send({member:{},request,current:selected,authorization,runOriginal:run});}
   catch(error){caught=true;assert.strictEqual(error,undefined);}
   assert.equal(caught,true);assert.equal(executions,1);assert.equal(closes,1);
-  assert.strictEqual(original.writeChild,writer);assert.equal(grant.used,true);
+  assert.strictEqual((original as {writeChild?: unknown}).writeChild,writer);assert.equal(grant.used,true);
 });
 
 
 test('Local STORE keeps cleanup pending for an undefined close failure without replacing its original primary', async () => {
   const source=readFileSync(new URL('./installed-project-file-effects.mjs',import.meta.url),'utf8');
-  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'}),found=[];
-  const visit=node=>{if(!node||typeof node!=='object')return;
-    if(node.type==='Property'&&node.method&&node.key.name==='send')found.push(node.value);
+  const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'}),found: AnyNode[] = [];
+  const visit=(node: AnyNode)=>{if(!node||typeof node!=='object')return;
+    if(node.type==='Property'&&node.method&&(node.key as Identifier).name==='send')found.push(node.value);
     for(const value of Object.values(node)){if(Array.isArray(value))value.forEach(visit);else if(value&&typeof value==='object')visit(value);}};
   visit(tree);assert.equal(found.length,1);
   const construct=Function('memberCurrent','description','own','grants','decisionCurrent','prepareLocalStoredContentWrite',
@@ -396,15 +410,15 @@ test('Local STORE keeps cleanup pending for an undefined close failure without r
       async close(){closes++;throw undefined;},status:()=>({pending:true}),retry(){}};
     const send=construct(()=>{},()=>observed,()=>original,new WeakMap([[proof,grant]]),()=>{},()=>writer,{},
       {rootPath:'/original'},()=> 'temporary',{maxFileBytes:1024,maxResponseBytes:65536},()=>{},
-      value=>cid('5'),wire,code=>{throw Object.assign(new Error(code),{code});});
+      (value: unknown)=>cid('5'),wire,(code: string)=>{throw Object.assign(new Error(code),{code});});
     await assert.rejects(send({member:{},request:{},current:{},authorization:{proof,useId:'original'},runOriginal:{}}),
       error=>{
-        assert.equal(error.code,'LocalStoreCleanupPending');assert.equal(error.cleanupPending,true);
-        assert.strictEqual(error.cause,primaryFailed?null:undefined);
-        assert.strictEqual(error.cleanupHandle.status,writer.status);
-        assert.strictEqual(error.cleanupHandle.retry,writer.retry);return true;
+        assert.equal((error as CleanupFailure).code,'LocalStoreCleanupPending');assert.equal((error as CleanupFailure).cleanupPending,true);
+        assert.strictEqual((error as CleanupFailure).cause,primaryFailed?null:undefined);
+        assert.strictEqual((error as CleanupFailure).cleanupHandle.status,writer.status);
+        assert.strictEqual((error as CleanupFailure).cleanupHandle.retry,writer.retry);return true;
       });
-    assert.equal(executions,1);assert.equal(closes,1);assert.strictEqual(original.writeChild,writer);
+    assert.equal(executions,1);assert.equal(closes,1);assert.strictEqual((original as {writeChild?: unknown}).writeChild,writer);
     assert.equal(grant.used,true);
   }
 });

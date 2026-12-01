@@ -4,9 +4,9 @@ import {existsSync, lstatSync, mkdirSync, readFileSync, renameSync, symlinkSync,
 import {createRequire} from 'node:module';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {createHash} from 'node:crypto';
-import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
+import {createOwnedScratch, type OwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {openLocalFileRoot} from './root-filesystem.mjs';
 import {prepareLocalPayloadArea} from './root-payload-area.mjs';
 import {prepareLocalFileWrite} from './root-file-writer.mjs';
@@ -17,13 +17,42 @@ import {consumeStoredContentOriginal, closeStoredContentReaders} from '../../../
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const require=createRequire(import.meta.url);
-let scratch, native, fault;
+type Metadata = Awaited<ReturnType<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['read']>>['metadata'];
+type Reader = ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>;
+type FileObservation = Parameters<Parameters<Reader['list']>[0]['onFile']>[0];
+type WriteInput = Parameters<typeof prepareLocalStoredContentWrite>[0];
+type StoredWrite = ReturnType<typeof prepareLocalStoredContentWrite>;
+type ChunkHooks = {beforeChunk?(input: {chunk: Uint8Array; index: number; path: string}): unknown;
+  afterRead?(input: {path: string}): unknown};
+type CloseOutcome = {outcome: 'closed' | 'pending' | 'unknown'; errno: number};
+type CleanupFailure = Error & {code: string; cause: {code: string}; cleanupHandle: {
+  status(): {pending: boolean}; retry(): {pending: boolean}}};
+type NativeFilesystem = {
+  openFileRoot(path: string): object;
+  openFileDirectory(parent: unknown, component: string, maximum: number): object;
+  openRootFile(parent: unknown, component: string): object;
+  fileRootCurrent(original: unknown): unknown;
+  fileRootStat(original: unknown): Metadata;
+  fileRootNext(original: unknown): Buffer | null;
+  fileRootRead(original: unknown, offset: number, length: number): Buffer;
+  fileRootClose(original: unknown): CloseOutcome;
+  openRootFileWriter(parent: unknown, temporary: string, name: string, maximum: number): object;
+  fileRootPublish(original: unknown, replace: boolean): unknown;
+  fileRootWrite(original: unknown, bytes: Buffer): unknown;
+  openStoreOwnerLease(original: unknown, token: string): object;
+  storeOwnerLeaseReceipt(lease: unknown): unknown;
+  syncPayloadArea(original: unknown): unknown;
+  publishStoppedPayloadFile(file: unknown, root: unknown, name: string): unknown;
+};
+type FaultFilesystem = {operations: NativeFilesystem; attempts(): number; physicallyClosed(): number};
+
+let scratch: OwnedScratch | undefined, native: NativeFilesystem, fault: FaultFilesystem;
 const closed={outcome:'closed',errno:0};
 test.before(async()=>{
   assert(['darwin','linux'].includes(process.platform));assert.equal(process.versions.node,'22.22.0');
   scratch=await createOwnedScratch({parent:join(root,'_build'),prefix:'local-files-native-',
     label:'Local descriptor-relative filesystem boundary',digests:()=>['original.node','fault.node']});
-  const command=(file,args)=>{
+  const command=(file: string,args: string[])=>{
     const result=spawnSync(file,args,{encoding:'utf8',timeout:120000});
     assert.equal(result.error,undefined);assert.equal(result.signal,null);
     assert.equal(result.status,0,JSON.stringify({file,args,stdout:result.stdout,stderr:result.stderr}));
@@ -33,8 +62,8 @@ test.before(async()=>{
   const compiler=darwin?command('xcrun',['--find','clang']):'/usr/bin/gcc';
   const platformArgs=darwin?['-D_DARWIN_C_SOURCE','-isysroot',command('xcrun',['--show-sdk-path']),
     '-bundle','-undefined','dynamic_lookup']:['-D_GNU_SOURCE','-shared','-fPIC'];
-  function build(source,name){
-    const output=join(scratch.path,name+'.node');
+  function build(source: string,name: string){
+    const output=join(scratch!.path,name+'.node');
     command(compiler,['-std=c11','-Wall','-Wextra','-Werror','-O0','-g',
       ...platformArgs,'-DNAPI_VERSION=8','-DNODE_GYP_MODULE_NAME=actql_directory',
       '-I',resolve(dirname(process.execPath),'../include/node'),
@@ -45,13 +74,13 @@ test.before(async()=>{
   fault=build('fixtures/directory-close-fault.c','fault');
 });
 test.after(()=>{scratch?.passed();});
-const directory=name=>{const path=join(scratch.path,name);mkdirSync(path);return path;};
+const directory=(name: string)=>{const path=join(scratch!.path,name);mkdirSync(path);return path;};
 
 // Actual Store/FD/native writer, with an explicit Run/Content selection fixture.
 // These cases do not issue a Common Reference, Account decision or Effect claim.
-async function storedWriteFixture(t, name, bytes, {beforeChunk, afterRead} = {}) {
+async function storedWriteFixture(t: TestContext, name: string, bytes: Buffer, {beforeChunk, afterRead}: ChunkHooks = {}) {
   const path = directory(name);
-  const digest = value => 'sha256:' + createHash('sha256').update(value).digest('hex');
+  const digest = (value: string | Buffer) => 'sha256:' + createHash('sha256').update(value).digest('hex');
   const store = await openLocalPublicationStore({directory: join(path,'store'),
     storeAuthorityCid: digest(name), capacityBytes: 1048576, maxObjectBytes: 262144,
     maxObjects: 8, maxContractNodes: 256, maxContractDepth: 32},
@@ -64,11 +93,11 @@ async function storedWriteFixture(t, name, bytes, {beforeChunk, afterRead} = {})
     objects:[{cid:physical.cid,byte_count:bytes.length}]};
   await store.commitPhysicalHolding(holding,[physical.prepared]);
   const original = Object.freeze({holding,storeAuthorityCid:store.storeAuthorityCid});
-  const binding = Object.freeze({}), readers = new Set();
-  let live = true, child, chunks = 0;
+  const binding = Object.freeze({}), readers: Parameters<typeof closeStoredContentReaders>[0] = new Set();
+  let live = true, child: StoredWrite | undefined, chunks = 0;
   const content = Object.freeze({binding,current:()=>live});
-  const select = value => live && value===binding ? original : undefined;
-  const contentOwner = Object.freeze({storageForContent:select,
+  const select = (value: unknown) => live && value===binding ? original : undefined;
+  const contentOwner = Object.freeze<WriteInput['contentOwner']>({storageForContent:select,
     storageCurrentForContent:(value,key)=>value===original && select(key)===original,
     async consumeContent(key,accept) {
       assert.strictEqual(select(key),original);
@@ -86,7 +115,7 @@ async function storedWriteFixture(t, name, bytes, {beforeChunk, afterRead} = {})
   });
   return {path,store,readers,content,contentOwner,
     retire(){live=false;},
-    prepare(options={}) {
+    prepare(options: Partial<WriteInput> = {}) {
       child=prepareLocalStoredContentWrite({native,rootPath:path,path:'result',
         temporaryName:'.stage',maxBytes:bytes.length,contentOwner,content,
         assertCurrent(){},...options});
@@ -119,18 +148,18 @@ test('actual Local stored Content refuses retired or foreign original before fil
 });
 
 test('actual Local stored Content close stays pending during original read and never publishes its prefix',async t=>{
-  let enter,release;
-  const entered=new Promise(resolve=>{enter=resolve;}),barrier=new Promise(resolve=>{release=resolve;});
+  let enter: () => void,release: () => void;
+  const entered=new Promise<void>(resolve=>{enter=resolve;}),barrier=new Promise<void>(resolve=>{release=resolve;});
   const f=await storedWriteFixture(t,'stored-content-stopping',Buffer.alloc(131073,0x62),{
-    async beforeChunk(){enter();await barrier;}});
+    async beforeChunk(){enter!();await barrier;}});
   const child=f.prepare(),flight=child.execute();
   const outcome=flight.then(()=>({ok:true}),error=>({error}));
   await entered;
   assert.equal((await child.close()).pending,true);
   assert.equal(await closeStoredContentReaders(f.readers),false);
   assert.equal(f.readers.size,1);
-  release();
-  assert.equal((await outcome).error?.code,'LocalFileWriteClosing');
+  release!();
+  assert.equal(((await outcome) as {error?: CleanupFailure}).error?.code,'LocalFileWriteClosing');
   assert.equal(f.readers.size,0);
   assert.equal(existsSync(join(f.path,'result')),false);
   assert.equal((await child.close()).pending,false);
@@ -159,7 +188,7 @@ test('actual Local write child keeps acquired cleanup before current refusal and
   assert.throws(()=>child.start(),error=>error===stopped);
   assert.equal(child.close().pending,false);assert.equal(existsSync(join(path,'.stage')),false);
   let publishes=0;
-  const observedNative={...native,fileRootPublish(...args){publishes++;return native.fileRootPublish(...args);}};
+  const observedNative={...native,fileRootPublish(...args: Parameters<NativeFilesystem['fileRootPublish']>){publishes++;return native.fileRootPublish(...args);}};
   const pending=prepareLocalFileWrite({native:observedNative,rootPath:path,path:'result',temporaryName:'.again',
     maxBytes:8,assertCurrent(){}});
   pending.start();pending.write(Buffer.from('one'));writeFileSync(join(path,'result'),'keep');
@@ -305,11 +334,11 @@ test('symlink and nonregular children refuse without escape and failed opens ret
   const path=directory('links'),outside=directory('outside');
   writeFileSync(join(outside,'secret'),'not in the root');
   symlinkSync(outside,join(path,'escape'));symlinkSync(join(outside,'secret'),join(path,'link'));
-  for(const [name,directory] of [['escape',true],['link',false],['absent',false]]){
+  for(const [name,directory] of [['escape',true],['link',false],['absent',false]] as const){
     // Parent cleanup intentionally stops this original. Each independent
     // refusal therefore uses a new Root, not another acquisition after close.
     const original=native.openFileRoot(path);
-    let child;
+    let child: object | undefined;
     try {
       child=directory?native.openFileDirectory(original,name,2):native.openRootFile(original,name);
       assert.throws(()=>native.fileRootCurrent(child),{code:'LocalFileOriginalChanged'});
@@ -364,11 +393,11 @@ test('actual Local consumer lists original files and pins exact content version 
   const outside=directory('consumer-outside');writeFileSync(join(outside,'secret'),'not in root');
   symlinkSync(outside,join(path,'not-a-descendant'));
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
-  const listing=filesystem.openReader({limits,assertCurrent(){}}),rows=[];
+  const listing=filesystem.openReader({limits,assertCurrent(){}}),rows: FileObservation[] = [];
   try {
     await listing.list({contentVersion:true,onFile(row){rows.push(row);}});
     assert.deepEqual(rows.map(row=>row.path).sort(),['empty.txt','inbound/one.txt']);
-    const original=rows.find(row=>row.path==='inbound/one.txt');
+    const original=rows.find(row=>row.path==='inbound/one.txt')!;
     assert.equal(original.version,'sha256:'+createHash('sha256').update(bytes).digest('hex'));
     assert.equal(original.metadata.size,BigInt(bytes.length));
     assert.equal(listing.close().pending,false);
@@ -386,15 +415,15 @@ test('actual Local consumer keeps in-flight child pending and closes it after or
   const path=directory('consumer-pending');writeFileSync(join(path,'one'),'one');
   const filesystem=openLocalFileRoot({native,path,assertCurrent(){}});
   const reader=filesystem.openReader({limits,assertCurrent(){}});
-  let enter,release;
-  const entered=new Promise(resolve=>{enter=resolve;}),barrier=new Promise(resolve=>{release=resolve;});
-  const flight=reader.list({async onFile(){enter();await barrier;}});
+  let enter: () => void,release: () => void;
+  const entered=new Promise<void>(resolve=>{enter=resolve;}),barrier=new Promise<void>(resolve=>{release=resolve;});
+  const flight=reader.list({async onFile(){enter!();await barrier;}});
   const outcome=flight.then(()=>({ok:true}),error=>({error}));
   await entered;
   assert.equal(filesystem.close().pending,true);
   assert.equal(reader.status().pending,true);
-  release();
-  const stopped=await outcome;assert.equal(stopped.error?.code,'LocalFileRootClosing');
+  release!();
+  const stopped=await outcome;assert.equal((stopped as {error?: CleanupFailure}).error?.code,'LocalFileRootClosing');
   assert.equal(reader.close().pending,false);assert.equal(filesystem.close().pending,false);
   assert.throws(()=>filesystem.openReader({limits,assertCurrent(){}}),{code:'LocalFileRootClosing'});
 });
@@ -410,18 +439,18 @@ test('actual Local consumer refuses bounds and wrong versions without losing ori
   const stale=filesystem.openReader({limits,assertCurrent(){}});
   await assert.rejects(stale.read('one',{contentVersion:true,expectedVersion:'sha256:'+'0'.repeat(64)}),{code:'LocalFileVersionConflict'});
   assert.equal(stale.close().pending,false);assert.equal(filesystem.close().pending,false);
-  const attempts=fault.attempts(),physicallyClosed=fault.physicallyClosed();let checks=0,carrier;
+  const attempts=fault.attempts(),physicallyClosed=fault.physicallyClosed();let checks=0,carrier: CleanupFailure | undefined;
   assert.throws(()=>openLocalFileRoot({native:fault.operations,path,assertCurrent(){
     if(++checks===2)throw Object.assign(new Error('current changed'),{code:'TestCurrentChanged'});
-  }}),error=>{carrier=error;return error.code==='LocalFileRootCleanupPending';});
-  assert.equal(carrier.cause.code,'TestCurrentChanged');
-  assert.equal(carrier.cleanupHandle.status().pending,true);
-  for(let index=0;index<3;index++)assert.equal(carrier.cleanupHandle.retry().pending,true);
+  }}),error=>{carrier=error as CleanupFailure;return (error as CleanupFailure).code==='LocalFileRootCleanupPending';});
+  assert.equal(carrier!.cause.code,'TestCurrentChanged');
+  assert.equal(carrier!.cleanupHandle.status().pending,true);
+  for(let index=0;index<3;index++)assert.equal(carrier!.cleanupHandle.retry().pending,true);
   assert.equal(fault.attempts(),attempts+1);assert.equal(fault.physicallyClosed(),physicallyClosed+1);
 });
 
 test('Store lease locks the exact retained anchor and refuses a second live owner', () => {
-  const path=join(scratch.path,'store-lease-live');mkdirSync(path,{mode:0o700});
+  const path=join(scratch!.path,'store-lease-live');mkdirSync(path,{mode:0o700});
   const first=native.openFileRoot(path),second=native.openFileRoot(path);
   const lease=native.openStoreOwnerLease(first,'11111111-1111-4111-8111-111111111111');
   const original=native.storeOwnerLeaseReceipt(lease);
@@ -436,7 +465,7 @@ test('Store lease locks the exact retained anchor and refuses a second live owne
 });
 
 test('Store lease rejects replacement of its exact opened anchor without deleting either file', () => {
-  const path=join(scratch.path,'store-lease-replacement');mkdirSync(path,{mode:0o700});
+  const path=join(scratch!.path,'store-lease-replacement');mkdirSync(path,{mode:0o700});
   const root=native.openFileRoot(path),lease=native.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
   native.storeOwnerLeaseReceipt(lease);
   renameSync(join(path,'owner-lease'),join(path,'original-anchor'));
@@ -448,7 +477,7 @@ test('Store lease rejects replacement of its exact opened anchor without deletin
 });
 
 test('partial Store lease bytes never become an original execution proof or get reset', () => {
-  const path=join(scratch.path,'store-lease-partial');mkdirSync(path,{mode:0o700});
+  const path=join(scratch!.path,'store-lease-partial');mkdirSync(path,{mode:0o700});
   writeFileSync(join(path,'owner-lease'),'partial',{mode:0o600});
   const root=native.openFileRoot(path),lease=native.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
   assert.throws(()=>native.storeOwnerLeaseReceipt(lease),{code:'PublicationStoreLeaseUnavailable'});
@@ -457,7 +486,7 @@ test('partial Store lease bytes never become an original execution proof or get 
 });
 
 test('Store lease retains ambiguous consumed-close custody without closing a recycled descriptor', () => {
-  const path=join(scratch.path,'store-lease-close');mkdirSync(path,{mode:0o700});
+  const path=join(scratch!.path,'store-lease-close');mkdirSync(path,{mode:0o700});
   const operations=fault.operations,root=operations.openFileRoot(path);
   const lease=operations.openStoreOwnerLease(root,'11111111-1111-4111-8111-111111111111');
   operations.storeOwnerLeaseReceipt(lease);const before=fault.attempts();
@@ -474,15 +503,15 @@ test('observes exact payload content without returning bytes and fences the same
   writeFileSync(join(path, name), payload);
   let reads = 0, stats = 0, currents = 0;
   const measured = {...native,
-    fileRootRead(...args) {
+    fileRootRead(...args: Parameters<NativeFilesystem['fileRootRead']>) {
       reads++;
       return native.fileRootRead(...args);
     },
-    fileRootStat(...args) {
+    fileRootStat(...args: Parameters<NativeFilesystem['fileRootStat']>) {
       stats++;
       return native.fileRootStat(...args);
     },
-    fileRootCurrent(...args) {
+    fileRootCurrent(...args: Parameters<NativeFilesystem['fileRootCurrent']>) {
       currents++;
       return native.fileRootCurrent(...args);
     },
@@ -542,7 +571,7 @@ test('retains the exclusive payload area through sync and refuses a reused name'
   const managed = {device: originalRoot.dev, inode: originalRoot.ino};
   const injected = new Error('original directory sync reply lost');
   let syncs = 0;
-  const selectedNative = {...native, syncPayloadArea(area) {
+  const selectedNative = {...native, syncPayloadArea(area: unknown) {
     const result = native.syncPayloadArea(area);
     if (++syncs === 1) throw injected;
     return result;
@@ -634,7 +663,7 @@ test('losing the final-name reply keeps the same physical carrier without linkin
   const root = lstatSync(path, {bigint: true});
   const lost = new Error('original final name reply lost');
   let links = 0;
-  const selected = {...native, publishStoppedPayloadFile(...args) {
+  const selected = {...native, publishStoppedPayloadFile(...args: Parameters<NativeFilesystem['publishStoppedPayloadFile']>) {
     const returned = native.publishStoppedPayloadFile(...args);
     links++;
     assert.equal(returned, undefined);
