@@ -12,11 +12,11 @@ import {join} from 'node:path';
 
 import {DatabaseSync} from 'node:sqlite';
 
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 
 import {fileURLToPath} from 'node:url';
 
-import * as moon from
+import * as generatedMoon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 
 import {installNodeClientEffectRun} from '../../../host-node/client-effect-run.mjs';
@@ -37,11 +37,26 @@ import {canonicalJson} from
 
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 
+type EffectRuntime = Parameters<typeof installNodeClientEffectRun>[0]['moon'];
+type PreparationRuntime = Parameters<typeof fundedClientPreparation>[1]['moon'];
+type Journal = ReturnType<typeof openClientRequestJournal>;
+type JournalControl = Parameters<Journal['lookupRunDefinition']>[1];
+type Accept = Parameters<ReturnType<typeof installNodeClientEffectRun>['accept']>[0];
+type SchemaField = {nullable: boolean; type: string};
+type GeneratedMapping = {body: string; declared: {catalog: string; source_views: readonly string[];
+  contracts: readonly string[]; manifest_entry: string}};
+type EffectFixtureOptions = {splitSource?: boolean; splitEffectSource?: string; writeKind?: string;
+  memberIds?: readonly string[]; target?: string; mappingRef?: string; sourceIds?: readonly string[];
+  continueMembers?: readonly string[]; generated?: GeneratedMapping; labels?: readonly (string | null)[]};
+export type ResumeEffectInput = {directory: string; document: string; environmentWire: string;
+  registry: string; values: string; requestId: string};
+const moon = generatedMoon as typeof generatedMoon & EffectRuntime & PreparationRuntime & JournalControl;
+
 const fixture = new URL('../../../../packages/sdk/fixtures/', import.meta.url);
 
 const scratch = new URL('../../../../_build/client-program-bridge-tests/', import.meta.url);
 
-const retireFixtureDirectory = (t, directory) => {
+const retireFixtureDirectory = (t: TestContext, directory: string) => {
   if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
     t.diagnostic(`Retained Effect admission fixture: ${directory}`);
     return;
@@ -49,30 +64,30 @@ const retireFixtureDirectory = (t, directory) => {
   return rm(directory, {recursive: true, force: true});
 };
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 
-const hashWithoutSelf = (value, selfKey) => {
+const hashWithoutSelf = (value: Record<string, unknown>, selfKey: string) => {
   const body = {...value};
   delete body[selfKey];
   return `sha256:${createHash('sha256').update(JSON.stringify(body))
     .digest('hex')}`;
 };
 
-const canonicalHashWithoutSelf = (value, selfKey) => {
+const canonicalHashWithoutSelf = (value: Record<string, unknown>, selfKey: string) => {
   const body = {...value};
   delete body[selfKey];
   return `sha256:${createHash('sha256').update(canonicalJson(body))
     .digest('hex')}`;
 };
 
-const canonicalHash = value => `sha256:${createHash('sha256')
+const canonicalHash = (value: unknown) => `sha256:${createHash('sha256')
   .update(canonicalJson(value)).digest('hex')}`;
 
 async function effectFixture({splitSource = false,
   splitEffectSource = 'consumer', writeKind = 'create',
   memberIds = ['save'], target = 'connector://crm/account',
   mappingRef = 'mapping:crm.account.v1', sourceIds,
-  continueMembers = [], generated, labels} = {}) {
+  continueMembers = [], generated, labels}: EffectFixtureOptions = {}) {
   const [documentBody, environmentBody] = await Promise.all([
     readFile(new URL('values.json', fixture), 'utf8'),
     readFile(new URL('values.environment.json', fixture), 'utf8'),
@@ -83,7 +98,7 @@ async function effectFixture({splitSource = false,
       Id: {nullable: false, type: sourceIds || writeKind === 'create' ?
         'string' : 'number'},
       Name: {nullable: true, type: sourceIds ? 'string' : 'number'},
-    },
+    } as Record<string, SchemaField>,
     nullable: false,
     type: 'object',
   };
@@ -136,9 +151,9 @@ async function effectFixture({splitSource = false,
     // manifest entry; no hand-written Mapping.
     Object.assign(mapping, JSON.parse(generated.body));
     for (const key of Object.keys(mapping)) {
-      if (!(key in JSON.parse(generated.body))) delete mapping[key];
+      if (!(key in JSON.parse(generated.body))) delete (mapping as Record<string, unknown>)[key];
     }
-    const byBody = texts => texts.map(text => JSON.parse(text)).sort(
+    const byBody = (texts: readonly string[]) => texts.map(text => JSON.parse(text)).sort(
       (a, b) => canonicalHash(a) < canonicalHash(b) ? -1 : 1);
     environmentDocument.connector_catalogs = [
       JSON.parse(generated.declared.catalog)];
@@ -167,7 +182,7 @@ async function effectFixture({splitSource = false,
     // A nullable label beside each id: some rows carry null.
     document.stages[0].steps[0].values.schema.label = {type: 'string',
       nullable: true};
-    document.stages[0].steps[0].values.rows = sourceIds.map((id, index) =>
+    document.stages[0].steps[0].values.rows = sourceIds!.map((id, index) =>
       ({id, label: labels[index]}));
     document.stages[0].results.rows.fields = ['id', 'label'];
   }
@@ -300,13 +315,13 @@ test('Effect publication preparation failure reserves no physical start',
     const accepted = await runs.accept({prepared,
       authorityScopeCid: cid('e'), requestId: 'effect-plan-failure',
       namespaceId: 'namespace-a', principalId: 'principal-a',
-      connection: {mode: 'local', owner: 'local'},
+      connection: {mode: 'local', owner: 'local', consentRefs: [], runners: []},
       lookupExpiresAt: '2027-01-01T00:00:00.000Z'});
     await assert.rejects(runs.start(accepted), /PlanIssuanceFailed/);
     const retained = journal.lookupRunDefinition(accepted.ref, moon,
       runtimeCore(moon).publicationControl);
-    assert.equal(retained.preDispatchFailureConfirmed, true);
-    assert.equal(retained.physicalStartReserved, false);
+    assert.equal(retained!.preDispatchFailureConfirmed, true);
+    assert.equal(retained!.physicalStartReserved, false);
     assert.equal(physicalStarts, 0);
     assert.equal((await runs.start(accepted)).kind, 'reconcile');
     assert.equal(physicalStarts, 0);
@@ -321,12 +336,12 @@ test('Effect publication preparation failure reserves no physical start',
     const asynchronous = await asyncRuns.accept({prepared,
       authorityScopeCid: cid('e'), requestId: 'effect-async-plan-failure',
       namespaceId: 'namespace-a', principalId: 'principal-a',
-      connection: {mode: 'local', owner: 'local'},
+      connection: {mode: 'local', owner: 'local', consentRefs: [], runners: []},
       lookupExpiresAt: '2027-01-01T00:00:00.000Z'});
     await assert.rejects(asyncRuns.start(asynchronous),
       {name: 'TypeError', message: 'AsyncClientEffectPreparation'});
     assert.equal(journal.lookupRunDefinition(asynchronous.ref, moon,
-      runtimeCore(moon).publicationControl).physicalStartReserved, false);
+      runtimeCore(moon).publicationControl)!.physicalStartReserved, false);
     assert.equal(physicalStarts, 0);
   });
 
@@ -335,7 +350,7 @@ test('shared Effect Client admission and physical claim survive races and restar
   const directory = await mkdtemp(join(scratch.pathname, 'effect-client-owner-'));
   t.after(() => retireFixtureDirectory(t, directory));
   const {document, environment, environmentWire} = await effectFixture({memberIds: ['save', 'save_again']});
-  const prepare = text => {
+  const prepare = (text: string) => {
     const outcome = moon.clientProgramPrepareEffectComputationWithParameters(
       text, 'json', environment, undefined, []);
     const value = moon.clientProgramEffectPreparationReady(outcome);
@@ -356,11 +371,11 @@ test('shared Effect Client admission and physical claim survive races and restar
   let currentAuthorization = true;
   let preflightCompiles = 0;
   const countedMoon = {...moon,
-    clientProgramCompileLocalEffects(...args) {
+    clientProgramCompileLocalEffects(...args: Parameters<typeof moon.clientProgramCompileLocalEffects>) {
       preflightCompiles++;
       return moon.clientProgramCompileLocalEffects(...args);
     }};
-  const install = (journal, runtime = moon) => installNodeClientEffectRun({moon: runtime,
+  const install = (journal: Journal, runtime = moon) => installNodeClientEffectRun({moon: runtime,
     publicationControl: control, journal,
     authorizeRequest: async () => currentAuthorization ? {
       executionContextCid: cid('a'), hostPolicyCid: cid('b'),
@@ -371,7 +386,7 @@ test('shared Effect Client admission and physical claim survive races and restar
     async execute({owner, prepared: actual, compilation}) {
       assert.equal(actual, prepared);
       assert.ok(JSON.parse(moon.clientProgramEffectCompilationPlanWire(
-        compilation)).root_refs.some(root => root.role === 'effect_result'));
+        compilation)).root_refs.some((root: {role: string}) => root.role === 'effect_result'));
       starts++;
       const setup = moon.clientProgramOpenSourceFreeLocalEffectHost(
         owner, installedContracts, values, 1n, 0n, 0n, 0n, undefined, undefined);
@@ -383,8 +398,8 @@ test('shared Effect Client admission and physical claim survive races and restar
       return 'captured';
     },
   });
-  const request = id => ({prepared, authorityScopeCid: cid('a'), requestId: id,
-    namespaceId: 'namespace-a', principalId: 'caller', connection: {owner: 'local'},
+  const request = (id: string): Accept => ({prepared, authorityScopeCid: cid('a'), requestId: id,
+    namespaceId: 'namespace-a', principalId: 'caller', connection: {mode: 'local', owner: 'local', consentRefs: [], runners: []},
     lookupExpiresAt: '2099-01-01T00:00:00.000Z'});
   let journal = openClientRequestJournal(directory);
   let other = openClientRequestJournal(directory);
@@ -420,7 +435,7 @@ test('shared Effect Client admission and physical claim survive races and restar
   assert.equal((await host.start(resumed)).kind, 'started');
   assert.equal(starts, 2);
   const gated = await host.accept(request('gated-start'));
-  const gateCalls = [];
+  const gateCalls: string[] = [];
   await assert.rejects(host.start(gated, {
     beforePhysicalStart() {
       gateCalls.push('before');
@@ -433,7 +448,7 @@ test('shared Effect Client admission and physical claim survive races and restar
   const gatedIdentity = moon.clientProgramEffectRequestIdentity(prepared,
     cid('a'), 'gated-start', moon.clientProgramSourceFreeInputIntentCid());
   assert.equal(journal.resolveDefinition(gatedIdentity, {namespaceId: 'namespace-a'},
-    moon, control).physicalStartReserved, false);
+    moon, control)!.physicalStartReserved, false);
   assert.equal((await host.start(gated, {
     beforePhysicalStart() { gateCalls.push('before'); },
     started() { gateCalls.push('started'); },
@@ -457,7 +472,7 @@ test('shared Effect Client admission and physical claim survive races and restar
   const child = spawnSync(process.execPath, [fileURLToPath(new URL(
     './fixtures/resume-client-effect-run.mjs', import.meta.url))], {
     input: JSON.stringify({directory, document, environmentWire, registry, values,
-      requestId: 'process-unstarted'}), encoding: 'utf8', timeout: 20000,
+      requestId: 'process-unstarted'} satisfies ResumeEffectInput), encoding: 'utf8', timeout: 20000,
   });
   assert.equal(child.status, 0, child.stderr);
   const childResult = JSON.parse(child.stdout);
@@ -467,7 +482,7 @@ test('shared Effect Client admission and physical claim survive races and restar
   const replayChild = spawnSync(process.execPath, [fileURLToPath(new URL(
     './fixtures/resume-client-effect-run.mjs', import.meta.url))], {
     input: JSON.stringify({directory, document, environmentWire, registry, values,
-      requestId: 'unknown'}), encoding: 'utf8', timeout: 20000,
+      requestId: 'unknown'} satisfies ResumeEffectInput), encoding: 'utf8', timeout: 20000,
   });
   assert.equal(replayChild.status, 0, replayChild.stderr);
   assert.deepEqual(JSON.parse(replayChild.stdout), {
@@ -501,7 +516,7 @@ test('shared Effect start rejects expired saved admission before capture',
     let expireDuringAuthorization = false;
     let authorizationCalls = 0;
     let physicalStarts = 0;
-    const install = journal => installNodeClientEffectRun({moon,
+    const install = (journal: Journal) => installNodeClientEffectRun({moon,
       publicationControl: control, journal, now: () => clock,
       authorizeRequest: async () => ({executionContextCid: cid('a'),
         hostPolicyCid: cid('b'), createdAt, expiresAt}),
@@ -514,9 +529,9 @@ test('shared Effect start rejects expired saved admission before capture',
       },
       execute: async () => { physicalStarts++; return 'captured'; },
     });
-    const request = requestId => ({prepared, authorityScopeCid: cid('a'),
+    const request = (requestId: string): Accept => ({prepared, authorityScopeCid: cid('a'),
       requestId, namespaceId: 'namespace-a', principalId: 'caller',
-      connection: {owner: 'local'},
+      connection: {mode: 'local', owner: 'local', consentRefs: [], runners: []},
       lookupExpiresAt: '2099-01-01T00:00:00.000Z'});
     let journal = openClientRequestJournal(directory);
     let host = install(journal);
@@ -533,7 +548,7 @@ test('shared Effect start rejects expired saved admission before capture',
     assert.equal(journal.resolveDefinition(
       moon.clientProgramEffectRequestIdentity(prepared, cid('a'),
         'expired-before-start', moon.clientProgramSourceFreeInputIntentCid()),
-      {namespaceId: 'namespace-a'}, moon, control).physicalStartReserved, false);
+      {namespaceId: 'namespace-a'}, moon, control)!.physicalStartReserved, false);
     clock = '2026-09-26T00:00:01.000Z';
     authorizationCalls = 0;
     expireDuringAuthorization = true;

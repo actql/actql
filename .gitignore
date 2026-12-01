@@ -8248,6 +8248,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-effect.fixture.d.mts
 /adapters/connectors/salesforce/test/read-compute-effect.fixture.mjs
 /adapters/connectors/salesforce/test/read-compute-effect.fixture.d.mts
+/adapters/connectors/salesforce/test/effect-run.integration.test.mjs
+/adapters/connectors/salesforce/test/effect-run.integration.test.d.mts
+/adapters/connectors/salesforce/test/fixtures/resume-client-effect-run.mjs
+/adapters/connectors/salesforce/test/fixtures/resume-client-effect-run.d.mts
 /adapters/connectors/salesforce/test/read-compute-effect.embedded-child.mjs
 /adapters/connectors/salesforce/test/read-compute-effect.embedded-child.d.mts
 /adapters/connectors/salesforce/test/installed-salesforce-effect-recovery.test.mjs
