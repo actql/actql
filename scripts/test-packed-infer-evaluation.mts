@@ -16,15 +16,13 @@ await withPackedQueryEvidence({scratch: join(repository, '..', '.codex-scratch')
 async ({root, directory, run, recordTarball}) => {
   console.log(`Packed INFER evaluation evidence: ${directory}`);
   const env = {...process.env, npm_config_cache: packedNpmCache(root)};
+  const pack = (name: string) => run('npm', ['pack', '--pack-destination', root, '--json'],
+    {cwd: join(repository, 'packages', name), env, timeout: 600000});
   await packClientPackages({repository, destination: root, pack: async name => {
-    await packedClientPackage({repository, name, destination: root,
-      pack: () => run('npm', ['pack', '--pack-destination', root, '--json'],
-        {cwd: join(repository, 'packages', name), env, timeout: 600000})});
+    await packedClientPackage({repository, name, destination: root, pack: () => pack(name)});
     recordTarball(join(root, `actql-${name}-0.0.0-development.tgz`));
   }});
-  // This optional package has no runtime prepack. The five actual runtime
-  // packages above still use their normal producer and exact digest checks.
-  run('npm', ['pack', '--pack-destination', root, '--json'], {cwd: join(repository, 'packages/otel-node'), env, timeout: 60000});
+  pack('otel-node');
   const optional = join(root, 'actql-otel-node-0.0.0-development.tgz');
   recordTarball(optional);
   assert.deepEqual(checkoutState(repository), before);
