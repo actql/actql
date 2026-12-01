@@ -5561,3 +5561,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/connector-baseline-interface.test.d.mts
 /scripts/rust-interface-sources.mjs
 /scripts/rust-interface-sources.d.mts
+
+/scripts/fixtures/effectful-static-plan-vectors.mjs
+/scripts/fixtures/effectful-static-plan-vectors.d.mts
+/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.mjs
+/scripts/fixtures/external-rest/fixture-source/adapters/host-node/fixtures/installed-family-scenario.fixture.d.mts
+/scripts/fixtures/resident-effect-computation.mjs
+/scripts/fixtures/resident-effect-computation.d.mts
