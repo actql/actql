@@ -89,6 +89,24 @@ pub fn client_local_journal_installation_state(
 }
 
 ///|
+fn client_local_journal_markers_match(
+  initialization : Bytes,
+  configuration_generation : (UInt64, UInt64, Int64),
+  database : (UInt64, UInt64),
+  configuration_original : Bytes,
+  journal_original : Bytes,
+) -> Bool {
+  client_local_configuration_custody_body(
+    initialization, configuration_generation,
+  )
+  is Ok(configuration) &&
+  configuration == configuration_original &&
+  client_local_journal_custody_body(initialization, configuration, database)
+  is Ok(journal) &&
+  journal == journal_original
+}
+
+///|
 /// Select the exact adoption row for the original state directory and DB.
 /// The physical Host retains every create, write, COMMIT and return.
 pub fn select_client_local_journal_adoption(
@@ -113,31 +131,26 @@ pub fn select_client_local_journal_adoption(
     database_generation.2 < 0L {
     return Err(ChangedOriginal)
   }
-  let initialization = installation.initialization
-  guard client_local_configuration_custody_body(
-      initialization, configuration_generation,
-    )
-    is Ok(configuration) &&
-    configuration == configuration_original &&
-    client_local_journal_custody_body(
-      initialization,
-      configuration,
-      (database_generation.0, database_generation.1),
-    )
-    is Ok(journal) &&
-    journal == journal_original else {
+  guard client_local_journal_markers_match(
+    installation.initialization,
+    configuration_generation,
+    (database_generation.0, database_generation.1),
+    configuration_original,
+    journal_original,
+  ) else {
     return Err(ChangedOriginal)
   }
   let target = client_local_journal_adoption_point()
   let row : ClientJournalPhysicalExactRow = {
     namespace_name: target.key.namespace_name,
-    row: { key: target.key.key, revision: 0L, body: journal, },
+    row: { key: target.key.key, revision: 0L, body: journal_original, },
   }
   match observation {
     FirstFile(generation) if generation ==
       (database_generation.0, database_generation.1) &&
       database_generation.2 == 0L => Ok(InitializeOriginal(row))
-    RetainedMarker(body) if body == journal => Ok(ObserveRetainedOriginal(row))
+    RetainedMarker(body) if body == journal_original =>
+      Ok(ObserveRetainedOriginal(row))
     _ => Err(ChangedOriginal)
   }
 }

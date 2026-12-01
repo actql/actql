@@ -12,6 +12,10 @@ priv struct StoredPayloadRecord {
   source : StoredPayloadRecordSource
   mut saved_row : (Int64, Bytes)?
   mut saved_allocation : (Int64, Bytes, @payload.PublicationPayloadAllocation)?
+  mut saved_points : (
+    @host.ClientJournalReadPoint,
+    @host.ClientJournalReadPoint,
+  )?
   mut saved_transport_capacity : @resources.CapacityReservation?
   mut restore_invoked : Bool
   mut pending : Bool
@@ -34,21 +38,30 @@ pub fn reserve_payload_record(
   physical_copy_bytes : Int64,
 ) -> Int {
   guard selected(nonce) is Some(value) else { return -2 }
-  let source = match value.payload_requests.get(request) {
-    Some({ produced: true, request: Some(_), closing: false, publication, .. }) => {
-      guard value.publications.get(publication) is Some({ closing: false, .. }) else {
-        return -2
-      }
-      LiveRequest
-    }
-    _ => {
-      guard saved_result_export_parent(value, request, awaiting_descriptor=true)
-        is Some((parent, saved)) else {
-        return -2
-      }
-      SavedResult(parent, saved)
-    }
+  guard value.payload_requests.get(request)
+    is Some(
+      { produced: true, request: Some(_), closing: false, publication, .. }
+    ) &&
+    value.publications.get(publication) is Some({ closing: false, .. }) else {
+    return -2
   }
+  reserve_original_payload_record(
+    value,
+    request,
+    LiveRequest,
+    physical_ticket,
+    physical_copy_bytes,
+  )
+}
+
+///|
+fn reserve_original_payload_record(
+  value : Instance,
+  request : Int,
+  source : StoredPayloadRecordSource,
+  physical_ticket : Int,
+  physical_copy_bytes : Int64,
+) -> Int {
   if value.closing || value.runtime_closing {
     return -5
   }
@@ -78,6 +91,7 @@ pub fn reserve_payload_record(
     source,
     saved_row: None,
     saved_allocation: None,
+    saved_points: None,
     saved_transport_capacity: None,
     restore_invoked: false,
     pending: false,
@@ -287,10 +301,13 @@ pub fn payload_record_length(nonce : Int64, handle : Int) -> Int {
 
 ///|
 pub fn close_payload_record(nonce : Int64, handle : Int) -> Int {
-  guard selected(nonce) is Some(value) &&
-    value.payload_records.get(handle) is Some(record) else {
-    return -2
-  }
+  guard selected(nonce) is Some(value) else { return -2 }
+  close_original_payload_record(value, handle)
+}
+
+///|
+fn close_original_payload_record(value : Instance, handle : Int) -> Int {
+  guard value.payload_records.get(handle) is Some(record) else { return -2 }
   record.closing = true
   if record.pending {
     return -9

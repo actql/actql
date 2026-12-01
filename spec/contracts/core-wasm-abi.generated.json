@@ -1,5 +1,5 @@
 {
-  "abi_version": 167,
+  "abi_version": 172,
   "import_module": "actql_host",
   "imports": [
     {
@@ -230,21 +230,6 @@
       "source": {
         "path": "src/client_host_wasm/buffers.mbt",
         "symbol": "physical_input_copy"
-      }
-    },
-    {
-      "name": "journal_begin_saved_read",
-      "parameters": [
-        {
-          "name": "ticket",
-          "type": "i32",
-          "unit": "original physical callback ticket; no authority or wire identity"
-        }
-      ],
-      "result": "i32",
-      "source": {
-        "path": "src/client_host_wasm/journal_observation.mbt",
-        "symbol": "physical_journal_begin_saved_read"
       }
     },
     {
@@ -503,7 +488,7 @@
         {
           "name": "mode",
           "type": "i32",
-          "unit": "0–3 ordered rows under the selected physical Store reader"
+          "unit": "low two bits choose the original Store reader use, bit 2 selects a prepaid body pair"
         },
         {
           "name": "request_buffer",
@@ -548,12 +533,12 @@
         {
           "name": "mode",
           "type": "i32",
-          "unit": "0 Saved scope, 1 live scope, 2 live scope with stamp"
+          "unit": "0 Saved status, 1 live scope, 2 stamped live scope, 3 closed Saved phase"
         },
         {
           "name": "stamp",
           "type": "i32",
-          "unit": "borrowed wasm32 byte-buffer payload offset; mode 2 writes 40 bytes on positive return"
+          "unit": "borrowed wasm32 byte-buffer offset; mode 2 writes a 40-byte stamp, mode 3 may lend its 48-byte Publication predecessor"
         }
       ],
       "result": "i64",
@@ -1650,7 +1635,7 @@
         {
           "name": "read_mode",
           "type": "i32",
-          "unit": "0 or 1 closed transport; 2 or 3 Journal DATA only; 1 or 3 select retained installation facts"
+          "unit": "bit 0 selects retained installation facts, bit 1 Journal DATA only, bit 2 includes the verified original Journal epoch point"
         },
         {
           "name": "reader",
@@ -3119,31 +3104,6 @@
       }
     },
     {
-      "name": "actql_payload_record_read_saved_descriptor",
-      "parameters": [
-        {
-          "name": "nonce",
-          "type": "i64",
-          "unit": "positive instance nonce; identity only, not authority"
-        },
-        {
-          "name": "handle",
-          "type": "i32",
-          "unit": "same-instance payload record bound to the planned original Saved Result"
-        },
-        {
-          "name": "current",
-          "type": "i32",
-          "unit": "same-instance original handle of actql_payload_record_read_saved_descriptor.current"
-        }
-      ],
-      "result": "i64",
-      "source": {
-        "path": "src/client_host_wasm/saved_payload_record.mbt",
-        "symbol": "read_saved_payload_descriptor"
-      }
-    },
-    {
       "name": "actql_payload_record_reserve",
       "parameters": [
         {
@@ -4512,6 +4472,11 @@
           "unit": "same-instance original handle of actql_publication_commit_export_prepare_sdk_read_delivery_storage.current_configuration"
         },
         {
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "original Saved delivery clock sample in Unix milliseconds, zero on a live input with its own sample"
+        },
+        {
           "name": "maximum_scopes",
           "type": "i64",
           "unit": "positive scope count from the admitted physical Publication writer profile"
@@ -4730,6 +4695,11 @@
           "name": "current_configuration",
           "type": "i32",
           "unit": "same-instance original handle of actql_publication_commit_export_produce_sdk_delivery_lookup.current_configuration"
+        },
+        {
+          "name": "observed_at_ms",
+          "type": "i64",
+          "unit": "original Saved delivery clock sample in Unix milliseconds, zero on a live input with its own sample"
         }
       ],
       "result": "i32",
@@ -7191,6 +7161,41 @@
       "source": {
         "path": "src/client_host_wasm/native_attempt.mbt",
         "symbol": "native_attempt_started"
+      }
+    },
+    {
+      "name": "actql_submission_advance_saved_read",
+      "parameters": [
+        {
+          "name": "nonce",
+          "type": "i64",
+          "unit": "positive instance nonce; identity only, not authority"
+        },
+        {
+          "name": "handle",
+          "type": "i32",
+          "unit": "same-instance original Saved operation"
+        },
+        {
+          "name": "current",
+          "type": "i32",
+          "unit": "same original active Read, or zero for immutable planning only"
+        },
+        {
+          "name": "descriptor_ticket",
+          "type": "i32",
+          "unit": "positive original child callback ticket for payload acquisition or zero for metadata only"
+        },
+        {
+          "name": "descriptor_copy_bytes",
+          "type": "i64",
+          "unit": "charged physical capacity for the descriptor and its returned original child handle"
+        }
+      ],
+      "result": "i64",
+      "source": {
+        "path": "src/client_host_wasm/saved_result_read.mbt",
+        "symbol": "advance_saved_read_operation"
       }
     },
     {

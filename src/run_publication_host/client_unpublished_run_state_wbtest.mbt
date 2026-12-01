@@ -287,8 +287,69 @@ test "dependent Unknown requires the exact selected Entry proof" {
     0L,
     observation.key(),
   ).unwrap()
-  assert_true(retained.requires_model_proof())
-  assert_true(retained.requires_dependent_model_unknown_proof())
+  let wire = Some(original.wire())
+  let coordinates = Some((0L, Some(observation.key())))
+  let observe_failure = (_, _) => Err("wrong Model operation")
+  let untouched = Ref(0)
+  let read_unknown = (actual_attempt, actual_digest) => {
+    untouched.val += 1
+    if (actual_attempt, actual_digest) == (attempt, digest) {
+      Ok(())
+    } else {
+      Err("changed Model locator")
+    }
+  }
+  let no_proof : Result[
+    ClientSavedRunState?,
+    ClientSavedRunStateRestoreIssue[Unit],
+  ] = restore_client_saved_run_state(
+    definition,
+    9L,
+    None,
+    wire,
+    coordinates,
+    Some(retained),
+  )
+  assert_true(no_proof is Err(SavedModelProofRequired))
+  assert_true(
+    restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      Some((0L, Some("changed"))),
+      Some(retained),
+      model=Some((observe_failure, read_unknown)),
+    )
+    is Err(InvalidSavedState),
+  )
+  assert_eq(untouched.val, 0)
+  assert_true(
+    restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      coordinates,
+      Some(retained),
+      model=Some((observe_failure, (_, _) => Err("lost original Read"))),
+    )
+    is Err(SavedModelObservation("lost original Read")),
+  )
+  let restored = restore_client_saved_run_state(
+      definition,
+      9L,
+      None,
+      wire,
+      coordinates,
+      Some(retained),
+      model=Some((observe_failure, read_unknown)),
+    )
+    .unwrap()
+    .unwrap()
+  assert_eq(untouched.val, 1)
+  assert_eq(restored.control_revision, 9L)
+  assert_eq(restored.state_wire, state)
   assert_true(retained.resolve() is Err(CustodyLost))
   assert_true(
     restore_client_run_state_original(definition, original.wire())

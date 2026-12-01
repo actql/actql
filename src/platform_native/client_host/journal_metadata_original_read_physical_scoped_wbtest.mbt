@@ -33,21 +33,63 @@ impl Show for JournalMetadataFixtureDomainFailure with fn output(self, logger) {
 fn journal_metadata_original_read_fixture(
   retained_limit? : Int64 = 4194304L,
 ) -> JournalMetadataOriginalReadFixture raise {
+  let fixture = journal_metadata_original_read_resources(retained_limit)
+  fixture.original
+  .stage(@arena.HostSqlite, fn() {
+    let library = fixture.host
+      .borrow_local_host_sqlite(fixture.pair)
+      .map_err(issue => OriginalResources(issue))
+      .unwrap()
+    // The scoped runner provides an independent physical namespace per case.
+    let path = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
+      "/journal-metadata-original-read.sqlite3"
+    match library.open_database_with_custody(path, 2097152L) {
+      Ok(value) => fixture.database.val = Some(value)
+      Err(failure) => {
+        failure.retry_cleanup().unwrap()
+        return Err(CustodyLost)
+      }
+    }
+    let db = fixture.database.val.unwrap()
+    initialize_native_client_run_journal(db)
+    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+    .unwrap()
+    fixture.journal.val = Some(
+      open_native_client_run_journal(db, 256)
+      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
+      .unwrap(),
+    )
+    Ok(())
+  })
+  .unwrap()
+  fixture
+}
+
+///|
+fn journal_metadata_original_read_resources(
+  retained_limit : Int64,
+  shared_wal_bytes? : Int64 = 0L,
+  workspace? : Int64 = 1048576L,
+  read_execution_limit? : Int64 = 67108864L,
+) -> JournalMetadataOriginalReadFixture raise {
   let mib = 1048576L
+  let arena_bytes = 256L * mib
   let host = @arena.prepare_installed_arena_host(
     "0123456789012345678901234567890123456789",
     Bytes::make(32, 17),
     1L,
-    256L * mib,
+    arena_bytes,
     {
       planning_work: 4096,
       attempts: 2048,
       holdings: 1024,
       transfer_bytes: 32L * mib,
       retained_bytes: 0L,
-      execution_bytes: 256L * mib,
+      execution_bytes: arena_bytes + 2L * shared_wal_bytes,
     },
     65536L,
+    journal_shared_wal_bytes=shared_wal_bytes,
+    publication_shared_wal_bytes=shared_wal_bytes,
   ).unwrap()
   host.acquire().unwrap()
   let backing = host.borrow_backing().unwrap()
@@ -60,7 +102,7 @@ fn journal_metadata_original_read_fixture(
       holdings: 256,
       transfer_bytes: 16L * mib,
       retained_bytes: retained_limit,
-      execution_bytes: 64L * mib,
+      execution_bytes: read_execution_limit,
     })
     .unwrap() {
     @arena.PreparedDomain(value) => value
@@ -93,9 +135,9 @@ fn journal_metadata_original_read_fixture(
     .prepare_domain_original_read(read_domain, {
       bootstrap_retained: 65536L,
       bootstrap_execution: 65536L,
-      workspace_execution: mib,
+      workspace_execution: workspace,
       read_retained: 65536L,
-      read_execution: mib,
+      read_execution: workspace,
     })
     .unwrap() {
     @arena.ReadyOriginalRead(value) => value
@@ -111,7 +153,8 @@ fn journal_metadata_original_read_fixture(
       fail("metadata selected SQLite component pending")
   }
   let pair = host.bind_local_host_resources(read, sqlite).unwrap()
-  host.prepare_local_host_read_consumer(pair, 65536L, mib).unwrap() |> ignore
+  host.prepare_local_host_read_consumer(pair, 65536L, workspace).unwrap()
+  |> ignore
   let original : NativeLocalJournalOriginalResources = {
     host,
     pair,
@@ -124,37 +167,6 @@ fn journal_metadata_original_read_fixture(
   }
   let database : Ref[@sqlite.Database?] = Ref(None)
   let journal : Ref[NativeClientRunJournal?] = Ref(None)
-  original
-  .stage(@arena.HostSqlite, fn() {
-    let library = host
-      .borrow_local_host_sqlite(pair)
-      .map_err(issue => OriginalResources(issue))
-      .unwrap()
-    // This fixture installs a fresh one-shot journal schema. The scoped runner
-    // issues this private physical namespace per case, even when the legacy
-    // SQLite input namespace is shared by adjacent cases.
-    let path = @env.get_env_var("ACTQL_TEST_INSTALLED_PROCESS_ROOT").unwrap() +
-      "/journal-metadata-original-read.sqlite3"
-    match library.open_database_with_custody(path, 2097152L) {
-      Ok(value) => database.val = Some(value)
-      Err(failure) => {
-        // A failed open stays an actual failed setup, never an executed case.
-        failure.retry_cleanup().unwrap()
-        return Err(CustodyLost)
-      }
-    }
-    let db = database.val.unwrap()
-    initialize_native_client_run_journal(db)
-    .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-    .unwrap()
-    journal.val = Some(
-      open_native_client_run_journal(db, 256)
-      .map_err(issue => NativeLocalAdoptionIssue::Journal(issue))
-      .unwrap(),
-    )
-    Ok(())
-  })
-  .unwrap()
   { host, read_domain, sqlite_domain, read, pair, original, database, journal, }
 }
 

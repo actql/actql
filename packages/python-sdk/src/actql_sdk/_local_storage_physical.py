@@ -72,6 +72,11 @@ _SCAN_NAME_SQL = {
 
 _PHYSICAL_BODY_CONTROL = 16
 _PHYSICAL_BODY_SLOT = 32
+_PHYSICAL_BODY_UNFUNDED_REPLY = pack('<IIq', 3, 0, _PHYSICAL_BODY_CONTROL)
+
+
+class _PhysicalBodyWindowUnfunded(Exception):
+    """The selected transfer would exceed the original physical Read budget."""
 
 def _encode_physical_body_batch(
         rows: list[tuple[object, ...]] | None, keys: tuple[bytes, ...], capacity: int,
@@ -124,7 +129,7 @@ def _encode_physical_body_batch(
 # The Common physical response has a fixed control (16 bytes) and a
 # positional slot (32 bytes). Only present prefix members carry key and body.
 @cache
-def _physical_body_batch_sql(count: int, guards: int) -> str:
+def _physical_body_batch_sql(count: int, guards: int, *, prepaid: bool) -> str:
     requested = ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
     if guards:
         expected = ', '.join('(?, ?, ?, ?)' for _ in range(guards))
@@ -141,23 +146,41 @@ def _physical_body_batch_sql(count: int, guards: int) -> str:
             )"""
     else:
         source = 'source AS (SELECT 1 AS matches)'
-    return f"""WITH {source}, requested(ordinal, namespace, record_key, body_limit, key_bytes) AS (VALUES {requested}),
-        headers AS MATERIALIZED (
-            SELECT ordinal, requested.namespace, requested.record_key, key_bytes, stored.revision,
-                CASE WHEN typeof(stored.body) = 'blob' THEN length(stored.body) END AS extent,
-                CASE WHEN stored.record_key IS NULL THEN 0
-                     WHEN typeof(stored.revision) <> 'integer' OR stored.revision < 0
-                        OR typeof(stored.body) <> 'blob' THEN 2
-                     WHEN length(stored.body) > body_limit THEN 3
-                     ELSE 1 END AS status
-            FROM (SELECT 1 FROM source WHERE matches = 1)
-            CROSS JOIN requested
-            LEFT JOIN main.actql_records AS stored
-              ON stored.namespace = requested.namespace AND stored.record_key = requested.record_key
+    usable = "typeof(stored.revision) = 'integer' AND stored.revision >= 0 AND typeof(stored.body) = 'blob'"
+    point = f"""requested.ordinal, requested.namespace, requested.record_key, requested.key_bytes, stored.revision,
+        CASE WHEN typeof(stored.body) = 'blob' THEN length(stored.body) END AS extent,
+        CASE WHEN stored.record_key IS NULL THEN 0
+             WHEN NOT ({usable}) THEN 2
+             WHEN length(stored.body) > body_limit THEN 3
+             ELSE 1 END AS status"""
+    lookup = """LEFT JOIN main.actql_records AS stored
+        ON stored.namespace = requested.namespace AND stored.record_key = requested.record_key"""
+    if prepaid:
+        # Enter the next point only after this one admits its geometry. The
+        # paid worst case lets this same cursor provide the body immediately.
+        observed = f"""walk(ordinal, namespace, record_key, key_bytes, revision, extent, status, body) AS (
+            SELECT -1, NULL, NULL, NULL, NULL, NULL, 0, NULL FROM source WHERE matches = 1
+            UNION ALL
+            SELECT {point}, CASE WHEN {usable} AND length(stored.body) <= body_limit THEN stored.body END
+            FROM walk CROSS JOIN requested ON requested.ordinal = walk.ordinal + 1
+            {lookup}
+            WHERE walk.status < 2
+        ), prefix AS MATERIALIZED (SELECT * FROM walk WHERE ordinal >= 0)"""
+        body = 'prefix.body'
+    else:
+        observed = f"""headers AS MATERIALIZED (
+            SELECT {point}
+            FROM (SELECT 1 FROM source WHERE matches = 1) CROSS JOIN requested
+            {lookup}
         ), prefix AS MATERIALIZED (
             SELECT * FROM headers
             WHERE ordinal <= COALESCE((SELECT MIN(ordinal) FROM headers WHERE status >= 2), {count - 1})
-        ), geometry AS (
+        )"""
+        body = """(SELECT body FROM main.actql_records AS original
+                   WHERE original.namespace = prefix.namespace AND original.record_key = prefix.record_key)"""
+    cte = 'WITH RECURSIVE' if prepaid else 'WITH'
+    return f"""{cte} {source}, requested(ordinal, namespace, record_key, body_limit, key_bytes) AS (VALUES {requested}),
+        {observed}, geometry AS (
             SELECT 16 + COALESCE(SUM(32 + CASE WHEN status = 1 THEN key_bytes + extent ELSE 0 END), 0)
                 AS required, COALESCE(SUM(CASE WHEN status = 1 THEN extent ELSE 0 END), 0)
                 AS payload_bytes FROM prefix
@@ -166,33 +189,33 @@ def _physical_body_batch_sql(count: int, guards: int) -> str:
                 CASE WHEN status = 1 THEN revision END AS revision,
                 CASE WHEN status = 1 THEN extent END AS extent,
                 required,
-                CASE WHEN status = 1 AND required <= ? AND payload_bytes <= ?
-                    THEN (SELECT body FROM main.actql_records AS original
-                          WHERE original.namespace = prefix.namespace AND original.record_key = prefix.record_key)
-                END AS body
+                CASE WHEN status = 1 AND required <= ? AND payload_bytes <= ? THEN {body} END AS body
             FROM prefix CROSS JOIN geometry
         )
         SELECT matches, ordinal, status, revision, extent, required, body
         FROM source LEFT JOIN response ON matches = 1 ORDER BY ordinal"""
 
 
+_ORIGINAL_FENCE_DIFFERENCE = """CASE
+    WHEN stored.record_key IS NULL THEN 'changed'
+    WHEN typeof(stored.revision) != 'integer' OR stored.revision < 0
+        OR typeof(stored.body) != 'blob' OR length(stored.body) > {maximum} THEN 'malformed'
+    WHEN stored.revision != expected.revision OR stored.body != expected.body THEN 'changed'
+END"""
+
+
 _ORIGINAL_FENCE_SQL = tuple(
     """WITH expected(ordinal, namespace, record_key, revision, body) AS (VALUES """
     + ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
-    + """)
-        SELECT CASE
-            WHEN stored.record_key IS NULL THEN 'changed'
-            WHEN typeof(stored.revision) != 'integer' OR stored.revision < 0
-                OR typeof(stored.body) != 'blob' OR length(stored.body) > ? THEN 'malformed'
-            WHEN stored.revision != expected.revision
-                OR stored.body != expected.body THEN 'changed'
-        END AS difference
+    + f""")
+        SELECT {_ORIGINAL_FENCE_DIFFERENCE.format(maximum="?")} AS difference
         FROM expected
         LEFT JOIN main.actql_records AS stored
           ON stored.namespace = expected.namespace AND stored.record_key = expected.record_key
         WHERE difference IS NOT NULL ORDER BY expected.ordinal LIMIT 1"""
     for count in range(1, _PUBLICATION_FENCE_BATCH + 1)
 )
+
 
 # The held sealed row and its reservation are one physical comparison.
 # Keep reservation refusal ahead of payload decoding at the same ordinal.
@@ -222,20 +245,60 @@ _RESERVED_PAYLOAD_FENCE_SQL = tuple(
 )
 
 
-# Known-row equality and namespace completeness belong to one SQLite snapshot.
-# A bounded count detects an extra member without copying any member BLOB.
+# The bounded namespace scans compare the admitted originals during their
+# first access. Only ordinals outside the scans need an independent point
+# comparison, including a selected row beyond an unexpected prefix.
+_INSTALLATION_FENCE_DIFFERENCE = _ORIGINAL_FENCE_DIFFERENCE.format(
+    maximum='(SELECT max_body FROM limits)')
 _INSTALLATION_FENCE_SQL = tuple(
-    f"""WITH observed AS MATERIALIZED (SELECT ({metadata}) AS difference)
-        SELECT difference,
-          CASE WHEN difference IS NULL THEN
-            (SELECT count(*) FROM (SELECT record_key FROM main.actql_records
-                WHERE namespace = ? AND record_key >= ? LIMIT 2)) = 1
-            AND (SELECT count(*) FROM (SELECT record_key FROM main.actql_records
-                WHERE namespace = ? AND record_key >= ? LIMIT ?)) = ?
-          ELSE 0 END
-        FROM observed"""
-    for metadata in _ORIGINAL_FENCE_SQL[:_METADATA_FENCE_KEYS]
+    """WITH expected(ordinal, namespace, record_key, revision, body) AS (VALUES """
+    + ', '.join(f'({ordinal}, ?, ?, ?, ?)' for ordinal in range(count))
+    + f"""),
+        limits(max_body, adoption_namespace, adoption_start,
+               settings_namespace, settings_start, settings_limit, settings_count) AS (VALUES (?, ?, ?, ?, ?, ?, ?)),
+        adoption AS MATERIALIZED (
+            SELECT expected.ordinal,
+                CASE WHEN expected.ordinal IS NOT NULL THEN {_INSTALLATION_FENCE_DIFFERENCE} END AS difference
+            FROM main.actql_records AS stored
+            LEFT JOIN expected ON expected.namespace = stored.namespace AND expected.record_key = stored.record_key
+            WHERE stored.namespace = (SELECT adoption_namespace FROM limits)
+                AND stored.record_key >= (SELECT adoption_start FROM limits)
+            ORDER BY stored.record_key COLLATE BINARY LIMIT 2
+        ),
+        settings AS MATERIALIZED (
+            SELECT expected.ordinal,
+                CASE WHEN expected.ordinal IS NOT NULL THEN {_INSTALLATION_FENCE_DIFFERENCE} END AS difference
+            FROM main.actql_records AS stored
+            LEFT JOIN expected ON expected.namespace = stored.namespace AND expected.record_key = stored.record_key
+            WHERE stored.namespace = (SELECT settings_namespace FROM limits)
+                AND stored.record_key >= (SELECT settings_start FROM limits)
+            ORDER BY stored.record_key COLLATE BINARY LIMIT (SELECT settings_limit FROM limits)
+        ),
+        remaining AS MATERIALIZED (
+            SELECT * FROM expected
+            WHERE ordinal NOT IN (SELECT ordinal FROM adoption WHERE ordinal IS NOT NULL)
+                AND ordinal NOT IN (SELECT ordinal FROM settings WHERE ordinal IS NOT NULL)
+        ),
+        differences AS (
+            SELECT ordinal, difference FROM adoption
+            UNION ALL SELECT ordinal, difference FROM settings
+            UNION ALL
+            SELECT expected.ordinal, {_INSTALLATION_FENCE_DIFFERENCE} AS difference
+            FROM remaining AS expected
+            LEFT JOIN main.actql_records AS stored
+                ON stored.namespace = expected.namespace AND stored.record_key = expected.record_key
+        ),
+        observed AS MATERIALIZED (
+            SELECT (SELECT difference FROM differences WHERE difference IS NOT NULL
+                    ORDER BY ordinal LIMIT 1) AS difference
+        )
+        SELECT difference, CASE WHEN difference IS NULL THEN
+            (SELECT count(*) FROM adoption) = 1
+            AND (SELECT count(*) FROM settings) = (SELECT settings_count FROM limits)
+        ELSE 0 END FROM observed"""
+    for count in range(1, _METADATA_FENCE_KEYS + 1)
 )
+
 
 # Compare the ordered bounded key prefix without returning any member BLOB.
 # The extra ordinal distinguishes an unexpected trailing row from a mismatch.
@@ -722,16 +785,25 @@ class _SQLiteByteDatabase:
     def read_body_batch(
             self, guards: tuple[tuple[str, int, bytes | bytearray], ...],
             targets: tuple[tuple[str, int, int], ...], capacity: int, *, body_capacity: int | None = None,
+            prepaid: bool = False,
     ) -> list[tuple[object, ...]] | None:
         """Observe exact guards and the ordered bounded response in one read."""
         if (not self._connection.in_transaction
                 or not 0 < len(targets) <= _STAGED_DELIVERY_BODY_BUNDLE_KEYS
                 or len(guards) > _TARGET_READ_KEYS):
             raise ValueError('Invalid original Local physical body batch')
-        binds = (*_record_parameters(guards), *_record_parameters(targets), capacity,
-                 capacity if body_capacity is None else body_capacity)
+        body_capacity = capacity if body_capacity is None else body_capacity
+        if prepaid:
+            if len(targets) != 2 or guards:
+                raise ValueError('Invalid original Local prepaid body targets')
+            payload_bound = sum(limit for _, limit, _ in targets)
+            response_bound = _PHYSICAL_BODY_CONTROL + 2 * _PHYSICAL_BODY_SLOT + payload_bound
+            response_bound += sum(key_bytes for _, _, key_bytes in targets)
+            if payload_bound > body_capacity or response_bound > capacity:
+                raise _PhysicalBodyWindowUnfunded
+        binds = (*_record_parameters(guards), *_record_parameters(targets), capacity, body_capacity)
         rows = self._connection.execute(
-            _physical_body_batch_sql(len(targets), len(guards)), binds).fetchall()
+            _physical_body_batch_sql(len(targets), len(guards), prepaid=prepaid), binds).fetchall()
         if rows == [(0, None, None, None, None, None, None)]:
             return None
         if (not rows or len(rows) > len(targets)

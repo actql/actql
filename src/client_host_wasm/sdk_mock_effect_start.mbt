@@ -278,7 +278,8 @@ fn prepare_mock_effect_start(
     Ok(step) => step
     Err(_) if refused.val => return Err(-4)
     Err(Observation(_)) => return Err(-32)
-    Err(InvalidOriginal | ForeignRun | ChangedIntent) => return Err(-35)
+    Err(InvalidOriginal | ForeignRun | ChangedIntent | RequestCancelled) =>
+      return Err(-35)
     Err(CapacityExceeded) => return Err(-4)
     Err(Encoding(_)) => return Err(-34)
   }

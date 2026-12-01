@@ -103,7 +103,7 @@ test "explicit legacy migration preserves arbitrary Run and permits the next new
         authority, scope, "legacy-arbitrary-run",
       )
     })
-    is Err(RunIdIndexIncomplete),
+    is Ok(None),
   )
   let calls : Array[String] = []
   let access = journal_test_operation_access(database, calls)

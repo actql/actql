@@ -30,6 +30,25 @@ export function selectLocalNodeReadClock(moon: unknown, authorizedAt: string) {
 type JournalWord64Domain = 'i64' | 'u64';
 type JournalWord64 = readonly [low: number, high: number];
 
+export type PublicationCapacity = Readonly<{requiredBytes: number; objectCount: number; maxObjectBytes: number}>;
+type Extent = Readonly<{bytes: bigint; objects: bigint}>;
+type PublicationCapacityLimit = Extent & Readonly<{maxObjectBytes: number}>;
+export type PublicationCapacityFits = (used: Extent, reserved: Extent,
+  needed: PublicationCapacity, limit: PublicationCapacityLimit) => boolean;
+
+export function checkNodePublicationCapacity(moon: unknown, ...[used, reserved, needed, limit]:
+  Parameters<PublicationCapacityFits>): boolean {
+  const runtime = moon as Readonly<{clientPublicationCapacityFits(values: readonly bigint[]): unknown}>;
+  if (typeof runtime?.clientPublicationCapacityFits !== 'function') {
+    throw new TypeError('PublicationCapacityCommonUnavailable');
+  }
+  const values = [used.bytes, used.objects, reserved.bytes, reserved.objects,
+    BigInt(needed.requiredBytes), BigInt(needed.objectCount), limit.bytes, limit.objects,
+    BigInt(needed.maxObjectBytes), BigInt(limit.maxObjectBytes)];
+  return values.every(value => BigInt.asIntN(64, value) === value) &&
+    runtime.clientPublicationCapacityFits(values) === true;
+}
+
 // The Common JS bridge exposes each word as an exact unsigned Number.
 // Keep the scalar as BigInt on the Node side, including at SQLite.
 export function decodeJournalWord64(low: number, high: number, domain: JournalWord64Domain): bigint {
@@ -323,58 +342,6 @@ export function bindDeliveryStoragePoints(
         original.header, fundBody);
     },
   });
-}
-
-type NodeSavedRunReference = Readonly<{namespaceId: string; authorityScopeCid: string; runDefinitionCid: string}>;
-type NodeSavedRunRowRead = (
-  namespace: string, key: string,
-  material: (key: string, low: number, high: number, body: Uint8Array) => unknown,
-  missing: unknown,
-) => unknown;
-declare const nodeSavedRunInspection: unique symbol;
-type NodeSavedRunInspection = Readonly<{[nodeSavedRunInspection]: true}>;
-declare const nodeSavedRunSnapshot: unique symbol;
-type NodeSavedRunSnapshot = Readonly<{[nodeSavedRunSnapshot]: true}>;
-type NodeSavedRunInspector = (row: NodeSavedRunInspection) => unknown;
-type NodeSavedRunRuntime = Readonly<{
-  clientReadJournalSavedRunOriginal(
-    namespaceId: string, authorityScopeCid: string, runDefinitionCid: string,
-    read: NodeSavedRunRowRead, inspect: NodeSavedRunInspector, current: () => boolean,
-  ): unknown;
-}>;
-
-// Saved borrows the same Common generation as the selected Store's writer.
-// Current belongs to the existing named Result operation after its external
-// authority decision. The row loan ends with this synchronous read.
-export function bindNodeSavedRunOriginal(
-  moon: unknown,
-  journal: Pick<DeliveryPlanStore, 'read'>,
-  inspect: NodeSavedRunInspector,
-  fundBody: FundJournalBody,
-) {
-  const runtime = moon as NodeSavedRunRuntime;
-  if (typeof runtime?.clientReadJournalSavedRunOriginal !== 'function') {
-    throw new TypeError('NodeSavedRunOriginalUnavailable');
-  }
-  return (reference: NodeSavedRunReference, current: () => boolean) => {
-    const authorized = () => current() === true;
-    if (!authorized()) throw new Error('NodeSavedRunCurrentRefused');
-    return journal.read((rows, stamp) => {
-      const point = bindDeliveryStoragePoints(rows, fundBody);
-      const read: NodeSavedRunRowRead = (namespace_name, key, material, missing) => {
-        const target = {namespace_name, key};
-        const header = point.observe_header(target);
-        if (header === undefined) return missing;
-        const row = point.read_exact_body(target, header);
-        return material(row.key, ...row.revision, row.body);
-      };
-      const original = checked(runtime.clientReadJournalSavedRunOriginal(
-        reference.namespaceId, reference.authorityScopeCid, reference.runDefinitionCid, read, inspect, authorized,
-      ));
-      if (typeof original !== 'object' || original === null) throw new TypeError('InvalidNodeSavedRunOriginal');
-      return Object.freeze({stamp, original: original as NodeSavedRunSnapshot});
-    });
-  };
 }
 
 // Called inside the supplied Store's current write transaction. Returned

@@ -8,7 +8,7 @@ priv enum ClientJournalFactState {
 ///|
 priv enum ClientJournalCheckedInstallationRows {
   ReturnedInstallationRows(ClientLocalJournalInstallationOriginal)
-  EnteredInstallationRows(ClientLocalJournalInstallationOriginal, Int64)
+  EnteredInstallationRows(ClientLocalJournalInstallationOriginal, Int64, Bool)
 }
 
 ///|
@@ -195,6 +195,28 @@ pub fn ClientJournalOriginalDataStamp::same_original_data(
 }
 
 ///|
+/// Verify the entered reader and completed predecessor recorded at admission.
+pub fn ClientJournalOriginalDataStamp::matches_read_return(
+  self : ClientJournalOriginalDataStamp,
+  reader : Int64,
+  returned : Int64,
+) -> Bool {
+  self.is_current() &&
+  self.owner.read_return is Some(loan) &&
+  loan.entered == reader &&
+  loan.returned == returned
+}
+
+///|
+/// A Journal and Publication pair must come from distinct database files.
+pub fn ClientJournalOriginalDataStamp::same_physical_database(
+  self : ClientJournalOriginalDataStamp,
+  other : ClientJournalOriginalDataStamp,
+) -> Bool {
+  self.owner.connection.database == other.owner.connection.database
+}
+
+///|
 /// A complete installation verification belongs to the already selected
 /// original in this Store generation. Callers still check live authorization.
 pub fn ClientJournalOriginalDataStamp::installation_rows_current(
@@ -226,7 +248,9 @@ pub fn ClientJournalOriginalDataStamp::retain_installation_rows_after_return(
 ///|
 /// Reuse complete installation membership in the exact active read, or from
 /// the exact earlier read whose physical return the adapter confirmed. The
-/// proof carries data correspondence. Callers still check authorization and time.
+/// proof carries data correspondence. With an epoch fence it also requires
+/// the original physical epoch point to have been verified in that Read.
+/// Callers still check authorization and time.
 pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
   self : ClientJournalOriginalDataStamp,
   installation : ClientLocalJournalInstallationOriginal,
@@ -234,14 +258,16 @@ pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
   returned : Int64,
   observe : () -> Result[Unit, E],
   lost : E,
+  epoch_pinned? : Bool = false,
 ) -> Result[Unit, E] {
   guard reader > 0L && returned >= 0L && returned < reader && self.is_current() else {
     return Err(lost)
   }
   let proved = if self.owner.checked_installation_rows
-    is Some(EnteredInstallationRows(original, origin)) {
+    is Some(EnteredInstallationRows(original, origin, original_epoch_pinned)) {
     physical_equal(original, installation) &&
-    (origin == reader || origin == returned)
+    (origin == reader || origin == returned) &&
+    (!epoch_pinned || original_epoch_pinned)
   } else {
     false
   }
@@ -251,7 +277,7 @@ pub fn[E] ClientJournalOriginalDataStamp::observe_installation_rows_in_read(
       return Err(lost)
     }
     self.owner.checked_installation_rows = Some(
-      EnteredInstallationRows(installation, reader),
+      EnteredInstallationRows(installation, reader, epoch_pinned),
     )
     Ok(())
   })

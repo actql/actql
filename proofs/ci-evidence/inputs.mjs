@@ -16,8 +16,27 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: '3090ab94831260dba3f0e43efe7da2edfc3130808f5dd24ecbd98311be4476c5',
-  previousAuthoredDigest: '00d44ae289d9920d2e5d810053f5bbcfb92d60f339608915ce374b4b2e3beb4c',
+  authoredDigest: '8e979337bcd0942646a5197cceb6b3aeb8aa23f98322ebc6e2210192b83442f5',
+  previousAuthoredDigests: Object.freeze([
+    '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
+    'e39f412d59f983ba637ed27eff307a06d49dbaf2e5a1efd661a646f0a85a9d16',
+    'fd761c32b7c8867f9239632f705013a0f4f2f6d41b6dff39911bdacae833c503',
+    '6223aaae0c1f23cde4d33a07de07f5af45347bf67f1efadf541c83a261a954d4',
+    'd844698ca50af4fc73a17dbbb7accf3781252e6f80d1d0c52df738deb34fc4e7',
+    '2c5857eeb517becf79294cd11d0010aa0bf7ec27c060a5fba59169e1483920e4',
+    'ed6ad66c9b97a16f13649d5269b8243c2e8eadddfe4b229c513bec5bd6b1a774',
+    '7901348b0f034f0245067ffa6ea365883c869b92776397154425cb8844307464',
+    '97963eda62bd8157a3dc6813dd6de68e15387b31b86c0107a0e437d86279bcd6',
+    '9ac40a067683d213bc8d87c24da2ff79bf7f28081dcd3075bc6574375351549b',
+    '1af5af72a87470e0ebf7914372bf3b093567f8df920aca91a558508c4a2df392',
+    '5f54d3936bb997c4a195ac328b1188eef206b67b829313694be3493adf2712f0',
+    'a1ce1940cedce09c4d2f357409099ab49170c9c474db91d1d33a27874944210b',
+    '81390a6c193290901c63e87d5e45927bad5388c61a22918fea9c199ece908926',
+    '355b5e844b975228118407832a0845fc7a423656a0782d01febe1451b6bce6d3',
+    '191766bd6ea7f68f4de3da76f21d3aa32741ebdff441815a5ef9fa1fbea11567',
+    '3090ab94831260dba3f0e43efe7da2edfc3130808f5dd24ecbd98311be4476c5',
+    '00d44ae289d9920d2e5d810053f5bbcfb92d60f339608915ce374b4b2e3beb4c',
+  ]),
   preTypedRunnerDigest: '78e51eef02e37de40f4188068a47e3e61c1f5ce399bbc6345e854e53073b3d35',
   digest: 'e5b055d7c80869c1e24a66521a3eb9cbf48f5e0c3433f172fadcc142a152bd3f',
   preTypedExecutorDigest: '3c9f611d8d88c6fa834cda5ca6deb4cbc797e572b17061e470c065afd9f647d5',
@@ -51,6 +70,14 @@ const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(va
 const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.test(value) &&
   !value.startsWith('/') && !value.split('/').some(part => ['', '.', '..'].includes(part));
 const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
+export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
+export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
+export const mutationObservationRuntime = 'proofs/ci-evidence/mutation-observation.mjs';
+export const mutationObservationOriginal = 'proofs/ci-evidence/mutation-observation.mts';
+export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
+export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
+export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
+export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -60,15 +87,15 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
   'proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/run.mjs',
   'proofs/ci-evidence/package-configurations.mjs',
   'proofs/ci-evidence/isolated-contract.mjs',
-  'proofs/ci-evidence/receipts.mjs', 'proofs/ci-evidence/check.mjs',
+  'proofs/ci-evidence/receipts.mjs', planCheckerRuntime,
   'proofs/ci-evidence/applications.mjs',
   'proofs/ci-evidence/acceptance.mjs', 'proofs/ci-evidence/acquisition.mjs',
   'proofs/ci-evidence/plan.mjs',
   'proofs/ci-evidence/isolation.mjs', 'proofs/ci-evidence/isolated-mutations.mjs',
   'proofs/ci-evidence/isolated-runtime.mjs', 'proofs/ci-evidence/isolated-execution.mjs',
-  'proofs/ci-evidence/mutation-inventory.mjs',
-  'proofs/ci-evidence/mutation-observation.mjs',
-  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', 'proofs/ci-evidence/transport.mjs', 'proofs/ci-evidence/final.mjs',
+  mutationInventoryRuntime,
+  mutationObservationRuntime,
+  'proofs/ci-evidence/runtime.mjs', 'proofs/ci-evidence/collect.mjs', proofOriginTransportRuntime, 'proofs/ci-evidence/final.mjs',
   'proofs/ci-evidence/cli.mjs',
   'proofs/ci-evidence/Reuse.lean', 'proofs/ci-evidence/Claims.lean',
   'package.json', 'package-lock.json',
@@ -83,11 +110,19 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 // original path and key. Never bind a checkout's untracked emitted bytes.
 const migratedTooling = new Map([
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
+  [mutationInventoryRuntime, mutationInventoryOriginal],
+  [mutationObservationRuntime, mutationObservationOriginal],
+  [planCheckerRuntime, planCheckerOriginal],
+  [proofOriginTransportRuntime, proofOriginTransportOriginal],
+  ['proofs/events-bridge/check.mjs', 'proofs/events-bridge/check.mts'],
+  ['proofs/events-bridge/observations.mjs', 'proofs/events-bridge/observations.mts'],
   ['scripts/test-execution.mjs', 'scripts/test-execution.mts'],
   ['scripts/packed-query-evidence.mjs', 'scripts/packed-query-evidence.mts'],
   ['scripts/ci-artifact-reader.mjs', 'scripts/ci-artifact-reader.mts'],
   ['scripts/ci-main-base.mjs', 'scripts/ci-main-base.mts'],
   ['scripts/ci-targets.mjs', 'scripts/ci-targets.mts'],
+  ['scripts/setup-moonbit.mjs', 'scripts/setup-moonbit.mts'],
+  ['scripts/moonbit-installation.mjs', 'scripts/moonbit-installation.mts'],
 ]);
 export const typescriptPreparationInputs = Object.freeze([
   'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts',
@@ -431,7 +466,7 @@ function buildActionInputs({tree, revision, action, runtime}) {
     'execute.mts', 'execute.test.mts', 'execution-original.mts', 'executor-close.test.mts', 'fixture.mts', 'fixture.test.mts',
   ].some(path => tree.entries.has(pipelineRoot + path));
   const allTyped = pipelineBoundaries.every(({authoredPath}) => tree.entries.has(authoredPath));
-  for (const {path, digest, authoredPath, authoredDigest, previousAuthoredDigest, legacyDigest,
+  for (const {path, digest, authoredPath, authoredDigest, previousAuthoredDigests = [], legacyDigest,
     preResourceDigest, preTypedPlanDigest,
     preTypedExecutionDigest, preTypedWorkspaceDigest, preTypedExecutorDigest, preTypedRunnerDigest} of pipelineBoundaries) {
     const typed = authoredPath && tree.entries.has(authoredPath);
@@ -441,7 +476,7 @@ function buildActionInputs({tree, revision, action, runtime}) {
     if (typed) {
       const declaration = authoredPath.slice(0, -4) + '.d.mts';
       const expected = preTypedRunnerDigest && !allTyped ? preTypedRunnerDigest : authoredDigest;
-      const reviewedPrevious = allTyped && actual === previousAuthoredDigest;
+      const reviewedPrevious = allTyped && previousAuthoredDigests.includes(actual);
       if ((actual !== expected && !reviewedPrevious) || tree.entries.has(declaration))
         unresolved.add('unreviewed pipeline inventory import/effect boundary');
       continue;
@@ -462,7 +497,10 @@ function buildActionInputs({tree, revision, action, runtime}) {
   function bridgeInputs() {
     listing('proofs/events-bridge', true);
     for (const file of ['Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean',
-      'lean-toolchain', 'check.mjs']) add(`proofs/events-bridge/${file}`);
+      'lean-toolchain']) add(`proofs/events-bridge/${file}`);
+    const tooling = proofToolingInputs(tree, ['proofs/events-bridge/check.mjs']);
+    tooling.paths.forEach(add);
+    tooling.unresolved.forEach(reason => unresolved.add(reason));
   }
   // The descriptor is hashed separately, so adding a registered provider
   // cannot reuse evidence solely by copying an old requested scope.

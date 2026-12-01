@@ -266,3 +266,60 @@ test "retained product settings are selected by the original manifest and adopti
   select(["environment.json", "runtime.json"], None, 0, 0)
   select(["config.json", "environment.json"], None, 0, 0)
 }
+
+///|
+test "interrupted installation requires the exact empty owned Journal and both custody markers" {
+  let account_original = initialization_fixture_account()
+  let account = @authorization.admit_account_configuration_json(
+    @utf8.decode(account_original),
+  ).unwrap()
+  let physical = initialization_fixture_physical()
+  let initialization = client_local_initialization_body(
+    account, account_original, b"selected settings", physical,
+  ).unwrap()
+  let configuration_generation = (
+    9UL,
+    10UL,
+    account_original.length().to_int64(),
+  )
+  let configuration = client_local_configuration_custody_body(
+    initialization, configuration_generation,
+  ).unwrap()
+  let journal = client_local_journal_custody_body(
+    initialization,
+    configuration,
+    (11UL, 12UL),
+  ).unwrap()
+  let markers : ClientLocalRetainedJournalMarkers = {
+    state_identity: physical.root,
+    configuration_generation,
+    database_generation: (11UL, 12UL, 0L),
+    configuration,
+    journal,
+  }
+  let interrupted = (markers, marker) => {
+    client_local_retained_journal_initialization_interrupted(
+      account, account_original, physical, initialization, markers, marker,
+    )
+  }
+  assert_true(interrupted(markers, journal))
+  assert_false(
+    interrupted({ ..markers, database_generation: (11UL, 12UL, 1L), }, journal),
+  )
+  assert_false(
+    interrupted({ ..markers, database_generation: (11UL, 13UL, 0L), }, journal),
+  )
+  assert_false(
+    interrupted(
+      {
+        ..markers,
+        configuration_generation: (9UL, 11UL, configuration_generation.2),
+      },
+      journal,
+    ),
+  )
+  assert_false(interrupted({ ..markers, state_identity: (1UL, 1UL), }, journal))
+  assert_false(interrupted(markers, journal + b"\n"))
+  let foreign = journal + b"\n"
+  assert_false(interrupted({ ..markers, journal: foreign, }, foreign))
+}
