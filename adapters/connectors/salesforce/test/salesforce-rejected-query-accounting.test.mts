@@ -2,6 +2,8 @@
 // transport and accounting ports. No nominal Core, RowRun, Account or HTTPS
 // acceptance is inferred from these callback-boundary cases.
 import assert from 'node:assert/strict';
+import type {FunctionDeclaration} from 'acorn';
+import type {bindInstalledSourceConstruction} from '../../../host-node/installed-host-services.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import test from 'node:test';
 import {createInstalledRowSourceAcquisition} from '../../../host-node/installed-row-source-acquisition.mjs';
@@ -25,24 +27,42 @@ import {installedConnectors} from
 import {createInstalledConnectorTable} from
   '../../../host-node/installed-connectors.mjs';
 
+type AcquisitionPorts = Parameters<typeof createInstalledRowSourceAcquisition>[0];
+type AcquisitionOpen = Parameters<ReturnType<typeof createInstalledRowSourceAcquisition>['open']>[0];
+type QueryOptions = Parameters<typeof readSalesforceQuery>[0];
+type ManagedQueryOptions = Parameters<typeof readSalesforceManagedQuery>[0];
+type SequenceOptions = NonNullable<Parameters<typeof prepareSalesforceSourceReadSequence>[0]>;
+type CurrentResponseQuote = Parameters<NonNullable<SequenceOptions['currentResponseCapacity']>>[0];
+type Construction = ReturnType<typeof bindInstalledSourceConstruction>;
+type BodyResponse = {accepted: boolean; statusCode: number; body: Buffer};
+type Accounting = (original: {response: BodyResponse; events: string[]}) => unknown;
+type Quantity = Readonly<{retained: bigint; execution: bigint}>;
+type RowRecord = Readonly<{providerReader: unknown; limits: Record<string, number>;
+  publicationSurface: readonly string[]; projectSite(): {referenceCurrent: unknown};
+  prepareRead(input: object): Promise<Record<string, unknown>>}>;
+type ImplementationInput = {limits: Record<string, number>; readSequenceConstruction:
+  {capacity: unknown; originalLimits: object; sequence: unknown}};
+type PreparedSite = Awaited<ReturnType<Construction['openSpecializedSite']>> &
+  {authorization: {assertConfigurationCurrent(): unknown}};
+
 const operation = 'salesforce:query:read';
 const path = '/services/data/v62.0/query?q=SELECT%20Id%20FROM%20Account';
 // Explicit pinned-compiler Result port, not an opaque-value issuer or ABI test.
-const ok = value => ({$tag: 1, _0: value});
+const ok = <Value,>(value: Value) => ({$tag: 1, _0: value});
 const forbidden = () => assert.fail('Rejected response reached provider admission or delivery');
-const fail = code => {throw Object.assign(new Error(code), {code});};
+const fail = (code: string) => {throw Object.assign(new Error(code), {code});};
 
 // Extract the original private caller, without replacing its implementation.
 // Core quantities, bound initialization and provider work are explicit ports;
 // this is source/caller correspondence, not nominal or normal acceptance.
-async function originalFunction(path, name, ports) {
+async function originalFunction(path: string, name: string, ports: Record<string, unknown>) {
   const {parse} = await import('acorn');
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
-  let node;
-  const walk = value => {
+  let node!: FunctionDeclaration;
+  const walk = (value: unknown) => {
     if (value === null || typeof value !== 'object') return;
-    if (value.type === 'FunctionDeclaration' && value.id.name === name) {
-      assert.equal(node, undefined, `Unique original function ${name}`);node = value;
+    if ((value as FunctionDeclaration).type === 'FunctionDeclaration' && (value as FunctionDeclaration).id!.name === name) {
+      assert.equal(node, undefined, `Unique original function ${name}`);node = value as FunctionDeclaration;
     }
     for (const child of Object.values(value)) {
       if (Array.isArray(child)) child.forEach(walk);else walk(child);
@@ -54,7 +74,7 @@ async function originalFunction(path, name, ports) {
 }
 
 test('actual Salesforce caller selects the same complete native Reader before pure original read facts', async () => {
-  const events = [], capacity = Object.freeze({}), providerReader = Object.freeze({});
+  const events: string[] = [], capacity = Object.freeze({}), providerReader = Object.freeze({});
   const site = Object.freeze({namespaceId: 'namespace', principal: 'principal', environment: 'environment',
     connectionRevision: 'revision', orgId: 'org', siteKey: 'site', siteGeneration: 1,
     instanceOrigin: 'https://salesforce.invalid', apiVersion: 'v62.0', connection: 'original-connection',
@@ -70,12 +90,12 @@ test('actual Salesforce caller selects the same complete native Reader before pu
     clientProgramInstalledSalesforceSourceReaderResponseCapacity() {
       assert.fail('The current Reader cannot select the retired full-envelope quote');
     },
-    clientProgramInstalledSalesforceCurrentResponseCapacity(...args) {
+    clientProgramInstalledSalesforceCurrentResponseCapacity(...args: [number[], ...unknown[]]) {
       assert.equal(this, moon);assert.deepEqual(args[0].slice(0, 8),
         [4_000_000, 48_000_000, 400_000, 32, 2000, 100, 12, 2000]);
       assert.equal(args[1], policy[2]);assert.equal(args[2], policy[0]);
       assert.deepEqual(args[3], Object.values(describe));assert.equal(args[4], 8_000_000);
-      assert.ok(args[5] >= 2 * 71 + 44);assert.equal(args[6], 'Account'.length);
+      assert.ok((args[5] as number) >= 2 * 71 + 44);assert.equal(args[6], 'Account'.length);
       assert.equal(args[7], 10);assert.equal(args[8], site.apiVersion.length);assert.equal(args[9], 4096);
       assert.equal(args.length, 16);
       assert.equal(args[10], 0, 'No Describe body precedes the original Reader');
@@ -87,9 +107,9 @@ test('actual Salesforce caller selects the same complete native Reader before pu
       events.push('quote');return ok(capacity);
     },
   });
-  let selected, row;
+  let selected!: {limits: Record<string, number>; capacity: object; runAcquisitionLimits: {maxBindings: number; maxSecretBytes: number}}, row!: RowRecord;
   const construction = Object.freeze({
-    sourceReaderImplementation(input) {
+    sourceReaderImplementation(input: ImplementationInput) {
       assert.equal(input.readSequenceConstruction.capacity, capacity);
       assert.equal(input.readSequenceConstruction.originalLimits, limits);
       assert.deepEqual(input.readSequenceConstruction.sequence, {operation, maxUses: 10,
@@ -97,17 +117,17 @@ test('actual Salesforce caller selects the same complete native Reader before pu
       events.push('implementation');selected = Object.freeze({capacity, limits: input.limits,
         runAcquisitionLimits: Object.freeze({maxBindings: policy[1], maxSecretBytes: policy[0]})});return selected;
     },
-    createSourceReader(input) {
+    createSourceReader(input: {implementation: typeof selected; prepareReadSequence: unknown}) {
       assert.equal(input.implementation, selected);assert.equal(typeof input.prepareReadSequence, 'function');
       events.push('reader');return providerReader;
     },
-    createRowSource(input) {row = input;events.push('source');return input;},
+    createRowSource(input: RowRecord) {row = input;events.push('source');return input;},
   });
   const create = await originalFunction('../host/installed-salesforce-source.mjs', 'installedSalesforceAdapter', {
     cid() {return 'original-cid';}, fail, checked, readLimits: limits,
     declarationLimits: {maxBytes: 4_000_000}, installedJsonSourceReaderLimitNames,
     DEFAULT_SALESFORCE_CATALOG_LIMITS: {describe, maxObservationBytes: 8_000_000},
-    installedSalesforceSiteBinding(actual) {assert.equal(actual, site);return {bindingCid: 'binding'};},
+    installedSalesforceSiteBinding(actual: unknown) {assert.equal(actual, site);return {bindingCid: 'binding'};},
     prepareSalesforceSourceReadSequence() {assert.fail('No protocol before original Reader preparation');},
     readSalesforceQuery() {assert.fail('Retired pre-Run query path');},
   });
@@ -143,26 +163,26 @@ test('actual Salesforce caller selects the same complete native Reader before pu
 test('actual bound specialized Site enters the same installation Reader association', async t => {
   const fixture = await boundConstructionActualFixture(t);
   const selected = await fixture.salesforceProfile();
-  const original = installedConnectors.find(entry => entry.registration === 'salesforce');
-  const module = await original.source.load();
-  let opened, reader;
+  const original = installedConnectors.find(entry => entry.registration === 'salesforce')!;
+  const module = await original.source!.load() as {load(profile: unknown, options: {construction: Construction}): Promise<unknown>};
+  let opened!: PreparedSite, reader: ReturnType<Construction['createSourceReader']> | undefined;
   const connectorTable = createInstalledConnectorTable([{...original, source: {...original.source,
-    async load() {return {...module, async load(profile, options) {
+    async load() {return {...module, async load(profile: unknown, options: {construction: Construction}) {
       const bound = options.construction;
       const construction = Object.freeze({...bound,
-        async openSpecializedSite(input) {
-          opened = await bound.openSpecializedSite(input);
+        async openSpecializedSite(input: Parameters<Construction['openSpecializedSite']>[0]) {
+          opened = await bound.openSpecializedSite(input) as PreparedSite;
           return opened;
         },
-        createSourceReader(input) {
+        createSourceReader(input: Parameters<Construction['createSourceReader']>[0]) {
           assert.ok(opened?.site);
           assert.doesNotThrow(() => opened.authorization.assertConfigurationCurrent());
           reader = bound.createSourceReader(input);
-          return reader;
+          return reader!;
         },
-        createRowSource(input) {
+        createRowSource(input: Parameters<Construction['createRowSource']>[0]) {
           assert.ok(reader);
-          assert.equal(input.providerReader, reader);
+          assert.equal((input as {providerReader?: unknown}).providerReader, reader);
           return bound.createRowSource(input);
         }});
       return module.load(profile, {...options, construction});
@@ -187,41 +207,42 @@ for (const refused of [true, false]) {
     const originalRead = Object.freeze({}), provider = Object.freeze({});
     const transport = Object.freeze({transferBytes: 12n, executionBytes: 4n});
     const preparingSourceReads = new Set([originalRead]);
-    const failure = Object.freeze({originalFailure: true}), events = [];
+    const failure = Object.freeze({originalFailure: true}), events: string[] = [];
     const owner = {checkedOwner: program, effectful: false, access, occurrence: {stage: 0, input: 0, task: 0},
       acquisition, originalRead, resource: 'Account', wholeInput: false};
     const ports = {preparations: new WeakMap([[prepared, owner]]), originalReader: {capacity: provider},
-      sourceAccess: access, captureCapacity(actual) {assert.equal(actual, owner);events.push('quote');},
+      sourceAccess: access, captureCapacity(actual: unknown) {assert.equal(actual, owner);events.push('quote');},
       currentRead: async () => ({basis: 'policy'}), directReadIdentity: undefined,
-      moon: {clientProgramRowSourceColumns(actual) {assert.equal(actual, acquisition);return ['Id'];}},
+      moon: {clientProgramRowSourceColumns(actual: unknown) {assert.equal(actual, acquisition);return ['Id'];}},
       cid: () => 'original-cid',
-      resourceTransport(resource) {assert.equal(resource, 'Account');events.push('transport');return transport;},
+      resourceTransport(resource: string) {assert.equal(resource, 'Account');events.push('transport');return transport;},
       limits: {maxPageBytes: 4}, readerDemand: undefined, listingReportCapacity: undefined, preparingSourceReads,
       closeSourceRead: undefined,
-      async prepareRead(input) {
+      async prepareRead(input: {prepared: unknown; acquisition: unknown; resource: string}) {
         assert.equal(input.prepared, prepared);assert.equal(input.acquisition, acquisition);
         assert.equal(input.resource, 'Account');
         events.push('facts');throw failure;
       },
-      startInstalledRowRun(input) {
+      startInstalledRowRun(input: {ledger: unknown; acquisition: unknown; originalRead: unknown; capacity: {provider: unknown}}) {
         assert.equal(input.ledger, ledger);assert.equal(input.acquisition, acquisition);
         assert.strictEqual(input.originalRead, originalRead);
         assert.deepEqual(input.capacity, {...transport, provider});
         assert.strictEqual(input.capacity.provider, provider);
         events.push('reserve');if (refused) throw failure;
-        return {run, closeAfterFailure(actual) {assert.equal(actual.started, false);events.push('original-cleanup');}};
+        return {run, closeAfterFailure(actual: {started: boolean}) {assert.equal(actual.started, false);events.push('original-cleanup');}};
       },
     };
-    const {open} = createInstalledRowSourceAcquisition(ports);
+    const {open} = createInstalledRowSourceAcquisition(ports as unknown as AcquisitionPorts);
     await assert.rejects(open({preparedProgram: program, sourceAccess: access,
-      preparedSource: prepared, ledger}), error => error.cause === failure && error.outcome === 'not_started');
+      preparedSource: prepared, ledger} as unknown as AcquisitionOpen), error =>
+      (error as {cause?: unknown; outcome?: string}).cause === failure && (error as {outcome?: string}).outcome === 'not_started');
     assert.deepEqual(events, refused ? ['quote', 'transport', 'reserve']
       : ['quote', 'transport', 'reserve', 'facts', 'original-cleanup']);
     assert.equal(preparingSourceReads.has(originalRead), refused);
   });
 }
 
-function fixture(mode, accounting) {
+function fixture(mode: string, accounting?: Accounting) {
   const plan = Object.freeze({port: 'projection'});
   const read = Object.freeze({port: 'original-read'});
   const values = Object.freeze({port: 'managed-values'});
@@ -231,17 +252,17 @@ function fixture(mode, accounting) {
     ...Object.fromEntries(credentialInvocationBindingKeys.map(key => [key, 'same'])),
     operation, siteGeneration: 1,
   });
-  const response = {accepted: false, statusCode: 503,
+  const response: BodyResponse = {accepted: false, statusCode: 503,
     body: Buffer.from('original rejected response')};
-  const events = [];
+  const events: string[] = [];
   let requests = 0;
-  const moon = {
+  const moon: Record<string, (...args: unknown[]) => unknown> = {
     salesforceReadProjectionScopeMatches(actualPlan, ...fields) {
       assert.equal(actualPlan, plan);
       assert.deepEqual(fields, ['namespaceId', 'principal', 'environment',
         'siteKey', 'siteGeneration', 'connectorRegistration',
         'connectorRevision', 'resourceOrigin', 'runInvocationCid',
-        'dispatchRequestCid'].map(key => scope[key]));
+        'dispatchRequestCid'].map(key => (scope as Readonly<Record<string, unknown>>)[key]));
       return true;
     },
     salesforceRecheckReadProjection(actualPlan, actualObservation) {
@@ -250,7 +271,7 @@ function fixture(mode, accounting) {
     },
   };
   const prefix = mode === 'raw' ? 'salesforceQueryRead' : 'salesforceManagedQuery';
-  const begin = (...args) => {
+  const begin = (...args: unknown[]) => {
     assert.equal(args[0], plan); assert.equal(args[1], 'v62.0');
     assert.equal(args[8], 2n);
     if (mode === 'managed') assert.equal(args[9], values);
@@ -274,14 +295,14 @@ function fixture(mode, accounting) {
     refreshCatalog: async () => ({status: 'complete', observation}),
     limits: {maxBytes: 1024, maxNodes: 100, maxDepth: 8, maxRows: 2,
       maxLocatorUnits: 1024, maxPages: 2, maxTotalRows: 2},
-    async callResource(input) {
+    async callResource(input: Parameters<NonNullable<QueryOptions['callResource']>>[0]) {
       assert.equal(++requests, 1); assert.equal(input.grant, grant);
       assert.equal(input.returnRejectedResponse, true);
       assert.equal(input.maxResponseBytes, 1024);
-      assert.deepEqual([...input.operations], [[operation, {method: 'GET', path}]]);
+      assert.deepEqual([...(input.operations as Map<string, unknown>)], [[operation, {method: 'GET', path}]]);
       events.push('response'); return response;
     },
-    async chargePage(body) {
+    async chargePage(body: Uint8Array) {
       assert.equal(body, response.body); events.push('charge');
       if (accounting) await accounting({response, events});
       events.push('charged'); return Object.freeze({port: 'original-charge'});
@@ -289,13 +310,13 @@ function fixture(mode, accounting) {
     consumePage: forbidden,
   };
   return {events, response,
-    run: () => (mode === 'raw' ? readSalesforceQuery : readSalesforceManagedQuery)(options)};
+    run: () => (mode === 'raw' ? readSalesforceQuery : readSalesforceManagedQuery)(options as unknown as QueryOptions & ManagedQueryOptions)};
 }
 
 for (const mode of ['raw', 'managed']) {
   test(`Salesforce ${mode} query charges the original rejected body before refusal`, async () => {
     const f = fixture(mode);
-    await assert.rejects(f.run(), error => error.code === 'SalesforceQueryResourceRejected');
+    await assert.rejects(f.run(), error => (error as {code?: string}).code === 'SalesforceQueryResourceRejected');
     assert.deepEqual(f.events, ['current', 'begin', 'next', 'response', 'charge', 'charged', 'interrupt']);
   });
 }
@@ -304,19 +325,20 @@ for (const mode of ['raw', 'managed']) {
 // issuer, typed codecs, same-parent capacity and physical Resource are explicit
 // ports; this is not normal Common/HTTPS or numerical backing acceptance.
 function managedSourceFixture({rejected = false, consumeFailure = false, responseBacking = false, currentBacking = false, wholeInput = false} = {}) {
-  const events = [], cells = Object.freeze([Object.freeze([Object.freeze({typed: true})])]);
+  const events: string[] = [], cells = Object.freeze([Object.freeze([Object.freeze({typed: true})])]);
   const columns = Object.freeze(['Id']), acquisition = Object.freeze({}), declaration = Object.freeze({});
   const plan = Object.freeze({}), query = Object.freeze({}), observation = Object.freeze({});
   const root = Object.freeze({grant: Object.freeze({}), scope: Object.freeze({
     ...Object.fromEntries(credentialInvocationBindingKeys.map(key => [key, 'same'])), operation,
     runInvocationCid: 'original-run', dispatchRequestCid: 'original-dispatch', siteGeneration: 1})});
   const originalCredential = Object.freeze({}), boundCredential = Object.freeze({});
-  const originals = new Set([root]), chargeByBody = new Map();
+  const originals = new Set<{grant: object; scope: object}>([root]), chargeByBody = new Map<ArrayBufferView, object>();
   let pages = 0, closes = 0, charges = 0, consumed = 0;
   const preparedRead = Object.freeze({acquisition, wholeInput, resource: 'Account', nonce: 'original',
     runInvocationCid: 'original-run', dispatchRequestCid: 'original-dispatch'});
   const site = Object.freeze({credential: originalCredential, apiVersion: 'v62.0',
-    async describeForAcquisition(request) {
+    async describeForAcquisition(request: {resource: string; runInvocationCid: string;
+      dispatchRequestCid: string; occurrence: string; readChild(original: unknown, input: unknown): unknown}) {
       assert.equal(this, site);assert.equal(request.resource, 'Account');
       assert.equal(request.runInvocationCid, 'original-run');
       assert.equal(request.dispatchRequestCid, 'original-dispatch');
@@ -326,50 +348,51 @@ function managedSourceFixture({rejected = false, consumeFailure = false, respons
       await invokeScopedCredentialOperation({authorization: {...metadata, useId: request.occurrence},
         credential: originalCredential, operation: 'salesforce:catalog:describe', method: 'GET',
         path: '/services/data/v62.0/sobjects/Account/describe', maxResponseBytes: 1024,
-        callResource: input => request.readChild(metadata, input)});
+        callResource: (input: unknown) => request.readChild(metadata, input)});
       return {evidence: {observationJson: '{}'}, observationCid: 'original-observation'};
     }});
-  const quotes = [], quantityTokens = new Set();
-  const quantity = (retained, execution) => {
+  const quotes: CurrentResponseQuote[] = [], quantityTokens = new Set<unknown>();
+  const quantity = (retained: bigint, execution: bigint): Quantity => {
     const token = Object.freeze({retained, execution});quantityTokens.add(token);return token;
   };
   const moon = Object.freeze({
-    clientProgramSerializationCapacityBytes(token) {
+    clientProgramSerializationCapacityBytes(token: Quantity) {
       assert(quantityTokens.has(token));return {_0:token.retained,_1:token.execution};
     },
     clientProgramRowSourceProviderCapacity: quantity,
     [wholeInput ? 'clientProgramRecheckSalesforceInputProjection'
-      : 'clientProgramRecheckSalesforceRowProjection'](d, a, o, max) {
+      : 'clientProgramRecheckSalesforceRowProjection'](d: unknown, a: unknown, o: unknown, max: number): ReturnType<typeof ok<object>> {
       assert.equal(this, moon);assert.equal(d, declaration);assert.equal(a, acquisition);assert.equal(o, observation);
       assert.equal(max, 4096);events.push(wholeInput ? 'input-plan' : 'plan');return ok(plan);
     }, [wholeInput ? 'clientProgramRecheckSalesforceRowProjection'
       : 'clientProgramRecheckSalesforceInputProjection']() {
       assert.fail('The original acquisition kind cannot select the other typed recheck');
-    }, clientProgramSalesforceQueryPageValues(page) {
+    }, clientProgramSalesforceQueryPageValues(page: unknown) {
       assert.equal(page, query);events.push('values');return {_0: columns, _1: cells};
     }});
   const queryMoon = Object.freeze({
-    salesforceReadProjectionScopeMatches(p) {assert.equal(p, plan);return true;},
-    salesforceRecheckReadProjection(p, o) {assert.equal(p, plan);assert.equal(o, observation);return ok(undefined);},
-    salesforceBeginQueryRead(p) {assert.equal(p, plan);events.push('begin');return ok(query);},
-    salesforceQueryReadNextPath(q) {assert.equal(q, query);return ok(pages === 0 ? path : undefined);},
-    salesforceQueryReadAcceptPage(q, actualPath, body) {
+    salesforceReadProjectionScopeMatches(p: unknown) {assert.equal(p, plan);return true;},
+    salesforceRecheckReadProjection(p: unknown, o: unknown) {assert.equal(p, plan);assert.equal(o, observation);return ok(undefined);},
+    salesforceBeginQueryRead(p: unknown) {assert.equal(p, plan);events.push('begin');return ok(query);},
+    salesforceQueryReadNextPath(q: unknown) {assert.equal(q, query);return ok(pages === 0 ? path : undefined);},
+    salesforceQueryReadAcceptPage(q: unknown, actualPath: string, body: Uint8Array) {
       assert.equal(q, query);assert.equal(actualPath, path);assert(chargeByBody.has(body));
       events.push('decode');return ok(query);
-    }, salesforceQueryReadAcknowledgePage(page) {assert.equal(page, query);pages++;return ok(undefined);},
-    salesforceQueryReadComplete(q) {assert.equal(q, query);return pages === 1;},
-    salesforceQueryReadRowCount(q) {assert.equal(q, query);return 1;},
+    }, salesforceQueryReadAcknowledgePage(page: unknown) {assert.equal(page, query);pages++;return ok(undefined);},
+    salesforceQueryReadComplete(q: unknown) {assert.equal(q, query);return pages === 1;},
+    salesforceQueryReadRowCount(q: unknown) {assert.equal(q, query);return 1;},
     salesforceQueryPageResponseSha256() {return 'original-digest';},
     salesforceQueryPageRowCount() {return 1;},
-    salesforceQueryReadInterrupt(q) {assert.equal(q, query);events.push('interrupt');},
+    salesforceQueryReadInterrupt(q: unknown) {assert.equal(q, query);events.push('interrupt');},
   });
   const originalBinding = Object.freeze({credential: boundCredential, close() {closes++;return 'closed';}});
   const originalSite = Object.freeze({site, referenceCurrent() {return true;},
-    authorizationPurpose(original) {assert.equal(original, root);return {kind: 'read'};},
-    bindRunAcquisition(original) {assert.equal(original, root);events.push('bind');return originalBinding;},
-    readChildCredential(binding, original) {
+    authorizationPurpose(original: unknown) {assert.equal(original, root);return {kind: 'read'};},
+    bindRunAcquisition(original: unknown) {assert.equal(original, root);events.push('bind');return originalBinding;},
+    readChildCredential(binding: unknown, original: {grant: object; scope: object}) {
       assert.equal(binding, originalBinding);assert(originals.has(original));return boundCredential;
-    }, async callResource(input) {
+    }, async callResource(input: {grant: unknown; currentBeforeSend(): Promise<unknown>;
+      operations: Map<string, unknown>; responseCustody: {retain(response: unknown): void}}) {
       assert.equal(this, site);assert([...originals].some(original => original.grant === input.grant));
       await input.currentBeforeSend();
       const selected = [...input.operations.keys()][0], isQuery = selected === operation;
@@ -383,20 +406,21 @@ function managedSourceFixture({rejected = false, consumeFailure = false, respons
   const responseCapacity = Object.freeze({});
   const factory = createInstalledCredentialSourceReader({capacity: {}, originalSite, assertCurrent() {},
     maxResponses: 3, maxResponseBytes: 1024,
-    prepareReadSequence(input) {
+    prepareReadSequence(input: Pick<SequenceOptions, 'preparedRead' | 'originalAuthorization'>) {
       assert.equal(input.preparedRead, preparedRead);assert.equal(input.originalAuthorization, root);
-      assert.deepEqual(events, []);
-      return prepareSalesforceSourceReadSequence({moon, queryMoon, site, declaration,
+      assert.deepEqual(events, [] as string[]);
+      return prepareSalesforceSourceReadSequence({
+        moon: moon as unknown as SequenceOptions['moon'], queryMoon: queryMoon as unknown as SequenceOptions['queryMoon'], site, declaration,
         preparedRead: input.preparedRead, originalAuthorization: input.originalAuthorization,
         recover(_evidence, run) {assert.equal(run, 'original-run');events.push('recover');return observation;}, limits,
         ...(currentBacking ? {currentResponseCapacity(input) {
-          assert(chargeByBody.has(input.body));
+          assert(chargeByBody.has(input.body!));
           assert.equal(input.receivedBytes, [...chargeByBody.keys()].reduce((sum, body) => sum + BigInt(body.byteLength), 0n));
           assert.equal(input.responseCount, chargeByBody.size);
           if (input.path === path) assert.equal(input.read, query);
           else assert.equal(input.read, undefined);
           quotes.push(input);events.push('current-quote');
-          return quantity(4096n + input.receivedBytes, input.read === query ? 8192n : 16384n);
+          return quantity(4096n + input.receivedBytes!, input.read === query ? 8192n : 16384n);
         }} : {}),
         ...(responseBacking ? {responseCapacity(bytes) {
           assert.equal(bytes,Buffer.byteLength('metadata bytes'));events.push('response-quote');return responseCapacity;
@@ -404,15 +428,15 @@ function managedSourceFixture({rejected = false, consumeFailure = false, respons
     }});
   const reader = factory.prepare(Object.freeze({originalAuthorization: root, preparedRead, columns,
     verifyRead() {}, authorizationFor() {return {...root, useId: 'original-query-0'};},
-    authorizeReadChild(_operation, _index, _occurrence, supplied) {return supplied;},
-    chargePage(body) {const charge = Object.freeze({});charges++;chargeByBody.set(body, charge);events.push('charge');return charge;},
-    consumeObservation(charge) {assert([...chargeByBody.values()].includes(charge));events.push('observation');},
-    consumeValues(names, rows, {charge}) {
+    authorizeReadChild(_operation: string, _index: number, _occurrence: unknown, supplied: unknown) {return supplied;},
+    chargePage(body: ArrayBufferView) {const charge = Object.freeze({});charges++;chargeByBody.set(body, charge);events.push('charge');return charge;},
+    consumeObservation(charge: object) {assert([...chargeByBody.values()].includes(charge));events.push('observation');},
+    consumeValues(names: unknown, rows: readonly unknown[], {charge}: {charge: object}) {
       assert.equal(names, columns);assert.equal(rows, cells);assert([...chargeByBody.values()].includes(charge));
       consumed++;events.push('consume');if (consumeFailure) throw undefined;return rows.length;
     }}), undefined, currentBacking ? capacity => {
       assert(quantityTokens.has(capacity));
-      assert.equal(capacity.execution,16384n);events.push('current-grow');
+      assert.equal((capacity as Quantity).execution,16384n);events.push('current-grow');
     } : responseBacking ? capacity => {
       assert.equal(capacity,responseCapacity);events.push('response-grow');
     } : undefined);
@@ -473,16 +497,16 @@ for (const mode of ['raw', 'managed']) {
   });
 
   test(`Salesforce ${mode} query awaits pending accounting without upgrading the original rejection`, async () => {
-    let entered, release;
-    const started = new Promise(resolve => { entered = resolve; });
-    const pending = new Promise(resolve => { release = resolve; });
+    let entered!: () => void, release!: () => void;
+    const started = new Promise<void>(resolve => { entered = resolve; });
+    const pending = new Promise<void>(resolve => { release = resolve; });
     const f = fixture(mode, async ({response}) => {
       response.accepted = true;
       entered();
       await pending;
     });
     let settled = false;
-    const rejected = assert.rejects(f.run(), error => error.code === 'SalesforceQueryResourceRejected')
+    const rejected = assert.rejects(f.run(), error => (error as {code?: string}).code === 'SalesforceQueryResourceRejected')
       .finally(() => { settled = true; });
     try {
       await started;

@@ -11,3 +11,19 @@ declare module '*_build/js/release/build/connectors/salesforce/host_node/host_no
   export function salesforcePrepareSingleWriteRequest(body: unknown, apiVersion: string, kind: number, target: string,
     targetInteger: number, pathBytes: number, targetBytes: number, bodyBytes: number): unknown;
 }
+
+// The physical construction tests also lend their existing Salesforce caller
+// to this suite. Project the operations this consumer uses.
+declare module '*/host-node/fixtures/bound-construction-actual.fixture.mjs' {
+  type LoadSource = typeof import('../../../host-node/installed-source.mjs').loadInstalledSource;
+  type Source = Pick<NonNullable<Awaited<ReturnType<LoadSource>>>, 'close'>;
+  type Loader = Pick<Parameters<LoadSource>[1], 'connectorTable'>;
+  type SalesforceSelection = Readonly<{path: string; role: 'source'}>;
+  export function boundConstructionActualFixture(test: Pick<import('node:test').TestContext, 'after' | 'diagnostic'>): Promise<{
+    salesforceProfile(): Promise<SalesforceSelection>;
+    load(profile: SalesforceSelection, options: Loader): Promise<Source>;
+    sources: readonly Source[];
+    retire(): boolean;
+    close(): Promise<void>;
+  }>;
+}
