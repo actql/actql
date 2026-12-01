@@ -2,13 +2,26 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
-import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import * as runtime from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+type Runtime = typeof runtime & {
+  clientProgramKintoneRecordDeclaration(prepared: unknown): unknown;
+  clientProgramPrepareEffectFreeWithParameters(body: string, format: string, check: unknown, parameters: string | undefined): unknown;
+  clientProgramKintonePrepareRead(original: unknown, requirement: unknown, query: string, evidence: string): unknown;
+  clientProgramKintoneReadAcquisition(prepared: unknown): unknown;
+  clientProgramRowSourceBorrowResponses(run: unknown, acquisition: unknown): unknown;
+  clientProgramRowSourceBindResponseCleanup(borrow: unknown, stopped: () => boolean): unknown;
+  clientProgramRowSourceChargePage(run: unknown, bytes: Uint8Array): unknown;
+  clientProgramRowSourceConsumeObservationCharge(run: unknown, charge: unknown): unknown;
+};
+type AcquisitionSize = Parameters<Runtime['clientProgramAcquisitionLedger']>[2];
+const common = runtime as Runtime;
 const repo = new URL('../../../../', import.meta.url);
-const read = name => readFile(new URL(name, repo), 'utf8');
+const read = (name: string) => readFile(new URL(name, repo), 'utf8');
 
-export async function accountedKintoneResponses(catalog, stopped, {fields, programId}) {
+export async function accountedKintoneResponses(catalog: unknown, stopped: () => boolean,
+  {fields, programId}: {fields: readonly string[]; programId: string}) {
   const original = checked(common.clientProgramKintoneDeclareRecords(catalog,
     undefined, fields, 'kintone', 'kintone/0.1', 'inquiries',
     common.clientProgramKintoneValueLimits(8, 512, 1000, 16, 8192),
@@ -38,20 +51,19 @@ export async function accountedKintoneResponses(catalog, stopped, {fields, progr
     sequenceContracts, values, fragment, ordered));
   const prepared = checked(common.clientProgramKintonePrepareRead(original, requirement, query, evidence));
   // Explicit independent fixture units, never a normal physical funding quote.
-  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 65536n, 100000000n, 100000000n, 0));
+  const ledger = checked(common.clientProgramAcquisitionLedger(1, 1, 65536n as AcquisitionSize, 100000000n as AcquisitionSize, 100000000n as AcquisitionSize, 0));
   const acquisition = common.clientProgramKintoneReadAcquisition(prepared);
   const run = checked(common.clientProgramRowSourceStartAccounted(
-    acquisition, randomUUID(), stopped, ledger, 65536n, 32768n));
+    acquisition, randomUUID(), stopped, ledger, 65536n as AcquisitionSize, 32768n as AcquisitionSize));
   checked(common.clientProgramRowSourceBegin(run, 8192, 2, 2, undefined));
   const borrow = checked(common.clientProgramRowSourceBorrowResponses(run, acquisition));
   checked(common.clientProgramRowSourceBindResponseCleanup(borrow, stopped));
   return {
-    charge: body => checked(common.clientProgramRowSourceChargePage(run, body)),
-    consume: charge => checked(common.clientProgramRowSourceConsumeObservationCharge(run, charge)),
+    charge: (body: Uint8Array) => checked(common.clientProgramRowSourceChargePage(run, body)),
+    consume: (charge: unknown) => checked(common.clientProgramRowSourceConsumeObservationCharge(run, charge)),
     usage: () => common.clientProgramMultiCapturedLedgerUsage(ledger),
     close: () => checked(common.clientProgramRowSourceCloseAccounted(run)),
     assertNoCapture: () => assert.throws(() => checked(common.clientProgramRowSourceCapture(run)),
       {code: 'MoonBitHostFailure'}),
   };
 }
-

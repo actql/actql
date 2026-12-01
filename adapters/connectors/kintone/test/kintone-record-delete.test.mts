@@ -32,7 +32,8 @@ test('original App API IDs and paired revisions traverse real Account Site SQLit
 
 test('read Allow cannot dispatch a DELETE under effect Deny', async t => {
   const f = await deleteFixture(t, {effect: 'deny'});
-  await assert.rejects(f.send(), error => {
+  await assert.rejects(f.send(), failure => {
+    const error = failure as KintoneDeleteFailure;
     assert.ok(error instanceof KintoneDeleteFailure);
     assert.equal(error.code, 'ExecutionAuthorizationDenied');
     assert.equal(error.phase, 'delete'); assert.equal(error.observations.length, 2); return true;
@@ -48,7 +49,8 @@ test('same original token is retained across Form target read and DELETE; rotati
     await assert.rejects(f.send({consumeObservation: charge => {
       f.options.consumeObservation(charge);
       if (f.state.consumed === after) f.state.secret = 'replacement-account-token';
-    }}), error => {
+    }}), failure => {
+    const error = failure as KintoneDeleteFailure;
       assert.equal(error.code, 'RemoteCredentialBindingChanged');
       assert.equal(error.observations.length, after); return true;
     });
@@ -61,7 +63,8 @@ test('Form revision or field-definition drift retains charged bytes and refuses 
   for (const form of [{...originalForm, revision: '8'}, {...originalForm, properties: {
     ...originalForm.properties, Subject: {code: 'Subject', type: 'MULTI_LINE_TEXT'}}}]) {
     const f = await deleteFixture(t); f.state.form = () => form;
-    await assert.rejects(f.send(), error => {
+    await assert.rejects(f.send(), failure => {
+    const error = failure as KintoneDeleteFailure;
       assert.equal(error.code, 'MoonBitHostFailure'); assert.equal(error.observations.length, 1); return true;
     });
     assert.equal(f.state.writes, 0); assert.equal(f.tls.seen().length, 1);
@@ -75,7 +78,8 @@ test('missing extra duplicate and changed-revision observations cannot select a 
   for (const records of [[first], [first, second, record('9007199254740994')],
     [first, first], [first, {...second, $revision: {type: '__REVISION__', value: '10'}}]]) {
     const f = await deleteFixture(t); f.state.records = () => ({records, totalCount: null});
-    await assert.rejects(f.send(), error => {
+    await assert.rejects(f.send(), failure => {
+    const error = failure as KintoneDeleteFailure;
       assert.equal(error.code, 'MoonBitHostFailure'); assert.equal(error.observations.length, 2); return true;
     });
     assert.equal(f.state.writes, 0); assert.equal(f.tls.seen().length, 2);
@@ -86,7 +90,8 @@ test('missing extra duplicate and changed-revision observations cannot select a 
 test('actual current Account is rechecked after the awaited write response before disclosure', async t => {
   const f = await deleteFixture(t);
   f.state.reply = async () => {await f.writeAccount('deny'); return {body: {}};};
-  await assert.rejects(f.send(), error => {
+  await assert.rejects(f.send(), failure => {
+    const error = failure as KintoneDeleteFailure;
     assert.equal(error.code, 'AuthorizationCurrentAccountChanged');
     assert.equal(error.observations.length, 3);
     assert.equal(error.observations[2].body.toString(), '{}'); return true;
@@ -102,7 +107,7 @@ test('a revision change after the target read refuses the entire DELETE batch', 
   };
   const {observation} = await f.send();
   assert.equal(observation.statusCode, 409);
-  assert.deepEqual(JSON.parse(observation.body), {code: 'GAIA_CO02'});
+  assert.deepEqual(JSON.parse(observation.body as unknown as string), {code: 'GAIA_CO02'});
   assert.equal(f.state.targets, 1); assert.equal(f.state.writes, 1);
   assert.equal(f.tls.seen().length, 3); assert.equal(f.state.appliedWrites, 0);
   assert.deepEqual(f.snapshot(), [firstTarget,
@@ -122,7 +127,8 @@ test('current loss during the resolver await refuses before physical DELETE', as
 
 test('lost DELETE reply remains original nominal Unknown and is never automatically resent', async t => {
   const f = await deleteFixture(t, {faults: [{method: 'POST', bodyIncludes: '"revisions"', kind: 'apply-then-lose-reply'}]});
-  await assert.rejects(f.send(), error => {
+  await assert.rejects(f.send(), failure => {
+    const error = failure as KintoneDeleteFailure;
     assert.equal(error.code, 'ECONNRESET'); assert.equal(error.observations.length, 2); return true;
   });
   assert.equal(f.state.writes, 1); assert.equal(f.tls.seen().length, 3);
@@ -136,7 +142,7 @@ test('lost DELETE reply remains original nominal Unknown and is never automatica
 });
 
 test('non-success and malformed write replies stay exact unclassified original bytes', async t => {
-  for (const [status, body] of [[409, '{"code":"GAIA_CO02"}'], [200, '{'], [202, '{}']]) {
+  for (const [status, body] of [[409, '{"code":"GAIA_CO02"}'], [200, '{'], [202, '{}']] as const) {
     const f = await deleteFixture(t); f.state.reply = () => ({status, body});
     const raw = await f.send();
     const projected = projectKintoneDeleteObservation({moon: f.common, request: f.request,
@@ -153,12 +159,13 @@ test('generated full invocation scope, actual App, required API and current are 
   const f = await deleteFixture(t);
   await assert.rejects(f.send({originalAppId: '13'}), {code: 'ForeignKintoneDeleteInstallation'});
   await assert.rejects(f.send({current: undefined}), {code: 'InvalidKintoneDelete'});
-  await assert.rejects(f.send({moon: {...f.common, clientProgramKintoneDeleteRecheckForm: undefined}}),
+  await assert.rejects(f.send({moon: {...f.common, clientProgramKintoneDeleteRecheckForm: undefined}} as
+    unknown as Parameters<typeof f.send>[0]),
     {code: 'InvalidKintoneDelete'});
   for (const key of credentialInvocationBindingKeys) {
     await assert.rejects(f.send({authorizationFor: async spec => {
       const original = await f.authorizationFor(spec);
-      const value = original.scope[key];
+      const value = (original.scope as Record<string, string | number>)[key];
       return {...original, scope: {...original.scope, [key]: typeof value === 'number' ? value + 1 : value + '/foreign'}};
     }}), {code: 'ForeignKintoneDeleteAuthorization'}, key);
   }
@@ -167,14 +174,14 @@ test('generated full invocation scope, actual App, required API and current are 
 
 test('original binding and reservation stay held until physical request and async frame retire', async t => {
   const f = await deleteFixture(t);
-  let pending, rootRefused;
+  let pending: unknown, rootRefused: unknown;
   f.state.reply = () => {
     pending = closeHttpsCredentialBinding(f.binding);
     try {f.closeRoot();} catch (cause) {rootRefused = cause;}
     return {body: {}};
   };
   await assert.rejects(f.send(), {code: 'RemoteCredentialBindingRetiring'});
-  assert.equal(pending, 'pending'); assert.equal(rootRefused?.code, 'MoonBitHostFailure');
+  assert.equal(pending, 'pending'); assert.equal((rootRefused as {code?: unknown} | undefined)?.code, 'MoonBitHostFailure');
   assert.ok(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]).some(value => value > 0n));
   assert.equal(closeHttpsCredentialBinding(f.binding), 'closed');
   f.closeRoot(); assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
@@ -184,14 +191,14 @@ test('original binding and reservation stay held until physical request and asyn
 
 test('retiring the original root during awaited current cannot start another physical request', async t => {
   const f = await deleteFixture(t);
-  let rootRefused;
+  let rootRefused: unknown;
   f.state.current = operation => {
     if (operation === KINTONE_RECORD_DELETE_OPERATION) {
       try {f.closeRoot();} catch (cause) {rootRefused = cause;}
     }
   };
   await assert.rejects(f.send(), {code: 'OriginalAcquisitionRetiring'});
-  assert.equal(rootRefused?.code, 'MoonBitHostFailure');
+  assert.equal((rootRefused as {code?: unknown} | undefined)?.code, 'MoonBitHostFailure');
   assert.equal(f.state.writes, 0); assert.equal(f.tls.seen().length, 2);
   f.closeRoot(); assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
 });

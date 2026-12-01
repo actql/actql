@@ -11,21 +11,28 @@ import {
 } from './execution-sites.mjs';
 import {createExecutionSiteControlFixture} from './execution-site-control.fixture.mjs';
 
-const site = key => createInProcessExecutionSite({key, generation: 1, runtimeRevision: 'site-installation-test/1'});
-const contribution = key => Object.freeze({managedSelectionKey: key});
+type Control = ReturnType<typeof createExecutionSiteControlFixture>;
+type Configuration = Parameters<Control['create']>[0];
+type SiteHandle = ReturnType<Control['create']>;
+type CleanupHandle = {status(): {pending: boolean}; retry(): {pending: boolean}};
+type SiteFailure = Error & {cause: Error & {code?: string}; code?: string; cleanupHandle: CleanupHandle;
+  cleanupFailure?: unknown; cleanupPending?: boolean};
+const site = (key: string) => createInProcessExecutionSite({key, generation: 1, runtimeRevision: 'site-installation-test/1'});
+const contribution = (key: string) => Object.freeze({managedSelectionKey: key});
 const controlFixture = () => {
   const original = createExecutionSiteControlFixture();
-  const created = [], teardown = [];
-  let createFault, teardownFault;
+  const created: SiteHandle[] = [], teardown: SiteHandle[] = [];
+  let createFault: ((configuration: Configuration) => unknown) | undefined,
+    teardownFault: ((handle: SiteHandle) => unknown) | undefined;
   const control = Object.freeze({...original,
-    create(configuration) {
+    create(configuration: Configuration) {
       const failure = createFault?.(configuration);
       if (failure !== undefined) throw failure;
       const handle = original.create(configuration);
       created.push(handle);
       return handle;
     },
-    beginTeardown(handle) {
+    beginTeardown(handle: SiteHandle) {
       teardown.push(handle);
       const failure = teardownFault?.(handle);
       if (failure !== undefined) throw failure;
@@ -33,8 +40,8 @@ const controlFixture = () => {
     },
   });
   return {control, original, created, teardown,
-    failCreate(value) { createFault = value; },
-    failTeardown(value) { teardownFault = value; }};
+    failCreate(value: typeof createFault) { createFault = value; },
+    failTeardown(value: typeof teardownFault) { teardownFault = value; }};
 };
 
 test('default-only placement limits reject during policy preparation without creating a Site', () => {
@@ -99,17 +106,17 @@ test('mid-create failure retains the new original handle and pending cleanup but
   const tracked = controlFixture(), oldItem = contribution('old');
   const oldInstallation = installExecutionSites(prepareExecutionSitePolicy({sites: [old]}), [oldItem], tracked.control);
   const primary = Object.freeze(Object.assign(new Error('IndependentCreateFailure'), {code: 'IndependentCreateFailure'}));
-  let cleanup;
+  let cleanup: ReturnType<Control['retainCleanup']>;
   tracked.failCreate(configuration => {
     if (configuration.key !== 'create-failed') return;
     cleanup = tracked.original.retainCleanup(tracked.created[1]);
     return primary;
   });
-  let failure;
+  let failure: SiteFailure;
   assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({sites: [old, fresh, failed]}),
-    [contribution('new')], tracked.control), error => { failure = error; return true; });
-  assert.equal(failure.cause, primary);
-  assert.equal(failure.code, primary.code);
+    [contribution('new')], tracked.control), error => { failure = error as SiteFailure; return true; });
+  assert.equal(failure!.cause, primary);
+  assert.equal(failure!.code, primary.code);
   assert.equal(tracked.created.length, 2);
   assert.equal(executionSiteStatus(old).accepting, true);
   assert.deepEqual(executionSitePlacements(oldInstallation, oldItem), [old]);
@@ -117,10 +124,10 @@ test('mid-create failure retains the new original handle and pending cleanup but
   assert.equal(executionSiteStatus(fresh).accepting, false);
   assert.equal(executionSiteStatus(fresh).cleanupResponsibilities, 1);
   assert.equal(executionSiteStatus(fresh).teardownComplete, false);
-  assert.equal(failure.cleanupHandle.status().pending, true);
-  assert.equal(failure.cleanupHandle.retry().pending, true);
-  assert.equal(tracked.original.releaseCleanup(cleanup), true);
-  assert.equal(failure.cleanupHandle.retry().pending, false);
+  assert.equal(failure!.cleanupHandle.status().pending, true);
+  assert.equal(failure!.cleanupHandle.retry().pending, true);
+  assert.equal(tracked.original.releaseCleanup(cleanup!), true);
+  assert.equal(failure!.cleanupHandle.retry().pending, false);
   assert.equal(executionSiteStatus(fresh).teardownComplete, true);
   // No WeakMap deletion/rebind pretending to undo the original handle.
   const foreign = controlFixture();
@@ -136,17 +143,17 @@ test('failed teardown keeps every new handle available to the same cleanup retry
   const teardownFailure = Object.freeze(new Error('Original teardown failure'));
   tracked.failCreate(configuration => configuration.key === 'fails-c' ? primary : undefined);
   tracked.failTeardown(handle => handle.key === 'new-a' ? teardownFailure : undefined);
-  let failure;
+  let failure: SiteFailure;
   assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({sites: values}),
-    [contribution('one')], tracked.control), error => { failure = error; return true; });
-  assert.equal(failure.cause, primary);
-  assert.equal(failure.cleanupFailure, teardownFailure);
+    [contribution('one')], tracked.control), error => { failure = error as SiteFailure; return true; });
+  assert.equal(failure!.cause, primary);
+  assert.equal(failure!.cleanupFailure, teardownFailure);
   assert.equal(tracked.created.length, 2);
   assert.ok(tracked.teardown.includes(tracked.created[1]), 'later created Site still receives teardown');
-  assert.equal(failure.cleanupHandle.status().pending, true);
-  assert.throws(() => failure.cleanupHandle.retry(), error => error === teardownFailure);
+  assert.equal(failure!.cleanupHandle.status().pending, true);
+  assert.throws(() => failure!.cleanupHandle.retry(), error => error === teardownFailure);
   tracked.failTeardown(undefined);
-  assert.equal(failure.cleanupHandle.retry().pending, false);
+  assert.equal(failure!.cleanupHandle.retry().pending, false);
   assert.ok(values.slice(0, 2).every(value => executionSiteStatus(value).teardownComplete));
   assert.equal(tracked.created.length, 2);
 });
@@ -188,15 +195,15 @@ test('distinct contributions with the same placement key remain distinct valid o
 test('a null create result tears down earlier handles without inventing a binding for the failed Site', () => {
   const values = [site('null-before'), site('null-result')], tracked = controlFixture();
   const control = Object.freeze({...tracked.control,
-    create: configuration => configuration.key === 'null-result' ? null : tracked.control.create(configuration),
+    create: (configuration: Configuration) => configuration.key === 'null-result' ? null : tracked.control.create(configuration),
   });
-  let failure;
+  let failure: SiteFailure;
   assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({sites: values}),
-    [contribution('one')], control), error => { failure = error; return true; });
-  assert.equal(failure.code, 'InvalidExecutionSite');
-  assert.equal(failure.cause.code, 'InvalidExecutionSite');
-  assert.equal(failure.cleanupPending, false);
-  assert.equal(failure.cleanupHandle.status().pending, false);
+    [contribution('one')], control), error => { failure = error as SiteFailure; return true; });
+  assert.equal(failure!.code, 'InvalidExecutionSite');
+  assert.equal(failure!.cause.code, 'InvalidExecutionSite');
+  assert.equal(failure!.cleanupPending, false);
+  assert.equal(failure!.cleanupHandle.status().pending, false);
   assert.equal(tracked.created.length, 1);
   assert.equal(executionSiteStatus(values[0]).teardownComplete, true);
   const other = controlFixture();
@@ -209,20 +216,20 @@ test('pending revocation failure retains the created handle and retries the same
   revokeExecutionSite(value);
   const primary = Object.freeze(new Error('Revocation failed'));
   let reject = true, calls = 0;
-  const control = Object.freeze({...tracked.control, revoke(handle) {
+  const control = Object.freeze({...tracked.control, revoke(handle: SiteHandle) {
     calls++;
     if (reject) throw primary;
     return tracked.original.revoke(handle);
   }});
-  let failure;
+  let failure: SiteFailure;
   assert.throws(() => installExecutionSites(prepareExecutionSitePolicy({sites: [value]}),
-    [contribution('one')], control), error => { failure = error; return true; });
-  assert.equal(failure.cause, primary);
-  assert.equal(failure.cleanupFailure, primary);
-  assert.equal(failure.cleanupPending, true);
+    [contribution('one')], control), error => { failure = error as SiteFailure; return true; });
+  assert.equal(failure!.cause, primary);
+  assert.equal(failure!.cleanupFailure, primary);
+  assert.equal(failure!.cleanupPending, true);
   assert.equal(tracked.created.length, 1);
   reject = false;
-  assert.equal(failure.cleanupHandle.retry().pending, false);
+  assert.equal(failure!.cleanupHandle.retry().pending, false);
   assert.equal(executionSiteStatus(value).revoked, true);
   assert.equal(calls, 3);
   assert.equal(tracked.created.length, 1);

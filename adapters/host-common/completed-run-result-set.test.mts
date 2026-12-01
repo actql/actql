@@ -6,10 +6,15 @@ import {releaseCompletedRunPreparedPayloads, storeCompletedRunResultSet} from
   './completed-run-publication.mjs';
 import {runtimeCore} from './runtime-core.mjs';
 
-const contract = identity => ({name: 'result_definition', identity,
+type ResultOptions = Parameters<typeof storeCompletedRunResultSet>[0];
+type Prepared = {status(): {pending: boolean}; release(): Promise<void>; retry?(): Promise<void>};
+type CleanupState = {pending: boolean; errors: readonly unknown[]};
+type CleanupFailure = Error & {primaryFailure: unknown; cleanupErrors: readonly unknown[];
+  cleanupHandle: {status(): CleanupState; retry(): Promise<CleanupState>}};
+const contract = (identity: string) => ({name: 'result_definition' as const, identity,
   wire: '{}'});
-const cid = digit => `sha256:${digit.repeat(64)}`;
-const result = (name, task, definition, prepared) => ({
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
+const result = (name: string, task: number, definition: ReturnType<typeof contract>, prepared: Prepared) => ({
   occurrence: {name, task, definition},
   publication: {
     artifact: contract(cid('a')),
@@ -39,18 +44,18 @@ test('completed Result cleanup retains its initial refusal and bounded original 
     status: 'host-tasks-completed', resultInventory: [{name: 'first'}, {name: 'second'}],
     publicationInventory: {occurrences: [{name: 'first', task: 0, definitionContract: definition},
       {name: 'second', task: 1, definitionContract: definition}]},
-    async storePublicationResult(index) {
+    async storePublicationResult(index: number) {
       exports++;
       if (index === 0) return result('first', 0, definition, prepared);
       throw primary;
     },
   };
-  let failure;
+  let failure!: CleanupFailure;
   try {await storeCompletedRunResultSet({execution, store: {}, control: runtimeCore(moon).publicationControl,
     runDefinition: contract(cid('2')), invocation: contract(cid('3')),
     results: [{retention: contract(cid('4')), evidenceContext: {}},
-      {retention: contract(cid('4')), evidenceContext: {}}], outputLimits: {}, contractLimits: {}});}
-  catch (error) {failure = error;}
+      {retention: contract(cid('4')), evidenceContext: {}}], outputLimits: {}, contractLimits: {}} as unknown as ResultOptions);}
+  catch (error) {failure = error as CleanupFailure;}
   assert.equal(failure.primaryFailure, primary);
   const original = failure.cleanupHandle.status();
   assert.deepEqual(original.errors, [initial]);
@@ -83,7 +88,7 @@ test('a later export failure releases every earlier prepared Result',
         {name: 'first', task: 0, definitionContract: definition},
         {name: 'second', task: 1, definitionContract: definition},
       ]},
-      async storePublicationResult(index) {
+      async storePublicationResult(index: number) {
         if (index === 0) return result('first', 0, definition, prepared);
         throw new Error('SecondExportFailed');
       },
@@ -97,7 +102,7 @@ test('a later export failure releases every earlier prepared Result',
         {retention: contract(cid('4')), evidenceContext: {}},
       ],
       outputLimits: {}, contractLimits: {},
-    }), {message: 'SecondExportFailed'});
+    } as unknown as ResultOptions), {message: 'SecondExportFailed'});
     assert.equal(released, 1);
     assert.equal(pending, false);
   });
@@ -124,7 +129,7 @@ test('a foreign export cannot strand its prepared payload', async () => {
     invocation: contract(cid('3')),
     results: [{retention: contract(cid('4')), evidenceContext: {}}],
     outputLimits: {}, contractLimits: {},
-  }), {code: 'InvalidCompletedRunPublicationExport'});
+  } as unknown as ResultOptions), {code: 'InvalidCompletedRunPublicationExport'});
   assert.equal(pending, false);
 });
 
@@ -171,7 +176,7 @@ test('explicit prepared release is single-flight and retryable', async () => {
     },
   };
   const stored = await storeCompletedRunResultSet({
-    execution, store: {async retireEffectCaptureCustody(run) {
+    execution, store: {async retireEffectCaptureCustody(run: {identity: string}) {
       assert.equal(run.identity, cid('2'));
       assert.equal(pending, false, 'payload release precedes capture retirement');
       custodyRetirements++;
@@ -180,21 +185,21 @@ test('explicit prepared release is single-flight and retryable', async () => {
     runDefinition: contract(cid('2')), invocation: contract(cid('3')),
     results: [{retention, evidenceContext: {}}],
     outputLimits: {}, contractLimits: limits,
-  });
-  const first = releaseCompletedRunPreparedPayloads(stored, control);
-  const joined = releaseCompletedRunPreparedPayloads(stored, control);
+  } as unknown as ResultOptions);
+  const first = releaseCompletedRunPreparedPayloads(stored!, control);
+  const joined = releaseCompletedRunPreparedPayloads(stored!, control);
   assert.equal(first, joined);
   await assert.rejects(first, {cleanupPending: true});
   assert.equal(releases, 1);
   assert.equal(pending, true);
   assert.equal(custodyRetirements, 0);
-  assert.equal(await releaseCompletedRunPreparedPayloads(stored, control), true);
+  assert.equal(await releaseCompletedRunPreparedPayloads(stored!, control), true);
   assert.equal(retries, 1);
   assert.equal(pending, false);
   assert.equal(custodyRetirements, 1);
-  assert.equal(await releaseCompletedRunPreparedPayloads(stored, control), false);
+  assert.equal(await releaseCompletedRunPreparedPayloads(stored!, control), false);
   assert.equal(releases, 1);
   assert.equal(custodyRetirements, 1);
-  assert.throws(() => releaseCompletedRunPreparedPayloads(stored, {}),
+  assert.throws(() => releaseCompletedRunPreparedPayloads(stored!, {} as Parameters<typeof releaseCompletedRunPreparedPayloads>[1]),
     {code: 'InvalidCompletedRunResultSetOwner'});
 });

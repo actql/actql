@@ -7,13 +7,36 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {inspect} from 'node:util';
 import test from 'node:test';
-import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+import type {TestContext} from 'node:test';
+import * as compiled from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 
+type Runtime = typeof compiled & {
+  clientProgramKintoneRecordDeclaration(original: unknown): unknown;
+  clientProgramPrepareEffectFreeWithParameters(document: string, format: string,
+    check: unknown, parameters: undefined): unknown;
+  clientProgramPreparationIssue(outcome: unknown): unknown;
+  clientProgramKintonePrepareRead(original: unknown, requirement: unknown, query: string, evidence: string): unknown;
+  clientProgramKintoneReadAcquisition(prepared: unknown): unknown;
+  clientProgramKintoneBorrowRead(prepared: unknown, run: unknown, page: unknown, values: unknown, maxPairs: number): unknown;
+  clientProgramKintoneBindReadCleanup(reader: unknown, stopped: () => boolean): unknown;
+  clientProgramKintoneRetireRead(reader: unknown): unknown;
+  clientProgramKintoneReadApp(prepared: unknown): string;
+  clientProgramKintoneReadFields(prepared: unknown): string[];
+  clientProgramKintoneFormRequestBody(prepared: unknown, maxBytes: number): unknown;
+  clientProgramKintonePageRequestBody(prepared: unknown, cursor: string[], perPage: number, maxBytes: number): unknown;
+  clientProgramKintoneRecheckReadForm(reader: unknown, body: Uint8Array, limits: unknown): unknown;
+  clientProgramKintoneAcceptReadPage(reader: unknown, body: Uint8Array): unknown;
+  clientProgramKintonePageNextCursor(reader: unknown, prior: string[], perPage: number): unknown;
+  clientProgramKintoneReadPageIds(reader: unknown): unknown;
+};
+const moon = compiled as Runtime;
+type LedgerBytes = Parameters<typeof moon.clientProgramAcquisitionLedger>[2];
+type ReadBytes = Parameters<typeof moon.clientProgramRowSourceStartAccounted>[4];
 const repo = new URL('../../../../', import.meta.url);
-const read = path => readFile(new URL(path, repo), 'utf8');
-const bytes = value => Buffer.from(JSON.stringify(value));
+const read = (path: string) => readFile(new URL(path, repo), 'utf8');
+const bytes = (value: unknown) => Buffer.from(JSON.stringify(value));
 const form = {revision: '7', properties: {
   Subject: {code: 'Subject', type: 'SINGLE_LINE_TEXT'},
   Tags: {code: 'Tags', type: 'MULTI_SELECT', options: {
@@ -23,11 +46,11 @@ const formBody = bytes(form);
 const formLimits = () => moon.clientProgramKintoneFormLimits(8192, 1000, 16, 16, 512);
 const pageLimits = () => moon.clientProgramKintonePageLimits(8192, 1000, 16, 4, 8, 64, 16);
 const valueLimits = () => moon.clientProgramKintoneValueLimits(8, 128, 1000, 16, 8192);
-const record = id => ({$id: {type: '__ID__', value: id},
+const record = (id: string) => ({$id: {type: '__ID__', value: id},
   $revision: {type: '__REVISION__', value: '9'},
   Subject: {type: 'SINGLE_LINE_TEXT', value: '東京\r\nnext'},
   Tags: {type: 'MULTI_SELECT', value: ['red', '東京', 'red']}});
-const page = ids => bytes({records: ids.map(record), totalCount: '999999'});
+const page = (ids: string[]) => bytes({records: ids.map(record), totalCount: '999999'});
 
 async function preparation() {
   const originalForm = checked(moon.clientProgramKintoneProjectForm(formBody, '12', formLimits()));
@@ -65,14 +88,14 @@ async function preparation() {
   return checked(moon.clientProgramKintonePrepareRead(original, requirement, query, evidence));
 }
 
-async function originalRead(t) {
+async function originalRead(t: Pick<TestContext, 'after'>) {
   const prepared = await preparation();
   const acquisition = moon.clientProgramKintoneReadAcquisition(prepared);
-  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 32768n,
-    100000000n, 100000000n, 0));
+  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 32768n as LedgerBytes,
+    100000000n as LedgerBytes, 100000000n as LedgerBytes, 0));
   let stopped = false;
   const run = checked(moon.clientProgramRowSourceStartAccounted(acquisition,
-    randomUUID(), () => stopped, ledger, 32768n, 8192n));
+    randomUUID(), () => stopped, ledger, 32768n as ReadBytes, 8192n as ReadBytes));
   checked(moon.clientProgramRowSourceBegin(run, 8192, 4, 4, undefined));
   const reader = checked(moon.clientProgramKintoneBorrowRead(prepared, run,
     pageLimits(), valueLimits(), 100));
@@ -92,9 +115,9 @@ test('actual kintone bridge keeps the original App/projection and closed cursor 
   const fields = moon.clientProgramKintoneReadFields(prepared);
   fields[0] = 'foreign';
   assert.deepEqual(moon.clientProgramKintoneReadFields(prepared), ['Subject', 'Tags']);
-  assert.deepEqual(JSON.parse(checked(moon.clientProgramKintoneFormRequestBody(prepared, 4096))), {app: '12'});
+  assert.deepEqual(JSON.parse(checked(moon.clientProgramKintoneFormRequestBody(prepared, 4096)) as string), {app: '12'});
   assert.deepEqual(JSON.parse(checked(moon.clientProgramKintonePageRequestBody(prepared,
-    ['9007199254740993'], 500, 4096))), {app: '12', fields: ['$id', '$revision', 'Subject', 'Tags'],
+    ['9007199254740993'], 500, 4096)) as string), {app: '12', fields: ['$id', '$revision', 'Subject', 'Tags'],
     query: '$id > 9007199254740993 order by $id asc limit 500'});
   for (const cursor of [[''], ['1', '2'], ['1 or true']]) {
     assert.throws(() => checked(moon.clientProgramKintonePageRequestBody(prepared,
@@ -108,7 +131,7 @@ test('actual kintone Form/page forwards consume original bytes and retain the sa
   const body = page(['9007199254740992', '9007199254740993']);
   assert.equal(checked(moon.clientProgramKintoneAcceptReadPage(f.reader, body)), 2);
   assert.deepEqual(checked(moon.clientProgramKintonePageNextCursor(f.reader, [], 2)), ['9007199254740993']);
-  const ids = checked(moon.clientProgramKintoneReadPageIds(f.reader));
+  const ids = checked(moon.clientProgramKintoneReadPageIds(f.reader)) as string[];
   ids[0] = 'foreign';
   assert.deepEqual(checked(moon.clientProgramKintoneReadPageIds(f.reader)), ['9007199254740992', '9007199254740993']);
   assert.throws(() => checked(moon.clientProgramKintoneRetireRead(f.reader)), {code: 'MoonBitHostFailure'});

@@ -13,7 +13,11 @@ const formDocument = {...readForm, properties: {...readForm.properties,
 const values = Buffer.from(JSON.stringify(Array.from({length: 2}, () =>
   ({Subject: 'next 東京', Tags: ['東京', 'red', '東京']}))));
 
-async function fixture(t, options = {}) {
+type FixtureOptions = NonNullable<Parameters<typeof writeFixture>[1]>;
+type PrepareOptions = Parameters<typeof prepareMappedKintoneCreate>[0];
+type SendOptions = Parameters<typeof sendMappedKintoneCreate>[0];
+
+async function fixture(t: Parameters<typeof writeFixture>[0], options: FixtureOptions = {}) {
   const f = await writeFixture(t, {...options, kind: 'create', formDocument});
   const moon = f.common;
   const bound = moon.clientProgramKintoneDeclarationLimits(200000, 20000, 20, 16, 16);
@@ -24,10 +28,10 @@ async function fixture(t, options = {}) {
   const mapping = checked(moon.clientProgramKintonePrepareCreateMapping(declaration,
     'inquiries', [{target: 'Subject', field: 'subject', null_behavior: 'reject'},
       {target: 'Tags', field: 'tags', null_behavior: 'omit'}], 'required', bound));
-  const prepare = (bytes = values, changes = {}) => prepareMappedKintoneCreate({moon,
+  const prepare = (bytes = values, changes: Partial<PrepareOptions> = {}) => prepareMappedKintoneCreate({moon,
     declaration, mapping, bytes, limits: f.options.limits, ...changes});
   const request = prepare();
-  const send = async (changes = {}) => {
+  const send = async (changes: Partial<SendOptions> = {}) => {
     assert.equal(f.state.active, false); f.state.active = true;
     try {return await sendMappedKintoneCreate({...f.options, declaration, mapping, request, ...changes});}
     finally {f.state.active = false;}
@@ -53,7 +57,7 @@ test('original mapped CREATE reaches the unchanged two-record native TLS oracle 
 
 test('copied Mapping, foreign declaration, unmapped and missing required values refuse before any I/O', async t => {
   const f = await fixture(t);
-  const copied = {...f.mapping};
+  const copied = {...(f.mapping as object)};
   assert.equal(f.common.clientProgramKintoneCreateMappingMatchesDeclaration(copied, f.declaration), false);
   assert.equal(runtimeIsError(f.common.clientProgramKintoneCreateMappingBody(copied)), true);
   for (const changes of [{mapping: copied}, {declaration: f.declare()}]) {
@@ -97,9 +101,10 @@ test('mapped CREATE retains actual response bytes after current authorization is
   const f = await fixture(t);
   f.state.reply = async () => {await f.writeAccount('deny'); return {body: {original: 'received'}};};
   await assert.rejects(f.sendMapped(), error => {
-    assert.equal(error.code, 'AuthorizationCurrentAccountChanged');
-    assert.equal(error.observations.length, 2);
-    assert.equal(error.observations[1].body.toString(), '{"original":"received"}'); return true;
+    const failure = error as {code?: string; observations: readonly {body: Buffer}[]};
+    assert.equal(failure.code, 'AuthorizationCurrentAccountChanged');
+    assert.equal(failure.observations.length, 2);
+    assert.equal(failure.observations[1].body.toString(), '{"original":"received"}'); return true;
   });
   assert.equal(f.state.writes, 1); assert.equal(f.state.charges, 2); f.row.assertNoCapture();
 });
