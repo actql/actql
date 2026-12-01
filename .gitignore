@@ -7943,3 +7943,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/provider-construction-source-review.d.mts
 /proofs/relation-pipeline/fixtures/retained-construction-source.mjs
 /proofs/relation-pipeline/fixtures/retained-construction-source.d.mts
+
+/proofs/relation-pipeline/capacity/parent-control/chain-source.mjs
+/proofs/relation-pipeline/capacity/parent-control/chain-source.d.mts
+/proofs/relation-pipeline/capacity/parent-control/preparation-arrays.mjs
+/proofs/relation-pipeline/capacity/parent-control/preparation-arrays.d.mts
+/proofs/relation-pipeline/capacity/parent-control/preparation-arrays.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/preparation-arrays.test.d.mts

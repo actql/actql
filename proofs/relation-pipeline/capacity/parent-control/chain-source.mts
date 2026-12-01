@@ -6,7 +6,8 @@ import {reviewedFunction, selectedBeforeCleanupContinuation} from './provider-co
 const parameterBindings = ['state', 'used', 'cancelled', 'terminal', 'reclaimed', 'cleanup_index',
   'sequence', 'inputs', 'execution', 'measurement', 'numeric', 'family',
   'max_value_bytes', 'count', 'reclaimed_prefix', 'start_next'];
-export const chainCaptureRoles = {
+type ChainCaptureRole = 'startNext' | 'advance' | 'cancel' | 'stopped' | 'cleanup' | 'childWorkIssue';
+export const chainCaptureRoles: Record<ChainCaptureRole,string[]> = {
   startNext: ['state', 'used', 'sequence', 'execution', 'measurement', 'numeric', 'family', 'max_value_bytes', 'count'],
   advance: ['state', 'used', 'cancelled', 'terminal', 'sequence', 'inputs', 'execution', 'count', 'reclaimed_prefix', 'start_next'],
   cancel: ['state', 'cancelled', 'terminal'],
@@ -14,12 +15,12 @@ export const chainCaptureRoles = {
   cleanup: ['state', 'terminal', 'reclaimed', 'cleanup_index'],
   childWorkIssue: ['state'],
 };
-const clean = source => source.replace(/\/\/[^\n]*/g, '').replace(/"(?:\\.|[^"\\])*"/g, '""');
-function argumentsOf(source) {
+const clean = (source: string) => source.replace(/\/\/[^\n]*/g, '').replace(/"(?:\\.|[^"\\])*"/g, '""');
+function argumentsOf(source: string): string[] {
   const args = [];
   let start = 0, depth = 0;
   for (let i = 0; i < source.length; i++) {
-    const c = source[i];
+    const c = source[i]!;
     if ('([{'.includes(c)) depth++;
     else if (')]}'.includes(c)) depth--;
     else if (c === ',' && depth === 0) { args.push(source.slice(start, i)); start = i + 1; }
@@ -29,7 +30,13 @@ function argumentsOf(source) {
   assert.equal(source.slice(start).trim(), '', 'Missing callback trailing comma');
   return args;
 }
-export function checkChainSource(source) {
+export function checkChainSource(source: string): {
+  captureRoles: typeof chainCaptureRoles;
+  sharedCapturesAreNotNewAllocations: true;
+  cleanupContinuation: {captureRoles: string[]; nativeExtentEstablished: false; includedInRetainedCoreBound: false};
+  completeNativeCorrespondence: false;
+  completePhysicalUpper: false;
+} {
   // The prefix query borrows only the checked sequence and its existing
   // limits/family recipe. Its private eligibility implementation is exercised
   // by the real chain tests; it is not a language or ABI version authority.
@@ -54,14 +61,14 @@ export function checkChainSource(source) {
     'Changed reviewed reclaimed-prefix call count');
   assert.match(constructor, /let reclaimed_prefix = relation_chain_reclaimed_prefix\(\s*sequence, execution, measurement, family,\s*\)/u,
     'Changed audited prefix borrowed capture');
-  const bindings = [...new Set([...parameterBindings, ...[...constructor.matchAll(/^  let (\w+)(?:\s*:[^=\n]+)?\s*=/gm)].map(m => m[1])])];
+  const bindings = [...new Set([...parameterBindings, ...[...constructor.matchAll(/^  let (\w+)(?:\s*:[^=\n]+)?\s*=/gm)].map(m => m[1]!)])];
   const callbacks = {startNext: constructor.slice(constructor.indexOf(open), constructor.indexOf(middle)),
-    ...Object.fromEntries(['advance', 'cancel', 'stopped', 'cleanup', 'childWorkIssue'].map((name, i) => [name, parts[i]]))};
+    ...Object.fromEntries(['advance', 'cancel', 'stopped', 'cleanup', 'childWorkIssue'].map((name, i) => [name, parts[i]!]))} as Record<ChainCaptureRole,string>;
   for (const [name, body] of Object.entries(callbacks)) {
     const actual = bindings.filter(binding => new RegExp(`\\b${binding}\\b`).test(body));
     // Ignore the locally introduced function name, not an environment capture.
     if (name === 'startNext') actual.splice(actual.indexOf('start_next'), 1);
-    assert.deepEqual(actual.toSorted(), chainCaptureRoles[name].toSorted(), `Unreviewed ${name} source captures`);
+    assert.deepEqual(actual.toSorted(), chainCaptureRoles[name as ChainCaptureRole].toSorted(), `Unreviewed ${name} source captures`);
   }
   assert(constructor.includes('completed: Array::make(count, None)'), 'Changed fixed completed container');
   assert(constructor.includes('state.completed[state.position] = Some(output)'), 'Changed output occurrence custody');

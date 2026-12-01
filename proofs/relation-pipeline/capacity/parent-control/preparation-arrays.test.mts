@@ -2,16 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {checkPreparationArraySource,preparationStorageEnvelope,inspectPreparationStorage} from './preparation-arrays.mjs';
-const read=p=>readFileSync(new URL('../../../../'+p,import.meta.url));
+const read=(p: string)=>readFileSync(new URL('../../../../'+p,import.meta.url));
 
 // Independent validator inputs, not Native execution receipts. Each component
 // has a distinct identity; only the published columns owner is deliberately
 // shared. The real observer is accepted separately from its archived log.
 function fixture() {
-  const record=(id,bytes,captures)=>({id,requestedBytes:bytes,captures});
-  const array=(owner,backing,length,slots,width,first)=>({owner,backing,length,slots,
+  const record=(id: string, bytes: number, captures: {offset: number; id: string}[])=>({id,requestedBytes:bytes,captures});
+  const array=(owner: string, backing: string, length: number, slots: number, width: number, first: string | number | null)=>({owner,backing,length,slots,
     elementBytes:width,ownerBytes:24,backingBytes:8+width*slots,staticBacking:slots===0,firstInitialized:first});
-  const point=(phase,prep,readId,selected,columns,transferred=null)=>({phase,ports:1,fields:1,
+  const point=(phase: number, prep: string, readId: string, selected: ReturnType<typeof array>,
+    columns: ReturnType<typeof array>, transferred: ReturnType<typeof record> | null=null)=>({phase,ports:1,fields:1,
     preparation:record(prep,104,[{offset:32,id:selected.owner}]),
     read:record(readId,96,[{offset:16,id:columns.owner}]),selected,columns,
     transferred,transferredColumns:transferred?columns.owner:null});
@@ -33,7 +34,7 @@ test('source guards bind cardinality, zero initial capacity and same-owner trans
     ['src/execution_relation/producer_read_preparation.mbt','bound: cursor.bound','bound: foreign'],
     ['src/execution_relation/producer_read_preparation.mbt','schema: cursor.schema','schema: foreign'],
     ['src/execution_relation/producer_read_preparation.mbt','if !cursor.terminal {','if cursor.terminal {'],
-  ];
+  ] as const;
   for(const [file,before,after] of cases)assert.throws(()=>checkPreparationArraySource(p=>
     p===file?read(p).toString().replace(before,after):read(p)));
 });
@@ -51,14 +52,14 @@ test('point observations retain cleared backing and charge transferred columns o
   assert.deepEqual(result.summaries.map(f=>f.dynamicRequestedBytes),['88','88','160','160']);
 });
 test('reject copied transfer, lost initialized slots, discarded backing and invented dimensions',()=>{
-  const changes=[
-    f=>f[2].transferred.captures[0].id='999',
-    f=>f[3].selected.firstInitialized=null,
-    f=>{f[1].columns.backing='999';f[1].columns.slots=0;f[1].columns.backingBytes=8;f[1].columns.staticBacking=true;},
-    f=>f[3].columns.length=0,
-    f=>f[2].fields=2,
-    f=>f[0].columns.slots=16,
-    f=>f[0].read.captures[0].id='999',
+  const changes: ((facts: ReturnType<typeof fixture>) => unknown)[]=[
+    f=>f[2]!.transferred!.captures[0]!.id='999',
+    f=>f[3]!.selected.firstInitialized=null,
+    f=>{f[1]!.columns.backing='999';f[1]!.columns.slots=0;f[1]!.columns.backingBytes=8;f[1]!.columns.staticBacking=true;},
+    f=>f[3]!.columns.length=0,
+    f=>f[2]!.fields=2,
+    f=>f[0]!.columns.slots=16,
+    f=>f[0]!.read.captures[0]!.id='999',
     f=>f.pop(),
   ];
   for(const change of changes){const facts=fixture();change(facts);assert.throws(()=>inspectPreparationStorage(facts));}
