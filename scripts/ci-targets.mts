@@ -87,7 +87,7 @@ export const maintenanceFiles = Object.freeze([
   'scripts/ci-timing.mts', 'scripts/ci-artifacts.mts', 'scripts/ci-artifacts.test.mts',
   // Offline cost display is consumed only by the existing artifact reporter;
   // proof producers and final acceptance do not import this projection.
-  'scripts/ci-session-costs.mts', 'scripts/ci-session-costs.test.mjs',
+  'scripts/ci-session-costs.mts', 'scripts/ci-session-costs.test.mts',
   // The parser implementation also selects original Native compiler commands
   // and scoped profiles, so only its reporting tests remain maintenance-only.
   'scripts/verification-actions.test.mts',
