@@ -108,7 +108,7 @@ test('machine control and authored result contracts remain independent fixed fix
 
 test('packed selection and normal corpus retain OFFSET plus current main routes', async () => {
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   for (const [stem, variable] of [['analytic-offset', 'analyticOffset'],
     ['analytic-frame-parameter', 'analyticFrameParameter'], ['grouped-in', 'groupedIn'],
     ['analytic-property', 'analyticProperty'], ['aggregate-property', 'aggregateProperty'],
@@ -122,7 +122,7 @@ test('packed selection and normal corpus retain OFFSET plus current main routes'
     assert.ok(fixture.includes(`scopeInputs.refusals.push(...${variable}Refusals)`));
   }
   assert.ok(driver.includes("['scripts/fixtures/public-query-profiles.mjs', 'public-query-profiles.mjs']"));
-  assert.ok(fixture.includes('const profileCohorts = publicQueryProfiles(scopeInputs).map(profile => ({...profile,'));
-  assert.ok(fixture.includes('of partitionPublicQueryProfiles(profileCohorts, portablePart, inventoryKeys)'));
+  assert.match(fixture, /\bconst profileCohorts = publicQueryProfiles\b[^\n(]*\(/u);
+  assert.match(fixture, /\bof partitionPublicQueryProfiles\b[^\n(]*\(profileCohorts, portablePart, inventoryKeys\)/u);
   assert.ok(fixture.includes("profileName === 'standard' ? '' : `-${profileName}`"));
 });

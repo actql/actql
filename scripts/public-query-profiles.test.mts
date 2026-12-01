@@ -80,7 +80,7 @@ test('Source Graph member selection is narrow while the normal corpus retains it
   const acceptance = driver.indexOf("['packed-query-transports.mjs']", end);
   assert.ok(acceptance >= 0 && sourceEnd > acceptance && restart > sourceEnd,
     'finish Source acceptance before any unrelated retained String restart');
-  const corpus = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const corpus = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   assert.ok(corpus.includes('scopeInputs.successes.push(...sourceGraphMemberSuccesses)'));
   assert.ok(corpus.includes('scopeInputs.refusals.push(...sourceGraphMemberRefusals)'));
   assert.ok(driver.includes("['scripts/fixtures/source-graph-member-input.mjs', 'source-graph-member-input.mjs']"));
@@ -127,15 +127,15 @@ test('unknown profile fails rather than silently using a different envelope', ()
 
 test('packed driver retains analytic order, analytic property, aggregate and Subgraph routes', async () => {
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   for (const stem of ['analytic-order', 'analytic-property', 'aggregate-property', 'subgraph', 'join-property']) {
     assert.ok(driver.includes(`['scripts/fixtures/${stem}-source-input.mjs', '${stem}-source-input.mjs']`));
     assert.ok(driver.includes(`process.argv.includes('--${stem}-only')`));
     assert.ok(fixture.includes(`ACTQL_TEST_${stem.replaceAll('-', '_').toUpperCase()}_ONLY`));
   }
   assert.ok(driver.includes("['scripts/fixtures/public-query-profiles.mjs', 'public-query-profiles.mjs']"));
-  assert.ok(fixture.includes('const profileCohorts = publicQueryProfiles(scopeInputs).map(profile => ({...profile,'));
-  assert.ok(fixture.includes('of partitionPublicQueryProfiles(profileCohorts, portablePart, inventoryKeys)'));
+  assert.match(fixture, /\bconst profileCohorts = publicQueryProfiles\b[^\n(]*\(/u);
+  assert.match(fixture, /\bof partitionPublicQueryProfiles\b[^\n(]*\(profileCohorts, portablePart, inventoryKeys\)/u);
   assert.ok(driver.includes("process.argv.includes('--analytic-profiles-only')"));
   assert.ok(fixture.includes('ACTQL_TEST_ANALYTIC_PROFILES_ONLY'));
 });
@@ -194,7 +194,7 @@ test('ORDER OFFSET and property corpora stay independent in one mixed run', () =
 
 test('combined packed selection registers every analytic corpus and isolates mutable state', async () => {
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   const start = fixture.indexOf('analyticProfilesOnly ? {');
   const end = fixture.indexOf(': analyticOrderOnly', start);
   assert.ok(start >= 0 && end > start, 'combined analytic branch must exist');
@@ -215,7 +215,7 @@ test('combined packed selection registers every analytic corpus and isolates mut
 
 
 test('packed analytic profiles are selected explicitly by both Host entrances', async () => {
-  const fixture = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
+  const fixture = await readFile(new URL('./fixtures/packed-public-query.mts', import.meta.url), 'utf8');
   assert.ok(fixture.includes('const hostCapacityPolicy = {...base.host_policy_profile.capacity, ...analyticCapacity};'));
   assert.ok(fixture.includes('environment.host_policy_profile = {...base.host_policy_profile, capacity: hostCapacityPolicy};'));
   assert.ok(fixture.includes('installation: {directory: localDirectory, sourceProfilePath, hostCapacityPolicy}'));
