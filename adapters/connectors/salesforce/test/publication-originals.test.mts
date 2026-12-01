@@ -1,21 +1,27 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {openSqliteCredentialJournal} from '../../../site-node/sqlite-credential-journal.mjs';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {describeSalesforceGeneration, restoreSalesforceGeneration,
   observeSalesforcePublicationOriginals as observe,
   withSalesforcePublicationOriginals as originals} from '../host/salesforce-publication.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
 
-const cid = x => 'sha256:' + x.repeat(64);
-const digest = b => createHash('sha256').update(b).digest('hex');
-async function fixture(t, {openCredentialJournal} = {}) {
+type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type Site = Awaited<ReturnType<typeof openSalesforceEffectSiteFixture>>['site'];
+type PublicationCase = Parameters<typeof observe>;
+type PublishedOperation = Parameters<Parameters<typeof originals>[3]>[0]['operations'][number];
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & FixtureOptions['salesforceMoon'];
+
+const cid = (x: string) => 'sha256:' + x.repeat(64);
+const digest = (b: BinaryLike) => createHash('sha256').update(b).digest('hex');
+async function fixture(t: TestContext, {openCredentialJournal}: Pick<FixtureOptions, 'openCredentialJournal'> = {}) {
   const f = await openSalesforceEffectSiteFixture(t, {commonMoon, salesforceMoon,
     runInvocationCid: cid('1'), dispatchRequestCid: cid('2'), openCredentialJournal});
-  const describe = async (options = {}) => {
+  const describe = async (options: Partial<Parameters<typeof describeSalesforceGeneration>[0]> = {}) => {
     const result = await describeSalesforceGeneration({site: f.site,
       connectorId: 'crm-main', resources: ['Test_Record__c'],
       retainPublicationOriginals: true, ...options});
@@ -45,8 +51,8 @@ test('actual Salesforce publication retains its same Describe response claim and
   assert.equal(op.method, 'GET'); assert.equal(op.path, '/services/data/v62.0/sobjects/Test_Record__c/describe');
   assert.equal(op.requestBodyBytes, 0); assert.equal(op.scope.operation, 'salesforce:catalog:describe');
   assert.equal(view.control.useIdentity(op.use), op.response.useCid);
-  assert.equal(view.control.identity(op.grant), f.journal.inspect(op.response.useCid).grantCid);
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(view.control.identity(op.grant), f.journal.inspect(op.response.useCid)!.grantCid);
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
   assert.equal(op.response.body.toString('base64'), view.evidence.describeBodyBase64[0]);
   assert.equal(digest(op.response.body), op.responseSha256);
   assert.equal(Object.hasOwn(op, 'secret'), false);
@@ -66,7 +72,7 @@ test('copies mixed Sites and modified generation text cannot acquire original pu
   const before = f.seen.length;
   for (const [site, declared, body] of [[{...f.site}, x.declared, x.body],
     [other.site, x.declared, x.body], [f.site, {...x.declared}, x.body],
-    [f.site, x.declared, x.body + ' ']]) {
+    [f.site, x.declared, x.body + ' ']] satisfies PublicationCase[]) {
     await assert.rejects(observe(site, declared, body), {code: 'SalesforcePublicationOriginalUnavailable'});
     assert.throws(() => originals(site, declared, body, () => {}), {code: 'SalesforcePublicationOriginalUnavailable'});
   }
@@ -90,9 +96,9 @@ test('an observed original Site profile change permanently refuses this live pub
   const body = await readFile(f.profilePath, 'utf8'), changed = JSON.parse(body);
   changed.siteGeneration++;
   await writeFile(f.profilePath, JSON.stringify(changed));
-  let originalFailure;
+  let originalFailure: unknown;
   await assert.rejects(observe(f.site, x.declared, x.body), cause => {
-    originalFailure = cause; return cause.code === 'SalesforcePublicationSiteChanged';
+    originalFailure = cause; return (cause as {code?: string}).code === 'SalesforcePublicationSiteChanged';
   });
   await writeFile(f.profilePath, body);
   await assert.rejects(observe(f.site, x.declared, x.body), cause => cause === originalFailure);
@@ -100,7 +106,7 @@ test('an observed original Site profile change permanently refuses this live pub
 });
 
 test('receiver rechecks the same Account decision and closed Site without reopening either', async t => {
-  for (const close of [site => site.authorization.close(), site => site.close()]) {
+  for (const close of [(site: Site) => site.authorization.close(), (site: Site) => site.close()]) {
     const f = await fixture(t), x = await f.describe();
     await observe(f.site, x.declared, x.body); const before = f.seen.length;
     close(f.site);
@@ -127,7 +133,7 @@ test('mutating then restoring the same raw response cannot restore original-resp
   assert.throws(() => originals(f.site, x.declared, x.body, () => {}), {code: 'RemoteCredentialRunResponseChanged'});
   op.response.body[0] = first;
   assert.throws(() => originals(f.site, x.declared, x.body, () => {}), {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
 });
 
 test('synchronous consumer failure and async refusal do not reclassify confirmed physical outcomes', async t => {
@@ -138,7 +144,7 @@ test('synchronous consumer failure and async refusal do not reclassify confirmed
   assert.throws(() => originals(f.site, x.declared, x.body, () => { throw failure; }), cause => cause === failure);
   assert.throws(() => originals(f.site, x.declared, x.body, () => Promise.resolve()),
     {code: 'InvalidSalesforcePublicationConsumer'});
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
   assert.equal(f.seen.length, before);
 });
 
@@ -163,7 +169,7 @@ test('a lost original Describe reply remains Unknown with no live capture or aut
   // The older equal Catalog cannot stand in for the lost live observation.
   assert.throws(() => originals(f.site, f.declared, '{}', () => {}),
     {code: 'SalesforcePublicationOriginalUnavailable'});
-  assert.equal(f.journal.inspect(unknown[0].useCid).outcome, 'unknown');
+  assert.equal(f.journal.inspect(unknown[0].useCid)!.outcome, 'unknown');
   assert.equal(f.seen.length, before + 1);
 });
 
@@ -180,7 +186,7 @@ test('an actual rejected Describe cannot issue live publication originals from t
 
 
 test('a synchronous finisher cannot return through a reentrantly closed original Account or Site', async t => {
-  for (const close of [site => site.authorization.close(), site => site.close()]) {
+  for (const close of [(site: Site) => site.authorization.close(), (site: Site) => site.close()]) {
     const f = await fixture(t), x = await f.describe();
     await observe(f.site, x.declared, x.body); const before = f.seen.length;
     let entered = false, useCid;
@@ -206,7 +212,7 @@ test('live publication propagates the exact original outcome acknowledgement fai
     {code: 'OriginalDescribeOutcomeAckLost', originalMarker: Object.freeze({})});
   const f = await fixture(t, {openCredentialJournal(root, options) {
     const actual = openSqliteCredentialJournal(root, options);
-    return Object.freeze({...actual, finish(...args) {
+    return Object.freeze({...actual, finish(...args: Parameters<typeof actual.finish>) {
       const value = actual.finish(...args);
       if (loseNextAck) {loseNextAck = false; lost++; throw primary;}
       return value;
@@ -221,7 +227,7 @@ test('live publication propagates the exact original outcome acknowledgement fai
   assert.equal(after.length, beforeRows + 1);
   // This specific counter loses the acknowledgement after a real COMMIT.
   // The caller still receives no confirmed original response or publication.
-  assert.equal(after.at(-1).outcome, 'succeeded');
+  assert.equal(after.at(-1)!.outcome, 'succeeded');
   assert.throws(() => originals(f.site, f.declared, '{}', () => {}),
     {code: 'SalesforcePublicationOriginalUnavailable'});
   assert.equal(lost, 1);
@@ -232,7 +238,7 @@ test('inside-finisher mutation is refused before returning and restoring bytes c
   const f = await fixture(t), x = await f.describe();
   await observe(f.site, x.declared, x.body);
   const before = f.seen.length;
-  let op, first;
+  let op!: PublishedOperation, first!: number;
   try {
     assert.throws(() => originals(f.site, x.declared, x.body, facts => {
       op = facts.operations[0]; first = op.response.body[0];
@@ -244,7 +250,7 @@ test('inside-finisher mutation is refused before returning and restoring bytes c
   }
   assert.throws(() => originals(f.site, x.declared, x.body, () => {}),
     {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
   assert.equal(f.seen.length, before);
 });
 
@@ -254,7 +260,7 @@ test('a mutating finisher keeps its exact primary error while the Credential Own
   await observe(f.site, x.declared, x.body);
   const before = f.seen.length, primary = Object.assign(new Error('OriginalFinisherFailed'),
     {originalMarker: Object.freeze({})});
-  let op, first;
+  let op!: PublishedOperation, first!: number;
   try {
     assert.throws(() => originals(f.site, x.declared, x.body, facts => {
       op = facts.operations[0]; first = op.response.body[0];
@@ -266,7 +272,7 @@ test('a mutating finisher keeps its exact primary error while the Credential Own
   }
   assert.throws(() => originals(f.site, x.declared, x.body, () => {}),
     {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
   assert.equal(f.seen.length, before);
 });
 
@@ -274,7 +280,7 @@ test('finisher result inspection cannot mutate an original after the final Crede
   const f = await fixture(t), x = await f.describe();
   await observe(f.site, x.declared, x.body);
   const before = f.seen.length;
-  let op, first;
+  let op!: PublishedOperation, first!: number;
   try {
     assert.throws(() => originals(f.site, x.declared, x.body, facts => {
       op = facts.operations[0]; first = op.response.body[0];
@@ -285,6 +291,6 @@ test('finisher result inspection cannot mutate an original after the final Crede
   }
   assert.throws(() => originals(f.site, x.declared, x.body, () => {}),
     {code: 'RemoteCredentialRunResponseChanged'});
-  assert.equal(f.journal.inspect(op.response.useCid).outcome, 'succeeded');
+  assert.equal(f.journal.inspect(op.response.useCid)!.outcome, 'succeeded');
   assert.equal(f.seen.length, before);
 });

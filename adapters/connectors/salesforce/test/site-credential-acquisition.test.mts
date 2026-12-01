@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import * as commonMoon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
+import * as generatedSalesforce from '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
 import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from
   '../../../site-node/https-credential-resource.mjs';
 import {openSalesforceEffectSiteFixture} from './salesforce-effect-site.fixture.mjs';
@@ -10,29 +10,39 @@ import {installedRowCredentialOperationSite} from '../../../host-node/installed-
 import {createInstalledCredentialSourceReader} from '../../../host-node/installed-credential-source-reader.mjs';
 import {readSalesforceSourceChild} from '../site/salesforce-query-read.mjs';
 
-const cid = digit => `sha256:${digit.repeat(64)}`;
+type SiteFixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type CredentialSite = Extract<ReturnType<typeof installedRowCredentialOperationSite>,
+  {bindReadResourceChild: unknown}>;
+type Site = Awaited<ReturnType<typeof openSalesforceEffectSiteFixture>>['site'];
+type RecordBorrow = ReturnType<Site['bindRecordAcquisition']>;
+type CredentialBorrow = RecordBorrow | ReturnType<RecordBorrow['forAuthorization']> |
+  ReturnType<CredentialSite['bindRunAcquisition']>;
+type CredentialRequest = Parameters<typeof callHttpsCredentialResource>[0];
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce & SiteFixtureOptions['salesforceMoon'];
+
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const current = () => ({assertCurrent() {}, async observeCurrent() {}});
 function deferred() {
-  let resolve;
-  const promise = new Promise(done => { resolve = done; });
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
   return {promise, resolve};
 }
-async function fixture(t, options = {}) {
+async function fixture(t: TestContext, options: Partial<SiteFixtureOptions> = {}) {
   let secret = 'test-only-secret', resolutions = 0;
   const setup = await openSalesforceEffectSiteFixture(t, {commonMoon, salesforceMoon,
     runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     runAcquisitionLimits: {maxBindings: 2, maxSecretBytes: 64},
     resolveSecret: async () => { resolutions++; return secret; }, ...options});
   const initialRequests = setup.seen.length;
-  const invoke = (borrow, useId, write = false) => callHttpsCredentialResource({
+  const invoke = (borrow: CredentialBorrow, useId: string, write = false) => callHttpsCredentialResource({
     ...borrow.credential, ...borrow.authorization, useId,
     operations: new Map([[write ? 'salesforce:record:update' : 'salesforce:record:observe',
       {method: write ? 'PATCH' : 'GET',
         path: '/services/data/v62.0/sobjects/Test_Record__c/001000000000001',
         ...(write ? {body: '{"Name":"approved"}'} : {})}]]),
-    maxRequestBytes: 1024, maxResponseBytes: 4096, retainRunResponseOriginal: true});
+    maxRequestBytes: 1024, maxResponseBytes: 4096, retainRunResponseOriginal: true} as CredentialRequest);
   return {setup, invoke, initialRequests,
-    resolutions: () => resolutions, rotate: value => { secret = value; }};
+    resolutions: () => resolutions, rotate: (value: string) => { secret = value; }};
 }
 
 test('Salesforce query Site retains its same issuer and original metadata child in the shared Reader', async t => {
@@ -41,7 +51,7 @@ test('Salesforce query Site retains its same issuer and original metadata child 
     connection: site.connection, resource: 'Test_Record__c', operation: 'read'}, {subjectCid: cid('7')});
   const original = site.issueGrant({operation: 'salesforce:query:read', decision,
     resource: 'Test_Record__c', runInvocationCid: cid('1'), dispatchRequestCid: cid('2'), maxUses: 1});
-  const originalSite = installedRowCredentialOperationSite(site.credential);
+  const originalSite = installedRowCredentialOperationSite(site.credential) as CredentialSite;
   assert.equal(originalSite.site, site);
   assert.equal(originalSite.authorizationPurpose(original).kind, 'read');
   assert.equal(originalSite.authorizationPurpose(original).decision, decision);
@@ -52,22 +62,23 @@ test('Salesforce query Site retains its same issuer and original metadata child 
   const readerFactory = createInstalledCredentialSourceReader({capacity: {}, originalSite,
     assertCurrent() {}, maxResponses: 1, maxResponseBytes: 4_000_000,
     prepareReadSequence() {
-      return Object.freeze({async read(context) {
+      return Object.freeze({async read(context: {consumeObservation(): Promise<void>}) {
         const described = await site.describeForAcquisition({resource: 'Test_Record__c',
           occurrence: 'shared-reader-describe', runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
           readChild(raw, input) {children++;return readSalesforceSourceChild(context, raw, input);}});
-        assert.equal(described.evidence.names[0], 'Test_Record__c');
+        assert.equal(described.evidence!.names[0], 'Test_Record__c');
         await context.consumeObservation();
       }, retire() {return true;}});
     }});
   const reader = readerFactory.prepare(Object.freeze({columns: ['Id'], originalAuthorization: original,
     verifyRead() {}, authorizationFor() {return {...original, useId: 'original-query-use'};},
-    authorizeReadChild(operation, index, occurrence, supplied) {
+    authorizeReadChild(operation: string, index: number, occurrence: {grant: unknown},
+      supplied: {originalAuthorization: typeof original}) {
       assert.equal(operation, 'salesforce:catalog:describe');assert.equal(index, 0);
       assert.equal(occurrence.grant, supplied.originalAuthorization.grant);return supplied;
     }, consumePage() {assert.fail('Metadata does not construct rows');},
-    chargePage(bytes) {assert(bytes.byteLength > 0);charges++;return charged;},
-    consumeObservation(actual) {assert.equal(actual, charged);observations++;}}));
+    chargePage(bytes: ArrayBufferView) {assert(bytes.byteLength > 0);charges++;return charged;},
+    consumeObservation(actual: unknown) {assert.equal(actual, charged);observations++;}}));
   try {
     assert.deepEqual(await reader.read(), {pages: 1, rowCount: 0});
     assert.equal(f.setup.seen.length - f.initialRequests, 1);
@@ -90,8 +101,8 @@ test('Salesforce Site binds original Account read and write grants to the same p
   assert.equal(read.statusCode, 200);
   assert.equal(result.statusCode, 204);
   const journal = f.setup.journal;
-  assert.equal(journal.inspect(read.useCid).outcome, 'succeeded');
-  assert.equal(journal.inspect(result.useCid).outcome, 'succeeded');
+  assert.equal(journal.inspect(read.useCid)!.outcome, 'succeeded');
+  assert.equal(journal.inspect(result.useCid)!.outcome, 'succeeded');
   assert.notEqual(read.useCid, result.useCid);
   withHttpsCredentialRunResponseOriginal(read, acquired.credential.control, journal, facts => {
     assert.equal(facts.scope, f.setup.observe.scope);
@@ -131,9 +142,9 @@ test('Salesforce Site rechecks the original Account after an awaited Host curren
   const acquired = f.setup.site.bindRecordAcquisition(f.setup.observe, {
     assertCurrent() {}, async observeCurrent() { f.setup.authorization.close(); },
   });
-  let failure;
+  let failure: unknown;
   await assert.rejects(f.invoke(acquired, 'closed-account-before-send'), cause => {
-    failure = cause; return typeof cause?.code === 'string';
+    failure = cause; return typeof (cause as {code?: unknown} | undefined)?.code === 'string';
   });
   assert.throws(() => acquired.forAuthorization(f.setup.write, current()), cause => cause === failure);
   assert.equal(f.setup.seen.length, f.initialRequests);
@@ -145,15 +156,15 @@ test('Salesforce Site refuses changed original profile and stays refused after b
   const original = await readFile(f.setup.profilePath);
   const acquired = f.setup.site.bindRecordAcquisition(f.setup.observe, {
     assertCurrent() {}, async observeCurrent() {
-      const changed = JSON.parse(original);
+      const changed = JSON.parse(original.toString('utf8'));
       changed.siteGeneration++;
       await writeFile(f.setup.profilePath, JSON.stringify(changed));
     },
   });
-  let failure;
+  let failure: unknown;
   try {
     await assert.rejects(f.invoke(acquired, 'changed-profile-before-send'), cause => {
-      failure = cause; return cause.code === 'SalesforceRecordAcquisitionProfileChanged';
+      failure = cause; return (cause as {code?: string}).code === 'SalesforceRecordAcquisitionProfileChanged';
     });
   } finally { await writeFile(f.setup.profilePath, original); }
   assert.throws(() => acquired.forAuthorization(f.setup.write, current()), cause => cause === failure);
@@ -204,7 +215,7 @@ test('Salesforce Site keeps a lost write reply Unknown without a second physical
   const write = acquired.forAuthorization(f.setup.write, current());
   await assert.rejects(f.invoke(write, 'original-lost-write-reply', true));
   const uses = f.setup.journal.recover();
-  assert.equal(uses.at(-1).outcome, 'unknown');
+  assert.equal(uses.at(-1)!.outcome, 'unknown');
   const count = f.setup.seen.length;
   await assert.rejects(f.invoke(write, 'original-lost-write-reply', true));
   assert.equal(f.setup.seen.length, count);
@@ -220,7 +231,7 @@ test('Salesforce Site does not infer acquisition capacity from its issued grants
 });
 
 test('managed Salesforce registry preserves original target and write purpose and refuses Account closure before send', async t => {
-  const f = await fixture(t), originalSite = installedRowCredentialOperationSite(f.setup.site.credential);
+  const f = await fixture(t), originalSite = installedRowCredentialOperationSite(f.setup.site.credential) as CredentialSite;
   assert.equal(originalSite.authorizationPurpose(f.setup.observe).kind, 'target-read');
   assert.equal(originalSite.authorizationPurpose(f.setup.write).kind, 'effect');
   assert.throws(() => originalSite.authorizationPurpose({...f.setup.observe}),
@@ -236,11 +247,11 @@ test('managed Salesforce registry preserves original target and write purpose an
 });
 
 test('managed Salesforce registry keeps the original profile fence before target IO', async t => {
-  const f = await fixture(t), originalSite = installedRowCredentialOperationSite(f.setup.site.credential);
+  const f = await fixture(t), originalSite = installedRowCredentialOperationSite(f.setup.site.credential) as CredentialSite;
   const original = await readFile(f.setup.profilePath);
   const acquired = originalSite.bindRunAcquisition(f.setup.observe, {
     assertCurrent() {}, async observeCurrent() {
-      const changed = JSON.parse(original); changed.siteGeneration++;
+      const changed = JSON.parse(original.toString('utf8')); changed.siteGeneration++;
       await writeFile(f.setup.profilePath, JSON.stringify(changed));
     },
   });
@@ -255,7 +266,7 @@ test('managed Salesforce registry keeps the original profile fence before target
 });
 
 test('managed Salesforce metadata child binds the original Describe issuer without minting another grant', async t => {
-  const f = await fixture(t), site = f.setup.site, originalSite = installedRowCredentialOperationSite(site.credential);
+  const f = await fixture(t), site = f.setup.site, originalSite = installedRowCredentialOperationSite(site.credential) as CredentialSite;
   let reads = 0;
   const catalog = await site.describeEffectCatalog({resources: ['Test_Record__c'],
     runInvocationCid: cid('1'), dispatchRequestCid: cid('2'), occurrence: 'managed-original-description',
@@ -266,26 +277,26 @@ test('managed Salesforce metadata child binds the original Describe issuer witho
       const acquired = originalSite.bindRunAcquisition(original, current());
       try {
         reads++;
-        return await callHttpsCredentialResource({...input, ...acquired.credential});
+        return await callHttpsCredentialResource({...input, ...acquired.credential} as CredentialRequest);
       } finally {assert.equal(acquired.close(), 'closed');}
     }});
   assert.equal(reads, 1);
   assert.equal(f.setup.seen.length - f.initialRequests, 1);
-  assert.deepEqual(catalog.evidence.names, ['Test_Record__c']);
+  assert.deepEqual(catalog.evidence!.names, ['Test_Record__c']);
 });
 
 test('managed Salesforce Describe enters the same synchronous construction frame around native phases while leaving HTTP outside', async t => {
   let active = false, checking = false, entries = 0;
-  const observed = [];
+  const observed: string[] = [];
   const names = ['salesforceCatalogBeginNamed', 'salesforceCatalogDescribe',
-    'salesforceCatalogResponseSha256', 'salesforcePrepareCatalogObservation', 'salesforceCatalogObservationJson'];
+    'salesforceCatalogResponseSha256', 'salesforcePrepareCatalogObservation', 'salesforceCatalogObservationJson'] as const;
   const provider = Object.freeze({...salesforceMoon, ...Object.fromEntries(names.map(name =>
-    [name, (...args) => {
+    [name, (...args: unknown[]) => {
       if (checking) {assert(active, `${name} must have original before-call backing`);observed.push(name);}
       return Reflect.apply(salesforceMoon[name], salesforceMoon, args);
     }]))});
   const f = await fixture(t, {salesforceMoon: provider}), site = f.setup.site;
-  const originalSite = installedRowCredentialOperationSite(site.credential);
+  const originalSite = installedRowCredentialOperationSite(site.credential) as CredentialSite;
   checking = true;
   try {
     const catalog = await site.describeEffectCatalog({resources: ['Test_Record__c'],
@@ -297,10 +308,10 @@ test('managed Salesforce Describe enters the same synchronous construction frame
       async readChild(original, input) {
         assert.equal(active, false, 'a synchronous construction borrow never spans the HTTP await');
         const acquired = originalSite.bindRunAcquisition(original, current());
-        try {return await callHttpsCredentialResource({...input, ...acquired.credential});}
+        try {return await callHttpsCredentialResource({...input, ...acquired.credential} as CredentialRequest);}
         finally {assert.equal(acquired.close(), 'closed');}
       }});
-    assert.equal(catalog.evidence.names[0], 'Test_Record__c');
+    assert.equal(catalog.evidence!.names[0], 'Test_Record__c');
     assert.equal(f.setup.seen.length - f.initialRequests, 1);
     assert.equal(entries, 4, 'begin, original Grant, response projection and final observation');
     assert.deepEqual(new Set(observed), new Set(names));

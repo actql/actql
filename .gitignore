@@ -8244,6 +8244,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/salesforce/test/salesforce-resource-service.test.d.mts
 /adapters/connectors/salesforce/test/account-target-original.test.mjs
 /adapters/connectors/salesforce/test/account-target-original.test.d.mts
+/adapters/connectors/salesforce/test/site-credential-acquisition.test.mjs
+/adapters/connectors/salesforce/test/site-credential-acquisition.test.d.mts
+/adapters/connectors/salesforce/test/publication-originals.test.mjs
+/adapters/connectors/salesforce/test/publication-originals.test.d.mts
 /adapters/connectors/snowflake/test/installed-snowflake-key-pair.test.mjs
 /adapters/connectors/snowflake/test/installed-snowflake-key-pair.test.d.mts
 /adapters/connectors/snowflake/test/installed-snowflake-source.test.mjs
