@@ -1,17 +1,43 @@
 import assert from 'node:assert/strict';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {catalogPath, preserveProtectedActions, validateCatalog} from './actions.mjs';
-import {actionInputs, compareInputs, gitTree, hash, proofToolingInputs, sharedFiles} from './inputs.mjs';
-import {readOriginReceipts} from './receipts.mjs';
+import {catalogPath, preserveProtectedActions, validateCatalog, type Action} from './actions.mjs';
+import {actionInputs, compareInputs, gitTree, hash, proofToolingInputs, sharedFiles, type SourceTree} from './inputs.mjs';
+import {readOriginReceipts, type readOriginReceipt} from './receipts.mjs';
 import {checkPlan} from './check.mjs';
 import {runtimeForAction} from './isolated-runtime.mjs';
 import {isMainEvidenceEvent} from '../../scripts/ci-main-base.mjs';
 
-export const applicationVersion = 'actql-verification-action-application/0.1';
-const identity = value => hash(encode(value));
-const exact = (value, fields) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort(), 'Missing/extra application field');
+type Manifest = ReturnType<typeof actionInputs>;
+type Runtime = Manifest['inputs']['runtime'];
+type BoundReceipt = Omit<NonNullable<Awaited<ReturnType<typeof readOriginReceipt>>>, 'scientificDigest'>;
+type ArchiveGroup = Parameters<typeof readOriginReceipts>[0];
+type Context = ArchiveGroup['expected'] & {candidateRevision: string};
+type Acquisition = ArchiveGroup['acquisition'];
+type Entry = Pick<ArchiveGroup,'archive'|'artifactId'|'acquisition'> & {actionId: string};
+type ApplicabilityInput = {action: Action; receipt: BoundReceipt['receipt']; originTree: SourceTree;
+  candidateTree: SourceTree; candidateRevision: string; runtime: Runtime; acquisition: Acquisition};
+type Required = {action: string; candidate: string; kind: string; target: string; scope: string; premises: string;
+  inputs: string; minimumUnits: number};
+type Application = {action: string; origin: string; kind: string; target: string; scope: string; premises: string;
+  inputs: string; units: number; authenticated: boolean; successful: boolean; reused: boolean; closed: boolean; mainOrigin: boolean};
+type Lean = {accepted: boolean; inputDigest: string};
+type Prover = (required: Required[], applications: Application[], provenance: {receiptDigests: {actionId: string; digest: string}[]} & NonNullable<Parameters<typeof checkPlan>[2]>) => Lean;
+type ReceiptReader = (input: Omit<ArchiveGroup,'actions'> & {action: Action}) => Promise<BoundReceipt>;
+type Arguments = {root?: string; context: Context; runtime: Runtime;
+  actionRuntimes?: Parameters<typeof runtimeForAction>[2]; protectedRevision: string; entries: readonly Entry[];
+  request?: ArchiveGroup['request']; treeAt?: (revision: string) => SourceTree; read?: ReceiptReader | null; prove?: Prover};
+type Checked = {version: typeof applicationVersion; candidateRevision: string; actionId: string;
+  acquisition: Acquisition; originReceiptDigest: string; originRevision: string; originRunId: number;
+  originRunAttempt: number; artifactId: number; archiveDigest: string; candidateActionKey: string; originActionKey: string;
+  kind: string; target: string; scopeDigest: string; checkerResult: 'accepted'};
+type Result = {version: 'actql-verification-family-result/0.1'; context: Context; protectedRevision: string;
+  catalogDigest: string; requiredActions: string[]; applications: Checked[]; lean: Lean};
 
-export function policyUnchanged(originTree, candidateTree) {
+export const applicationVersion = 'actql-verification-action-application/0.1';
+const identity = (value: unknown) => hash(encode(value));
+const exact = (value: unknown, fields: readonly string[]) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort(), 'Missing/extra application field');
+
+export function policyUnchanged(originTree: SourceTree, candidateTree: SourceTree): boolean {
   const origin = proofToolingInputs(originTree, sharedFiles);
   const candidate = proofToolingInputs(candidateTree, sharedFiles);
   if (origin.unresolved.length || candidate.unresolved.length ||
@@ -27,7 +53,7 @@ export function policyUnchanged(originTree, candidateTree) {
 // A receipt hash does not prove its source scope. Rebuild the origin manifest
 // from actual Git, using its authenticated runtime observation. Candidate
 // runtime is collected locally; it must not come from an origin's JSON.
-export function applicability({action, receipt, originTree, candidateTree, candidateRevision, runtime, acquisition}) {
+export function applicability({action, receipt, originTree, candidateTree, candidateRevision, runtime, acquisition}: ApplicabilityInput): Manifest {
   assert(['fresh', 'reused'].includes(acquisition));
   assert.equal(encode(receipt.action), encode(action), 'Wrong action descriptor');
   const reconstructed = actionInputs({tree: originTree, revision: receipt.origin.testedRevision,
@@ -45,7 +71,7 @@ export function applicability({action, receipt, originTree, candidateTree, candi
   return current;
 }
 
-export function leanRecords(action, manifest, original, context, acquisition) {
+export function leanRecords(action: Action, manifest: Manifest, original: Pick<BoundReceipt,'receipt'>, context: Context, acquisition: Acquisition): {required: Required; application: Application} {
   const required = {action: action.id, candidate: context.candidateRevision, kind: action.kind,
     target: action.target, scope: identity(action.profile), premises: identity(action.premises),
     inputs: manifest.key, minimumUnits: action.minimumUnits};
@@ -62,18 +88,18 @@ export function leanRecords(action, manifest, original, context, acquisition) {
 // The complete inventory is reconstructed, never taken from the requested
 // applications. A missing origin is not converted to a successful application.
 export async function checkApplications({root, context, runtime, actionRuntimes = {}, protectedRevision, entries, request,
-  treeAt = revision => gitTree(root, revision), read = null, prove = checkPlan}) {
-  const trees = new Map();
-  const tree = revision => {
+  treeAt = revision => gitTree(root!, revision), read = null, prove = checkPlan}: Arguments): Promise<Result> {
+  const trees = new Map<string,SourceTree>();
+  const tree = (revision: string) => {
     if (!trees.has(revision)) trees.set(revision, treeAt(revision));
-    return trees.get(revision);
+    return trees.get(revision)!;
   };
   const candidateTree = tree(context.candidateRevision), protectedTree = tree(protectedRevision);
   const catalog = validateCatalog(JSON.parse(candidateTree.read(catalogPath).toString('utf8')));
   const protectedCatalog = validateCatalog(JSON.parse(protectedTree.read(catalogPath).toString('utf8')));
   preserveProtectedActions(protectedCatalog, catalog);
   assert(Array.isArray(entries) && entries.length === catalog.actions.length, 'Incomplete required applications');
-  const byId = new Map();
+  const byId = new Map<string,Entry>();
   for (const entry of entries) {
     exact(entry, ['actionId', 'acquisition', 'archive', 'artifactId']);
     assert(catalog.actions.some(action => action.id === entry.actionId) && !byId.has(entry.actionId), 'Extra/duplicate action');
@@ -82,23 +108,23 @@ export async function checkApplications({root, context, runtime, actionRuntimes 
       protectedCatalog.actions.some(original => encode(original) === encode(action))), 'Unreviewed/changed reusable registration');
     byId.set(entry.actionId, entry);
   }
-  const origins = new Map();
+  const origins = new Map<string,BoundReceipt>();
   if (read === null) {
-    const groups = new Map();
+    const groups = new Map<string,{entry: Entry; actions: Action[]}>();
     for (const action of catalog.actions) {
-      const entry = byId.get(action.id), key = encode([entry.archive, entry.artifactId, entry.acquisition]);
+      const entry = byId.get(action.id)!, key = encode([entry.archive, entry.artifactId, entry.acquisition]);
       if (!groups.has(key)) groups.set(key, {entry, actions: []});
-      groups.get(key).actions.push(action);
+      groups.get(key)!.actions.push(action);
     }
     for (const {entry, actions} of groups.values()) {
-      const originals = await readOriginReceipts({...entry, actions, expected: context, request});
+      const originals = await readOriginReceipts({...entry, actions, expected: context, request} as ArchiveGroup);
       for (const [id, original] of originals) origins.set(id, original);
     }
   } else assert.equal(typeof read, 'function', 'Invalid internal receipt test seam');
-  const requirements = [], checked = [], applications = [];
+  const requirements: Required[] = [], checked: Application[] = [], applications: Checked[] = [];
   for (const action of catalog.actions) {
-    const entry = byId.get(action.id);
-    const original = read === null ? origins.get(action.id) : await read({...entry, action, expected: context, request});
+    const entry = byId.get(action.id)!;
+    const original = read === null ? origins.get(action.id)! : await read({...entry, action, expected: context, request} as Parameters<ReceiptReader>[0]);
     const manifest = applicability({action, receipt: original.receipt,
       originTree: tree(original.receipt.origin.testedRevision), candidateTree,
       candidateRevision: context.candidateRevision, runtime: runtimeForAction(action, runtime, actionRuntimes), acquisition: entry.acquisition});

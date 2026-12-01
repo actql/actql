@@ -48,6 +48,8 @@
     "proofs/bounded-session/proof-command-lean.test.mts",
     "proofs/ci-evidence/costs.mts",
     "proofs/ci-evidence/receipts.mts",
+    "proofs/ci-evidence/applications.mts",
+    "proofs/ci-evidence/applications.test.mts",
     "proofs/ci-evidence/costs-fixture.mts",
     "proofs/ci-evidence/costs.test.mts",
     "proofs/bounded-session/evidence.mts",

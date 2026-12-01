@@ -7,21 +7,25 @@ import {actionInputs, sharedFiles, hash, pipelineInventoryBoundary, typescriptPr
 import {sealReceipt, canonicalReceipt} from './receipts.mjs';
 import {applicability, checkApplications, policyUnchanged} from './applications.mjs';
 
+type Gate = Parameters<typeof checkApplications>[0];
+type GateFixture = Omit<Gate,'entries'|'read'|'prove'> & {entries: Gate['entries'][number][];
+  read: NonNullable<Gate['read']>; prove: NonNullable<Gate['prove']>};
+
 const old = 'a'.repeat(40), current = 'b'.repeat(40);
 const catalog = readCatalog(); catalog.actions = catalog.actions.filter(action => ['model', 'session-js'].includes(action.id));
 const selected = catalog.actions[1];
 const runtime = {profile: 'controlled-test-runtime', unresolved: []};
-const files = new Map([...sharedFiles.map(path => [path, path]), [catalogPath, encode(catalog)],
+const files = new Map<string,string>([...sharedFiles.map(path => [path, path] as const), [catalogPath, encode(catalog)],
   ['scripts/ci-core-partitions.mjs', 'legacy CI partitions'],
   ['src/bounded_execution/moon.pkg', ''], ['src/bounded_execution/session.mbt', 'production'],
-  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(path => [`proofs/bounded-session/${path}`, path])]);
+  ...['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'].map(path => [`proofs/bounded-session/${path}`, path] as const)]);
 for (const {path} of [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies]) files.delete(path);
 for (const path of [pipelineInventoryBoundary.authoredPath, ...typescriptPreparationInputs,
   ...pipelineInventoryBoundary.dependencies.map(entry => entry.authoredPath)])
   files.set(path, readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8'));
 function tree(source = files) {
-  return {entries: new Map([...source].map(([path]) => [path, {mode: '100644', kind: 'blob'}])),
-    read: path => Buffer.from(source.get(path))};
+  return {entries: new Map([...source].map(([path]) => [path, {mode: '100644', kind: 'blob' as const}])),
+    read: (path: string) => Buffer.from(source.get(path)!)};
 }
 function receipt(action = selected, revision = old, source = files) {
   const inputs = actionInputs({tree: tree(source), revision, action, runtime});
@@ -32,7 +36,7 @@ function receipt(action = selected, revision = old, source = files) {
   output: action.id === 'model' ? 'Checked 14 theorems, expected claim types and axiom dependencies\n' : 'Total tests: 7, passed: 7, failed: 0.\n'});
 }
 const base = () => ({action: selected, receipt: receipt(), originTree: tree(), candidateTree: tree(),
-  candidateRevision: current, runtime, acquisition: 'reused'});
+  candidateRevision: current, runtime, acquisition: 'reused' as const});
 
 test('reuse preserves original receipt; candidate manifest is independently reconstructed', () => {
   const request = base(), bytes = canonicalReceipt(request.receipt);
@@ -67,10 +71,10 @@ test('actual origin Git bytes cannot be replaced by a self-consistent carried so
 });
 
 for (const [name, change] of [
-  ['relevant source', source => source.set('src/bounded_execution/session.mbt', 'new body')],
-  ['fixture addition', source => source.set('src/bounded_execution/new_wbtest.mbt', 'new oracle')],
-  ['policy checker', source => source.set('proofs/ci-evidence/Reuse.lean', 'weaker checker')],
-]) test(`candidate ${name} cannot borrow unchanged receipt labels`, () => {
+  ['relevant source', (source: Map<string,string>) => source.set('src/bounded_execution/session.mbt', 'new body')],
+  ['fixture addition', (source: Map<string,string>) => source.set('src/bounded_execution/new_wbtest.mbt', 'new oracle')],
+  ['policy checker', (source: Map<string,string>) => source.set('proofs/ci-evidence/Reuse.lean', 'weaker checker')],
+] as const) test(`candidate ${name} cannot borrow unchanged receipt labels`, () => {
   const source = new Map(files); change(source);
   assert.throws(() => applicability({...base(), candidateTree: tree(source)}));
 });
@@ -90,9 +94,9 @@ test('whole profile widening fails independently of connection/derived labels', 
   assert.throws(() => applicability({...base(), receipt: renamed}), /Wrong action/u);
 });
 
-const context = {candidateRevision: current, repository: 'actql/actql', repositoryId: 1, workflowId: 2,
+const context: Gate['context'] = {candidateRevision: current, repository: 'actql/actql', repositoryId: 1, workflowId: 2,
   runId: 30, runAttempt: 1, runHeadRevision: 'c'.repeat(40), ancestors: [old]};
-function gateRequest(entries = catalog.actions.map(action => ({actionId: action.id, acquisition: 'reused', archive: '/controlled.zip', artifactId: 6}))) {
+function gateRequest(entries: GateFixture['entries'] = catalog.actions.map(action => ({actionId: action.id, acquisition: 'reused', archive: '/controlled.zip', artifactId: 6}))): GateFixture {
   return {context, runtime, protectedRevision: old, entries, treeAt: () => tree(),
     read: async ({action}) => {
       const value = receipt(action);
@@ -143,7 +147,7 @@ function addedRequest() {
   };
   request.prove = (required, applications) => {
     assert.deepEqual(required.map(entry => entry.action), candidate.actions.map(action => action.id));
-    assert.equal(applications.find(entry => entry.action === extra.id).reused, false);
+    assert.equal(applications.find(entry => entry.action === extra.id)!.reused, false);
     return {accepted: true, inputDigest: hash(encode({required, applications}))};
   };
   return request;

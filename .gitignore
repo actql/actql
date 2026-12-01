@@ -8016,3 +8016,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /proofs/ci-evidence/receipts.mjs
 /proofs/ci-evidence/receipts.d.mts
+
+/proofs/ci-evidence/applications.mjs
+/proofs/ci-evidence/applications.d.mts
+/proofs/ci-evidence/applications.test.mjs
+/proofs/ci-evidence/applications.test.d.mts
