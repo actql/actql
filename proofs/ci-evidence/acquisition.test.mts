@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {readCatalog} from './actions.mjs';
 import {hash} from './inputs.mjs';
-import {acquisitionPlan, verifyAcquisition} from './acquisition.mjs';
+import {acquisitionPlan, verifyAcquisition, type Comparison} from './acquisition.mjs';
 import {ArtifactUnavailable} from './transport.mjs';
 
 function fixture() {
@@ -11,7 +11,7 @@ function fixture() {
   const context = {candidateRevision: 'b'.repeat(40), runId: 30, runAttempt: 1};
   const origin = {revision: 'a'.repeat(40), runId: 3, runAttempt: 2, actionKey: 'c'.repeat(64),
     receiptDigest: 'd'.repeat(64), scientificDigest: 'e'.repeat(64)};
-  const comparison = {context, catalogDigest: hash(encode(catalog)), reuseAuthorized: false,
+  const comparison: Comparison<typeof context> = {context, catalogDigest: hash(encode(catalog)), reuseAuthorized: false,
     artifact: {id: 6, digest: `sha256:${'f'.repeat(64)}`},
     actions: catalog.actions.map(action => ({actionId: action.id, candidateActionKey: 'c'.repeat(64),
       status: action.id === 'mutations-js' ? 'closed-inputs-match' : 'same-inputs-open',
@@ -37,10 +37,10 @@ for (const event of ['push', 'workflow_dispatch']) test(`${event} is always fres
 
 test('changed, unknown, partial or missing input comparisons execute fresh without consulting ready labels', async () => {
   for (const change of [
-    f => f.comparison.actions.find(entry => entry.actionId === 'mutations-js').closed = false,
-    f => f.comparison.actions.find(entry => entry.actionId === 'mutations-js').equal = false,
-    f => f.comparison.actions.find(entry => entry.actionId === 'mutations-js').status = 'origin-receipt-unavailable',
-    f => f.comparison.artifact = null,
+    (f: ReturnType<typeof fixture>) => f.comparison.actions.find(entry => entry.actionId === 'mutations-js')!.closed = false,
+    (f: ReturnType<typeof fixture>) => f.comparison.actions.find(entry => entry.actionId === 'mutations-js')!.equal = false,
+    (f: ReturnType<typeof fixture>) => f.comparison.actions.find(entry => entry.actionId === 'mutations-js')!.status = 'origin-receipt-unavailable',
+    (f: ReturnType<typeof fixture>) => f.comparison.artifact = null,
   ]) {
     const f = fixture(); change(f);
     const plan = await acquisitionPlan({...f, readReady: async () => { assert.fail('Unready inputs cannot authorize reuse'); }});
@@ -52,7 +52,7 @@ test('missing, expired or unavailable acceptance falls back before execution; co
   for (const error of [new ArtifactUnavailable(), new DOMException('timeout', 'TimeoutError')]) {
     const f = fixture(), plan = await acquisitionPlan({...f, readReady: async () => { throw error; }});
     assert(plan.actions.every(entry => entry.acquisition === 'fresh'));
-    assert.equal(plan.actions.find(entry => entry.actionId === 'mutations-js').reason, 'acceptance-unavailable');
+    assert.equal(plan.actions.find(entry => entry.actionId === 'mutations-js')!.reason, 'acceptance-unavailable');
     // A later recovery cannot retroactively turn this fresh run into a skip.
     await verifyAcquisition({plan, ...f});
   }
@@ -62,7 +62,7 @@ test('missing, expired or unavailable acceptance falls back before execution; co
 test('a comparison period without final confirmation remains fresh; scientific/input bindings cannot be swapped', async () => {
   const f = fixture(); f.accepted.ready = [];
   assert((await acquisitionPlan(f)).actions.every(entry => entry.acquisition === 'fresh'));
-  for (const field of ['actionKey', 'receiptDigest', 'scientificDigest']) {
+  for (const field of ['actionKey', 'receiptDigest', 'scientificDigest'] as const) {
     const changed = fixture(); changed.accepted.ready[0][field] = '9'.repeat(64);
     await assert.rejects(acquisitionPlan(changed));
   }
@@ -78,11 +78,11 @@ test('a skipped action requires live original acceptance at final check; availab
 test('omission, duplicate scope, main reuse, wrong owner and forged authorization cannot bypass final inventory', async () => {
   const f = fixture(), plan = await acquisitionPlan(f);
   for (const change of [
-    value => value.actions.pop(),
-    value => value.actions[0] = value.actions.find(entry => entry.acquisition === 'reused'),
-    value => value.context.runAttempt++,
-    value => value.actions.find(entry => entry.acquisition === 'reused').candidateActionKey = '9'.repeat(64),
-    value => value.actions.find(entry => entry.acquisition === 'reused').origin.runAttempt++,
+    (value: typeof plan) => value.actions.pop(),
+    (value: typeof plan) => value.actions[0] = value.actions.find(entry => entry.acquisition === 'reused')!,
+    (value: typeof plan) => value.context.runAttempt++,
+    (value: typeof plan) => value.actions.find(entry => entry.acquisition === 'reused')!.candidateActionKey = '9'.repeat(64),
+    (value: typeof plan) => value.actions.find(entry => entry.acquisition === 'reused')!.origin!.runAttempt++,
   ]) {
     const changed = structuredClone(plan); change(changed);
     await assert.rejects(verifyAcquisition({plan: changed, ...f}));

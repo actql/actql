@@ -4,23 +4,43 @@ import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {hash} from './inputs.mjs';
+import type {readCatalog} from './actions.mjs';
 import {unavailableTransport} from './transport.mjs';
 
 export const acquisitionVersion = 'actql-verification-family-acquisition/0.1';
-const same = (a, b) => encode(a) === encode(b);
-const exact = (value, fields) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort());
-const reasons = ['ordinary-fresh', 'main-fresh', 'comparison-not-ready', 'acceptance-unavailable', 'comparison-period-pending', 'verified-main-comparison'];
+const same = (a: unknown, b: unknown) => encode(a) === encode(b);
+const exact = (value: unknown, fields: readonly string[]) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort());
+const reasons = ['ordinary-fresh', 'main-fresh', 'comparison-not-ready', 'acceptance-unavailable', 'comparison-period-pending', 'verified-main-comparison'] as const;
 
-export async function acquisitionPlan({context, catalog, comparison, event, readReady}) {
+type ComparisonOrigin = {revision: string; runId: number; runAttempt: number; actionKey: string;
+  receiptDigest: string; scientificDigest: string | null};
+type ComparisonAction = {actionId: string; candidateActionKey: string; status: string; equal: boolean;
+  closed: boolean; origin: ComparisonOrigin | null};
+type ReadyAction = {actionId: string; actionKey: string; receiptDigest: string; scientificDigest: string};
+type Accepted = {artifactId: number; archiveDigest: string; ready: readonly ReadyAction[]};
+export type Comparison<Context extends object> = {context: Context; catalogDigest: string; reuseAuthorized: boolean;
+  artifact: {id: number; digest: string} | null; actions: readonly ComparisonAction[]};
+type Options<Context extends object> = {context: Context; catalog: ReturnType<typeof readCatalog>;
+  comparison: Comparison<Context>; event: string; readReady(): Promise<Accepted>};
+type Origin = Omit<ComparisonOrigin, 'scientificDigest'> & {scientificDigest: string;
+  artifactId: number; archiveDigest: string; acceptanceArtifactId: number; acceptanceArchiveDigest: string};
+type Decision = {actionId: string; acquisition: 'fresh' | 'reused'; candidateActionKey: string;
+  reason: typeof reasons[number]; origin: Origin | null};
+
+type Plan<Context extends object> = {version: typeof acquisitionVersion; context: Context; catalogDigest: string;
+  actions: Decision[]; milliseconds: number};
+
+export async function acquisitionPlan<Context extends object>({context, catalog, comparison, event, readReady}:
+  Options<Context>): Promise<Plan<Context>> {
   assert(same(comparison.context, context) && comparison.reuseAuthorized === false);
   assert.equal(comparison.catalogDigest, hash(encode(catalog)));
   assert.deepEqual(comparison.actions.map(entry => entry.actionId), catalog.actions.map(action => action.id));
-  const plan = {version: acquisitionVersion, context, catalogDigest: hash(encode(catalog)),
+  const plan: Plan<Context> = {version: acquisitionVersion, context, catalogDigest: hash(encode(catalog)),
     actions: comparison.actions.map(entry => ({actionId: entry.actionId, acquisition: 'fresh',
       candidateActionKey: entry.candidateActionKey, reason: ['push', 'workflow_dispatch'].includes(event) ? 'main-fresh' : 'ordinary-fresh', origin: null})),
     milliseconds: 0};
   if (event !== 'pull_request') return plan;
-  const entry = comparison.actions.find(value => value.actionId === 'mutations-js');
+  const entry = comparison.actions.find(value => value.actionId === 'mutations-js')!;
   const decision = plan.actions.find(value => value.actionId === 'mutations-js');
   if (!decision) return plan;
   decision.reason = 'comparison-not-ready';
@@ -49,7 +69,9 @@ export async function acquisitionPlan({context, catalog, comparison, event, read
 
 // Reused evidence is mandatory after an action was omitted. Its later outage
 // must fail this check; only decisions made before execution can fall back.
-export async function verifyAcquisition({plan, context, catalog, comparison, event, readReady}) {
+export async function verifyAcquisition<Context extends object>({plan: value, context, catalog, comparison, event, readReady}:
+  Options<Context> & {plan: unknown}): Promise<Plan<Context>> {
+  const plan = value as Plan<Context>;
   exact(plan, ['version', 'context', 'catalogDigest', 'actions', 'milliseconds']);
   assert.equal(plan.version, acquisitionVersion); assert(same(plan.context, context));
   assert.equal(plan.catalogDigest, hash(encode(catalog)));

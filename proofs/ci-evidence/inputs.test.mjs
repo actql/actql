@@ -42,7 +42,8 @@ test('unrelated source and provenance changes preserve a closed Session input id
 test('migrated tooling binds Git-authored TypeScript, its compiler inputs and no emitted aliases', () => {
   const files = new Map(base);
   const moved = ['scripts/test-execution', 'scripts/packed-query-evidence', 'scripts/ci-artifact-reader',
-    'scripts/ci-main-base', 'scripts/ci-targets', 'scripts/setup-moonbit', 'scripts/moonbit-installation'];
+    'scripts/ci-main-base', 'scripts/ci-targets', 'scripts/setup-moonbit', 'scripts/moonbit-installation',
+    'proofs/ci-evidence/actions', 'proofs/ci-evidence/acquisition'];
   const extra = ['scripts/test-execution-reporter.mts', 'scripts/ci-core-partitions.mts',
     'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts'];
   for (const stem of moved) {
@@ -56,7 +57,11 @@ test('migrated tooling binds Git-authored TypeScript, its compiler inputs and no
   assert.deepEqual(typed.unresolved, []);
   assert(moved.every(stem => paths.has(stem + '.mts') && !paths.has(stem + '.mjs')));
   assert(extra.every(path => paths.has(path)));
-  assert(!inventory().inputs.files.some(member => member.path === 'scripts/ci-core-partitions.mjs'));
+  const historicalPaths = new Set(inventory().inputs.files.map(member => member.path));
+  assert(!historicalPaths.has('scripts/ci-core-partitions.mjs'));
+  for (const stem of ['proofs/ci-evidence/actions', 'proofs/ci-evidence/acquisition']) {
+    assert(historicalPaths.has(stem + '.mjs') && !historicalPaths.has(stem + '.mts'));
+  }
   assert.equal(compareInputs(inventory(), typed).eligible, false, 'A legacy key is unchanged, never equivalent to the migration');
   for (const path of [...moved.map(stem => stem + '.mts'), ...extra, 'package-lock.json']) {
     const changed = new Map(files); changed.set(path, 'independent mutation');
@@ -67,7 +72,8 @@ test('migrated tooling binds Git-authored TypeScript, its compiler inputs and no
     assert(inventory(missing).unresolved.includes(`missing source input: ${path}`));
   }
   for (const path of ['scripts/ci-artifact-reader.mjs', 'scripts/ci-targets.mjs',
-    'scripts/setup-moonbit.mjs', 'scripts/moonbit-installation.mjs']) {
+    'scripts/setup-moonbit.mjs', 'scripts/moonbit-installation.mjs',
+    'proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/acquisition.mjs']) {
     const ambiguous = new Map(files); ambiguous.set(path, 'tracked duplicate');
     assert(inventory(ambiguous).unresolved.includes(`ambiguous authored tooling input: ${path}`));
     assert.equal(compareInputs(typed, inventory(ambiguous)).eligible, false);

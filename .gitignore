@@ -7476,3 +7476,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/native-resident-function-diagnostic.test.mjs
 /scripts/native-resident-function-diagnostic.test.d.mts
+
+/proofs/ci-evidence/actions.mjs
+/proofs/ci-evidence/actions.d.mts
+/proofs/ci-evidence/acquisition.mjs
+/proofs/ci-evidence/acquisition.d.mts
+/proofs/ci-evidence/acquisition.test.mjs
+/proofs/ci-evidence/acquisition.test.d.mts
