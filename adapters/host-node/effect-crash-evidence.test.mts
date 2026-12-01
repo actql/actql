@@ -3,21 +3,21 @@ import {spawnSync} from 'node:child_process';
 import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {nodeTestArguments} from '../../scripts/test-execution.mjs';
-import {assertPartialEffectSeedExit} from './fixtures/effect-crash-evidence.mjs';
+import {assertPartialEffectSeedExit, type ReportedCase} from './fixtures/effect-crash-evidence.mjs';
 
 const marker = 'ACTQL_TEST_CASE ';
-const reportedCases = result => result.stdout.split('\n')
+const reportedCases = (result: {stdout: string}) => result.stdout.split('\n')
   .filter(line => line.startsWith(marker))
-  .map(line => JSON.parse(line.slice(marker.length)));
+  .map(line => JSON.parse(line.slice(marker.length)) as ReportedCase);
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-effect-crash-evidence-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const file = join(root, 'selected.test.mjs');
   const {NODE_TEST_CONTEXT: _outerContext, ...env} = process.env;
-  const run = body => {
+  const run = (body: string) => {
     writeFileSync(file, `import test from 'node:test';
       import assert from 'node:assert/strict';\n${body}\n`);
     return spawnSync(process.execPath, nodeTestArguments([
@@ -33,19 +33,20 @@ test('crash evidence retains the actual isolated child exit and exact file', t =
   assert.doesNotThrow(() => assertPartialEffectSeedExit(result, file));
   assert.throws(() => assertPartialEffectSeedExit(result, file + '.other'));
   for (const extra of [{status: 0}, {status: 77}, {status: null, signal: 'SIGTERM'},
-    {error: {code: 'ETIMEDOUT'}}, {stdout: ''}]) {
+    {error: {code: 'ETIMEDOUT'}}, {stdout: ''}] as const) {
     assert.throws(() => assertPartialEffectSeedExit({...result, ...extra}, file));
   }
-  const changeCase = change => ({...result, stdout: result.stdout.split('\n').map(line => {
+  const changeCase = (change: (entry: ReportedCase) => void) => ({...result, stdout: result.stdout.split('\n').map(line => {
     if (!line.startsWith(marker)) return line;
-    const entry = JSON.parse(line.slice(marker.length));
+    const entry: ReportedCase = JSON.parse(line.slice(marker.length));
     change(entry);
     return marker + JSON.stringify(entry);
   }).join('\n')});
-  for (const change of [entry => { entry.name = 'another target'; },
+  const changes: ((entry: ReportedCase) => void)[] = [entry => { entry.name = 'another target'; },
     entry => { entry.file = file + '.other'; },
     entry => { delete entry.exitCode; }, entry => { delete entry.signal; },
-    entry => { entry.signal = 'SIGTERM'; }, entry => { entry.exitCode = 177; }]) {
+    entry => { entry.signal = 'SIGTERM'; }, entry => { entry.exitCode = 177; }];
+  for (const change of changes) {
     assert.throws(() => assertPartialEffectSeedExit(changeCase(change), file));
   }
 });

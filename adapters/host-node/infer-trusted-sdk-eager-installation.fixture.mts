@@ -21,22 +21,28 @@ const requireOriginalEager = () => {
   eagerCalls++;
   runtime.checkInferTrustedSdkEagerModules(view, actual, sdk);
 };
-const bind = originals => {
+const bind = (originals: unknown) => {
   bindingCalls++;
   runtime.bindInferTrustedSdkStaticModules(view, actual, originals);
   runtime.checkInferTrustedSdkStaticModules(view, actual, originals);
   return requireOriginalEager;
 };
-const moon = {clientProgramInstallModelProvider() { constructors++; return {}; }};
-const entry = {providerId: 'fixture', invoke() { assert.fail('No Provider call'); },
+const moon: Parameters<typeof installModelProviders>[0] = {
+  clientProgramInstallModelProvider() { constructors++; return {}; },
+  strategyRunEvidenceJson() { assert.fail('No Run'); },
+  strategyRunEvidenceIdentity() { assert.fail('No Run'); },
+};
+const entry: {providerId: string; invoke(): never; validatePrompt(): boolean;
+    sdkStaticOriginals: typeof sdk | undefined} = {providerId: 'fixture', invoke() { assert.fail('No Provider call'); },
   validatePrompt() { return true; }, sdkStaticOriginals: sdk};
 const installed = installModelProviders(moon, () => [entry], current, current, bind).get('fixture');
 assert.equal(constructors, 1);
 assert.equal(eagerCalls, 0, 'static registration does not silently require eager startup');
+assert.ok(installed);
 const requireEager = installed.requireEagerSdkStartup;
-assert.equal(typeof requireEager, 'function');
+assert.ok(typeof requireEager === 'function');
 entry.sdkStaticOriginals = undefined;
-installed.assertTrustedRuntime();
+installed.assertTrustedRuntime!();
 assert.equal(installed.requireEagerSdkStartup, requireEager, 'one immutable original function');
 assert.ok(bindingCalls >= 2);
 if (mode === 'eager') {
@@ -46,7 +52,7 @@ if (mode === 'eager') {
 } else {
   assert.throws(requireEager, {code: 'InferTrustedSdkEagerUnavailable'});
   process.execArgv.unshift('--no-lazy');
-  installed.assertTrustedRuntime();
+  installed.assertTrustedRuntime!();
   assert.throws(requireEager, {code: 'InferTrustedSdkEagerUnavailable'});
   assert.equal(eagerCalls, 2);
 }

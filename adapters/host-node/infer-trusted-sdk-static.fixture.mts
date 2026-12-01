@@ -12,11 +12,11 @@ const actual = {host: {}, supplier() {}, installation: {}, generation: {},
   runtime: process, moduleLifetime: import.meta, transport() {}, target: 'selected-node'};
 const view = runtime.issueInferTrustedRuntimeView(actual);
 const mode = process.argv[2];
-const bind = (v = view, a = actual, original = sdk) =>
+const bind = (v: unknown = view, a: unknown = actual, original: unknown = sdk) =>
   runtime.bindInferTrustedSdkStaticModules(v, a, original);
-const check = (v = view, a = actual, original = sdk) =>
+const check = (v: unknown = view, a: unknown = actual, original: unknown = sdk) =>
   runtime.checkInferTrustedSdkStaticModules(v, a, original);
-const rejects = (run, code) => assert.throws(run, {code});
+const rejects = (run: () => unknown, code: string) => assert.throws(run, {code});
 if (mode === 'late') {
   assert.equal(runtime.associateInferTrustedStartupView(view, actual), undefined);
   rejects(() => bind(), 'InferTrustedStartupUnavailable');
@@ -85,19 +85,27 @@ if (mode === 'late') {
     check();
   } else if (mode === 'registration') {
     let constructorCalls = 0;
-    const moon = {clientProgramInstallModelProvider() { constructorCalls++; return {}; }};
-    const entry = {providerId: 'fixture', invoke() { throw new Error('UnexpectedProvider'); },
+    const moon: Parameters<typeof installModelProviders>[0] = {
+      clientProgramInstallModelProvider() { constructorCalls++; return {}; },
+      strategyRunEvidenceJson() { assert.fail('No Run'); },
+      strategyRunEvidenceIdentity() { assert.fail('No Run'); },
+    };
+    const entry: {providerId: string; invoke(): never; validatePrompt(): boolean;
+    sdkStaticOriginals: typeof sdk | undefined} = {providerId: 'fixture', invoke() { throw new Error('UnexpectedProvider'); },
       validatePrompt() { return true; }, sdkStaticOriginals: sdk};
     const assertCurrent = () => runtime.requireInferTrustedStartupView(view, actual);
     const installed = installModelProviders(moon, () => [entry], assertCurrent,
       assertCurrent, original => bind(view, actual, original)).get('fixture');
     assert.equal(constructorCalls, 1);
-    installed.assertTrustedRuntime();
+    assert.ok(installed);
+    const assertRuntimeCurrent = installed.assertTrustedRuntime;
+    assert.ok(assertRuntimeCurrent);
+    assertRuntimeCurrent();
     entry.sdkStaticOriginals = undefined;
     // The one-read installed snapshot, not a mutable entry, supplies rechecks.
-    installed.assertTrustedRuntime();
+    assertRuntimeCurrent();
     runtime.forgetInferTrustedStartupView(view, actual.host, actual.generation);
-    rejects(() => installed.assertTrustedRuntime(), 'InferTrustedStartupUnavailable');
+    rejects(assertRuntimeCurrent, 'InferTrustedStartupUnavailable');
     constructorCalls = 0;
     rejects(() => installModelProviders(moon, () => [{...entry, sdkStaticOriginals: sdk}]),
       'InferTrustedSdkStaticUnavailable');

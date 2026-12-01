@@ -2,32 +2,60 @@ import assert from 'node:assert/strict';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {canonicalText} from '../../scripts/check-canonical-json.mjs';
 import {createNodeAuthorizationGate} from './authorization.mjs';
 import {createInstalledConnectorTable} from './installed-connectors.mjs';
+import type {InventoryMember, LoadOptions} from './installed-source-inventory.mjs';
+
 const {loadInstalledSource, installedSourceIdentity, installedSourcePublicationFacts} = await import(
-  process.env.ACTQL_TEST_NAMESPACE_INSTALLED_SOURCE_MODULE ?? new URL('./installed-source.mjs', import.meta.url));
+  process.env.ACTQL_TEST_NAMESPACE_INSTALLED_SOURCE_MODULE ?? new URL('./installed-source.mjs', import.meta.url).href) as typeof import('./installed-source.mjs');
 const {observeSourceAliasNamespace, sourceAliasNamespaceObservationFacts,
   observeSourceSelectorNamespace, sourceSelectorNamespaceObservationFacts,
   sourceAliasPublication} = await import(process.env.ACTQL_TEST_NAMESPACE_PUBLICATION_MODULE ??
-    new URL('./source-alias-publication.mjs', import.meta.url));
+    new URL('./source-alias-publication.mjs', import.meta.url).href) as typeof import('./source-alias-publication.mjs');
+
+type PublicationRuntime = Parameters<typeof sourceAliasPublication>[0];
+type Runtime = LoadOptions['moon'] & PublicationRuntime &
+  Required<Pick<PublicationRuntime, 'clientProgramCheckEnvironment'>> & {
+    clientProgramCheckSourceSelectorRange(environment: unknown, registrations: readonly unknown[]): unknown;
+  };
+type EnvironmentFixture = {
+  evidence_bundle_cid: string;
+  source_views: readonly {contract_cid: string; output: {schema: {cid: string}}}[];
+};
+type AuthorizationOptions = NonNullable<Parameters<typeof createNodeAuthorizationGate>[0]>;
+type DisclosureOptions = Pick<AuthorizationOptions, 'decide'> & {
+  name?: string;
+  operation?: string;
+  outcome?: string;
+  principal?: string;
+  deferral?: object;
+};
+type InstallationOptions = {
+  names?: string[];
+  generation?: number;
+  changeDuringLoad?: boolean;
+  changeAliasesDuringLoad?: string[];
+  identityFailure?: boolean;
+  environmentWire?: string;
+};
 
 const moon = await import(new URL(
-  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url));
-const wire = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8'));
+  '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href) as Runtime;
+const wire = JSON.parse(await readFile(new URL('./fixtures/query-amount-environment.json', import.meta.url), 'utf8')) as EnvironmentFixture;
 const environment = moon.clientProgramCheckEnvironment(canonicalText(wire),
   wire.evidence_bundle_cid, false, false, true, true, false, false, false);
-const alias = name => ({name, sourceRef: 'connector://crm/main/r#v',
+const alias = (name: string) => ({name, sourceRef: 'connector://crm/main/r#v',
   sourceViewContractCid: wire.source_views[0].contract_cid,
   schemaContractCid: wire.source_views[0].output.schema.cid});
 const binding = (digit = '1', principalId = 'reader') => Object.freeze({principalId,
   contextCid: `sha256:${digit.repeat(64)}`,
-  inputs: Object.freeze([Object.freeze({document_id: 'source', kind: 'text',
+  inputs: Object.freeze([Object.freeze({document_id: 'source', kind: 'text' as const,
     revision: `rev:${digit.repeat(64)}`, byte_length: 3})])});
 
-async function authorization(t, {name = 'queries', operation = 'inspect_absence',
-  outcome = 'allow', principal = 'reader', decide, deferral} = {}) {
+async function authorization(t: TestContext, {name = 'queries', operation = 'inspect_absence',
+  outcome = 'allow', principal = 'reader', decide, deferral}: DisclosureOptions = {}) {
   const gate = await createNodeAuthorizationGate({
     configuration: canonicalText({version: 'actql-execution-account-config/0.1',
       account_id: 'source-namespace', entries: [{entry_id: 'namespace-disclosure',
@@ -36,13 +64,13 @@ async function authorization(t, {name = 'queries', operation = 'inspect_absence'
         operation: {any_of: [operation]}, exclusions: []}]}),
     context: {principal, contextCid: `sha256:${'a'.repeat(64)}`},
     ...(decide === undefined ? {} : {decide, answeringAuthorities: ['reviewer']}),
-    ...(deferral === undefined ? {} : {deferral})});
+    ...(deferral === undefined ? {} : {deferral: deferral as AuthorizationOptions['deferral']})});
   t.after(() => gate.close());
   return gate;
 }
 
-async function installed(t, {names = ['records'], generation = 1, changeDuringLoad, changeAliasesDuringLoad,
-  identityFailure = false, environmentWire} = {}) {
+async function installed(t: TestContext, {names = ['records'], generation = 1, changeDuringLoad, changeAliasesDuringLoad,
+  identityFailure = false, environmentWire}: InstallationOptions = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-namespace-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   const path = join(directory, 'source.json');
@@ -53,8 +81,8 @@ async function installed(t, {names = ['records'], generation = 1, changeDuringLo
   const connectorTable = createInstalledConnectorTable([{
     name: 'namespace_fixture', registration: 'namespace_fixture', revision: 'namespace_fixture/0.1',
     source: {profileVersion: profile.version, load: async () => ({
-      check: value => value,
-      identityParts: value => {
+      check: (value: unknown) => value,
+      identityParts: (value: unknown) => {
         if (identityFailure) throw new Error('MetadataUnavailable');
         return [value];
       },
@@ -70,13 +98,13 @@ async function installed(t, {names = ['records'], generation = 1, changeDuringLo
       },
     })},
   }]);
-  const source = await loadInstalledSource(path, {root: directory, principalId: 'reader', moon,
+  const source = await loadInstalledSource(path, {root: directory, principalId: 'reader', moon, baseEnvironmentWire: canonicalText(wire),
     connectorTable, resolveSecret() { counts.credential++; assert.fail('Checking must not resolve credentials'); }});
-  t.after(() => source.close());
+  t.after(async () => {await source.close();});
   return {source, path, counts, connectorTable};
 }
 
-function publication(sources, paths, {name = 'queries', aliases = sources.flatMap(source => source.queryAliases)} = {}) {
+function publication(sources: readonly InventoryMember[], paths: readonly string[], {name = 'queries', aliases = sources.flatMap(source => source.queryAliases)} = {}) {
   return sourceAliasPublication(moon, environment, aliases, [], {
     namespace: {name, profilePaths: paths}, installedSources: sources});
 }
@@ -88,6 +116,7 @@ test('complete empty namespace requires explicit closure and its own disclosure 
   const observation = await observeSourceAliasNamespace(empty, gate, original);
   assert.equal(observation.state, 'complete');
   const facts = sourceAliasNamespaceObservationFacts(empty, observation, original);
+  assert.ok(facts);
   assert.equal(facts.namespace, 'queries');
   assert.deepEqual(facts.aliases, []);
   assert.equal(facts.authority.principal, 'reader');
@@ -107,7 +136,9 @@ test('namespace evidence uses every original unfiltered installed registration',
   const complete = publication([source], [path]);
   const observation = await observeSourceAliasNamespace(complete, gate, original);
   assert.equal(observation.state, 'complete');
-  assert.deepEqual(sourceAliasNamespaceObservationFacts(complete, observation, original).aliases, [alias('hidden')]);
+  const facts = sourceAliasNamespaceObservationFacts(complete, observation, original);
+  assert.ok(facts);
+  assert.deepEqual(facts.aliases, [alias('hidden')]);
   // The caller's filtered aliases cannot replace the pre-authorization range.
   for (const incomplete of [publication([source], [path], {aliases: []}),
     publication([], [path]), publication([{...source}], [path]), publication([source], []),
@@ -142,7 +173,7 @@ test('exact Unicode alias changes during installation cannot close a namespace',
 test('installed Source identity preserves exact query alias metadata', async t => {
   const {path, connectorTable} = await installed(t, {names: ['`cafe\u0301`']});
   const original = await installedSourceIdentity(path, {connectorTable});
-  const profile = JSON.parse(await readFile(path, 'utf8'));
+  const profile = JSON.parse(await readFile(path, 'utf8')) as {queryAliases?: ReturnType<typeof alias>[]};
   await writeFile(path, JSON.stringify({...profile, queryAliases: [alias('`caf\u00e9`')]}));
   assert.notEqual(await installedSourceIdentity(path, {connectorTable}), original,
     '[check-mutation:namespace-exact-identity]');
@@ -156,11 +187,11 @@ test('installed Source generations match independent fixed preimages', async t =
     ['records', 'sha256:350499593d9325deb802c7df9a0194e0c11d84aef7d361fcd999fd49fa5bcbf1'],
     ['`caf\u00e9`', 'sha256:bf609554608439509cf60b8c1ad69bf4d8becbd784b37c86eed043a824090dc6'],
     ['`cafe\u0301`', 'sha256:f21c531d230b22f67bb6029a46d7eaf5028482ef99c7d40f787e94507de5952a'],
-  ];
+  ] as const;
   for (const [name, expected] of vectors) {
     const {path, connectorTable} = await installed(t, {names: name === undefined ? [] : [name]});
     assert.equal(await installedSourceIdentity(path, {connectorTable}), expected);
-    const profile = JSON.parse(await readFile(path, 'utf8'));
+    const profile = JSON.parse(await readFile(path, 'utf8')) as {queryAliases?: ReturnType<typeof alias>[]};
     if (name === undefined) delete profile.queryAliases;
     else {
       const entry = alias(name);
@@ -185,7 +216,7 @@ test('ordinary read and check grants do not disclose namespace absence', async t
   }
   const fabricated = {withContext: () => ({configurationCid: `sha256:${'a'.repeat(64)}`,
     authorize: () => ({action: 'dispatch'}), close() {}})};
-  assert.deepEqual(await observeSourceAliasNamespace(selected, fabricated, original), {state: 'unresolved'});
+  assert.deepEqual(await Reflect.apply(observeSourceAliasNamespace, undefined, [selected, fabricated, original]), {state: 'unresolved'});
 });
 
 test('observation custody rejects copies and a different input or namespace', async t => {
@@ -195,7 +226,7 @@ test('observation custody rejects copies and a different input or namespace', as
   for (const [owner, result, input] of [[{...selected}, observation, original],
     [selected, {...observation}, original], [selected, observation, {...original}],
     [selected, observation, binding('2')], [publication([], [], {name: 'other'}), observation, original],
-    [publication([], []), observation, original]]) {
+    [publication([], []), observation, original]] as const) {
     assert.equal(sourceAliasNamespaceObservationFacts(owner, result, input), undefined,
       '[check-mutation:namespace-custody]');
   }
@@ -273,7 +304,7 @@ test('namespace observations require immutable original document revision bindin
     Object.freeze({...original, inputs: Object.freeze([...original.inputs, ...original.inputs])})];
   const evaluations = gate.counters().evaluations;
   for (const input of invalid) {
-    assert.deepEqual(await observeSourceAliasNamespace(selected, gate, input), {state: 'unresolved'});
+    assert.deepEqual(await Reflect.apply(observeSourceAliasNamespace, undefined, [selected, gate, input]), {state: 'unresolved'});
   }
   assert.equal(gate.counters().evaluations, evaluations);
 });
@@ -299,12 +330,12 @@ test('empty namespace revisions match independent fixed preimages', async t => {
 
 const programBinding = (digit = '1', principalId = 'reader') => Object.freeze({principalId,
   contextCid: `sha256:${digit.repeat(64)}`,
-  inputs: Object.freeze([Object.freeze({document_id: 'program', kind: 'structured',
+  inputs: Object.freeze([Object.freeze({document_id: 'program', kind: 'structured' as const,
     revision: `rev:${digit.repeat(64)}`, byte_length: 3})])});
-const emptyWire = JSON.parse(await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8'));
+const emptyWire = JSON.parse(await readFile(new URL('../../spec/local-check-environment.json', import.meta.url), 'utf8')) as Pick<EnvironmentFixture, 'evidence_bundle_cid'>;
 const emptyEnvironment = moon.clientProgramCheckEnvironment(canonicalText(emptyWire),
   emptyWire.evidence_bundle_cid, false, false, true, true, false, false, false);
-function selectorPublication(selected, sources, paths, name = 'registrations') {
+function selectorPublication(selected: unknown, sources: readonly InventoryMember[], paths: readonly string[], name = 'registrations') {
   return sourceAliasPublication(moon, selected, [], [], {
     selectorNamespace: {name, profilePaths: paths}, installedSources: sources});
 }
@@ -316,6 +347,7 @@ test('selector registration completeness uses the entire admitted unfiltered Cat
   const observation = await observeSourceSelectorNamespace(selected, gate, original);
   assert.equal(observation.state, 'complete');
   const facts = sourceSelectorNamespaceObservationFacts(selected, observation, original);
+  assert.ok(facts);
   assert.equal(facts.namespace, 'registrations');
   assert.ok(facts.range);
   assert.equal(sourceAliasNamespaceObservationFacts(selected, observation, original), undefined);
@@ -371,7 +403,7 @@ test('selector registration observations reject foreign domains copies revisions
     [selected, {...observation}, original], [selected, observation, {...original}],
     [selected, observation, programBinding('2')],
     [selectorPublication(emptyEnvironment, [], [], 'other'), observation, original],
-    [selectorPublication(environment, [], []), observation, original]]) {
+    [selectorPublication(environment, [], []), observation, original]] as const) {
     assert.equal(sourceSelectorNamespaceObservationFacts(owner, result, input), undefined,
       '[check-mutation:selector-observation-custody]');
   }

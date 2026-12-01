@@ -7,12 +7,17 @@ import {splitSourceAliasProfile} from './source-alias-publication.mjs';
 import {sourceAliasIdentityRow} from './source-alias-request.mjs';
 import {canonicalJson} from './local-account-config.mjs';
 import {sourceJsonWireGeometry} from './installed-source-construction-geometry.mjs';
+import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 
-const alias = request => ({name: 'records', sourceRef: 'connector://local/records#view',
+type SourceValue = Extract<SynchronousRuntimeData, object>;
+type Projection<Value extends SourceValue> = Readonly<{capacity(): unknown; project(): Value}>;
+type ReserveOptions = {refuseStage?: number; onReserve?: (index: number) => void};
+
+const alias = (request: unknown) => ({name: 'records', sourceRef: 'connector://local/records#view',
   sourceViewContractCid: 'sha256:' + '1'.repeat(64), schemaContractCid: 'sha256:' + '2'.repeat(64), request});
-const owned = request => splitSourceAliasProfile({queryAliases: [alias(request)]}).queryAliases;
-const sum = quantity => {
-  for (const name of ['nodes', 'text', 'wire']) {
+const owned = (request: unknown) => splitSourceAliasProfile({queryAliases: [alias(request)]}).queryAliases;
+const sum = (quantity: ReturnType<typeof identityGeometry>) => {
+  for (const name of ['nodes', 'text', 'wire'] as const) {
     assert.equal(quantity[name], quantity.retained[name] + quantity.workspace[name]);
     assert.ok(quantity[name] >= 0n);
   }
@@ -46,7 +51,7 @@ test('immutable identity DATA scan refuses hooks and mutable descendants before 
   assert.deepEqual(sourceAliasDataGeometry(Object.freeze({a: Object.freeze(['b'])})),
     {nodes: 3n, entries: 2n, units: 2n, weighted: 4n, depth: 2n, jsonBytes: 11n});
   for (const value of [[], Object.freeze([{x: 1}]), Object.freeze(new Proxy({}, {})),
-    Object.freeze({get x() {assert.fail('No accessor evaluation');}})]) {
+    Object.freeze({get x() {return assert.fail('No accessor evaluation');}})]) {
     assert.throws(() => sourceAliasDataGeometry(value), /InvalidSourceAliasConstruction/);
   }
 });
@@ -67,11 +72,12 @@ test('identity quote includes exact row and existing canonical request hash prei
 });
 
 test('construction captures exact reader/runtime methods and reserves before projection', () => {
-  const events = [], token = Object.freeze({opaque: true});
-  const moon = {clientProgramInstalledSourceConstructionCapacity(...values) {
+  const events: (['quote', bigint[]] | ['reserve'] | ['project'])[] = [];
+  const token = Object.freeze({opaque: true});
+  const moon = {clientProgramInstalledSourceConstructionCapacity(...values: bigint[]) {
     assert.equal(this, moon); events.push(['quote', values]); return {$tag: 1, _0: token};
   }};
-  const reader = {prepareNativeInput(projection) {
+  const reader = {prepareNativeInput<Value extends SourceValue>(projection: Projection<Value>) {
     assert.equal(this, reader); assert.ok(Object.isFrozen(projection));
     assert.equal(projection.capacity(), token); events.push(['reserve']); return projection.project();
   }};
@@ -87,7 +93,7 @@ test('construction captures exact reader/runtime methods and reserves before pro
 test('funding refusal never enters snapshot and absent owner stays a standalone diagnostic', () => {
   const refusal = new Error('Original reserve refusal');
   const moon = {clientProgramInstalledSourceConstructionCapacity() {return {$tag: 1, _0: {}};}};
-  const reader = {prepareNativeInput(projection) {projection.capacity(); throw refusal;}};
+  const reader = {prepareNativeInput<Value extends SourceValue>(projection: Projection<Value>) {projection.capacity(); throw refusal;}};
   const construct = captureSourceAliasConstruction(reader, moon);
   assert.throws(() => construct({retained:{nodes:1n,text:0n,wire:0n},workspace:{nodes:1n,text:0n,wire:0n}}, () => assert.fail('Unfunded snapshot')), error => error === refusal);
   assert.throws(() => captureSourceAliasConstruction(reader, {}), /InvalidSourceAliasConstruction/);
@@ -97,32 +103,34 @@ test('funding refusal never enters snapshot and absent owner stays a standalone 
 
 // Real shared identity loader with explicit reader/quote ports. These tests
 // establish original-wire ordering and refusal, not Core ledger admission.
-async function identityFixture(request, {refuseStage, onReserve} = {}) {
+async function identityFixture(request: unknown, {refuseStage, onReserve}: ReserveOptions = {}) {
   const {installedSourceIdentity} = await import('./installed-source.mjs');
   const {createInstalledConnectorTable} = await import('./installed-connectors.mjs');
   const profile = {version: 'actql-installed-alias-construction-fixture/0.1', queryAliases: [alias(request)]};
-  const wire = JSON.stringify(profile), events = [], refusal = new Error('Original alias reserve refusal');
-  let seen, stage = 0;
+  const wire = JSON.stringify(profile), refusal = new Error('Original alias reserve refusal');
+  const events: string[] = [];
+  let seen: unknown;
+  let stage = 0;
   const connectorTable = createInstalledConnectorTable([{name: 'alias_fixture', source: {
     profileVersion: profile.version, load: async () => ({
-      check: value => value,
-      identityParts(value) {events.push('identityParts'); seen = value; return [value];},
+      check: (value: unknown) => value,
+      identityParts(value: unknown) {events.push('identityParts'); seen = value; return [value];},
       load() {assert.fail('Identity never loads a Source');},
     }),
   }}]);
-  const moon = {clientProgramInstalledSourceConstructionCapacity(...values) {
+  const moon = {clientProgramInstalledSourceConstructionCapacity(...values: bigint[]) {
     events.push('quote'); return {$tag: 1, _0: Object.freeze({values})};
   }};
   const reader = {
     readJson() {assert.fail('Profile must not parse before its constructor quote');},
     readText() {events.push('text'); return wire;},
-    prepareProfile(text, project) {
+    prepareProfile<Value extends SourceValue>(text: string, project: () => Value) {
       assert.equal(text, wire);
-      const construct = project => reader.prepareNativeInput(Object.freeze({
+      const construct = <Result extends SourceValue,>(project: () => Result): Result => reader.prepareNativeInput(Object.freeze({
         capacity() {events.push('quote'); return Object.freeze({nativeProfile: true});}, project}));
       return Object.freeze({value: construct(project), construct});
     },
-    prepareNativeInput(projection) {
+    prepareNativeInput<Value extends SourceValue>(projection: Projection<Value>) {
       projection.capacity(); events.push('reserve');
       const index = stage++; onReserve?.(index);
       if (refuseStage === index) throw refusal;
@@ -140,8 +148,9 @@ test('shared installed identity parses immutable original text only after the sa
   const second = await identityFixture({filter: {name: 'original'}});
   assert.equal(identity, await second.run());
   assert.deepEqual(first.events, ['text', 'quote', 'reserve', 'project', 'identityParts', 'quote', 'reserve', 'project']);
-  assert.equal(first.seen().queryAliases[0].request.filter.name, 'original');
-  assert.ok(Object.isFrozen(first.seen().queryAliases[0].request.filter));
+  const seen = first.seen() as {queryAliases: {request: {filter: {name: string}}}[]};
+  assert.equal(seen.queryAliases[0].request.filter.name, 'original');
+  assert.ok(Object.isFrozen(seen.queryAliases[0].request.filter));
 });
 
 test('shared installed identity preserves exact profile and identity-stage funding refusals', async () => {
@@ -164,13 +173,13 @@ test('aggregate quote borrows original immutable request trees without charging 
   assert.equal(second.bounds.aliasCount, 2n);
   assert.ok(second.nodes > first.nodes);
   assert.equal(second.text, 0n); assert.equal(second.wire, 0n);
-  assert.equal(small[0].queryAliases[0].request.x, 'a');
+  assert.equal(small[0].queryAliases[0].request?.x, 'a');
   for (const aliases of [Object.freeze([Object.freeze({...alias({}), get request() {
-    assert.fail('Borrowed validation must not invoke getters');
+    return assert.fail('Borrowed validation must not invoke getters');
   }})]), Object.freeze([new Proxy({}, {})]), Object.freeze([Object.freeze(alias({x: 1}))])]) {
     assert.throws(() => sourceAliasBorrowedGeometry(aliases), /InvalidSourceAliasConstruction/);
   }
-  const source = Object.freeze({get queryAliases() {assert.fail('No inventory getter');}});
+  const source = Object.freeze({get queryAliases() {return assert.fail('No inventory getter');}});
   assert.throws(() => collectionGeometry(Object.freeze([source])), /InvalidSourceAliasConstruction/);
 });
 

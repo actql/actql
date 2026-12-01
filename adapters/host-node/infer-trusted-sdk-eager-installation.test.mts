@@ -4,6 +4,12 @@ import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {installModelProviders} from './installed-model.mjs';
 
+const moon: Parameters<typeof installModelProviders>[0] = {
+  clientProgramInstallModelProvider() { return {}; },
+  strategyRunEvidenceJson() { assert.fail('No Run'); },
+  strategyRunEvidenceIdentity() { assert.fail('No Run'); },
+};
+
 for (const mode of ['eager', 'static-only']) {
   test(`private installed eager SDK predicate preserves same original ${mode}`, () => {
     const preload = fileURLToPath(new URL('./infer-trusted-node-preload.cjs', import.meta.url));
@@ -23,16 +29,18 @@ for (const mode of ['eager', 'static-only']) {
 test('generic registration has no fabricated eager startup predicate', () => {
   const entry = {providerId: 'fixture', invoke() { assert.fail('No Provider'); },
     validatePrompt() { return true; }};
-  const installed = installModelProviders({clientProgramInstallModelProvider() { return {}; }},
+  const installed = installModelProviders(moon,
     () => [entry]).get('fixture');
+  assert.ok(installed);
   assert.equal(installed.requireEagerSdkStartup, undefined);
 });
 test('a binder result without the original Host current connection is not eager adoption', () => {
   const entry = {providerId: 'fixture', invoke() { assert.fail('No Provider'); },
     validatePrompt() { return true; }, sdkStaticOriginals: Object.freeze({})};
   let checks = 0;
-  const installed = installModelProviders({clientProgramInstallModelProvider() { return {}; }},
+  const installed = installModelProviders(moon,
     () => [entry], undefined, undefined, () => () => checks++).get('fixture');
+  assert.ok(installed);
   assert.equal(installed.requireEagerSdkStartup, undefined);
   assert.equal(checks, 0);
 });

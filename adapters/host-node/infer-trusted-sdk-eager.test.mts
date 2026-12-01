@@ -9,7 +9,7 @@ const fixture = fileURLToPath(new URL('../../packages/provider-ai-sdk/sdk-static
 const unselected = fileURLToPath(new URL('./infer-trusted-sdk-eager.fixture.mjs', import.meta.url));
 const preceding = fileURLToPath(new URL('./infer-prior-pool-mutation.fixture.cjs', import.meta.url));
 const eager = ['--no-lazy', '--require', preload];
-function child(args, mode, entry = fixture, extra = {}) {
+function child(args: readonly string[], mode: string, entry = fixture, extra: NodeJS.ProcessEnv = {}) {
   // Isolated synthetic environment, never an operator credential/env rewrite.
   const result = spawnSync(process.execPath, [...args, entry, mode], {
     env: {PATH: process.env.PATH, ...extra}, encoding: 'utf8', timeout: 10000,
@@ -19,7 +19,7 @@ function child(args, mode, entry = fixture, extra = {}) {
   assert.equal(result.signal, null);
   return result;
 }
-function checked(args, mode, entry) {
+function checked(args: readonly string[], mode: string, entry?: string) {
   const result = child(args, mode, entry);
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout.trim()), {mode, checked: true,
@@ -41,7 +41,7 @@ for (const [name, args] of [
   ['reordered recipe', ['--require', preload, '--no-lazy']],
   ['extra flag', ['--no-lazy', '--no-warnings', '--require', preload]],
   ['prior preload', ['--require', preceding, ...eager]],
-]) {
+] as const) {
   test(`${name} cannot issue the exact eager startup original`, () => checked(args, 'eager-absent'));
 }
 test('NODE_OPTIONS cannot supply eager recipe provenance', () => {

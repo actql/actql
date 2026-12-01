@@ -7,7 +7,7 @@ import {submissionEpoch, originalSubmission, readySubmissionAttempt} from
 
 // Actual registry and SDK, explicit Source/physical Host doubles. This does
 // not issue installation capacity, authenticate a Source or perform file I/O.
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const admission = {ref: {namespaceId: 'original-source', authorityScopeCid: cid('a'),
   runDefinitionCid: cid('b')}, durability: 'volatile', revision: 0};
 const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local',
@@ -16,15 +16,27 @@ const profile = {version: 'actql-client-host/0.1', mode: 'local', owner: 'local'
     maxRowRetainedValueBytes: 1024, maxRetainedValueBytes: 65536,
     maxRows: 256, maxBatchRows: 3, maxBatchRetainedValueBytes: 4096}};
 
-async function fixture(receiver, perform, waitObservation) {
+type Registry = ReturnType<typeof createEmbeddedHostRegistry>;
+type Host = Awaited<ReturnType<Parameters<Registry['connect']>[2]>>;
+type HostArguments = Parameters<Host['port']['perform']>;
+type Client = Awaited<ReturnType<Registry['connect']>>;
+type Snapshot = (value: unknown, observe?: () => void) => unknown;
+type CleanupFailure = Error & {
+  code: string;
+  cleanupPending?: boolean;
+  cleanupHandle?: {status(): {pending: boolean}; retry(): Promise<{pending: boolean}>};
+};
+
+async function fixture(receiver: object, perform: (request: Record<string, unknown>) => unknown,
+  waitObservation?: unknown) {
   // Protocol fixture only; exact Common identities have independent vectors.
   let storeCloses = 0, sends = 0;
-  const port = {[sourcePreparationPort]: receiver, async perform(operation, request) {
+  const port = {[sourcePreparationPort]: receiver, async perform(operation: HostArguments[0], request: HostArguments[1]) {
     if (operation === 'connect') return profile;
     if (operation === 'wait' && waitObservation !== undefined) return waitObservation;
     sends++;
     assert.equal(operation, 'submit-intent');
-    return perform(request);
+    return perform(request as Record<string, unknown>);
   }};
   const host = {port, dispatchOwner: {drain() {}}, retireTerminalEffects() {},
     journal: {close() {}}, store: {close() {storeCloses++;}}};
@@ -52,17 +64,19 @@ for (const pendingCleanup of [false, true]) {
       journal: {close() {journals++;}},
       store: {close() {stores++; if (pendingCleanup && stores === 1) throw original;}}};
     const registry = createEmbeddedHostRegistry((a, b) => a === b);
-    let failure;
+    let failure: CleanupFailure | undefined;
     await assert.rejects(registry.connect('/incomplete/source', 'original', async () => {
       creates++; return host;
     }, {mode: 'local', owner: 'local'}), error => {
-      failure = error;
+      if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string') return false;
+      failure = error as CleanupFailure;
       return error.code === (pendingCleanup
         ? 'InstalledLocalConnectionCleanupPending' : 'NodeSourceManagedAdmissionUnavailable');
     });
     assert.equal(creates, 1); assert.equal(performs, 0); assert.equal(sourceCalls, 0);
     assert.equal(journals, 1); assert.equal(stores, 1);
     if (pendingCleanup) {
+      assert.ok(failure?.cleanupHandle);
       assert.equal(failure.cleanupPending, true);
       assert.deepEqual(failure.cleanupHandle.status(), {pending: true});
       assert.deepEqual(await failure.cleanupHandle.retry(), {pending: false});
@@ -78,10 +92,10 @@ test('installed Host lease delivers the original synchronous Source refusal befo
     {code: 'SourceManagedPreparationUnavailable'});
   const receiver = {
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
-    beforeSourceSnapshot(kind, input, options) {
+    beforeSourceSnapshot(kind: unknown, input: unknown, options: unknown) {
     assert.equal(this, receiver); assert.equal(kind, 'aql'); assert.equal(input, 'original');
     assert.equal(options, raw); before++; throw refusal;
   }, bindSourceSnapshot() {assert.fail('NoSnapshot');},
@@ -89,33 +103,34 @@ test('installed Host lease delivers the original synchronous Source refusal befo
   const raw = new Proxy({}, {get() {reads++; throw new Error('ReadBeforeOriginal');},
     ownKeys() {reads++; throw new Error('EnumeratedBeforeOriginal');}});
   const f = await fixture(receiver, () => assert.fail('NoSend'));
-  await assert.rejects(f.client.startSource('original', raw), error => error === refusal);
+  await assert.rejects(Reflect.apply(f.client.startSource, f.client, ['original', raw]), error => error === refusal);
   assert.equal(before, 1); assert.equal(reads, 0); assert.equal(f.sends, 0);
   await f.client.close(); assert.equal(f.storeCloses, 1);
 });
 
 test('installed Host lease retains one original receiver and complete Source snapshot/request/finish pair', async () => {
-  const receipt = {}, order = [];
-  let body, packet;
+  const receipt = {};
+  const order: string[] = [];
+  let body: unknown, packet: unknown;
   const receiver = {
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
-    beforeSourceSnapshot(kind, input, options) {
+    beforeSourceSnapshot(kind: unknown, input: unknown, options: unknown) {
     assert.equal(this, receiver); assert.equal(kind, 'aql'); assert.equal(input, 'SELECT 1 AS n');
     assert.equal(options, raw); order.push('before'); return receipt;
-  }, bindSourceSnapshot(original, value) {
+  }, bindSourceSnapshot(original: unknown, value: unknown) {
     assert.equal(this, receiver); assert.equal(original, receipt); body = value;
     assert.equal(Object.isFrozen(body), true); order.push('snapshot');
-  }, bindSourceRequest(original, value, request) {
+  }, bindSourceRequest(original: unknown, value: unknown, request: unknown) {
     assert.equal(this, receiver); assert.equal(original, receipt); assert.equal(value, body);
     packet = request; order.push('request');
-  }, finishSourceProducer(original, terminal) {
+  }, finishSourceProducer(original: object, terminal: string) {
     assert.equal(this, receiver); assert.equal(original, receipt); assert.equal(terminal, 'returned');
     order.push('finish');
   }};
-  const raw = {format: 'sql', submissionRef: originalSubmission('same-host-source')};
+  const raw = {format: 'sql' as const, submissionRef: originalSubmission('same-host-source')};
   const f = await fixture(receiver, request => {
     assert.equal(request, packet); order.push('perform');
     assert.equal(Object.getOwnPropertySymbols(request).length, 0);
@@ -140,11 +155,11 @@ test('installed Host lease forwards query acquisition before raw options without
   const raw = Object.defineProperty({}, 'signal', {get() {reads++; return undefined;}});
   const receiver = {
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {snapshots++; assert.fail('NoSecondSnapshot');},
-    beforeSourceQuery(format, text, parameters, options) {
+    beforeSourceQuery(format: unknown, text: unknown, parameters: unknown, options: unknown) {
       assert.equal(this, receiver);assert.equal(format, 'sql');assert.equal(text, 'SELECT 1');
       assert.equal(parameters, undefined);assert.equal(options, raw);queries++;throw refusal;
     }, bindSourceSnapshot() {}, bindSourceRequest() {}, finishSourceProducer() {}};
@@ -158,12 +173,12 @@ test('installed Host lease retains the original Result read pair at the eager qu
   const queryRefusal = new Error('OriginalQueryUnavailable');let reads = 0, currents = 0;
   const receiver = {
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {assert.fail('NoSnapshot');},
     beforeSourceQuery() {throw queryRefusal;},bindSourceSnapshot() {},bindSourceRequest() {},finishSourceProducer() {},
-    beforeResultRead(schema, options) {
+    beforeResultRead(schema: unknown, options: unknown) {
       assert.equal(this, receiver);assert.equal(schema, undefined);assert.equal(options, undefined);reads++;
     },assertResultReadCurrent() {assert.equal(this, receiver);currents++;}};
   const f = await fixture(receiver, () => assert.fail('NoSubmission'));
@@ -177,20 +192,22 @@ test('installed Host lease retains the original Result read pair at the eager qu
 });
 
 test('query alias cleanup retains the Host after sibling lease release until its same retry', async () => {
-  const receipt = {}, finishes = [];let released = false, queries = 0;
+  const receipt = {};
+  const finishes: object[] = [];
+  let released = false, queries = 0;
   const f = await fixture({
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {assert.fail('NoSecondSnapshot');},
     beforeSourceQuery() {queries++;return receipt;},bindSourceSnapshot() {},bindSourceRequest() {},
-    finishSourceProducer(original, terminal) {
+    finishSourceProducer(original: object, terminal: string) {
       assert.equal(original, receipt);assert.equal(terminal, 'failed');finishes.push(original);
       if (!released) throw new Error('OriginalQueryAliasesPending');
     }}, () => assert.fail('NoSubmission'));
   const sibling = await f.acquire();
-  await assert.rejects(f.client.sql('SELECT 1', undefined, {unknown: true}), {code: 'InvalidQueryOptions'});
+  await assert.rejects(Reflect.apply(f.client.sql, f.client, ['SELECT 1', undefined, {unknown: true}]), {code: 'InvalidQueryOptions'});
   await assert.rejects(f.client.close(), {code: 'ClientCleanupPending'});
   // This SDK has not released the failed-cleanup lease to the registry. The
   // sibling may release its own lease, but cannot acknowledge the held Host.
@@ -204,15 +221,16 @@ test('query alias cleanup retains the Host after sibling lease release until its
 
 test('close racing the first producer retirement retains the same retry and never releases Host custody early', async () => {
   const receipt = {};
-  let finishes = 0, close;
+  let finishes = 0;
+  let close: ReturnType<Client['close']> | undefined;
   const receiver = {
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {return receipt;},
     bindSourceSnapshot() {}, bindSourceRequest() {},
-    finishSourceProducer(original) {
+    finishSourceProducer(original: object) {
       assert.equal(this, receiver); assert.equal(original, receipt);
       if (++finishes === 1) throw new Error('OriginalProducerStillRetained');
     }};
@@ -225,6 +243,7 @@ test('close racing the first producer retirement retains the same retry and neve
   const pending = f.client.startSource('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('same-host-retirement')});
   await assert.rejects(pending);
+  assert.ok(close);
   await assert.rejects(close, {code: 'ClientCleanupPending'});
   assert.equal(finishes, 1); assert.equal(f.sends, 1); assert.equal(f.storeCloses, 0);
   await f.client.close();
@@ -232,15 +251,16 @@ test('close racing the first producer retirement retains the same retry and neve
 });
 
 test('a sibling last lease cannot release another lease original pending Source producer', async () => {
-  let finishes = 0, allowRetirement = false, closing;
+  let finishes = 0, allowRetirement = false;
+  let closing: ReturnType<Client['close']> | undefined;
   const receipt = {};
   const f = await fixture({
     intentCid() {return cid('d');},
-    captureSourceSnapshot(_receipt, value, snapshot) {return snapshot(value);},
+    captureSourceSnapshot(_receipt: unknown, value: unknown, snapshot: Snapshot) {return snapshot(value);},
     assertSourceSnapshotCurrent() {},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {return receipt;},
-    bindSourceSnapshot() {}, bindSourceRequest() {}, finishSourceProducer(original) {
+    bindSourceSnapshot() {}, bindSourceRequest() {}, finishSourceProducer(original: object) {
       assert.equal(original, receipt); finishes++;
       if (!allowRetirement) throw new Error('OriginalProducerStillRetained');
     }}, request => {
@@ -250,6 +270,7 @@ test('a sibling last lease cannot release another lease original pending Source 
   const sibling = await f.acquire();
   await assert.rejects(f.client.startSource('SELECT 1 AS n', {format: 'sql',
     submissionRef: originalSubmission('sibling-source-custody')}));
+  assert.ok(closing);
   await assert.rejects(closing, {code: 'ClientCleanupPending'});
   // The first lease still holds its original cleanup even if its retry failed.
   // Releasing a different lease cannot acknowledge those aliases.
@@ -263,26 +284,29 @@ test('a sibling last lease cannot release another lease original pending Source 
 
 
 test('installed Host lease forwards the same connection and funded snapshot through its original producer lifetime', async () => {
-  const receipt = {}, order = [];let connection, reads = 0;
+  const receipt = {};
+  const order: string[] = [];
+  let connection: unknown;
+  let reads = 0;
   const parameters = {get n() {reads++;return 7;}};
   const receiver = {
     intentCid() {return cid('d');},
     publishSourceSnapshot() {},
     beforeSourceSnapshot() {assert.fail('NoSecondSnapshotAdmission');},
-    beforeSourceQuery(format, text, supplied, options, originalConnection) {
+    beforeSourceQuery(format: unknown, text: unknown, supplied: unknown, options: unknown, originalConnection: unknown) {
       assert.equal(this, receiver);assert.equal(format, 'sql');assert.equal(text, 'SELECT @n AS n');
       assert.equal(supplied, parameters);assert.equal(reads, 0);assert.equal(options, undefined);
       assert.equal(Object.isFrozen(originalConnection), true);connection = originalConnection;
       order.push('before');return receipt;
     },
-    assertSourceSnapshotCurrent(original) {assert.equal(original, receipt);order.push('current');},
-    captureSourceSnapshot(original, value, snapshot) {
+    assertSourceSnapshotCurrent(original: unknown) {assert.equal(original, receipt);order.push('current');},
+    captureSourceSnapshot(original: unknown, value: unknown, snapshot: Snapshot) {
       assert.equal(this, receiver);assert.equal(original, receipt);assert.equal(reads, 0);
       order.push('capture');return snapshot(value, () => {});
     },
-    bindSourceSnapshot(original, body) {assert.equal(original, receipt);assert.equal(reads, 1);assert.equal(body.parameters.n, 7);order.push('bind');},
-    bindSourceRequest(original, _body, packet) {assert.equal(original, receipt);assert.deepEqual(packet.connection, connection);assert.notEqual(packet.connection, connection);},
-    finishSourceProducer(original, terminal) {assert.equal(original, receipt);assert.ok(['returned', 'failed'].includes(terminal));order.push('finish:' + terminal);},
+    bindSourceSnapshot(original: unknown, body: {parameters: {n: number}}) {assert.equal(original, receipt);assert.equal(reads, 1);assert.equal(body.parameters.n, 7);order.push('bind');},
+    bindSourceRequest(original: unknown, _body: unknown, packet: {connection: unknown}) {assert.equal(original, receipt);assert.deepEqual(packet.connection, connection);assert.notEqual(packet.connection, connection);},
+    finishSourceProducer(original: object, terminal: string) {assert.equal(original, receipt);assert.ok(['returned', 'failed'].includes(terminal));order.push('finish:' + terminal);},
   };
   const f = await fixture(receiver, packet => readySubmissionAttempt(packet, admission), {
     version: 'actql-run-state/0.1', run_id: 'snapshot-original', revision: 1,

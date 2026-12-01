@@ -5,21 +5,23 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {open} from '../../packages/node/index.mjs';
 
-async function session(body) {
+type LocalClient = Awaited<ReturnType<typeof open>>;
+type Reopen = () => Promise<LocalClient>;
+async function session(body: (db: LocalClient, reopen: Reopen) => Promise<void>) {
   const stateDir = await mkdtemp(join(tmpdir(), 'actql-public-text-time-'));
   let db = await open({stateDir});
   try { await body(db, async () => {
     await db.close(); db = await open({stateDir}); return db;
   }); } finally { await db.close(); await rm(stateDir, {recursive:true,force:true}); }
 }
-const scalar = (db, sql, parameters, options) => db.sql(sql, parameters, options).all();
+const scalar = (db: LocalClient, ...args: Parameters<LocalClient['sql']>) => db.sql(...args).all();
 const stringOptions = {parameterDeclarations: {s: {type:'string',nullable:false}}};
 
 test('public Local String TRY_NUMBER executes all original fifteen conversion boundaries', async () => {
   await session(async db => {
     for (const [s, expected] of [['0',0],['12',12],['-12',-12],['1.5',1.5],['1e3',1000],
       ['01',null],['+1',null],[' 1',null],['1 ',null],['',null],['NaN',null],
-      ['Infinity',null],['1e309',null],['-0',0],['0x10',null]]) {
+      ['Infinity',null],['1e309',null],['-0',0],['0x10',null]] as const) {
       assert.deepEqual(await scalar(db,'SELECT TRY_NUMBER(@s) AS v',{s},stringOptions),
         [{v:expected}], JSON.stringify(s));
     }
@@ -30,7 +32,7 @@ test('public Local pinned Unicode normalization executes all original twelve exa
   await session(async db => {
     for (const [operation, examples] of [['NFKC', [['ＡＢＣ','ABC'],['ﬁ','fi'],['①','1'],
       ['é','é'],['Å','Å'],['😀','😀']]], ['CASE_FOLD', [['Straße','strasse'],['Σςσ','σσσ'],
-      ['İ','i̇'],['K','k'],['é','é'],['😀','😀']]]]) {
+      ['İ','i̇'],['K','k'],['é','é'],['😀','😀']]]] as const) {
       for (const [s, expected] of examples) {
         assert.deepEqual(await scalar(db,`SELECT ACTQL.${operation}(@s) AS v`,{s},stringOptions),
           [{v:expected}], operation+':'+s);

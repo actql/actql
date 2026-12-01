@@ -7,7 +7,9 @@ if (process.argv[2] === 'ambient-sdk-refused') {
   const require = createRequire(import.meta.url);
   const provider = require.resolve('@actql/provider-ai-sdk');
   assert.equal(require.cache[provider], undefined, 'startup refuses before loading the SDK');
-  const preload = require('../../adapters/host-node/infer-trusted-node-preload.cjs');
+  const preload = require('../../adapters/host-node/infer-trusted-node-preload.cjs') as {
+    check(view: object, originals: {host: object; generation: object}): void;
+  };
   preload.check({}, {host: {}, generation: {}});
   assert.fail('Expected the retained original startup refusal');
 } else if (process.argv[2]?.startsWith('eager-')) {
@@ -23,3 +25,5 @@ if (process.argv[2] === 'ambient-sdk-refused') {
   }
   await import('../../adapters/host-node/infer-trusted-sdk-static.fixture.mjs');
 }
+
+export {};

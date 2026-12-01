@@ -4,7 +4,7 @@ import test from 'node:test';
 import {contentCommandStageTrace} from './content-command-stage.fixture.mjs';
 
 test('Content child stages emit complete bounded synchronous diagnostic records', () => {
-  const records = [];
+  const records: string[] = [];
   let clock = 100;
   const stage = contentCommandStageTrace('approve', {
     write: record => records.push(record), now: () => clock,
@@ -21,7 +21,7 @@ test('Content child stages emit complete bounded synchronous diagnostic records'
 });
 
 test('Content child stages bound total records and never stringify diagnostic substitutes', () => {
-  const records = [];
+  const records: string[] = [];
   const stage = contentCommandStageTrace('capture', {write: value => records.push(value)});
   const object = {toJSON() {assert.fail('No escaped object serialization');}};
   stage(object);
@@ -57,7 +57,8 @@ test('Content child retains its last started stage when a bounded diagnostic tim
      stage('host-open-begin');
      setInterval(() => {}, 1000);`],
   {encoding: 'utf8', timeout: 1000, killSignal: 'SIGTERM'});
-  assert.equal(child.error?.code, 'ETIMEDOUT');
+  assert.ok(child.error && 'code' in child.error);
+  assert.equal(child.error.code, 'ETIMEDOUT');
   assert.equal(child.signal, 'SIGTERM');
   assert.equal(child.stdout, '');
   const records = child.stderr.trim().split('\n').map(line => JSON.parse(line));

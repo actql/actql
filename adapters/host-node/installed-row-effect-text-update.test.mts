@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import test from 'node:test';
 import * as moon from '../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {deriveInstalledRowTextUpdate} from './installed-row-effect-text-update.mjs';
 import {prepareInstalledDeclaredUpdatePlanRecipe} from './installed-effect-plan.mjs';
 
-const cid = raw => `sha256:${createHash('sha256').update(raw).digest('hex')}`;
+type DerivedUpdate = NonNullable<ReturnType<typeof deriveInstalledRowTextUpdate>>;
+type Member = Parameters<DerivedUpdate['owned']['prepareRequest']>[0]['member'];
+
+const cid = (raw: BinaryLike) => `sha256:${createHash('sha256').update(raw).digest('hex')}`;
 const domain = 'external-event-update', boundaryCid = `sha256:${'f'.repeat(64)}`;
 const id = 'a'.repeat(32), note = '\u0001'.repeat(64);
 const originalBody = JSON.stringify({note});
@@ -20,20 +23,22 @@ const write = Object.freeze({kind: 'update', operation: 'change', transport,
   standardText: Object.freeze({resource: 'events', identityField: 'id', field: 'note', domain,
     boundaryCid, maxIdentityUnits: 32, maxTextUnits: 64, maxRecoveryBytes: 1024})});
 
-function setup(selectedWrite = write) {
+function setup(selectedWrite: unknown = write) {
   let requestCalls = 0, recoveryCalls = 0;
   const runtime = Object.freeze({
     clientProgramInstalledUpdateTextRequestBounds: moon.clientProgramInstalledUpdateTextRequestBounds,
-    clientProgramConstructInstalledUpdateTextRequest(...args) {
+    clientProgramConstructInstalledUpdateTextRequest(...args: Parameters<typeof moon.clientProgramConstructInstalledUpdateTextRequest>) {
       requestCalls++;
       return moon.clientProgramConstructInstalledUpdateTextRequest(...args);
     },
-    clientProgramConstructInstalledUpdateTextRecovery(...args) {
+    clientProgramConstructInstalledUpdateTextRecovery(...args: Parameters<typeof moon.clientProgramConstructInstalledUpdateTextRecovery>) {
       recoveryCalls++;
       return moon.clientProgramConstructInstalledUpdateTextRecovery(...args);
     },
   });
-  return {...deriveInstalledRowTextUpdate(runtime, selectedWrite), counts: () => [requestCalls, recoveryCalls]};
+  const selected = deriveInstalledRowTextUpdate(runtime, selectedWrite);
+  assert(selected);
+  return {...selected, counts: () => [requestCalls, recoveryCalls]};
 }
 
 test('standard textual UPDATE restores an explicitly nullable mapped column and rejects a missing cell', () => {
@@ -43,19 +48,20 @@ test('standard textual UPDATE restores an explicitly nullable mapped column and 
   const policy = {primary_identity: 'ticket_key',
     target_schema: {fields: {memo: {type: 'string', nullable: true}}},
     row_mapping: {memo: {null_behavior: 'write_null'}}};
-  assert(admitsNull('tickets', policy));
+  const acceptsNull = admitsNull('tickets', policy);
+  assert(acceptsNull);
   assert(!admitsNull('events', policy));
   assert(!admitsNull('tickets', {...policy, primary_identity: 'id'}));
   assert(!admitsNull('tickets', {...policy, target_schema: {fields: {memo: {type: 'string', nullable: false}}}}));
   assert(!admitsNull('tickets', {...policy, row_mapping: {memo: {null_behavior: 'omit'}}}));
   const selected = Object.freeze({...member, resource: 'tickets',
     mapping: Object.freeze({...member.mapping, primaryIdentity: 'ticket_key',
-      standardTextAcceptsNull: admitsNull('tickets', policy)})});
+      standardTextAcceptsNull: acceptsNull})});
   const selector = 'ac-7';
-  const prepare = (value, original = selected) => owned.prepareRequest({member: original, selector, value});
+  const prepare = (value: unknown, original: Member = selected) => owned.prepareRequest({member: original, selector, value});
   assert.throws(() => prepare({}), {code: 'ForeignInstalledRowEffectRequest'});
   assert.throws(() => prepare({memo: undefined}), {code: 'ForeignInstalledRowEffectRequest'});
-  assert.throws(() => prepare({memo: null}, {...selected, mapping: {...selected.mapping, standardTextAcceptsNull: false}}),
+  assert.throws(() => prepare({memo: null}, {...selected, mapping: {...selected.mapping, standardTextAcceptsNull: false}} as unknown as Member),
     {code: 'ForeignInstalledRowEffectRequest'});
   assert.deepEqual(counts(), [0, 0]);
   const prepared = prepare({memo: null});
@@ -70,7 +76,7 @@ test('standard textual UPDATE restores an explicitly nullable mapped column and 
   assert.equal(saved.observationCid, cid(saved.wire));
   assert.notEqual(prepare({memo: 'null'}).requestCid, prepared.requestCid);
   const cold = setup(tickets);
-  const restore = (value) => cold.owned.recoverRequests({members: [selected],
+  const restore = (value: unknown) => cold.owned.recoverRequests({members: [selected],
     body: {effects: [{effect_id: selected.effectId, changes: [{target_row_identity: selector, after: {value}}]}]},
     durable: {connectorRecovery: [{memberIndex: selected.memberIndex, ...saved}]}});
   assert.throws(() => restore({memo: 'null'}), {code: 'InstalledEffectContinuationMismatch'});
@@ -96,7 +102,7 @@ test('standard textual UPDATE retains exact mapped facts and reproduces its hist
     {kind: original.kind, wire: original.wire, observationCid: original.observationCid});
   const cold = setup();
   const body = {effects: [{effect_id: member.effectId, changes: [{target_row_identity: id, after: {value}}]}]};
-  const restore = (selected, current = member) => cold.owned.recoverRequests({members: [current], body,
+  const restore = (selected: typeof original, current: Member = member) => cold.owned.recoverRequests({members: [current], body,
     durable: {connectorRecovery: [selected]}});
   assert.throws(() => restore({...original, wire: wire + ' ', observationCid: cid(wire + ' ')}),
     {code: 'InstalledEffectContinuationMismatch'});
@@ -124,6 +130,7 @@ test('standard textual UPDATE quotes on the existing member and row recipe witho
       body: {maxBytes: 16384, maxNodes: 4096, maxDepth: 32}},
     resourceTextUnits: 'events'.length, connectorRegistration: 'external_effect',
     credentialSite: {construction: {scope: {}, issuer: {}, limits: {maxSecretBytes: 32}}}});
+  assert(recipe.credentialOperations && recipe.captureConstruction && recipe.recoveryConstruction);
   assert.deepEqual(recipe.credentialOperations.map(({phase}) => phase),
     ['capture-target', 'apply-target', 'resume-target', 'write']);
   assert.notEqual(recipe.captureConstruction.operationIndex, recipe.recoveryConstruction.operationIndex);
