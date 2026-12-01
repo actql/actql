@@ -16,7 +16,7 @@ type CompilerExecution = (executable: string, args: readonly string[],
 // Metadata belongs to the compiler. Keep each case's opaque fields intact;
 // only the original index and skip observation are projected by this reader.
 type CompilerTest = {index: number; attrs?: readonly string[]} & Record<string, unknown>;
-type CompilerCase = [driver: string, file: string, test: CompilerTest];
+type CompilerCase = readonly [driver: string, file: string, test: CompilerTest];
 type CompilerRecord = {entry: CompilerCase; source: string; directory: string; benchmark: boolean};
 type Profile = {args: string[] | null; cases: number};
 type OrdinaryPartition = {args: string[]; cases: number; drivers?: string[]};
@@ -443,7 +443,10 @@ export function nativeCorePartitionProfiles(profiles: NativeProfiles, value: str
 // These original reference producers compile the large Client Host test
 // driver. Only its assigned ordinary job and its scoped consumers need them;
 // HTTP/Source jobs use their existing independently owned peer environments.
-export function nativeCoreCheckpointRequired(profiles: Pick<NativeProfiles, 'ordinary' | 'scoped'>) {
+export function nativeCoreCheckpointRequired(profiles: {
+  ordinary: Pick<NativeProfiles['ordinary'], 'args'>;
+  scoped: Pick<NativeProfiles['scoped'], 'tests'>;
+}) {
   return profiles.ordinary.args?.some(value => value === 'src/platform_native/client_host' ||
     value.startsWith('src/platform_native/client_host/')) === true ||
     profiles.scoped.tests.some(test => test.source.startsWith('src/platform_native/client_host/'));

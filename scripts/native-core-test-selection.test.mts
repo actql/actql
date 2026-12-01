@@ -4,12 +4,18 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename, dirname, join, resolve} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {nativeCoreTestSelection, portableMoonTestCount, nativeCoreHttpArguments, nativeCoreHttpTestFiles,
   nativeCoreOrdinaryPartitions, nativeCorePartitionProfiles, nativeScopedTestFiles, nativeCoreScopedAllocationProfile,
   nativeCoreScopedTestEnvironment, nativeCoreScopedBackingPages, nativeCoreCheckpointRequired} from './native-core-test-selection.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import {nativeCoreCiPartitions, nativeCoreHostedPartitions} from './ci-core-partitions.mjs';
+
+type CompilerRecord = Parameters<typeof nativeCoreOrdinaryPartitions>[2][number];
+type CompilerExecution = NonNullable<NonNullable<Parameters<typeof nativeCoreTestSelection>[2]>['execute']>;
+type NativeProfiles = Parameters<typeof nativeCorePartitionProfiles>[0];
+type PhysicalProfile = NativeProfiles['http'];
+type TimedOptions = Parameters<CompilerExecution>[2];
 
 test('Journal metadata original Read selects its scoped allocator without changing sibling profiles', () => {
   const source = 'src/platform_native/client_host/journal_metadata_original_read_physical_scoped_wbtest.mbt';
@@ -19,7 +25,7 @@ test('Journal metadata original Read selects its scoped allocator without changi
     'run_plan_cold_construction_native_wbtest.mbt', 'run_effect_receipt_wbtest.mbt']) {
     assert.equal(nativeCoreScopedAllocationProfile('src/platform_native/client_host/' + sibling), 'runtime-values');
   }
-  assert.deepEqual(nativeCoreScopedTestEnvironment({source, index: 0}), {});
+  assert.deepEqual(nativeCoreScopedTestEnvironment({source, index: 0} as Parameters<typeof nativeCoreScopedTestEnvironment>[0]), {});
   const name = 'Native scoped Journal reuses the whole manifest point and retires it after a direct write';
   assert.match(readFileSync(new URL('../' + source, import.meta.url), 'utf8'), new RegExp('test "' + name + '"', 'u'));
   assert.deepEqual(nativeCoreScopedTestEnvironment({source, name}), {ACTQL_NATIVE_TIMINGS: '1'});
@@ -38,7 +44,7 @@ test('Account original Read cases select the existing scoped fixture and preserv
   assert.equal(nativeCoreScopedBackingPages(source), 256);
   assert.equal((readFileSync(new URL('../' + source, import.meta.url), 'utf8')
     .match(/^test "/gmu) ?? []).length, 3);
-  for (const index of [0, 1, 2]) assert.deepEqual(nativeCoreScopedTestEnvironment({source, index}), {});
+  for (const index of [0, 1, 2]) assert.deepEqual(nativeCoreScopedTestEnvironment({source, index} as Parameters<typeof nativeCoreScopedTestEnvironment>[0]), {});
   for (const sibling of ['local_adoption_capture_wbtest.mbt', 'local_adoption_open_custody_wbtest.mbt']) {
     const path = 'src/platform_native/client_host/' + sibling;
     assert.equal(nativeScopedTestFiles.includes(path), false);
@@ -46,7 +52,7 @@ test('Account original Read cases select the existing scoped fixture and preserv
   }
 });
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-native-test-selection-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   for (const name of ['active', 'empty']) {
@@ -56,7 +62,7 @@ function fixture(t) {
   return root;
 }
 
-function dependencyFixture(t, {nested = false, changedDriver = false} = {}) {
+function dependencyFixture(t: TestContext, {nested = false, changedDriver = false} = {}) {
   const root = fixture(t);
   const physical = nativeScopedTestFiles[0], http = 'src/platform_native/http_client/original_wbtest.mbt';
   const source = 'src/platform_native/remote_resident_source_compute_tests/original_wbtest.mbt';
@@ -66,12 +72,12 @@ function dependencyFixture(t, {nested = false, changedDriver = false} = {}) {
     mkdirSync(dirname(join(root, path)), {recursive:true});
     writeFileSync(join(root, path), 'test "compiler original" { assert_eq(7, 7) }\n');
   }
-  const directory = path => path.slice(0, path.lastIndexOf('/'));
-  const command = path => ['moon', 'generate-test-driver', '--output-driver', `_build/${path}/driver.mbt`,
+  const directory = (path: string) => path.slice(0, path.lastIndexOf('/'));
+  const command = (path: string) => ['moon', 'generate-test-driver', '--output-driver', `_build/${path}/driver.mbt`,
     '--output-metadata', `_build/${path}/info.json`, path, '--target', 'native',
     '--pkg-name', 'fixture/' + directory(path), '--driver-kind', 'blackbox'].join(' ');
-  const commands = [];
-  const execute = (_tool, values) => {
+  const commands: string[] = [];
+  const execute = (_tool: string, values: readonly string[]) => {
     commands.push(values[0]);
     if (values[0] === 'test') {
       const selected = paths.filter(path => values.includes(path) || values.some(value =>
@@ -95,11 +101,11 @@ test('Native dependency scope narrows compiler originals and preserves physical 
   const f = dependencyFixture(t);
   const selected = nativeCoreTestSelection(f.root, ['--release'], {execute:f.execute,
     partitionProfiles:true, ordinaryPartitions:true, executionPackages:f.selectedPackages});
-  assert.equal(selected.executionScope.mode, 'subset');
-  assert.equal(selected.executionScope.originalCases, 6); assert.equal(selected.cases, 5);
-  assert.equal(selected.executionScope.selectedCases, 5);
+  assert.equal(selected.executionScope!.mode, 'subset');
+  assert.equal(selected.executionScope!.originalCases, 6); assert.equal(selected.cases, 5);
+  assert.equal(selected.executionScope!.selectedCases, 5);
   assert(!selected.args.includes('unrelated'));
-  assert.deepEqual(selected.profiles.ordinary.partitions.map(part => part.cases), [1, 1]);
+  assert.deepEqual(selected.profiles.ordinary.partitions!.map(part => part.cases), [1, 1]);
   assert.equal(selected.profiles.http.cases, 1); assert.equal(selected.profiles.source.cases, 1);
   assert.deepEqual(selected.profiles.scoped.tests, [{source:f.physical, index:0}]);
   const first = nativeCorePartitionProfiles(selected.profiles, '1/2');
@@ -115,10 +121,10 @@ test('Native dependency scope explains full fallback instead of admitting an emp
     const f = dependencyFixture(t);
     const selected = nativeCoreTestSelection(f.root, ['--release'], {execute:f.execute,
       partitionProfiles:true, ordinaryPartitions:true, executionPackages:selectedPackages});
-    assert.equal(selected.executionScope.mode, 'full-fallback');
-    assert.equal(selected.executionScope.originalCases, selected.cases);
+    assert.equal(selected.executionScope!.mode, 'full-fallback');
+    assert.equal(selected.executionScope!.originalCases, selected.cases);
     assert.equal(selected.cases, f.originalCases);
-    assert(selected.profiles.ordinary.partitions.every(part => part.cases > 0));
+    assert(selected.profiles.ordinary.partitions!.every(part => part.cases > 0));
   }
 });
 
@@ -131,11 +137,11 @@ test('Native dependency scope keeps full originals for skipped-only selections o
   ];
   for (const scenario of scenarios) {
     const f = dependencyFixture(t);
-    const execute = (tool, values, options) => {
-      const result = f.execute(tool, values, options);
+    const execute = (tool: string, values: readonly string[], options: TimedOptions) => {
+      const result = (f.execute as CompilerExecution)(tool, values, options);
       if (values[0] !== 'generate-test-driver') return result;
       const metadataPath = values[values.indexOf('--output-metadata') + 1];
-      const metadata = JSON.parse(readFileSync(metadataPath, 'utf8'));
+      const metadata: {tests: Record<string, CompilerRecord['entry'][2][]>} = JSON.parse(readFileSync(metadataPath, 'utf8'));
       const skipped = scenario.allSkipped || scenario.skip.some(directory => values.includes(directory + '/main.mbt'));
       if (skipped) for (const tests of Object.values(metadata.tests)) {
         tests[0].attrs = ['skip'];
@@ -148,8 +154,8 @@ test('Native dependency scope keeps full originals for skipped-only selections o
     const packages = [...f.selectedPackages, ...(scenario.extraSkipped ? ['unrelated'] : [])];
     const selected = nativeCoreTestSelection(f.root, ['--release'], {execute,
       partitionProfiles:true, ordinaryPartitions:scenario.ordinaryPartitions, executionPackages:packages});
-    assert.equal(selected.executionScope.mode, 'full-fallback', JSON.stringify(scenario));
-    assert.equal(selected.cases, selected.executionScope.originalCases);
+    assert.equal(selected.executionScope!.mode, 'full-fallback', JSON.stringify(scenario));
+    assert.equal(selected.cases, selected.executionScope!.originalCases);
   }
 });
 
@@ -157,8 +163,8 @@ test('Native dependency scope keeps a full plan for an unselected nested compile
   const f = dependencyFixture(t, {nested:true});
   const selected = nativeCoreTestSelection(f.root, ['--release'], {execute:f.execute,
     partitionProfiles:true, ordinaryPartitions:true, executionPackages:f.selectedPackages});
-  assert.equal(selected.executionScope.mode, 'full-fallback');
-  assert.match(selected.executionScope.reason, /nested/u);
+  assert.equal(selected.executionScope!.mode, 'full-fallback');
+  assert.match(selected.executionScope!.reason, /nested/u);
   assert.equal(selected.cases, f.originalCases);
 });
 
@@ -167,16 +173,16 @@ test('explicit Native file scope excludes nested packages while retaining every 
   const selected = nativeCoreTestSelection(f.root, ['--release'], {execute: f.execute,
     partitionProfiles: true, ordinaryPartitions: true, executionPackages: ['active', 'empty'],
     allowNestedFileInputs: true});
-  assert.equal(selected.executionScope.mode, 'subset');
+  assert.equal(selected.executionScope!.mode, 'subset');
   assert.equal(selected.cases, 2);
   assert.deepEqual(selected.args, ['--release', 'active/main.mbt', 'empty']);
-  assert.deepEqual(selected.profiles.ordinary.partitions.flatMap(part => part.args.slice(1)).sort(),
+  assert.deepEqual(selected.profiles.ordinary.partitions!.flatMap(part => part.args.slice(1)).sort(),
     ['active/main.mbt', 'empty']);
   assert.equal(selected.profiles.http.cases + selected.profiles.source.cases + selected.profiles.scoped.cases, 0);
   const physical = nativeCoreTestSelection(f.root, ['--release'], {execute: f.execute,
     partitionProfiles: true, ordinaryPartitions: true,
     executionPackages: f.selectedPackages, allowNestedFileInputs: true});
-  assert.equal(physical.executionScope.mode, 'subset');
+  assert.equal(physical.executionScope!.mode, 'subset');
   assert.equal(physical.cases, 5);
   assert.equal(physical.profiles.ordinary.cases, 2);
   assert.equal(physical.profiles.http.cases, 1);
@@ -199,16 +205,16 @@ test('Native dependency selection refuses changed original drivers and foreign o
 
 test('Native ordinary partitions preserve complete original package drivers and exhaustive disjoint inputs', () => {
   const args = ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize'];
-  const records = [], paths = [];
+  const records: CompilerRecord[] = [], paths: string[] = [];
   for (const [directory, files] of [
     ['src/a', ['public_test.mbt', 'private_wbtest.mbt']],
     ['src/b', ['original_test.mbt']], ['src/c', ['original_test.mbt']],
     ['src/mixed', ['ordinary_wbtest.mbt']],
-  ]) {
+  ] satisfies [string, string[]][]) {
     paths.push(directory === 'src/mixed' ? directory + '/ordinary_wbtest.mbt' : directory);
     for (const file of files) for (let index = 0; index < 3; index++) {
       records.push({directory, source: directory + '/' + file, benchmark: index === 2,
-        entry: [directory + '/' + file, file, {index, name: 'original-' + index, attrs: ['opaque']}]});
+        entry: [directory + '/' + file, file, {index, name: 'original-' + index, attrs: ['opaque']}] as const});
     }
   }
   const parts = nativeCoreOrdinaryPartitions(args, paths, records);
@@ -228,8 +234,8 @@ test('Native ordinary partitions preserve complete original package drivers and 
 });
 
 test('Native ordinary partitions refuse duplicate missing foreign and empty original inventories', () => {
-  const record = (directory, index = 0) => ({directory, source: directory + '/original_test.mbt',
-    benchmark: false, entry: [directory, 'original_test.mbt', {index}]});
+  const record = (directory: string, index = 0): CompilerRecord => ({directory, source: directory + '/original_test.mbt',
+    benchmark: false, entry: [directory, 'original_test.mbt', {index}] as const});
   const records = [record('src/a'), record('src/b')], paths = ['src/a', 'src/b'];
   assert.throws(() => nativeCoreOrdinaryPartitions([], paths, [...records, records[0]]), /Duplicate/u);
   assert.throws(() => nativeCoreOrdinaryPartitions([], paths, [...records, record('src/foreign')]), /no original/u);
@@ -242,7 +248,7 @@ test('Native ordinary partitions refuse duplicate missing foreign and empty orig
 test('Native ordinary nested package inputs retain their exact owner instead of their parent directory', () => {
   const paths = ['src/parent', 'src/parent/child', 'src/other'];
   const records = paths.map(directory => ({directory, source: directory + '/original_test.mbt',
-    benchmark: false, entry: [directory, 'original_test.mbt', {index: 0}]}));
+    benchmark: false, entry: [directory, 'original_test.mbt', {index: 0}] as const}));
   const parts = nativeCoreOrdinaryPartitions(['--release'], paths, records);
   assert.deepEqual(parts.flatMap(part => part.args.slice(1)).sort(), [...paths].sort());
   assert.equal(parts.reduce((sum, part) => sum + part.cases, 0), 3);
@@ -254,12 +260,12 @@ test('Native partition ownership runs HTTP Source scoped and repeated geometry e
   const profiles = {ordinary: {args: ['--release', 'src/a', 'src/b'], cases: 11, partitions: parts},
     http: {args: ['src/http'], cases: 3}, source: {args: ['src/source'], cases: 5},
     scoped: {args: ['src/scoped'], cases: 2, tests: [{source: 'src/scoped/original_test.mbt', index: 0}]},
-    physicalCases: 1, repeatedGeometryCases: 1, uniqueCases: 20};
+    physicalCases: 1, repeatedGeometryCases: 1, uniqueCases: 20} as NativeProfiles;
   assert.equal(nativeCorePartitionProfiles(profiles, undefined), profiles);
   assert.equal(nativeCorePartitionProfiles(profiles, ''), profiles);
   const first = nativeCorePartitionProfiles(profiles, '1/2'), second = nativeCorePartitionProfiles(profiles, '2/2');
   assert.equal(first.ordinary, parts[0]); assert.equal(second.ordinary, parts[1]);
-  for (const name of ['http', 'source', 'scoped']) {
+  for (const name of ['http', 'source', 'scoped'] as const) {
     assert.equal(first[name], profiles[name]);
     assert.equal(second[name].args, null); assert.equal(second[name].cases, 0);
   }
@@ -267,28 +273,28 @@ test('Native partition ownership runs HTTP Source scoped and repeated geometry e
   assert.equal(second.physicalCases, 0); assert.equal(second.repeatedGeometryCases, 0);
   for (const value of ['0/2', '3/2', '1/3', '1', ' 1/2'])
     assert.throws(() => nativeCorePartitionProfiles(profiles, value), /Invalid/u);
-  assert.throws(() => nativeCorePartitionProfiles({...profiles, ordinary: {cases: 11}}, '1/2'), /Missing/u);
-  assert.throws(() => nativeCorePartitionProfiles({...profiles, ordinary: {partitions: [parts[0], {args: [], cases: 0}]}}, '2/2'), /Empty/u);
+  assert.throws(() => nativeCorePartitionProfiles({...profiles, ordinary: {cases: 11}} as NativeProfiles, '1/2'), /Missing/u);
+  assert.throws(() => nativeCorePartitionProfiles({...profiles, ordinary: {partitions: [parts[0], {args: [], cases: 0}]}} as NativeProfiles, '2/2'), /Empty/u);
 });
 
 test('eight Linux ordinary partitions retain original case ownership without physical profile adoption', () => {
   const paths = Array.from({length: 16}, (_, i) => `src/package-${i}`);
   const records = paths.flatMap(directory => Array.from({length: 3}, (_, index) => ({
     directory, source: `${directory}/original_test.mbt`, benchmark: false,
-    entry: [directory, 'original_test.mbt', {index}],
+    entry: [directory, 'original_test.mbt', {index}] as const,
   })));
   const partitions = nativeCoreOrdinaryPartitions(['--release'], paths, records, 8);
   const profiles = {ordinary: {args: ['--release', ...paths], cases: 48, partitions},
     http: {args: ['src/http'], cases: 3}, source: {args: ['src/source'], cases: 5},
     scoped: {args: ['src/scoped'], cases: 9, tests: [{source: 'original', index: 0}]},
-    physicalCases: 7, repeatedGeometryCases: 2};
+    physicalCases: 7, repeatedGeometryCases: 2} as NativeProfiles;
   const original = JSON.stringify(profiles);
   const lanes = Array.from({length: 8}, (_, i) => nativeCorePartitionProfiles(profiles, `${i + 1}/8`));
   assert.equal(lanes.reduce((n, lane) => n + lane.ordinary.cases, 0), 48);
-  assert.deepEqual(lanes.flatMap(lane => lane.ordinary.args.slice(1)).sort(), [...paths].sort());
+  assert.deepEqual(lanes.flatMap(lane => lane.ordinary.args!.slice(1)).sort(), [...paths].sort());
   for (const [i, lane] of lanes.entries()) {
     assert.equal(lane.ordinary, partitions[i]);
-    for (const name of ['http', 'source', 'scoped']) {
+    for (const name of ['http', 'source', 'scoped'] as const) {
       assert.equal(lane[name].cases, 0); assert.equal(lane[name].args, null);
     }
     assert.equal(lane.physicalCases, 0); assert.equal(lane.repeatedGeometryCases, 0);
@@ -307,26 +313,26 @@ test('combined Darwin profiles keep HTTP Source scoped and repeated geometry und
   const profiles = {ordinary: {args: ['--release', 'src/a', 'src/b'], cases: 11, partitions},
     http: {args: ['src/http'], cases: 3}, source: {args: ['src/source'], cases: 5},
     scoped: {args: [runtime, geometry, review], cases: scoped.length, tests: scoped},
-    physicalCases: 2, repeatedGeometryCases: 1};
+    physicalCases: 2, repeatedGeometryCases: 1} as NativeProfiles;
   const original = JSON.stringify(profiles);
   const jobs = nativeCoreCiPartitions.map(value => nativeCoreHostedPartitions(value));
   const selected = jobs.flatMap(values => values.map(value =>
     nativeCorePartitionProfiles(profiles, value, {hostedDarwin: true})));
-  for (const name of ['ordinary', 'http', 'source', 'scoped'])
+  for (const name of ['ordinary', 'http', 'source', 'scoped'] as const)
     assert.equal(selected.reduce((sum, value) => sum + value[name].cases, 0), profiles[name].cases);
   const first = jobs[nativeCoreCiPartitions.indexOf('1/2')];
   assert.deepEqual(first, ['1/2', 'source']);
   assert.equal(jobs.flat().filter(value => value === 'source').length, 1);
   assert.equal(selected.filter(value => value.source.args !== null).length, 1);
-  assert.equal(selected.find(value => value.source.args !== null).source, profiles.source);
+  assert.equal(selected.find(value => value.source.args !== null)!.source, profiles.source);
   assert.equal(selected.reduce((sum, value) => sum + value.physicalCases, 0), profiles.physicalCases);
   assert.equal(selected.reduce((sum, value) => sum + value.repeatedGeometryCases, 0), profiles.repeatedGeometryCases);
   assert.equal(JSON.stringify(profiles), original);
   assert.throws(() => nativeCorePartitionProfiles({...profiles, http: {args: null, cases: 0}},
     '1/2', {hostedDarwin: true}), /retain the original HTTP/u);
-  assert.throws(() => nativeCorePartitionProfiles(profiles, '1/2', {hostedDarwin: 'true'}), /Invalid/u);
+  assert.throws(() => nativeCorePartitionProfiles(profiles, '1/2', {hostedDarwin: 'true' as never}), /Invalid/u);
   for (const value of ['source', 'http', 'scoped', 'foreign', undefined])
-    assert.throws(() => nativeCoreHostedPartitions(value), /Unknown hosted/u);
+    assert.throws(() => nativeCoreHostedPartitions(value as string), /Unknown hosted/u);
 });
 
 test('hosted scoped partitions preserve the disjoint original file index allocator and geometry union', () => {
@@ -338,7 +344,7 @@ test('hosted scoped partitions preserve the disjoint original file index allocat
   const args = ['--release', '--strip', '-j', '2', '--no-parallelize', runtime, geometry, review];
   const profiles = {ordinary: {args: ['src/ordinary'], cases: 1},
     http: {args: ['src/http'], cases: 2}, source: {args: ['src/source'], cases: 3},
-    scoped: {args, cases: 4, tests}, physicalCases: 3, repeatedGeometryCases: 1};
+    scoped: {args, cases: 4, tests}, physicalCases: 3, repeatedGeometryCases: 1} as NativeProfiles;
   const original = JSON.stringify(profiles);
   const parts = ['scoped-runtime', 'scoped-review'].map(value => nativeCorePartitionProfiles(profiles, value));
   assert.deepEqual(parts.map(part => part.scoped.tests), [tests.slice(0, 2), tests.slice(2)]);
@@ -347,16 +353,16 @@ test('hosted scoped partitions preserve the disjoint original file index allocat
   for (const [index, part] of parts.entries()) {
     assert.deepEqual(part.scoped.args, [...args.slice(0, 5), ...(index ? [review] : [runtime, geometry])]);
     assert.equal(part.scoped.cases, 2);
-    for (const name of ['ordinary', 'http', 'source']) assert.equal(part[name].args, null);
+    for (const name of ['ordinary', 'http', 'source'] as const) assert.equal(part[name].args, null);
     assert(part.scoped.tests.every(test => nativeCoreScopedAllocationProfile(test.source) ===
       (index ? 'scoped-review-values' : 'runtime-values')));
   }
   assert.equal(parts.reduce((sum, part) => sum + part.physicalCases, 0), 3);
   assert.equal(parts.reduce((sum, part) => sum + part.repeatedGeometryCases, 0), 1);
   assert.equal(nativeCorePartitionProfiles(profiles, 'scoped').scoped, profiles.scoped);
-  assert.throws(() => nativeCorePartitionProfiles({...profiles, scoped: {args: [], tests: []}},
+  assert.throws(() => nativeCorePartitionProfiles({...profiles, scoped: {args: [], tests: []}} as never,
     'scoped-runtime'), /Empty/u);
-  assert.throws(() => nativeCorePartitionProfiles({...profiles, scoped: {...profiles.scoped, args: args.slice(0, -1)}},
+  assert.throws(() => nativeCorePartitionProfiles({...profiles, scoped: {...profiles.scoped, args: args.slice(0, -1)}} as NativeProfiles,
     'scoped-review'), /Missing original/u);
   assert.throws(() => nativeCorePartitionProfiles(profiles, 'scoped-copy'), /Invalid/u);
   assert.equal(JSON.stringify(profiles), original);
@@ -366,10 +372,10 @@ test('Darwin ordinary scheduling uses measured compiler units without balancing 
   const paths = ['src/cmd/native_client', 'src/query_integration', 'src/native_values_integration',
     'src/platform_native/remote_values_host', 'src/cmd/native_remote_resident_site',
     'src/platform_native/row_source', 'src/cmd/native_retained_case_probe', 'src/new-native-owner'];
-  const recordsFor = queryCases => paths.flatMap(directory => Array.from({length:
+  const recordsFor = (queryCases: number) => paths.flatMap(directory => Array.from({length:
     directory === 'src/query_integration' ? queryCases : 1}, (_, index) => ({
     directory, source: `${directory}/original_test.mbt`, benchmark: false,
-    entry: [`${directory}/original-driver`, 'original_test.mbt', {index, original: true}],
+    entry: [`${directory}/original-driver`, 'original_test.mbt', {index, original: true}] as const,
   })));
   const records = recordsFor(40), original = JSON.stringify(records);
   const args = ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize'];
@@ -388,7 +394,7 @@ test('Darwin ordinary scheduling uses measured compiler units without balancing 
       nativeCoreOrdinaryPartitions(args, paths, records, count), 'Linux and four-way local plans keep their existing policy');
   }
   assert.throws(() => nativeCoreOrdinaryPartitions(args, paths, records, 2,
-    {measuredCompilerWeights: 'true'}), /Invalid Native compiler scheduling/u);
+    {measuredCompilerWeights: 'true' as never}), /Invalid Native compiler scheduling/u);
   assert.equal(JSON.stringify(records), original);
 });
 
@@ -401,11 +407,11 @@ test('measured Darwin scheduling reaches compiler-owned original drivers without
     mkdirSync(join(root, path), {recursive: true});
     writeFileSync(join(root, path, 'main_test.mbt'), 'Original test-only compiler metadata input\n');
   }
-  const command = path => ['moon', 'generate-test-driver', '--output-driver', `_build/${path}/driver.mbt`,
+  const command = (path: string) => ['moon', 'generate-test-driver', '--output-driver', `_build/${path}/driver.mbt`,
     '--output-metadata', `_build/${path}/info.json`, `${path}/main_test.mbt`, '--target', 'native',
     '--pkg-name', `fixture/${path}`, '--driver-kind', 'blackbox'].join(' ');
   let generated = 0;
-  const execute = (_tool, values) => {
+  const execute = (_tool: string, values: readonly string[]) => {
     if (values[0] === 'test') {
       const selected = paths.filter(path => values.includes(path));
       return (selected.length ? selected : paths).map(command).join('\n');
@@ -420,18 +426,18 @@ test('measured Darwin scheduling reaches compiler-owned original drivers without
     partitionProfiles: true, ordinaryPartitions: true, measuredCompilerWeights: true});
   assert.equal(generated, paths.length); assert.equal(selected.cases, paths.length);
   const parts = selected.profiles.ordinary.partitions;
-  assert.deepEqual(parts.map(part => part.args.slice(2)), [
+  assert.deepEqual(parts!.map(part => part.args.slice(2)), [
     [paths[0], paths[4], paths[6]], [paths[1], paths[2], paths[3], paths[5], paths[7]],
   ]);
-  assert.equal(parts.flatMap(part => part.drivers).length, paths.length);
-  assert.equal(new Set(parts.flatMap(part => part.drivers)).size, paths.length);
+  assert.equal(parts!.flatMap(part => part.drivers).length, paths.length);
+  assert.equal(new Set(parts!.flatMap(part => part.drivers)).size, paths.length);
 });
 
 test('four Native ordinary jobs and independent physical jobs exhaust the original profile inventory', () => {
   const paths = Array.from({length: 12}, (_, i) => `src/package-${i}`);
   const records = paths.flatMap(directory => Array.from({length: 3}, (_, index) => ({
     directory, source: `${directory}/original_test.mbt`, benchmark: false,
-    entry: [directory, 'original_test.mbt', {index}],
+    entry: [directory, 'original_test.mbt', {index}] as const,
   })));
   const partitions = nativeCoreOrdinaryPartitions(['--release'], paths, records, 4);
   assert.equal(partitions.length, 4);
@@ -440,16 +446,16 @@ test('four Native ordinary jobs and independent physical jobs exhaust the origin
   const profiles = {ordinary: {args: ['--release', ...paths], cases: 36, partitions},
     http: {args: ['src/http'], cases: 3}, source: {args: ['src/source'], cases: 5},
     scoped: {args: ['src/scoped'], cases: 9, tests: [{source: 'original', index: 0}]},
-    physicalCases: 7, repeatedGeometryCases: 2};
+    physicalCases: 7, repeatedGeometryCases: 2} as NativeProfiles;
   const lanes = ['1/4', '2/4', '3/4', '4/4', 'http', 'source', 'scoped'];
   const selected = lanes.map(lane => nativeCorePartitionProfiles(profiles, lane));
-  for (const name of ['ordinary', 'http', 'source', 'scoped']) {
+  for (const name of ['ordinary', 'http', 'source', 'scoped'] as const) {
     assert.equal(selected.reduce((sum, p) => sum + p[name].cases, 0), profiles[name].cases);
     assert.equal(selected.filter(p => p[name].args !== null).length, name === 'ordinary' ? 4 : 1);
   }
   assert.equal(selected.reduce((sum, p) => sum + p.physicalCases, 0), 7);
   assert.equal(selected.reduce((sum, p) => sum + p.repeatedGeometryCases, 0), 2);
-  assert.equal(selected.at(-1).scoped.tests, profiles.scoped.tests);
+  assert.equal(selected.at(-1)!.scoped.tests, profiles.scoped.tests);
   for (const lane of ['0/4', '5/4', '3/2', '1/3', 'HTTP', 'scoped/4'])
     assert.throws(() => nativeCorePartitionProfiles(profiles, lane), /Invalid/u);
   assert.throws(() => nativeCorePartitionProfiles({...profiles, http: {args: null, cases: 0}}, 'http'), /Empty/u);
@@ -465,7 +471,7 @@ test('four Native ordinary bins separate measured large packages without splitti
     const source = `${directory}/original-${driver}_test.mbt`;
     for (let index = 0; index < 2; index++) records.push(Object.freeze({directory, source,
       benchmark: index === 1,
-      entry: Object.freeze([`${directory}/driver-${driver}`, source, Object.freeze({index, attrs: ['original']})]),
+      entry: Object.freeze([`${directory}/driver-${driver}`, source, Object.freeze({index, attrs: ['original']})] as const),
     }));
   }
   const original = JSON.stringify(records);
@@ -477,7 +483,7 @@ test('four Native ordinary bins separate measured large packages without splitti
   assert.deepEqual(parts.flatMap(part => part.args.slice(args.length)).sort(), [...paths].sort());
   for (const part of parts) {
     assert.deepEqual(part.args.slice(0, args.length), args);
-    const selected = records.filter(record => part.args.includes(record.directory));
+    const selected: CompilerRecord[] = records.filter(record => part.args.includes(record.directory));
     assert.equal(part.cases, selected.filter(record => !record.benchmark).length);
     assert(part.cases > 0);
     for (const record of selected) assert.equal(parts.filter(p => p.args.includes(record.directory)).length, 1);
@@ -504,16 +510,16 @@ test('actual compiler four-way Native inventory never duplicates a generated tes
   const args = ['--release', '--deny-warn'];
   const selected = nativeCoreTestSelection(root, args, {partitionProfiles: true, ordinaryPartitions: 4});
   const parts = selected.profiles.ordinary.partitions;
-  assert.equal(parts.length, 4);
+  assert.equal(parts!.length, 4);
   assert.equal(selected.cases, 8);
-  assert.deepEqual(parts.map(p => p.cases), [2, 2, 2, 2]);
-  assert.equal(new Set(heavy.map(path => parts.findIndex(part => part.args.includes(path)))).size, 3);
-  const paths = parts.flatMap(p => p.args.slice(args.length));
+  assert.deepEqual(parts!.map(p => p.cases), [2, 2, 2, 2]);
+  assert.equal(new Set(heavy.map(path => parts!.findIndex(part => part.args.includes(path)))).size, 3);
+  const paths = parts!.flatMap(p => p.args.slice(args.length));
   assert.equal(new Set(paths).size, 8);
-  const drivers = parts.flatMap(p => p.drivers);
+  const drivers = parts!.flatMap(p => p.drivers);
   assert(drivers.length >= 8);
   assert.equal(new Set(drivers).size, drivers.length);
-  assert.deepEqual(paths.sort(), selected.profiles.ordinary.args.slice(args.length).sort());
+  assert.deepEqual(paths.sort(), selected.profiles.ordinary.args!.slice(args.length).sort());
 });
 
 test('split Native jobs do not multiply the large checkpoint prerequisite compilation', () => {
@@ -523,7 +529,7 @@ test('split Native jobs do not multiply the large checkpoint prerequisite compil
     http: {args: ['src/http'], cases: 1}, source: {args: ['src/source'], cases: 1},
     scoped: {args: ['src/scoped'], cases: 1,
       tests: [{source: 'src/platform_native/client_host/run_effect_file_response_wbtest.mbt', index: 0}]},
-    physicalCases: 1, repeatedGeometryCases: 0};
+    physicalCases: 1, repeatedGeometryCases: 0} as NativeProfiles;
   const required = ['1/4', '2/4', '3/4', '4/4', 'http', 'source', 'scoped']
     .filter(lane => nativeCoreCheckpointRequired(nativeCorePartitionProfiles(profiles, lane)));
   assert.deepEqual(required, ['1/4', 'scoped']);
@@ -534,11 +540,11 @@ test('split Native jobs do not multiply the large checkpoint prerequisite compil
 
 test('Native compiler discovery connects both partitions to unchanged original driver inputs without C compilation', t => {
   const root = fixture(t);
-  const command = name => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
+  const command = (name: string) => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
     '--output-metadata', '_build/'+name+'/info.json', name+'/main.mbt', '--target', 'native',
     '--pkg-name', 'fixture/'+name, '--driver-kind', 'blackbox'].join(' ');
   let generated = 0;
-  const execute = (_tool, values) => {
+  const execute = (_tool: string, values: readonly string[]) => {
     if (values[0] === 'test') {
       const paths = ['active', 'empty'].filter(name => values.includes(name));
       return (paths.length ? paths : ['active', 'empty']).map(command).join('\n');
@@ -554,18 +560,18 @@ test('Native compiler discovery connects both partitions to unchanged original d
     partitionProfiles: true, ordinaryPartitions: true});
   assert.equal(generated, 2);
   assert.equal(selected.profiles.ordinary.cases, 2);
-  assert.deepEqual(selected.profiles.ordinary.partitions.map(p => p.cases), [1, 1]);
-  assert.deepEqual(selected.profiles.ordinary.partitions.flatMap(p => p.args.slice(1)).sort(), ['active', 'empty']);
-  assert(selected.profiles.ordinary.partitions.every(p => p.drivers.length === 1));
+  assert.deepEqual(selected.profiles.ordinary.partitions!.map(p => p.cases), [1, 1]);
+  assert.deepEqual(selected.profiles.ordinary.partitions!.flatMap(p => p.args.slice(1)).sort(), ['active', 'empty']);
+  assert(selected.profiles.ordinary.partitions!.every(p => p.drivers!.length === 1));
 });
 
 test('Native compiler partition rejects foreign overlapping omitted and changed actual driver selections', t => {
   const root = fixture(t);
-  const command = name => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
+  const command = (name: string) => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
     '--output-metadata', '_build/'+name+'/info.json', name+'/main.mbt', '--target', 'native',
     '--pkg-name', 'fixture/'+name, '--driver-kind', 'blackbox'].join(' ');
   for (const mode of ['foreign', 'omitted', 'changed']) {
-    const execute = (_tool, values) => {
+    const execute = (_tool: string, values: readonly string[]) => {
       if (values[0] === 'test') {
         const paths = ['active', 'empty'].filter(name => values.includes(name));
         if (paths.length === 1) return mode === 'foreign' ? [command('active'), command('empty')].join('\n')
@@ -597,29 +603,29 @@ test('actual Native compiler partition isolates nested package drivers using ori
   writeFileSync(join(root, 'src/other/testless-child/main.mbt'), 'pub fn answer() -> Int { 7 }\n');
   const full = nativeCoreTestSelection(root, ['--release'], {partitionProfiles: true});
   assert.equal(full.profiles.ordinary.cases, 3);
-  assert(!full.profiles.ordinary.args.includes('src/parent'));
-  assert(!full.profiles.ordinary.args.includes('src/other'));
+  assert(!full.profiles.ordinary.args!.includes('src/parent'));
+  assert(!full.profiles.ordinary.args!.includes('src/other'));
   const selected = nativeCoreTestSelection(root, ['--release'], {
     partitionProfiles: true, ordinaryPartitions: true,
   });
   const parts = selected.profiles.ordinary.partitions;
   assert.equal(selected.profiles.ordinary.cases, 3);
-  assert.equal(parts.reduce((sum, p) => sum + p.cases, 0), 3);
-  assert.deepEqual(parts.flatMap(p => p.args.slice(1)).sort(), full.profiles.ordinary.args.slice(1).sort());
-  assert(!parts.some(p => p.args.includes('src/parent')));
-  assert(!parts.some(p => p.args.includes('src/other')));
-  assert.equal(parts.filter(p => p.args.includes('src/parent/main.mbt')).length, 1);
-  const drivers = parts.flatMap(p => p.drivers);
+  assert.equal(parts!.reduce((sum, p) => sum + p.cases, 0), 3);
+  assert.deepEqual(parts!.flatMap(p => p.args.slice(1)).sort(), full.profiles.ordinary.args!.slice(1).sort());
+  assert(!parts!.some(p => p.args.includes('src/parent')));
+  assert(!parts!.some(p => p.args.includes('src/other')));
+  assert.equal(parts!.filter(p => p.args.includes('src/parent/main.mbt')).length, 1);
+  const drivers = parts!.flatMap(p => p.drivers);
   assert.equal(new Set(drivers).size, drivers.length);
-  assert(parts.every(p => p.cases > 0));
+  assert(parts!.every(p => p.cases > 0));
 });
 
 test('Native compiler partition retains empty sibling drivers only for the same assigned original package', t => {
   const root = fixture(t);
-  const command = (name, kind) => ['moon', 'generate-test-driver', '--output-driver', `_build/${name}/${kind}.mbt`,
+  const command = (name: string, kind: string) => ['moon', 'generate-test-driver', '--output-driver', `_build/${name}/${kind}.mbt`,
     '--output-metadata', `_build/${name}/${kind}.json`, ...(kind === 'internal' ? [] : [name+'/main.mbt']),
     '--target', 'native', '--pkg-name', 'fixture/'+name, '--driver-kind', kind].join(' ');
-  const execute = (_tool, values) => {
+  const execute = (_tool: string, values: readonly string[]) => {
     if (values[0] === 'test') {
       const paths = ['active', 'empty'].filter(name => values.includes(name));
       return (paths.length ? paths : ['active', 'empty']).flatMap(name =>
@@ -633,21 +639,21 @@ test('Native compiler partition retains empty sibling drivers only for the same 
   const selection = nativeCoreTestSelection(root, ['--release'], {execute,
     partitionProfiles: true, ordinaryPartitions: true});
   assert.equal(selection.profiles.ordinary.cases, 2);
-  assert(selection.profiles.ordinary.partitions.every(p => p.cases === 1 && p.drivers.length === 2));
-  const drivers = selection.profiles.ordinary.partitions.flatMap(p => p.drivers);
+  assert(selection.profiles.ordinary.partitions!.every(p => p.cases === 1 && p.drivers!.length === 2));
+  const drivers = selection.profiles.ordinary.partitions!.flatMap(p => p.drivers);
   assert.equal(drivers.length, 4); assert.equal(new Set(drivers).size, 4);
 });
 
 test('Native metadata selection retains opaque doc/skip identities and refuses a changed selected inventory', t => {
   const root = fixture(t), args = ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize'];
-  const command = name => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
+  const command = (name: string) => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
     '--output-metadata', '_build/'+name+'/info.json', name+'/main.mbt', '--target', 'native',
     '--pkg-name', 'fixture/'+name, '--driver-kind', 'blackbox'].join(' ');
   for (const changed of [false, true]) {
     let generated = 0;
-    const execute = (tool, values, options) => {
+    const execute = (tool: string, values: readonly string[], options: TimedOptions) => {
       assert.equal(tool, 'moon');assert.equal(options.cwd, root);
-      assert(options.timeout > 0 && options.timeout <= 60000);
+      assert(options.timeout! > 0 && options.timeout! <= 60000);
       if (values[0] === 'test') {
         assert.deepEqual(values.slice(0, 3), ['test', '--target', 'native']);
         const selected = values.includes('active');
@@ -684,7 +690,7 @@ test('Native metadata selection retains opaque doc/skip identities and refuses a
 test('Native metadata discovery preserves original compiler failures and refuses zero cases', t => {
   const root = fixture(t), original = new Error('original metadata compiler refusal');
   assert.throws(() => nativeCoreTestSelection(root, [], {execute:()=>{throw original;}}), error=>error===original);
-  let failedScratch;
+  let failedScratch: string | undefined;
   const command = ['moon','generate-test-driver','--output-driver','_build/active/driver.mbt',
     '--output-metadata','_build/active/info.json','active/main.mbt','--target','native',
     '--pkg-name','fixture/active','--driver-kind','blackbox'].join(' ');
@@ -693,7 +699,7 @@ test('Native metadata discovery preserves original compiler failures and refuses
     failedScratch = dirname(dirname(values[values.indexOf('--output-metadata')+1]));
     throw original;
   }}), error=>error===original, 'A redirected compiler refusal remains the original exception');
-  t.after(() => rmSync(failedScratch,{recursive:true,force:true}));
+  t.after(() => rmSync(failedScratch!,{recursive:true,force:true}));
   assert.throws(() => nativeCoreTestSelection(root, [], {execute:()=>''}), /No compiler-owned Native test drivers/u);
 });
 
@@ -703,7 +709,7 @@ test('portable metadata counts only runnable originals and never treats an empty
     {index:2, name:'bench', attrs:[]}];
   for (const target of ['js', 'wasm']) for (const entries of [[], tests.slice(1), tests]) {
     let generated = 0;
-    const execute = (_tool, values) => {
+    const execute = (_tool: string, values: readonly string[]) => {
       if (values[0] === 'test') {
         assert.deepEqual(values.slice(0, 3), ['test', '--target', target]);
         return ['moon', 'generate-test-driver', '--output-driver', '_build/driver.mbt',
@@ -724,13 +730,13 @@ test('portable metadata counts only runnable originals and never treats an empty
 });
 
 test('Native metadata deadline funds all original preparation from one explicit caller envelope', t => {
-  const root = fixture(t), timeouts = [], commands = [];
+  const root = fixture(t), timeouts: number[] = [], commands: string[] = [];
   let clock = 1000;
-  const command = name => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
+  const command = (name: string) => ['moon', 'generate-test-driver', '--output-driver', '_build/'+name+'/driver.mbt',
     '--output-metadata', '_build/'+name+'/info.json', name+'/main.mbt', '--target', 'native',
     '--pkg-name', 'fixture/'+name, '--driver-kind', 'blackbox'].join(' ');
-  const execute = (tool, values, options) => {
-    assert.equal(tool, 'moon'); timeouts.push(options.timeout); commands.push(values[0]);
+  const execute = (tool: string, values: readonly string[], options: TimedOptions) => {
+    assert.equal(tool, 'moon'); timeouts.push(options.timeout!); commands.push(values[0]);
     clock += 25_000;
     if (values[0] === 'test') {
       assert(values.includes('--dry-run'));
@@ -749,8 +755,8 @@ test('Native metadata deadline funds all original preparation from one explicit 
   assert.deepEqual(timeouts, [300_000, 275_000, 250_000, 225_000, 200_000, 175_000]);
   assert.equal(clock - 1000, 150_000, 'A complete valid preparation may exceed the old one-minute envelope');
   assert.equal(selected.cases, 2);
-  assert.deepEqual(selected.profiles.ordinary.partitions.map(part => part.cases), [1, 1]);
-  const drivers = selected.profiles.ordinary.partitions.flatMap(part => part.drivers);
+  assert.deepEqual(selected.profiles.ordinary.partitions!.map(part => part.cases), [1, 1]);
+  const drivers = selected.profiles.ordinary.partitions!.flatMap(part => part.drivers);
   assert.equal(drivers.length, 2); assert.equal(new Set(drivers).size, 2);
 });
 
@@ -759,29 +765,29 @@ test('Native metadata deadline rejects invalid expired and backwards budgets bef
   let calls = 0;
   const execute = () => {calls++;throw new Error('MustNotExecute');};
   for (const timeoutMs of [0, -1, 0.5, NaN, Infinity, 2147483648, '300000']) {
-    assert.throws(() => nativeCoreTestSelection(root, [], {execute, timeoutMs}), /finite positive timer/u);
+    assert.throws(() => nativeCoreTestSelection(root, [], {execute, timeoutMs: timeoutMs as number}), /finite positive timer/u);
   }
   for (const [times, expected] of [
     [[100, 200], /deadline exhausted/u], [[100, 99], /clock cannot move backwards/u],
-  ]) assert.throws(() => nativeCoreTestSelection(root, [], {execute, timeoutMs:100,
-    now:()=>times.shift()}), expected);
+  ] satisfies [number[], RegExp][]) assert.throws(() => nativeCoreTestSelection(root, [], {execute, timeoutMs:100,
+    now:()=>times.shift()!}), expected);
   assert.equal(calls, 0);
 });
 
 test('Native metadata deadline never refills across generated drivers or replaces compiler timeout', t => {
-  const root = fixture(t), timeouts = [];
-  let clock = 0, failedScratch;
+  const root = fixture(t), timeouts: number[] = [];
+  let clock = 0, failedScratch: string | undefined;
   const command = ['moon','generate-test-driver','--output-driver','_build/active/driver.mbt',
     '--output-metadata','_build/active/info.json','active/main.mbt','--target','native',
     '--pkg-name','fixture/active','--driver-kind','blackbox'].join(' ');
   assert.throws(() => nativeCoreTestSelection(root, [], {now:()=>clock, execute:(_tool, values, options)=>{
-    timeouts.push(options.timeout); clock += 30_000;
+    timeouts.push(options.timeout!); clock += 30_000;
     if (values[0] === 'test') return command;
     failedScratch = dirname(dirname(values[values.indexOf('--output-metadata')+1]));
     writeFileSync(values[values.indexOf('--output-metadata')+1], JSON.stringify({tests:{'main.mbt':[]}}));
     return '';
   }}), /deadline exhausted/u);
-  t.after(() => rmSync(failedScratch,{recursive:true,force:true}));
+  t.after(() => rmSync(failedScratch!,{recursive:true,force:true}));
   assert.deepEqual(timeouts, [60_000, 30_000], 'The component default and remaining absolute deadline stay finite');
   const original = Object.assign(new Error('OriginalCompilerTimeout'), {code:'ETIMEDOUT', signal:'SIGTERM'});
   assert.throws(() => nativeCoreTestSelection(root, [], {timeoutMs:300_000,
@@ -820,18 +826,18 @@ test('actual Native profile partition executes every original and both geometry 
   writeFileSync(join(root,retained,'moon.pkg'),'');
   writeFileSync(join(root,retained,'retained_compute_wbtest.mbt'),
     'test "retained Provider original with its own peers" { assert_eq(7, 7) }\n');
-  const env = {...process.env, MOONBIT_NEW_NATIVE: '0'};
-  const moon = join(env.MOON_HOME, 'bin/moon');
+  const env: NodeJS.ProcessEnv = {...process.env, MOONBIT_NEW_NATIVE: '0'};
+  const moon = join(env.MOON_HOME!, 'bin/moon');
   const args = ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose'];
   const selected = nativeCoreTestSelection(root, args, {env, partitionProfiles: true});
   assert.equal(selected.cases, 8);
-  assert.deepEqual(selected.profiles.ordinary.args.slice(0, args.length), args);
-  assert.deepEqual(new Set(selected.profiles.ordinary.args.slice(args.length)), new Set([
+  assert.deepEqual(selected.profiles.ordinary.args!.slice(0, args.length), args);
+  assert.deepEqual(new Set(selected.profiles.ordinary.args!.slice(args.length)), new Set([
     directory+'/ordinary_wbtest.mbt', directory+'/local_command_business_wbtest.mbt',
     credential+'/ordinary_wbtest.mbt']));
   assert.equal(selected.profiles.ordinary.cases, 3);
-  assert.deepEqual(selected.profiles.http.args.slice(0, args.length), args);
-  assert.deepEqual(new Set(selected.profiles.http.args.slice(args.length)),
+  assert.deepEqual(selected.profiles.http.args!.slice(0, args.length), args);
+  assert.deepEqual(new Set(selected.profiles.http.args!.slice(args.length)),
     new Set([http, ...nativeCoreHttpTestFiles]));
   assert.equal(selected.profiles.http.cases, 3);
   assert.deepEqual(selected.profiles.source, {args: [...args, retained], cases: 1});
@@ -847,14 +853,14 @@ test('actual Native profile partition executes every original and both geometry 
   assert.equal(selected.profiles.uniqueCases, 8);
   // These tiny programs test real compiler file selection, not a provider or
   // physical acceptance. A case count alone cannot detect equal-sized swaps.
-  const execute = profile => {
-    const result = spawnSync(moon, ['test', '--target', 'native', ...profile.args],
+  const execute = (profile: PhysicalProfile) => {
+    const result = spawnSync(moon, ['test', '--target', 'native', ...profile.args!],
       {cwd: root, env, encoding: 'utf8', timeout: 30000, maxBuffer: 2*1024**2});
     assert.ifError(result.error);
     assert.equal(result.signal, null);
     assert.equal(result.status, 0, result.stderr);
     assert.equal(assertTestExecution('moon', moon,
-      ['test', '--target', 'native', ...profile.args], result).counts.passed, profile.cases);
+      ['test', '--target', 'native', ...profile.args!], result).counts!.passed, profile.cases);
     return result.stdout;
   };
   const ordinary = execute(selected.profiles.ordinary);
@@ -892,10 +898,10 @@ test('actual Native package selection preserves full WB/BB/inline/doc outline an
   writeFileSync(join(root, 'active/original_test.mbt'), 'test "BB original" { assert_eq(@active.answer(), 7) }\n');
   writeFileSync(join(root, 'empty/moon.pkg'), 'pkgtype(kind: "executable")\n');
   writeFileSync(join(root, 'empty/main.mbt'), 'fn main { println("no test cases") }\n');
-  const env = {...process.env, MOONBIT_NEW_NATIVE:'0'};
-  const moon = join(env.MOON_HOME, 'bin/moon');
+  const env: NodeJS.ProcessEnv = {...process.env, MOONBIT_NEW_NATIVE:'0'};
+  const moon = join(env.MOON_HOME!, 'bin/moon');
   const args = ['--deny-warn','--release','--strip','-j','2','--no-parallelize'];
-  const run = values => {
+  const run = (values: readonly string[]) => {
     const result = spawnSync(moon, ['test','--target','native',...values],
       {cwd:root,env,encoding:'utf8',timeout:30000,maxBuffer:2*1024**2});
     assert.ifError(result.error);assert.equal(result.signal,null);
@@ -917,8 +923,8 @@ test('actual Native package selection preserves full WB/BB/inline/doc outline an
   assert.equal(outline.stdout,full.stdout,'compiler-owned outline identity and order must remain exact');
   const actual = run(selected.args);
   const checked = assertTestExecution('moon',moon,['test','--target','native',...selected.args],actual);
-  assert.equal(checked.counts.passed,4);
-  const files = path => readdirSync(path,{withFileTypes:true}).flatMap(entry => entry.isDirectory()
+  assert.equal(checked.counts!.passed,4);
+  const files = (path: string): string[] => readdirSync(path,{withFileTypes:true}).flatMap(entry => entry.isDirectory()
     ? files(join(path,entry.name)) : [join(path,entry.name)]);
   const built = files(join(root,'_build/native/release/test'));
   assert.equal(built.filter(path=>path.endsWith('.exe')).length,3);
@@ -931,7 +937,7 @@ test('actual Native package selection preserves full WB/BB/inline/doc outline an
   assert.equal(run([...args,'--outline']).stdout,full.stdout);
   const drivers = files(join(root,'_build/native/release/test')).filter(path => /\.(?:mbt|json)$/u.test(path));
   assert(drivers.length > 0, 'Actual warm test drivers and metadata required');
-  const identities = paths => paths.map(path => {
+  const identities = (paths: readonly string[]) => paths.map(path => {
     const stat = statSync(path, {bigint:true});
     return {path, bytes:stat.size, inode:stat.ino, mtime:stat.mtimeNs,
       sha256:createHash('sha256').update(readFileSync(path)).digest('hex')};
@@ -956,8 +962,8 @@ test('actual Native compiler retains benchmark declarations without counting the
     'test "compiler benchmark declaration" (it : @bench.T) { it.bench(fn() { it.keep(answer()) }) }\n');
   writeFileSync(join(root, 'empty/moon.pkg'), 'pkgtype(kind: "executable")\n');
   writeFileSync(join(root, 'empty/main.mbt'), 'fn main { println("no tests") }\n');
-  const env = {...process.env, MOONBIT_NEW_NATIVE: '0'};
-  const moon = join(env.MOON_HOME, 'bin/moon');
+  const env: NodeJS.ProcessEnv = {...process.env, MOONBIT_NEW_NATIVE: '0'};
+  const moon = join(env.MOON_HOME!, 'bin/moon');
   const args = ['--deny-warn', '--release', '--strip', '-j', '2', '--no-parallelize', '--verbose'];
   const selected = nativeCoreTestSelection(root, args, {env, partitionProfiles: true});
   assert.equal(selected.cases, 2);
@@ -969,9 +975,9 @@ test('actual Native compiler retains benchmark declarations without counting the
   const actual = spawnSync(moon, ['test', '--target', 'native', ...selected.profiles.ordinary.args],
     {cwd: root, env, encoding: 'utf8', timeout: 30_000});
   const observed = assertTestExecution('moon', moon, ['test', '--target', 'native',
-    ...selected.profiles.ordinary.args], actual, {expectedTests: 1});
-  assert.equal(observed.counts.tests, 1);
-  assert.equal(observed.counts.passed, 1);
+    ...selected.profiles.ordinary.args], actual);
+  assert.equal(observed.counts!.tests, 1);
+  assert.equal(observed.counts!.passed, 1);
   assert.match(actual.stdout, /ordinary original/u);
   assert.doesNotMatch(actual.stdout, /compiler benchmark declaration/u);
 });
@@ -986,7 +992,7 @@ test('Core HTTP arguments retain only the existing credential peer callers and N
     ['src/platform_native/http_client', 'src/platform_native/client_host'],
     ['src/platform_native/http_client', 'src/platform_native/http_client'],
     ['--target', 'native', 'src/platform_native/http_client'], [null]])
-    assert.throws(() => nativeCoreHttpArguments(invalid));
+    assert.throws(() => nativeCoreHttpArguments(invalid as string[]));
 });
 
 
@@ -1023,7 +1029,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     ['src/platform_native/row_source', 'target_io_physical_scoped_wbtest.mbt', 4, 'scoped-review-values'],
     ['src/platform_native/row_source', 'target_io_lineage_physical_scoped_wbtest.mbt', 3, 'scoped-review-values'],
     ['src/platform_native/client_host', 'run_effect_file_response_wbtest.mbt', 5, 'scoped-review-values'],
-  ]) {
+  ] as const) {
     const root = fixture(t);
     const indexes = Array.from({length: cases}, (_, index) => index);
     const ordinaryFile = file === 'target_io_physical_scoped_wbtest.mbt'
@@ -1033,7 +1039,7 @@ test('Native physical consumers retain scoped file/index identities and exclude 
     const command = ['moon', 'generate-test-driver', '--output-driver', '_build/driver.mbt',
       '--output-metadata', '_build/info.json', directory+'/'+file, directory+'/'+ordinaryFile,
       '--target', 'native', '--pkg-name', 'fixture/installed_arena_control', '--driver-kind', 'whitebox'].join(' ');
-    const execute = (tool, args) => {
+    const execute = (tool: string, args: readonly string[]) => {
       assert.equal(tool, 'moon');
       if (args[0] === 'test') return command;
       assert.equal(args[0], 'generate-test-driver');
@@ -1093,9 +1099,9 @@ test('Native initial CID and signing counters select every original case in runt
     const command = ['moon', 'generate-test-driver', '--output-driver', '_build/driver.mbt',
       '--output-metadata', '_build/info.json', cid, signing, ordinary, '--target', 'native',
       '--pkg-name', 'fixture/client_host', '--driver-kind', 'whitebox'].join(' ');
-    const entries = (count, name) => Array.from({length: count}, (_, index) =>
+    const entries = (count: number, name: string) => Array.from({length: count}, (_, index) =>
       ({index, name: name + index, attrs: [], line_number: index + 1}));
-    const execute = (tool, args) => {
+    const execute = (tool: string, args: readonly string[]) => {
       assert.equal(tool, 'moon');
       if (args[0] === 'test') return command;
       assert.equal(args[0], 'generate-test-driver');
@@ -1121,8 +1127,8 @@ test('Native initial CID and signing counters select every original case in runt
       assert.equal(nativeCoreScopedAllocationProfile(original.source), 'runtime-values');
       assert.deepEqual(nativeCoreScopedTestEnvironment(original), {ACTQL_NATIVE_TIMINGS: '1'});
     }
-    assert.deepEqual(nativeCoreScopedTestEnvironment({source: ordinary, index: 0}), {});
-    assert.deepEqual(nativeCoreScopedTestEnvironment({source: cid + '.foreign', index: 0}), {});
+    assert.deepEqual(nativeCoreScopedTestEnvironment({source: ordinary, index: 0} as Parameters<typeof nativeCoreScopedTestEnvironment>[0]), {});
+    assert.deepEqual(nativeCoreScopedTestEnvironment({source: cid + '.foreign', index: 0} as Parameters<typeof nativeCoreScopedTestEnvironment>[0]), {});
   }
 });
 
@@ -1142,7 +1148,7 @@ test('Native scoped counters follow the original compiler names when case indice
       '--output-metadata', '_build/info.json', source, '--target', 'native',
       '--pkg-name', 'fixture/native_client', '--driver-kind', 'whitebox'].join(' ');
     for (const index of [13, 14]) {
-      const execute = (_tool, args) => {
+      const execute = (_tool: string, args: readonly string[]) => {
         if (args[0] === 'test') return command;
         assert.equal(args[0], 'generate-test-driver');
         const output = resolve(root, args[args.indexOf('--output-metadata') + 1]);
@@ -1160,6 +1166,6 @@ test('Native scoped counters follow the original compiler names when case indice
         assert.deepEqual(nativeCoreScopedTestEnvironment(test), test.index === index ? {ACTQL_NATIVE_TIMINGS: '1'} : {});
       }
     }
-    assert.deepEqual(nativeCoreScopedTestEnvironment({source: source + '.foreign', name, index: 13}), {});
+    assert.deepEqual(nativeCoreScopedTestEnvironment({source: source + '.foreign', name, index: 13} as Parameters<typeof nativeCoreScopedTestEnvironment>[0]), {});
   }
 });
