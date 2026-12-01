@@ -4,13 +4,22 @@ import {mkdir, mkdtemp, open, readFile, readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import {nodeTestArguments} from './test-execution.mjs';
-import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {openLocalPublicationStore} from '../adapters/store-local/publication-store.mjs';
 import {recoverCompletedEffectfulComputation, retireCompletedEffectfulCapture,
   releaseCompletedRunPreparedPayloads}
   from '../adapters/host-common/completed-run-publication.mjs';
 
+type EffectOptions = Parameters<typeof recoverCompletedEffectfulComputation>[0];
+type SavedCapture = Pick<EffectOptions, 'runDefinition' | 'contractLimits'> & {
+  boundary: string;
+  holding: {namespace: string; holding_cid: string};
+  configuration: {directory: string; privateEvidenceKey: {data: readonly number[]} | Buffer};
+};
+type Observation = {boundary: string; recovery?: string; retirementError?: string;
+  retired?: Awaited<ReturnType<typeof retireCompletedEffectfulCapture>>; holdings?: number; objects?: number};
+const moon: unknown = await import(new URL(
+  '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
 const scratch = new URL('../_build/effect-capture-crash/', import.meta.url);
 await mkdir(scratch, {recursive: true});
 const root = await mkdtemp(join(scratch.pathname, 'run-'));
@@ -28,16 +37,16 @@ const child = spawnSync(process.execPath, nodeTestArguments([
 // Node's test runner maps the killed test worker's exit to its own failure.
 assert.notEqual(child.status, 0, 'the process must stop before normal cleanup');
 assert.match(child.stdout + child.stderr, /77/, 'verify the intentional stop');
-const saved = JSON.parse(await readFile(savedPath, 'utf8'));
+const saved: SavedCapture = JSON.parse(await readFile(savedPath, 'utf8'));
 assert.equal(saved.boundary, boundary, 'the selected Store boundary must be captured');
 assert.equal(saved.holding.namespace, boundary,
   'the captured holding must belong to the selected Store boundary');
 saved.configuration.privateEvidenceKey = Buffer.from(
-  saved.configuration.privateEvidenceKey.data);
+  (saved.configuration.privateEvidenceKey as {data: number[]}).data);
 const control = runtimeCore(moon).publicationControl;
 let failObjectSync = false;
 const store = await openLocalPublicationStore(saved.configuration, control, {
-  async syncDirectory(path) {
+  async syncDirectory(path: string) {
     if (failObjectSync && path === join(saved.configuration.directory, 'objects')) {
       failObjectSync = false;
       throw Object.assign(new Error('injected retirement directory sync'), {code: 'EIO'});
@@ -48,7 +57,7 @@ const store = await openLocalPublicationStore(saved.configuration, control, {
 });
 const options = {store, control, runDefinition: saved.runDefinition,
   contractLimits: saved.contractLimits};
-const observed = {boundary};
+const observed: Observation = {boundary};
 try {
   const sharedCid = `sha256:${createHash('sha256').update('unrelated holding').digest('hex')}`;
   // Another owner uses the same physical payload. Capture cleanup may not
@@ -62,9 +71,9 @@ try {
     // durable retirement; leaving this custody open would be a harness leak.
     await releaseCompletedRunPreparedPayloads(recovered.storedResults, control);
   }
-  catch (error) { observed.recovery = error.code ?? error.message; }
+  catch (error) { observed.recovery = (error as NodeJS.ErrnoException).code ?? (error as Error).message; }
   try { observed.retired = await retireCompletedEffectfulCapture(options); }
-  catch (error) { observed.retirementError = error.code ?? error.message; }
+  catch (error) { observed.retirementError = (error as NodeJS.ErrnoException).code ?? (error as Error).message; }
   assert.deepEqual(await store.inspectPhysicalHolding(sharedCid), shared,
     'unrelated holding and shared payload must remain valid');
   // The last owner exercises the real deletion retry, not a fake close.

@@ -1,13 +1,13 @@
 // Shared Client tarballs are used only for the exact checkout they were
 // packed from: every build input a pack reads, not only packages/.
 import assert from 'node:assert/strict';
-import {execFileSync, spawnSync} from 'node:child_process';
+import {execFileSync, spawnSync, type SpawnSyncReturns} from 'node:child_process';
 import {appendFile, copyFile, cp, mkdir, mkdtemp, readFile, rename, rm, writeFile} from
   'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join, relative, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import fsPromises from 'node:fs/promises';
 import {syncBuiltinESMExports} from 'node:module';
 import './npm-pack-json.test.mjs';
@@ -18,14 +18,14 @@ import {packedFixtureSupport, packedReadOpeningFixtureInputs, rewritePackedFixtu
   from './packed-fixture-support.mjs';
 import './packed-composition-child.test.mjs';
 
-const tarball = name => `actql-${name}-0.0.0-development.tgz`;
-const git = (repository, ...args) => execFileSync('git', args,
+const tarball = (name: string) => `actql-${name}-0.0.0-development.tgz`;
+const git = (repository: string, ...args: string[]) => execFileSync('git', args,
   {cwd: repository, encoding: 'utf8'});
 
 // Exercise the same installed import transformation the real isolated copy uses.
-function readOpeningImportRewriter(repository, path, installedHost) {
+function readOpeningImportRewriter(repository: string, path: string, installedHost: string) {
   const support = packedFixtureSupport(repository, packedReadOpeningFixtureInputs);
-  const rewrite = text => rewritePackedFixtureSource(text, {repository, path, support, installedHost});
+  const rewrite = (text: string) => rewritePackedFixtureSource(text, {repository, path, support, installedHost});
   rewrite.support = support;
   return rewrite;
 }
@@ -87,13 +87,13 @@ test('packed read-opening imports the public installed wire entry without checko
   const imports = fixture.match(/^import \{prepareClientHostRequest\} from ['"][^'"]+['"];$/gmu);
   assert.equal(imports?.length, 1, 'Exercise the authored fixture import');
   const rewrite = await readOpeningImportRewriter(repository, path, join(root, 'node_modules/@actql/local-node'));
-  const rewritten = rewrite(imports[0]);
+  const rewritten = rewrite(imports![0]);
   assert.equal(rewritten, "import {prepareClientHostRequest} from '@actql/client-wire';");
   const consumer = join(root, 'wire-consumer.mjs');
   await writeFile(consumer, rewritten + '\nexport {prepareClientHostRequest};\n' +
     "export const entry = import.meta.resolve('@actql/client-wire');\n");
-  const imported = await import(pathToFileURL(consumer));
-  const wire = await import(pathToFileURL(join(installed, 'index.mjs')));
+  const imported = await import(pathToFileURL(consumer).href);
+  const wire = await import(pathToFileURL(join(installed, 'index.mjs')).href);
   assert.equal(typeof imported.prepareClientHostRequest, 'function');
   assert.strictEqual(imported.prepareClientHostRequest, wire.prepareClientHostRequest);
   assert.equal(imported.entry, pathToFileURL(await fsPromises.realpath(join(installed, 'index.mjs'))).href);
@@ -102,7 +102,7 @@ test('packed read-opening imports the public installed wire entry without checko
   await rm(join(installed, 'index.mjs'));
   assert.throws(() => execFileSync(process.execPath, [consumer], {
     cwd: root, encoding: 'utf8', timeout: 10000, stdio: 'pipe',
-  }), error => error.status === 1 && /ERR_MODULE_NOT_FOUND/u.test(error.stderr));
+  }), error => (error as SpawnSyncReturns<string>).status === 1 && /ERR_MODULE_NOT_FOUND/u.test((error as SpawnSyncReturns<string>).stderr));
 });
 
 test('packed read-opening still refuses private unknown and foreign fixture imports', async () => {
@@ -143,16 +143,16 @@ test('packed row-limit fixture selects the installed public Node and HTTP Host e
     join(root, 'node_modules/@actql', name), {recursive: true});
   const consumer = join(root, 'consumer.mjs');
   await writeFile(consumer, rewrite(fixture.split('\n').find(line =>
-    line.includes("from '../../packages/node/index.mjs'"))) +
+    line.includes("from '../../packages/node/index.mjs'"))!) +
     '\nexport {open};\nexport const entry = import.meta.resolve(\'@actql/node\');\n');
-  const loaded = await import(pathToFileURL(consumer));
+  const loaded = await import(pathToFileURL(consumer).href);
   assert.equal(typeof loaded.open, 'function');
   assert.equal(loaded.entry, pathToFileURL(await fsPromises.realpath(
     join(root, 'node_modules/@actql/node/index.mjs'))).href);
   await rm(join(root, 'node_modules/@actql/node/index.mjs'));
   assert.throws(() => execFileSync(process.execPath, [consumer], {
     cwd: root, encoding: 'utf8', timeout: 10000, stdio: 'pipe',
-  }), error => error.status === 1 && /ERR_MODULE_NOT_FOUND/u.test(error.stderr));
+  }), error => (error as SpawnSyncReturns<string>).status === 1 && /ERR_MODULE_NOT_FOUND/u.test((error as SpawnSyncReturns<string>).stderr));
 });
 
 test('packed missing-generated-asset probe enters its actual wire owner', async t => {
@@ -166,11 +166,14 @@ test('packed missing-generated-asset probe enters its actual wire owner', async 
   for (const name of ['node', 'sdk']) await cp(new URL(`../packages/${name}/`, import.meta.url),
     join(root, 'node_modules/@actql', name), {recursive: true});
   const source = await readFile(new URL('./test-packed-public-query.mjs', import.meta.url), 'utf8');
-  const probes = [];
-  const visit = node => {
+  type ArgumentNode = {elements: {value: string}[]};
+  const probes: ArgumentNode[] = [];
+  const visit = (node: unknown) => {
     if (node === null || typeof node !== 'object') return;
-    if (node.type === 'VariableDeclarator' && node.id.name === 'negative' &&
-        node.init?.callee?.name === 'spawnSync') probes.push(node.init.arguments[1]);
+    const current = node as {type: string; id: {name: string};
+      init?: {callee?: {name: string}; arguments: ArgumentNode[]}};
+    if (current.type === 'VariableDeclarator' && current.id.name === 'negative' &&
+        current.init?.callee?.name === 'spawnSync') probes.push(current.init.arguments[1]);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
       else if (value !== null && typeof value === 'object') visit(value);
@@ -213,7 +216,7 @@ test('installed Explorer oracle accepts the complete read-only browser capabilit
   }
   const browser = join(root, 'browser-source.mjs');
   await copyFile(new URL('../packages/explorer/browser-source.mjs', import.meta.url), browser);
-  const {createExplorerBrowserSource} = await import(pathToFileURL(browser));
+  const {createExplorerBrowserSource} = await import(pathToFileURL(browser).href);
   // These are the explicit read-only public Client capabilities. This unit
   // exercises wire admission and the installed fixture's exact assertion,
   // without opening a Host, creating a Run or claiming package acceptance.
@@ -229,13 +232,17 @@ test('installed Explorer oracle accepts the complete read-only browser capabilit
   const capabilities = await source.connect('operator-supplied-bootstrap');
   const fixture = await readFile(new URL('./fixtures/explorer-installed-readonly.mjs',
     import.meta.url), 'utf8');
-  const assertions = [];
-  const visit = node => {
+  type AstCall = {type: string; start: number; end: number;
+    callee: {type: string; object: {name?: string}; property: {name?: string}};
+    arguments: {type: string; name?: string}[]};
+  const assertions: AstCall[] = [];
+  const visit = (node: unknown) => {
     if (node === null || typeof node !== 'object') return;
-    if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression' &&
-        node.callee.object.name === 'assert' && node.callee.property.name === 'deepEqual' &&
-        node.arguments[0]?.type === 'Identifier' && node.arguments[0].name === 'capabilities') {
-      assertions.push(node);
+    const current = node as AstCall;
+    if (current.type === 'CallExpression' && current.callee.type === 'MemberExpression' &&
+        current.callee.object.name === 'assert' && current.callee.property.name === 'deepEqual' &&
+        current.arguments[0]?.type === 'Identifier' && current.arguments[0].name === 'capabilities') {
+      assertions.push(current);
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
@@ -276,7 +283,7 @@ test('packed public-query staging covers every eagerly loaded Graph fixture', as
 
 // A repository with one file in each build input directory, an ignored
 // generated directory, and one packed tarball shared through a manifest.
-async function fixture(t, {names = ['sdk']} = {}) {
+async function fixture(t: TestContext, {names = ['sdk']} = {}) {
   const base = await mkdtemp(join(tmpdir(), 'actql-packed-client-'));
   t.after(() => rm(base, {recursive: true, force: true}));
   const repository = join(base, 'repository');
@@ -296,7 +303,7 @@ async function fixture(t, {names = ['sdk']} = {}) {
   git(repository, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid',
     'commit', '-q', '-m', 'fixture');
   const shared = join(base, 'shared');
-  const pack = name => writeFile(join(shared, tarball(name)),
+  const pack = (name: string) => writeFile(join(shared, tarball(name)),
     `${name} packed\n`);
   await packClientPackages({repository, destination: shared, names,
     pack});
@@ -315,7 +322,8 @@ async function fixture(t, {names = ['sdk']} = {}) {
 
 // Exercise the same imported recipe as the actual Run Host consumer. The
 // filesystem and manifest are real; only an absent-artifact npm fallback is a port.
-async function runHostPackageAcquisition(repository, installation, run) {
+async function runHostPackageAcquisition(repository: string, installation: string,
+    run: Parameters<typeof acquireRunHostClientPackages>[0]['run']) {
   return acquireRunHostClientPackages({repository, destination: installation, run});
 }
 
@@ -358,7 +366,7 @@ test('Run Host shared packages retain the verified first copy when the second di
 test('Run Host default acquisition preserves both lifecycle-enabled original npm commands', async t => {
   const {repository, destination} = await fixture(t, {names: ['run-host-core', 'client-wire']});
   delete process.env.ACTQL_PACKED_CLIENT_PACKAGES;
-  const calls = [];
+  const calls: {command: string; args: string[]; cwd: string}[] = [];
   await runHostPackageAcquisition(repository, destination,
     (command, args, cwd) => { calls.push({command, args, cwd}); });
   assert.deepEqual(calls, ['run-host-core', 'client-wire'].map(name => ({
@@ -415,7 +423,7 @@ test('a shared copy with different destination bytes refuses before new lineage'
   const original = await readFile(join(shared, tarball('sdk')));
   const copy = fsPromises.copyFile;
   let copies = 0;
-  t.mock.method(fsPromises, 'copyFile', async (...args) => {
+  t.mock.method(fsPromises, 'copyFile', async (...args: Parameters<typeof copy>) => {
     await copy(...args);
     if (args[1] === join(destination, tarball('sdk'))) {
       copies++;

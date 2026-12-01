@@ -2,12 +2,24 @@
 import assert from 'node:assert/strict';
 import {runCapturedInternalStrategy, runCapturedStrategy} from
   '../adapters/host-node/entry.mjs';
-import * as fixture from '../_build/js/release/build/node_host_conformance/node_host_conformance.js';
 import {checked} from '../adapters/host-common/runtime-result.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
-import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {tmpdir} from 'node:os';
 import {readPublishedResultRows} from './published-result-rows.mjs';
+
+type SubsetFixture = {
+  prepareSubset(mode: number): unknown;
+  prepareSortTake(): unknown;
+  prepareEventsSession(): unknown;
+  subsetHost(selection: unknown): object;
+  closeSubset(selection: unknown): void;
+};
+const fixture: SubsetFixture = await import(new URL(
+  '../_build/js/release/build/node_host_conformance/node_host_conformance.js', import.meta.url).href);
+const moon: unknown = await import(new URL(
+  '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js', import.meta.url).href);
+type Execution = Awaited<ReturnType<typeof runCapturedStrategy>>;
+type FixtureUsage = {transferredBytes: bigint; heldBytes: bigint; reservedExecutionBytes: bigint};
 
 // Managed Local completions are not mirrored into the captured output slot;
 // results are read through the Named Result publication export instead.
@@ -21,7 +33,7 @@ const resultLimits = Object.freeze({
   maxResultFields: 20, maxResultMappingWork: 1000, maxResultOrderWork: 1000,
   maxResultWorkspaceEntries: 1000,
 });
-const published = (execution, result) => readPublishedResultRows(
+const published = (execution: Execution, result: number) => readPublishedResultRows(
   runtimeCore(moon), execution, result, resultLimits, tmpdir());
 
 for (const mode of [0,1,2]) {
@@ -36,12 +48,12 @@ for (const mode of [0,1,2]) {
     // Task 3 publishes Named Result c.
     assert.deepEqual(await published(result, 1), [{id: 3}]);
     // Managed Local bridges its inputs; the reference module reads in place.
-    if (mode === 1) assert.equal(result.usage().transferredBytes, 0n);
-    else assert.ok(result.usage().transferredBytes > 0n);
+    if (mode === 1) assert.equal((result.usage() as FixtureUsage).transferredBytes, 0n);
+    else assert.ok((result.usage() as FixtureUsage).transferredBytes > 0n);
   } finally { result?.close(); fixture.closeSubset(scenario); }
   assert.equal(await result.cleanup(),true);
-  assert.equal(result.usage().heldBytes,0n);
-  assert.equal(result.usage().reservedExecutionBytes,0n);
+  assert.equal((result.usage() as FixtureUsage).heldBytes,0n);
+  assert.equal((result.usage() as FixtureUsage).reservedExecutionBytes,0n);
 }
 console.log('Local-only, reference-only and mixed standard entry passed without DuckDB dependencies.');
 const sorted = checked(fixture.prepareSortTake());
@@ -54,11 +66,11 @@ try {
   assert.deepEqual(sortedResult.completed.map(item => item.outputRows),
     [2, 4, 2]);
   assert.deepEqual(await published(sortedResult, 1), [{id: 4}, {id: 4}]);
-  assert.ok(sortedResult.usage().transferredBytes > 0n);
+  assert.ok((sortedResult.usage() as FixtureUsage).transferredBytes > 0n);
 } finally { sortedResult?.close(); fixture.closeSubset(sorted); }
 assert.equal(await sortedResult.cleanup(), true);
-assert.equal(sortedResult.usage().heldBytes, 0n);
-assert.equal(sortedResult.usage().reservedExecutionBytes, 0n);
+assert.equal((sortedResult.usage() as FixtureUsage).heldBytes, 0n);
+assert.equal((sortedResult.usage() as FixtureUsage).reservedExecutionBytes, 0n);
 console.log('Checked sort/take and downstream consumer passed through the standard Local-only Host.');
 
 const events = checked(fixture.prepareEventsSession());
@@ -87,6 +99,6 @@ try {
   fixture.closeSubset(events);
 }
 assert.equal(await eventsResult.cleanup(), true);
-assert.equal(eventsResult.usage().heldBytes, 0n);
-assert.equal(eventsResult.usage().reservedExecutionBytes, 0n);
+assert.equal((eventsResult.usage() as FixtureUsage).heldBytes, 0n);
+assert.equal((eventsResult.usage() as FixtureUsage).reservedExecutionBytes, 0n);
 console.log('Checked a registered Events provider through the standard Host.');

@@ -8287,3 +8287,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/current-chain.synthetic.fixture.d.mts
 /proofs/relation-pipeline/capacity/parent-control/current-inspect.mjs
 /proofs/relation-pipeline/capacity/parent-control/current-inspect.d.mts
+/scripts/packed-client-packages.test.mjs
+/scripts/packed-client-packages.test.d.mts
+/scripts/fixtures/effect-capture-crash-preload.mjs
+/scripts/fixtures/effect-capture-crash-preload.d.mts
+/scripts/node-host-subset-fixture.mjs
+/scripts/node-host-subset-fixture.d.mts
+/scripts/test-effect-capture-crash.mjs
+/scripts/test-effect-capture-crash.d.mts
+/scripts/test-native-publication-store-lock.mjs
+/scripts/test-native-publication-store-lock.d.mts
