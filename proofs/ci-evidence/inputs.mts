@@ -1,12 +1,56 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {types} from 'node:util';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import {packageConfigurationReviewFor, reviewedNestedFixture} from './package-configurations.mjs';
+import {packageConfigurationReviewFor, reviewedNestedFixture, type PackageReviewRequest} from './package-configurations.mjs';
+
+type SourceEntry = {mode: string} & ({kind: 'blob'; object?: string} | {kind: 'commit'; object: string});
+type GitEntry = SourceEntry & {path: string; object: string};
+export type SourceTree = {
+  entries: Pick<ReadonlyMap<string, SourceEntry>, 'get' | 'has' | 'keys'>;
+  prefetch?(paths: readonly string[]): void;
+  read(path: string): Buffer;
+};
+type SourceBoundary = {
+  path: string; digest: string; authoredPath: string; authoredDigest: string;
+  previousAuthoredDigests?: readonly string[];
+  legacyDigest?: string; preResourceDigest?: string; preTypedPlanDigest?: string;
+  preTypedExecutionDigest?: string; preTypedWorkspaceDigest?: string; preTypedExecutorDigest?: string;
+  preTypedRunnerDigest?: string;
+};
+type ProofAction = {id: string; package: string | null; target: string};
+type ProofRuntime = {unresolved: readonly string[]; [fact: string]: unknown};
+type PackageInputsOptions = {tree: SourceTree; packages: readonly string[]; target: string};
+type ActionInputsOptions = {tree: SourceTree; revision: string; action: ProofAction; runtime: ProofRuntime};
+type PackageConfiguration = PackageReviewRequest & {review: NonNullable<ReturnType<typeof packageConfigurationReviewFor>>};
+type PackageInputs = {
+  paths: string[];
+  directories: {path: string; members: string[]}[];
+  externalPackages: string[];
+  packageConfigurations: PackageConfiguration[];
+  unresolved: string[];
+};
+type ActionManifest = {
+  version: typeof inputVersion;
+  revision: string;
+  inputs: {
+    action: ProofAction;
+    files: {path: string; kind: string; mode: string; bytes: number; digest: string | undefined}[];
+    directories: PackageInputs['directories'];
+    externalPackages: string[];
+    packageConfigurations: PackageConfiguration[];
+    runtime: ProofRuntime;
+    unresolved: string[];
+  };
+  key: string;
+  unresolved: string[];
+};
+type BlobFact = {bytes: number; digest: string};
+type MemoResults = {packages: PackageInputs; actions: ActionManifest};
 
 export const inputVersion = 'actql-verification-action-inputs/0.1';
-export const hash = value => createHash('sha256').update(value).digest('hex');
+export const hash = (value: BinaryLike) => createHash('sha256').update(value).digest('hex');
 // The shared Session image utilities evaluate the inventory and its exact
 // proof-runner extension. The extension imports Node built-ins only; neither
 // module performs top-level I/O. Baseline history reads remain behind explicit
@@ -16,8 +60,9 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: 'a5901e5e38f89a4f6fa4b6c082ebda5044e27cd8e625e7b5f04bf39f6a8680fe',
+  authoredDigest: 'bc2e627f670ed9a2666cddd425588cff2266458ba67c31928372edd071783ca7',
   previousAuthoredDigests: Object.freeze([
+    'a5901e5e38f89a4f6fa4b6c082ebda5044e27cd8e625e7b5f04bf39f6a8680fe',
     '8e979337bcd0942646a5197cceb6b3aeb8aa23f98322ebc6e2210192b83442f5',
     '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
     'e39f412d59f983ba637ed27eff307a06d49dbaf2e5a1efd661a646f0a85a9d16',
@@ -62,15 +107,15 @@ export const mutationSnapshotExtras = Object.freeze([
 ]);
 const resourceRuntime = 'adapters/host-node/ordinary-node-resource-runtime.cjs';
 const resourceOriginal = 'adapters/host-node/ordinary-node-resource-runtime.cts';
-export function mutationSnapshotPaths(tree) {
+export function mutationSnapshotPaths(tree: SourceTree) {
   if (!tree.entries.has(resourceOriginal)) return mutationSnapshotExtras;
   return [...mutationSnapshotExtras.filter(path => path !== resourceRuntime), resourceOriginal,
     'tsconfig.base.json', 'tsconfig.tooling.json', 'package-lock.json'];
 }
-const validSha = value => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value);
-const validPath = value => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.test(value) &&
+const validSha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/u.test(value);
+const validPath = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9_.\/-]+$/u.test(value) &&
   !value.startsWith('/') && !value.split('/').some(part => ['', '.', '..'].includes(part));
-const pipelineBoundaries = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
+const pipelineBoundaries: readonly SourceBoundary[] = [pipelineInventoryBoundary, ...pipelineInventoryBoundary.dependencies];
 export const mutationInventoryRuntime = 'proofs/ci-evidence/mutation-inventory.mjs';
 export const mutationInventoryOriginal = 'proofs/ci-evidence/mutation-inventory.mts';
 export const mutationObservationRuntime = 'proofs/ci-evidence/mutation-observation.mjs';
@@ -79,6 +124,11 @@ export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
 export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
 export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
 export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
+export const proofEvidenceTypeScript = Object.freeze([
+  'proofs/ci-evidence/inputs',
+  'proofs/ci-evidence/isolation',
+  'proofs/ci-evidence/package-configurations',
+].map(stem => Object.freeze({path: stem + '.mjs', authoredPath: stem + '.mts'})));
 export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidence/inputs.mjs',
   ...pipelineBoundaries.map(({path}) => path),
   'proofs/ci-evidence/costs.mjs',
@@ -109,8 +159,10 @@ export const sharedFiles = ['proofs/ci-evidence/actions.mjs', 'proofs/ci-evidenc
 // Migrated runtime entry names stay stable. In a Git input inventory retain
 // the actual authored member. An old tree with only JavaScript keeps its
 // original path and key. Never bind a checkout's untracked emitted bytes.
-const migratedTooling = new Map([
-  ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath]),
+const migratedTooling = new Map<string, string>([
+  ...proofEvidenceTypeScript.map(({path, authoredPath}) => [path, authoredPath] as const),
+  ['proofs/bounded-session/action-inputs.mjs', 'proofs/bounded-session/action-inputs.mts'],
+  ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath] as const),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [mutationObservationRuntime, mutationObservationOriginal],
   [planCheckerRuntime, planCheckerOriginal],
@@ -128,10 +180,10 @@ const migratedTooling = new Map([
 export const typescriptPreparationInputs = Object.freeze([
   'tsconfig.base.json', 'tsconfig.tooling.json', 'scripts/typescript-executable-modes.mts',
 ]);
-export function proofToolingInputs(tree, originalPaths) {
-  const paths = new Set(), unresolved = [];
+export function proofToolingInputs(tree: SourceTree, originalPaths: readonly string[]) {
+  const paths = new Set<string>(), unresolved: string[] = [];
   let typescript = false;
-  function addTyped(authored, runtime) {
+  function addTyped(authored: string, runtime: string) {
     if (tree.entries.has(runtime)) unresolved.push(`ambiguous authored tooling input: ${runtime}`);
     paths.add(authored);
     typescript = true;
@@ -140,12 +192,12 @@ export function proofToolingInputs(tree, originalPaths) {
     const authored = migratedTooling.get(path);
     if (authored && tree.entries.has(authored)) addTyped(authored, path);
     else paths.add(path);
-    if (path === 'scripts/test-execution.mjs' && tree.entries.has(authored)) {
+    if (path === 'scripts/test-execution.mjs' && tree.entries.has(authored!)) {
       addTyped('scripts/test-execution-reporter.mts', 'scripts/test-execution-reporter.mjs');
     }
     if (path === 'scripts/ci-main-base.mjs') {
       const runtime = 'scripts/ci-core-partitions.mjs', original = 'scripts/ci-core-partitions.mts';
-      if (tree.entries.has(authored) || tree.entries.has(original)) addTyped(original, runtime);
+      if (tree.entries.has(authored!) || tree.entries.has(original)) addTyped(original, runtime);
       else {
         // A legacy Git original retains its existing evidence key. A missing
         // companion cannot be treated as the historical tracked runtime.
@@ -163,9 +215,9 @@ export function proofToolingInputs(tree, originalPaths) {
 // Read cat-file's length-delimited binary protocol, never split blob bytes on
 // newlines. Bind every returned object to the ls-tree identity and content; a
 // missing/truncated/reordered/substituted response cannot populate the cache.
-export function readBlobBatch(output, objects) {
+export function readBlobBatch(output: Buffer, objects: readonly string[]) {
   assert(Buffer.isBuffer(output) && Array.isArray(objects) && objects.length > 0 && objects.length <= 256);
-  const parsed = new Map();
+  const parsed = new Map<string, Buffer>();
   let offset = 0;
   for (const object of objects) {
     assert(validSha(object) && !parsed.has(object), 'Invalid/duplicate requested Git blob');
@@ -189,19 +241,19 @@ export function readBlobBatch(output, objects) {
 // Read an immutable Git revision. No generated/untracked inputs can silently
 // join the closure. The execution boundary must independently require a clean
 // tracked checkout and the corresponding runtime manifest.
-export function gitTree(root, revision) {
+export function gitTree(root: string, revision: string) {
   assert(validSha(revision), 'Expected full input revision');
-  const git = (args, input) => execFileSync('git', args, {cwd: root, input, maxBuffer: 64 * 1024 * 1024});
+  const git = (args: readonly string[], input?: string) => execFileSync('git', args, {cwd: root, input, maxBuffer: 64 * 1024 * 1024});
   assert.equal(git(['replace', '-l']).toString().trim(), '', 'Replaced Git history');
-  const entries = new Map();
-  const bytes = new Map();
+  const entries = new Map<string, GitEntry>();
+  const bytes = new Map<string, Buffer>();
   for (const record of git(['ls-tree', '-rz', '--full-tree', revision]).toString('utf8').split('\0').filter(Boolean)) {
     const match = /^(\d{6}) (blob|commit) ([a-f0-9]{40})\t([\s\S]+)$/u.exec(record);
     assert(match, 'Unmodelled Git object');
-    entries.set(match[4], {path: match[4], mode: match[1], object: match[3], kind: match[2]});
+    entries.set(match[4], {path: match[4], mode: match[1], object: match[3], kind: match[2] as GitEntry['kind']});
   }
-  function prefetch(paths) {
-    const objects = new Set();
+  function prefetch(paths: readonly string[]) {
+    const objects = new Set<string>();
     for (const path of paths) {
       const entry = entries.get(path);
       assert(entry?.kind === 'blob', `Missing source input: ${path}`);
@@ -214,18 +266,22 @@ export function gitTree(root, revision) {
       for (const [object, data] of parsed) bytes.set(object, data);
     }
   }
-  return {revision, entries, prefetch, read(path) {
+  return {revision, entries, prefetch, read(path: string) {
     const entry = entries.get(path);
     assert(entry?.kind === 'blob', `Missing source input: ${path}`);
     if (!bytes.has(entry.object)) prefetch([path]);
-    return bytes.get(entry.object);
+    return bytes.get(entry.object)!;
   }};
 }
 
 // Only this opt-in Git snapshot owns private immutable bytes and entries.
 // Legacy gitTree and caller-supplied trees retain their original semantics.
-const immutableSnapshots = new WeakMap();
-function plainData(value, seen = new Set()) {
+const immutableSnapshots = new WeakMap<SourceTree, {
+  packages: Map<string, PackageInputs>;
+  actions: Map<string, ActionManifest>;
+  fact(path: string): BlobFact;
+}>();
+function plainData(value: unknown, seen = new Set<object>()): boolean {
   if (value === null || ['string', 'boolean'].includes(typeof value)) return true;
   if (typeof value === 'number') return Number.isSafeInteger(value) && !Object.is(value, -0);
   if (typeof value !== 'object' || types.isProxy(value) || seen.has(value)) return false;
@@ -244,71 +300,72 @@ function plainData(value, seen = new Set()) {
 }
 // Inspect only descriptors: unsupported options must reach the original
 // destructuring exactly once, without first observing accessors or proxies.
-function stableOptions(options, names) {
+function stableOptions<Options extends object, Key extends keyof Options>(options: Options, names: readonly Key[]) {
   if (!options || typeof options !== 'object' || types.isProxy(options) ||
       Object.getPrototypeOf(options) !== Object.prototype || Object.getOwnPropertySymbols(options).length) return null;
   const descriptors = Object.getOwnPropertyDescriptors(options);
   if (!Object.values(descriptors).every(entry => entry.enumerable && Object.hasOwn(entry, 'value')) ||
       !names.every(name => Object.hasOwn(descriptors, name))) return null;
-  return Object.fromEntries(names.map(name => [name, descriptors[name].value]));
+  return Object.fromEntries(names.map(name => [name, descriptors[name].value])) as Pick<Options, Key>;
 }
-function snapshotMemo(tree, family, input, calculate) {
+function snapshotMemo<Family extends keyof MemoResults>(tree: SourceTree, family: Family, input: unknown,
+    calculate: () => MemoResults[Family]): MemoResults[Family] {
   const state = immutableSnapshots.get(tree);
   if (!state || !plainData(input)) return calculate();
-  const key = encode(input), cache = state[family];
-  if (cache.has(key)) return structuredClone(cache.get(key));
+  const key = encode(input), cache = state[family] as Map<string, MemoResults[Family]>;
+  if (cache.has(key)) return structuredClone(cache.get(key)!);
   const result = calculate();
   // Neither caller input objects nor returned manifests alias cached DATA.
   cache.set(key, structuredClone(result));
-  return structuredClone(cache.get(key));
+  return structuredClone(cache.get(key)!);
 }
 
-export function immutableGitTree(root, revision) {
+export function immutableGitTree(root: string, revision: string) {
   const original = gitTree(root, revision);
   const entries = new Map([...original.entries].map(([path, entry]) =>
     [path, Object.freeze({...entry})]));
-  const bytes = new Map(), facts = new Map();
-  const retained = path => {
+  const bytes = new Map<string, Buffer>(), facts = new Map<string, BlobFact>();
+  const retained = (path: string) => {
     const entry = entries.get(path);
     assert(entry?.kind === 'blob', `Missing source input: ${path}`);
     if (!bytes.has(entry.object)) bytes.set(entry.object, Buffer.from(original.read(path)));
-    return bytes.get(entry.object);
+    return bytes.get(entry.object)!;
   };
   const view = Object.freeze({size: entries.size,
-    get: path => entries.get(path), has: path => entries.has(path),
+    get: (path: string) => entries.get(path), has: (path: string) => entries.has(path),
     keys: () => entries.keys(), values: () => entries.values(),
     entries: () => entries.entries(), [Symbol.iterator]: () => entries[Symbol.iterator]()});
   const tree = Object.freeze({revision, entries: view,
-    prefetch(paths) { original.prefetch(paths); },
-    read(path) { return Buffer.from(retained(path)); }});
-  immutableSnapshots.set(tree, {packages: new Map(), actions: new Map(), fact(path) {
-    const entry = entries.get(path), data = retained(path);
+    prefetch(paths: readonly string[]) { original.prefetch(paths); },
+    read(path: string) { return Buffer.from(retained(path)); }});
+  immutableSnapshots.set(tree, {packages: new Map(), actions: new Map(), fact(path: string) {
+    const entry = entries.get(path)!, data = retained(path);
     if (!facts.has(entry.object)) facts.set(entry.object, {bytes: data.length, digest: hash(data)});
-    return facts.get(entry.object);
+    return facts.get(entry.object)!;
   }});
   return tree;
 }
 
 // Scope only immutable Git DATA, never a remote receipt, permission, availability
 // or currentness result. Every tree lookup still refuses replaced Git history.
-export function gitInputScope(root) {
-  const trees = new Map();
-  return revision => {
+export function gitInputScope(root: string) {
+  const trees = new Map<string, ReturnType<typeof immutableGitTree>>();
+  return (revision: string) => {
     assert(validSha(revision), 'Expected full input revision');
     if (!trees.has(revision)) trees.set(revision, immutableGitTree(root, revision));
     else assert.equal(execFileSync('git', ['replace', '-l'], {cwd: root, encoding: 'utf8'}).trim(), '', 'Replaced Git history');
-    return trees.get(revision);
+    return trees.get(revision)!;
   };
 }
 
 // This is a deliberately limited parser, not a general MoonBit interpreter.
 // It accepts the existing literal import/supported-target syntax. Unknown
 // options or dependency expressions keep only the affected action fresh.
-export function packageImports(source) {
-  const imports = [];
+export function packageImports(source: string) {
+  const imports: string[] = [];
   let remainder = source.replace(/\/\*[\s\S]*?\*\//gu, '').replace(/\/\/[^\n]*/gu, '');
-  remainder = remainder.replace(/import\s*\{([^{}]*)\}\s*(?:for\s*"(?:test|wbtest)")?/gu, (_, body) => {
-    const residue = body.replace(/"([a-zA-Z0-9_\/-]+)"\s*(?:@[A-Za-z0-9_]+)?\s*,?/gu, (__, dependency) => {
+  remainder = remainder.replace(/import\s*\{([^{}]*)\}\s*(?:for\s*"(?:test|wbtest)")?/gu, (_, body: string) => {
+    const residue = body.replace(/"([a-zA-Z0-9_\/-]+)"\s*(?:@[A-Za-z0-9_]+)?\s*,?/gu, (__, dependency: string) => {
       imports.push(dependency); return '';
     });
     assert(!residue.trim(), 'Nonliteral/unknown package import');
@@ -318,7 +375,7 @@ export function packageImports(source) {
   // The existing formatter's literal ignore list cannot execute build work or
   // change dependency selection. Keep its bytes in the manifest nevertheless.
   // No other formatter expression/option is silently treated as harmless.
-  remainder = remainder.replace(/formatter\s*\(\s*ignore\s*:\s*\[([^\[\]]*)\]\s*,?\s*\)/gu, (_, body) => {
+  remainder = remainder.replace(/formatter\s*\(\s*ignore\s*:\s*\[([^\[\]]*)\]\s*,?\s*\)/gu, (_, body: string) => {
     const residue = body.replace(/"[A-Za-z0-9_.-]+\.mbt"\s*,?/gu, '');
     assert(!residue.trim(), 'Nonliteral/unknown formatter ignore');
     return '';
@@ -329,40 +386,41 @@ export function packageImports(source) {
 // Bind the selected compiler packages and their literal transitive imports.
 // Package members include tests and non-Moon files; nested unmodelled data and
 // configuration never become an inferred closed boundary.
-export function packageSourceInputs(options) {
+export function packageSourceInputs(options: PackageInputsOptions): PackageInputs {
   const stable = stableOptions(options, ['tree', 'packages', 'target']);
   if (!stable) return buildPackageSourceInputs(options);
   return snapshotMemo(stable.tree, 'packages', [stable.packages, stable.target], () => buildPackageSourceInputs(stable));
 }
-function buildPackageSourceInputs({tree, packages, target}) {
-  const paths = new Set(), listings = new Map(), external = new Set(), unresolved = new Set(), configurations = [];
-  const visited = new Set();
+function buildPackageSourceInputs({tree, packages, target}: PackageInputsOptions): PackageInputs {
+  const paths = new Set<string>(), listings = new Map<string, string[]>(), external = new Set<string>();
+  const unresolved = new Set<string>(), configurations: PackageConfiguration[] = [];
+  const visited = new Set<string>();
   let pending = [...packages];
   // Build directory membership once for this invocation. Every Git path is
   // observed, including unmodelled nested inputs; a later call rebuilds the
   // index and therefore observes additions, removals and renames anew.
-  const immediate = new Map(), descendants = new Map();
+  const immediate = new Map<string, string[]>(), descendants = new Map<string, string[]>();
   for (const path of tree.entries.keys()) {
     const last = path.lastIndexOf('/');
     if (last < 0) continue;
     const parent = path.slice(0, last);
     if (!immediate.has(parent)) immediate.set(parent, []);
-    immediate.get(parent).push(path);
+    immediate.get(parent)!.push(path);
     for (let offset = path.indexOf('/'); offset >= 0 && offset < last; offset = path.indexOf('/', offset + 1)) {
       const ancestor = path.slice(0, offset);
       if (!descendants.has(ancestor)) descendants.set(ancestor, []);
-      descendants.get(ancestor).push(path);
+      descendants.get(ancestor)!.push(path);
     }
   }
   const toolchainDigest = tree.entries.get('toolchain.json')?.kind === 'blob' ? hash(tree.read('toolchain.json')) : null;
-  function add(path) {
+  function add(path: string) {
     if (!tree.entries.has(path)) { unresolved.add(`missing source input: ${path}`); return; }
     paths.add(path);
-    const entry = tree.entries.get(path);
+    const entry = tree.entries.get(path)!;
     if (!validPath(path)) unresolved.add(`unmodelled source path: ${path}`);
     if (!['100644', '100755'].includes(entry.mode) || entry.kind !== 'blob') unresolved.add(`unsupported source kind/mode: ${path}`);
   }
-  function visit(directory) {
+  function visit(directory: string) {
     if (visited.has(directory)) return;
     visited.add(directory);
     const members = (immediate.get(directory) ?? []).sort();
@@ -414,7 +472,7 @@ function buildPackageSourceInputs({tree, packages, target}) {
 }
 
 export const mutationPackages = Object.freeze(['src/bounded_execution', 'src/connectors/local', 'src/query_integration']);
-export function mutationSourceInputs(tree) {
+export function mutationSourceInputs(tree: SourceTree) {
   const selected = packageSourceInputs({tree, packages: mutationPackages, target: 'js'});
   if (selected.unresolved.length) {
     // Unknown dependency syntax prevents narrowing. Keep fresh execution's
@@ -427,24 +485,24 @@ export function mutationSourceInputs(tree) {
   return selected;
 }
 
-export function actionInputs(options) {
+export function actionInputs(options: ActionInputsOptions): ActionManifest {
   const stable = stableOptions(options, ['tree', 'revision', 'action', 'runtime']);
   if (!stable) return buildActionInputs(options);
   return snapshotMemo(stable.tree, 'actions', [inputVersion, stable.revision, stable.action, stable.runtime, sharedFiles], () => buildActionInputs(stable));
 }
-function buildActionInputs({tree, revision, action, runtime}) {
+function buildActionInputs({tree, revision, action, runtime}: ActionInputsOptions): ActionManifest {
   assert(validSha(revision));
   assert(runtime && typeof runtime === 'object' && Array.isArray(runtime.unresolved), 'Missing runtime boundary');
-  const included = new Set(), listings = new Map(), external = new Set(), unresolved = new Set(runtime.unresolved);
-  const configurations = [];
-  function add(path) {
+  const included = new Set<string>(), listings = new Map<string, string[]>(), external = new Set<string>(), unresolved = new Set(runtime.unresolved);
+  const configurations: PackageConfiguration[] = [];
+  function add(path: string) {
     if (!tree.entries.has(path)) { unresolved.add(`missing source input: ${path}`); return; }
     included.add(path);
-    const entry = tree.entries.get(path);
+    const entry = tree.entries.get(path)!;
     if (!validPath(path)) unresolved.add(`unmodelled source path: ${path}`);
     if (!['100644', '100755'].includes(entry.mode) || entry.kind !== 'blob') unresolved.add(`unsupported source kind/mode: ${path}`);
   }
-  function listing(directory, recursive) {
+  function listing(directory: string, recursive: boolean) {
     const paths = [...tree.entries.keys()].filter(path => path.startsWith(`${directory}/`) &&
       (recursive || !path.slice(directory.length + 1).includes('/'))).sort();
     listings.set(directory + (recursive ? '/**' : '/*'), paths);
@@ -477,7 +535,7 @@ function buildActionInputs({tree, revision, action, runtime}) {
     if (typed) {
       const declaration = authoredPath.slice(0, -4) + '.d.mts';
       const expected = preTypedRunnerDigest && !allTyped ? preTypedRunnerDigest : authoredDigest;
-      const reviewedPrevious = allTyped && previousAuthoredDigests.includes(actual);
+      const reviewedPrevious = allTyped && actual !== null && previousAuthoredDigests.includes(actual);
       if ((actual !== expected && !reviewedPrevious) || tree.entries.has(declaration))
         unresolved.add('unreviewed pipeline inventory import/effect boundary');
       continue;
@@ -530,9 +588,9 @@ function buildActionInputs({tree, revision, action, runtime}) {
     } else if (!action.package) unresolved.add(`unreviewed executor: ${action.id}`);
   }
   const paths = [...included].sort();
-  tree.prefetch?.(paths.filter(path => tree.entries.get(path).kind === 'blob'));
+  tree.prefetch?.(paths.filter(path => tree.entries.get(path)!.kind === 'blob'));
   const files = paths.map(path => {
-    const entry = tree.entries.get(path);
+    const entry = tree.entries.get(path)!;
     const fact = entry.kind === 'blob' ? immutableSnapshots.get(tree)?.fact(path) : null;
     const bytes = entry.kind === 'blob' && !fact ? tree.read(path) : null;
     return {path, kind: entry.kind, mode: entry.mode, bytes: fact?.bytes ?? bytes?.length ?? 0,
@@ -545,7 +603,7 @@ function buildActionInputs({tree, revision, action, runtime}) {
     unresolved: [...unresolved].sort()};
 }
 
-export function compareInputs(origin, candidate) {
+export function compareInputs(origin: ActionManifest, candidate: ActionManifest) {
   assert.equal(origin.version, inputVersion); assert.equal(candidate.version, inputVersion);
   for (const manifest of [origin, candidate]) {
     assert.equal(manifest.key, hash(`actql-verification-action-key/0.1\0${encode(manifest.inputs)}`), 'Input identity mismatch');

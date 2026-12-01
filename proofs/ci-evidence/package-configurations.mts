@@ -1,3 +1,11 @@
+export type PackageReviewRequest = {
+  path: string;
+  digest: string;
+  target: string;
+  toolchainDigest: string | null;
+};
+type ReviewedConfiguration = {digest: string; rule: string; revision?: string};
+
 // A reviewed finite input policy, not a general package-language parser.
 // At this revision these literal options contain only native stubs, native
 // linker settings and native/not-native file predicates. For the pinned Moon
@@ -38,7 +46,7 @@ export const packageConfigurationReview = Object.freeze({
   rule: 'literal-native-options-with-bound-source-membership',
 });
 
-export const reviewedPackageConfigurations = Object.freeze({
+export const reviewedPackageConfigurations: Readonly<Record<string, string>> = Object.freeze({
   'src/platform_native/bounded_files/moon.pkg': '383a532bbbee2be32d5c4c7ccab853fa392892667451095a7b553c495d5c578d',
   'src/native_values_integration/moon.pkg': '7e6c593d713e34a6c57ef95eae7e29f483b63a9f7f4ab2804e0d5106b1d009c5',
   'src/connectors/duckdb/adapters/native/moon.pkg': '7283cc7667b9293a7132672ce9edf375901ffb35eb02e25af9eb9eba55a1e89d',
@@ -70,7 +78,7 @@ export const foreignLibraryConfigurationReview = Object.freeze({
   moonRevision: packageConfigurationReview.moonRevision,
   rule: 'literal-js-foreign-library-with-bound-source-membership',
 });
-const foreignLibraryConfigurations = Object.freeze({
+const foreignLibraryConfigurations: Readonly<Record<string, string>> = Object.freeze({
   'src/connectors_builtin_node/moon.pkg': '1e8b80ac31bd7af9eb61dd9b0dc1b1f40542083217ffea09be4a7e7cfcf4f43c',
 });
 
@@ -91,7 +99,7 @@ const foreignLibraryConfigurations = Object.freeze({
 // A per-entry revision records only that exact reviewed input; the default
 // revision still applies to every unchanged entry.
 export const currentConfigurationReviewRevision = '38e95bfac2907700456de6c53ed0cad3620bb72d';
-export const currentPackageConfigurations = Object.freeze({
+export const currentPackageConfigurations: Readonly<Record<string, ReviewedConfiguration | undefined>> = Object.freeze({
   // Exact ordinary constructor imports; target/file/formatter options unchanged.
   // See docs/reviews/2026-11-15-account-construction-import-review.json.
   'src/canonical_json/moon.pkg': Object.freeze({digest: '46df3ca77a7499c858f5288453b15ad04b9d910e69b3978bda2340624e770436', rule: 'literal-target-selectors-with-bound-source-membership', revision: '05d5612068646662ebfeba489b8df50d03322291'}),
@@ -183,14 +191,14 @@ export const currentPackageConfigurations = Object.freeze({
   'src/source_value/moon.pkg': Object.freeze({digest: '7924497475b1578e83add3ebe773c473b6eba23182ed7c8e9b54ec38ecfba44b', rule: 'literal-target-selectors-with-bound-source-membership', revision: '3ce2057976a7c88a13246a6349fbd7a584d11478'}),
 });
 
-export const currentNestedFixtureConfigurations = Object.freeze({
+export const currentNestedFixtureConfigurations: Readonly<Record<string, string>> = Object.freeze({
   'src/connectors_builtin_node/fixtures/readme-deferred-keyed-input.json': '587ea35d738b1b7ecfaad2fd19d0c81260732b698c8e972477aa095dc6068be9',
   'src/platform_native/filesystem/fixtures/command_acl.c': '5c0e689346f89b1b62c5b5ffdb9d18a87d5181ec9082628b80ca1dcdc56bee69',
   'src/platform_native/filesystem/fixtures/command_directory_census.c': 'f6dc46e8338fdb9de7b2f2f34ef6e913230719ac8edf56063605b1d51da92726',
   'src/platform_native/filesystem/fixtures/observed_command_member.c': '147684d8a6ba26619a72de9ecc820a23ca2baca11d1fd5643e1d1511c1ccfbfb',
 });
 
-export function currentPackageConfigurationReviewFor({path, digest, target, toolchainDigest}) {
+export function currentPackageConfigurationReviewFor({path, digest, target, toolchainDigest}: PackageReviewRequest) {
   if (target !== 'js' || toolchainDigest !== packageConfigurationReview.toolchainDigest) return null;
   const entry = currentPackageConfigurations[path];
   if (!entry || entry.digest !== digest) return null;
@@ -198,12 +206,12 @@ export function currentPackageConfigurationReviewFor({path, digest, target, tool
     toolchainDigest, moonRevision: packageConfigurationReview.moonRevision, rule: entry.rule});
 }
 
-export function reviewedNestedFixture({path, digest, target, toolchainDigest}) {
+export function reviewedNestedFixture({path, digest, target, toolchainDigest}: PackageReviewRequest) {
   return target === 'js' && toolchainDigest === packageConfigurationReview.toolchainDigest &&
     Object.hasOwn(currentNestedFixtureConfigurations, path) && currentNestedFixtureConfigurations[path] === digest;
 }
 
-export function packageConfigurationReviewFor({path, digest, target, toolchainDigest}) {
+export function packageConfigurationReviewFor({path, digest, target, toolchainDigest}: PackageReviewRequest) {
   const current = currentPackageConfigurationReviewFor({path, digest, target, toolchainDigest});
   if (current) return current;
   if (target !== packageConfigurationReview.target ||
@@ -215,6 +223,6 @@ export function packageConfigurationReviewFor({path, digest, target, toolchainDi
   return null;
 }
 
-export function reviewedPackageConfiguration(request) {
+export function reviewedPackageConfiguration(request: PackageReviewRequest) {
   return packageConfigurationReviewFor(request) !== null;
 }

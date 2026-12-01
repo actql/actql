@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
-// @ts-expect-error TS7016: The session input encoder is maintained in JavaScript.
 import {encode} from '../bounded-session/action-inputs.mjs';
-// @ts-expect-error TS7016: The Git action inputs and blob parser are maintained in JavaScript.
 import {gitTree} from './inputs.mjs';
 import {catalogPath, readCatalog, initialRegistrationRevision, protectedRegistrationRevision,
 // @ts-expect-error TS7016: The action-catalog validator is maintained in JavaScript.

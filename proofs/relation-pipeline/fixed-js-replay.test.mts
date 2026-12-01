@@ -4,13 +4,14 @@ import {mutationCampaignScope, fixedJsAction} from './fixed-js-scope.mjs';
 import {runMutations} from './mutations.mjs';
 import {inspectMutationPart} from './mutation-parts.mjs';
 import {validateFixedJsReport, fixedJsScientificObservation} from './fixed-js-replay.mjs';
-import {verifyFixedJsTamperRefusals, eraseFixedJsDetection} from '../ci-evidence/local-isolated-acceptance.mjs';
+import {verifyFixedJsTamperRefusals, eraseFixedJsDetection} from './fixed-js-tamper.mjs';
 import {controlledFixedJsOriginal} from './fixtures/fixed-js-original.mjs';
 import {readFileSync} from 'node:fs';
 import {applyMutation, sites} from './sites.mjs';
 import {hash} from './inventory.mjs';
 
-const local = {profile:'local-fixed-js', mode:'fixed', partId:'L-M0', revision:'a'.repeat(40)};
+type NegativeScope = {profile: string; mode: string; partId: string; revision?: string};
+const local: NegativeScope = {profile:'local-fixed-js', mode:'fixed', partId:'L-M0', revision:'a'.repeat(40)};
 test('the ordinary runner keeps all targets; the separate local scope fixes its part, minima and all phases', () => {
   for (const mode of ['fixed','explore','auto','verify'])
     assert.deepEqual(mutationCampaignScope({mode}).targets, ['js','wasm','native']);
@@ -29,9 +30,9 @@ test('the current checked-handoff mutation changes only the producer binding and
 });
 for (const [name, alter] of [
   ['other part', x => x.partId = 'L-M1'], ['missing revision', x => delete x.revision],
-  ['exploration', x => x.mode = 'explore'], ['unreviewed targets', x => x.targets = ['native']],
+  ['exploration', x => x.mode = 'explore'], ['unreviewed targets', x => Object.assign(x, {targets: ['native']})],
   ['unknown profile', x => x.profile = 'another-profile'],
-]) test(`scope rejects ${name} before compiler/workspace execution`, async () => {
+] satisfies [string, (options: NegativeScope) => unknown][]) test(`scope rejects ${name} before compiler/workspace execution`, async () => {
   const changed = {...local}; alter(changed);
   assert.throws(() => mutationCampaignScope(changed));
   await assert.rejects(runMutations(changed));
@@ -40,7 +41,7 @@ for (const [name, alter] of [
 test('controlled phase copies require all independent anchors, actual raw observations and new-owner restoration', () => {
   const {payload, context} = controlledFixedJsOriginal();
   assert(validateFixedJsReport({report:payload.report,files:payload.files,...context}));
-  assert.throws(() => inspectMutationPart(payload.report), 'A local JS projection cannot satisfy the three-target part');
+  assert.throws(() => Reflect.apply(inspectMutationPart, undefined, [payload.report]), 'A local JS projection cannot satisfy the three-target part');
 });
 test('thirteen altered copies refuse without changing their controlled original', () => {
   const {payload, context} = controlledFixedJsOriginal(), original = structuredClone(payload);
@@ -70,7 +71,7 @@ test('controlled copies bind current mutation sources and reject another source 
     assert.equal(result.originalDigest, hash(current));
   }
   const selected = payload.report.results[0].site;
-  const readSource = path => path === selected
+  const readSource = (path: string) => path === selected
     ? Buffer.concat([context.readSource(path), Buffer.from('\n// changed source body\n')])
     : context.readSource(path);
   assert.throws(() => validateFixedJsReport({report: payload.report,

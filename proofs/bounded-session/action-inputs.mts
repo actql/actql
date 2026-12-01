@@ -1,26 +1,59 @@
 // Stage B observation only. Nothing in this module authorizes evidence reuse.
-import { createHash } from 'node:crypto';
+import { createHash, type BinaryLike } from 'node:crypto';
 import { constants, accessSync, closeSync, fstatSync, lstatSync, openSync, readSync,
   readdirSync, readlinkSync, realpathSync } from 'node:fs';
 import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { release } from 'node:os';
+import type { BigIntStats } from 'node:fs';
+
+type FileInput = {path: string} & (
+  | {kind: 'file'; mode: number; bytes: number; digest: string; target: null; error: null}
+  | {kind: 'directory' | 'special'; mode: number; bytes: null; digest: null; target: null; error: null}
+  | {kind: 'symlink'; mode: number; bytes: null; digest: null; target: string; error: null}
+  | {kind: 'unknown'; mode: null; bytes: null; digest: null; target: null; error: string}
+);
+type EnvironmentInput = {name: string; digest: string};
+type CommandInput = {executable: string; args: string[]; cwd: string; encoding: 'utf8'; maxBuffer: number; stdin: string | null};
+type ActionInputs = {
+  files: FileInput[];
+  environment: EnvironmentInput[];
+  platform: {os: string; arch: string; release: string};
+  paths: {
+    root: string; cwd: string; modelDirectory: string; lean: string | null; leanReal: string | null;
+    node: string; nodeReal: string | null; distribution: string | null;
+  };
+  commands: CommandInput[];
+  generated: {pin: string | null; imports: string[]; theorems: string[]; typedClaims: string | null; axiomCommands: string};
+};
+type ActionManifest = {
+  schema: typeof schema;
+  mode: 'report-only';
+  provenance: {sourceRevision: string | null};
+  inputs: ActionInputs;
+  actionKey: string;
+  coverage: {status: 'unknown'; eligibleForReuse: false; unresolved: string[]};
+};
+type InventoryOptions = {
+  root?: string; env?: NodeJS.ProcessEnv; executable?: string; args?: readonly string[];
+  cwd?: string; sourceRevision?: string | null;
+};
 
 export const schema = 'actql-bounded-session-action-inputs/0.1';
 export const domain = 'actql-bounded-session-action-key/0.1\0';
-const sha = bytes => createHash('sha256').update(bytes).digest('hex');
+const sha = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const digestPattern = /^[a-f0-9]{64}$/;
-const compareText = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
+const compareText = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 // Fixed execution configuration names only. Never publish arbitrary inherited
 // variable names/values or secret-derived hashes into CI evidence artifacts.
-export const environmentNames = Object.freeze([
+export const environmentNames: readonly string[] = Object.freeze([
   'PATH', 'HOME', 'USERPROFILE', 'TMPDIR', 'TMP', 'TEMP', 'LANG', 'LANGUAGE',
   'LC_ALL', 'LC_CTYPE', 'LC_COLLATE', 'LC_MESSAGES', 'LC_MONETARY', 'LC_NUMERIC', 'LC_TIME', 'TZ',
   'LEAN_PATH', 'LEAN_SRC_PATH', 'LEAN_SYSROOT', 'LEAN_ABORT_ON_PANIC', 'LEAN_NUM_THREADS',
   'ELAN_HOME', 'ELAN_TOOLCHAIN', 'NODE_OPTIONS', 'NODE_PATH', 'LD_LIBRARY_PATH', 'LD_PRELOAD',
   'DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES',
 ]);
-const knownSources = {
+const knownSources: Readonly<Record<string, string>> = {
   'check.mjs': '32b0fe354922e5b89870e19aef05a00fbc5679bdc960717bb6ffce392b33392a',
   'Session.lean': 'd5a9f5e62e5a360b52d5cf0d886f6832c38a00088737c3378b01dff6b6b1a434',
   'Claims.lean': '70084213e510d49a17797e52509c8e2b3b0d5231519322665f686ba1f151fdd1',
@@ -30,14 +63,14 @@ const residual = [
   'environment-boundary: only allowlisted execution configuration is bound; all other inherited names/values (including secrets), external services, locale databases and runtime configuration reads remain unmodelled',
   'filesystem-boundary: observations are not an atomic execution-time filesystem snapshot',
 ];
-function requireThat(condition, message) { if (!condition) throw new Error(message); }
-function string(value) {
+function requireThat(condition: unknown, message: string): asserts condition { if (!condition) throw new Error(message); }
+function string(value: unknown) {
   requireThat(typeof value === 'string' && value.isWellFormed(), 'Expected well-formed Unicode string');
   return value;
 }
 // Compact JSON, UTF-8, no newline/BOM, object keys in UTF-8 byte order. Arrays
 // are ordered. No Unicode/path normalization; only safe integers are numbers.
-export function encode(value) {
+export function encode(value: unknown): string {
   if (value === null || typeof value === 'boolean') return JSON.stringify(value);
   if (typeof value === 'string') return JSON.stringify(string(value));
   if (typeof value === 'number') {
@@ -50,26 +83,27 @@ export function encode(value) {
     return `[${value.map(encode).join(',')}]`;
   }
   requireThat(Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null, 'Expected plain object');
-  return `{${Object.keys(value).sort(compareText).map(key => `${JSON.stringify(string(key))}:${encode(value[key])}`).join(',')}}`;
+  return `{${Object.keys(value).sort(compareText).map(key => `${JSON.stringify(string(key))}:${encode((value as Record<string, unknown>)[key])}`).join(',')}}`;
 }
-function exact(value, names) {
+function exact(value: unknown, names: readonly string[]) {
   requireThat(value && typeof value === 'object' && !Array.isArray(value), 'Expected object');
   requireThat(encode(Object.keys(value).sort()) === encode([...names].sort()), 'Unknown/missing schema fields');
 }
-function uniqueSorted(entries, key) {
+function uniqueSorted<Entry, Key extends keyof Entry>(entries: readonly Entry[], key: Key) {
   requireThat(Array.isArray(entries), 'Expected inventory array');
   const result = [...entries].sort((a, b) => compareText(string(a[key]), string(b[key])));
   requireThat(new Set(result.map(entry => entry[key])).size === result.length, 'Duplicate inventory entry');
   return result;
 }
-function normalized(inputs) {
+function normalized(inputs: ActionInputs): ActionInputs {
   return { ...inputs, files: uniqueSorted(inputs.files, 'path'),
     environment: uniqueSorted(inputs.environment, 'name') };
 }
-export function keyForInputs(inputs) { return sha(domain + encode(normalized(inputs))); }
+export function keyForInputs(inputs: ActionInputs): string { return sha(domain + encode(normalized(inputs))); }
 
-const sameStat = (a, b) => ['dev', 'ino', 'size', 'mode', 'mtimeNs', 'ctimeNs'].every(key => a[key] === b[key]);
-function readRegular(path, expected, capture = false) {
+const sameStat = (a: BigIntStats, b: BigIntStats) =>
+  (['dev', 'ino', 'size', 'mode', 'mtimeNs', 'ctimeNs'] as const).every(key => a[key] === b[key]);
+function readRegular(path: string, expected: BigIntStats, capture = false) {
   let fd;
   try {
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -77,11 +111,11 @@ function readRegular(path, expected, capture = false) {
     requireThat(before.isFile() && sameStat(expected, before), 'Changed/nonregular file');
     requireThat(Number.isSafeInteger(Number(before.size)) && before.size >= 0n, 'Invalid input size');
     const expectedSize = Number(before.size);
-    const hash = createHash('sha256'), buffer = Buffer.alloc(1024 * 1024), chunks = [];
+    const hash = createHash('sha256'), buffer = Buffer.alloc(1024 * 1024), chunks: Buffer[] = [];
     let count, size = 0;
     // Read at most the observed size plus one byte, even if a writer grows the
     // file continuously. The extra byte detects growth without an EOF loop.
-    while ((count = readSync(fd, buffer, 0, Math.min(buffer.length, expectedSize - size + 1))) !== 0) {
+    while ((count = readSync(fd, buffer, 0, Math.min(buffer.length, expectedSize - size + 1), null)) !== 0) {
       size += count; requireThat(size <= expectedSize, 'Input grew during read');
       hash.update(buffer.subarray(0, count));
       if (capture) chunks.push(Buffer.from(buffer.subarray(0, count)));
@@ -91,24 +125,24 @@ function readRegular(path, expected, capture = false) {
     return { bytes: size, digest: hash.digest('hex'), content: capture ? Buffer.concat(chunks) : null };
   } finally { if (fd !== undefined) closeSync(fd); }
 }
-export function readManifestFile(path) {
+export function readManifestFile(path: string): ActionManifest {
   const stat = lstatSync(path, { bigint: true });
   requireThat(stat.isFile() && stat.size <= 32n * 1024n * 1024n, 'Manifest must be a regular file of at most 32 MiB');
-  return parseManifest(readRegular(path, stat, true).content);
+  return parseManifest(readRegular(path, stat, true).content!);
 }
 
 // Rebuilt from the current filesystem every call. Links are recorded, never
 // traversed as distribution directories. Their substitution cannot look equal.
 export function inventoryAction({ root, env = process.env, executable = process.execPath,
-  args = ['proofs/bounded-session/check.mjs'], cwd = root, sourceRevision = null } = {}) {
-  root = resolve(root); cwd = resolve(cwd);
+  args = ['proofs/bounded-session/check.mjs'], cwd = root, sourceRevision = null }: InventoryOptions = {}): ActionManifest {
+  root = resolve(root!); cwd = resolve(cwd!);
   const modelDirectory = join(root, 'proofs/bounded-session');
-  const files = new Map(), contents = new Map(), unknown = new Set(residual);
+  const files = new Map<string, FileInput>(), contents = new Map<string, Buffer>(), unknown = new Set(residual);
   let totalBytes = 0;
-  function inspect(path, capture = false) {
+  function inspect(path: string, capture = false): FileInput {
     path = resolve(path);
-    if (files.has(path)) return files.get(path);
-    let entry;
+    if (files.has(path)) return files.get(path)!;
+    let entry: FileInput;
     try {
       const stat = lstatSync(path, { bigint: true });
       const mode = Number(stat.mode & 0o7777n);
@@ -122,7 +156,7 @@ export function inventoryAction({ root, env = process.env, executable = process.
         requireThat(!capture || stat.size <= 16n * 1024n * 1024n, 'Source input byte limit');
         const { content, ...identity } = readRegular(path, stat, capture);
         entry = { path, kind: 'file', mode, ...identity, target: null, error: null };
-        if (capture) contents.set(path, content);
+        if (capture) contents.set(path, content!);
         totalBytes += entry.bytes;
       } else {
         entry = { path, kind: 'special', mode, bytes: null, digest: null, target: null, error: null };
@@ -132,33 +166,33 @@ export function inventoryAction({ root, env = process.env, executable = process.
     } catch (error) {
       contents.delete(path);
       entry = { path, kind: 'unknown', mode: null, bytes: null, digest: null, target: null,
-        error: error.code ?? error.message };
+        error: (error as NodeJS.ErrnoException).code ?? (error as Error).message };
       unknown.add(`unreadable/unstable input: ${path}`);
     }
     files.set(path, entry);
     return entry;
   }
-  function ancestors(path) {
+  function ancestors(path: string) {
     for (let current = dirname(path);; current = dirname(current)) {
       const entry = inspect(current);
       if (entry.kind !== 'directory') unknown.add(`unresolved parent path: ${current}`);
       if (dirname(current) === current) break;
     }
   }
-  function real(path) {
+  function real(path: string | null) {
     if (path === null) return null;
     ancestors(path); inspect(path);
     try {
       const result = realpathSync(path); ancestors(result); inspect(result); return result;
     } catch { unknown.add(`unresolved real path: ${path}`); return null; }
   }
-  const sourceText = {};
+  const sourceText: Partial<Record<string, string>> = {};
   for (const name of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain']) {
     const path = join(modelDirectory, name); ancestors(path);
     const entry = inspect(path, true);
     if (entry.kind !== 'file') { unknown.add(`missing regular source: ${name}`); continue; }
     try {
-      const bytes = contents.get(path);
+      const bytes = contents.get(path)!;
       requireThat(sha(bytes) === entry.digest && Buffer.from(bytes.toString('utf8')).equals(bytes), 'Changed or non-UTF-8 source');
       sourceText[name] = bytes.toString('utf8');
     } catch { unknown.add(`unresolved source text: ${name}`); }
@@ -189,7 +223,7 @@ export function inventoryAction({ root, env = process.env, executable = process.
       && basename(dirname(dirname(leanReal))) === 'lean-4.30.0-rc1-linux'
       && pin === 'leanprover/lean4:v4.30.0-rc1') distribution = dirname(dirname(leanReal));
   else unknown.add('Lean distribution root unresolved');
-  function walk(directory) {
+  function walk(directory: string) {
     if (files.size > 50000) { unknown.add('distribution inventory entry limit'); return; }
     const entry = inspect(directory);
     if (entry.kind !== 'directory') return;
@@ -230,14 +264,15 @@ export function inventoryAction({ root, env = process.env, executable = process.
     ],
     generated: { pin, imports, theorems: names, typedClaims: claims ?? null, axiomCommands: audit },
   });
-  const manifest = { schema, mode: 'report-only', provenance: { sourceRevision }, inputs,
+  const manifest: ActionManifest = { schema, mode: 'report-only', provenance: { sourceRevision }, inputs,
     actionKey: keyForInputs(inputs), coverage: { status: 'unknown', eligibleForReuse: false, unresolved: [...unknown].sort(compareText) } };
   validateManifest(manifest);
   return manifest;
 }
 
-export function validateManifest(manifest) {
-  exact(manifest, ['schema', 'mode', 'provenance', 'inputs', 'actionKey', 'coverage']);
+export function validateManifest(value: unknown): ActionManifest {
+  exact(value, ['schema', 'mode', 'provenance', 'inputs', 'actionKey', 'coverage']);
+  const manifest = value as ActionManifest;
   requireThat(manifest.schema === schema && manifest.mode === 'report-only', 'Unknown manifest schema/mode');
   exact(manifest.provenance, ['sourceRevision']);
   requireThat(manifest.provenance.sourceRevision === null || /^[a-f0-9]{40}$/.test(manifest.provenance.sourceRevision), 'Invalid provenance revision');
@@ -278,8 +313,8 @@ export function validateManifest(manifest) {
     requireThat(command.stdin === null || typeof command.stdin === 'string', 'Invalid stdin');
   }
   exact(inputs.generated, ['pin', 'imports', 'theorems', 'typedClaims', 'axiomCommands']);
-  for (const key of ['pin', 'typedClaims']) requireThat(inputs.generated[key] === null || typeof inputs.generated[key] === 'string', 'Invalid generated source');
-  for (const key of ['imports', 'theorems']) { requireThat(Array.isArray(inputs.generated[key]), 'Invalid generated inventory'); inputs.generated[key].forEach(string); }
+  for (const key of ['pin', 'typedClaims'] as const) requireThat(inputs.generated[key] === null || typeof inputs.generated[key] === 'string', 'Invalid generated source');
+  for (const key of ['imports', 'theorems'] as const) { requireThat(Array.isArray(inputs.generated[key]), 'Invalid generated inventory'); inputs.generated[key].forEach(string); }
   string(inputs.generated.axiomCommands);
   requireThat(manifest.actionKey === keyForInputs(inputs), 'Action key mismatch');
   return manifest;
@@ -287,23 +322,40 @@ export function validateManifest(manifest) {
 
 // Text manifests must use this one unambiguous JSON encoding. This also rejects
 // duplicate keys, invalid UTF-8, BOMs and lossy JSON numbers before comparison.
-export function serializeManifest(manifest) { validateManifest(manifest); return `${encode(manifest)}\n`; }
-export function parseManifest(bytes) {
+export function serializeManifest(manifest: unknown): string { validateManifest(manifest); return `${encode(manifest)}\n`; }
+export function parseManifest(bytes: Buffer | string): ActionManifest {
   const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : string(bytes);
   const manifest = JSON.parse(text);
   requireThat(Buffer.from(text).equals(Buffer.from(bytes)) && text === `${encode(manifest)}\n`, 'Noncanonical or ambiguous manifest JSON');
   return validateManifest(manifest);
 }
-export function compareManifests(left, right) {
-  try { validateManifest(left); validateManifest(right); }
-  catch (error) { return { status: 'unknown', eligibleForReuse: false, inputEquality: 'unknown', changes: [], reasons: [error.message] }; }
-  const changes = [];
-  for (const field of Object.keys(left.inputs).sort(compareText)) {
-    const a = normalized(left.inputs)[field], b = normalized(right.inputs)[field];
-    if (encode(a) !== encode(b)) {
+type ManifestChange = {
+  field: 'files' | 'environment'; name: string; change: 'added' | 'removed' | 'changed';
+} | {
+  field: Exclude<keyof ActionInputs, 'files' | 'environment'>; change: 'changed';
+};
+type ManifestComparison = {
+  status: 'unknown';
+  eligibleForReuse: false;
+  inputEquality: 'unknown' | 'equal' | 'changed';
+  changes: ManifestChange[];
+  reasons: string[];
+  provenanceChanged?: boolean;
+};
+export function compareManifests(leftInput: unknown, rightInput: unknown): ManifestComparison {
+  let left: ActionManifest;
+  let right: ActionManifest;
+  try { left = validateManifest(leftInput); right = validateManifest(rightInput); }
+  catch (error) { return { status: 'unknown', eligibleForReuse: false, inputEquality: 'unknown', changes: [], reasons: [(error as Error).message] }; }
+  const changes: ManifestChange[] = [];
+  const original = normalized(left.inputs), successor = normalized(right.inputs);
+  for (const field of (Object.keys(left.inputs) as (keyof ActionInputs)[]).sort(compareText)) {
+    if (encode(original[field]) !== encode(successor[field])) {
       if (field === 'files' || field === 'environment') {
-        const key = field === 'files' ? 'path' : 'name';
-        const previous = new Map(a.map(entry => [entry[key], entry])), current = new Map(b.map(entry => [entry[key], entry]));
+        const previous = field === 'files' ? new Map(original.files.map(entry => [entry.path, entry]))
+          : new Map(original.environment.map(entry => [entry.name, entry]));
+        const current = field === 'files' ? new Map(successor.files.map(entry => [entry.path, entry]))
+          : new Map(successor.environment.map(entry => [entry.name, entry]));
         for (const name of [...new Set([...previous.keys(), ...current.keys()])].sort(compareText)) {
           if (encode(previous.get(name) ?? null) !== encode(current.get(name) ?? null)) changes.push({ field, name,
             change: !previous.has(name) ? 'added' : !current.has(name) ? 'removed' : 'changed' });
@@ -326,7 +378,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       process.stdout.write(serializeManifest(inventoryAction({ root, sourceRevision: args[1] ?? null })));
     } else throw new Error('Use inventory [--source-sha SHA] or compare LEFT.json RIGHT.json');
   } catch (error) {
-    process.stdout.write(`${encode({ status: 'unknown', eligibleForReuse: false, error: error.message })}\n`);
+    process.stdout.write(`${encode({ status: 'unknown', eligibleForReuse: false, error: (error as Error).message })}\n`);
     process.exitCode = 1;
   }
 }

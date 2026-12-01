@@ -9,25 +9,45 @@ import {fixedJsAction} from './fixed-js-scope.mjs';
 import {logicalMutationNamesByPart as mutationNamesByPart} from './proof-parts.mjs';
 import {logicalMutationPart as mutationPart} from './mutation-parts.mjs';
 import {variants} from './mutation-registry.mjs';
-import {applyMutation} from './sites.mjs';
+import {applyMutation, type MutationVariant} from './sites.mjs';
 import {hash} from './inventory.mjs';
 import {registry} from './registry.mjs';
 import {compareSemantics} from './evidence.mjs';
 import {readExecutionFiles, validateExecutionOriginal, validateRequestedProgram} from './execution-original.mjs';
 
+import type {Case} from './engine.mjs';
+import type {PipelineExecution, PipelineReceipt} from './execute.mjs';
+import type {CampaignAnchor, CampaignReport} from './mutations.mjs';
+
+type Observation = PipelineReceipt['cases'][number]['observation'];
+type Regression = {name: string; testCase: Case; anchor: CampaignAnchor};
+type CaseResult = CampaignReport['results'][number];
+type FixedJsResult = Pick<CaseResult, 'owner' | 'name' | 'site' | 'originalDigest' | 'mutatedDigest' |
+  'source' | 'anchor' | 'original' | 'minimal' | 'localMinimal' | 'killed' | 'executions' |
+  'replay' | 'healthyExecutions' | 'healthy' | 'postRestore'>;
+export type FixedJsReport = Pick<CampaignReport, 'version' | 'action' | 'reuseAuthorized' | 'part' | 'revision' |
+  'decision' | 'mode' | 'seed' | 'explorationTarget' | 'source' | 'workspaces' | 'restorationOwner' |
+  'closure' | 'toolchain'> & {results: readonly FixedJsResult[]};
+type ExecutionFiles = ReturnType<typeof readExecutionFiles>;
+export type FixedJsContext = {source: FixedJsReport['source']; revision: string; readSource(path: string): Buffer | string};
+type ScientificResult = Pick<FixedJsResult, 'name' | 'site' | 'originalDigest' | 'mutatedDigest' | 'anchor'> & {
+  testCase: Case; phases: {phase: string; observed: Omit<Observation, 'id'>}[];
+};
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const digest = value => hash(JSON.stringify(value));
-export function fixedJsExecutions(report) {
+const digest = (value: unknown): string => hash(JSON.stringify(value));
+export function fixedJsExecutions(report: Pick<FixedJsReport, 'results'>): PipelineExecution[] {
   return report.results.flatMap(result => [...result.executions, ...result.healthyExecutions, ...result.postRestore.executions]);
 }
-export function readFixedJsFiles(directory, report) { return readExecutionFiles(directory, fixedJsExecutions(report)); }
+export function readFixedJsFiles(directory: string, report: Pick<FixedJsReport, 'results'>): ExecutionFiles { return readExecutionFiles(directory, fixedJsExecutions(report)); }
 
-function exactOwner(value) {
+function exactOwner(value: FixedJsReport['restorationOwner']): void {
   assert.deepEqual(Object.keys(value ?? {}).sort(), ['id', 'root'], 'Missing exact workspace owner');
   assert(typeof value.id === 'string' && value.id.length && typeof value.root === 'string' && value.root.length);
 }
 
-export function validateFixedJsReport({report, source, files, readSource, revision}) {
+export function validateFixedJsReport({report, source, files, readSource, revision}:
+  FixedJsContext & {report: FixedJsReport; files: ExecutionFiles}): true {
   assert.equal(report.version, 'actql-pipeline-fixed-js-campaign/0.1');
   assert.deepEqual(report.action, fixedJsAction); assert.equal(report.reuseAuthorized, false);
   assert.deepEqual(report.part, mutationPart(fixedJsAction.part));
@@ -43,13 +63,13 @@ export function validateFixedJsReport({report, source, files, readSource, revisi
   assert.equal(restored.root, mutable.root, 'Restoration moved to a clean build root');
   assert.notEqual(restored.id, mutable.id, 'Restoration reused mutated owner');
   assert.notEqual(restored.id, pristine.id, 'Restoration borrowed pristine owner');
-  assert.deepEqual(report.toolchain, JSON.parse(readSource('toolchain.json')), 'Wrong pinned campaign toolchain');
-  const regressions = JSON.parse(readSource('proofs/relation-pipeline/regressions.json'));
+  assert.deepEqual(report.toolchain, JSON.parse(readSource('toolchain.json').toString()), 'Wrong pinned campaign toolchain');
+  const regressions: Regression[] = JSON.parse(readSource('proofs/relation-pipeline/regressions.json').toString());
   const names = mutationNamesByPart[fixedJsAction.part];
   assert.deepEqual(report.results.map(result => result.name), names, 'Missing or replaced independent mutation');
-  const receiptPaths = new Set(), observationIds = new Set();
+  const receiptPaths = new Set<string>(), observationIds = new Set<string>();
   for (const result of report.results) {
-    const variant = variants.find(entry => entry.name === result.name);
+    const variant: MutationVariant<CampaignAnchor, Observation> = variants.find(entry => entry.name === result.name)!;
     const minima = regressions.filter(entry => entry.name === result.name); assert.equal(minima.length, 1);
     const fixed = minima[0]; assert(variant.eligible(fixed.testCase));
     assert.equal(result.owner, fixedJsAction.part); assert.equal(result.site, variant.path);
@@ -66,7 +86,7 @@ export function validateFixedJsReport({report, source, files, readSource, revisi
       ['mutated', result.executions, result.replay, mutable, 'mutable', changed, false],
       ['pristine', result.healthyExecutions, result.healthy, pristine, 'pristine', source, true],
       ['post-restore', result.postRestore?.executions, result.postRestore?.observations, restored, 'mutable', source, true],
-    ]) {
+    ] as const) {
       assert.equal(executions?.length, 1, `Missing or extra ${phase} execution`);
       assert.deepEqual(Object.keys(observations ?? {}), ['js'], `Wrong ${phase} target`);
       const execution = executions[0], run = execution.receipt;
@@ -88,17 +108,17 @@ export function validateFixedJsReport({report, source, files, readSource, revisi
   return true;
 }
 
-export function fixedJsScientificObservation(report) {
+export function fixedJsScientificObservation(report: Pick<FixedJsReport, 'results'>): ScientificResult[] {
   return report.results.map(result => ({name: result.name, site: result.site, originalDigest: result.originalDigest,
     mutatedDigest: result.mutatedDigest, anchor: result.anchor, testCase: result.minimal,
     phases: fixedJsAction.phases.map((phase, index) => {
-      const observed = [result.replay, result.healthy, result.postRestore.observations][index].js;
+      const observed = [result.replay, result.healthy, result.postRestore.observations][index].js!;
       const {id, ...science} = observed; assert(typeof id === 'string' && id.length);
       return {phase, observed: science};
     })}));
 }
 
-export async function replayFixedJs(revision) {
+export async function replayFixedJs(revision: string): Promise<CampaignReport> {
   const {runMutations} = await import('./mutations.mjs');
   const reports = await runMutations({profile: 'local-fixed-js', mode: 'fixed', partId: fixedJsAction.part, revision});
   assert.equal(reports.length, 1);
