@@ -14,7 +14,21 @@ import {nativeInstalledIngressSelection} from './test-native-cli-source-free-ins
 import {nativeCliReleaseInstallSelection} from './release-native-install.mjs';
 import {nativeInstalledSourceQueries} from './fixtures/native-file-source-queries.mjs';
 
-const workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
+type WorkflowStep = {name: string; id: string; if: string; uses: string; run: string;
+  with: Readonly<Record<string, string | number | boolean> & {path: string}>; env: NodeJS.ProcessEnv;
+  'continue-on-error'?: boolean; 'timeout-minutes'?: number};
+type WorkflowJob = {needs: string[]; if: string; steps: WorkflowStep[]; 'runs-on': string;
+  'timeout-minutes': string | number; 'continue-on-error'?: boolean;
+  permissions: Record<string, string>; outputs: Record<string, string>};
+type Workflow = {jobs: Record<string, WorkflowJob> & {
+  'native-cli-linux-local': WorkflowJob & {'timeout-minutes': string};
+  'native-cli-linux-local-installed': WorkflowJob & {'timeout-minutes': number};
+  'native-cli-linux-local-mock': WorkflowJob & {'timeout-minutes': number}};
+  on: {workflow_dispatch: {inputs: Record<string, {type: string; default: boolean}>}; schedule: {cron: string}[]}};
+type ManualSelection = {event?: string; inputs?: Record<string, boolean | undefined>;
+  repository?: {visibility: string; private: boolean}; result?: string; profile?: string; cancelled?: boolean};
+
+const workflow: Workflow = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 const job = workflow.jobs['native-cli-linux-local'];
 const installedJob = workflow.jobs['native-cli-linux-local-installed'];
 const mockJob = workflow.jobs['native-cli-linux-local-mock'];
@@ -39,9 +53,9 @@ test('manual shared Remote qualification selects only the existing Linux produce
   const input = 'native_shared_remote_linux';
   assert.equal(workflow.on.workflow_dispatch.inputs[input].type, 'boolean');
   assert.equal(workflow.on.workflow_dispatch.inputs[input].default, false);
-  const evaluate = (value, {event = 'workflow_dispatch', inputs = {[input]: true},
+  const evaluate = (value: string, {event = 'workflow_dispatch', inputs = {[input]: true},
     repository = {visibility: 'public', private: false}, result = 'skipped',
-    profile, cancelled = false} = {}) => runInNewContext(
+    profile, cancelled = false}: ManualSelection = {}) => runInNewContext(
     value.replace(/^\$\{\{\s*|\s*\}\}$/gu, '')
       .replace(/needs\.([a-z][a-z0-9-]*)/gu, (_, name) => `needs[${JSON.stringify(name)}]`),
     {github: {event_name: event, event: {repository}}, inputs,
@@ -63,10 +77,10 @@ test('manual shared Remote qualification selects only the existing Linux produce
   for (const option of [{...ordinary, profile: 'draft'}, {...ordinary, result: 'failure'}])
     assert.equal(evaluate(job.if, option), false);
 
-  const prep = job.steps.find(step => step.run?.includes('prepare-native-resident-http-component.py'));
-  const produce = job.steps.find(step => step.run?.includes('produce-native-cli-linux-local.mjs'));
-  const pack = job.steps.find(step => step.id === 'local_cohort');
-  const consumer = job.steps.find(step => step.run?.includes('test-native-cli-release-install.mjs'));
+  const prep = job.steps.find(step => step.run?.includes('prepare-native-resident-http-component.py'))!;
+  const produce = job.steps.find(step => step.run?.includes('produce-native-cli-linux-local.mjs'))!;
+  const pack = job.steps.find(step => step.id === 'local_cohort')!;
+  const consumer = job.steps.find(step => step.run?.includes('test-native-cli-release-install.mjs'))!;
   assert(job.steps.indexOf(prep) < job.steps.indexOf(produce));
   assert(job.steps.indexOf(pack) < job.steps.indexOf(consumer));
   assert.equal(prep['continue-on-error'], undefined);
@@ -138,14 +152,14 @@ test('Local CI finishes normal production and packaging before independent insta
     '--clang "$(realpath /usr/bin/clang-19)"', '--sqlite-archive', '--component-seconds 300', '--compile-seconds 1800']) {
     assert(command.includes(selected), selected);
   }
-  assert.equal(command.match(/--openssl-package-archive/gu).length, 2);
+  assert.equal(command.match(/--openssl-package-archive/gu)!.length, 2);
   assert(!command.includes('--system-header-root'), 'Normal Ubuntu headers need no implicit extra-root widening');
   assert(!commands.some(value => /\|\|\s*(?:true|node)|--ignore-scripts.*artifact/u.test(value)));
   for (const index of [producer, pack]) {
-    const step = job.steps.find(value => value.run === commands[index]);
+    const step = job.steps.find(value => value.run === commands[index])!;
     assert.equal(step.if, undefined); assert.equal(step['continue-on-error'], undefined);
   }
-  assert.equal(job.steps.find(value => value.run === commands[pack]).id, 'local_cohort');
+  assert.equal(job.steps.find(value => value.run === commands[pack])!.id, 'local_cohort');
 });
 
 test('installed Local acceptance consumes the successful producer independently of Mock acceptance', () => {
@@ -158,7 +172,7 @@ test('installed Local acceptance consumes the successful producer independently 
   assert.equal(classifyJob('native-cli-linux-local-installed').heavy, true);
   assert.equal(installedJob['continue-on-error'], undefined);
   assert(!installedJob.steps.some(step => /produce-native|native-cli-release|test-native-cli-mock-install/u.test(step.run ?? '')));
-  const consumer = installedJob.steps.find(step => step.run?.includes('node scripts/test-native-cli-source-free-install.mjs'));
+  const consumer = installedJob.steps.find(step => step.run?.includes('node scripts/test-native-cli-source-free-install.mjs'))!;
   assert(consumer);
   assert.equal(consumer.if, undefined);
   assert.equal(consumer['continue-on-error'], undefined);
@@ -172,7 +186,7 @@ test('installed Local acceptance consumes the successful producer independently 
     'scripts/test-native-cli-source-free-install.mjs',
     temp + '/native-cli-linux-local/release', '--require-model-terminal', '--require-dependent-model',
   ]);
-  const download = installedJob.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
+  const download = installedJob.steps.find(step => step.uses?.startsWith('actions/download-artifact@'))!;
   assert.deepEqual(download.with, {
     'artifact-ids': '${{ needs.native-cli-linux-local.outputs.artifact-id }}',
     path: '${{ runner.temp }}/native-cli-linux-local', 'merge-multiple': true,
@@ -205,17 +219,17 @@ test('Mock workflows require a fresh runner and the successful exact producer co
       'native-cli-linux-local': {result}}, {event: {repository: {visibility: 'public', private: false}}},
     {}, JSON.stringify), result === 'success');
   }
-  const setup = mockJob.steps.find(step => step.uses === './.github/actions/setup-toolchain');
+  const setup = mockJob.steps.find(step => step.uses === './.github/actions/setup-toolchain')!;
   assert.equal(setup.with.python, 'true');
   assert(mockJob.steps.some(step => step.uses === job.steps[0].uses && step.with['persist-credentials'] === false));
-  const download = mockJob.steps.find(step => step.uses?.startsWith('actions/download-artifact@'));
+  const download = mockJob.steps.find(step => step.uses?.startsWith('actions/download-artifact@'))!;
   assert.deepEqual(download.with, {
     'artifact-ids': '${{ needs.native-cli-linux-local.outputs.artifact-id }}',
     path: '${{ runner.temp }}/native-cli-linux-local', 'merge-multiple': true,
   });
   assert.match(download.uses, /@[a-f0-9]{40}$/u);
   assert.equal(download.if, undefined);
-  const upload = job.steps.find(step => step.id === 'local_evidence');
+  const upload = job.steps.find(step => step.id === 'local_evidence')!;
   assert(upload.uses.startsWith('actions/upload-artifact@'));
   assert.deepEqual(job.outputs, {
     'artifact-id': '${{ steps.local_evidence.outputs.artifact-id }}',
@@ -223,23 +237,23 @@ test('Mock workflows require a fresh runner and the successful exact producer co
     'artifact-run-attempt': '${{ github.run_attempt }}',
     'artifact-source-sha': '${{ github.sha }}',
   });
-  const authentication = mockJob.steps.find(step => step.run?.includes('inspect-native-approval-source'));
+  const authentication = mockJob.steps.find(step => step.run?.includes('inspect-native-approval-source'))!;
   assert.equal(mockJob.permissions.actions, 'read');
   assert.equal(authentication.env.PACKAGE_RUN_ID, '${{ github.run_id }}');
   assert.equal(authentication.env.PACKAGE_ARTIFACT_ID, '${{ needs.native-cli-linux-local.outputs.artifact-id }}');
   assert.equal(authentication.env.PACKAGE_PRODUCER_JOB, 'native-cli-linux-local');
   assert.equal(authentication.env.PACKAGE_EVENT_HEAD_SHA, '${{ github.event.pull_request.head.sha || github.sha }}');
   assert(authentication.run.includes('inspect-native-approval-producer'));
-  const functional = mockJob.steps.find(step => step.id === 'functional_profile');
+  const functional = mockJob.steps.find(step => step.id === 'functional_profile')!;
   assert(functional && functional['continue-on-error'] === undefined);
   assert(functional.run.includes('node scripts/test-native-cli-mock-install.mjs'));
   assert(functional.run.includes('"$RUNNER_TEMP/native-cli-linux-local/release"'));
   assert(!/--measure|--diagnos/u.test(functional.run), 'Keep the ordinary maximum-only smoke check');
-  const sharedFile = mockJob.steps.find(step => step.id === 'shared_file_mock');
+  const sharedFile = mockJob.steps.find(step => step.id === 'shared_file_mock')!;
   assert.equal(sharedFile.run, 'node scripts/test-native-cli-mock-install.mjs "$RUNNER_TEMP/native-cli-linux-local/release" --shared-file-mock');
   assert.equal(sharedFile['timeout-minutes'], 5);
   assert.equal(sharedFile['continue-on-error'], undefined);
-  const mock = mockJob.steps.find(step => step.run?.includes('node scripts/test-native-approval-performance.mjs'));
+  const mock = mockJob.steps.find(step => step.run?.includes('node scripts/test-native-approval-performance.mjs'))!;
   for (const argument of ['--normal "$RUNNER_TEMP/native-cli-linux-local/release"',
     '--binding "$RUNNER_TEMP/native-cli-linux-local/approval/source.json"',
     '--output "$RUNNER_TEMP/native-cli-linux-local/approval/assessment.json"', '--runner ubuntu-24.04'])
@@ -249,7 +263,7 @@ test('Mock workflows require a fresh runner and the successful exact producer co
   const weeklyMockSchedule = '17 0 * * 1';
   for (const [event, schedule] of [['pull_request'], ['workflow_dispatch'],
     ...workflow.on.schedule.map(({cron}) => ['schedule', cron])]) {
-    const selected = step => Function('github', 'return (' +
+    const selected = (step: WorkflowStep) => Function('github', 'return (' +
       step.if.replace(/^\$\{\{\s*|\s*\}\}$/gu, '') + ');')({event_name: event, event: {schedule}});
     assert.equal(selected(functional), schedule !== weeklyMockSchedule);
     assert.equal(selected(sharedFile), schedule !== weeklyMockSchedule);
@@ -281,7 +295,7 @@ test('Mock workflows require a fresh runner and the successful exact producer co
 
 test('exact Local artifact preflight refuses other attempts sources and missing or multiple IDs', () => {
   for (const consumer of [installedJob, mockJob]) {
-    const preflight = consumer.steps.find(step => step.env?.ARTIFACT_ID === '${{ needs.native-cli-linux-local.outputs.artifact-id }}');
+    const preflight = consumer.steps.find(step => step.env?.ARTIFACT_ID === '${{ needs.native-cli-linux-local.outputs.artifact-id }}')!;
     assert.deepEqual(preflight.env, {
       ARTIFACT_ID: '${{ needs.native-cli-linux-local.outputs.artifact-id }}',
       ARTIFACT_RUN_ID: '${{ needs.native-cli-linux-local.outputs.artifact-run-id }}',
@@ -293,7 +307,7 @@ test('exact Local artifact preflight refuses other attempts sources and missing 
     const original = {ARTIFACT_ID: '101', ARTIFACT_RUN_ID: '42', ARTIFACT_RUN_ATTEMPT: '3',
       ARTIFACT_SOURCE_SHA: 'a'.repeat(40), EXPECTED_RUN_ID: '42', EXPECTED_RUN_ATTEMPT: '3',
       EXPECTED_SOURCE_SHA: 'a'.repeat(40)};
-    const execute = changed => spawnSync('bash', ['-eo', 'pipefail', '-c', preflight.run],
+    const execute = (changed: NodeJS.ProcessEnv) => spawnSync('bash', ['-eo', 'pipefail', '-c', preflight.run],
       {encoding: 'utf8', timeout: 3000, env: {...process.env, ...original, ...changed}});
     assert.equal(execute({}).status, 0);
     for (const changed of [{ARTIFACT_ID: ''}, {ARTIFACT_ID: '0'}, {ARTIFACT_ID: '101,102'},
@@ -308,7 +322,7 @@ test('exact Local artifact preflight refuses other attempts sources and missing 
 });
 
 test('Native aggregate rejects a failed missing or skipped independent Local consumer', () => {
-  const step = workflow.jobs.native.steps.find(step => step.run);
+  const step = workflow.jobs.native.steps.find(step => step.run)!;
   const consumers = {INSTALLED_RESULT: 'native-cli-linux-local-installed', MOCK_RESULT: 'native-cli-linux-local-mock'};
   for (const [key, name] of Object.entries(consumers)) {
     assert.equal(step.env[key], '${{ needs.' + name + '.result }}');
@@ -325,7 +339,7 @@ test('Native aggregate rejects a failed missing or skipped independent Local con
 });
 
 test('required Native producer also executes all real allocator cases with original prepared inputs', () => {
-  const selected = job.steps.find(step => step.name === 'Require actual bounded Crypto allocator conformance');
+  const selected = job.steps.find(step => step.name === 'Require actual bounded Crypto allocator conformance')!;
   assert(selected);
   assert.equal(selected['timeout-minutes'], 3);
   assert.equal(selected['continue-on-error'], undefined);
@@ -337,7 +351,7 @@ test('required Native producer also executes all real allocator cases with origi
   assert(!selected.run.includes('--openssl-prefix'), 'Hosted execution uses the original producer, never a host fallback');
   const cohort = job.steps.findIndex(step => step.id === 'local_cohort');
   assert(job.steps.indexOf(selected) > cohort);
-  const retained = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const retained = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
   assert(retained.with.path.includes('/crypto-allocator/summary.json'));
   assert(!retained.with.path.includes('/crypto-allocator/**'), 'Retain safe numeric reports, not whole test backing');
   const cases = spawnSync('python3', ['-c', `
@@ -368,12 +382,12 @@ print(json.dumps(list(module.MODES)))
 });
 
 test('CI downloads original hash-bounded archives and retains exact production and failure receipts', () => {
-  const download = job.steps.find(step => step.name === 'Retain exact official component archives').run;
+  const download = job.steps.find(step => step.name === 'Retain exact official component archives')!.run;
   for (const text of ['sqlite-component/source.json', 'crypto-component/source.json',
     "response.read(original['bytes'] + 1)", "hashlib.sha256(data).hexdigest() == original['sha256']",
     ".open('xb')"]) assert(download.includes(text), text);
   assert(download.includes("crypto['license']['package']"));
-  const retain = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const retain = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
   assert.equal(retain.if, 'always()');
   for (const path of ['sqlite/process-producer.json', 'crypto/producer.json', 'recipe/',
     'artifact/artifact.json', 'native-producer/build.json', 'release/release.json']) {
@@ -381,12 +395,12 @@ test('CI downloads original hash-bounded archives and retains exact production a
   }
   assert(!retain.with.path.includes('mock-install-'), 'Mock evidence belongs to its independent job');
   assert(!retain.with.path.includes('source-free-install-'), 'Installed evidence belongs to its independent job');
-  const installedRetain = installedJob.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const installedRetain = installedJob.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
   assert.equal(installedRetain.if, 'always()');
   assert.equal(installedRetain.with.name, 'native-cli-linux-local-installed-${{ github.run_id }}-${{ github.run_attempt }}');
   assert(installedRetain.with.path.includes('/release/source-free-install-*.json'));
   assert(installedRetain.with.path.includes('/release/source-free-observed-*.json'));
-  const mockRetain = mockJob.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'));
+  const mockRetain = mockJob.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))!;
   assert.equal(mockRetain.if, 'always()');
   assert.equal(mockRetain.with.name, 'native-cli-linux-local-mock-${{ github.run_id }}-${{ github.run_attempt }}');
   const paths = new Set(mockRetain.with.path.trim().split('\n'));
@@ -404,7 +418,7 @@ test('CI downloads original hash-bounded archives and retains exact production a
 });
 
 test('CI pinned component downloader keeps bounded reset and gateway retries and original refusals', () => {
-  const command = job.steps.find(step => step.name === 'Retain exact official component archives').run;
+  const command = job.steps.find(step => step.name === 'Retain exact official component archives')!.run;
   const inline = command.match(/^python3 - <<'PY'\n([\s\S]+)\nPY\n?$/u);
   assert(inline, 'Exercise the actual workflow caller, not a duplicate downloader');
   const fixture = fileURLToPath(new URL('./fixtures/native-component-archive-retry.py', import.meta.url));
@@ -440,7 +454,7 @@ test('mandatory Local installation retains ingress controls on its actual instal
 });
 
 
-const compilerStep = job.steps.find(step => step.name === 'Install selected Linux compiler');
+const compilerStep = job.steps.find(step => step.name === 'Install selected Linux compiler')!;
 const compilerCommands = readFileSync(new URL('./ci-install-linux-clang.sh', import.meta.url), 'utf8');
 
 test('selected Linux compiler acquisition keeps official signed sources and finite transport bounds', () => {
@@ -461,7 +475,8 @@ test('selected Linux compiler acquisition keeps official signed sources and fini
 
 // Exercise only the selected shell control flow. No APT, network, compiler or
 // system repository is invoked; the absolute paths use private fixtures.
-function compilerAcquisitionControl(failure, {closedDiagnostic = false, args = []} = {}) {
+function compilerAcquisitionControl(failure: string, {closedDiagnostic = false, args = []}:
+  {closedDiagnostic?: boolean; args?: readonly string[]} = {}) {
   const root = mkdtempSync(join(tmpdir(), 'actql-compiler-acquisition-'));
   try {
     const bin = join(root, 'bin'), mirror = join(root, 'apt-mirrors.txt');
@@ -521,7 +536,7 @@ test('compiler acquisition fails closed on update, fetch and missing selected ex
     ['update', 100, 1, 'update-ubuntu-index'],
     ['install', 100, 2, 'install-clang'],
     ['missing', 1, 2, 'verify-selected-clang'],
-  ]) {
+  ] as const) {
     const result = compilerAcquisitionControl(failure);
     assert.equal(result.status, code, failure);
     assert.equal(result.calls.length, calls, failure);

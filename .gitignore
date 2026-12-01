@@ -7839,3 +7839,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/historical-pipeline-fixture.d.mts
 /scripts/real-cross-connector-fixtures.test.mjs
 /scripts/real-cross-connector-fixtures.test.d.mts
+/scripts/native-cli-linux-local-ci.test.mjs
+/scripts/native-cli-linux-local-ci.test.d.mts
