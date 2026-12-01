@@ -3,12 +3,49 @@ import { readFileSync } from 'node:fs';
 import { hash } from '../../inventory.mjs';
 import { fieldLayout } from '../backing/native-extent.mjs';
 import {reviewedFunction, checkConstructionSourceReview} from './provider-construction-source-review.mjs';
+import type {ConstructionProfile, ConstructionReviewResult, ConstructionSourceReader} from './provider-construction-source-review.mjs';
+import type {inspectScalarCode} from './provider-callback-code.mjs';
+
+type SourceField = {name: string; type: string};
+type Provider = {name: string; path: string; binding: string; sourceDigest?: string};
+type CurrentProfile = {version: string; providers: Provider[]; scope: string;
+  providerRecord: {path: string; name: string; fields: SourceField[]};
+  selectionFactory: {path: string; name: string};
+  bounds: {candidateArraySlots: number; providerRecords: number};
+  startExtension: {numericCandidateOrdinals: number[]; numericPayloadReferences: number; declaration: string}};
+type RetainedProfile = ConstructionProfile & {providers: Provider[]};
+type CurrentReview = Omit<ConstructionReviewResult, 'reviewDigest' | 'previousReviewedRecipeDigest' |
+  'historicalRecipeDigest' | 'reviewedGeneratedRevision'> & {
+  recordFieldCount: number; fields: SourceField[];
+  constructors: {name: string; callbacks: number; borrowedParameters: number}[];
+  numericCandidateOrdinals: number[];
+};
+type Bound = {subject: string; sourceReview: CurrentReview | ConstructionReviewResult;
+  providerCount: number; recordBytes: number; callbackBytes: number; callbackCount: number;
+  recordFieldCount: number; candidateContainerBytes: number; defaultFamilyBytes: number;
+  numericStartExtensions: number; numericStartExtensionBytes: number; bytes: number;
+  layoutRevision: string; modelPrefixTuple: {included: boolean; reason: string}; unit: string;
+  premises: string[]; unresolved: string[]; completeConstructorByteCorrespondence: false;
+  completeParentUpper: false; completePipelineUpper: false};
+type Fact = {kind: string; providerRecordFields?: number; providers: number; arraySlots: number;
+  records: number; callbacks: number; defaultArrays: number; unclassifiedCaptures: number;
+  numericStartExtensions?: number; numericStartExtensionBytes?: number; indexedBytes: number;
+  scalarDynamicCallbacks: number};
+type ScalarFact = Parameters<typeof inspectScalarCode>[0][number];
+type InspectOptions = {retained?: boolean};
+type IndexedEvidence = {recipe: Bound; observations: number; maxObservedIndexedBytes: number;
+  scalarPayloadBytesObserved: false; completeConstructorByteCorrespondence: false;
+  scope: string; completeParentUpper: false; completePipelineUpper: false};
+type PointEvidence = IndexedEvidence & {pointRequestedBytesEstablished: true; maxPointRequestedBytes: number;
+  points: {observationDigest: string; indexedRequestedBytes: number; scalarRequestedBytes: number;
+    pointRequestedBytes: number; scalarAllocationIdentities: string[]}[];
+  pointEvidence: string; unresolved: string[]; completeConstructorLifetimeUpper: false};
 const profileBytes = readFileSync(new URL('./provider-construction-current.json', import.meta.url));
-const profile = JSON.parse(profileBytes);
+const profile = JSON.parse(profileBytes as unknown as string) as CurrentProfile;
 // Attributes belong to the declaration even across a documentation marker.
 // Skip comments/quoted contents while locating only the attached #name(args)
 // or #name headers; this does not traverse callback or runtime callees.
-function currentDeclarationAttributes(source, start) {
+function currentDeclarationAttributes(source: string, start: number) {
   const tokens = [...source.slice(0, start).matchAll(
     /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])'|\/\/[^\n]*|\/\*[\s\S]*?\*\/|#[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*|\S/gu,
   )].filter(token => !token[0].startsWith('//') && !token[0].startsWith('/*'));
@@ -35,14 +72,14 @@ function currentDeclarationAttributes(source, start) {
 }
 // Canonical MoonBit top-level declarations end with an unindented brace.
 // Exclude trailing module comments and subsequent helpers from this boundary.
-export function currentFactoryDeclaration(source, name) {
+export function currentFactoryDeclaration(source: string, name: string): string {
   const declaration = reviewedFunction(source, name);
   const end = declaration.indexOf('\n}');
   assert(end >= 0, `Missing complete factory ${name}`);
   return currentDeclarationAttributes(source, source.indexOf(declaration)) +
     declaration.slice(0, end + 2);
 }
-export function currentProviderRecordDeclaration(source, name) {
+export function currentProviderRecordDeclaration(source: string, name: string): string {
   assert.equal(name, 'ManagedProvider');
   const declarations = [...source.matchAll(/^struct ManagedProvider \{/gm)];
   assert.equal(declarations.length, 1, 'Changed current ManagedProvider declaration');
@@ -51,21 +88,21 @@ export function currentProviderRecordDeclaration(source, name) {
   assert(end >= 0, 'Missing complete ManagedProvider declaration');
   return currentDeclarationAttributes(source, start) + source.slice(start, end + 2);
 }
-export function providerConstructionBound(read) {
+export function providerConstructionBound(read: ConstructionSourceReader): Bound {
   return constructionBound(read, false);
 }
-export function retainedProviderConstructionBound(read) {
+export function retainedProviderConstructionBound(read: ConstructionSourceReader): Bound {
   return constructionBound(read, true);
 }
-function constructionBound(read, retained) {
+function constructionBound(read: ConstructionSourceReader, retained: boolean): Bound {
   assert.equal(profile.version, 'actql-native-provider-construction/0.1');
   const retainedProfile = retained ? JSON.parse(read(
-    'proofs/relation-pipeline/capacity/parent-control/provider-construction.json')) : undefined;
+    'proofs/relation-pipeline/capacity/parent-control/provider-construction.json') as string) as RetainedProfile : undefined;
   // The current census binds current complete sources directly. Archived
   // reverse deltas qualify only their retained observations and layouts.
-  const sourceReview = retained ? checkConstructionSourceReview(retainedProfile, read)
+  const sourceReview = retained ? checkConstructionSourceReview(retainedProfile!, read)
     : checkCurrentConstructionSources(read);
-  const sourceProfile = retained ? retainedProfile : profile;
+  const sourceProfile = retained ? retainedProfile! : profile;
   if (!retained) {
     const managed = read('src/connectors/local/managed_provider.mbt').toString();
     for (const name of ['managed_provider_with_inputs', 'managed_provider_with_numeric']) {
@@ -102,7 +139,7 @@ function constructionBound(read, retained) {
     'Unreviewed provider candidate inventory');
   assert.deepEqual(profile.bounds, { providerRecords: 11, callbacksPerProvider: 4,
     callbackReferenceCaptures: 3, defaultFamilyArrays: 1, candidateArraySlots: 11 });
-  const recordFieldCount = retained ? 4 : sourceReview.recordFieldCount;
+  const recordFieldCount = retained ? 4 : (sourceReview as CurrentReview).recordFieldCount;
   const record = 8 + fieldLayout(Array(recordFieldCount).fill('ref')).payloadBytes;
   // One code pointer and at most three captures. It has pointer width but is
   // not a GC reference. Noncapturing callbacks can be static, contributing zero
@@ -111,7 +148,7 @@ function constructionBound(read, retained) {
   const candidates = 24 + 8 + 8 * profile.bounds.candidateArraySlots;
   const family = 24; // Array owner; its zero-length backing is process-static.
   const componentBytes = profile.bounds.providerRecords * (record + 4 * callback) + candidates + family;
-  const numericStartExtensions = retained ? 0 : sourceReview.numericCandidateOrdinals.length;
+  const numericStartExtensions = retained ? 0 : (sourceReview as CurrentReview).numericCandidateOrdinals.length;
   // The pinned Native tagged value owns a header and one callback reference.
   // Its callback is already in the existing identity union.
   const numericStartExtensionBytes = numericStartExtensions *
@@ -141,22 +178,22 @@ function constructionBound(read, retained) {
 // This parser accounts for construction structure only. Callback bodies are
 // deferred execution and are authenticated by the compiled input and actual
 // lifecycle checks, rather than a second private-source version ledger.
-const cleanConstruction = source => source.replace(/\/\/[^\n]*/gu, '')
+const cleanConstruction = (source: string) => source.replace(/\/\/[^\n]*/gu, '')
   .replace(/\/\*[\s\S]*?\*\//gu, '').replace(/"(?:\\.|[^"\\])*"/gu, '""');
-function splitConstruction(source) {
-  const parts = []; let start = 0; const stack = [];
+function splitConstruction(source: string) {
+  const parts = []; let start = 0; const stack: string[] = [];
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     if ('([{'.includes(c)) stack.push(c);
     else if (')]}'.includes(c)) {
-      assert.equal(stack.pop(), {')':'(', ']':'[', '}':'{'}[c], 'Unbalanced construction syntax');
+      assert.equal(stack.pop(), {')':'(', ']':'[', '}':'{'}[c as ')' | ']' | '}'], 'Unbalanced construction syntax');
     } else if (c === ',' && stack.length === 0) {parts.push(source.slice(start, i).trim()); start = i + 1;}
   }
   assert.equal(stack.length, 0, 'Unbalanced construction syntax');
   if (source.slice(start).trim()) parts.push(source.slice(start).trim());
   return parts;
 }
-function constructionBody(source, name) {
+function constructionBody(source: string, name: string) {
   const declaration = cleanConstruction(currentFactoryDeclaration(source, name)).trim();
   assert(!declaration.startsWith('#'), name.startsWith('managed_provider')
     ? `Changed current candidate construction wrapper representation ${name}`
@@ -166,7 +203,7 @@ function constructionBody(source, name) {
   return {header: declaration.slice(0, bodyStart).replace(/\s+/gu, ' '),
     body: declaration.slice(bodyStart + 2, -1).trim()};
 }
-function checkCurrentConstructionSources(read) {
+function checkCurrentConstructionSources(read: ConstructionSourceReader): CurrentReview {
   const recipe = read('proofs/relation-pipeline/capacity/parent-control/provider-construction-current.json');
   assert.equal(recipe.toString(), profileBytes.toString(), 'Changed current constructor recipe');
   const managed = read(profile.providerRecord.path).toString();
@@ -207,7 +244,7 @@ function checkCurrentConstructionSources(read) {
     const entries = splitConstruction(body.slice(1, -1));
     assert.deepEqual(entries.map(entry => entry.match(/^\w+/u)?.[0]), fields.map(field => field.name),
       'Changed current candidate construction wrapper fields');
-    const slots = Object.fromEntries(entries.map(entry => [entry.match(/^\w+/u)[0], entry]));
+    const slots = Object.fromEntries(entries.map(entry => [entry.match(/^\w+/u)![0], entry]));
     assert.equal(slots.accepts, 'accepts', 'Changed current candidate construction wrapper accepts');
     assert.equal(slots.capacity, 'capacity', 'Changed current candidate construction wrapper capacity');
     if (name === 'managed_provider_with_inputs') assert.equal(slots.start, 'start', 'Changed current candidate construction wrapper start');
@@ -252,7 +289,8 @@ function checkCurrentConstructionSources(read) {
 // Compose only the independently audited generated-code result with the exact
 // indexed census from that execution. This establishes a finite point union;
 // neither the structural envelope nor an equal maximum authenticates a point.
-export function inspectProviderConstructionPoint(facts, code, read, target, options = {}) {
+export function inspectProviderConstructionPoint(facts: readonly (Fact & ScalarFact)[], code: ReturnType<typeof inspectScalarCode>,
+  read: ConstructionSourceReader, target: string, options: InspectOptions = {}): PointEvidence {
   const indexed = inspectProviderConstruction(facts, read, target, options);
   assert.equal(code.scalarAllocationRequestsEstablished, true, 'Missing audited scalar allocation requests');
   assert.equal(code.scalarPayloadBytesMeasured, false, 'Scalar code evidence is not a payload measurement');
@@ -294,7 +332,8 @@ export function inspectProviderConstructionPoint(facts, code, read, target, opti
     completeConstructorLifetimeUpper: false};
 }
 
-export function inspectProviderConstruction(facts, read, target, {retained = false} = {}) {
+export function inspectProviderConstruction(facts: readonly Fact[], read: ConstructionSourceReader, target: string,
+  {retained = false}: InspectOptions = {}): IndexedEvidence {
   assert.equal(target, 'native', 'Provider construction ABI is native only');
   const bound = retained ? retainedProviderConstructionBound(read) : providerConstructionBound(read);
   assert(facts.length > 0, 'Missing real eleven-provider constructor observation');

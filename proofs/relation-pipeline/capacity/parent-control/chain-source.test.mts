@@ -7,7 +7,7 @@ import {reviewedFunction} from './provider-construction-source-review.mjs';
 import {currentOverlay} from './current-overlay.mjs';
 import {parentStartupLayout} from '../backing/parent-layout.mjs';
 const source=readFileSync(new URL('../../../../src/connectors/local/selected_relation_provider.mbt',import.meta.url),'utf8');
-const read=p=>readFileSync(new URL('../../../../'+p,import.meta.url));
+const read=(p: string)=>readFileSync(new URL('../../../../'+p,import.meta.url));
 test('current aggregated state and both retained preparation cursors are independently typed',()=>{
   const census=checkChainCensus(read);
   assert.deepEqual(census.chainReferences,['used','cancelled','terminal','reclaimed','cleanup_index']);
@@ -18,7 +18,7 @@ test('current aggregated state and both retained preparation cursors are indepen
 });
 test('current selected context explicitly retains the adopted Calendar ceiling field',()=>{
   const census=checkChainCensus(read);
-  const state=census.sourceFields.find(entry=>entry.struct==='GeneratedSequence');
+  const state=census.sourceFields.find(entry=>entry.struct==='GeneratedSequence')!;
   assert.deepEqual(state.fields.find(field=>field.name==='calendar_output_ceilings'),
     {name:'calendar_output_ceilings',type:'Array[(Int, Int64)]'});
 });
@@ -100,7 +100,7 @@ test('current advance borrows its byte limit only through start-next ownership',
 
 test('current provider census retains the original optional Infer prefix recipe', () => {
   const census = checkChainCensus(read);
-  const provider = census.sourceFields.find(entry => entry.struct === 'ManagedProvider');
+  const provider = census.sourceFields.find(entry => entry.struct === 'ManagedProvider')!;
   assert.deepEqual(provider.fields.map(field => field.name),
     ['accepts', 'capacity', 'bounded_relation_capacity', 'start', 'start_extension', 'infer_relation_prefix']);
   const path = 'src/connectors/local/managed_provider.mbt';
@@ -113,7 +113,7 @@ test('current provider census retains the original optional Infer prefix recipe'
 
 test('current Native observer binds all eight execution slots and separate continuation', () => {
   const fields=checkChainCensus(read).sourceFields
-    .find(entry=>entry.struct==='ManagedProviderExecution').fields;
+    .find(entry=>entry.struct==='ManagedProviderExecution')!.fields;
   assert.deepEqual(fields.at(-2),{name:'retained_completion',type:'(() -> Bool)?'});
   assert.deepEqual(fields.at(-1),{name:'cleanup_continuation',type:'(() -> Int64)?'});
   const reader=readFileSync(new URL('./current-reader.c',import.meta.url),'utf8');
@@ -122,7 +122,7 @@ test('current Native observer binds all eight execution slots and separate conti
   assert.equal(Number(shape[1]),fields.length*2);
   assert.equal(Number(shape[2]),fields.length);
   const references=reader.match(/for\(int i=0;i<(\d+);i\+\+\)assert\(s\[2\+i\]/);
-  assert.equal(Number(references[1]),fields.length);
+  assert.equal(Number(references![1]),fields.length);
   assert(reader.includes('current_record(j,current_pointer(parent,56))'));
   assert(reader.includes('assert(current_pointer(parent,48)==NULL);'));
   // Preserve the retained conditional arithmetic, without using it to size
@@ -155,7 +155,7 @@ for (const [name, replacement] of [
 
 test('current generated recipe borrows one original query-time identity', () => {
   const census = checkChainCensus(read);
-  const state = census.sourceFields.find(entry => entry.struct === 'GeneratedSequence');
+  const state = census.sourceFields.find(entry => entry.struct === 'GeneratedSequence')!;
   assert.deepEqual(state.fields.find(field => field.name === 'query_time'),
     {name: 'query_time', type: '@publication.QueryEvaluationTime?'});
   const path = 'src/execution_relation/generated_sequence.mbt';

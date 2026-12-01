@@ -5,8 +5,19 @@ import { parentStartupLayout } from '../backing/parent-layout.mjs';
 import { providerConstructionBound } from './provider-construction.mjs';
 import {checkChainSource} from './chain-source.mjs';
 import {checkDriverRetirementSource} from './driver-retirement-source.mjs';
-const inventory = JSON.parse(readFileSync(new URL('./allocations.json', import.meta.url)));
-function fields(source, name) {
+import type {ConstructionSourceReader} from './provider-construction-source-review.mjs';
+
+type Field = {name: string; type: string};
+type Census = {version: string; sourceFields: {path: string; struct: string; fields: Field[]}[];
+  chainReferences: string[]; chainReferenceDeclarations: string[]; workIssueVariants: string[];
+  providerConstructors: string[]; included: string[]};
+type CoreBound = {subject: string; count: number; slots: bigint; fixed: Record<string, bigint>;
+  backingPayloadOverlap: bigint; bytes: bigint; unit: string; premises: string[];
+  fullParentUpper: boolean; completePipelineUpper: boolean};
+type EncodedBound = Omit<CoreBound, 'slots' | 'fixed' | 'backingPayloadOverlap' | 'bytes'> & {
+  slots: string; fixed: Record<string, string>; backingPayloadOverlap: string; bytes: string};
+const inventory = JSON.parse(readFileSync(new URL('./allocations.json', import.meta.url)) as unknown as string) as Census;
+function fields(source: string, name: string) {
   const body = source.match(new RegExp(`(?:priv )?struct ${name} \\{\\n([\\s\\S]*?)\\n\\}`))?.[1];
   assert(body, `Missing parent accounting state ${name}`);
   const clean = body.replace(/\/\/[^\n]*/g, '');
@@ -14,7 +25,7 @@ function fields(source, name) {
   return matches.map((m, i) => ({ name: m[1], type: clean.slice(m.index + m[0].length,
     matches[i + 1]?.index ?? clean.length).trim().replace(/\s+/g, ' ') }));
 }
-export function checkChainCensus(read) {
+export function checkChainCensus(read: ConstructionSourceReader): Census {
   assert.equal(inventory.version, 'actql-native-parent-allocation-census/0.1');
   for (const state of inventory.sourceFields) {
     assert.deepEqual(fields(read(state.path).toString(), state.struct), state.fields,
@@ -31,7 +42,7 @@ export function checkChainCensus(read) {
   checkChainSource(source);
   return inventory;
 }
-export function checkParentCensus(read) {
+export function checkParentCensus(read: ConstructionSourceReader): Census {
   checkChainCensus(read);
   checkDriverRetirementSource(read);
   const source = read('src/connectors/local/selected_relation_provider.mbt').toString();
@@ -53,7 +64,7 @@ export function checkParentCensus(read) {
 // This is a retained-core component, not a whole-parent bound. Its explicit
 // Ref premise is one declared field of at most eight payload bytes in the
 // pinned primitive/reference ABI (header eight, total at most sixteen).
-export function retainedParentCoreBound(count) {
+export function retainedParentCoreBound(count: number): CoreBound {
   assert(Number.isSafeInteger(count) && count >= 2 && count <= 2147483647,
     'Outside admitted Int32 serial-chain length');
   const layout = parentStartupLayout();
@@ -91,5 +102,5 @@ export function retainedParentCoreBound(count) {
       'completed payloads share child output identity and are outside this container-only component'],
     fullParentUpper: false, completePipelineUpper: false };
 }
-export const encodeCoreBound = bound => JSON.parse(JSON.stringify(bound,
+export const encodeCoreBound = (bound: CoreBound): EncodedBound => JSON.parse(JSON.stringify(bound,
   (_, value) => typeof value === 'bigint' ? value.toString() : value));

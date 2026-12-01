@@ -5,8 +5,10 @@ import {checkChainSource} from './chain-source.mjs';
 export const currentHelper = 'src/connectors/local/current_chain_capacity_native.mbt';
 export const currentStub = 'src/connectors/local/current_chain_capacity_stub.c';
 export const currentFixture = 'src/connectors/local/current_chain_capacity_wbtest.mbt';
-export const currentPaths = ['src/connectors/local/selected_relation_provider.mbt', 'src/connectors/local/moon.pkg'];
-export function currentOverlay(read) {
+import type {ConstructionSourceReader} from './provider-construction-source-review.mjs';
+
+export const currentPaths: string[] = ['src/connectors/local/selected_relation_provider.mbt', 'src/connectors/local/moon.pkg'];
+export function currentOverlay(read: ConstructionSourceReader): Record<string, string> {
   const source = read(currentPaths[0]).toString();
   checkChainSource(source);
   const start = source.indexOf('fn bounded_relation_chain_execution_state(');
@@ -39,7 +41,10 @@ export function currentOverlay(read) {
 // Bind the actual compiled fixture to the submitted source and complete
 // observation overlay. A final consumer must see this marker in the log and
 // in the archived executable; matching JSON labels are insufficient.
-export function boundCurrentOverlay(read,source) {
+export function boundCurrentOverlay(read: ConstructionSourceReader,source: {digest: string}): {
+  overlay: Record<string, string>; buildIdentity: string;
+  boundary: {sourceDigest: string; target: string; command: string[]; observationInputs: Record<string, string>};
+} {
   const overlay=currentOverlay(read);
   const boundary={sourceDigest:source.digest,target:'native',
     command:['moon','test','--target','native',currentFixture,'--deny-warn'],

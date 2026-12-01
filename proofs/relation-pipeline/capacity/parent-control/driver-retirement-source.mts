@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import {reviewedFunction} from './provider-construction-source-review.mjs';
+import type {ConstructionSourceReader} from './provider-construction-source-review.mjs';
+
 export const driverPath='src/connectors/local/driver/managed_dispatch.mbt';
 export const scratchRetirementPath='src/connectors/local/driver/scratch_retirement.mbt';
 export const inputStopPath='src/connectors/local/driver/input_stop.mbt';
 export const bridgeReclamationPath='src/execution_relation/managed_producer_bridge.mbt';
 export const importReclamationPath='src/execution_relation/completed_output_import.mbt';
 export const strategyPath='src/physical_strategy_host/task_execution.mbt';
-export function checkBindingRowsCleanupSource(source) {
+export function checkBindingRowsCleanupSource(source: string): void {
   const execution=clean(reviewedFunction(source,'selected_binding_rows_execution'));
   const guard=clean(`if !terminated.val { return Ok(false) }
     if reclaimed.val { return Ok(true) }
@@ -14,8 +16,8 @@ export function checkBindingRowsCleanupSource(source) {
   assert.equal(execution.split(guard).length,2,
     'Changed row cleanup stop/ACK boundary');
 }
-const clean=s=>s.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,\)/g,')');
-export function blockAfter(source,anchor) {
+const clean=(s: string)=>s.replace(/\/\/[^\n]*/g,'').replace(/\s+/g,'').replace(/,\)/g,')');
+export function blockAfter(source: string,anchor: string): string {
   assert.equal(source.split(anchor).length,2,`Changed unique owner boundary ${anchor}`);
   const begin=source.indexOf('{',source.indexOf(anchor)+anchor.length);assert(begin>=0);
   let depth=0;
@@ -383,7 +385,20 @@ const cancelFinalization=`{
     @execution.cancel_completed_result_relation_export(preparation) |> ignore
   }
 }`;
-export function checkDriverRetirementSource(read) {
+export function checkDriverRetirementSource(read: ConstructionSourceReader): {
+  scope: string;
+  retainsProviderUntilStoppedAndCleanupSuccess: boolean; clearsProviderAfterCleanupSuccess: boolean;
+  retainedCompletionKeepsSameCleanupOwner: boolean; retentionRequiresProviderAbsent: boolean;
+  cachesFinalProviderWorkBeforeDroppingRoot: boolean; incrementalScratchRootRetirement: boolean;
+  retainsAccountingRefusalAcrossPending: boolean; fencesSynchronousCleanupReentry: boolean;
+  settlesOwnedHoldingsBeforeClearingTask: boolean; incrementalInputRevocation: boolean;
+  incrementalPrivateImportRows: boolean; wholePhysicalLifetimeUpper: boolean; ledgerGenerationCorrespondence: boolean;
+  snapshotCustody: {
+    pendingCancelRetainsCallback: boolean; retirementRequiresCallbackAbsent: boolean;
+    cleanupRetryBeforeRootRetirement: boolean; successfulFinishRequiresReleasedStorage: boolean;
+    pendingImporterRemainsRegistered: boolean;
+  };
+} {
   checkBindingRowsCleanupSource(read('src/connectors/local/selected_relation_provider.mbt').toString());
   const driver=read(driverPath).toString(),strategy=read(strategyPath).toString();
   const roots=read(scratchRetirementPath).toString();

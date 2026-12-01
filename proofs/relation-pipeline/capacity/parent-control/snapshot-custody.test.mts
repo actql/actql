@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {checkDriverRetirementSource,driverPath,blockAfter} from './driver-retirement-source.mjs';
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
-const read=p=>readFileSync(root+p);
+const read=(p: string)=>readFileSync(root+p);
 test('current snapshot source retains cancellation custody until cleanup or successful finalization',()=>{
   const witness=checkDriverRetirementSource(read);
   assert.deepEqual(witness.snapshotCustody,{pendingCancelRetainsCallback:true,
@@ -15,7 +15,7 @@ test('current snapshot source retains cancellation custody until cleanup or succ
 
 // Reach a unique reviewed closure before changing an independently specified
 // condition. Duplicate text elsewhere must not turn a missed mutation into a pass.
-function changedBlock(anchors, from, to) {
+function changedBlock(anchors: readonly string[], from: string, to: string) {
   const original=read(driverPath).toString();
   let body=original;
   for(const anchor of anchors) body=blockAfter(body,anchor);
@@ -23,7 +23,7 @@ function changedBlock(anchors, from, to) {
   assert.equal([...body.matchAll(pattern)].length,1,'Snapshot mutation must reach a unique actual condition');
   const replacement=body.replace(pattern,to);
   assert.equal(original.split(body).length,2,'Snapshot closure must be unique');
-  return p=>p===driverPath?original.replace(body,replacement):read(p);
+  return (p: string)=>p===driverPath?original.replace(body,replacement):read(p);
 }
 const snapshotAnchor='prepare_relation_snapshot: fn(storage_released)';
 for(const [name,anchors,from,to] of [
@@ -73,7 +73,7 @@ for(const [name,anchors,from,to] of [
     'bytes <= import_extra.val','true'],
   ['successful cleanup fails to detach callback',['cleanup_refresh: fn()'],
     'relation_snapshot_cancel.val = None','ignore(cancel)'],
-]) test('source rejects '+name,()=>{
+] as const) test('source rejects '+name,()=>{
   const mutated=changedBlock(anchors,from,to);
   assert.throws(()=>checkDriverRetirementSource(mutated));
 });
@@ -82,8 +82,7 @@ for(const [name,condition] of [
   ['restored phase','phase.val == Restored && storage_released() &&'],
   ['physical storage release','storage_released() &&'],['stored material','stored.val is None &&'],
   ['stream','stream.val is None &&'],['receipt','receipt.val is None &&'],
-]) test('source rejects snapshot finalization without '+name,()=>{
+] as const) test('source rejects snapshot finalization without '+name,()=>{
   const mutated=changedBlock([snapshotAnchor,'finish: () =>'],condition,'true &&');
   assert.throws(()=>checkDriverRetirementSource(mutated));
 });
-

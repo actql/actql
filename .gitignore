@@ -8134,3 +8134,16 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-project-dependency-boundary.d.mts
 /scripts/connector-node-bundles.test.mjs
 /scripts/connector-node-bundles.test.d.mts
+
+/proofs/relation-pipeline/capacity/parent-control/bounds.mjs
+/proofs/relation-pipeline/capacity/parent-control/bounds.d.mts
+/proofs/relation-pipeline/capacity/parent-control/chain-source.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/chain-source.test.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-overlay.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-overlay.d.mts
+/proofs/relation-pipeline/capacity/parent-control/driver-retirement-source.mjs
+/proofs/relation-pipeline/capacity/parent-control/driver-retirement-source.d.mts
+/proofs/relation-pipeline/capacity/parent-control/provider-construction.mjs
+/proofs/relation-pipeline/capacity/parent-control/provider-construction.d.mts
+/proofs/relation-pipeline/capacity/parent-control/snapshot-custody.test.mjs
+/proofs/relation-pipeline/capacity/parent-control/snapshot-custody.test.d.mts
