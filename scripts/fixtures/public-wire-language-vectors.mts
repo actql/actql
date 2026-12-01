@@ -3,7 +3,7 @@
 // Numeric admission: docs/design/json-encoding.md; correlation: actql-client-host.json.
 const q = JSON.stringify;
 const cid = (char: string) => `sha256:${char.repeat(64)}`;
-export const wireConnection = {mode:'remote', owner:'remote', consentRefs:[], runners:[]};
+export const wireConnection = {mode:'remote' as const, owner:'remote' as const, consentRefs:[], runners:[]};
 export const wireRef = {namespaceId:'namespace-a', authorityScopeCid:cid('a'), runDefinitionCid:cid('b')};
 const profile = {version:'actql-client-host/0.1', mode:'remote', owner:'remote', durability:'durable', scopeRef:'principal-a', capabilities:['result-jsonl'], limits:{maxReadWireBytes:4096,maxRowWireBytes:1024,maxRowRetainedValueBytes:1024,maxRetainedValueBytes:4096,maxRows:10,maxBatchRows:3,maxBatchRetainedValueBytes:1024}};
 const admission = {ref:wireRef, durability:'durable', revision:1};

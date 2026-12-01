@@ -189,12 +189,14 @@ fn[E] write_run_observation_strings(
   last_key : String,
   last : String,
   plan : String?,
-  codec : ClientRunObservationCodec[E],
+  write_limit : (Int64, Int64) -> Result[Int, E],
+  encoding : E,
+  capacity : E,
 ) -> Result[String, E] {
   guard @encode.quoted_string_construction_extent(first)
     is Some((a_bytes, a_units)) &&
     @encode.quoted_string_construction_extent(last) is Some((b_bytes, b_units)) else {
-    return Err(codec.encoding)
+    return Err(encoding)
   }
   let structure = first_key.length().to_int64() +
     last_key.length().to_int64() +
@@ -204,13 +206,13 @@ fn[E] write_run_observation_strings(
     Some(wire) => {
       guard @encode.quoted_string_construction_extent(wire)
         is Some((bytes, units)) else {
-        return Err(codec.encoding)
+        return Err(encoding)
       }
       (bytes + 8L, units + 8L) // comma, quoted plan key and colon
     }
   }
   let maximum = match
-    (codec.write_limit)(
+    write_limit(
       structure + a_bytes + b_bytes + plan_bytes,
       structure + a_units + b_units + plan_units,
     ) {
@@ -231,8 +233,8 @@ fn[E] write_run_observation_strings(
     @encode.end_object(writer)
     Ok(@encode.finish(writer))
   } catch {
-    @encode.OutputLimit => Err(codec.capacity)
-    _ => Err(codec.encoding)
+    @encode.OutputLimit => Err(capacity)
+    _ => Err(encoding)
   }
 }
 
@@ -241,13 +243,30 @@ pub fn[E] write_client_run_observation_plan(
   plan : ClientRunObservationPlan,
   codec : ClientRunObservationCodec[E],
 ) -> Result[String, E] {
+  write_run_observation_plan(
+    plan,
+    codec.write_limit,
+    codec.encoding,
+    codec.capacity,
+  )
+}
+
+///|
+fn[E] write_run_observation_plan(
+  plan : ClientRunObservationPlan,
+  write_limit : (Int64, Int64) -> Result[Int, E],
+  encoding : E,
+  capacity : E,
+) -> Result[String, E] {
   write_run_observation_strings(
     "compiled_plan",
     @publication.publication_contract_json(plan.plan),
     "plan_view",
     plan.view,
     None,
-    codec,
+    write_limit,
+    encoding,
+    capacity,
   )
 }
 
@@ -256,10 +275,26 @@ pub fn[E] write_client_run_observation_originals(
   original : ClientRunObservationOriginals,
   codec : ClientRunObservationCodec[E],
 ) -> Result[String, E] {
+  write_run_observation_originals(
+    original,
+    codec.write_limit,
+    codec.encoding,
+    codec.capacity,
+  )
+}
+
+///|
+fn[E] write_run_observation_originals(
+  original : ClientRunObservationOriginals,
+  write_limit : (Int64, Int64) -> Result[Int, E],
+  encoding : E,
+  capacity : E,
+) -> Result[String, E] {
   let plan = match original.plan {
     None => None
     Some(original) =>
-      match write_client_run_observation_plan(original, codec) {
+      match
+        write_run_observation_plan(original, write_limit, encoding, capacity) {
         Ok(value) => Some(value)
         Err(issue) => return Err(issue)
       }
@@ -270,7 +305,9 @@ pub fn[E] write_client_run_observation_originals(
     "prepared",
     @publication.run_evidence_value_json(original.prepared),
     plan,
-    codec,
+    write_limit,
+    encoding,
+    capacity,
   )
 }
 
@@ -475,7 +512,9 @@ pub fn[E] read_client_run_observation_originals(
     "prepared",
     @publication.run_evidence_value_json(original.prepared),
     plan_wire,
-    codec,
+    codec.write_limit,
+    codec.encoding,
+    codec.capacity,
   )
   match encoded {
     Err(issue) => Err(issue)

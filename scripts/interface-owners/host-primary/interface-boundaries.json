@@ -750,7 +750,7 @@
                 "anchor": "test('acquired Model Source rechecks current after evidence preparation before transferring the original'"
               },
               {
-                "path": "adapters/host-node/acquired-effect-before-compute-custody.test.mjs",
+                "path": "adapters/host-node/acquired-effect-before-compute-custody.test.mts",
                 "anchor": "a pre-Compute binding failure retires the same parent before its first Source close"
               },
               {
@@ -3339,6 +3339,13 @@
           "async": false
         },
         {
+          "name": "installClientDispatchOwner/start/start/publicationWait/publicationWait",
+          "parameters": [
+            "resolve"
+          ],
+          "async": false
+        },
+        {
           "name": "installClientDispatchOwner/start/start/start",
           "parameters": [],
           "async": false
@@ -3654,6 +3661,13 @@
           "async": true
         },
         {
+          "name": "installClientDispatchOwner/waitForPublication/waitForPublication",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeClientDispatchOwner",
           "parameters": [
             "options"
@@ -3961,9 +3975,11 @@
             "installClientDispatchOwner/live/live",
             "installClientDispatchOwner/observeStop",
             "installClientDispatchOwner/operation/operation",
+            "installClientDispatchOwner/waitForPublication/waitForPublication",
             "installClientDispatchOwner/resourceUsage/resourceUsage",
             "installClientDispatchOwner/start/start",
             "installClientDispatchOwner/start/start/physical/physical",
+            "installClientDispatchOwner/start/start/publicationWait/publicationWait",
             "installClientDispatchOwner/start/start/start",
             "installClientDispatchOwner/start/start/start/capacities/capacities",
             "installClientDispatchOwner/start/start/start/init:close/init:close",
@@ -4034,6 +4050,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-owner.mts",
                 "anchor": "function installClientDispatchOwner("
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "const waitForPublication = (ref: Ref) => {"
               }
             ],
             "inputsOutputs": [
@@ -4302,7 +4322,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -4320,6 +4340,14 @@
               {
                 "path": "adapters/host-node/client-dispatch-retained-request.test.mjs",
                 "anchor": "test('retained dispatch cannot substitute a copied request for the timed-plan original'"
+              },
+              {
+                "path": "adapters/host-node/embedded-values-cleanup.test.mjs",
+                "anchor": "genuine pending Values read retains store exclusion across processes"
+              },
+              {
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
+                "anchor": "demanded scalar failure retires the same Pure preparation without poisoning the next query"
               }
             ]
           }
@@ -4674,7 +4702,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/client-preparation-custody-public.test.mjs",
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               }
             ]
@@ -5632,7 +5660,7 @@
       "compilerFields": [],
       "unresolvedSyntax": [],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
-      "sha256": "fe0e6babe29b10b927bcfd460e15786fe59ad145d769e669ada4e20921d15ed1",
+      "sha256": "a1614aa32dd642776cce48f0d0547335bf3eb3f725b11efcfc11c6369c52dbbb",
       "rationale": "The cleanup diagnostic is sampled only after the existing full-parent retirement predicate and preparation retirement complete. This changes observation timing, not cleanup acknowledgement, physical stop or reservation release authority."
     },
     {
@@ -6639,7 +6667,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -6803,7 +6831,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/preparation-host-custody.test.mjs",
+                "path": "adapters/host-node/preparation-host-custody.test.mts",
                 "anchor": "Host holder uses exact original and returns once after clearing local aliases"
               },
               {
@@ -7283,7 +7311,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -11397,7 +11425,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -11417,7 +11445,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -11429,7 +11457,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -11481,7 +11509,7 @@
                 "anchor": "test('actual Account keeps Run-read and named-Result-read distinct and current'"
               },
               {
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs",
+                "path": "adapters/host-node/client-run-wait-notification.test.mts",
                 "anchor": "test('settlement during the asynchronous pending observation is latched'"
               },
               {
@@ -11517,7 +11545,7 @@
                 "anchor": "whole-input Host request and acquisition keep one original identity without a Query substitute"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -13607,7 +13635,7 @@
               },
               {
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'",
-                "path": "adapters/host-node/client-run-wait-since.test.mjs"
+                "path": "adapters/host-node/client-run-wait-since.test.mts"
               },
               {
                 "anchor": "test \"original submitted read-only restriction rejects the same complete Effect preparation\"",
@@ -13627,7 +13655,7 @@
               },
               {
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])",
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs"
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts"
               },
               {
                 "anchor": "test \"project profile refuses copied selection foreign equal project and changed choice\"",
@@ -13639,7 +13667,7 @@
               },
               {
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])",
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs"
+                "path": "adapters/host-node/project-profile-host.actual.test.mts"
               },
               {
                 "anchor": "const selected={mode:",
@@ -13691,7 +13719,7 @@
               },
               {
                 "anchor": "test('settlement during the asynchronous pending observation is latched'",
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs"
+                "path": "adapters/host-node/client-run-wait-notification.test.mts"
               },
               {
                 "anchor": "Local Run observation retries changed control and final publication conflicts",
@@ -13727,7 +13755,7 @@
               },
               {
                 "anchor": "Host Model admission forwards the same original Request artifact",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "Request Content manager compiles one original graph",
@@ -13751,7 +13779,7 @@
               },
               {
                 "anchor": "managed acquired Node Model defers input segments",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "### Adopted Node Model Source and failed setup custody",
@@ -13799,7 +13827,7 @@
               },
               {
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "test \"Infer execution owns the suffix across completion and cancellation\"",
@@ -14243,7 +14271,7 @@
                 "anchor": "if (runtimeIsError(result) && moon.clientProgramInstalledManagedRunIssueIsUnsupported("
               },
               {
-                "path": "adapters/host-node/managed-output-mode.test.mjs",
+                "path": "adapters/host-node/managed-output-mode.test.mts",
                 "anchor": "test('source-free quote refuses a missing or non-Boolean original mode before construction'"
               },
               {
@@ -14351,7 +14379,7 @@
                 "anchor": "test('only the original pure preparation Unsupported is a typed refusal', () => {"
               },
               {
-                "path": "adapters/host-node/client-pre-admission-refusal.test.mjs",
+                "path": "adapters/host-node/client-pre-admission-refusal.test.mts",
                 "anchor": "capacity refusal retains its original submission through reopen"
               },
               {
@@ -14359,7 +14387,7 @@
                 "anchor": "Unsupported after Resource or a retained failure never issues a new pure refusal"
               },
               {
-                "path": "adapters/host-node/managed-output-mode.test.mjs",
+                "path": "adapters/host-node/managed-output-mode.test.mts",
                 "anchor": "test('normal installed output mode is explicit before the same source-free preparation quote'"
               },
               {
@@ -14580,7 +14608,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               }
             ]
@@ -14694,7 +14722,7 @@
                 "anchor": "test('original signature outcome loss stays claimed across a new coordinator without re-signing'"
               },
               {
-                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mjs",
+                "path": "adapters/host-node/local-checkpoint-signing-custody.test.mts",
                 "anchor": "test('same original signing claim and saved outcome survive actual Journal close and reopen'"
               },
               {
@@ -17640,7 +17668,7 @@
               },
               {
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'",
-                "path": "adapters/host-node/client-run-wait-since.test.mjs"
+                "path": "adapters/host-node/client-run-wait-since.test.mts"
               },
               {
                 "anchor": "test \"original submitted read-only restriction rejects the same complete Effect preparation\"",
@@ -17660,7 +17688,7 @@
               },
               {
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])",
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs"
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts"
               },
               {
                 "anchor": "test \"project profile refuses copied selection foreign equal project and changed choice\"",
@@ -17672,7 +17700,7 @@
               },
               {
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])",
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs"
+                "path": "adapters/host-node/project-profile-host.actual.test.mts"
               },
               {
                 "anchor": "const selected={mode:",
@@ -17724,7 +17752,7 @@
               },
               {
                 "anchor": "test('settlement during the asynchronous pending observation is latched'",
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs"
+                "path": "adapters/host-node/client-run-wait-notification.test.mts"
               },
               {
                 "anchor": "Local Run observation retries changed control and final publication conflicts",
@@ -17760,7 +17788,7 @@
               },
               {
                 "anchor": "Host Model admission forwards the same original Request artifact",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "Request Content manager compiles one original graph",
@@ -17792,7 +17820,7 @@
               },
               {
                 "anchor": "managed acquired Node Model defers input segments",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "### Adopted Node Model Source and failed setup custody",
@@ -17840,7 +17868,7 @@
               },
               {
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "test \"Infer execution owns the suffix across completion and cancellation\"",
@@ -18218,7 +18246,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -18339,7 +18367,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -19310,7 +19338,7 @@
                 "anchor": "Ready initial preparations retire before Run adoption after Result refusal"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -21887,7 +21915,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -21907,7 +21935,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -21919,7 +21947,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -21971,7 +21999,7 @@
                 "anchor": "test('actual Account keeps Run-read and named-Result-read distinct and current'"
               },
               {
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs",
+                "path": "adapters/host-node/client-run-wait-notification.test.mts",
                 "anchor": "test('settlement during the asynchronous pending observation is latched'"
               },
               {
@@ -22007,7 +22035,7 @@
                 "anchor": "whole-input Host request and acquisition keep one original identity without a Query substitute"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -22031,7 +22059,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -22079,7 +22107,7 @@
                 "anchor": "test('Remote ordinary materialization retains its original Local selector without an independent Effect'"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'"
               },
               {
@@ -23736,7 +23764,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -23756,7 +23784,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -23768,7 +23796,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -23820,7 +23848,7 @@
                 "anchor": "test('actual Account keeps Run-read and named-Result-read distinct and current'"
               },
               {
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs",
+                "path": "adapters/host-node/client-run-wait-notification.test.mts",
                 "anchor": "test('settlement during the asynchronous pending observation is latched'"
               },
               {
@@ -23856,7 +23884,7 @@
                 "anchor": "whole-input Host request and acquisition keep one original identity without a Query substitute"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -23880,7 +23908,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -23928,7 +23956,7 @@
                 "anchor": "test('Remote ordinary materialization retains its original Local selector without an independent Effect'"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'"
               },
               {
@@ -25022,7 +25050,7 @@
                 "anchor": "test \"Run wait accepts only stable original observations above since\""
               },
               {
-                "path": "adapters/host-node/client-run-wait-since.test.mjs",
+                "path": "adapters/host-node/client-run-wait-since.test.mts",
                 "anchor": "test('actual Local wait since observes the same saved Run, times out without revision or work fabrication'"
               },
               {
@@ -25042,7 +25070,7 @@
                 "anchor": "test('actual retained project detects replacement of the selected installation provider'"
               },
               {
-                "path": "adapters/host-node/project-model-task-host.actual.test.mjs",
+                "path": "adapters/host-node/project-model-task-host.actual.test.mts",
                 "anchor": "for(const scenario of ['checked','changed-registry','wrong-task','missing-provider'])"
               },
               {
@@ -25054,7 +25082,7 @@
                 "anchor": "test('actual absent project profile issues no mock record or answer original'"
               },
               {
-                "path": "adapters/host-node/project-profile-host.actual.test.mjs",
+                "path": "adapters/host-node/project-profile-host.actual.test.mts",
                 "anchor": "for(const scenario of ['explicit-mock','default-mock','early-root-refusal'])"
               },
               {
@@ -25106,7 +25134,7 @@
                 "anchor": "test('actual Account keeps Run-read and named-Result-read distinct and current'"
               },
               {
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs",
+                "path": "adapters/host-node/client-run-wait-notification.test.mts",
                 "anchor": "test('settlement during the asynchronous pending observation is latched'"
               },
               {
@@ -25142,7 +25170,7 @@
                 "anchor": "whole-input Host request and acquisition keep one original identity without a Query substitute"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -25166,7 +25194,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -25214,7 +25242,7 @@
                 "anchor": "test('Remote ordinary materialization retains its original Local selector without an independent Effect'"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'"
               },
               {
@@ -25319,11 +25347,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -25375,15 +25403,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -26622,7 +26650,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -26902,7 +26930,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               }
             ]
@@ -27499,6 +27527,10 @@
               {
                 "path": "adapters/host-node/embedded-local.mts",
                 "anchor": "function openPreparedInstalledHost("
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const active = dispatch.waitForPublication(ref);"
               }
             ],
             "inputsOutputs": [
@@ -27561,6 +27593,14 @@
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
                 "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
+              },
+              {
+                "path": "adapters/host-node/embedded-values-cleanup.test.mjs",
+                "anchor": "genuine pending Values read retains store exclusion across processes"
+              },
+              {
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
+                "anchor": "demanded scalar failure retires the same Pure preparation without poisoning the next query"
               }
             ]
           }
@@ -32958,7 +32998,7 @@
       "unresolvedSyntax": [
         "runtime-dependent module dependency requires original owner/artifact mapping"
       ],
-      "sha256": "d52b1420344a3f3e13399264df3901e62e51cb34ca442d0693c17cce7d2dbc1d"
+      "sha256": "07311b594195598b7011a86f663dc043c735df6867cad0f4057ef7ec151f4176"
     },
     {
       "module": "adapters/host-node/initial-control-host-input.mjs",
@@ -37080,7 +37120,7 @@
                 "anchor": "saved Infer admission restores query time from its original definition without a clock sample"
               },
               {
-                "path": "adapters/host-node/serialization-plan.test.mjs",
+                "path": "adapters/host-node/serialization-plan.test.mts",
                 "anchor": "installed Host admission retains the Content component and original Definition without pure fallback"
               },
               {
@@ -37648,7 +37688,7 @@
             "extension": [
               {
                 "path": "adapters/host-node/local-source-free-plan.mts",
-                "anchor": "originalPlans.set(plan, originalPlans.get(acquired));"
+                "anchor": "originalPlans.set(plan, valuesPolicy === undefined ? retained : Object.freeze({...retained, valuesPolicy}));"
               }
             ],
             "verification": [
@@ -38224,7 +38264,7 @@
     },
     {
       "module": "adapters/host-node/local-publication-plan.mjs",
-      "sha256": "e1f205df944c461dc692728199c30c09e28464c9ce53cd6052aacaa451547ffe",
+      "sha256": "b50d415a0c702a417d4bee1a70b99cc95c0a800529f66b53a1336ea7b2a9df7e",
       "exports": [
         "buildLocalPublicationPlan",
         "effectPublicationAdmission",
@@ -38265,7 +38305,8 @@
             "modelEvidence",
             "outputLimits",
             "retentionSelection",
-            "originalRetention"
+            "originalRetention",
+            "preparedSourceFreeRetention"
           ],
           "async": false
         },
@@ -38448,12 +38489,17 @@
               {
                 "path": "adapters/host-node/client-publication-plan-original.test.mts",
                 "anchor": "publication reads the same original before admission and after its move to the live Run"
+              },
+              {
+                "path": "adapters/host-common/run-publication-preflight-capacity.test.mts",
+                "anchor": "publication reaches the existing preflight with original contracts"
               }
             ]
           }
         }
       ],
       "imports": [
+        "../host-common/runtime-effect-preparation-control.mjs",
         "../host-common/runtime-result.mjs",
         "./local-publication-limits.mjs",
         "./local-query-invocation.mjs",
@@ -39736,7 +39782,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ],
@@ -39764,7 +39810,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ]
@@ -39820,7 +39866,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ],
@@ -39848,7 +39894,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/retained-output.test.mjs",
+                "path": "adapters/local-node/retained-output.test.mts",
                 "anchor": "test("
               }
             ]

@@ -199,10 +199,11 @@ def main():
     if command is None:
         prove_no_submission(project)
     else:
-        helper = runpy.run_path(str(here / 'python_csv_publication.py'))['read_published_result_schemas']
-        with closing(readonly_store(project)) as store:
-            store.execute('BEGIN')
-            receipt['publication'] = helper(store, receipt['run'], receipt['run_id'], {receipt['result']: command})
+        helpers = runpy.run_path(str(here / 'python_csv_publication.py'))
+        with helpers['open_closed_publication'](project / '.actql') as store:
+            receipt['publication'] = helpers['read_published_result_schemas'](
+                store, receipt['run'], receipt['run_id'], {receipt['result']: command},
+            )
         if prior is not None and receipt['publication'] != prior['publication']:
             raise AssertionError('CSV Saved projection changed the closed Result schema or binding')
     print(json.dumps(receipt, ensure_ascii=False))

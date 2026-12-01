@@ -823,7 +823,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mts",
                 "anchor": "standard native and broad Node Hosts own verification through real capture and consumer"
               },
               {
@@ -1780,7 +1780,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mjs",
+                "path": "adapters/connectors/duckdb/node/test/standard-host.test.mts",
                 "anchor": "test('DuckDB Broad actual resource-start attempt accounting"
               },
               {
@@ -7022,7 +7022,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -10704,7 +10704,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -10714,7 +10714,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -10734,7 +10734,7 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -10744,7 +10744,7 @@
                 "anchor": "reject('InvalidInstalledEffectPlanRecipe')"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -10767,13 +10767,13 @@
                 "anchor": "function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
             "verification": [
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               },
               {
@@ -13179,7 +13179,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -14160,7 +14160,7 @@
                 "anchor": "test('owned async file request retains its same child before preparation and joins before completion'"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-mapping-parent.fixture.mts",
                 "anchor": "test('HubSpot Row constructor retains complete per-kind"
               },
               {
@@ -14172,7 +14172,7 @@
                 "anchor": "test('declared UPDATE requires a pure write preparation and an installed credential recipe'"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ]
@@ -14204,7 +14204,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -14214,7 +14214,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -14234,7 +14234,7 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -14244,7 +14244,7 @@
                 "anchor": "reject('InvalidInstalledEffectPlanRecipe')"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
@@ -14267,13 +14267,13 @@
                 "anchor": "export function prepareInstalledTargetPlanRecipes"
               },
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               }
             ],
             "verification": [
               {
-                "path": "adapters/local-node/declared-project-writable-inventory.test.mjs",
+                "path": "adapters/local-node/declared-project-writable-inventory.test.mts",
                 "anchor": "installed target recipes retain two exact Mappings and reject inconsistent operation originals"
               },
               {
@@ -14625,7 +14625,7 @@
                 "anchor": "test "
               },
               {
-                "path": "adapters/host-node/source-store-publication.test.mjs",
+                "path": "adapters/host-node/source-store-publication.test.mts",
                 "anchor": "test('ordinary publication owns STORE targets"
               }
             ]
@@ -18004,7 +18004,7 @@
                 "anchor": "ordinary source Run retirement preserves nonzero usage and sibling Run custody"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
@@ -19579,15 +19579,15 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               }
             ]
@@ -23145,7 +23145,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -23393,15 +23393,15 @@
                 "anchor": "real GCS complete Command and original input role survive ordinary Check Environment assembly"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -23489,11 +23489,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -23529,23 +23529,23 @@
                 "anchor": "separate Resource child consumes actual second binding capacity rather than inheriting a grant allowance"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement"
               },
               {
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs",
+                "path": "adapters/host-node/installed-source-resource-child.test.mts",
                 "anchor": "original Form current failure and callback replacement cannot send another request"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts",
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget"
               },
               {
-                "path": "adapters/host-node/installed-source-child-use.test.mjs",
+                "path": "adapters/host-node/installed-source-child-use.test.mts",
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks"
               },
               {
@@ -23597,7 +23597,7 @@
                 "anchor": "installed identity response retains original RowRun credit through failed raw commit until byte-holder release"
               },
               {
-                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mjs",
+                "path": "adapters/connectors/hubspot/test/installed-hubspot-source.test.mts",
                 "anchor": "managed metadata children retain the same parent target and their independent current decisions"
               }
             ]
@@ -24029,7 +24029,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -24213,15 +24213,15 @@
                 "anchor": "real GCS complete Command and original input role survive ordinary Check Environment assembly"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -24309,11 +24309,11 @@
                 "anchor": "whole Source close cannot return a constructor read retired during authorization await"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer uses the original existing native grant constructor and signed scope"
               },
               {
-                "path": "adapters/host-node/installed-source-credential-constructor.test.mjs",
+                "path": "adapters/host-node/installed-source-credential-constructor.test.mts",
                 "anchor": "Source signer re-admission keeps the original signed-scope durable use budget"
               },
               {
@@ -25055,7 +25055,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -25223,15 +25223,15 @@
                 "anchor": "real GCS complete Command and original input role survive ordinary Check Environment assembly"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -25432,23 +25432,23 @@
               },
               {
                 "anchor": "resource child is bound once under the same reader and joins its own close and retirement",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "original Form current failure and callback replacement cannot send another request",
-                "path": "adapters/host-node/installed-source-resource-child.test.mjs"
+                "path": "adapters/host-node/installed-source-resource-child.test.mts"
               },
               {
                 "anchor": "{entrance: 'LocalJSON', format: 'json', program: wholeSource}",
-                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mjs"
+                "path": "adapters/connectors/kintone/test/kintone-public-client.integration.test.mts"
               },
               {
                 "anchor": "undeclared child authorization spends each ordinal once within its existing page budget",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "undeclared child authorization consumes its ordinal before reentrant or failed current checks",
-                "path": "adapters/host-node/installed-source-child-use.test.mjs"
+                "path": "adapters/host-node/installed-source-child-use.test.mts"
               },
               {
                 "anchor": "## Verification",
@@ -28421,7 +28421,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -28993,7 +28993,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -29444,7 +29444,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -29480,7 +29480,7 @@
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "test('kintone recipe constructs thirteen distinct original physical slots in the existing Common owner'"
               }
             ]
@@ -30687,7 +30687,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -30723,7 +30723,7 @@
                 "anchor": "test('HubSpot typed Effect recipe declares all nineteen distinct original physical occurrences and cold constructor'"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-effect-plan.test.mts",
                 "anchor": "test('kintone recipe constructs thirteen distinct original physical slots in the existing Common owner'"
               }
             ]
@@ -31228,7 +31228,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {

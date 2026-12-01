@@ -1045,7 +1045,7 @@
                 "anchor": "The selected `resources` measurement copies only the fixed six limits and ten"
               },
               {
-                "path": "adapters/host-node/in-process-result-observation.test.mjs",
+                "path": "adapters/host-node/in-process-result-observation.test.mts",
                 "anchor": "test('partial or failed rows never fabricate quiescent usage and observation errors preserve rows'"
               }
             ],
@@ -1849,7 +1849,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -1861,11 +1861,11 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
-                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mjs",
+                "path": "adapters/connectors/kintone/test/kintone-update-driver.test.mts",
                 "anchor": "test('kintone driver does not discard an observed write on late abort or retry a lost response'"
               },
               {
@@ -2045,7 +2045,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -2057,7 +2057,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               }
             ]
@@ -5230,172 +5230,375 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/remote-site-coordinator.mjs",
+      "module": "adapters/host-node/remote-site-coordinator.mts",
       "responsibilityFacet": "primary",
-      "sha256": "d30b02e359affad43d1ef21ec27b33cddc844dd55b4405364102194721aba331",
+      "sha256": "3728d892d3f1749f1803011c4a9c0346199ae939ed39cceabb6a7282c5703293",
       "exports": [
         "createRemoteSiteCoordinator"
       ],
       "operations": [
         {
+          "name": "<call>",
+          "parameters": [
+            "request: CoordinatorRequest"
+          ],
+          "result": "Response | PromiseLike<Response>"
+        },
+        {
+          "name": "<call>#2",
+          "parameters": [
+            "request: CoordinatorRequest"
+          ],
+          "result": "PlannedOutput | Promise<PlannedOutput>"
+        },
+        {
+          "name": "<call>#3",
+          "parameters": [
+            "request: PhysicalOutput"
+          ],
+          "result": "OutputResult | Promise<OutputResult>"
+        },
+        {
+          "name": "<call>#4",
+          "parameters": [
+            "request: PhysicalOutput"
+          ],
+          "result": "StoreOutputResult | Promise<StoreOutputResult>"
+        },
+        {
+          "name": "<call>#5",
+          "parameters": [
+            "dispatch: unknown",
+            "envelope: string"
+          ],
+          "result": "DeliveryContext"
+        },
+        {
+          "name": "<call>#6",
+          "parameters": [
+            "code: string"
+          ],
+          "result": "never"
+        },
+        {
+          "name": "cleanupState",
+          "parameters": [
+            "handle: unknown",
+            "required = false"
+          ],
+          "result": "CleanupState"
+        },
+        {
+          "name": "cleanupState/status",
+          "parameters": [],
+          "result": "Partial<CleanupState> | undefined"
+        },
+        {
           "name": "createRemoteSiteCoordinator",
           "parameters": [
-            "control",
-            "journal",
-            "store",
-            "send",
-            "query",
-            "cancel",
-            "release",
-            "planOutput",
-            "executeOutput",
-            "receiveStoreOutput",
-            "transferControl",
-            "authorization",
-            "currentDispatchContext"
+            "{\n  control,\n  journal,\n  store,\n  // Default HTTPS operations validate their own credentials and binding body.\n  // Installed transports can supply those through their original Host owner.\n  send = sendRemoteDispatch as DispatchOperation,\n  query = queryRemoteDispatch as DispatchOperation,\n  cancel = cancelRemoteDispatch as DispatchOperation,\n  release = releaseRemoteDispatch as DispatchOperation,\n  plan: planOutput,\n  output: executeOutput,\n  receiveStoreOutput,\n  transferControl,\n  authorization = missingAuthorizationGate(),\n  // Host-installed synchronous projection through the retained Run owners:\n  // verify dispatch/binding/materials against the ORIGINAL Run, then project\n  // CURRENT authorization/lifetime, generation and cancellation. Never take\n  // this callback or its facts from a received dispatch/query.\n  currentDispatchContext,\n}: CoordinatorOptions = {}"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/init:cancel/init:cancel",
+          "name": "createRemoteSiteCoordinator/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/init:completionEvidenceAvailable/init:completionEvidenceAvailable",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/init:dispatch/init:dispatch",
-          "parameters": [
-            "value"
-          ],
-          "async": true
-        },
-        {
-          "name": "createRemoteSiteCoordinator/init:output/init:output",
-          "parameters": [
-            "value"
-          ],
-          "async": true
-        },
-        {
-          "name": "createRemoteSiteCoordinator/init:query/init:query",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/init:receiveObservation/init:receiveObservation",
-          "parameters": [
-            "body",
-            "binding"
-          ],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/init:release/init:release",
-          "parameters": [
-            "value"
-          ],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/observe/observe/init:canRetireCancellationDelivery/init:canRetireCancellationDelivery",
+          "name": "createRemoteSiteCoordinator/<call>#2",
           "parameters": [],
-          "async": false
+          "result": "void"
         },
         {
-          "name": "createRemoteSiteCoordinator/records/records",
+          "name": "createRemoteSiteCoordinator/cancel",
           "parameters": [
-            "value"
+            "value: CoordinatorRequest"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/recoverDispatch/recoverDispatch",
+          "name": "createRemoteSiteCoordinator/completionEvidenceAvailable",
           "parameters": [
-            "value"
+            "value: CoordinatorRequest"
           ],
-          "async": true
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/cleanupHandle/init:retry/init:retry",
-          "parameters": [],
-          "async": true
-        },
-        {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/destination/destination",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/refresh/refresh",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/runBranch/runBranch/runBranch",
+          "name": "createRemoteSiteCoordinator/currentContext",
           "parameters": [
-            "value"
+            "dispatch: unknown",
+            "envelope: string"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/runBranch/runBranch/runBranch#2",
+          "name": "createRemoteSiteCoordinator/dispatch",
           "parameters": [
-            "reason"
+            "value: CoordinatorRequest"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/source/source",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#2",
+          "name": "createRemoteSiteCoordinator/dispatchFacts",
           "parameters": [
-            "response",
-            "destinationResult"
+            "dispatch: unknown"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#3",
+          "name": "createRemoteSiteCoordinator/enterResumed",
           "parameters": [
-            "reason"
+            "decision: Decision",
+            "dispatchIdentity: string"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#4",
+          "name": "createRemoteSiteCoordinator/exchange",
+          "parameters": [
+            "request: CoordinatorRequest",
+            "operation: DispatchOperation"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/observe",
+          "parameters": [
+            "dispatch: unknown",
+            "response: Response"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/observe/canRetireCancellationDelivery",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/stopped/stopped",
+          "name": "createRemoteSiteCoordinator/observe/canRetireReleaseDelivery",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/options",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/output",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/outputKey",
+          "parameters": [
+            "dispatch: unknown",
+            "intent: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/projectOutputRecord",
+          "parameters": [
+            "record: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/query",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/receiveObservation",
+          "parameters": [
+            "{body, binding}: ObservationInput = {}"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/recordFor",
+          "parameters": [
+            "dispatch: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/recoverDispatch",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/release",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/requireDispatch",
+          "parameters": [
+            "boundary: Parameters<Gate['authorize']>[0]",
+            "scope: Parameters<Gate['authorize']>[1]",
+            "subjectCid: string",
+            "signal: AbortSignal | undefined",
+            "resumption?: Resumption"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/requireIntent",
+          "parameters": [
+            "value: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/retainedDelivery",
+          "parameters": [
+            "request: CoordinatorRequest"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation",
+          "parameters": [
+            "{\n    key,\n    request,\n    payloadRequest,\n    transferRequest,\n    record,\n    transferRoute,\n  }: OutputOperation"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#2",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#3",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#4",
           "parameters": [
             "_",
             "reject"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/stopped/stopped/stopped",
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#5",
+          "parameters": [
+            "[response, destinationResult]"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#6",
+          "parameters": [
+            "reason"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/<call>#7",
           "parameters": [],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/refresh",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/retry",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/runBranch",
+          "parameters": [
+            "operation: () => Value | PromiseLike<Value>"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>",
+          "parameters": [],
+          "result": "Value | PromiseLike<Value>"
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>#2",
+          "parameters": [
+            "value"
+          ],
+          "result": null
+        },
+        {
+          "name": "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>#3",
+          "parameters": [
+            "reason"
+          ],
+          "result": null
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code"
+          ],
+          "result": null
+        },
+        {
+          "name": "member",
+          "parameters": [
+            "value: unknown",
+            "name: string"
+          ],
+          "result": "unknown"
+        },
+        {
+          "name": "ownedOutputFailure",
+          "parameters": [
+            "reason: unknown"
+          ],
+          "result": "OutputFailure"
+        },
+        {
+          "name": "retry",
+          "parameters": [],
+          "result": "Promise<CleanupState>"
+        },
+        {
+          "name": "status",
+          "parameters": [],
+          "result": "CleanupState"
+        },
+        {
+          "name": "text",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is string"
         }
       ],
       "role": "physical-io",
@@ -5403,29 +5606,60 @@
       "contracts": [
         {
           "operations": [
+            "<call>",
+            "<call>#2",
+            "<call>#3",
+            "<call>#4",
+            "<call>#5",
+            "<call>#6",
+            "cleanupState",
+            "cleanupState/status",
             "createRemoteSiteCoordinator",
-            "createRemoteSiteCoordinator/init:cancel/init:cancel",
-            "createRemoteSiteCoordinator/init:completionEvidenceAvailable/init:completionEvidenceAvailable",
-            "createRemoteSiteCoordinator/init:dispatch/init:dispatch",
-            "createRemoteSiteCoordinator/init:output/init:output",
-            "createRemoteSiteCoordinator/init:query/init:query",
-            "createRemoteSiteCoordinator/init:receiveObservation/init:receiveObservation",
-            "createRemoteSiteCoordinator/init:release/init:release",
-            "createRemoteSiteCoordinator/observe/observe/init:canRetireCancellationDelivery/init:canRetireCancellationDelivery",
-            "createRemoteSiteCoordinator/records/records",
-            "createRemoteSiteCoordinator/recoverDispatch/recoverDispatch",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/cleanupHandle/init:retry/init:retry",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/destination/destination",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/refresh/refresh",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/runBranch/runBranch/runBranch",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/runBranch/runBranch/runBranch#2",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/source/source",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#2",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#3",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/startOutputOperation#4",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/stopped/stopped",
-            "createRemoteSiteCoordinator/startOutputOperation/startOutputOperation/stopped/stopped/stopped"
+            "createRemoteSiteCoordinator/<call>",
+            "createRemoteSiteCoordinator/<call>#2",
+            "createRemoteSiteCoordinator/cancel",
+            "createRemoteSiteCoordinator/completionEvidenceAvailable",
+            "createRemoteSiteCoordinator/currentContext",
+            "createRemoteSiteCoordinator/dispatch",
+            "createRemoteSiteCoordinator/dispatchFacts",
+            "createRemoteSiteCoordinator/enterResumed",
+            "createRemoteSiteCoordinator/exchange",
+            "createRemoteSiteCoordinator/observe",
+            "createRemoteSiteCoordinator/observe/canRetireCancellationDelivery",
+            "createRemoteSiteCoordinator/observe/canRetireReleaseDelivery",
+            "createRemoteSiteCoordinator/options",
+            "createRemoteSiteCoordinator/output",
+            "createRemoteSiteCoordinator/outputKey",
+            "createRemoteSiteCoordinator/projectOutputRecord",
+            "createRemoteSiteCoordinator/query",
+            "createRemoteSiteCoordinator/receiveObservation",
+            "createRemoteSiteCoordinator/recordFor",
+            "createRemoteSiteCoordinator/recoverDispatch",
+            "createRemoteSiteCoordinator/release",
+            "createRemoteSiteCoordinator/requireDispatch",
+            "createRemoteSiteCoordinator/requireIntent",
+            "createRemoteSiteCoordinator/retainedDelivery",
+            "createRemoteSiteCoordinator/startOutputOperation",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>/<call>",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#2",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#3",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#4",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#5",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#6",
+            "createRemoteSiteCoordinator/startOutputOperation/<call>#7",
+            "createRemoteSiteCoordinator/startOutputOperation/refresh",
+            "createRemoteSiteCoordinator/startOutputOperation/retry",
+            "createRemoteSiteCoordinator/startOutputOperation/runBranch",
+            "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>",
+            "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>#2",
+            "createRemoteSiteCoordinator/startOutputOperation/runBranch/<call>#3",
+            "fail",
+            "member",
+            "ownedOutputFailure",
+            "retry",
+            "status",
+            "text"
           ],
           "exports": [
             "createRemoteSiteCoordinator"
@@ -5564,288 +5798,499 @@
       ],
       "imports": [
         "../host-common/authorization-gate.mjs",
-        "./remote-site-client.mjs"
+        "../host-common/remote-site-control.mjs",
+        "../host-common/remote-transfer-control.mjs",
+        "./remote-site-client.mjs",
+        "./sqlite-coordinator-journal.mjs"
       ],
       "compilerFields": [],
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/host-node/sqlite-coordinator-journal.mjs",
+      "module": "adapters/host-node/sqlite-coordinator-journal.mts",
       "responsibilityFacet": "primary",
-      "sha256": "19693330a7f014e88ba99cae34b501f58aeda02c593f0d6a6ada5c05b60180e7",
+      "sha256": "afe7dc2e6d60f9c6148ef96eedd3f1e397dcd32c84343ed320cb0e7ffd347a8a",
       "exports": [
         "openSqliteCoordinatorDispatchJournal"
       ],
       "operations": [
         {
-          "name": "count/count",
+          "name": "<call>",
           "parameters": [
-            "value"
+            "code: string",
+            "cause?: unknown"
           ],
-          "async": false
+          "result": "never"
         },
         {
-          "name": "inspectCoordinatorFormat/inspectCoordinatorFormat",
+          "name": "<call>#2",
+          "parameters": [
+            "[sql, name]"
+          ],
+          "result": null
+        },
+        {
+          "name": "assertCurrentCoordinatorLayout",
+          "parameters": [
+            "database: DatabaseSync",
+            "coordinatorAuthority: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "count",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is number"
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code",
+            "cause"
+          ],
+          "result": null
+        },
+        {
+          "name": "inspectCoordinatorFormat",
+          "parameters": [
+            "root: string",
+            "coordinatorAuthority: string",
+            "maxInspectionEntries: number",
+            "maxInspectionBytes: number"
+          ],
+          "result": null
+        },
+        {
+          "name": "inspectCoordinatorFormat/<call>",
           "parameters": [
             "database"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "inspectCoordinatorFormat/inspectCoordinatorFormat#2",
+          "name": "inspectCoordinatorFormat/inspectEntries",
           "parameters": [],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "inspectCoordinatorFormat/validateSource",
+          "parameters": [],
+          "result": null
         },
         {
           "name": "openSqliteCoordinatorDispatchJournal",
           "parameters": [
-            "root",
-            "coordinatorAuthority",
-            "maxInspectionEntries",
-            "maxInspectionBytes",
-            "maxDispatches",
-            "maxRequestBytes",
-            "maxEvidenceBytes",
-            "maxOutputOperations",
-            "maxOutputBytes",
-            "maxTransferChunks",
-            "maxTransferManifestBytes",
-            "maxTransferReferencedBytes",
-            "maxDeliveryBytes"
+            "root: unknown",
+            "{\n  coordinatorAuthority,\n  maxInspectionEntries = 100_000,\n  maxInspectionBytes = 64 * 1024 * 1024,\n  maxDispatches = 100_000,\n  maxRequestBytes = 65_536,\n  maxEvidenceBytes = 65_536,\n  maxOutputOperations = 100_000,\n  maxOutputBytes = 1_048_576,\n  maxTransferChunks = 65_536,\n  maxTransferManifestBytes = 16_777_216,\n  maxTransferReferencedBytes = Number.MAX_SAFE_INTEGER,\n  maxDeliveryBytes = deliveryBytes,\n}: JournalOptions = {}"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/advanceOutput/advanceOutput/advanceOutput",
+          "name": "openSqliteCoordinatorDispatchJournal/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/advanceTransition/advanceTransition/advanceTransition",
+          "name": "openSqliteCoordinatorDispatchJournal/accept",
+          "parameters": [
+            "admission: unknown",
+            "request: unknown",
+            "control: SiteControl",
+            "deliveryEnvelope?: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/acceptOutput",
+          "parameters": [
+            "admission: unknown",
+            "payloadRequest: unknown",
+            "transferRequest: unknown",
+            "control: SiteControl",
+            "transferControl: TransferControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advance",
+          "parameters": [
+            "transition: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceEvidence",
+          "parameters": [
+            "transition: unknown",
+            "evidence: unknown",
+            "subject: unknown",
+            "measurement: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceOutput",
+          "parameters": [
+            "transition: unknown",
+            "result: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceOutput/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/checkedOutputKey/checkedOutputKey/checkedOutputKey",
+          "name": "openSqliteCoordinatorDispatchJournal/advanceOutputSuccess",
+          "parameters": [
+            "transition: unknown",
+            "result: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceOutputUnknown",
+          "parameters": [
+            "transition: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceTransition",
+          "parameters": [
+            "transition: unknown",
+            "evidence: unknown",
+            "subject: unknown",
+            "measurement: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/advanceTransition/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/bit",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is 0 | 1"
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/checkedOutputKey",
+          "parameters": [
+            "value: unknown",
+            "code: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/checkedOutputKey/<call>",
           "parameters": [
             "item"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:accept/init:accept",
-          "parameters": [
-            "admission",
-            "request",
-            "control",
-            "deliveryEnvelope"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:acceptOutput/init:acceptOutput",
-          "parameters": [
-            "admission",
-            "payloadRequest",
-            "transferRequest",
-            "control",
-            "transferControl"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:advance/init:advance",
-          "parameters": [
-            "transition",
-            "record",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:advanceEvidence/init:advanceEvidence",
-          "parameters": [
-            "transition",
-            "evidence",
-            "subject",
-            "measurement",
-            "record",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:advanceOutputSuccess/init:advanceOutputSuccess",
-          "parameters": [
-            "transition",
-            "result",
-            "record",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:advanceOutputUnknown/init:advanceOutputUnknown",
-          "parameters": [
-            "transition",
-            "record",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/init:close/init:close",
+          "name": "openSqliteCoordinatorDispatchJournal/close",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:contains/init:contains",
+          "name": "openSqliteCoordinatorDispatchJournal/contains",
           "parameters": [
-            "request",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:deliveryEnvelope/init:deliveryEnvelope",
+          "name": "openSqliteCoordinatorDispatchJournal/deliveryEnvelope",
           "parameters": [
-            "request",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:hasOutputOperations/init:hasOutputOperations",
+          "name": "openSqliteCoordinatorDispatchJournal/ensureOpen",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:inspectEvidence/init:inspectEvidence",
+          "name": "openSqliteCoordinatorDispatchJournal/hasOutputOperations",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/inspectEvidence",
           "parameters": [
-            "request",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:inspectOutput/init:inspectOutput",
+          "name": "openSqliteCoordinatorDispatchJournal/inspectOutput",
           "parameters": [
-            "outputRecord",
-            "control"
+            "outputRecord: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:inspectState/init:inspectState",
+          "name": "openSqliteCoordinatorDispatchJournal/inspectState",
           "parameters": [
-            "request",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:recoverJournal/init:recoverJournal",
+          "name": "openSqliteCoordinatorDispatchJournal/install",
           "parameters": [
-            "journal",
-            "control"
+            "request: unknown",
+            "requestJson: string",
+            "control: SiteControl",
+            "deliveryEnvelope: string | undefined"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/init:recoverOutputs/init:recoverOutputs",
-          "parameters": [
-            "journal",
-            "control",
-            "transferControl"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteCoordinatorDispatchJournal/install/install/install",
+          "name": "openSqliteCoordinatorDispatchJournal/install/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/install/install/install#2",
+          "name": "openSqliteCoordinatorDispatchJournal/install/<call>#2",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/installOutput/installOutput/installOutput",
+          "name": "openSqliteCoordinatorDispatchJournal/installOutput",
+          "parameters": [
+            "wire: ReturnType<typeof outputWire>"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/installOutput/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/openSqliteCoordinatorDispatchJournal",
-          "parameters": [],
-          "async": false
+          "name": "openSqliteCoordinatorDispatchJournal/integer",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is number"
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/outputWire/outputWire/outputWire",
+          "name": "openSqliteCoordinatorDispatchJournal/outputRowState",
+          "parameters": [
+            "row: SqlRow"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/outputWire",
+          "parameters": [
+            "admission: unknown",
+            "payloadRequest: unknown",
+            "transferRequest: unknown",
+            "control: SiteControl",
+            "transferControl: TransferControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/outputWire/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/outputWire/outputWire/outputWire#2",
+          "name": "openSqliteCoordinatorDispatchJournal/outputWire/<call>#2",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/parseOutputTransition/parseOutputTransition/parseOutputTransition",
+          "name": "openSqliteCoordinatorDispatchJournal/parseOutputTransition",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/parseOutputTransition/<call>",
           "parameters": [
             "item"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/parseProjection/parseProjection/parseProjection",
+          "name": "openSqliteCoordinatorDispatchJournal/parseOutputTransition/parseInteger",
+          "parameters": [
+            "item: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/parseProjection",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/parseProjection/<call>",
           "parameters": [
             "item"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/prepareTransition/prepareTransition/prepareTransition",
+          "name": "openSqliteCoordinatorDispatchJournal/parseProjection/parseBit",
+          "parameters": [
+            "item: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/parseProjection/parseInteger",
+          "parameters": [
+            "item: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/parseProjection/state",
+          "parameters": [
+            "offset: number"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/persistTransition",
+          "parameters": [
+            "prepared: ReturnType<typeof prepareTransition>",
+            "evidenceJson: string | undefined",
+            "subjectJson: string | undefined",
+            "measurementJson: string | undefined"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/prepareTransition",
+          "parameters": [
+            "transition: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/prepareTransition/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/prepareTransition/prepareTransition/prepareTransition#2",
+          "name": "openSqliteCoordinatorDispatchJournal/prepareTransition/<call>#2",
           "parameters": [
             "body"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/restoredState/restoredState/restoredState",
+          "name": "openSqliteCoordinatorDispatchJournal/recoverJournal",
+          "parameters": [
+            "journal: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/recoverOutputs",
+          "parameters": [
+            "journal: unknown",
+            "control: SiteControl",
+            "transferControl: TransferControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/restoredState",
+          "parameters": [
+            "row: SqlRow"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/restoredState/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteCoordinatorDispatchJournal/sameState/sameState/sameState",
+          "name": "openSqliteCoordinatorDispatchJournal/rowState",
+          "parameters": [
+            "row: SqlRow"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/sameState",
+          "parameters": [
+            "left: readonly unknown[]",
+            "right: readonly unknown[]"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteCoordinatorDispatchJournal/sameState/<call>",
           "parameters": [
             "value",
             "index"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "tableDefinitions/tableDefinitions",
+          "name": "syncDirectory",
           "parameters": [
-            "sql",
-            "name"
+            "path: string"
           ],
-          "async": false
+          "result": null
+        },
+        {
+          "name": "text",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is string"
         }
       ],
       "role": "physical-io",
@@ -5853,41 +6298,69 @@
       "contracts": [
         {
           "operations": [
-            "count/count",
-            "inspectCoordinatorFormat/inspectCoordinatorFormat",
-            "inspectCoordinatorFormat/inspectCoordinatorFormat#2",
+            "<call>",
+            "<call>#2",
+            "assertCurrentCoordinatorLayout",
+            "count",
+            "fail",
+            "inspectCoordinatorFormat",
+            "inspectCoordinatorFormat/<call>",
+            "inspectCoordinatorFormat/inspectEntries",
+            "inspectCoordinatorFormat/validateSource",
             "openSqliteCoordinatorDispatchJournal",
-            "openSqliteCoordinatorDispatchJournal/advanceOutput/advanceOutput/advanceOutput",
-            "openSqliteCoordinatorDispatchJournal/advanceTransition/advanceTransition/advanceTransition",
-            "openSqliteCoordinatorDispatchJournal/checkedOutputKey/checkedOutputKey/checkedOutputKey",
-            "openSqliteCoordinatorDispatchJournal/init:accept/init:accept",
-            "openSqliteCoordinatorDispatchJournal/init:acceptOutput/init:acceptOutput",
-            "openSqliteCoordinatorDispatchJournal/init:advance/init:advance",
-            "openSqliteCoordinatorDispatchJournal/init:advanceEvidence/init:advanceEvidence",
-            "openSqliteCoordinatorDispatchJournal/init:advanceOutputSuccess/init:advanceOutputSuccess",
-            "openSqliteCoordinatorDispatchJournal/init:advanceOutputUnknown/init:advanceOutputUnknown",
-            "openSqliteCoordinatorDispatchJournal/init:close/init:close",
-            "openSqliteCoordinatorDispatchJournal/init:contains/init:contains",
-            "openSqliteCoordinatorDispatchJournal/init:deliveryEnvelope/init:deliveryEnvelope",
-            "openSqliteCoordinatorDispatchJournal/init:hasOutputOperations/init:hasOutputOperations",
-            "openSqliteCoordinatorDispatchJournal/init:inspectEvidence/init:inspectEvidence",
-            "openSqliteCoordinatorDispatchJournal/init:inspectOutput/init:inspectOutput",
-            "openSqliteCoordinatorDispatchJournal/init:inspectState/init:inspectState",
-            "openSqliteCoordinatorDispatchJournal/init:recoverJournal/init:recoverJournal",
-            "openSqliteCoordinatorDispatchJournal/init:recoverOutputs/init:recoverOutputs",
-            "openSqliteCoordinatorDispatchJournal/install/install/install",
-            "openSqliteCoordinatorDispatchJournal/install/install/install#2",
-            "openSqliteCoordinatorDispatchJournal/installOutput/installOutput/installOutput",
-            "openSqliteCoordinatorDispatchJournal/openSqliteCoordinatorDispatchJournal",
-            "openSqliteCoordinatorDispatchJournal/outputWire/outputWire/outputWire",
-            "openSqliteCoordinatorDispatchJournal/outputWire/outputWire/outputWire#2",
-            "openSqliteCoordinatorDispatchJournal/parseOutputTransition/parseOutputTransition/parseOutputTransition",
-            "openSqliteCoordinatorDispatchJournal/parseProjection/parseProjection/parseProjection",
-            "openSqliteCoordinatorDispatchJournal/prepareTransition/prepareTransition/prepareTransition",
-            "openSqliteCoordinatorDispatchJournal/prepareTransition/prepareTransition/prepareTransition#2",
-            "openSqliteCoordinatorDispatchJournal/restoredState/restoredState/restoredState",
-            "openSqliteCoordinatorDispatchJournal/sameState/sameState/sameState",
-            "tableDefinitions/tableDefinitions"
+            "openSqliteCoordinatorDispatchJournal/<call>",
+            "openSqliteCoordinatorDispatchJournal/accept",
+            "openSqliteCoordinatorDispatchJournal/acceptOutput",
+            "openSqliteCoordinatorDispatchJournal/advance",
+            "openSqliteCoordinatorDispatchJournal/advanceEvidence",
+            "openSqliteCoordinatorDispatchJournal/advanceOutput",
+            "openSqliteCoordinatorDispatchJournal/advanceOutput/<call>",
+            "openSqliteCoordinatorDispatchJournal/advanceOutputSuccess",
+            "openSqliteCoordinatorDispatchJournal/advanceOutputUnknown",
+            "openSqliteCoordinatorDispatchJournal/advanceTransition",
+            "openSqliteCoordinatorDispatchJournal/advanceTransition/<call>",
+            "openSqliteCoordinatorDispatchJournal/bit",
+            "openSqliteCoordinatorDispatchJournal/checkedOutputKey",
+            "openSqliteCoordinatorDispatchJournal/checkedOutputKey/<call>",
+            "openSqliteCoordinatorDispatchJournal/close",
+            "openSqliteCoordinatorDispatchJournal/contains",
+            "openSqliteCoordinatorDispatchJournal/deliveryEnvelope",
+            "openSqliteCoordinatorDispatchJournal/ensureOpen",
+            "openSqliteCoordinatorDispatchJournal/hasOutputOperations",
+            "openSqliteCoordinatorDispatchJournal/inspectEvidence",
+            "openSqliteCoordinatorDispatchJournal/inspectOutput",
+            "openSqliteCoordinatorDispatchJournal/inspectState",
+            "openSqliteCoordinatorDispatchJournal/install",
+            "openSqliteCoordinatorDispatchJournal/install/<call>",
+            "openSqliteCoordinatorDispatchJournal/install/<call>#2",
+            "openSqliteCoordinatorDispatchJournal/installOutput",
+            "openSqliteCoordinatorDispatchJournal/installOutput/<call>",
+            "openSqliteCoordinatorDispatchJournal/integer",
+            "openSqliteCoordinatorDispatchJournal/outputRowState",
+            "openSqliteCoordinatorDispatchJournal/outputWire",
+            "openSqliteCoordinatorDispatchJournal/outputWire/<call>",
+            "openSqliteCoordinatorDispatchJournal/outputWire/<call>#2",
+            "openSqliteCoordinatorDispatchJournal/parseOutputTransition",
+            "openSqliteCoordinatorDispatchJournal/parseOutputTransition/<call>",
+            "openSqliteCoordinatorDispatchJournal/parseOutputTransition/parseInteger",
+            "openSqliteCoordinatorDispatchJournal/parseProjection",
+            "openSqliteCoordinatorDispatchJournal/parseProjection/<call>",
+            "openSqliteCoordinatorDispatchJournal/parseProjection/parseBit",
+            "openSqliteCoordinatorDispatchJournal/parseProjection/parseInteger",
+            "openSqliteCoordinatorDispatchJournal/parseProjection/state",
+            "openSqliteCoordinatorDispatchJournal/persistTransition",
+            "openSqliteCoordinatorDispatchJournal/prepareTransition",
+            "openSqliteCoordinatorDispatchJournal/prepareTransition/<call>",
+            "openSqliteCoordinatorDispatchJournal/prepareTransition/<call>#2",
+            "openSqliteCoordinatorDispatchJournal/recoverJournal",
+            "openSqliteCoordinatorDispatchJournal/recoverOutputs",
+            "openSqliteCoordinatorDispatchJournal/restoredState",
+            "openSqliteCoordinatorDispatchJournal/restoredState/<call>",
+            "openSqliteCoordinatorDispatchJournal/rowState",
+            "openSqliteCoordinatorDispatchJournal/sameState",
+            "openSqliteCoordinatorDispatchJournal/sameState/<call>",
+            "syncDirectory",
+            "text"
           ],
           "exports": [
             "openSqliteCoordinatorDispatchJournal"
@@ -5923,7 +6396,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "if (schema.get(expected.length, name)?.sql !== expected)"
               }
             ],
@@ -5947,7 +6420,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "// Validate every required table, including the exact plain metadata"
               }
             ],
@@ -5961,7 +6434,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "// table, before selecting values. Comparisons cannot execute a view or"
               }
             ],
@@ -5985,11 +6458,11 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "maxInspectionBytes = 64 * 1024 * 1024,"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "SELECT CASE WHEN length(sql) <= ? THEN sql END AS sql"
               }
             ],
@@ -6013,11 +6486,11 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/coordinator-inspection-bounds.test.mjs",
+                "path": "adapters/host-node/coordinator-inspection-bounds.test.mts",
                 "anchor": "Coordinator pending Dir cleanup keeps the same original receiver before any database handoff"
               },
               {
-                "path": "adapters/host-node/coordinator-schema-before-values.test.mjs",
+                "path": "adapters/host-node/coordinator-schema-before-values.test.mts",
                 "anchor": "refuses before selecting any of its values"
               }
             ]
@@ -6059,7 +6532,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "if (schema.get(expected.length, name)?.sql !== expected)"
               }
             ],
@@ -6083,7 +6556,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "// Validate every required table, including the exact plain metadata"
               }
             ],
@@ -6097,7 +6570,7 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "// table, before selecting values. Comparisons cannot execute a view or"
               }
             ],
@@ -6121,11 +6594,11 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "maxInspectionBytes = 64 * 1024 * 1024,"
               },
               {
-                "path": "adapters/host-node/sqlite-coordinator-journal.mjs",
+                "path": "adapters/host-node/sqlite-coordinator-journal.mts",
                 "anchor": "SELECT CASE WHEN length(sql) <= ? THEN sql END AS sql"
               }
             ],
@@ -6149,11 +6622,11 @@
                 "anchor": "## Ordinary Host initialization and preparation"
               },
               {
-                "path": "adapters/host-node/coordinator-inspection-bounds.test.mjs",
+                "path": "adapters/host-node/coordinator-inspection-bounds.test.mts",
                 "anchor": "Coordinator pending Dir cleanup keeps the same original receiver before any database handoff"
               },
               {
-                "path": "adapters/host-node/coordinator-schema-before-values.test.mjs",
+                "path": "adapters/host-node/coordinator-schema-before-values.test.mts",
                 "anchor": "refuses before selecting any of its values"
               }
             ]
@@ -6162,6 +6635,8 @@
       ],
       "imports": [
         "../host-common/remote-dispatch-wire.mjs",
+        "../host-common/remote-site-control.mjs",
+        "../host-common/remote-transfer-control.mjs",
         "../host-common/sqlite-format-inspection.mjs",
         "../host-common/sqlite-transaction.mjs",
         "node:fs",
@@ -6275,11 +6750,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "HTTPS request-target is sent exactly as admitted before the use claim"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "invalid binary limits and framing refuse before the real journal claim or secret resolution"
               }
             ]
@@ -7001,7 +7476,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -7013,7 +7488,7 @@
                 "anchor": "### Native authentication material in the original binding"
               },
               {
-                "path": "adapters/site-node/credential-authentication-material.test.mjs",
+                "path": "adapters/site-node/credential-authentication-material.test.mts",
                 "anchor": "a reentrant material-current revocation still reaches final Journal authorization before signing"
               },
               {
@@ -7021,19 +7496,19 @@
                 "anchor": "### Original authentication exchange and token custody"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "lost outcome COMMIT reply publishes no token and never repeats the confirmed SQLite write"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone token presentation uses the retained secret"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone lost response retains the original Unknown use"
               },
               {
@@ -7041,7 +7516,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
@@ -7053,15 +7528,15 @@
                 "anchor": "### Original Run current fences"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {
@@ -7077,7 +7552,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -7208,19 +7683,19 @@
                 "anchor": "- Run response verification:"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "Run response original retains the exact immutable physical POST text without deriving it from length"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {
@@ -7228,7 +7703,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -7397,7 +7872,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -7795,7 +8270,7 @@
                 "anchor": "## Verification boundary"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "bounded binary invocation sends exact non-UTF8 bytes"
               },
               {
@@ -7807,7 +8282,7 @@
                 "anchor": "### Native authentication material in the original binding"
               },
               {
-                "path": "adapters/site-node/credential-authentication-material.test.mjs",
+                "path": "adapters/site-node/credential-authentication-material.test.mts",
                 "anchor": "a reentrant material-current revocation still reaches final Journal authorization before signing"
               },
               {
@@ -7815,19 +8290,19 @@
                 "anchor": "### Original authentication exchange and token custody"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "lost outcome COMMIT reply publishes no token and never repeats the confirmed SQLite write"
               },
               {
-                "path": "adapters/site-node/credential-authentication-exchange.test.mjs",
+                "path": "adapters/site-node/credential-authentication-exchange.test.mts",
                 "anchor": "failed outcome recording keeps original current failure and its same pending cleanup receiver"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone token presentation uses the retained secret"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "kintone lost response retains the original Unknown use"
               },
               {
@@ -7835,7 +8310,7 @@
                 "anchor": "### Original installation metadata HTTPS binding"
               },
               {
-                "path": "adapters/site-node/installation-metadata-https.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-https.integration.test.mts",
                 "anchor": "test('metadata actual publication sends"
               },
               {
@@ -7847,15 +8322,15 @@
                 "anchor": "### Original Run current fences"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "physical conditional request representation after caller mutation"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "actual default Accept without inventing absent conditions"
               },
               {
-                "path": "adapters/site-node/https-credential-resource.test.mjs",
+                "path": "adapters/site-node/https-credential-resource.test.mts",
                 "anchor": "representation on the original fenced acquisition"
               },
               {
@@ -7871,7 +8346,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -8146,7 +8621,7 @@
       ],
       "compilerFields": [],
       "unresolvedSyntax": [],
-      "sha256": "2c0bd0614cc3a286272675939081d8a95319cbb38f6b8fbcb5585b515142fe84",
+      "sha256": "831bbd8751c4895fa27d53758cc386757ff3e7049e4203b99d822f10631b87b9",
       "role": "physical-io",
       "owner": "F / existing Credential Owner",
       "contracts": [
@@ -8242,6 +8717,10 @@
               {
                 "path": "adapters/site-node/https-credential-response.mts",
                 "anchor": "httpsCredentialResponseReadQuantum = 16_384;"
+              },
+              {
+                "path": "adapters/site-node/https-credential-response.mts",
+                "anchor": "Buffer.concat(chunks!, received)"
               }
             ],
             "extension": [
@@ -8252,11 +8731,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "original binary response lengths and body remain exact"
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "native byte observer join failure retains the original"
               }
             ]
@@ -8649,11 +9128,11 @@
                 "anchor": "| Verification |"
               },
               {
-                "path": "adapters/site-node/credential-authentication-journal.test.mjs",
+                "path": "adapters/site-node/credential-authentication-journal.test.mts",
                 "anchor": "the actual signature-admitted claim grant binds only its own original authentication use"
               },
               {
-                "path": "adapters/site-node/installation-metadata-credential-journal.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-credential-journal.integration.test.mts",
                 "anchor": "metadata original signed grant enters the existing Journal with the same original claim"
               }
             ]
@@ -8733,11 +9212,11 @@
                 "anchor": "| Verification |"
               },
               {
-                "path": "adapters/site-node/credential-authentication-journal.test.mjs",
+                "path": "adapters/site-node/credential-authentication-journal.test.mts",
                 "anchor": "the actual signature-admitted claim grant binds only its own original authentication use"
               },
               {
-                "path": "adapters/site-node/installation-metadata-credential-journal.integration.test.mjs",
+                "path": "adapters/site-node/installation-metadata-credential-journal.integration.test.mts",
                 "anchor": "metadata original signed grant enters the existing Journal with the same original claim"
               }
             ]
@@ -8755,201 +9234,330 @@
       "unresolvedSyntax": []
     },
     {
-      "module": "adapters/site-node/sqlite-dispatch-journal.mjs",
+      "module": "adapters/site-node/sqlite-dispatch-journal.mts",
       "responsibilityFacet": "primary",
-      "sha256": "601ded2f68d0d6d03fef300aca676be0691c8a0069d882f8ab7f935e4677e104",
+      "sha256": "6ef2d2dbaffc89cb2b3a23eb6539f0fe2d3a757caef1779b65a006b1097949a1",
       "exports": [
         "openSqliteDispatchJournal"
       ],
       "operations": [
         {
-          "name": "count/count",
+          "name": "<call>",
           "parameters": [
-            "value"
+            "code: string",
+            "cause?: unknown"
           ],
-          "async": false
+          "result": "never"
+        },
+        {
+          "name": "count",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is number"
+        },
+        {
+          "name": "fail",
+          "parameters": [
+            "code",
+            "cause"
+          ],
+          "result": null
+        },
+        {
+          "name": "isString",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is string"
         },
         {
           "name": "openSqliteDispatchJournal",
           "parameters": [
-            "root",
-            "siteKey",
-            "siteGeneration",
-            "runtimeRevision",
-            "maxDispatches",
-            "maxRequestBytes",
-            "maxEvidenceBytes"
+            "root: unknown",
+            "{\n  siteKey,\n  siteGeneration,\n  runtimeRevision,\n  maxDispatches = 100_000,\n  maxRequestBytes = 65_536,\n  maxEvidenceBytes = 65_536,\n}: JournalOptions = {}"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/equalState/equalState/equalState",
+          "name": "openSqliteDispatchJournal/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/<call>/<call>",
+          "parameters": [
+            "row"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/<call>#2",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/accept",
+          "parameters": [
+            "admission: unknown",
+            "request: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/advance",
+          "parameters": [
+            "transition: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/advanceEvidence",
+          "parameters": [
+            "transition: unknown",
+            "evidence: unknown",
+            "subject: unknown",
+            "measurement: unknown",
+            "record: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/advanceEvidence/<call>",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/bit",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": "value is 0 | 1"
+        },
+        {
+          "name": "openSqliteDispatchJournal/close",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/configuration",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/ensureOpen",
+          "parameters": [],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/equalState",
+          "parameters": [
+            "left: readonly unknown[]",
+            "right: readonly unknown[]"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/equalState/<call>",
           "parameters": [
             "value",
             "index"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:accept/init:accept",
+          "name": "openSqliteDispatchJournal/forceLoss",
           "parameters": [
-            "admission",
-            "request",
-            "control"
+            "transition: unknown",
+            "record: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:advance/init:advance",
+          "name": "openSqliteDispatchJournal/inspect",
           "parameters": [
-            "transition",
-            "record",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:advanceEvidence/init:advanceEvidence",
+          "name": "openSqliteDispatchJournal/inspectEvidence",
           "parameters": [
-            "transition",
-            "evidence",
-            "subject",
-            "measurement",
-            "record",
-            "control"
+            "request: unknown",
+            "control: SiteControl"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:advanceEvidence/init:advanceEvidence/init:advanceEvidence",
+          "name": "openSqliteDispatchJournal/inspectState",
+          "parameters": [
+            "request: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/install",
+          "parameters": [
+            "request: unknown",
+            "requestJson: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/install/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:close/init:close",
+          "name": "openSqliteDispatchJournal/parseProjection",
+          "parameters": [
+            "value: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/parseProjection/parseBit",
+          "parameters": [
+            "item: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/parseProjection/parseInteger",
+          "parameters": [
+            "item: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/parseProjection/state",
+          "parameters": [
+            "offset: number"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/persistPhysicalTransition",
+          "parameters": [
+            "prepared: ReturnType<typeof preparePhysicalTransition>",
+            "executionEvidenceJson?: string",
+            "managedOutputSubjectCid?: string",
+            "managedOutputSubjectJson?: string",
+            "managedOutputMeasurementCid?: string",
+            "managedOutputMeasurementJson?: string"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/persistTransition",
+          "parameters": [
+            "key: unknown",
+            "projection: unknown",
+            "revision: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/persistTransition/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:configuration/init:configuration",
+          "name": "openSqliteDispatchJournal/preparePhysicalTransition",
+          "parameters": [
+            "key: unknown",
+            "projection: unknown",
+            "revision: unknown"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/recoverJournal",
+          "parameters": [
+            "journal: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/requestFromRow",
+          "parameters": [
+            "row: SqlRow",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/restart",
+          "parameters": [
+            "restart: unknown",
+            "control: SiteControl"
+          ],
+          "result": null
+        },
+        {
+          "name": "openSqliteDispatchJournal/restart/<call>",
           "parameters": [],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:forceLoss/init:forceLoss",
+          "name": "openSqliteDispatchJournal/rowState",
           "parameters": [
-            "transition",
-            "record",
-            "control"
+            "row: SqlRow"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:inspect/init:inspect",
+          "name": "openSqliteDispatchJournal/stateFromRow",
           "parameters": [
-            "request",
-            "control"
+            "row: SqlRow"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:inspectEvidence/init:inspectEvidence",
-          "parameters": [
-            "request",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/init:inspectState/init:inspectState",
-          "parameters": [
-            "request",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/init:recoverJournal/init:recoverJournal",
-          "parameters": [
-            "journal",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/init:restart/init:restart",
-          "parameters": [
-            "restart",
-            "control"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/init:restart/init:restart/init:restart",
+          "name": "openSqliteDispatchJournal/stateFromRow/<call>",
           "parameters": [
             "value"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/init:restart/init:restart/init:restart#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/install/install/install",
+          "name": "strings",
           "parameters": [
-            "value"
+            "value: unknown",
+            "length: number",
+            "member = isString"
           ],
-          "async": false
+          "result": "value is string[]"
         },
         {
-          "name": "openSqliteDispatchJournal/install/install/install#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/openSqliteDispatchJournal",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/openSqliteDispatchJournal/metadata/metadata",
-          "parameters": [
-            "row"
-          ],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/openSqliteDispatchJournal#2",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/parseProjection/parseProjection/parseProjection",
+          "name": "strings/<call>",
           "parameters": [
             "item"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/persistTransition/persistTransition/persistTransition",
-          "parameters": [],
-          "async": false
-        },
-        {
-          "name": "openSqliteDispatchJournal/preparePhysicalTransition/preparePhysicalTransition/preparePhysicalTransition",
+          "name": "syncDirectory",
           "parameters": [
-            "value"
+            "path: string"
           ],
-          "async": false
+          "result": null
         },
         {
-          "name": "openSqliteDispatchJournal/stateFromRow/stateFromRow/stateFromRow",
+          "name": "text",
           "parameters": [
-            "value"
+            "value: unknown"
           ],
-          "async": false
+          "result": "value is string"
         }
       ],
       "role": "physical-io",
@@ -8957,32 +9565,49 @@
       "contracts": [
         {
           "operations": [
-            "count/count",
+            "<call>",
+            "count",
+            "fail",
+            "isString",
             "openSqliteDispatchJournal",
-            "openSqliteDispatchJournal/equalState/equalState/equalState",
-            "openSqliteDispatchJournal/init:accept/init:accept",
-            "openSqliteDispatchJournal/init:advance/init:advance",
-            "openSqliteDispatchJournal/init:advanceEvidence/init:advanceEvidence",
-            "openSqliteDispatchJournal/init:advanceEvidence/init:advanceEvidence/init:advanceEvidence",
-            "openSqliteDispatchJournal/init:close/init:close",
-            "openSqliteDispatchJournal/init:configuration/init:configuration",
-            "openSqliteDispatchJournal/init:forceLoss/init:forceLoss",
-            "openSqliteDispatchJournal/init:inspect/init:inspect",
-            "openSqliteDispatchJournal/init:inspectEvidence/init:inspectEvidence",
-            "openSqliteDispatchJournal/init:inspectState/init:inspectState",
-            "openSqliteDispatchJournal/init:recoverJournal/init:recoverJournal",
-            "openSqliteDispatchJournal/init:restart/init:restart",
-            "openSqliteDispatchJournal/init:restart/init:restart/init:restart",
-            "openSqliteDispatchJournal/init:restart/init:restart/init:restart#2",
-            "openSqliteDispatchJournal/install/install/install",
-            "openSqliteDispatchJournal/install/install/install#2",
-            "openSqliteDispatchJournal/openSqliteDispatchJournal",
-            "openSqliteDispatchJournal/openSqliteDispatchJournal#2",
-            "openSqliteDispatchJournal/openSqliteDispatchJournal/metadata/metadata",
-            "openSqliteDispatchJournal/parseProjection/parseProjection/parseProjection",
-            "openSqliteDispatchJournal/persistTransition/persistTransition/persistTransition",
-            "openSqliteDispatchJournal/preparePhysicalTransition/preparePhysicalTransition/preparePhysicalTransition",
-            "openSqliteDispatchJournal/stateFromRow/stateFromRow/stateFromRow"
+            "openSqliteDispatchJournal/<call>",
+            "openSqliteDispatchJournal/<call>/<call>",
+            "openSqliteDispatchJournal/<call>#2",
+            "openSqliteDispatchJournal/accept",
+            "openSqliteDispatchJournal/advance",
+            "openSqliteDispatchJournal/advanceEvidence",
+            "openSqliteDispatchJournal/advanceEvidence/<call>",
+            "openSqliteDispatchJournal/bit",
+            "openSqliteDispatchJournal/close",
+            "openSqliteDispatchJournal/configuration",
+            "openSqliteDispatchJournal/ensureOpen",
+            "openSqliteDispatchJournal/equalState",
+            "openSqliteDispatchJournal/equalState/<call>",
+            "openSqliteDispatchJournal/forceLoss",
+            "openSqliteDispatchJournal/inspect",
+            "openSqliteDispatchJournal/inspectEvidence",
+            "openSqliteDispatchJournal/inspectState",
+            "openSqliteDispatchJournal/install",
+            "openSqliteDispatchJournal/install/<call>",
+            "openSqliteDispatchJournal/parseProjection",
+            "openSqliteDispatchJournal/parseProjection/parseBit",
+            "openSqliteDispatchJournal/parseProjection/parseInteger",
+            "openSqliteDispatchJournal/parseProjection/state",
+            "openSqliteDispatchJournal/persistPhysicalTransition",
+            "openSqliteDispatchJournal/persistTransition",
+            "openSqliteDispatchJournal/persistTransition/<call>",
+            "openSqliteDispatchJournal/preparePhysicalTransition",
+            "openSqliteDispatchJournal/recoverJournal",
+            "openSqliteDispatchJournal/requestFromRow",
+            "openSqliteDispatchJournal/restart",
+            "openSqliteDispatchJournal/restart/<call>",
+            "openSqliteDispatchJournal/rowState",
+            "openSqliteDispatchJournal/stateFromRow",
+            "openSqliteDispatchJournal/stateFromRow/<call>",
+            "strings",
+            "strings/<call>",
+            "syncDirectory",
+            "text"
           ],
           "exports": [
             "openSqliteDispatchJournal"
@@ -9121,6 +9746,7 @@
       ],
       "imports": [
         "../host-common/remote-dispatch-wire.mjs",
+        "../host-common/remote-site-control.mjs",
         "../host-common/sqlite-transaction.mjs",
         "node:fs",
         "node:path",

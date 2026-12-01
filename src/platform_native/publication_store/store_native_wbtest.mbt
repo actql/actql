@@ -2468,14 +2468,16 @@ test "native publication recovery refuses a foreign Intent before any durable tr
 
   // Retire only the exact injected negative control, then prove the same
   // recovery operation still advances an admissible original and closes.
+  store.database.begin_immediate().unwrap()
   store.database
   .remove_exact("publication_payload", key, after.revision, after.body)
   .unwrap()
   assert_true(
     store.database
-    .release_capacity("publication_payload", key, 16L, 1L)
+    .release_capacity_in_transaction("publication_payload", key, 16L, 1L)
     .unwrap(),
   )
+  store.database.commit().unwrap()
   let original = native_payload_request(authority, "same-store", 16L)
   let original_body = @utf8.encode(
     @payload.publication_payload_record_durable_json(
@@ -2545,14 +2547,16 @@ test "native publication confirms only the exact SQLite collision successor" {
       assert_true(
         @payload.publication_payload_record_state(initial) is @payload.Intent,
       )
+      store.database.begin_immediate().unwrap()
       store.database
       .remove_exact("publication_payload", key, 1L, actual_body)
       .unwrap()
       assert_true(
         store.database
-        .release_capacity("publication_payload", key, 16L, 1L)
+        .release_capacity_in_transaction("publication_payload", key, 16L, 1L)
         .unwrap(),
       )
+      store.database.commit().unwrap()
     }
   }
   assert_eq(store.capacity_usage().unwrap().reserved_bytes, 16L)

@@ -187,6 +187,7 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
   max_retained_intent_bytes? : Int64 = 67108864L,
   missing_observation? : E? = None,
   fresh_store_usage? : Bool = false,
+  preparation_problem? : (String, String)? = None,
 ) -> Result[
   ClientSubmittedJournalAppendPlan,
   ClientSubmittedJournalAppendIssue[E],
@@ -274,6 +275,7 @@ pub fn[Plan, E] prepare_client_submitted_journal_append_with_task_original(
     client_submitted_intent_journal_row_body(
       client_submission_reference_record_wire(reference),
       intent,
+      preparation_problem~,
       before_construction~,
     ) {
     Ok(value) => value

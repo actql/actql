@@ -1,4 +1,5 @@
 import {parse} from 'acorn';
+import ts from 'typescript';
 import type {ExpressionStatement, FunctionDeclaration, Node, VariableDeclaration} from 'acorn';
 
 type EnvironmentEvidence = Readonly<{suite?: string; case?: string; role?: string; fixture?: string}>;
@@ -9,6 +10,17 @@ const cancellationByOperation: Readonly<Record<string, readonly [string, string]
   graft_graph: ['graph-graft', 'graft'],
   mean_graphs: ['graph-mean', 'mean'],
 };
+
+// Normalize the captured authored source with the existing tooling compiler.
+// Type annotations do not take part in the executable evidence.
+export function graphRuntimeSource(source: string): string {
+  const {outputText, diagnostics} = ts.transpileModule(source, {
+    fileName: 'graph-public-host.test.mts',
+    compilerOptions: {target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.ESNext},
+    reportDiagnostics: true,
+  });
+  return diagnostics?.length ? '' : outputText;
+}
 
 // Recognize the bounded registration forms used by the public resource suites.
 // Read captured source bytes only; importing a suite would execute its tests,
@@ -53,8 +65,8 @@ export function registeredResourceEnvironmentCase(item: EnvironmentEvidence, sou
       return false;
     }
     const profiles = /^const profiles = \{([\s\S]*?)^\};/mu.exec(graphRegistry);
-    const projectionBody = /if \(profile === 'graph-projections'\) \{([\s\S]*?)\n    \}/u
-      .exec(source)?.[1].replace(/\s+/gu, '') ?? '';
+    const projectionBody = /^([ \t]*)if \(profile === 'graph-projections'\) \{([\s\S]*?)\n\1\}/mu
+      .exec(source)?.[2].replace(/\s+/gu, '') ?? '';
     for (const [, profile, title] of profiles?.[1].matchAll(/^\s*'([^']+)': '([^']+)',$/gmu) ?? []) {
       const selection = operation === 'node_rows' && profile === 'presence-selection' &&
         registration.includes("presenceFilterScenario(empty,profile==='presence-selection')");
@@ -74,10 +86,9 @@ export function registeredResourceEnvironmentCase(item: EnvironmentEvidence, sou
       // This is the existing installed operation barrier, after positive work,
       // with stop, nonpublication, cleanup and same-request non-reexecution.
       // A basic Mean success or an earlier constructor is not this case.
-      const barrier = /if \(name === 'local_compute_advanced' && detail\.task === cancellationTask\) \{([\s\S]*?)\n      \}/u
-        .exec(source)?.[1].replace(/\s+/gu, '') ?? '';
-      const body = /async function assertOperationCancellation\(sample, task\) \{([\s\S]*?)\n    \}/u
-        .exec(source)?.[1].replace(/\s+/gu, '') ?? '';
+      const barrier = /^([ \t]*)if \(name === 'local_compute_advanced' && detail\.task === cancellationTask\) \{([\s\S]*?)\n\1\}/mu
+        .exec(source)?.[2].replace(/\s+/gu, '') ?? '';
+      const body = declaredFunctionBody(source, 'assertOperationCancellation');
       const requiredBarrier = ['assert.ok(BigInt(detail.work)>0n)',
         'cancellationBarrier.resolve(detail)', 'awaitreleaseCancellation.promise'];
       const requiredBody = ['cancellationTask=task', 'awaitcancelled.cancel()',

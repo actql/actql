@@ -480,6 +480,7 @@ test('actual compiler and Git endpoints execute only selected backend tests whil
     MOONBIT_NEW_NATIVE:'0'};
   const originalGit = (args: string[]) => execFileSync('git', args, {cwd:root, env:cleanEnv, encoding:'utf8', timeout:15000});
   write('.gitignore', '_build/\n.moon/\n');
+  write('package.json', '{"version":"0.0.1"}\n');
   write('moon.mod', 'name = "actql/actql"\nsource = "src"\npreferred_target = "js"\nsupported_targets = "+js+wasm+native"\n');
   write('src/moon.pkg', '');
   for (const name of ['base', 'consumer', 'caller', 'unrelated']) write(`src/${name}/moon.pkg`, '');

@@ -12,7 +12,7 @@ import {runLocalCheck} from './local-checks-guard.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const sourceUrl = new URL('./test-native-resident-site.mjs', import.meta.url).href;
-const sourceSha = '94024d12359295efbc927b77666304ed5d13f05fa6bf3482f557cfeb39169f63';
+const sourceSha = '77d6a49284c1b5f9e57ee3aa17a108ad14816fe44f70c77ae017cbd82d7ed49c';
 const conditions = new Set(['debugger-unavailable', 'permission-denied',
   'debugger-platform-unsupported', 'trace-unavailable', 'registers-unavailable',
   'no-stack', 'stage-not-observed', 'report-unavailable']);

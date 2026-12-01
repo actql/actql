@@ -245,23 +245,23 @@
                 "anchor": "test \"Gmail label keys and every declared cell"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail labels actual SQL and AQL prepare"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mts",
                 "anchor": "test('Gmail SQL and AQL capture consume the original authenticated parent use"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mts",
                 "anchor": "test('Gmail lost auth response retains its original Unknown"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-authentication.test.mts",
                 "anchor": "test('Gmail lost authenticated label reply keeps the original API Unknown"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mts",
                 "anchor": "test('Gmail labels constructs through the same original Host Source services"
               },
               {
@@ -305,7 +305,7 @@
                 "anchor": "throw new GmailLabelListReadFailure(cause, observations);"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail lost GET reply"
               }
             ],
@@ -419,7 +419,7 @@
                 "anchor": "test \"Gmail label keys and every declared cell"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail labels actual SQL and AQL prepare"
               }
             ],
@@ -681,7 +681,7 @@
                 "anchor": "test \"Gmail label keys and every declared cell"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail labels actual SQL and AQL prepare"
               }
             ],
@@ -813,7 +813,7 @@
                 "anchor": "test \"thread declaration retains the original exact ID candidate key\""
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "binds list and dependent gets to the original installed capture"
               }
             ],
@@ -937,7 +937,7 @@
                 "anchor": "test \"Gmail label keys and every declared cell"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail labels actual SQL and AQL prepare"
               }
             ],
@@ -1136,7 +1136,7 @@
                 "anchor": "test \"Gmail label keys and every declared cell"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-label-list-read.test.mts",
                 "anchor": "test('Gmail labels actual SQL and AQL prepare"
               }
             ],
@@ -1244,7 +1244,7 @@
                 "anchor": "test \"thread declaration retains the original exact ID candidate key\""
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "binds list and dependent gets to the original installed capture"
               }
             ],
@@ -1616,7 +1616,7 @@
                 "anchor": "{sourceReader:providerReader,sourceProfile:opened?.site}"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail lost original reply"
               }
             ],
@@ -1664,39 +1664,39 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail actual text Source"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('ordinary installed Gmail entrance"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail copied preparation"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail lost original reply"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail optional TLS authority"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-source.test.mts",
                 "anchor": "test('installed Gmail binding retains original connector identity"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "binds list and dependent gets to the original installed capture"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "cannot borrow the labels Account decision"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-standard-reader.test.mts",
                 "anchor": "test('Gmail labels constructs through the same original Host Source services"
               },
               {
@@ -2163,7 +2163,7 @@
                 "anchor": "await verify(input.operation);"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail awaited observation consumers cannot construct a next Common request after revocation or stop"
               }
             ],
@@ -2177,7 +2177,7 @@
                 "anchor": "read.phase = Failed"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail malformed selected get retains raw response and charge without partial row or resend"
               }
             ],
@@ -2187,7 +2187,7 @@
                 "anchor": "requestStop(reason: unknown) {own(this).stop.abort(reason);}"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail awaited observation consumers cannot construct a next Common request after revocation or stop"
               }
             ],
@@ -2217,11 +2217,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual SQL and Pipe Source retain empty continued lists and dependent metadata get charges"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual Account and separate get operation cannot be supplied by the list grant or token visibility"
               },
               {
@@ -2229,7 +2229,7 @@
                 "anchor": "Gmail omitted repeated metadata is empty only in the same selected original get grammar"
               },
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-factory.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-factory.test.mts",
                 "anchor": "Gmail shared reader uses actual original Account Site and RowRun with separate get uses"
               }
             ]
@@ -2351,7 +2351,7 @@
                 "anchor": "test \"thread declaration retains the original exact ID candidate key\""
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "binds list and dependent gets to the original installed capture"
               }
             ],
@@ -2514,7 +2514,7 @@
                 "anchor": "test \"thread declaration retains the original exact ID candidate key\""
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-capture.test.mts",
                 "anchor": "binds list and dependent gets to the original installed capture"
               }
             ],
@@ -2689,11 +2689,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mjs",
+                "path": "adapters/connectors/gmail/test/gmail-thread-read.test.mts",
                 "anchor": "Gmail actual SQL and Pipe Source retain empty continued lists and dependent metadata get charges"
               },
               {
-                "path": "adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mjs",
+                "path": "adapters/connectors/gmail/test/installed-gmail-thread-standard-reader.test.mts",
                 "anchor": "Gmail THREADS uses the original Source constructor and managed sequence without external readerCapacity"
               }
             ]

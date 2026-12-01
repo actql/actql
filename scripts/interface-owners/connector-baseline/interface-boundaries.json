@@ -3968,7 +3968,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "test("
               },
               {
@@ -3976,7 +3976,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -3984,7 +3984,7 @@
                 "anchor": "original cancellation and physical failure"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "ordinary contents declares five public fields and retains its original lookup identity"
               }
             ]
@@ -4394,7 +4394,7 @@
                 "anchor": "GcsCollectionProviderUnavailable"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "the same credential Site invalidates reference currentness before failed close"
               },
               {
@@ -4510,19 +4510,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "ordinary installed GCS supplies its original checked collection"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mts",
                 "anchor": "a different installed scope cannot substitute"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-installed-source.test.mts",
                 "anchor": "LIST_FILES paths=[]"
               },
               {
@@ -4530,7 +4530,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -4899,11 +4899,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "test("
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-keyed-content.test.mts",
                 "anchor": "the public name and media type borrow original metadata across the asynchronous capture"
               }
             ]
@@ -5094,15 +5094,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "exact stored bytes use generation and metageneration without normalization"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-versioned-content.test.mts",
                 "anchor": "handoff failure preserves both existing-owner charge tickets"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-gzip-content.test.mts",
                 "anchor": "stored gzip bytes retain exact version CRC byte CID"
               }
             ]
@@ -6321,11 +6321,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               },
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "a lost reply leaves a possible dispatch that is never resent"
               },
               {
@@ -6402,7 +6402,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-comment-create.test.mjs",
+                "path": "adapters/connectors/github/test/github-comment-create.test.mts",
                 "anchor": "the request is the fixed mutation and its identity is the exact bytes"
               }
             ]
@@ -7118,7 +7118,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/github/test/github-issue-read.test.mjs",
+                "path": "adapters/connectors/github/test/github-issue-read.test.mts",
                 "anchor": "a foreign or non-advancing Link stops the read; it is never the last page"
               }
             ]

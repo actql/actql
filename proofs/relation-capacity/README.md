@@ -154,7 +154,8 @@ assumptions.
 
 ## Reproduction
 
-```
+```sh
+npm run build:typescript
 node --test proofs/relation-capacity/model.test.mjs proofs/relation-capacity/evidence.test.mjs proofs/relation-capacity/proof-check.test.mjs
 node proofs/relation-capacity/check.mjs
 node proofs/relation-capacity/repro-delayed-stop.mjs

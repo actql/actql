@@ -228,19 +228,19 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation reload framer uses exact sealed byte geometry only after the original reload grant"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation sealed geometry preserves explicit smaller row policy"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation refused original reload grant constructs no row framer and retains the primary cause"
               },
               {
-                "path": "adapters/local-node/carrier-snapshot.test.mjs",
+                "path": "adapters/local-node/carrier-snapshot.test.mts",
                 "anchor": "Relation cancellation after original output revocation retains cleanup and publishes nothing"
               }
             ]
@@ -429,7 +429,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed Local output stops automatic drain at a physical cleanup stall"
               }
             ],
@@ -457,7 +457,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "test("
               },
               {
@@ -588,11 +588,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed memory retirement refuses copied wrappers and replaced recovery handles"
               },
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "completed live Local material refreshes only progressing original scratch without close or ACK"
               }
             ]
@@ -1070,7 +1070,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test("
               },
               {
@@ -1176,7 +1176,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test("
               },
               {
@@ -1287,7 +1287,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test("
               },
               {
@@ -1669,7 +1669,7 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test("
               },
               {
@@ -2595,7 +2595,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/local-node/managed-output-custody.test.mjs",
+                "path": "adapters/local-node/managed-output-custody.test.mts",
                 "anchor": "memory close shares one original failure and never converts error-bearing cleanup to release"
               }
             ]
@@ -3679,11 +3679,11 @@
                 "anchor": "test("
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "concurrent equal payload writers charge only the winning physical generation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('opening removes a reappeared sealed staging alias without losing or recharging the final object',async t=>{"
               }
             ]
@@ -5851,15 +5851,15 @@
                 "anchor": "real same-database confirmation write settles it, never a visible row or another"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication recovery refuses missing adopted"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication inventory refuses missing adopted"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "metadata deletion fences refuse missing adopted"
               },
               {
@@ -6019,159 +6019,159 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "ready delivery coverage opens and looks up without unrelated history reads"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "joint START retains its initial original in one native claim and no open-time pending scan"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native START metadata commits without duplicate contract files or directory ACKs"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native record confirmation retains initial-record compatibility and one real reopened ACK"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "adopted publication metadata refuses missing"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication recovery coverage retains only pending originals across reopen"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication inventory and pending lookup share one commit without a shadow body"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "metadata deletion fence ${finish?"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "physical object accounting retains exact generations and bounded totals across reopen"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "test('publication completion batch joins the next required native transaction', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('native publication progress commits a real Index and retires only the selected Run metadata',async t=>{"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup commits its immutable bodies and initial attempt in one native transaction', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`initial publication group confirms only its original"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start retains setup and initial progress in one transaction:"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start caller confirms its original"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "Result cleanup lifecycle is durable and native close alone never seals it"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block selects only supplied keys and groups its insertion calls"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block preserves total bounds across multiple native handoffs"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block rolls back earlier inserts if a later handoff fails"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "empty schema initialization never replaces an existing coverage original"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "fresh Store coverage shares its original native schema commit"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "fresh Store schema keeps its ${afterCommit ? 'committed' : 'rolled-back'} initialization Unknown"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native reference selection binds kind CID and excluded owner without unrelated inventory reads"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "current private format reopens without rewriting or scanning inventory history"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native shared holding selection reads only owners of that holding"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication mutation consumes only its original unchanged preflight once"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication preflight copies foreign keys and actual mutation keep full selection"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index commits its complete key body inventory and payload owners atomically"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index quota and duplicate binding refusal install no partial owner"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index ${phase} retains its"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index refuses adopted ${missing} loss"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "private format ${oldVersion} is refused untouched without upgrade or cleanup"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index material lookup pages only the selected material owners"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "version 14 completion storage is rejected without migration or byte changes"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index confirmation retains its same cleanup through two committed lost replies"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "completion receipt statement is acquired once per original connection"
               },
               {
@@ -6962,7 +6962,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "test('delivery END rejects copied originals and non-success records before writing', async t => {"
               },
               {
@@ -7112,11 +7112,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('cold index confirmation reuses unchanged admission and checks post-ACK mutation',"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index selected body corruption refuses without rebuilding unrelated publications"
               },
               {
@@ -7812,7 +7812,7 @@
                 "anchor": "The full marker is then unlinked and its directory really acknowledged. A failed"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "assert.equal(opens,1);assert.equal(syncs,1);assert.equal(closes,1);"
               },
               {
@@ -7820,7 +7820,7 @@
                 "anchor": "return consumeObject(materialCid, accept, () => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "the selected original still receives its actual containing-directory ACK"
               },
               {
@@ -7898,11 +7898,11 @@
                 "anchor": "if (bytes > BigInt(configuration.capacityBytes)) fail('PublicationStoreCapacity');"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('existing schema preparation retains the same failed reader close', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication original persistence falls back for copies foreign owners and tighter limits', async t => {"
               },
               {
@@ -7910,43 +7910,43 @@
                 "anchor": "failure = new PublicationStoreError('PublicationMetadataCommitOutcomeUnknown',error) as PublicationCommitFailure;"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary Store selected holding refuses a different valid record under its name', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`selected committed Result refuses its missing ${missing} before returning the Index`, async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery retries only the native removal after physical uncommitted retirement"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "prepared schema cleanup retains capacity across sync failure"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery completes only its retained inventory after a lost pre-file stage reply"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "metadata deletion keeps the same cleanup after native retirement and lost marker directory ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "trusted clock warm write refuses a changed original before accepting close"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Result consumption retains its reader until the same failed FD close acknowledges"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "selected retention refuses a failed target ACK without changing or adopting the record"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "changed physical bytes exposed"
               },
               {
@@ -8028,7 +8028,7 @@
                 "anchor": "publication inventories. Payload files and native database close retain their"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary Store pending holding recovery still refuses a foreign deletion record', async t => {"
               },
               {
@@ -8036,11 +8036,11 @@
                 "anchor": "Pending deletion, prepared custody,"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery transfers its pending original to the durable deletion marker before physical work"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "restart resumes schema cleanup after alias unlink before sync"
               },
               {
@@ -8052,7 +8052,7 @@
                 "anchor": "final ACK retains the same cleanup even if the marker is absent and the native"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "trusted clock warm write retains its original failed close and floor"
               },
               {
@@ -8150,15 +8150,15 @@
                 "anchor": "unapplied operation, permission or cleanup success. Physical capacity accounting,"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('committed Result opening defers holding proof to the selected publication', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery opens completed history without enumerating or reading its inventories and indexes"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "no pending schema or physical mutation needs these acknowledgements"
               },
               {
@@ -8170,7 +8170,7 @@
                 "anchor": "Completed fences retain only metadata key, Run and retirement state, not the"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "the same successful write is not a second wire admission"
               },
               {
@@ -8178,11 +8178,11 @@
                 "anchor": "if (scopeActive || physicalReadPending || readerRetired) return;"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "ordinary open does not enumerate even valid unrelated extension histories"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "one selected original, not read + selection + verifier reparsing"
               },
               {
@@ -8346,7 +8346,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test("
               },
               {
@@ -8398,115 +8398,115 @@
                 "anchor": "test('retirement retains the same failed metadata close before another read or owner removal'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('one publication commit acquires each unchanged semantic original once', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication commit never reuses a prior operation semantic original after mutation', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication commit admits its exact Index once before durable staging', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication commit parses its Binding once across evidence and metadata inventory', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('committed evidence validation retains its actual payload and next-operation mutation check', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('known file-backed Result metadata performs no unrelated native delivery probe', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "assert.deepEqual(effectfulBindingPayloadReads,"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "assert.deepEqual(probes, [], 'typed commit evidence selects its representation before generic inventory');"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication metadata shares actual directory ACKs across its bounded contract group', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('existing prepared schemas retain real readers and owners without new durable metadata', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('existing schema preparation never substitutes a visible link for a pending original ACK', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('publication persistence consumes its same-owner immutable contracts without another admission', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('native publication capacity and legacy files share the original Store limits', async t => {"
               },
               {
-                "path": "adapters/host-common/publication-contract-control.test.mjs",
+                "path": "adapters/host-common/publication-contract-control.test.mts",
                 "anchor": "test('native publication metadata is not duplicated by a mixed legacy group', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary Store reopen reads no unrelated immutable physical holding bodies', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('selected committed Result entrypoints reuse only their own current owner links', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery resumes a retiring original without recreating its removed inventory"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "empty prepared schema recovery performs no payload or contract directory ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native publication inventory survives reopen and retires only its original ownership"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Store refuses private format ${oldVersion} without deleting retained originals"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "trusted clock warm write consumes its typed value without reopening its own body"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "retry never reopens the generation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "selected retention keeps malformed unrelated history deferred and refuses selected corruption"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Result reader consumes its already parsed Binding once while retaining physical validation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical object capacity survives reopen without inspecting unrelated payload history"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "existing schema preparation refuses a replacement generation while its original holder is live"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication inventory staging retains its ${afterCommit"
               },
               {
@@ -8514,15 +8514,15 @@
                 "anchor": "test('selected publication observation acquires its Index once in the actual Local observer', async () => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication progress persists its incoming admitted contract once per operation',async t=>{"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('native publication progress commits a real Index and retires only the selected Run metadata',async t=>{"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('publication setup commits its immutable bodies and initial attempt in one native transaction', async t => {"
               },
               {
@@ -8538,19 +8538,19 @@
                 "anchor": "test('a final-ACKed custody retains the same failed temporary unlink without repeating its ACK'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "metadata consumes its own publication observation without another Index acquisition"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('selected metadata refuses copied foreign and wrong-Run observations without treating them as omitted'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('same-Store metadata retirement invalidates an unused selected publication observation'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`initial publication group durably retains both originals with one commit:"
               },
               {
@@ -8558,11 +8558,11 @@
                 "anchor": "The optional initial-publication operation retains the two original records,"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary opening observes unchanged namespaces without directory acknowledgements'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary opening pending holding recovery retains its actual directory ACK and same cleanup'"
               },
               {
@@ -8570,27 +8570,27 @@
                 "anchor": "Ordinary opening observes prepared-custody and pending physical-holding-deletion"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('ordinary Store opening does not enumerate or stat committed physical holding history'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`ordinary Store opening defers an unrelated holding"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Manifest selection leaves unrelated committed history out of ordinary Store opening'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Manifest selection requires its actual directory ACK after a lost use acknowledgement'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Manifest selection retains the original failed directory FD close before Store retirement'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Manifest selected use reuses admission but still refuses changed target bytes'"
               },
               {
@@ -8602,15 +8602,15 @@
                 "anchor": "Private evidence reads admit the selected holding metadata once and acquire its"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('private evidence selected read acquires one holding and ciphertext and rechecks the next operation'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('private evidence selected read retains its consuming FD through failed close and retirement'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('private evidence selected extent and missing payload keep their original refusals'"
               },
               {
@@ -8618,15 +8618,15 @@
                 "anchor": "Private confirmation captures its supplied scalar binding before the first"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('private evidence confirmation reuses its one operation read before the real directory ACK'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Model raw confirmation reads each selected ciphertext once with the same descriptor and holding'"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('private confirmation keeps the existing reader and retirement scope through its real directory ACK'"
               },
               {
@@ -8634,123 +8634,123 @@
                 "anchor": "If confirmation's directory sync exports a still-pending acquired FD, the same"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test(`private confirmation retains a failed original directory close"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "holding commit retains its original failed directory close after reconciliation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "holding directory custody preserves shared publication boundaries"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start retains setup and initial progress in one transaction:"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start caller confirms its original"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start preserves existing"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "existing publication start confirms only its"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "clean Store reopening does not rescan settled Result deletion history"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "unchanged opening staging and clock directories require no new durability acknowledgement"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "opening staging cleanup still acknowledges each actual directory mutation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "opening staging cleanup does not return a Store after its directory acknowledgement fails"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "unchanged acknowledged Effect capture custody performs no repeated physical write"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effect capture custody never reuses failed acknowledgement or a replacement file"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effect capture custody changes and a fresh Store retain real durability"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "queued Effect capture custody refuses after the same Store closes"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effect capture retirement refuses final unlink after the same Store closes"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication commit consumes its same-owner issued Index without raw readmission"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication Index original reuse keeps copied and omitted-port full admission"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication Index original refuses conflicting body and invalid nominal control"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effectful commit inspection consumes only its original private Index observation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "independent Effect inspection ignores caller supplied private Index observations"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication commit reuses the exact issued original for its selected native row"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication native original reuse retains copied and omitted-control admission"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "independent publication reader defaults never interpret a contract as generation retention"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native publication Index and inventory share their real commit without duplicate file metadata"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index Store retains both storage and payload custody after"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index rechecks the original publication record inside its commit"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "concurrent native Index confirmation retains one original lost-reply writer"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index shared Result payload keeps the same allocation until final real unlink ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('known file-backed Result metadata performs no unrelated native delivery probe'"
               },
               {
@@ -9170,23 +9170,23 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "shared prepared exclusion survives Store cleanup until the same native Journal closes"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "foreign owner-only prefix and copied original never gain the fresh-prefix exception"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "old pending durability retry never reads or removes a successor owner"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Store close confirms failed metadata without releasing an independent live payload', async t => {"
               },
               {
@@ -9484,7 +9484,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('delivery admission batches its immutable contracts and validates each once', async t => {"
               },
               {
@@ -9634,11 +9634,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('delivery record append and confirmation admit each unchanged original once', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('delivery confirmation reuses its real immutable record ACK but reacquires each input', async t => {"
               },
               {
@@ -10417,11 +10417,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "missing prior-lifetime holding retains capacity on"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical allocation lifetime recovers after process death at"
               }
             ]
@@ -10616,7 +10616,7 @@
                 "anchor": "actual Store failed close retains original ownership and key for single-flight retry"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication capacity preflight observes limits without reserving"
               }
             ]
@@ -10971,11 +10971,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication completion batch avoids a separate post-Index native commit"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "visible index is not committed until directory durability is confirmed"
               }
             ]
@@ -11398,11 +11398,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effectful commit inspection consumes only its original private Index observation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Store typed validation retains semantic close custody while yielded"
               }
             ]
@@ -11547,11 +11547,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "index opening cleanup retains native and failed metadata FD independently"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "legacy delivery coverage migrates once and missing adopted database refuses"
               }
             ]
@@ -11692,7 +11692,7 @@
             ],
             "failure": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "delivery index preserves an actual committed claim after its reply is lost"
               },
               {
@@ -11718,7 +11718,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "pending delivery directory FD keeps Store ownership until original close"
               },
               {
@@ -11788,43 +11788,43 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "ready delivery coverage opens and looks up without unrelated history reads"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "lost joint claim COMMIT reply preserves quota and initial streaming without sending"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native START metadata commits without duplicate contract files or directory ACKs"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native record confirmation retains initial-record compatibility and one real reopened ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical object capacity survives reopen without inspecting unrelated payload history"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "legacy delivery building refuses a missing original grant without adopting empty coverage"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "fresh Store coverage uses the same actual prepared owner creation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "fresh Store schema keeps its ${afterCommit ? 'committed' : 'rolled-back'} initialization Unknown"
               },
               {
@@ -12055,11 +12055,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication metadata group retains the same physical ACK after partial failure"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "delivery contract batch cleans the first staging file while retaining a failed second writer"
               }
             ]
@@ -12328,19 +12328,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "test('semantic metadata commits its payload and final names without intermediate custody persistence', async t => {"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical object capacity survives reopen without inspecting unrelated payload history"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication inventory retains failed Index alias durability before a fresh acquisition"
               },
               {
@@ -12643,7 +12643,7 @@
                 "anchor": "failed later commit acquisition returns earlier original pins"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "original allocation recovery survives zero holders with a pending public commit pin"
               }
             ]
@@ -13041,11 +13041,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "concurrent writers share one Store capacity and release exactly once"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical writer observes a lost link reply without replaying the link or leaking its charge"
               }
             ]
@@ -13280,11 +13280,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Result consumption retains its reader until the same failed FD close acknowledges"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -13360,7 +13360,7 @@
                 "anchor": "same READ parent pays actual growing row frames beyond legacy one MiB before allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "actual physical Result reader grows its original READ parent before raw row allocation beyond legacy caps"
               }
             ]
@@ -13538,11 +13538,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native shared holding selection reads only owners of that holding"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native Index shared Result payload keeps the same allocation until final real unlink ACK"
               }
             ]
@@ -13703,11 +13703,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "metadata retirement hides the Run and reclaims its durable chain"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native publication inventory survives reopen and retires only its original ownership"
               }
             ]
@@ -13854,11 +13854,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Manifest selection requires its actual directory ACK after a lost use acknowledgement"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Manifest selection retains the original failed directory FD close before Store retirement"
               }
             ]
@@ -14083,11 +14083,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "delivery record confirmation refuses changed original bytes after its ACK"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               }
             ]
@@ -14382,11 +14382,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "pending delivery claim restores only its same originals and retains quota"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "actual joint START uses one native claim COMMIT and restores only its selected original"
               }
             ]
@@ -14689,11 +14689,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication start retains setup and initial progress in one transaction"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication records are append-only and sequence creation is CAS"
               }
             ]
@@ -14980,7 +14980,7 @@
                 "anchor": "wire-derived support crosses former10000 without replacing explicit narrower policy"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native publication preflight selects its exact supplied body keys in bounded blocks"
               }
             ]
@@ -15200,7 +15200,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Result retention extensions are append-only CAS records across restart"
               }
             ]
@@ -15381,7 +15381,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "cold index confirmation reuses unchanged admission and checks post-ACK mutation"
               }
             ]
@@ -15615,7 +15615,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/publication-clock-commit.test.mjs",
+                "path": "adapters/store-local/publication-clock-commit.test.mts",
                 "anchor": "test('clock commit retains Store ownership through queued and pending file sync'"
               },
               {
@@ -15657,7 +15657,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-clock-commit.test.mjs",
+                "path": "adapters/store-local/publication-clock-commit.test.mts",
                 "anchor": "test('clock commits reject a torn in-place record live and after reopen'"
               },
               {
@@ -16082,7 +16082,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "restart settles prepared schema physical capacity after unlink before directory ACK"
               }
             ]
@@ -16714,11 +16714,11 @@
                 "anchor": "failed final custody directory ACK cannot install the payload and remains recoverable"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "crash custody cannot reclaim a committed shared allocation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Effect capture retirement refuses final unlink after the same Store closes"
               }
             ]
@@ -17131,15 +17131,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "metadata deletion keeps the same cleanup after native retirement and lost marker directory ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery resumes a retiring original without recreating its removed inventory"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "metadata deletion keeps the same cleanup after native retirement and lost marker directory ACK"
               }
             ]
@@ -17311,11 +17311,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Unknown acknowledgement at the Store boundary"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "concurrent native Index confirmation retains one original lost-reply writer"
               }
             ]
@@ -17666,15 +17666,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "native publication inventory validates only the selected body and exact Index tuple"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery completes only its retained inventory after a lost pre-file stage reply"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "publication recovery retries only the native removal after physical uncommitted retirement"
               }
             ]
@@ -17948,7 +17948,7 @@
                 "anchor": "lookup raw holding encrypts original bytes and restores the same descriptor after cold reopen"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "physical holding retirement waits for the exact active reader"
               }
             ]
@@ -18299,7 +18299,7 @@
                 "anchor": "prepared custody acknowledges its final name without a redundant staging directory ACK"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "private confirmation retains a failed original directory close"
               }
             ]
@@ -18539,7 +18539,7 @@
                 "anchor": "actual pre-owner format failure retains the same FD"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "fresh prepared owner remains nominal and ordinary owner-only format refusal stays unchanged"
               },
               {
@@ -18671,11 +18671,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "same original fresh owner is adopted once and only Store close releases it"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "semantic metadata commits its payload and final names without intermediate custody persistence"
               }
             ]
@@ -19080,23 +19080,23 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "shared prepared exclusion survives Store cleanup until the same native Journal closes"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "foreign owner-only prefix and copied original never gain the fresh-prefix exception"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "old pending durability retry never reads or removes a successor owner"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "test('Store close confirms failed metadata without releasing an independent live payload', async t => {"
               },
               {
@@ -20160,7 +20160,7 @@
                 "anchor": "raw descriptor writer and earlier content cleanup retain both original duties"
               },
               {
-                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mjs",
+                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mts",
                 "anchor": "same authenticated private read confirms without a second decrypt or wire construction"
               },
               {
@@ -20476,7 +20476,7 @@
                 "anchor": "bounded original false close cannot return bytes or acknowledge the metadata FD"
               },
               {
-                "path": "adapters/store-local/bounded-metadata-read.test.mjs",
+                "path": "adapters/store-local/bounded-metadata-read.test.mts",
                 "anchor": "metadata read pins the FD and requests only the declared bytes plus probe"
               },
               {
@@ -20484,7 +20484,7 @@
                 "anchor": "opening cleanup preserves frozen primary and closes failed original reader before ownership"
               },
               {
-                "path": "adapters/store-local/opening-directory-close.test.mjs",
+                "path": "adapters/store-local/opening-directory-close.test.mts",
                 "anchor": "failed owner sync plus"
               }
             ]
@@ -20685,11 +20685,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/bootstrap-acquisition.test.mjs",
+                "path": "adapters/store-local/bootstrap-acquisition.test.mts",
                 "anchor": "Store bootstrap nested scans share the cumulative ceiling"
               },
               {
-                "path": "adapters/store-local/bootstrap-acquisition.test.mjs",
+                "path": "adapters/store-local/bootstrap-acquisition.test.mts",
                 "anchor": "Store bootstrap false Dir close is pending"
               }
             ]
@@ -20761,11 +20761,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "opening staging cleanup still acknowledges each actual directory mutation"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "ordinary opening pending holding recovery retains its actual directory ACK and same cleanup"
               }
             ]
@@ -21344,7 +21344,7 @@
                 "anchor": "## Bounded deletion diagnostics"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "Result retirement retains capacity until object durability retry"
               }
             ]
@@ -21560,7 +21560,7 @@
                 "anchor": "rejected real close never retries a descriptor reused by a replacement"
               },
               {
-                "path": "adapters/store-local/publication-store.test.mjs",
+                "path": "adapters/store-local/publication-store.test.mts",
                 "anchor": "unknown original close fences only its Store allocation until process recovery"
               }
             ]
@@ -21918,7 +21918,7 @@
     {
       "module": "adapters/store-local/local-sqlite-format-inspection.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "5fbe3d84ee7e35c8c7afa69615c0892b50fc410e93930764695fe1ba869681da",
+      "sha256": "18a1a574fc6cf12e18d909bb959f5bc39d63cefd3c12647c7c70b727b2f6f8b3",
       "exports": [
         "assertExistingLocalSqliteFormat",
         "assertLocalSqliteCatalog",
@@ -21948,6 +21948,27 @@
         {
           "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare",
+          "parameters": [
+            "sql"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:get/init:get",
+          "parameters": [
+            "values"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:setReadBigInts/init:setReadBigInts",
+          "parameters": [
+            "enabled"
+          ],
           "async": false
         },
         {
@@ -22060,7 +22081,10 @@
             "captureLocalSqliteStoreProfile/captureLocalSqliteStoreProfile",
             "localSqliteFormatErrorCode",
             "prepareCatalog/entries/entries",
-            "prepareCatalog/ordered/ordered"
+            "prepareCatalog/ordered/ordered",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:get/init:get",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:setReadBigInts/init:setReadBigInts"
           ],
           "exports": [
             "assertExistingLocalSqliteFormat",
@@ -22154,6 +22178,10 @@
               {
                 "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
                 "anchor": "inspect a retained WAL with no changes to original DB, WAL or SHM"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql-bounds.test.mts",
+                "anchor": "canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans"
               }
             ]
           }
@@ -22163,9 +22191,10 @@
     {
       "module": "adapters/store-local/local-sqlite-record-rows.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "7dab2a632fd240e3beba376a758b80c525d9fa801df49181c0bb280c815e7226",
+      "sha256": "dd878da1f519c4f566966f310d4deadd5c205bb3b50c97954d62be4585558fcf",
       "exports": [
         "bindLocalSqliteRecordRows",
+        "localSqliteNativeArguments",
         "prepareLocalSqliteRecordRows",
         "prepareLocalSqliteStoreUsage"
       ],
@@ -22175,6 +22204,14 @@
           "parameters": [
             "database",
             "currentScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "localSqliteNativeArguments",
+          "parameters": [
+            "sql",
+            "values"
           ],
           "async": false
         },
@@ -22433,12 +22470,14 @@
             "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows#2",
             "prepareLocalSqliteStoreUsage",
             "prepareLocalSqliteStoreUsage/prepareLocalSqliteStoreUsage",
-            "usageUnavailable"
+            "usageUnavailable",
+            "localSqliteNativeArguments"
           ],
           "exports": [
             "bindLocalSqliteRecordRows",
             "prepareLocalSqliteRecordRows",
-            "prepareLocalSqliteStoreUsage"
+            "prepareLocalSqliteStoreUsage",
+            "localSqliteNativeArguments"
           ],
           "attributes": {
             "responsibility": [
@@ -22520,6 +22559,10 @@
               {
                 "path": "adapters/store-local/local-sqlite-record-rows.test.mts",
                 "anchor": "an unapplied group member rolls back the whole group and preserves original bytes"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql-bounds.test.mts",
+                "anchor": "canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans"
               }
             ]
           }
@@ -23250,7 +23293,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication completion batch flushes at close and keeps the original native close ACK separate"
               }
             ]

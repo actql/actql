@@ -1,5 +1,7 @@
 # Complete captured Result Manifests for ordinary Effects
 
+The reproduction commands for [prepared-checks.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-15-ctas-result-manifest/prepared-checks.mjs) refer to the linked historical revision.
+
 The ordinary Result-backed CTAS control declares `before_write` and `written`
 in one Unit, publishes the former, and consumes the latter in Store. The
 installed e193 cohort retained its original four successful CTAS cases and
