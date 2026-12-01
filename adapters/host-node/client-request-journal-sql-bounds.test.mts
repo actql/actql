@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
-import {existsSync} from 'node:fs';
+import {existsSync, lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import {createOwnedScratch} from '../../scripts/owned-scratch.mjs';
 import {openClientRequestJournal} from './client-request-journal.mjs';
+import {boundedJournalWalFrames, boundedPrimarySql, createJournalPrimaryConnection}
+  from './client-request-journal-sql.mjs';
+import {localSqliteFormat} from '../store-local/local-sqlite-format.generated.mjs';
 
 const defaults = {maxPreparedStatements: 1000,
   maxSqlBytes: 65536, maxTotalSqlBytes: 1024 * 1024};
@@ -186,4 +189,83 @@ test('selected primary SQL limits are immutable own DATA and refuse invalid conf
     assert.equal(existsSync(path), false);
   }
   assert.equal(getterReads, 0); scratch.passed();
+});
+
+const canonicalExecutionLimits = {maxParameters: 8, maxParameterBytes: 100_000, maxResultRows: 64};
+
+test('canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans', async () => {
+  const {scratch} = await fixture();
+  const maxDatabaseBytes = 64 * 1024 * 1024;
+  const deviceAndInode = (path: string) => {
+    const state = lstatSync(path, {bigint: true});
+    return {device: state.dev, inode: state.ino};
+  };
+  const usage = {reservations: 0n, records: null, payloadBytes: null} as const;
+  const key = {namespace: 'numbered-binding-control', key: 'original'};
+  const target = {kind: 'singleton', key} as const;
+  const body = Buffer.from('retained body', 'utf8');
+  const profile = {maxReservations: 4096n};
+  for (const role of ['journal', 'publication'] as const) {
+    const path = join(scratch.path, `${role}.sqlite3`);
+    const frameBound = () => boundedJournalWalFrames(268_435_456, 0, maxDatabaseBytes)!;
+    const limits = {limits: defaults, executionLimits: canonicalExecutionLimits, maxDatabaseBytes};
+    const open = (kind: 'fresh' | 'existing') => observe(state => {
+      const primary = createJournalPrimaryConnection(path, () => undefined);
+      try {
+        const store = kind === 'fresh' ? primary.openStore({...limits, walFrames: frameBound(), file: primary.selectFreshFile(),
+          selection: {role, kind, profile, seed(rows) {
+            rows.insertStoreUsage(1n, usage);
+            assert.equal(rows.insert(key, body), 0n);
+            return undefined;
+          }}}) : primary.openStore({...limits, walFrames: frameBound(), file: requiredOriginal,
+          selection: {role, kind, profile}, inspection: {maxSourceBytes: maxDatabaseBytes,
+            validateSource: () => {
+              const selected = deviceAndInode(path);
+              return selected.device === requiredOriginal.device && selected.inode === requiredOriginal.inode;
+            }}});
+        store.readStamped(rows => {
+          assert.deepEqual(rows.storeUsage(1n), usage);
+          const header = rows.observe(target);
+          assert(header);
+          assert.equal(header.revision, 0n);
+          assert.deepEqual(Buffer.from(rows.copyExact(target, header)), body);
+        });
+        if (role === 'publication') store.writeStamped(rows => {
+          // The existing all() path binds using the bounded native iterator.
+          assert.deepEqual(rows.readPublicationEvidenceUsage('untouched-scope', {rows: 64n, bodyBytes: 65_536n}),
+            {rows: 0n, bodyBytes: 0n});
+        });
+        const singleton = primary.selectedSql!.database.prepare(localSqliteFormat.observeSingletonRecord);
+        assert.equal(singleton.get(key.namespace), undefined);
+        assert.throws(() => singleton.get(key.namespace, key.key, 0n), {code: 'ERR_SQLITE_ERROR', errcode: 25});
+      } finally {
+        assert.equal(primary.close(), undefined);
+      }
+      assert.equal(state.database?.isOpen, false);
+    });
+    open('fresh');
+    const requiredOriginal = deviceAndInode(path);
+    open('existing');
+    assert.deepEqual(deviceAndInode(path), requiredOriginal);
+  }
+  scratch.passed();
+});
+
+test('anonymous and mixed placeholders keep their native binding behavior outside the generated Store SQL', () => {
+  const native = new DatabaseSync(':memory:');
+  try {
+    const scoped = boundedPrimarySql(native, defaults, canonicalExecutionLimits).database;
+    for (const sql of ['SELECT ? AS first, ? AS second', 'SELECT ?1 AS first, ? AS second']) {
+      const capture = (read: () => unknown) => {
+        try { return {row: read()}; } catch (caught) {
+          const error = caught as Error & {code?: string; errcode?: number};
+          return {code: error.code, errcode: error.errcode, message: error.message};
+        }
+      };
+      assert.deepEqual(capture(() => scoped.prepare(sql).get(8n, null)),
+        capture(() => native.prepare(sql).get(8n, null)));
+    }
+  } finally {
+    assert.equal(native.close(), undefined);
+  }
 });

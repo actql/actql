@@ -21918,7 +21918,7 @@
     {
       "module": "adapters/store-local/local-sqlite-format-inspection.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "5fbe3d84ee7e35c8c7afa69615c0892b50fc410e93930764695fe1ba869681da",
+      "sha256": "18a1a574fc6cf12e18d909bb959f5bc39d63cefd3c12647c7c70b727b2f6f8b3",
       "exports": [
         "assertExistingLocalSqliteFormat",
         "assertLocalSqliteCatalog",
@@ -21948,6 +21948,27 @@
         {
           "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat",
           "parameters": [],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare",
+          "parameters": [
+            "sql"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:get/init:get",
+          "parameters": [
+            "values"
+          ],
+          "async": false
+        },
+        {
+          "name": "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:setReadBigInts/init:setReadBigInts",
+          "parameters": [
+            "enabled"
+          ],
           "async": false
         },
         {
@@ -22060,7 +22081,10 @@
             "captureLocalSqliteStoreProfile/captureLocalSqliteStoreProfile",
             "localSqliteFormatErrorCode",
             "prepareCatalog/entries/entries",
-            "prepareCatalog/ordered/ordered"
+            "prepareCatalog/ordered/ordered",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:get/init:get",
+            "assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/assertExistingLocalSqliteFormat/points/init:prepare/init:prepare/init:setReadBigInts/init:setReadBigInts"
           ],
           "exports": [
             "assertExistingLocalSqliteFormat",
@@ -22154,6 +22178,10 @@
               {
                 "path": "adapters/store-local/local-sqlite-format-inspection.test.mts",
                 "anchor": "inspect a retained WAL with no changes to original DB, WAL or SHM"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql-bounds.test.mts",
+                "anchor": "canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans"
               }
             ]
           }
@@ -22163,9 +22191,10 @@
     {
       "module": "adapters/store-local/local-sqlite-record-rows.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "7dab2a632fd240e3beba376a758b80c525d9fa801df49181c0bb280c815e7226",
+      "sha256": "dd878da1f519c4f566966f310d4deadd5c205bb3b50c97954d62be4585558fcf",
       "exports": [
         "bindLocalSqliteRecordRows",
+        "localSqliteNativeArguments",
         "prepareLocalSqliteRecordRows",
         "prepareLocalSqliteStoreUsage"
       ],
@@ -22175,6 +22204,14 @@
           "parameters": [
             "database",
             "currentScope"
+          ],
+          "async": false
+        },
+        {
+          "name": "localSqliteNativeArguments",
+          "parameters": [
+            "sql",
+            "values"
           ],
           "async": false
         },
@@ -22433,12 +22470,14 @@
             "prepareLocalSqliteRecordRows/prepareLocalSqliteRecordRows#2",
             "prepareLocalSqliteStoreUsage",
             "prepareLocalSqliteStoreUsage/prepareLocalSqliteStoreUsage",
-            "usageUnavailable"
+            "usageUnavailable",
+            "localSqliteNativeArguments"
           ],
           "exports": [
             "bindLocalSqliteRecordRows",
             "prepareLocalSqliteRecordRows",
-            "prepareLocalSqliteStoreUsage"
+            "prepareLocalSqliteStoreUsage",
+            "localSqliteNativeArguments"
           ],
           "attributes": {
             "responsibility": [
@@ -22520,6 +22559,10 @@
               {
                 "path": "adapters/store-local/local-sqlite-record-rows.test.mts",
                 "anchor": "an unapplied group member rolls back the whole group and preserves original bytes"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql-bounds.test.mts",
+                "anchor": "canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans"
               }
             ]
           }

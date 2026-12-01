@@ -42170,7 +42170,7 @@
     {
       "module": "adapters/host-node/client-request-journal-sql.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "59bbbbceee75ec3bdffc176855c1dfb72c1cc4414ebb0998a0f7e8b7009d883b",
+      "sha256": "fe835bdefce24812b5413ea221ceb166966d65e4f3a9dae8f69d6bb02b18c389",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -42815,6 +42815,10 @@
               {
                 "path": "adapters/store-local/local-sqlite-store.test.mts",
                 "anchor": "existing selected authority refuses before writable open and admits the same exact original on both reads"
+              },
+              {
+                "path": "adapters/host-node/client-request-journal-sql-bounds.test.mts",
+                "anchor": "canonical positional inputs retain exact bindings through fresh, cold and live SQLite loans"
               }
             ]
           }
@@ -43036,6 +43040,7 @@
         "../host-common/sqlite-transaction.mjs",
         "../store-local/local-sqlite-format-inspection.mjs",
         "../store-local/local-sqlite-format.generated.mjs",
+        "../store-local/local-sqlite-record-rows.mjs",
         "../store-local/local-sqlite-store.mjs",
         "./client-observation-journal.mjs",
         "node:fs",
