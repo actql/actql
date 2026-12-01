@@ -5,11 +5,11 @@ import {mkdtemp} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
-import * as runtime from '../../_build/js/release/build/checkpoint_runtime_node/checkpoint_runtime_node.js';
+import {loadCheckpointRuntime} from './checkpoint-runtime.mjs';
 import {openSqliteCheckpointJournal} from './sqlite-checkpoint-journal.mjs';
 
 const operation = 'sha256:' + 'a'.repeat(64);
-const options = {runtime, expectedAuthorityScopeCid: 'sha256:' + 'b'.repeat(64),
+const options = {runtime: await loadCheckpointRuntime(), expectedAuthorityScopeCid: 'sha256:' + 'b'.repeat(64),
   authorizeResolution() {assert.fail('No resolution admission in this custody counter');},
   attestResolution() {assert.fail('No physical signature in this custody counter');}};
 

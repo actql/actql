@@ -184,10 +184,10 @@ test('material expiry and the actual native key kind are not filled from a key I
 
 test('an auth-registered binding cannot use the old Bearer port before its separate exchange exists', async t => {
   const f = await fixture(t);
-  const premature = {binding: f.binding, scope: f.scope,
-    control, journal: f.journal, resolveSecret: f.resolveSecret};
-  await assert.rejects(callHttpsCredentialResource(premature as Parameters<typeof callHttpsCredentialResource>[0]),
-  {code: 'RemoteCredentialAuthenticationUnavailable'});
+  await assert.rejects(callHttpsCredentialResource({
+    binding: f.binding, scope: f.scope, control: f.control, journal: f.journal, resolveSecret: f.resolveSecret,
+    grant: f.grant, useId: 'premature-use', operations: new Map(),
+  }), {code: 'RemoteCredentialAuthenticationUnavailable'});
   assert.equal(f.secretResolutions(), 0);
   assert.equal(f.journal.recover().length, 1);
 });

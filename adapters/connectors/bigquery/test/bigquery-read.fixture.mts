@@ -6,10 +6,11 @@ import {randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import type {Int64} from '../../../../_build/js/release/build/connectors_builtin_node/moonbit.js';
 import {runtimeField} from '../../../host-common/compiler-binding.generated.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
+
+type CapacityBytes = Parameters<typeof moon.clientProgramAcquisitionLedger>[2];
 const repo = new URL('../../../../', import.meta.url).pathname;
 const read = (name: string) => readFile(join(repo, name), 'utf8');
 export {moon};
@@ -25,7 +26,7 @@ export function metadataBody(selectedFields = fields) {
 }
 export function queryLimits() {
  return moon.clientProgramBigQueryQueryLimits(
-  moon.clientProgramBigQueryDescriptionLimits(4096,1000,16,16,4096,4096),2,2n as Int64,1000,4096,1024,256);
+  moon.clientProgramBigQueryDescriptionLimits(4096,1000,16,16,4096,4096),2,2n as CapacityBytes,1000,4096,1024,256);
 }
 export const statement = 'SELECT `ACCOUNT_ID`, `ACTIVE_USERS`, `TREND` FROM `acme-project`.`product`.`usage`';
 export function jobBody(jobId: string,{state='DONE',foreign=false,failed=false}={}) {
@@ -88,11 +89,11 @@ export async function originalBigQueryRowOwner({selectedFields = fields} = {}) {
   const acquisition = moon.clientProgramBigQueryReadAcquisition(prepared);
   // Explicit test units, not normal product prices. This is the same ledger
   // and original run consumed by the physical driver, never a second root.
-  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 24000n as Int64,
-    100000000n as Int64, 100000000n as Int64, 0));
+  const ledger = checked(moon.clientProgramAcquisitionLedger(1, 1, 24000n as CapacityBytes,
+    100000000n as CapacityBytes, 100000000n as CapacityBytes, 0));
   const requestId = randomUUID();
   const run = checked(moon.clientProgramRowSourceStartAccounted(acquisition,
-    requestId, () => true, ledger, 24000n as Int64, 4096n as Int64));
+    requestId, () => true, ledger, 24000n as CapacityBytes, 4096n as CapacityBytes));
   checked(moon.clientProgramRowSourceBegin(run, 4096, 2, 2, undefined));
   return {prepared, acquisition, run, ledger, requestId, requirement,
     originals: {description, declaration, declared, environment, program,
