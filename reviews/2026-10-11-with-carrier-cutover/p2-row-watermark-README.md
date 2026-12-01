@@ -46,7 +46,7 @@ and product/spec whitespace in `run-ZTU6kF`, complete exit 0. No product/build
 inputs changed and successful tests were not repeated.
 
 `p2-row-watermark-execution.json` retains original summaries, logs, focused
-receipts and member SHA256 hashes for all attempts. `prepared-p2-row-watermark.mjs`
+receipts and member SHA256 hashes for all attempts. [prepared-p2-row-watermark.mjs](https://github.com/actql/actql/blob/81524b27e083e533dc9fe549b9f53e5191069fab/reviews/2026-10-11-with-carrier-cutover/prepared-p2-row-watermark.mjs)
 keeps the pinned commands and original 60-second / 5-second grace, non-heavy
 guard. Final Owners 31918 and 33562, their groups and the own worktree lock
 were observed absent after terminal receipts; no shared Heavy lock was acquired.
