@@ -5,7 +5,7 @@
 // product output.
 import assert from 'node:assert/strict';
 import {execFileSync, fork} from 'node:child_process';
-import {generateKeyPairSync, sign} from 'node:crypto';
+import {generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {once} from 'node:events';
 import {mkdir, mkdtemp, readdir, readFile, rm, writeFile} from
   'node:fs/promises';
@@ -13,10 +13,12 @@ import {createServer} from 'node:https';
 import {DatabaseSync} from 'node:sqlite';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import test, {after} from 'node:test';
+import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import {connect} from '../../../../packages/sdk/index.mjs';
+import type {AddressInfo} from 'node:net';
+import {connect, type RunReference} from '../../../../packages/sdk/index.mjs';
+import type {ColdSavedInput, ColdSavedReceipt} from './github-comment-saved-child.fixture.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -27,6 +29,20 @@ import {INSTALLED_GITHUB_SITE_VERSION} from
   '../host/installed-github-source.mjs';
 import {INSTALLED_GITHUB_EFFECT_VERSION} from
   '../host/installed-github-effect.mjs';
+
+type Client = Awaited<ReturnType<typeof connect>>;
+type Execution = Awaited<ReturnType<Client['attach']>>;
+type Installation = Awaited<ReturnType<typeof installation>>;
+type Host = Awaited<ReturnType<Installation['openHost']>>;
+type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
+type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['faults'];
+type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
+type Subject = NonNullable<World['subjects']> extends ReadonlyMap<string, infer Value> ? Value : never;
+type CommentState = World & {comments: NonNullable<World['comments']>; subjects: Map<string, Subject>};
+type Published = Awaited<ReturnType<typeof import('../host/installed-github-effect.mjs').publishInstalledGitHubEffect>>;
+type Mapping = Published['mappings'][number];
+type CommentRow = {node_id: string; comment: string};
+type Recorded = ReturnType<typeof commentSends>[number];
 
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'github-comment-effect');
@@ -51,14 +67,14 @@ const tokens = new Map([['owner-token', owner],
   ['reviewer-token', 'reviewer-principal']]);
 const reviewerKeys = generateKeyPairSync('ed25519');
 const hostKeys = generateKeyPairSync('ed25519');
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
+const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+  sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 
 // The published repository A with Issue 7 and pull request 8, and another
 // repository B with Issue 1.
-const providerState = () => ({
+const providerState = (): CommentState => ({
   repositories: new Map([
     ['R_hello', {databaseId: 1296269, nameWithOwner: 'octocat/hello',
       issues: []}],
@@ -72,14 +88,14 @@ const providerState = () => ({
     ['I_B1', {type: 'Issue', repository: 'R_other', number: 1}]]),
   comments: []});
 
-const entry = (entry_id, outcome, connection, resource, operation) => ({
+const entry = (entry_id: string, outcome: string, connection: string, resource: string, operation: string) => ({
   entry_id, outcome, exclusions: [], principal: {all: true},
   connection: {any_of: [connection]}, resource: {any_of: [resource]},
   operation: {any_of: [operation]}});
 // The Effect installation's account: the common apply reads each member's
 // Resource and the subject checks read Issues; the comment commit is
 // delegated to the reviewer unless `commit` says otherwise.
-const accountConfiguration = (connection, {commit = 'delegate'} = {}) =>
+const accountConfiguration = (connection: string, {commit = 'delegate'} = {}) =>
   canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'github-comment-host', entries: [
       entry('comment-commit', commit, connection, 'issue_comments', 'effect'),
@@ -94,7 +110,7 @@ const accountConfiguration = (connection, {commit = 'delegate'} = {}) =>
       {...entry('target-read', 'allow', connection, 'issues', 'read'),
         resource: {any_of: ['issue_comments', 'issues']}}]});
 
-const checkpointAuthorization = accountConfiguration => ({
+const checkpointAuthorization = (accountConfiguration: string) => ({
   accountConfiguration,
   reviewers: [{keyId: 'reviewer-key', reviewerId: 'reviewer',
     principalId: 'reviewer-principal', publicKey: pem(reviewerKeys.publicKey)}],
@@ -104,7 +120,7 @@ const checkpointAuthorization = accountConfiguration => ({
 
 // A Values Program that comments `rows` ({node_id, comment}) through the
 // installed Mapping.
-const commentProgram = (mapping, rows) => JSON.stringify({version: 'actql/0.1',
+const commentProgram = (mapping: Mapping, rows: readonly CommentRow[]) => JSON.stringify({version: 'actql/0.1',
   id: 'github-comment', stages: [{id: 'source', inputs: {},
     steps: [{values: {schema: {
       node_id: {type: 'string', nullable: false},
@@ -114,12 +130,12 @@ const commentProgram = (mapping, rows) => JSON.stringify({version: 'actql/0.1',
       mapping: mapping.mappingRef, from: {result: 'rows'}}}}}],
   results: {answer: {from: {stage: 'source', result: 'rows'}}}});
 
-async function installation(t, {faults = [], commit} = {}) {
+async function installation(t: TestContext, {faults = [], commit}: {faults?: Faults; commit?: string} = {}) {
   const state = providerState();
   const api = await openHttpsExchangeFixture(t, {faults,
     routes: [graphqlRoute(() => state)]});
   const root = await mkdtemp(join(scratch, 'host-'));
-  const closers = [];
+  const closers: Array<() => unknown> = [];
   t.after(async () => {
     for (const close of closers.reverse()) await close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
@@ -151,16 +167,16 @@ async function installation(t, {faults = [], commit} = {}) {
       {target: 'body', field: 'comment', null_behavior: 'reject'}]}]}));
   const hostRoot = join(root, 'state');
   const published = await publishInstalledEffect({effectProfilePath,
-    directory: hostRoot, resolveEffectSecret: secret});
+    directory: hostRoot, resolveEffectSecret: secret}) as Published;
   const [mapping] = published.mappings;
   const openHost = async () => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
-      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
       effectProfilePath, resolveEffectSecret: secret,
       authorization: checkpointAuthorization(configuration)});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     let closed = false;
     const close = async () => {
       if (closed) return;
@@ -170,8 +186,8 @@ async function installation(t, {faults = [], commit} = {}) {
       await host.close();
     };
     closers.push(close);
-    const endpoint = `https://127.0.0.1:${server.address().port}/`;
-    const as = async token => {
+    const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    const as = async (token: string) => {
       const client = await connect({mode: 'remote', endpoint, token,
         durability: 'durable'});
       closers.push(() => client.close());
@@ -182,8 +198,8 @@ async function installation(t, {faults = [], commit} = {}) {
   // Alter the one durable Effect input body (named by the Store's
   // `effect-source` holding manifest) while the Host is stopped.
   const alterEffectInput = async () => {
-    const objects = [];
-    const walk = async directory => {
+    const objects: string[] = [];
+    const walk = async (directory: string): Promise<void> => {
       for (const item of await readdir(directory, {withFileTypes: true})) {
         const path = join(directory, item.name);
         if (item.isDirectory()) await walk(path);
@@ -193,7 +209,7 @@ async function installation(t, {faults = [], commit} = {}) {
           const store = directory.slice(0,
             directory.indexOf('physical-holdings'));
           if (holding.namespace === 'effect-source') {
-            objects.push(...holding.objects.map(object =>
+            objects.push(...holding.objects.map((object: {cid: string}) =>
               join(store, 'objects', object.cid.slice(7))));
           }
         }
@@ -205,32 +221,32 @@ async function installation(t, {faults = [], commit} = {}) {
     bytes[bytes.length - 1] ^= 0x01;
     await writeFile(objects[0], bytes);
   };
-  const coldSaved = (ref, readResult) => readColdSaved({directory: hostRoot,
+  const coldSaved = (ref: RunReference, readResult: boolean) => readColdSaved({directory: hostRoot,
     effectProfilePath, authorization: checkpointAuthorization(configuration),
     key: tlsKey.toString('utf8'), cert: tlsCertificate.toString('utf8'),
     owner, ref, readResult});
   return {api, state, mapping, openHost, coldSaved, alterEffectInput,
-    program: rows => commentProgram(mapping, rows)};
+    program: (rows: readonly CommentRow[]) => commentProgram(mapping, rows)};
 }
 
-async function readColdSaved(input) {
+async function readColdSaved(input: ColdSavedInput) {
   const child = fork(fileURLToPath(new URL('./github-comment-saved-child.fixture.mjs',
     import.meta.url)), [], {execArgv: [], timeout: 20_000,
     stdio: ['ignore', 'inherit', 'inherit', 'ipc']});
   const closed = once(child, 'close');
-  let receipt;
-  let sendFailure;
-  child.once('message', message => { receipt = message; });
+  let receipt: ColdSavedReceipt | undefined;
+  let sendFailure: Error | null | undefined;
+  child.once('message', message => { receipt = message as ColdSavedReceipt; });
   child.send(input, error => { sendFailure = error; });
   const exit = await closed;
   if (sendFailure) throw sendFailure;
   assert.deepEqual(exit, [0, null], 'the cold reader and its Host returned');
   assert.equal(receipt?.pid, child.pid);
   assert.equal(receipt?.firstClose, true);
-  return receipt;
+  return receipt!;
 }
 
-async function waitFor(check, {attempts = 400} = {}) {
+async function waitFor<T>(check: () => T | PromiseLike<T>, {attempts = 400} = {}) {
   for (let attempt = 0; attempt < attempts; attempt++) {
     const value = await check();
     if (value) return value;
@@ -242,7 +258,7 @@ async function waitFor(check, {attempts = 400} = {}) {
 const terminal = ['succeeded', 'failed', 'needs_reconciliation', 'cancelled'];
 
 // Submit and wait until the Run is held for approval or has ended.
-async function submitted(setup, host, requestId, rows) {
+async function submitted(setup: Installation, host: Host, requestId: string, rows: readonly CommentRow[]) {
   const client = await host.as('owner-token');
   const execution = await client.startSource(setup.program(rows), {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
@@ -254,7 +270,7 @@ async function submitted(setup, host, requestId, rows) {
   return {execution, state};
 }
 
-async function approve(host, execution) {
+async function approve(host: Host, execution: Execution) {
   const reviewer = await host.as('reviewer-token');
   const [checkpoint] = (await reviewer.checkpoints()).items;
   assert.equal(checkpoint?.kind, 'effect_set');
@@ -267,7 +283,7 @@ async function approve(host, execution) {
 // Approve the held Set from a separate Host process and close it, so no Host
 // is running when a test then changes the input or the provider; nothing
 // has been sent at that point.
-async function approvedAndStopped(setup, first, execution) {
+async function approvedAndStopped(setup: Installation, first: Host, execution: Execution) {
   await first.close();
   const reviewer = await setup.openHost();
   await approve(reviewer, execution);
@@ -277,7 +293,7 @@ async function approvedAndStopped(setup, first, execution) {
 }
 
 // Resume the Run in a new Host process and wait for its end.
-async function resumed(setup, execution) {
+async function resumed(setup: Installation, execution: Execution) {
   const host = await setup.openHost();
   const attached = await (await host.as('owner-token')).attach(execution.ref);
   const state = await waitFor(async () => {
@@ -287,22 +303,22 @@ async function resumed(setup, execution) {
   return {host, attached, state};
 }
 
-const subjectChecks = api => api.seen()
+const subjectChecks = (api: Api) => api.seen()
   .filter(entry => entry.pathname === '/graphql')
-  .map(entry => JSON.parse(entry.body))
+  .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlCommentSubject('));
 
 // The visible provider body preserves the authored logical text and appends
 // exactly one Common DispatchKey marker. Equality/foreign-key controls bind
 // that marker to the original key in the shared route tests; this fixture
 // independently checks the provider content and distinct occurrence markers.
-function logicalCommentBody(body) {
+function logicalCommentBody(body: string) {
   const marker = /\n\n<!-- actql:effect:(sha256:[0-9a-f]{64}) -->$/u.exec(body);
   assert.ok(marker, 'the physical body carries its original Common request marker');
   return body.slice(0, marker.index);
 }
-const confirmationReads = api => api.seen().filter(entry => entry.pathname === '/graphql')
-  .map(entry => JSON.parse(entry.body))
+const confirmationReads = (api: Api) => api.seen().filter(entry => entry.pathname === '/graphql')
+  .map(entry => JSON.parse(entry.body) as Recorded)
   .filter(request => request.query.startsWith('query ActqlConfirmComment('));
 
 test('an approved comment is sent once and its original Result survives a process restart',
@@ -351,19 +367,19 @@ test('signed rejection cancels the original comment without a provider mutation'
   assert.equal(state.status, 'waiting_checkpoint');
   assert.equal(commentSends(setup.api).length, 0);
   const reviewer = await host.as('reviewer-token');
-  const {items} = await reviewer.checkpoints({checkpointId: state.checkpoint.id});
+  const {items} = await reviewer.checkpoints({checkpointId: state.checkpoint!.id});
   assert.equal(items.length, 1);
   const [checkpoint] = items;
   assert.equal(checkpoint.kind, 'effect_set');
-  assert.equal(checkpoint.checkpointCid, state.checkpoint.checkpoint_cid);
+  assert.equal(checkpoint.checkpointCid, state.checkpoint!.checkpoint_cid);
   const answer = await reviewer.resolveCheckpoints([{checkpoint, decision: 'rejected'}],
     {signer: {...signer, authorityScopeCid: execution.ref.authorityScopeCid}});
   assert.deepEqual(answer.results.map(item => item.status), ['committed']);
   assert.equal(answer.signed.length, 1);
   const signed = JSON.parse(answer.signed[0].resolutionWire);
   assert.equal(signed.decision, 'rejected');
-  assert.equal(signed.checkpoint_id, state.checkpoint.id);
-  assert.equal(signed.checkpoint_cid, state.checkpoint.checkpoint_cid);
+  assert.equal(signed.checkpoint_id, state.checkpoint!.id);
+  assert.equal(signed.checkpoint_cid, state.checkpoint!.checkpoint_cid);
   assert.equal(signed.run_id, state.run_id);
   assert.equal(signed.run_definition_cid, execution.ref.runDefinitionCid);
   await host.close();
@@ -389,7 +405,7 @@ test('a recovered Ledger whose first close fails is retried by its Host owner, o
     const counts = {attempts: 0, closes: 0};
     let failures = 1;
     DatabaseSync.prototype.close = function () {
-      if (!new Error().stack.includes('effect-ledger.mjs')) {
+      if (!new Error().stack!.includes('effect-ledger.mjs')) {
         return original.call(this);
       }
       counts.attempts++;
@@ -469,7 +485,8 @@ test('a reply lost after the comment was created stays unknown and is never rese
 test('an absent original comment confirmation stays unresolved without another mutation after restart',
   async t => {
     const setup = await installation(t);
-    setup.state.commentConfirmationAnswer = () => ({data: {node: null}});
+    setup.state.commentConfirmationAnswer = () => ({data: {node: null}}) as unknown as
+      ReturnType<NonNullable<World['commentConfirmationAnswer']>>;
     const first = await setup.openHost();
     const {execution} = await submitted(setup, first, 'comment-unconfirmed',
       [{node_id: 'I_7', comment: 'hello'}]);
@@ -524,7 +541,7 @@ for (const [name, rows, bodies] of [
   ['two equal rows',
     [{node_id: 'I_7', comment: 'same'}, {node_id: 'I_7', comment: 'same'}],
     ['same', 'same']],
-]) {
+] as const) {
   test(`${name}: held, restarted, approved, sent exactly once each`,
     async t => {
       const setup = await installation(t);

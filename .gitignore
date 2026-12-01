@@ -8195,6 +8195,16 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/github/test/github-comment-create.test.d.mts
 /adapters/connectors/github/test/github-issue-read.test.mjs
 /adapters/connectors/github/test/github-issue-read.test.d.mts
+/adapters/connectors/github/test/github-comment-effect.integration.test.mjs
+/adapters/connectors/github/test/github-comment-effect.integration.test.d.mts
+/adapters/connectors/github/test/github-comment-saved-child.fixture.mjs
+/adapters/connectors/github/test/github-comment-saved-child.fixture.d.mts
+/adapters/connectors/github/test/github-issue-graphql-read.test.mjs
+/adapters/connectors/github/test/github-issue-graphql-read.test.d.mts
+/adapters/connectors/github/test/github-managed-source-read.test.mjs
+/adapters/connectors/github/test/github-managed-source-read.test.d.mts
+/adapters/connectors/github/test/github-standard-host.integration.test.mjs
+/adapters/connectors/github/test/github-standard-host.integration.test.d.mts
 /proofs/relation-pipeline/capacity/parent-control/driver-retirement-compilation.mjs
 /proofs/relation-pipeline/capacity/parent-control/driver-retirement-compilation.d.mts
 
@@ -8316,6 +8326,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/snowflake/test/snowflake-temporal-read.test.d.mts
 /adapters/connectors/snowflake/test/snowflake-thrown-value.test.mjs
 /adapters/connectors/snowflake/test/snowflake-thrown-value.test.d.mts
+/adapters/connectors/snowflake/test/snowflake-sql-read.test.mjs
+/adapters/connectors/snowflake/test/snowflake-sql-read.test.d.mts
 /proofs/ci-evidence/collect.mjs
 /proofs/ci-evidence/collect.d.mts
 /proofs/ci-evidence/final-archive-fixture.mjs

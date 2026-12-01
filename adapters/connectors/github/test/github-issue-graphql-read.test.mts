@@ -1,17 +1,34 @@
 // Independent original GitHub Issue boundary cases; expected rows stay local.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createHash} from 'node:crypto';
+import {createHash, type Hash} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
-import * as moon from '../../../../_build/js/release/build/connectors/github/host_node/host_node.js';
+import * as generatedMoon from '../../../../_build/js/release/build/connectors/github/host_node/host_node.js';
 import {callHttpsCredentialResource, withHttpsCredentialRunResponseOriginal} from '../../../site-node/https-credential-resource.mjs';
 import {issueReads} from './github-graphql.fixture.mjs';
 import {openGitHubReadFixture as setup, accountedGitHubRows as accountedIssueRows} from './github-read.fixture.mjs';
 
+type Read = Awaited<ReturnType<typeof setup>>['read'];
+type Request = Parameters<typeof callHttpsCredentialResource>[0];
+type Response = Awaited<ReturnType<typeof callHttpsCredentialResource>>;
+type World = Parameters<typeof setup>[1];
+type Repository = World['repositories'] extends ReadonlyMap<string, infer Value>
+  ? {-readonly [K in keyof Value]: Value[K]} : never;
+type FixtureWorld = Omit<World, 'repositories' | 'names'> & {
+  repositories: Map<string, Repository>; names: Map<string, string>;
+};
+type Stopped = Error & {code: string; stopped: boolean;
+  acceptedPages: readonly {rows: number}[]; basis: {remaining: number};
+  unfetched: {page: number; after: string | null}; refusal: {kind: string; basis?: unknown}};
+const moon = generatedMoon as typeof generatedMoon & {githubIssuesRequestJson(
+  nodeId: string, first: number, hasCursor: boolean, cursor: string, state: string,
+  labels: string[], hasSince: boolean, since: string,
+): string};
+
 const A = {nodeId: 'R_A', databaseId: 1296269, nameWithOwner: 'octo/hello'};
-const issues = count => Array.from({length: count}, (_, index) =>
+const issues = (count: number) => Array.from({length: count}, (_, index) =>
   ({number: index + 1}));
-const row = number => ({number: String(number), node_id: `I_${number}`,
+const row = (number: number) => ({number: String(number), node_id: `I_${number}`,
   // GitHub's GraphQL states no body as "", kept exactly as given.
   title: `Issue ${number}`, state: 'open', body: '', author: 'octocat',
   comments: '0', state_reason: null, assignees: [], labels: [],
@@ -19,12 +36,13 @@ const row = number => ({number: String(number), node_id: `I_${number}`,
   updated_at: '2026-10-02T00:00:00.000Z', closed_at: null});
 
 
-const world = (extra = {}) => ({
+const world = (extra: Partial<FixtureWorld> = {}): FixtureWorld => ({
   repositories: new Map([['R_A', {databaseId: 1296269,
     nameWithOwner: 'octo/hello', issues: issues(5)}]]),
   names: new Map([['octo/hello', 'R_A']]), pageSize: 2, ...extra});
 
-const stopOf = promise => promise.then(() => undefined, error => error);
+const stopOf = (promise: ReturnType<Read>) =>
+  promise.then(() => undefined, error => error) as Promise<Stopped>;
 
 test('pages are read from the published node ID until the last cursor', async t => {
   const context = await setup(t, world());
@@ -48,19 +66,19 @@ test('pages are read from the published node ID until the last cursor', async t 
 
 test('page callbacks reuse the original prefix check across pure codec getters', async t => {
   const context = await setup(t, world());
-  const bodies = new Set();
+  const bodies = new Set<unknown>();
   const prototype = Object.getPrototypeOf(createHash('sha256'));
   const update = prototype.update;
   let checks = 0, bytes = 0, pages = 0;
-  const hashes = t.mock.method(prototype, 'update', function (data, ...args) {
-    if (bodies.has(data)) { checks++; bytes += data.byteLength; }
+  const hashes = t.mock.method(prototype, 'update', function (this: Hash, data: string | NodeJS.ArrayBufferView, ...args: unknown[]) {
+    if (bodies.has(data)) { checks++; bytes += (data as NodeJS.ArrayBufferView).byteLength; }
     return Reflect.apply(update, this, [data, ...args]);
   });
   const cpu = process.cpuUsage(), started = performance.now();
   let result;
   try {
     result = await context.read({
-      callResource: async request => {
+      callResource: async (request: Request) => {
         const response = await callHttpsCredentialResource(request);
         bodies.add(response.body);
         return response;
@@ -92,7 +110,7 @@ test('a same-name repository B never changes the requested node', async t => {
   state.repositories.set('R_B', {databaseId: 424242,
     nameWithOwner: 'octo/hello', issues: issues(9)});
   state.names.set('octo/hello', 'R_B');
-  state.repositories.get('R_A').nameWithOwner = 'octo/hello';
+  state.repositories.get('R_A')!.nameWithOwner = 'octo/hello';
   const result = await context.read();
   assert.deepEqual(result.rows.map(entry => entry.number), ['1', '2', '3', '4', '5']);
   assert.ok(issueReads(context.fixture).every(request =>
@@ -101,13 +119,13 @@ test('a same-name repository B never changes the requested node', async t => {
 
 test('a response for another repository, ID spelling or name is refused', async t => {
   for (const [change, code] of [
-    [state => { state.repositories.get('R_A').databaseId = 424242; },
+    [(state: FixtureWorld) => { state.repositories.get('R_A')!.databaseId = 424242; },
       'GitHubRepositoryIdentityChanged'],
-    [state => { state.repositories.get('R_A').answerId = 'R_A_next'; },
+    [(state: FixtureWorld) => { state.repositories.get('R_A')!.answerId = 'R_A_next'; },
       'GitHubRepositoryRepublishRequired'],
-    [state => { state.repositories.get('R_A').nameWithOwner = 'octo/renamed'; },
+    [(state: FixtureWorld) => { state.repositories.get('R_A')!.nameWithOwner = 'octo/renamed'; },
       'GitHubRepositoryBindingChanged'],
-  ]) {
+  ] as const) {
     const state = world();
     change(state);
     const context = await setup(t, state);
@@ -167,7 +185,7 @@ test('HTTP 200 errors and partial data are never a page', async t => {
 });
 
 test('a missing, repeated or non-advancing cursor stops the read', async t => {
-  const page = (endCursor, hasNextPage = true) => () => ({body: {data: {node: {
+  const page = (endCursor: string | null, hasNextPage = true) => () => ({body: {data: {node: {
     __typename: 'Repository', id: 'R_A', databaseId: 1296269,
     nameWithOwner: 'octo/hello', issues: {pageInfo: {hasNextPage, endCursor},
       nodes: [{number: 1, id: 'I_1', title: 'Issue 1', state: 'OPEN',
@@ -188,7 +206,7 @@ test('a missing, repeated or non-advancing cursor stops the read', async t => {
   const cursors = ['é', 'e\u0301', 'é'];
   let sent = 0;
   const older = await setup(t, {...world(), answer: () => page(cursors[sent++])()});
-  const consumed = [];
+  const consumed: number[] = [];
   const longerCycle = await stopOf(older.read({consumePage: (_, page) => consumed.push(page)}));
   assert.equal(longerCycle.code, 'GitHubCursorCycle');
   assert.deepEqual(consumed, [1, 2, 3]);
@@ -222,7 +240,7 @@ test('page and row ceilings, revocation and a lost reply keep the stop', async t
     method: 'POST', pathname: '/graphql'}]});
   const loss = await stopOf(lost.read());
   assert.equal(loss.stopped, true);
-  assert.equal(lost.journal.recover().at(-1).outcome, 'unknown');
+  assert.equal(lost.journal.recover().at(-1)!.outcome, 'unknown');
 });
 
 test('filters reach the fixed query only as typed variables', async t => {
@@ -246,7 +264,7 @@ test('filters reach the fixed query only as typed variables', async t => {
 test('milestone titles survive authorized pages without an API selector', async t => {
   const titles = ['2', '*', 'none', 'null', '', '  release β / 日本語  '];
   const state = world();
-  state.repositories.get('R_A').issues = [...titles.map((title, index) => ({
+  state.repositories.get('R_A')!.issues = [...titles.map((title, index) => ({
     number: index + 1, milestone: {title, number: 71, databaseId: 805, id: 'M_X'},
   })), {number: 7, milestone: null}];
   const context = await setup(t, state);
@@ -265,11 +283,11 @@ test('all Issue columns and both child connections complete through separately a
   const state = world();
   const assignees = Array.from({length: 101}, (_, index) => index === 100 ? 'user-0' : `user-${index}`);
   const labels = Array.from({length: 101}, (_, index) => index === 100 ? ' é ' : `label-${index}`);
-  state.repositories.get('R_A').issues = [{number: 7, stateReason: 'NOT_PLANNED',
+  state.repositories.get('R_A')!.issues = [{number: 7, stateReason: 'NOT_PLANNED',
     assignees, labels, url: 'https://github.com/octo/hello/issues/7'}];
   const context = await setup(t, state);
-  const charged = [];
-  const observed = [];
+  const charged: unknown[] = [];
+  const observed: unknown[] = [];
   let published = 0;
   const result = await context.read({
     chargePage: body => {
@@ -304,7 +322,7 @@ test('all Issue columns and both child connections complete through separately a
 test('a child page cannot cross repository Issue update or cursor identity and no partial row is published', async t => {
   for (const change of ['repository', 'issue', 'updated', 'count', 'cursor']) {
     const state = world();
-    state.repositories.get('R_A').issues = [{number: 7,
+    state.repositories.get('R_A')!.issues = [{number: 7,
       labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
     state.childAnswer = (_field, variables) => ({body: {data: {node: {
       __typename: 'Repository', id: 'R_A', databaseId: change === 'repository' ? 424242 : 1296269,
@@ -327,7 +345,7 @@ test('a child page cannot cross repository Issue update or cursor identity and n
 
 test('nested pages spend the existing request ceiling and current authorization is checked again before send', async t => {
   const state = world();
-  state.repositories.get('R_A').issues = [{number: 7,
+  state.repositories.get('R_A')!.issues = [{number: 7,
     labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
   const bounded = await setup(t, state);
   const failure = await stopOf(bounded.read({limits: {maxPages: 1,
@@ -336,7 +354,7 @@ test('nested pages spend the existing request ceiling and current authorization 
   assert.equal(failure.code, 'GitHubReadPageLimit');
   assert.deepEqual(failure.acceptedPages, []);
   assert.equal(bounded.fixture.seen().length, 1);
-  const checks = [];
+  const checks: number[] = [];
   const revoked = await setup(t, state, {beforeAuthorize: index => {
     checks.push(index);
     if (index === 1) throw Object.assign(new Error('ExecutionAuthorizationDenied'),
@@ -356,28 +374,28 @@ test('nested pages spend the existing request ceiling and current authorization 
 test('the same actual accounted RowRun admits child observations then captures exact array and int64 contracts', async t => {
   const state = world();
   const labels = Array.from({length: 101}, (_, index) => `label-${index}`);
-  state.repositories.get('R_A').issues = [{number: 7, comments: 2147483647, labels}];
+  state.repositories.get('R_A')!.issues = [{number: 7, comments: 2147483647, labels}];
   const context = await setup(t, state, {accounted: true});
-  const actualBodies = [];
-  const result = await context.read({callResource: async request => {
+  const actualBodies: Response['body'][] = [];
+  const result = await context.read({callResource: async (request: Request) => {
     const response = await callHttpsCredentialResource(request);
     actualBodies.push(response.body);
     return response;
   }});
-  assert.equal(context.rowRun.receivedBytes(), actualBodies.reduce((sum, body) => sum + body.byteLength, 0));
-  assert.equal(context.rowRun.transferredBytes(), BigInt(context.rowRun.receivedBytes()));
+  assert.equal(context.rowRun!.receivedBytes(), actualBodies.reduce((sum, body) => sum + body.byteLength, 0));
+  assert.equal(context.rowRun!.transferredBytes(), BigInt(context.rowRun!.receivedBytes()));
   assert.equal(actualBodies.length, 2);
   assert.equal(result.rows[0].number, '7');
   assert.equal(result.rows[0].comments, '2147483647');
   assert.deepEqual(result.rows[0].labels, labels);
-  assert.deepEqual(context.rowRun.counts(), {charges: 2, observations: 1});
-  assert.equal(context.rowRun.finish(), 1);
+  assert.deepEqual(context.rowRun!.counts(), {charges: 2, observations: 1});
+  assert.equal(context.rowRun!.finish(), 1);
   assert.equal(context.fixture.seen().length, 2);
 });
 
 test('a lost nested reply remains the original unknown use and no complete row or resend is produced', async t => {
   const state = world();
-  state.repositories.get('R_A').issues = [{number: 7,
+  state.repositories.get('R_A')!.issues = [{number: 7,
     labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
   const context = await setup(t, state, {faults: [{kind: 'lose-reply',
     method: 'POST', pathname: '/graphql', bodyIncludes: 'query ActqlIssueLabels('}]});
@@ -395,17 +413,17 @@ test('a lost nested reply remains the original unknown use and no complete row o
 
 test('current authorization after awaited child consumption still fences the next physical field request', async t => {
   const state = world();
-  state.repositories.get('R_A').issues = [{number: 7,
+  state.repositories.get('R_A')!.issues = [{number: 7,
     assignees: Array.from({length: 101}, (_, index) => `user-${index}`),
     labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
   let current = true;
-  const checks = [];
+  const checks: number[] = [];
   const context = await setup(t, state, {beforeAuthorize: index => {
     checks.push(index);
     if (!current) throw Object.assign(new Error('ExecutionAuthorizationDenied'),
       {code: 'ExecutionAuthorizationDenied'});
   }});
-  const originals = [];
+  const originals: unknown[] = [];
   let published = 0;
   const failure = await stopOf(context.read({
     chargePage: body => { const charge = Object.freeze({body}); originals.push(charge); return charge; },
@@ -425,17 +443,17 @@ test('current authorization after awaited child consumption still fences the nex
 test('original prefix mutation during awaited accounting or final consumption is sticky and never publishes completion', async t => {
   for (const phase of ['charge', 'observation', 'page']) {
     const state = world();
-    state.repositories.get('R_A').issues = [{number: 7,
+    state.repositories.get('R_A')!.issues = [{number: 7,
       labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
     const context = await setup(t, state);
-    const responses = [];
+    const responses: Response[] = [];
     let published = 0;
     const corrupt = async () => {
       await Promise.resolve();
       responses[0].body[0] ^= 1;
     };
     const failure = await stopOf(context.read({
-      callResource: async request => {
+      callResource: async (request: Request) => {
         const response = await callHttpsCredentialResource(request);
         responses.push(response); return response;
       },
@@ -465,9 +483,9 @@ test('original prefix mutation during awaited accounting or final consumption is
 test('copied and another read original responses cannot substitute for this request use before charge', async t => {
   for (const kind of ['copy', 'foreign-read']) {
     const context = await setup(t, world());
-    let previous;
+    let previous: Response;
     if (kind === 'foreign-read') {
-      await context.read({callResource: async request => {
+      await context.read({callResource: async (request: Request) => {
         const response = await callHttpsCredentialResource(request);
         previous ??= response; return response;
       }});
@@ -475,7 +493,7 @@ test('copied and another read original responses cannot substitute for this requ
     const sends = context.fixture.seen().length;
     let charged = 0;
     const failure = await stopOf(context.read({
-      callResource: async request => {
+      callResource: async (request: Request) => {
         const response = await callHttpsCredentialResource(request);
         return kind === 'copy' ? Object.freeze({...response}) : previous;
       },
@@ -492,12 +510,12 @@ test('copied and another read original responses cannot substitute for this requ
 for (const boundary of ['transport', 'accounting']) {
   test(`queued exchange fulfillment mutation refuses before row disclosure: ${boundary}`, async t => {
     const state = world();
-    state.repositories.get('R_A').issues = [{number: 7, title: 'original'}];
+    state.repositories.get('R_A')!.issues = [{number: 7, title: 'original'}];
     const context = await setup(t, state);
-    let original, offset, disclosed = 0;
-    const mutate = () => Buffer.from('modified').copy(original.body, offset);
+    let original: Response, offset: number, disclosed = 0;
+    const mutate = () => Buffer.from('modified').copy(original!.body, offset!);
     const failure = await stopOf(context.read({
-      callResource: request => ({then(resolve, reject) {
+      callResource: (request: Request) => ({then(resolve: (response: Response) => unknown, reject: (error: unknown) => unknown) {
         callHttpsCredentialResource(request).then(response => {
           original = response;
           const at = response.body.indexOf(Buffer.from('"title":"original"'));
@@ -509,7 +527,7 @@ for (const boundary of ['transport', 'accounting']) {
           if (boundary === 'transport') queueMicrotask(mutate);
         }).catch(reject);
       }}),
-      ...(boundary !== 'accounting' ? {} : {chargePage: () => ({then(resolve) {
+      ...(boundary !== 'accounting' ? {} : {chargePage: () => ({then(resolve: (value: undefined) => unknown) {
         resolve(undefined);
         queueMicrotask(mutate);
       }})}),
@@ -521,8 +539,8 @@ for (const boundary of ['transport', 'accounting']) {
     assert.deepEqual(failure.acceptedPages, []);
     assert.equal(context.fixture.seen().length, 1);
     assert.equal(context.journal.recover()[0].outcome, 'succeeded');
-    Buffer.from('original').copy(original.body, offset);
-    assert.throws(() => withHttpsCredentialRunResponseOriginal(original,
+    Buffer.from('original').copy(original!.body, offset!);
+    assert.throws(() => withHttpsCredentialRunResponseOriginal(original!,
       context.credential.control, context.journal, () => {}),
     {code: 'RemoteCredentialRunResponseChanged'});
   });
@@ -535,7 +553,7 @@ test('actual RowRun refuses copied foreign reused and observed-only tickets with
   const body = Buffer.from('[]');
   const ticket = first.charge(body);
   assert.throws(() => foreign.page([], 1, {charge: ticket}));
-  assert.throws(() => first.page([], 1, {charge: {...ticket}}));
+  assert.throws(() => first.page([], 1, {charge: {...ticket as object}}));
   // Each refusal aborts only its original attempt; fresh attempts cover reuse.
   const observed = await accountedIssueRows(() => true);
   t.after(() => observed.close());
@@ -548,24 +566,24 @@ test('actual RowRun refuses copied foreign reused and observed-only tickets with
 test('cancellation after an actual response retains the original pending or consumed ticket without another send', async t => {
   for (const phase of ['charge', 'observation']) {
     const state = world();
-    state.repositories.get('R_A').issues = [{number: 7,
+    state.repositories.get('R_A')!.issues = [{number: 7,
       labels: Array.from({length: 101}, (_, index) => `label-${index}`)}];
     const context = await setup(t, state, {accounted: true});
     const controller = new AbortController();
     const stop = Object.assign(new Error('OriginalReadStopped'), {code: 'OriginalReadStopped'});
-    let response;
+    let response: Response;
     let published = 0;
     const failure = await stopOf(context.read({signal: controller.signal,
-      callResource: async request => {
+      callResource: async (request: Request) => {
         response = await callHttpsCredentialResource(request); return response;
       },
       chargePage: async body => {
-        const ticket = context.rowRun.charge(body);
+        const ticket = context.rowRun!.charge(body);
         if (phase === 'charge') { await Promise.resolve(); controller.abort(stop); }
         return ticket;
       },
       consumeObservation: async ticket => {
-        context.rowRun.observe(ticket);
+        context.rowRun!.observe(ticket);
         if (phase === 'observation') { await Promise.resolve(); controller.abort(stop); }
       },
       consumePage: () => { published++; },
@@ -576,10 +594,10 @@ test('cancellation after an actual response retains the original pending or cons
     assert.equal(published, 0, phase);
     assert.equal(context.fixture.seen().length, 1, phase);
     assert.equal(context.journal.recover()[0].outcome, 'succeeded', phase);
-    assert.deepEqual(context.rowRun.counts(), {charges: 1,
+    assert.deepEqual(context.rowRun!.counts(), {charges: 1,
       observations: phase === 'observation' ? 1 : 0}, phase);
-    assert.equal(context.rowRun.transferredBytes(), BigInt(response.body.byteLength), phase);
-    withHttpsCredentialRunResponseOriginal(response, context.credential.control,
+    assert.equal(context.rowRun!.transferredBytes(), BigInt(response!.body.byteLength), phase);
+    withHttpsCredentialRunResponseOriginal(response!, context.credential.control,
       context.journal, facts => { assert.equal(facts.response, response); });
   }
 });
@@ -588,7 +606,7 @@ test('cancellation after an actual response retains the original pending or cons
 test('original filter capture refuses non-array labels before I/O and keeps the admitted array snapshot', async t => {
   const context = await setup(t, world());
   for (const labels of ['x', new Set(['x']), {0: 'x', length: 1}, [7]]) {
-    await assert.rejects(context.read({filters: {state: 'all', labels}}),
+    await assert.rejects(context.read({filters: {state: 'all', labels: labels as unknown as readonly string[]}}),
       {code: 'InvalidGitHubReadFilters'});
   }
   assert.equal(context.fixture.seen().length, 0);
@@ -630,7 +648,7 @@ test('native label snapshot cannot hide an invalid member with an own some metho
   const labels = ['original', 7];
   let someCalls = 0;
   labels.some = () => { someCalls += 1; return false; };
-  await assert.rejects(context.read({filters: {state: 'all', labels}}),
+  await assert.rejects(context.read({filters: {state: 'all', labels: labels as unknown as readonly string[]}}),
     {code: 'InvalidGitHubReadFilters'});
   assert.equal(someCalls, 0);
   assert.equal(context.fixture.seen().length, 0);
@@ -639,7 +657,7 @@ test('native label snapshot cannot hide an invalid member with an own some metho
 
 test('native label snapshot validates the single captured value of a changing index getter', async t => {
   const context = await setup(t, world());
-  const labels = [];
+  const labels: string[] = [];
   let indexReads = 0;
   Object.defineProperty(labels, '0', {get() {
     indexReads += 1;

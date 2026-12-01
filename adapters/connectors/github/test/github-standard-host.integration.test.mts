@@ -10,10 +10,11 @@ import {createServer} from 'node:https';
 import {createRequire} from 'node:module';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
-import test, {after} from 'node:test';
+import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import * as commonMoon from
+import type {AddressInfo} from 'node:net';
+import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {connect} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost} from
@@ -33,6 +34,52 @@ import './github-comment-effect.integration.test.mjs';
 import {INSTALLED_GITHUB_SITE_VERSION, INSTALLED_GITHUB_SOURCE_VERSION} from
   '../host/installed-github-source.mjs';
 
+type Api = Awaited<ReturnType<typeof openHttpsExchangeFixture>>;
+type Faults = NonNullable<Parameters<typeof openHttpsExchangeFixture>[1]>['faults'];
+type HostSources = Parameters<typeof publishInstalledSourceProfile>[1];
+type Publication = Awaited<ReturnType<typeof import('../host/installed-github-source.mjs').publishInstalledGitHubSource>>;
+type World = ReturnType<Parameters<typeof graphqlRoute>[0]>;
+type ProviderRepository = World['repositories'] extends ReadonlyMap<string, infer Value>
+  ? {-readonly [K in keyof Value]: Value[K]} : never;
+type Issue = ProviderRepository['issues'][number];
+type MutableRepository = Omit<ProviderRepository, 'issues'> & {issues: Issue[]};
+type FixtureWorld = Omit<World, 'repositories' | 'names'> & {
+  repositories: Map<string, MutableRepository>; names: Map<string, string>;
+};
+type Detail = {
+  task: number; ref: unknown; work: string; progress: string; joinInputRows: number;
+  resourceUsage: Readonly<Record<string, string>>;
+  outputRepresentations: {task: number; representation: string}[];
+  admittedWriteBytes?: number; sealedBytes: number; reservedBytes: number;
+  phase: string; status: string; [key: string]: unknown;
+};
+type Observation = readonly [name: string, detail: Detail];
+type Diagnostic = (name: string, detail: Detail) => unknown;
+type ParametersAtInstall = {
+  faults?: Faults; retainedRelationOutput?: boolean;
+  observe?: Diagnostic; faultInjection?: Diagnostic;
+  secondSource?: boolean; mixedSource?: boolean;
+};
+type HostFailure = Error & {code?: string; primaryFailure?: Error & {code?: string}; cause?: Error;
+  cleanupHandle: {status(): {pending: boolean}};
+  failures: {owner: string; cleanup?: {message: string; errors?: unknown}; error?: unknown}[];
+};
+type DuckDB = Parameters<typeof observeTwoSourceProvider>[0];
+type Step = {
+  as?: string; from?: string; select?: string[]; filter?: string;
+  derive?: Record<string, unknown>; join?: {with: string; kind: string; max_output_rows: number;
+    on: {left: string; right: string}[]; select: Record<string, string>};
+  sort?: Record<string, string>[]; to_events?: {id: string; time: string};
+  window_events?: {kind: string; size: number}; events?: boolean;
+};
+type Program = {version: string; id: string; stages: {
+  id: string; inputs: Record<string, {connector: string; resource: string} | {result: {stage: string; result: string}}>;
+  steps: Step[]; results: Record<string, {from: string; fields: string[]}>;
+}[]; results: Record<string, {from: {stage: string; result: string}}>};
+type Setup = Awaited<ReturnType<typeof installation>>;
+type GraphQLReply = {body: {data: {node: {issues: {nodes: {body?: unknown}[]}}}}};
+
+const commonMoon = generatedCommon as typeof generatedCommon & HostSources['moon'];
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'github-standard-host');
 await mkdir(scratch, {recursive: true});
@@ -62,7 +109,7 @@ const storedA = [{number: 1, comments: 1},
 // Repository B, which may take A's name.
 const storedB = [{number: 1, title: 'B-1'}, {number: 2, title: 'B-2'}];
 
-const accountConfiguration = connection => canonicalJson({
+const accountConfiguration = (connection: string) => canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'github-source-account',
   entries: [{entry_id: 'issues-read', outcome: 'allow', exclusions: [],
@@ -95,11 +142,11 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'github-read',
     results: {r: {from: 'out', fields: ['number', 'title', 'author']}}}],
   results: {issues: {from: {stage: 'compute', result: 'r'}}}});
 
-async function installation(t, {faults = [], retainedRelationOutput = false,
-  observe, faultInjection, secondSource = false, mixedSource = false} = {}) {
+async function installation(t: TestContext, {faults = [], retainedRelationOutput = false,
+  observe, faultInjection, secondSource = false, mixedSource = false}: ParametersAtInstall = {}) {
   // The provider's current state; tests change it after publication while
   // the local Site profile stays fixed.
-  const state = {
+  const state: FixtureWorld = {
     repositories: new Map([['R_hello', {databaseId: repositoryId,
       nameWithOwner: 'octocat/hello', issues: storedA}]]),
     names: new Map([['octocat/hello', 'R_hello']]), pageSize: 2};
@@ -112,7 +159,7 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
   const api = await openHttpsExchangeFixture(t, {faults,
     routes: [graphqlRoute(() => state)]});
   const root = await mkdtemp(join(scratch, 'host-'));
-  const closers = [];
+  const closers: Array<() => unknown> = [];
   t.after(async () => {
     const failures = [];
     for (const close of closers.reverse()) {
@@ -162,10 +209,10 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
         `github:${new URL(api.origin).host}/octocat/copy`)}));
   }
   const mixedProfilePath = join(root, 'duckdb-source-profile.json');
-  let duckdb;
+  let duckdb: DuckDB | undefined;
   if (mixedSource) {
     duckdb = createRequire(join(repository,
-      'adapters/connectors/duckdb/node/package.json'))('@duckdb/node-api');
+      'adapters/connectors/duckdb/node/package.json'))('@duckdb/node-api') as DuckDB;
     const database = join(root, 'mixed-source.duckdb');
     const instance = await duckdb.DuckDBInstance.create(database);
     const connection = await instance.connect();
@@ -220,7 +267,7 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
   const publish = async () => {
     const first = await publishInstalledSourceProfile(profilePath, {
       root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
-      resolveSecret: secret});
+      resolveSecret: secret}) as Publication;
     if (secondSource) await publishInstalledSourceProfile(secondProfilePath, {
       root: hostRoot, principalId: owner, moon: commonMoon, runtimeUrl,
       resolveSecret: secret});
@@ -228,7 +275,7 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
   };
   const open = async () => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
-      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '')),
+      authenticate: header => tokens.get(header?.replace(/^Bearer /u, '') as string),
       ...(secondSource || mixedSource ? {sourceProfilePaths: [profilePath,
         secondSource ? secondProfilePath : mixedProfilePath]}
         : {sourceProfilePath: profilePath}),
@@ -236,8 +283,8 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
       retainedRelationOutput, authorization: hostAuthorization ?? sourceHostAuthorization});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    let closed = false, serverClosed = false, closeFlight;
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    let closed = false, serverClosed = false, closeFlight: Promise<void> | undefined;
     const close = () => {
       if (closed) return Promise.resolve();
       if (closeFlight !== undefined) return closeFlight;
@@ -246,7 +293,7 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
       closeFlight = Promise.resolve().then(async () => {
         if (!serverClosed) {
           server.closeAllConnections?.();
-          await new Promise((resolve, reject) => server.close(error =>
+          await new Promise<void>((resolve, reject) => server.close(error =>
             error ? reject(error) : resolve()));
           serverClosed = true;
         }
@@ -257,7 +304,7 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
     };
     closers.push(close);
     const client = await connect({mode: 'remote',
-      endpoint: `https://127.0.0.1:${server.address().port}/`,
+      endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
       token: 'owner-token', durability: 'durable'});
     closers.push(() => client.close());
     return {client, close, host};
@@ -266,37 +313,37 @@ async function installation(t, {faults = [], retainedRelationOutput = false,
     connection};
 }
 
-const listings = api => issueReads(api);
-const carrierSnapshots = async root => {
+const listings = (api: Api) => issueReads(api);
+const carrierSnapshots = async (root: string) => {
   try {return await readdir(join(root, 'state', 'carrier-snapshots'));}
   catch (error) {
     // A failure before the first retained output creates no directory. Other
     // filesystem failures remain failures; an absent directory is not a stop ACK.
-    if (error.code === 'ENOENT') return [];
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw error;
   }
 };
-const assertAcquisitionReleased = observations => {
+const assertAcquisitionReleased = (observations: readonly Observation[]) => {
   const finished = observations.filter(([name]) =>
     name === 'dispatch_cleanup_completed');
   assert.ok(finished.length > 0, 'the shared acquisition owner completed cleanup');
-  const usage = finished.at(-1)[1].resourceUsage;
+  const usage = finished.at(-1)![1].resourceUsage;
   for (const key of ['reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
     'uncertainTransferBytes']) assert.equal(usage[key], '0', key);
 };
 // Every provider request is the GraphQL endpoint: no name-addressed REST.
-const onlyGraphql = api => api.seen().every(entry =>
+const onlyGraphql = (api: Api) => api.seen().every(entry =>
   entry.method === 'POST' && entry.pathname === '/graphql');
 
 test('public Client reads published GitHub Issues to a Named Result', async t => {
   const setup = await installation(t);
   // A Host start without a publication refuses before any provider I/O.
   await assert.rejects(setup.open(), error => {
-    assert.equal(error.code,'InstalledHostInitializationFailed');
-    assert.equal(error.primaryFailure?.code,'GitHubPublicationMissing');
-    assert.strictEqual(error.cause,error.primaryFailure);
-    assert.equal(error.cleanupHandle.status().pending,false);
+    assert.equal((error as HostFailure).code,'InstalledHostInitializationFailed');
+    assert.equal((error as HostFailure).primaryFailure?.code,'GitHubPublicationMissing');
+    assert.strictEqual((error as HostFailure).cause,(error as HostFailure).primaryFailure);
+    assert.equal((error as HostFailure).cleanupHandle.status().pending,false);
     return true;
   });
   assert.equal(setup.api.seen().length, 0);
@@ -315,7 +362,7 @@ test('public Client reads published GitHub Issues to a Named Result', async t =>
   const rows = await execution.result('issues').all();
   // A's open Issues; the declared int64 retains its decimal-String value wire.
   assert.deepEqual(rows.map(row => [row.number, row.title, row.author])
-    .sort((a, b) => a[0] - b[0]),
+    .sort((a, b) => (a[0] as number) - (b[0] as number)),
   [['1', 'Issue 1', 'octocat'], ['4', 'Issue 4', 'octocat'],
     ['5', 'Issue 5', 'octocat']]);
   // Two pages of A (page size 2 of 4 Issues), each by A's node ID.
@@ -347,7 +394,7 @@ test('installed row source retains public output across Host reopen',
       results: {r: {from: 'out', fields: ['number', 'title']}}});
     document.results.audit = {from: {stage: 'audit', result: 'r'}};
     const {client, close} = await setup.open().catch(error => {
-      assert.fail(error.primaryFailure?.stack ?? error.stack);
+      assert.fail((error as HostFailure).primaryFailure?.stack ?? error.stack);
     });
     const submissionRef = client.newSubmission({nonce: 'github-retained-read'});
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
@@ -381,15 +428,15 @@ test('installed row source retains public output across Host reopen',
 
 // GitHub's numeric identities are int64, not Number measurements or clocks.
 // These authored fixture titles independently contain decimal Number data.
-const issueTitleNumber = field => ({cast: {value: {substring: {
+const issueTitleNumber = (field: string) => ({cast: {value: {substring: {
   value: {field}, start: {literal: 7}}}, target: {type: 'number'}}});
 
 test('retained acquired rows feed numeric group slots and two consumers',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       observe(name, detail) { observations.push([name, detail]); }});
-    const repository = setup.state.repositories.get('R_hello');
+    const repository = setup.state.repositories.get('R_hello')!;
     repository.issues = repository.issues.map((issue, index) => index === 2
       ? {...issue, author: {login: 'zed'}} : issue);
     await setup.publish();
@@ -528,10 +575,10 @@ test('retained GitHub rows keep Event times through a fixed window', async t => 
 
 test('retained row source admits its exact row ceiling and refuses one more',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       observe(name, detail) { observations.push([name, detail]); }});
-    const repository = setup.state.repositories.get('R_hello');
+    const repository = setup.state.repositories.get('R_hello')!;
     repository.issues = Array.from({length: 100}, (_, index) =>
       ({number: index + 1}));
     setup.state.pageSize = 100;
@@ -566,7 +613,7 @@ test('retained row source admits its exact row ceiling and refuses one more',
     assert.equal(listings(setup.api).length, beforeExtra + 2);
   });
 
-const twoRowSourceProgram = () =>
+const twoRowSourceProgram = (): Program =>
   ({version: 'actql/0.1', id: 'github-two-source-join',
       stages: [
         {id: 'left', inputs: {remote: {connector: 'gh-hello', resource: 'issues'}},
@@ -622,7 +669,7 @@ const twoSourceEventsWindowProgram = () => {
   return document;
 };
 
-const useDuckDBAsSecondSource = document => {
+const useDuckDBAsSecondSource = (document: Program) => {
   // The declared DuckDB fixture key is DOUBLE. Preserve the original GitHub
   // int64 identity and author a separate Number key from its fixture title.
   document.stages[1].inputs.remote = {connector: 'crm/main', resource: 'r'};
@@ -633,8 +680,8 @@ const useDuckDBAsSecondSource = document => {
   document.stages[1].results.r.fields = ['id', 'amount'];
   const joinStep = document.stages[2].steps[0];
   joinStep.from = 'left_numeric';
-  joinStep.join.on = [{left: 'join_number', right: 'id'}];
-  joinStep.join.select = {
+  joinStep.join!.on = [{left: 'join_number', right: 'id'}];
+  joinStep.join!.select = {
     number: 'left.number', left_title: 'left.title',
     amount: 'right.amount',
   };
@@ -654,7 +701,7 @@ const useDuckDBAsSecondSource = document => {
 test('two installed row sources retain a joined public Named Result',
   async t => {
     let outputRepresentations;
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       secondSource: true,
       observe(name, detail) {
@@ -667,7 +714,7 @@ test('two installed row sources retain a joined public Named Result',
     const submissionRef = client.newSubmission({nonce: 'github-two-source-join'});
     const run = await client.startSource(JSON.stringify(document), {format: 'json',
       submissionRef}).catch(error => {
-        assert.fail(`${error.stack}\n${error.cause?.stack ?? ''}\n${JSON.stringify(observations)}`);
+        assert.fail(`${error.stack}\n${(error as HostFailure).cause?.stack ?? ''}\n${JSON.stringify(observations)}`);
       });
     const state = await run.wait();
     assert.equal(state.status, 'succeeded', JSON.stringify(state));
@@ -691,7 +738,7 @@ test('two installed row sources retain a joined public Named Result',
     const capturedUsage = observations.filter(([name]) =>
       name === 'acquisition_completed').map(([, detail]) => detail.resourceUsage);
     assert.ok(capturedUsage.every(usage => BigInt(usage.transferredBytes) > 0n));
-    assert.equal(capturedUsage.at(-1).holdings, '2');
+    assert.equal(capturedUsage.at(-1)!.holdings, '2');
     assertAcquisitionReleased(observations);
     assert.deepEqual(listings(setup.api).map(request => request.variables.id),
       ['R_hello', 'R_hello', 'R_copy']);
@@ -711,7 +758,7 @@ test('two installed row sources retain a joined public Named Result',
   });
 
 test('retained two-source Join feeds an Events window and consumer', async t => {
-  const observations = [];
+  const observations: Observation[] = [];
   const setup = await installation(t, {retainedRelationOutput: true,
     secondSource: true,
     observe(name, detail) { observations.push([name, detail]); }});
@@ -740,7 +787,7 @@ test('retained two-source Join feeds an Events window and consumer', async t => 
     name === 'computed').at(-1)?.[1].outputRepresentations;
   assert.ok(representations?.some(item => item.task === 2 &&
     item.representation === 'retained-file'));
-  assert.ok(representations.some(item =>
+  assert.ok(representations!.some(item =>
     item.representation === 'managed-local-memory'));
   const reads = listings(setup.api).length;
   assert.equal(reads, 3);
@@ -752,12 +799,12 @@ test('retained two-source Join feeds an Events window and consumer', async t => 
 });
 
 test('mixed GitHub and DuckDB captures feed a retained Events window', async t => {
-  const observations = [];
+  const observations: Observation[] = [];
   const setup = await installation(t, {retainedRelationOutput: true,
     mixedSource: true,
     observe(name, detail) { observations.push([name, detail]); }});
   await setup.publish();
-  const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
+  const provider = observeTwoSourceProvider(setup.duckdb!, {mixed:
     join(setup.root, 'mixed-source.duckdb')});
   t.after(() => provider.restore());
   const document = useDuckDBAsSecondSource(twoSourceEventsWindowProgram());
@@ -788,7 +835,7 @@ test('mixed GitHub and DuckDB captures feed a retained Events window', async t =
     name === 'computed').at(-1)?.[1].outputRepresentations;
   assert.ok(representations?.some(item => item.task === 2 &&
     item.representation === 'retained-file'));
-  assert.ok(representations.some(item =>
+  assert.ok(representations!.some(item =>
     item.representation === 'managed-local-memory'));
   const providerReads = provider.snapshot().sourceReads;
   assert.ok(providerReads > 0);
@@ -807,22 +854,22 @@ test('retained two-source Events failure keeps cleanup for retry', async t => {
   let failClose = true;
   let failedCloseAttempts = 0;
   const closeFailure = new Error('FixtureEventsInputCloseFailed');
-  let reachedClose;
-  const firstClose = new Promise(resolve => { reachedClose = resolve; });
-  const observations = [];
+  let reachedClose: () => void;
+  const firstClose = new Promise<void>(resolve => { reachedClose = resolve; });
+  const observations: Observation[] = [];
   const setup = await installation(t, {retainedRelationOutput: true,
     secondSource: true,
     observe(name, detail) { observations.push([name, detail]); },
     faultInjection(name, detail) {
       if (name === 'acquisition_cleanup_started' && detail.task === 0) {
-        reachedClose();
+        reachedClose!();
         if (failClose) { failedCloseAttempts++; throw closeFailure; }
       }
     }});
   await setup.publish();
   const document = twoSourceEventsWindowProgram();
   document.id = 'github-two-source-events-failure';
-  document.stages[3].steps.find(step => Object.hasOwn(step, 'filter')).filter =
+  document.stages[3].steps.find(step => Object.hasOwn(step, 'filter'))!.filter =
     'clock_ms / (clock_ms - clock_ms) > 0';
   const {client, host} = await setup.open();
   const run = await client.startSource(JSON.stringify(document), {format: 'json',
@@ -835,10 +882,10 @@ test('retained two-source Events failure keeps cleanup for retry', async t => {
   JSON.stringify(observations));
   const reads = listings(setup.api).length;
   await assert.rejects(host.close(), error => {
-    assert.equal(error.code, 'ClientDispatchCleanupPending');
-    assert.ok(error.failures?.some(failure =>
+    assert.equal((error as HostFailure).code, 'ClientDispatchCleanupPending');
+    assert.ok((error as HostFailure).failures?.some(failure =>
       failure.cleanup?.message === 'ClientSourceCleanupPending'));
-    assert.ok(error.failures.every(failure => failure.cleanup?.errors === undefined));
+    assert.ok((error as HostFailure).failures.every(failure => failure.cleanup?.errors === undefined));
     return true;
   });
   assert.ok(failedCloseAttempts >= 2);
@@ -866,12 +913,12 @@ test('retained two-source Events failure keeps cleanup for retry', async t => {
 
 test('GitHub and DuckDB captures share one retained two-source owner',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       mixedSource: true,
       observe(name, detail) { observations.push([name, detail]); }});
     await setup.publish();
-    const provider = observeTwoSourceProvider(setup.duckdb, {mixed:
+    const provider = observeTwoSourceProvider(setup.duckdb!, {mixed:
       join(setup.root, 'mixed-source.duckdb')});
     t.after(() => provider.restore());
     const document = twoRowSourceProgram();
@@ -931,7 +978,7 @@ test('GitHub and DuckDB captures share one retained two-source owner',
 
 test('a failed second row source preserves first-input cleanup without publication',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       secondSource: true,
       observe(name, detail) { observations.push([name, detail]); }});
@@ -972,26 +1019,26 @@ test('two-source row cleanup retries without reacquisition after a later failure
     let failClose = true;
     let failedCloseAttempts = 0;
     const closeFailure = new Error('FixtureRowCaptureCloseFailed');
-    let reachedClose;
-    const firstClose = new Promise(resolve => { reachedClose = resolve; });
-    const observations = [];
+    let reachedClose: () => void;
+    const firstClose = new Promise<void>(resolve => { reachedClose = resolve; });
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       secondSource: true,
       observe(name, detail) { observations.push([name, detail]); },
       faultInjection(name, detail) {
         if (name === 'acquisition_cleanup_started' && detail.task === 0) {
-          reachedClose();
+          reachedClose!();
           if (failClose) { failedCloseAttempts++; throw closeFailure; }
         }
       }});
     await setup.publish();
     const normal = graphqlRoute(() => ({...setup.state, answer: undefined}));
     let page = 0;
-    const responseBytes = [];
+    const responseBytes: number[] = [];
     setup.state.answer = variables => {
       const response = ++page <= 2
         ? normal.handle({body: JSON.stringify({query: 'query ActqlIssues(',
-          variables})})
+          variables})}) as GraphQLReply
         : {headers: {'x-ratelimit-remaining': '0',
           'x-ratelimit-reset': '1790000000'},
           body: {data: null, errors: [{type: 'RATE_LIMITED',
@@ -1006,11 +1053,11 @@ test('two-source row cleanup retries without reacquisition after a later failure
     await firstClose;
     const beforeRetry = listings(setup.api).length;
     await assert.rejects(host.close(), error => {
-      assert.equal(error.code, 'ClientDispatchCleanupPending');
-      assert.ok(error.failures?.some(failure =>
+      assert.equal((error as HostFailure).code, 'ClientDispatchCleanupPending');
+      assert.ok((error as HostFailure).failures?.some(failure =>
         failure.cleanup?.message === 'ClientSourceCleanupPending'));
       // Public diagnostics retain inert text, never nested original failures.
-      assert.ok(error.failures.every(failure => failure.cleanup?.errors === undefined));
+      assert.ok((error as HostFailure).failures.every(failure => failure.cleanup?.errors === undefined));
       return true;
     });
     assert.ok(failedCloseAttempts >= 2);
@@ -1044,19 +1091,19 @@ test('two-source row cleanup retries without reacquisition after a later failure
 
 test('two-source cancellation retains the first row capture until stop and cleanup',
   async t => {
-    let reachedFirst;
-    const firstCompleted = new Promise(resolve => { reachedFirst = resolve; });
-    let releaseFirst;
-    const pause = new Promise(resolve => { releaseFirst = resolve; });
-    const observations = [];
+    let reachedFirst: (detail: Detail) => void;
+    const firstCompleted = new Promise<Detail>(resolve => { reachedFirst = resolve; });
+    let releaseFirst: () => void;
+    const pause = new Promise<void>(resolve => { releaseFirst = resolve; });
+    const observations: Observation[] = [];
     // Register the pause release before installation cleanup, including on assertion failure.
-    t.after(() => releaseFirst());
+    t.after(() => releaseFirst!());
     const setup = await installation(t, {retainedRelationOutput: true,
       secondSource: true,
       observe(name, detail) { observations.push([name, detail]); },
       faultInjection(name, detail) {
         if (name === 'acquisition_completed' && detail.task === 0) {
-          reachedFirst(detail);
+          reachedFirst!(detail);
           return pause;
         }
       }});
@@ -1071,7 +1118,7 @@ test('two-source cancellation retains the first row capture until stop and clean
     assert.equal(firstUsage?.holdings, '1');
     assert.notEqual(firstUsage?.heldBytes, '0');
     await run.cancel();
-    releaseFirst();
+    releaseFirst!();
     const state = await run.wait();
     assert.equal(state.status, 'cancelled', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -1087,12 +1134,12 @@ test('two-source cancellation retains the first row capture until stop and clean
 
 test('two-source Join cancellation waits for Compute stop before input cleanup',
   {timeout: 30000}, async t => {
-    let reachedAdvance;
-    const advanced = new Promise(resolve => { reachedAdvance = resolve; });
-    let releaseAdvance;
-    const pause = new Promise(resolve => { releaseAdvance = resolve; });
+    let reachedAdvance: (detail: Detail) => void;
+    const advanced = new Promise<Detail>(resolve => { reachedAdvance = resolve; });
+    let releaseAdvance: () => void;
+    const pause = new Promise<void>(resolve => { releaseAdvance = resolve; });
     let paused = false;
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true,
       secondSource: true,
       observe(name, detail) { observations.push([name, detail]); },
@@ -1100,15 +1147,15 @@ test('two-source Join cancellation waits for Compute stop before input cleanup',
         if (name === 'local_compute_advanced' && detail.task === 2 &&
             BigInt(detail.progress) > 0n && !paused) {
           paused = true;
-          reachedAdvance(detail);
+          reachedAdvance!(detail);
           return pause;
         }
       }});
-    t.after(() => releaseAdvance());
+    t.after(() => releaseAdvance!());
     const rows = Array.from({length: 100}, (_, index) =>
       ({number: index + 1}));
-    setup.state.repositories.get('R_hello').issues = rows;
-    setup.state.repositories.get('R_copy').issues = rows.map(({number}) =>
+    setup.state.repositories.get('R_hello')!.issues = rows;
+    setup.state.repositories.get('R_copy')!.issues = rows.map(({number}) =>
       ({number, title: `Copy ${number}`}));
     setup.state.pageSize = 100;
     await setup.publish();
@@ -1118,8 +1165,8 @@ test('two-source Join cancellation waits for Compute stop before input cleanup',
     const run = await client.startSource(document, {format: 'json',
       submissionRef});
     const first = await Promise.race([
-      advanced.then(detail => ({kind: 'advance', detail})),
-      run.wait().then(state => ({kind: 'terminal', state})),
+      advanced.then(detail => ({kind: 'advance' as const, detail})),
+      run.wait().then(state => ({kind: 'terminal' as const, state})),
     ]);
     assert.equal(first.kind, 'advance', JSON.stringify({first,
       observationNames: observations.map(([name]) => name)}));
@@ -1131,10 +1178,10 @@ test('two-source Join cancellation waits for Compute stop before input cleanup',
     await run.cancel();
     assert.equal(observations.filter(([name]) =>
       name === 'acquisition_cleanup_started').length, 0);
-    releaseAdvance();
+    releaseAdvance!();
     const state = await run.wait();
     assert.equal(state.status, 'cancelled', JSON.stringify(state));
-    assert.equal(state.control.physical_stop, 'confirmed');
+    assert.equal(state.control!.physical_stop, 'confirmed');
     assert.equal(state.result_available, false);
     for (const name of ['joined', 'consumed_a', 'consumed_b']) {
       assert.equal(state.result_availability[name].state, 'unavailable');
@@ -1151,8 +1198,8 @@ test('two-source Join cancellation waits for Compute stop before input cleanup',
     assert.equal(listings(setup.api).length, reads);
   });
 
-async function verifyLostRetainedStoreAcknowledgement(t, phase, event) {
-  const observations = [];
+async function verifyLostRetainedStoreAcknowledgement(t: TestContext, phase: string, event: string) {
+  const observations: Observation[] = [];
   let accepted;
   let faultCalls = 0;
   const setup = await installation(t, {retainedRelationOutput: true,
@@ -1175,8 +1222,8 @@ async function verifyLostRetainedStoreAcknowledgement(t, phase, event) {
   assert.equal(state.status, 'failed', JSON.stringify(state));
   assert.equal(state.result_available, false);
   assert.equal(faultCalls, 1);
-  assert.ok((accepted.admittedWriteBytes ?? accepted.sealedBytes) > 0);
-  assert.ok(accepted.reservedBytes > 0);
+  assert.ok((accepted!.admittedWriteBytes ?? accepted!.sealedBytes) > 0);
+  assert.ok(accepted!.reservedBytes > 0);
   for (const name of ['joined', 'consumed_a', 'consumed_b']) {
     assert.equal(state.result_availability[name].state, 'unavailable');
     await assert.rejects(run.result(name).all(),
@@ -1241,10 +1288,10 @@ test('a renamed repository binding is refused until it is published again',
       repo: 'hello-renamed'}));
     const seen = setup.api.seen().length;
     await assert.rejects(setup.open(), error => {
-      assert.equal(error.code, 'InstalledHostInitializationFailed');
-      assert.equal(error.primaryFailure?.code, 'GitHubRepositoryBindingChanged');
-      assert.strictEqual(error.cause, error.primaryFailure);
-      assert.equal(error.cleanupHandle.status().pending, false);
+      assert.equal((error as HostFailure).code, 'InstalledHostInitializationFailed');
+      assert.equal((error as HostFailure).primaryFailure?.code, 'GitHubRepositoryBindingChanged');
+      assert.strictEqual((error as HostFailure).cause, (error as HostFailure).primaryFailure);
+      assert.equal((error as HostFailure).cleanupHandle.status().pending, false);
       return true;
     });
     assert.equal(setup.api.seen().length, seen);
@@ -1269,7 +1316,7 @@ test('a rate limit stated in an HTTP 200 stops the Run without a Result',
 
 // The local Site profile stays fixed in every case below; only the
 // provider's state changes after publication.
-const failsWithoutResult = async (setup, requestId) => {
+const failsWithoutResult = async (setup: Setup, requestId: string) => {
   const {client} = await setup.open();
   const execution = await client.startSource(program, {format: 'json',
     submissionRef: client.newSubmission({nonce: requestId})});
@@ -1294,7 +1341,7 @@ test('A, then a same-name B, then A again: every request stays on A', async t =>
     const {answer} = original;
     original.answer = undefined;
     try { return route.handle({body: JSON.stringify({
-      query: 'query ActqlIssues(', variables})}); }
+      query: 'query ActqlIssues(', variables})}) as GraphQLReply; }
     finally { original.answer = answer; }
   };
   const {client} = await setup.open();
@@ -1314,7 +1361,7 @@ test('A, then a same-name B, then A again: every request stays on A', async t =>
 test('a node answer for repository B is refused without a Result', async t => {
   const setup = await installation(t);
   await setup.publish();
-  const a = setup.state.repositories.get('R_hello');
+  const a = setup.state.repositories.get('R_hello')!;
   setup.state.repositories.set('R_hello', {...a, databaseId: 424242,
     issues: storedB});
   await failsWithoutResult(setup, 'github-read-foreign');
@@ -1340,7 +1387,7 @@ test('a changed node ID representation needs an explicit re-publication',
   async t => {
     const setup = await installation(t);
     await setup.publish();
-    setup.state.repositories.get('R_hello').answerId = 'R_hello_next';
+    setup.state.repositories.get('R_hello')!.answerId = 'R_hello_next';
     await failsWithoutResult(setup, 'github-read-id-spelling');
     // A new explicit publication would record the current spelling; a read
     // never rewrites the binding.
@@ -1364,7 +1411,7 @@ const bodyProgram = JSON.stringify({version: 'actql/0.1', id: 'github-body',
 
 test('an empty body is published as an empty string, not NULL', async t => {
   const setup = await installation(t);
-  setup.state.repositories.get('R_hello').issues = [
+  setup.state.repositories.get('R_hello')!.issues = [
     {number: 1, body: ''}, {number: 2, body: 'text'}];
   await setup.publish();
   const {client} = await setup.open();
@@ -1374,21 +1421,21 @@ test('an empty body is published as an empty string, not NULL', async t => {
   assert.equal(state.status, 'succeeded', JSON.stringify(state));
   const rows = await execution.result('issues').all();
   assert.deepEqual(rows.map(row => [row.number, row.body])
-    .sort((a, b) => a[0] - b[0]), [['1', ''], ['2', 'text']]);
+    .sort((a, b) => (a[0] as number) - (b[0] as number)), [['1', ''], ['2', 'text']]);
 });
 
 test('a missing, null or invalid body fails the Run without a Result', async t => {
   for (const [requestId, mutate] of [
-    ['github-body-missing', node => { delete node.body; }],
-    ['github-body-null', node => { node.body = null; }],
-    ['github-body-number', node => { node.body = 7; }],
-  ]) {
+    ['github-body-missing', (node: {body?: unknown}) => { delete node.body; }],
+    ['github-body-null', (node: {body?: unknown}) => { node.body = null; }],
+    ['github-body-number', (node: {body?: unknown}) => { node.body = 7; }],
+  ] as const) {
     const setup = await installation(t);
     await setup.publish();
     const route = graphqlRoute(() => ({...setup.state, answer: undefined}));
     setup.state.answer = variables => {
       const reply = route.handle({body: JSON.stringify({
-        query: 'query ActqlIssues(', variables})});
+        query: 'query ActqlIssues(', variables})}) as GraphQLReply;
       for (const node of reply.body.data.node.issues.nodes) mutate(node);
       return reply;
     };
@@ -1397,7 +1444,7 @@ test('a missing, null or invalid body fails the Run without a Result', async t =
 });
 
 test('accounted GitHub pages charge complete raw responses exactly once', async t => {
-  const observations = [];
+  const observations: Observation[] = [];
   const setup = await installation(t, {retainedRelationOutput: true,
     secondSource: true,
     observe(name, detail) { observations.push([name, detail]); }});
@@ -1407,10 +1454,10 @@ test('accounted GitHub pages charge complete raw responses exactly once', async 
   const charged = [];
   const held = [];
   for (const padding of [0, 257]) {
-    const bodies = [];
+    const bodies: number[] = [];
     setup.state.answer = variables => {
       const response = normal.handle({body: JSON.stringify({
-        query: 'query ActqlIssues(', variables})});
+        query: 'query ActqlIssues(', variables})}) as GraphQLReply;
       const body = JSON.stringify(response.body) + ' '.repeat(padding);
       bodies.push(Buffer.byteLength(body));
       return {...response, body};
@@ -1441,7 +1488,7 @@ test('accounted GitHub pages charge complete raw responses exactly once', async 
 });
 
 test('a parser-refused GitHub raw response remains charged without a Result', async t => {
-  const observations = [];
+  const observations: Observation[] = [];
   const setup = await installation(t, {retainedRelationOutput: true,
     secondSource: true,
     observe(name, detail) { observations.push([name, detail]); }});
@@ -1467,7 +1514,7 @@ test('a parser-refused GitHub raw response remains charged without a Result', as
 });
 
 test('GitHub acquisition-only Named Result publishes through its original whole-input Plan', async t => {
-  const observations = [];
+  const observations: {name: string; detail: Detail}[] = [];
   const setup = await installation(t, {observe(name, detail) {
     observations.push({name, detail});
   }});

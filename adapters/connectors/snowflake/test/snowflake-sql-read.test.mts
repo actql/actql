@@ -9,6 +9,15 @@ import {checked} from '../../../host-common/runtime-result.mjs';
 import {createInstalledRowSource} from '../../../host-node/installed-row-source.mjs';
 import {snowflakeFixture, pending, resultBody, decimal38} from './snowflake-read.fixture.mjs';
 
+type Fixture = Awaited<ReturnType<typeof snowflakeFixture>>;
+type GenericSource = Parameters<typeof createInstalledRowSource>[0];
+type ReadFailure = AcquisitionOpenError & {cause: {code: string};
+  originalStatement: {requestId: string; statementHandle?: string};
+  observation: {body: Buffer; statusCode: number};
+  recordingFailure: {code: string};
+  recovery: {cleanupPending(): boolean; cleanup(): Promise<boolean>};
+};
+
 test('actual TLS POST, same-handle GET and gzip partition feed the original Host capture', async t => {
   const f = await snowflakeFixture(t);
   const bodies = [pending('slash/?雪%'), resultBody({handle: 'slash/?雪%', parts: [1, 1],
@@ -74,9 +83,9 @@ test('Account replacement across an actual reply retains and charges bytes witho
   const f = await snowflakeFixture(t);
   f.state.onRequest = async () => { await f.writeAccount('deny'); return {body: resultBody()}; };
   await assert.rejects(f.read(), error => {
-    assert.equal(error.code, 'AuthorizationCurrentAccountChanged');
-    assert.equal(error.observation.body.toString(), resultBody().toString());
-    assert.equal(Object.keys(error).includes('observation'), false);
+    assert.equal((error as ReadFailure).code, 'AuthorizationCurrentAccountChanged');
+    assert.equal((error as ReadFailure).observation.body.toString(), resultBody().toString());
+    assert.equal(Object.keys(error as ReadFailure).includes('observation'), false);
     return true;
   });
   assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, BigInt(resultBody().byteLength));
@@ -107,10 +116,10 @@ test('lost POST reply keeps original request and Unknown without resending on th
   f.state.onRequest = (_, request) => { request.socket.destroy(); };
   await assert.rejects(f.read(), error => {
     assert.ok(error instanceof AcquisitionOpenError);
-    assert.equal(error.code, 'ECONNRESET');
-    assert.equal(error.outcome, 'unknown');
-    assert.equal(error.originalStatement.requestId, f.frame.requestId);
-    assert.equal(error.originalStatement.statementHandle, undefined);
+    assert.equal((error as ReadFailure).code, 'ECONNRESET');
+    assert.equal((error as ReadFailure).outcome, 'unknown');
+    assert.equal((error as ReadFailure).originalStatement.requestId, f.frame.requestId);
+    assert.equal((error as ReadFailure).originalStatement.statementHandle, undefined);
     return true;
   });
   assert.equal(f.journal.recover()[0].outcome, 'unknown');
@@ -125,9 +134,9 @@ test('dot and dot-dot observed handles retain charge and identity but issue no n
     const f = await snowflakeFixture(t);
     f.state.onRequest = () => ({status: 202, body: pending(handle)});
     await assert.rejects(f.read(), error => {
-      assert.equal(error.code, 'MoonBitHostFailure');
-      assert.equal(error.originalStatement.statementHandle, handle);
-      assert.equal(error.outcome, 'unknown'); return true;
+      assert.equal((error as ReadFailure).code, 'MoonBitHostFailure');
+      assert.equal((error as ReadFailure).originalStatement.statementHandle, handle);
+      assert.equal((error as ReadFailure).outcome, 'unknown'); return true;
     });
     assert.equal(f.state.requests.length, 1);
     assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, BigInt(pending(handle).byteLength));
@@ -140,9 +149,9 @@ test('HTTP refusal is an original charged observation, never a row or commit ACK
   const f = await snowflakeFixture(t);
   f.state.onRequest = () => ({status: 403, body: '{"message":"denied"}'});
   await assert.rejects(f.read(), error => {
-    assert.equal(error.code, 'MoonBitHostFailure');
-    assert.equal(error.observation.statusCode, 403);
-    assert.equal(error.outcome, 'stopped'); return true;
+    assert.equal((error as ReadFailure).code, 'MoonBitHostFailure');
+    assert.equal((error as ReadFailure).observation.statusCode, 403);
+    assert.equal((error as ReadFailure).outcome, 'stopped'); return true;
   });
   assert.equal(f.state.requests.length, 1);
   assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, BigInt(Buffer.byteLength('{"message":"denied"}')));
@@ -159,10 +168,10 @@ test('accepted statement followed by a status refusal keeps its original Unknown
       ? {status: 202, body: accepted} : {status, body: refused};
     await assert.rejects(f.read(), error => {
       assert.ok(error instanceof AcquisitionOpenError);
-      assert.equal(error.code, 'MoonBitHostFailure');
-      assert.equal(error.observation.statusCode, status);
-      assert.equal(error.outcome, 'unknown');
-      assert.deepEqual(error.originalStatement, {
+      assert.equal((error as ReadFailure).code, 'MoonBitHostFailure');
+      assert.equal((error as ReadFailure).observation.statusCode, status);
+      assert.equal((error as ReadFailure).outcome, 'unknown');
+      assert.deepEqual((error as ReadFailure).originalStatement, {
         requestId: f.frame.requestId, statementHandle: handle});
       return true;
     });
@@ -183,7 +192,7 @@ test('gzip decoder refusal retains the exact charged wire and never accepts part
     const f = await snowflakeFixture(t);
     f.state.onRequest = () => ({body, headers: {'content-encoding': 'gzip'}});
     await assert.rejects(f.read(), error => {
-      assert.deepEqual(error.observation.body, body); return true;
+      assert.deepEqual((error as ReadFailure).observation.body, body); return true;
     });
     assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, BigInt(body.byteLength));
     assert.equal(f.state.requests.length, 1); f.row.assertNoCapture();
@@ -202,27 +211,27 @@ test('foreign result schema is refused by the actual original Common Contract', 
 test('abort during a pending original exchange closes its physical binding without retry or capture', async t => {
   const f = await snowflakeFixture(t);
   const controller = new AbortController();
-  let entered;
-  const started = new Promise(resolve => { entered = resolve; });
-  f.state.onRequest = () => { entered(); };
+  let entered: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  f.state.onRequest = () => { entered!(); };
   const result = f.read({signal: controller.signal});
   await started;
   controller.abort();
-  await assert.rejects(result, error => error.outcome === 'unknown');
+  await assert.rejects(result, error => (error as ReadFailure).outcome === 'unknown');
   assert.equal(f.state.requests.length, 1);
   assert.equal(f.journal.recover()[0].outcome, 'unknown'); f.row.assertNoCapture();
 });
 
 test('parent close during secret resolution retains the same Root until physical stop is confirmed', async t => {
   const f = await snowflakeFixture(t);
-  let resume, entered;
-  const started = new Promise(resolve => { entered = resolve; });
-  f.state.resolve = () => new Promise(resolve => { resume = resolve; entered(); });
+  let resume: () => void, entered: () => void;
+  const started = new Promise<void>(resolve => { entered = resolve; });
+  f.state.resolve = () => new Promise<void>(resolve => { resume = resolve; entered!(); });
   const result = f.read();
   await started;
   assert.throws(f.row.close, {code: 'MoonBitHostFailure'});
   assert.ok(ledgerUsageSnapshot(f.row.usage()).reservedRetentionBytes > 0n && ledgerUsageSnapshot(f.row.usage()).reservedExecutionBytes > 0n);
-  resume();
+  resume!();
   await assert.rejects(result);
   f.row.close(); f.row.close();
   assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
@@ -232,16 +241,16 @@ test('parent close during secret resolution retains the same Root until physical
 
 test('in-flight response processing keeps the original Root after socket stop and parent close', async t => {
   const f = await snowflakeFixture(t);
-  let closeFailure, heldAfterClose;
+  let closeFailure: {code?: string} | undefined, heldAfterClose: bigint | undefined;
   f.state.beforeCurrent = async () => {
     if (f.state.requests.length !== 1 || heldAfterClose !== undefined) return;
-    try { f.row.close(); } catch (error) { closeFailure = error; }
+    try { f.row.close(); } catch (error) { closeFailure = error as {code?: string}; }
     heldAfterClose = ledgerUsageSnapshot(f.row.usage()).reservedExecutionBytes;
   };
   await assert.rejects(f.read());
   assert.equal(closeFailure?.code, 'MoonBitHostFailure',
     'socket stop must not retire workspace still used by this driver');
-  assert.ok(heldAfterClose > 0n);
+  assert.ok(heldAfterClose! > 0n);
   f.row.close();
   assert.deepEqual(ledgerUsageFieldsFor(f.row.usage(), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
   assert.equal(f.state.requests.length, 1); f.row.assertNoCapture();
@@ -250,16 +259,16 @@ test('in-flight response processing keeps the original Root after socket stop an
 test('in-flight decoder failure preserves its primary cause when original refusal recording is stale', async t => {
   const f = await snowflakeFixture(t);
   f.state.onRequest = () => ({body: 'not-gzip', headers: {'content-encoding': 'gzip'}});
-  const moon = {...f.moon, clientProgramSnowflakeAdoptManagedResponse(...args) {
+  const moon = {...f.moon, clientProgramSnowflakeAdoptManagedResponse(...args: Parameters<Fixture['moon']['clientProgramSnowflakeAdoptManagedResponse']>) {
     const response = f.moon.clientProgramSnowflakeAdoptManagedResponse(...args);
     assert.throws(f.row.close, {code: 'MoonBitHostFailure'});
     return response;
   }};
   await assert.rejects(f.read({moon}), error => {
-    assert.equal(error.code, 'Z_DATA_ERROR');
-    assert.equal(error.cause.code, 'Z_DATA_ERROR');
-    assert.equal(error.recordingFailure.code, 'MoonBitHostFailure');
-    assert.equal(error.observation.body.toString(), 'not-gzip');
+    assert.equal((error as ReadFailure).code, 'Z_DATA_ERROR');
+    assert.equal((error as ReadFailure).cause.code, 'Z_DATA_ERROR');
+    assert.equal((error as ReadFailure).recordingFailure.code, 'MoonBitHostFailure');
+    assert.equal((error as ReadFailure).observation.body.toString(), 'not-gzip');
     return true;
   });
   f.row.close();
@@ -270,21 +279,22 @@ test('in-flight decoder failure preserves its primary cause when original refusa
 // The generic Host counters below use real Common preparations, ledgers and
 // cleanup. Their Site driver deliberately performs no I/O, and its stop Bool
 // is an explicit physical-law double, separate from the actual TLS cases.
-async function genericHost(f, readPages, prepareAcquisition) {
+async function genericHost(f: Fixture, readPages: GenericSource['readPages'],
+  prepareAcquisition: GenericSource['prepareAcquisition']) {
   const o = f.row.originals;
   let grants = 0;
   const adapter = await createInstalledRowSource({moon: f.moon,
     declaration: o.declaration, declared: o.declared, environmentWire: o.environment.wire,
     connectorId: 'snowflake', connectorRegistration: 'snowflake',
     connectorRevision: 'snowflake/0.1', bindingCid: `sha256:${'a'.repeat(64)}`,
-    site: {connection: 'snowflake:fixture', issueReadGrant() {grants++; return {};}, close() {}},
-    authorization: {authorize: async () => {await f.options.verifyRead(); return {action: 'dispatch'};},
+    site: {connection: 'snowflake:fixture', issueReadGrant() {grants++; return {} as ReturnType<GenericSource['site']['issueReadGrant']>;}, close() {}},
+    authorization: {authorize: async () => {await f.options.verifyRead(); return {action: 'dispatch'} as Awaited<ReturnType<GenericSource['authorization']['authorize']>>;},
       context: {contextCid: `sha256:${'d'.repeat(64)}`}, accountConfiguration: '{}'},
-    physicalTarget: (resource, fields) => ({resource, fields: [...fields], generation: 1}),
+    physicalTarget: (resource: string, fields: readonly string[]) => ({resource, fields: [...fields], generation: 1}),
     readOperation: 'snowflake:sql:read', readPages, prepareAcquisition,
-    limits: {maxPages: 2, maxPageBytes: 4096, maxPageRows: 2, maxCaptureRows: 2}});
+    limits: {maxPages: 2, maxPageBytes: 4096, maxPageRows: 2, maxCaptureRows: 2}} as unknown as GenericSource);
   return {adapter, grants: () => grants,
-    preparation: {preparedProgram: o.program, registry: o.registry,
+    preparation: {preparedProgram: o.program, registry: o.registry as Parameters<Awaited<ReturnType<typeof createInstalledRowSource>>['prepare']>[0]['registry'],
       values: o.values, fragment: o.fragment, ordered: o.ordered}};
 }
 
@@ -297,10 +307,10 @@ test('installed pure preparer cannot replace the original requirement with an eq
   assert.equal(f.state.requests.length, 0); assert.equal(ledgerUsageSnapshot(f.row.usage()).transferredBytes, 0n);
 });
 
-for (const method of ['open', 'openCapture']) test(
+for (const method of ['open', 'openCapture'] as const) test(
   `installed ${method} retains the original outer Core recovery after an inner Unknown`, async t => {
     const f = await snowflakeFixture(t), o = f.row.originals;
-    let stopped = false, stopChecks = 0, reads = 0, expectedAcquisition, inner;
+    let stopped = false, stopChecks = 0, reads = 0, expectedAcquisition: unknown, inner: AcquisitionOpenError | undefined;
     const h = await genericHost(f, async ({rowRun, verifyRead}) => {
       reads++;
       assert.equal(Object.isFrozen(rowRun), true);
@@ -318,21 +328,21 @@ for (const method of ['open', 'openCapture']) test(
       return expectedAcquisition;
     });
     const ledger = checked(f.moon.clientProgramAcquisitionLedger(1, 1, 8192n, 100000000n, 100000000n, 0));
-    let failure;
-    await assert.rejects(h.adapter[method]({...h.preparation, ledger}), error => {
-      failure = error;
-      assert.equal(error.cause, inner);
-      assert.equal(error.code, 'original-exchange-unknown');
-      assert.equal(error.outcome, 'unknown');
-      assert.equal(error.recovery.cleanupPending(), true);
+    let failure: ReadFailure | undefined;
+    await assert.rejects(h.adapter[method]!({...h.preparation, ledger}), error => {
+      failure = error as ReadFailure;
+      assert.equal((error as ReadFailure).cause, inner);
+      assert.equal((error as ReadFailure).code, 'original-exchange-unknown');
+      assert.equal((error as ReadFailure).outcome, 'unknown');
+      assert.equal((error as ReadFailure).recovery.cleanupPending(), true);
       return true;
     });
     assert.equal(reads, 1); assert.equal(h.grants(), 1);
     assert.ok(ledgerUsageSnapshot(f.moon.clientProgramMultiCapturedLedgerUsage(ledger)).reservedExecutionBytes > 0n);
     stopped = true;
-    assert.equal(await failure.recovery.cleanup(), true);
+    assert.equal(await failure!.recovery.cleanup(), true);
     const observed = stopChecks;
-    assert.equal(await failure.recovery.cleanup(), true);
+    assert.equal(await failure!.recovery.cleanup(), true);
     assert.equal(stopChecks, observed);
     assert.deepEqual(ledgerUsageFieldsFor(f.moon.clientProgramMultiCapturedLedgerUsage(ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
     assert.equal(reads, 1); assert.equal(h.grants(), 1); assert.equal(f.state.requests.length, 0);
