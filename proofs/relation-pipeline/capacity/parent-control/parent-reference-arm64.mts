@@ -4,16 +4,23 @@
 import assert from 'node:assert/strict';
 import {codeSymbols} from './provider-callback-code.mjs';
 
-export const arm64ReferenceHelpers = ['__M0MPC13ref3Ref3RefGlE', '__M0MPC13ref3Ref3RefGbE', '__M0MPC13ref3Ref3RefGiE'];
+export type Arm64Instruction = {address: bigint; op: string; relocation?: {kind: string; symbol: string}};
+export type Arm64Function = {start: bigint; instructions: Arm64Instruction[]};
+export type NativeCodeSymbols = Iterable<readonly [string,bigint]>;
+type ReferenceObservation = {roots: Record<string,string>};
+type ReferenceSite = {identity: string; role: string; helper: string; slot: string; callOffset: string;
+  payloadBytes: number; headerBytes: number; requestedBytes: number};
+
+export const arm64ReferenceHelpers: string[] = ['__M0MPC13ref3Ref3RefGlE', '__M0MPC13ref3Ref3RefGbE', '__M0MPC13ref3Ref3RefGiE'];
 const observer = '_actql_proof_current_chain_start';
 const roles = ['used', 'cancelled', 'terminal', 'reclaimed', 'cleanupIndex'];
-const helpers = [arm64ReferenceHelpers[0], ...Array(3).fill(arm64ReferenceHelpers[1]), arm64ReferenceHelpers[2]];
-const parentName = name => /connectors5local[0-9]+bounded__relation__chain__execution__state$/.test(name);
-const ownerName = name => /connectors5local[0-9]+managed__provider__execution__with__child__work__issue$/.test(name);
-const reclaimedPrefixName = name => /connectors5local[0-9]+relation__chain__reclaimed__prefix$/.test(name);
+const helpers: string[] = [arm64ReferenceHelpers[0], ...Array(3).fill(arm64ReferenceHelpers[1]), arm64ReferenceHelpers[2]];
+const parentName = (name: string) => /connectors5local[0-9]+bounded__relation__chain__execution__state$/.test(name);
+const ownerName = (name: string) => /connectors5local[0-9]+managed__provider__execution__with__child__work__issue$/.test(name);
+const reclaimedPrefixName = (name: string) => /connectors5local[0-9]+relation__chain__reclaimed__prefix$/.test(name);
 
-export function arm64Functions(text) {
-  const result = new Map(); let current;
+export function arm64Functions(text: string): Map<string,Arm64Function> {
+  const result = new Map<string,Arm64Function>(); let current: Arm64Function | undefined;
   for (const line of text.split('\n')) {
     const fn = line.match(/^([0-9a-f]+) <([^>]+)>:$/);
     if (fn) {
@@ -36,7 +43,7 @@ export function arm64Functions(text) {
   }
   return result;
 }
-export function arm64CallTarget(ins, symbols) {
+export function arm64CallTarget(ins: Arm64Instruction | undefined, symbols?: NativeCodeSymbols): string | undefined {
   if (!ins?.op.startsWith('bl ')) return;
   if (ins.relocation) { assert.equal(ins.relocation.kind, 'BRANCH26', 'Wrong ARM64 call relocation'); return ins.relocation.symbol; }
   const m = ins.op.match(/^bl (0x[0-9a-f]+)$/);
@@ -45,7 +52,7 @@ export function arm64CallTarget(ins, symbols) {
   assert(matches.length <= 1, 'Ambiguous ARM64 executed call'); return matches[0];
 }
 const callTarget = arm64CallTarget;
-function extent(name, fn, symbols) {
+function extent(name: string, fn: Arm64Function | undefined, symbols: NativeCodeSymbols) {
   assert(fn, 'Missing executed ARM64 Ref helper');
   const wide = name === arm64ReferenceHelpers[0], payload = wide ? 8 : 4;
   const expected = ['sub sp, sp, #0x20', 'stp x29, x30, [sp, #0x10]', 'add x29, sp, #0x20',
@@ -57,7 +64,7 @@ function extent(name, fn, symbols) {
   assert.deepEqual(actual, expected, 'Unreviewed ARM64 primitive Ref allocation/return sequence');
   return {helper: name, payloadBytes: payload, headerBytes: 8, requestedBytes: payload + 8};
 }
-function frameWrite(op, frameBytes) {
+function frameWrite(op: string, frameBytes: bigint) {
   if (!/^(?:str|stur)/.test(op) || !/\[(?:x29|sp)(?:,|\])/.test(op)) return;
   const m = op.match(/^(str|stur)(b|h)? ([xw]\d+), \[(x29|sp)(?:, #(-?0x[0-9a-f]+))?\]$/);
   assert(m, 'Unreviewed ARM64 frame write');
@@ -66,7 +73,7 @@ function frameWrite(op, frameBytes) {
   const offset = !m[5] ? 0n : m[5].startsWith('-') ? -BigInt(m[5].slice(1)) : BigInt(m[5]);
   return {start: offset - (m[4] === 'sp' ? frameBytes : 0n), width};
 }
-function privateFrame(op) {
+function privateFrame(op: string) {
   // Register copies, partial writes and frame-derived indexed addresses must
   // not expose or move the private caller frame. Only direct loads/stores use it.
   if (/^(?:ldr|ldur|str|stur)(?:b|h|sw)? /.test(op)) {
@@ -76,14 +83,14 @@ function privateFrame(op) {
       assert(/\[(?:x29|sp)(?:, #-?0x[0-9a-f]+)?\]$/.test(op), 'ARM64 frame-derived address escapes');
   } else assert(!/\b(?:x29|w29|sp|wsp)\b/.test(op), 'ARM64 frame changes or escapes');
 }
-function callbackRetirement(ins, begin, end, symbols) {
+function callbackRetirement(ins: readonly Arm64Instruction[], begin: number, end: number, symbols?: NativeCodeSymbols) {
   const releases = ins.flatMap((i, k) => k >= begin && k < end && callTarget(i, symbols) === '_moonbit_decref' ? [k] : []);
   if (!releases.length) return;
   const owners = ins.flatMap((i, k) => k >= begin && k < end && ownerName(callTarget(i, symbols) ?? '') ? [k] : []);
   assert.equal(owners.length, 1, 'Missing unique ARM64 retaining Owner handoff');
   const owner = owners[0], args = ins.slice(owner - 5, owner).map((i, n) => i.op.match(new RegExp(`^mov x${n}, (x(?:19|2[0-8]))$`))?.[1]);
   assert(args.every(Boolean) && new Set(args).size === 5, 'Changed ARM64 callback handoff roles');
-  const allocation = (register, before) => {
+  const allocation = (register: string, before: number) => {
     const number = register.slice(1), definition = ins.slice(begin, before).findLastIndex(i =>
       new RegExp(`^(?:mov|movk|ldr|ldur|add|adrp) [xw]${number},`).test(i.op));
     assert(definition >= 0, 'Missing ARM64 callback allocation alias');
@@ -92,22 +99,22 @@ function callbackRetirement(ins, begin, end, symbols) {
     assert.equal(callTarget(ins[k - 1], symbols), '_moonbit_malloc', 'ARM64 retirement targets a primitive Ref or unknown allocation');
     return k;
   };
-  const allocations = args.map(register => allocation(register, owner));
+  const allocations = args.map(register => allocation(register!, owner));
   assert.equal(releases.length, 5, 'Changed ARM64 callback retirement count');
   releases.forEach((k, n) => {
     assert(k > owner, 'ARM64 callback retirement precedes retaining handoff');
     assert.equal(ins[k - 1]?.op, `mov x0, ${args[n]}`, 'ARM64 retirement targets a Ref or substitutes callback roles');
-    assert.equal(allocation(args[n], k), allocations[n], 'ARM64 callback identity changed after handoff');
+    assert.equal(allocation(args[n]!, k), allocations[n], 'ARM64 callback identity changed after handoff');
   });
 }
-function sites(fn, symbols) {
+function sites(fn: Arm64Function, symbols?: NativeCodeSymbols) {
   const ins = fn.instructions;
   const frame = ins[0]?.op.match(/^sub sp, sp, #(0x[0-9a-f]+)$/);
   assert(frame, 'Missing reviewed ARM64 private frame'); const frameBytes = BigInt(frame[1]);
   assert(frameBytes >= 32n && frameBytes % 16n === 0n, 'Invalid ARM64 frame extent');
   assert.equal(ins[1]?.op, `stp x29, x30, [sp, #0x${(frameBytes - 16n).toString(16)}]`, 'Changed ARM64 frame linkage');
   assert.equal(ins[2]?.op, `add x29, sp, #${frame[1]}`, 'Changed ARM64 frame base');
-  const indices = ins.flatMap((i, k) => arm64ReferenceHelpers.includes(callTarget(i, symbols)) ? [k] : []);
+  const indices = ins.flatMap((i, k) => arm64ReferenceHelpers.includes(callTarget(i, symbols)!) ? [k] : []);
   assert.equal(indices.length, 5, 'Changed ARM64 primitive Ref call count');
   const entries = indices.map((k, n) => {
     assert.equal(callTarget(ins[k], symbols), helpers[n], 'Changed ARM64 Ref type/order');
@@ -122,7 +129,7 @@ function sites(fn, symbols) {
   assert.equal(new Set(entries.map(e => e.slot)).size, 5, 'ARM64 Ref custody slots alias');
   const probes = ins.flatMap((i, k) => callTarget(i, symbols) === observer ? [k] : []);
   assert.equal(probes.length, 1, 'Missing or repeated ARM64 observer'); const end = probes[0], begin = indices[0] - 1;
-  assert(end > indices.at(-1), 'ARM64 observer precedes Ref construction');
+  assert(end > indices.at(-1)!, 'ARM64 observer precedes Ref construction');
   callbackRetirement(ins, begin, end, symbols);
   for (const i of ins.slice(3, begin)) privateFrame(i.op);
   for (let k = begin; k < end; k++) {
@@ -134,7 +141,7 @@ function sites(fn, symbols) {
       assert(k === e.storeIndex && write.start === e.start && write.width === 8n, 'ARM64 Ref custody overwritten');
     if (op.startsWith('bl ')) {
       const callee = callTarget(i, symbols);
-      assert(helpers.includes(callee) || ['_moonbit_malloc', '_moonbit_incref', '_moonbit_decref'].includes(callee) || reclaimedPrefixName(callee ?? '') || ownerName(callee ?? ''), 'Unreviewed ARM64 custody call');
+      assert(helpers.includes(callee!) || ['_moonbit_malloc', '_moonbit_incref', '_moonbit_decref'].includes(callee!) || reclaimedPrefixName(callee ?? '') || ownerName(callee ?? ''), 'Unreviewed ARM64 custody call');
     }
     if (op.startsWith('b.ne ')) {
       const target = BigInt(op.slice(5)), skip = ins[k + 1]?.op.match(/^b (0x[0-9a-f]+)$/);
@@ -153,18 +160,22 @@ function sites(fn, symbols) {
     assert.equal(ins[end - 6 + n]?.op, `ldur x${n + 2}, [x29, #-${entries[n].slot}]`, 'ARM64 observer role substitution');
   return entries.map(({start, storeIndex, ...entry}) => entry);
 }
-export function inspectParentReferenceArm64(start, symbolText, objectText, linkedText) {
+export function inspectParentReferenceArm64(start: ReferenceObservation, symbolText: string, objectText: string, linkedText: string): {
+  scope: string; constructor: string; structuralReferenceCount: number;
+  references: ReferenceSite[]; pointRequestedBytes: number;
+  payloadBytesMeasured: false; allocationRequestsEstablished: true; completePhysicalLifetimeUpper: false;
+} {
   const symbols = codeSymbols(symbolText), objects = arm64Functions(objectText), linked = arm64Functions(linkedText);
   const names = [...objects.keys()].filter(parentName); assert.equal(names.length, 1, 'Missing unique ARM64 parent');
   const name = names[0]; assert(linked.has(name), 'Missing executed ARM64 parent');
-  const objectSites = sites(objects.get(name)), linkedSites = sites(linked.get(name), symbols);
+  const objectSites = sites(objects.get(name)!), linkedSites = sites(linked.get(name)!, symbols);
   assert.deepEqual(linkedSites, objectSites, 'ARM64 object/executed Ref correspondence differs');
   const extents = new Map(arm64ReferenceHelpers.map(name => [name, extent(name, linked.get(name), symbols)]));
   const identities = new Set();
   const references = objectSites.map(site => {
     const identity = start.roots[site.role]; assert.match(identity, /^[1-9][0-9]*$/);
     assert(!identities.has(identity), 'Live ARM64 Ref identities alias'); identities.add(identity);
-    return {identity, ...site, ...extents.get(site.helper)};
+    return {identity, ...site, ...extents.get(site.helper)!};
   });
   return {scope: 'five primitive Refs passed to the actual Darwin ARM64 parent constructor observer', constructor: name,
     structuralReferenceCount: 5, references, pointRequestedBytes: references.reduce((n, r) => n + r.requestedBytes, 0),
