@@ -21,20 +21,59 @@ import { capacityObligationsByPart, capacityPartIds, capacityMutationNames, part
 import { resolveCapacityUnion, validateCapacityOwners } from './parts.mjs';
 import { auditCustody, auditCustodyMutations } from './parent-control/custody.mjs';
 import { pipelineEvidenceReader } from '../evidence-reader.mjs';
-export function auditCapacityArtifact(archive, digest, read) {
+import type { Case } from '../engine.mjs';
+import type { RawPipelineObservation, PipelineReceipt } from '../execute.mjs';
+import type { ExecutionTarget } from '../fixture.mjs';
+import type { CapacityFault } from './model.mjs';
+import type { CapacityPart } from './parts.mjs';
+
+type Source = ReturnType<typeof snapshot>;
+export type CapacityRead = ((path: string) => Buffer | string) & {artifactDigest?(path: string): string};
+type BackingObservation = Parameters<typeof inspectPipelineBacking>[1];
+export type CapacityObservation = Omit<RawPipelineObservation, 'stepCount' | 'work' | 'orderOrigin'> & {
+  faults: (BackingObservation['faults'][number] & CapacityFault & {rows?: number; consumer?: number})[];
+  tableRows: unknown[][];
+};
+export type CapacityAuditExecution = {path: string; digest: string; capacityArchives: Record<string, string>;
+  receipt: Omit<PipelineReceipt, 'cases' | 'archives'> & {archives?: PipelineReceipt['archives'];
+    cases: (Omit<PipelineReceipt['cases'][number], 'observation'> & {observation: CapacityObservation})[]}};
+type ObservationsByTarget = Partial<Record<ExecutionTarget, CapacityObservation[]>>;
+type ObservationByTarget = Partial<Record<ExecutionTarget, CapacityObservation>>;
+type Mutation = {name: string; original: Case; minimal: Case; localMinimal: boolean;
+  anchor: {event: string; resource: string; fault: string; step: string; receiver?: string};
+  finalCandidates: Case[]; finalObservations: CapacityObservation[]; history: {attempted: number; accepted: number}[];
+  replay: ObservationByTarget; healthy: ObservationByTarget};
+type RestoreRecord = {name: string; minimal: Case; observations: ObservationByTarget};
+type Restoration = {part: string; sourceDigest: string; owner: string; records: RestoreRecord[]};
+type ModelReceipt = {command: string[]; exit: number; sourceDigest: string; logPath: string; logDigest: string};
+export type CapacityAuditReport = {kind?: string; part?: string; targets?: readonly ExecutionTarget[]; version: string; source: Source;
+  toolchain: {moonc: string}; corpus: Case[]; seed: number; search: Case[]; overlays: Record<string, string>;
+  claim: Parameters<typeof admitClaim>[0]; executions: CapacityAuditExecution[];
+  normal: ObservationsByTarget; boundaries: Record<number, ObservationsByTarget>; mutations: Mutation[];
+  postRestore?: Restoration & {parts?: Restoration[]};
+  custody: {source: Source; mutations: Parameters<typeof auditCustodyMutations>[0];
+    records: {target: ExecutionTarget; mode: Parameters<typeof auditCustody>[2]; path: string; digest: string}[]};
+  backingCore: Parameters<typeof auditCoreProbe>[0]; backingModel: ModelReceipt; model: ModelReceipt;
+  parentStartup?: Parameters<typeof auditParentStartup>[0]};
+type CapacityAuditResult = {cases: number; targets: readonly ExecutionTarget[]; unconditionalAllocationBytes: false};
+type CapacityFragmentResult = CapacityAuditResult & {part: string; scope: 'fragment'};
+
+export function auditCapacityArtifact(archive: string, digest: string, read: CapacityRead): void {
   const actual = read.artifactDigest ? read.artifactDigest(archive) : hash(read(archive));
   assert.equal(actual, digest, 'Executed capacity artifact changed');
 }
-export function validateCapacityPart(report, current, targets, read) {
+export function validateCapacityPart(report: CapacityPart, current: Source, targets: readonly ExecutionTarget[],
+  read: CapacityRead): CapacityFragmentResult {
   validateCapacityOwners(report);
-  return validate(report, current, targets, read);
+  return validate(report as unknown as CapacityAuditReport, current, targets, read) as CapacityFragmentResult;
 }
-export function validate(report, current, targets, read) {
+export function validate(report: CapacityAuditReport, current: Source, targets: readonly ExecutionTarget[],
+  read: CapacityRead): CapacityAuditResult | CapacityFragmentResult {
   assert(report.kind === undefined || ['capacity-part', 'capacity-union'].includes(report.kind), 'Unknown capacity report kind');
   if (report.part !== undefined) assert.equal(report.kind, 'capacity-part', 'Unbound capacity fragment scope');
-  if (report.kind === 'capacity-union') resolveCapacityUnion(report, read);
+  if (report.kind === 'capacity-union') resolveCapacityUnion(report as unknown as Parameters<typeof resolveCapacityUnion>[0], read);
   if (report.kind === 'capacity-part') {
-    validateCapacityOwners(report);
+    validateCapacityOwners(report as unknown as CapacityPart);
     assert.deepEqual(targets, report.targets, 'Requested capacity targets differ from fragment');
   }
   const role = report.part === undefined ? undefined : partRole(report.part);
@@ -43,10 +82,10 @@ export function validate(report, current, targets, read) {
   const mutationPart = role === undefined || role === 'capacity-mutants';
   const expectedMutationNames = report.part === undefined ? capacityMutationNames : capacityObligationsByPart[report.part].mutations;
   const restorations = report.postRestore === undefined ? []
-    : report.kind === 'capacity-union' ? report.postRestore.parts : [report.postRestore];
+    : report.kind === 'capacity-union' ? report.postRestore.parts! : [report.postRestore];
   assert.equal(report.version, 'actql-relation-pipeline-structure/0.1');
   assert.deepEqual(report.source, current, 'Stale capacity source');
-  assert.deepEqual(report.toolchain, JSON.parse(read('toolchain.json')), 'Unpinned compiler declaration');
+  assert.deepEqual(report.toolchain, JSON.parse(read('toolchain.json') as string), 'Unpinned compiler declaration');
   if (supportPart) {
     assert.deepEqual(report.custody.source, current, 'Stale custody campaign');
     auditCustodyMutations(report.custody.mutations, current, read);
@@ -55,9 +94,9 @@ export function validate(report, current, targets, read) {
     for (const entry of report.custody.records) {
       const bytes = read(entry.path);
       assert.equal(hash(bytes), entry.digest);
-      auditCustody(JSON.parse(bytes), entry.target, entry.mode, current, read);
+      auditCustody(JSON.parse(bytes as string), entry.target, entry.mode, current, read);
     }
-    auditCoreProbe(report.backingCore, targets, read);
+    auditCoreProbe(report.backingCore, targets, read as (path: string) => Buffer);
     assert.deepEqual(report.backingModel.command, ['node', 'proofs/relation-pipeline/capacity/backing/check.mjs']);
     assert.equal(report.backingModel.exit, 0); assert.equal(report.backingModel.sourceDigest, current.digest);
     assert.equal(hash(read(report.backingModel.logPath)), report.backingModel.logDigest);
@@ -71,7 +110,7 @@ export function validate(report, current, targets, read) {
   if (!nativeParent) assert.equal(report.parentStartup, undefined, 'Native parent evidence cannot apply to a portable-only campaign');
   const corpus = fixedCorpus(registry, registrations).filter(c => c.steps.filter(s => s.op === 'distinct').length === 1);
   if (report.kind) assert.equal(corpus.length,
-    capacityObligationsByPart[capacityPartIds.find(id => partRole(id) === 'capacity-normal')].normal.caseCount,
+    capacityObligationsByPart[capacityPartIds.find(id => partRole(id) === 'capacity-normal')!].normal!.caseCount,
     'Capacity corpus differs from canonical part plan');
   assert.deepEqual(report.corpus, corpus, 'Scope must come from the reviewed corpus, not caller labels');
   assert.equal(report.seed, 148256);
@@ -82,8 +121,9 @@ export function validate(report, current, targets, read) {
     assert.equal(hash(read(report.model.logPath)), report.model.logDigest);
     assert(read(report.model.logPath).toString().includes('8 structural model propositions checked'));
   }
-  const byObservation = new Map(), receiptPaths = new Set(), observationIds = new Set(), artifactChecks = [];
-  function runs(label, target) {
+  const byObservation = new Map<string, {target: ExecutionTarget; testCase: Case}>(),
+    receiptPaths = new Set<string>(), observationIds = new Set<string>(), artifactChecks: {archive: string; digest: string}[] = [];
+  function runs(label: string, target: ExecutionTarget) {
     return report.executions.filter(e => e.receipt.target === target && e.receipt.logPath.includes(`capacity-${label}-${target}`));
   }
   if (report.kind === 'capacity-part' || report.kind === 'capacity-union') {
@@ -94,7 +134,7 @@ export function validate(report, current, targets, read) {
       expectedExecutions.push(...found);
     }
     if (mutationPart) for (const mutation of report.mutations) {
-      for (const [label, target] of [['search', 'js'], ...targets.flatMap(target => ['minimal', 'restored', 'post-restore'].map(label => [label, target]))]) {
+      for (const [label, target] of [['search', 'js'] as const, ...targets.flatMap(target => ['minimal', 'restored', 'post-restore'].map(label => [label, target] as const))]) {
         const found = runs(`${mutation.name}-${label}`, target);
         assert.equal(found.length, 1, 'Missing or duplicate capacity mutation execution');
         expectedExecutions.push(...found);
@@ -111,7 +151,7 @@ export function validate(report, current, targets, read) {
   for (const execution of report.executions) {
     assert(!receiptPaths.has(execution.path), 'Duplicate capacity receipt'); receiptPaths.add(execution.path);
     const run = execution.receipt;
-    assert.deepEqual(JSON.parse(read(execution.path)), run, 'Report differs from independent receipt');
+    assert.deepEqual(JSON.parse(read(execution.path) as string), run, 'Report differs from independent receipt');
     assert.equal(execution.digest, hash(JSON.stringify(run)));
     assert.equal(run.inputVariable, inputVariable);
     assert.equal(run.inputDigest, hash(payload(run.cases, run.correspondence)));
@@ -119,7 +159,7 @@ export function validate(report, current, targets, read) {
     assert.equal(run.compiler, report.toolchain.moonc); assert.equal(run.exit, 0);
     assert.deepEqual(run.command, ['moon', 'test', 'src/query_integration/relation_pipeline_batch_wbtest.mbt', '--target', run.target, '--deny-warn']);
     assert(targets.includes(run.target));
-    const source = JSON.parse(read(run.sourcePath));
+    const source: Source = JSON.parse(read(run.sourcePath) as string);
     assert.equal(source.digest, run.sourceDigest); assert.equal(source.digest, hash(JSON.stringify(source.sources)));
     const postRestore = execution.receipt.logPath.includes('-post-restore-');
     const expected = postRestore ? { ...current.sources } : { ...current.sources, ...generatedHashes };
@@ -142,12 +182,12 @@ export function validate(report, current, targets, read) {
     const log = read(run.logPath).toString(); assert.equal(hash(log), run.logDigest);
     auditFixture(run, read(run.fixturePath), log, run.target);
     assert.equal(run.boundary.role, 'normal', 'Capacity evidence requires a same-checkout normal-role owner');
-    const recorded = []; let id; let faults;
+    const recorded = []; let id: string; let faults: CapacityObservation['faults'] | undefined;
     for (const line of log.split('\n')) {
       if (line.startsWith('ACTQL_PIPELINE_CASE:')) { id = JSON.parse(line.slice(20)); faults = []; }
-      if (line.startsWith('ACTQL_PIPELINE_FAULT:')) faults.push(JSON.parse(line.slice(21)));
+      if (line.startsWith('ACTQL_PIPELINE_FAULT:')) faults!.push(JSON.parse(line.slice(21)));
       if (line.startsWith('ACTQL_PIPELINE:')) {
-        const o = JSON.parse(line.slice(15)); assert.equal(o.id, id);
+        const o: RawPipelineObservation = JSON.parse(line.slice(15)); assert.equal(o.id, id!);
         recorded.push({ ...o, tableRows: o.rows, rows: o.wireRows.map(row => o.columns.map(f => row[f])), faults });
       }
     }
@@ -171,28 +211,28 @@ export function validate(report, current, targets, read) {
       byObservation.set(JSON.stringify(c.observation), { target: run.target, testCase: c.testCase });
     }
   }
-  function observed(o, target, testCase) {
+  function observed(o: CapacityObservation, target: ExecutionTarget, testCase: Case) {
     const execution = byObservation.get(JSON.stringify(o));
     assert.deepEqual(execution, { target, testCase }, 'Requested target/case differs from independent execution');
-    return execution.target;
+    return execution!.target;
   }
-  function backing(o, target, testCase) {
+  function backing(o: CapacityObservation, target: ExecutionTarget, testCase: Case) {
     inspectPipelineBacking(testCase, o, registry, target, observed(o, target, testCase));
   }
   if (normalPart) for (const target of targets) {
-    assert.equal(report.normal[target].length, corpus.length);
-    report.normal[target].forEach((o, i) => {
+    assert.equal(report.normal[target]!.length, corpus.length);
+    report.normal[target]!.forEach((o, i) => {
       observed(o, target, corpus[i]); assert.equal(o.correspondence, true);
       compareSemantics(corpus[i], o, registry); inspectEvents(corpus[i], o, registry);
       backing(o, target, corpus[i]);
     });
     assert.deepEqual(report.normal[target], runs('normal', target)[0].receipt.cases.map(c => c.observation), 'Normal result differs from its execution');
     for (const offset of [-1, 0, 1]) {
-      assert.equal(report.boundaries[offset][target].length, corpus.length);
-      report.boundaries[offset][target].forEach((o, i) => {
+      assert.equal(report.boundaries[offset][target]!.length, corpus.length);
+      report.boundaries[offset][target]!.forEach((o, i) => {
         observed(o, target, corpus[i]);
         const b = inputs(corpus[i], registry)[0], start = o.faults.find(e => e.event === 'start');
-        assert.equal(start.limit, workspaceBound(b.rows, b.width) + offset);
+        assert.equal(start!.limit, workspaceBound(b.rows, b.width) + offset);
         if (offset < 0) assert.equal(o.kind, 'failed');
         else { compareSemantics(corpus[i], o, registry); inspectEvents(corpus[i], o, registry); backing(o, target, corpus[i]); }
       });
@@ -204,15 +244,15 @@ export function validate(report, current, targets, read) {
     assert.deepEqual(report.mutations.map(m => m.name), expectedMutationNames, 'Missing actual resource mutation');
     for (const m of report.mutations) {
       const variant = mutations.find(v => v.name === m.name);
-      assert.equal(m.anchor.event, variant.event); assert.equal(m.anchor.resource, variant.resource); assert.equal(m.anchor.fault, variant.fault);
-      assert.equal(Boolean(m.anchor.receiver), Boolean(variant.edge), 'Missing checked handoff edge');
+      assert.equal(m.anchor.event, variant!.event); assert.equal(m.anchor.resource, variant!.resource); assert.equal(m.anchor.fault, variant!.fault);
+      assert.equal(Boolean(m.anchor.receiver), Boolean(variant!.edge), 'Missing checked handoff edge');
       const originalStep = m.original.steps.findIndex(s => s.op === 'distinct');
       assert.equal(m.anchor.step, m.original.steps[originalStep].id);
-      if (variant.edge) assert.equal(m.anchor.receiver, m.original.steps[originalStep + 1]?.id);
-      const preserves = (c, o) => c.steps.some(s => s.id === m.anchor.step && s.op === 'distinct') &&
+      if (variant!.edge) assert.equal(m.anchor.receiver, m.original.steps[originalStep + 1]?.id);
+      const preserves = (c: Case, o: CapacityObservation) => c.steps.some(s => s.id === m.anchor.step && s.op === 'distinct') &&
         (!m.anchor.receiver || c.steps[c.steps.findIndex(s => s.id === m.anchor.step) + 1]?.id === m.anchor.receiver) &&
         o.faults.some(e => e.event === m.anchor.event && violation(e) === m.anchor.fault &&
-          (!m.anchor.receiver || e.rows > 0 && e.consumer === c.steps.findIndex(s => s.id === m.anchor.receiver)));
+          (!m.anchor.receiver || e.rows! > 0 && e.consumer === c.steps.findIndex(s => s.id === m.anchor.receiver)));
       assert(m.localMinimal); assert.deepEqual(m.finalCandidates, candidates(m.minimal, registry));
       assert.equal(m.finalCandidates.length, m.finalObservations.length);
       m.finalObservations.forEach((o, i) => { observed(o, 'js', m.finalCandidates[i]); assert(!preserves(m.finalCandidates[i], o)); });
@@ -243,12 +283,12 @@ export function validate(report, current, targets, read) {
       assert.equal(cursor, shrinkRuns.length, 'Unbound shrink executions');
       assert.deepEqual(state, m.minimal, 'Minimum is not the recorded typed shrink result');
       for (const target of targets) {
-        observed(m.replay[target], target, m.minimal); assert(preserves(m.minimal, m.replay[target]));
-        observed(m.healthy[target], target, m.minimal); assert(!preserves(m.minimal, m.healthy[target]));
-        assert(m.healthy[target].correspondence);
-        compareSemantics(m.minimal, m.healthy[target], registry); inspectEvents(m.minimal, m.healthy[target], registry);
-        backing(m.healthy[target], target, m.minimal);
-        for (const [label, observation] of [['minimal', m.replay[target]], ['restored', m.healthy[target]]]) {
+        observed(m.replay[target]!, target, m.minimal); assert(preserves(m.minimal, m.replay[target]!));
+        observed(m.healthy[target]!, target, m.minimal); assert(!preserves(m.minimal, m.healthy[target]!));
+        assert(m.healthy[target]!.correspondence);
+        compareSemantics(m.minimal, m.healthy[target]!, registry); inspectEvents(m.minimal, m.healthy[target]!, registry);
+        backing(m.healthy[target]!, target, m.minimal);
+        for (const [label, observation] of [['minimal', m.replay[target]!], ['restored', m.healthy[target]!]] as const) {
           const receipts = runs(`${m.name}-${label}`, target);
           assert.equal(receipts.length, 1, 'Missing independent minimum execution');
           assert.deepEqual(receipts[0].receipt.cases.map(c => c.testCase), [m.minimal]);
@@ -265,10 +305,10 @@ export function validate(report, current, targets, read) {
       assert.equal(restoration.sourceDigest, current.digest, 'Stale post-restore source');
       for (const record of restoration.records) {
         const mutation = report.mutations.find(m => m.name === record.name);
-        assert.deepEqual(record.minimal, mutation.minimal, 'Post-restore replay changed minimum');
+        assert.deepEqual(record.minimal, mutation!.minimal, 'Post-restore replay changed minimum');
         assert.deepEqual(Object.keys(record.observations), targets, 'Incomplete post-restore targets');
         for (const target of targets) {
-          const observation = record.observations[target];
+          const observation = record.observations[target]!;
           observed(observation, target, record.minimal);
           assert.equal(observation.correspondence, true);
           assert.deepEqual(observation.faults, [], 'Post-restore execution remains instrumented');
@@ -288,27 +328,27 @@ export function validate(report, current, targets, read) {
   assert(distinctInputs.some(rows => new Set(rows.map(r => JSON.stringify(r.values))).size < rows.length));
   assert(distinctInputs.some(rows => rows.length > 1 && new Set(rows.map(r => JSON.stringify(r.values))).size === rows.length));
   if (nativeParent) {
-    auditParentStartup(report.parentStartup, current, read);
-    rejectParentSubstitutions(report.parentStartup, current, read);
+    auditParentStartup(report.parentStartup!, current, read);
+    rejectParentSubstitutions(report.parentStartup!, current, read);
   }
   // No successful audit escapes these byte checks. The original reader still
   // owns physical identity/currentness checks and invocation-local digest reuse.
   for (const { archive, digest } of artifactChecks) auditCapacityArtifact(archive, digest, read);
-  return { ...(report.kind === 'capacity-part' ? { part: report.part, scope: 'fragment', cases: normalPart ? corpus.length : 0 } : { cases: corpus.length }),
+  return { ...(report.kind === 'capacity-part' ? { part: report.part!, scope: 'fragment' as const, cases: normalPart ? corpus.length : 0 } : { cases: corpus.length }),
     targets, unconditionalAllocationBytes: false };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('../../../', import.meta.url));
   checkCensus(root);
-  const report = JSON.parse(readFileSync(process.argv[2] ?? join(root, '.artifacts/relation-pipeline/capacity/all.json')));
+  const report = JSON.parse(readFileSync(process.argv[2] ?? join(root, '.artifacts/relation-pipeline/capacity/all.json')) as unknown as string);
   assert.notEqual(report.kind, 'capacity-part', 'Whole capacity audit requires a complete union');
   const { read: original } = pipelineEvidenceReader(join(root, '.artifacts/relation-pipeline'), root);
-  const checkPath = path => assert(!path.includes('..') && !path.startsWith('/'), 'Non-local evidence path');
-  const read = path => {
+  const checkPath = (path: string) => assert(!path.includes('..') && !path.startsWith('/'), 'Non-local evidence path');
+  const read = (path: string) => {
     checkPath(path);
     return original(path);
   };
-  Object.defineProperty(read, 'artifactDigest', { value: path => {
+  Object.defineProperty(read, 'artifactDigest', { value: (path: string) => {
     checkPath(path);
     return original.artifactDigest(path);
   } });

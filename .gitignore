@@ -8710,3 +8710,21 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/graph-public-host.test.mjs
 /scripts/graph-public-host.test.d.mts
+/proofs/relation-pipeline/capacity/artifact-digests.test.mjs
+/proofs/relation-pipeline/capacity/artifact-digests.test.d.mts
+/proofs/relation-pipeline/capacity/audit.mjs
+/proofs/relation-pipeline/capacity/audit.d.mts
+/proofs/relation-pipeline/capacity/parent-control/audit.mjs
+/proofs/relation-pipeline/capacity/parent-control/audit.d.mts
+/proofs/relation-pipeline/capacity/parent-control/current-audit.mjs
+/proofs/relation-pipeline/capacity/parent-control/current-audit.d.mts
+/proofs/relation-pipeline/capacity/parent-control/custody.mjs
+/proofs/relation-pipeline/capacity/parent-control/custody.d.mts
+/proofs/relation-pipeline/capacity/parent-control/regression.mjs
+/proofs/relation-pipeline/capacity/parent-control/regression.d.mts
+/proofs/relation-pipeline/capacity/regression-worker.mjs
+/proofs/relation-pipeline/capacity/regression-worker.d.mts
+/proofs/relation-pipeline/capacity/semantic-audit.fixture.mjs
+/proofs/relation-pipeline/capacity/semantic-audit.fixture.d.mts
+/proofs/relation-pipeline/capacity/semantic-audit.test.mjs
+/proofs/relation-pipeline/capacity/semantic-audit.test.d.mts

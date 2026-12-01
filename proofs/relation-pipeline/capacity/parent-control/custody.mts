@@ -6,25 +6,48 @@ import { registrations } from '../../obligations.mjs';
 import { fixedCorpus } from '../../corpus.mjs';
 import { program } from '../../engine.mjs';
 import { replacements, generatedObservers, instrument } from '../instrument.mjs';
+import type { Case } from '../../engine.mjs';
+import type { ExecutionTarget } from '../../fixture.mjs';
+import type { snapshot } from '../../inventory.mjs';
+
+type Source = ReturnType<typeof snapshot>;
+type Read = (path: string) => Buffer | string;
+type CleanupMode = 'normal' | 'pending' | 'success';
+type Step = {values?: unknown; distinct?: boolean; as?: string};
+type CustodyInput = {case: Case; program: {version: string; id: string; stages: {
+  id: string; inputs: Record<string, never>; steps: Step[]; results: {r: {from: string; fields: ReturnType<typeof program>['states'][number]['fields']}}
+}[]; results: {source: {from: {stage: string; result: string}}}}};
+type Overlay = {originals: Record<string, Buffer | string>; overlay: Record<string, string>; fixture: string; variable: string};
+type Observation = {executionCapacity: number; before: number; after: number; workBefore: number; workAfter: number;
+  beforeFinalization?: number; afterFinalization?: number; heldAtCompletion?: number; unusedRetentionAtCompletion?: number};
+type CustodyReceipt = {version: string; target: ExecutionTarget; mode: CleanupMode; toolchain: unknown; source: Source;
+  overlays: Record<string, string>; executedSource: Source; command: string[]; exit: number;
+  inputVariable: string; inputPath: string; inputDigest: string; fixturePath: string;
+  physicalGcCompletion: boolean; completeAllocationUpper: boolean; prematureReleaseCandidate: boolean;
+  logPath: string; logDigest: string; observation: Observation; artifacts: Record<string, string>; archives: Record<string, string>};
+type CustodyResult = {kind: string; target: ExecutionTarget; mode: CleanupMode; physicalGcCompletion: false; completeAllocationUpper: false};
+type CustodyMutation = {name: string; mode: string; target: string; site: string; beforeDigest: string;
+  source: Source; exit: number; logPath: string; logDigest: string};
+
 export const custodyDirectory = '.artifacts/relation-pipeline/capacity/custody';
 export const custodyVariable = 'ACTQL_RELATION_PIPELINE_CUSTODY_PROGRAM';
-export function custodyInput() {
+export function custodyInput(): CustodyInput {
   const case_ = fixedCorpus(registry, registrations).find(c => c.id === 'pair:distinct/filter');
   assert(case_ && case_.steps.length === 2);
   const pipeline = program(case_, registry);
   const input = {
     version: 'actql/0.1', id: 'p',
     stages: [{ id: 'compute', inputs: {},
-      steps: [...JSON.parse(pipeline.source), ...JSON.parse(pipeline.steps).map((step, i) =>
+      steps: [...(JSON.parse(pipeline.source) as Step[]), ...(JSON.parse(pipeline.steps) as Step[]).map((step, i) =>
         i === 0 ? { ...step, from: 'seed' } : step)],
-      results: { r: { from: 's1', fields: pipeline.states.at(-1).fields } } }],
+      results: { r: { from: 's1', fields: pipeline.states.at(-1)!.fields } } }],
     results: { source: { from: { stage: 'compute', result: 'r' } } },
   };
   return { case: case_, program: input };
 }
 // The checked Program includes Values at step 0. Cancellation stops the
 // DISTINCT child; successful completion belongs to the final Filter child.
-export function custodyCleanupStep(mode) {
+export function custodyCleanupStep(mode: CleanupMode): number {
   assert(['normal', 'pending', 'success'].includes(mode));
   const { case: case_, program: input } = custodyInput();
   assert.deepEqual(case_.steps.map(step => step.op), ['distinct', 'filter']);
@@ -36,7 +59,7 @@ export function custodyCleanupStep(mode) {
   assert.equal(distinct, 1); assert.equal(final, 2);
   return mode === 'success' ? final : distinct;
 }
-export function custodyOverlay(read, mode) {
+export function custodyOverlay(read: Read, mode: CleanupMode): Overlay {
   assert(['normal', 'pending', 'success'].includes(mode));
   const query = 'src/query_integration/query_checked_program_wbtest.mbt';
   const selected = 'src/connectors/local/selected_relation_provider.mbt';
@@ -129,13 +152,13 @@ ${after}`);
 
 // The audit caller supplies the requested target and cleanup mode. A receipt
 // cannot broaden its scope by changing both its own labels and observations.
-export function auditCustody(receipt, target, mode, current, read) {
+export function auditCustody(receipt: CustodyReceipt, target: ExecutionTarget, mode: CleanupMode, current: Source, read: Read): CustodyResult {
   assert(['js', 'wasm', 'native'].includes(target));
   assert(['normal', 'pending', 'success'].includes(mode));
   assert.equal(receipt.version, 'actql-relation-custody/0.1');
   assert.equal(receipt.target, target, 'Requested custody target differs from execution');
   assert.equal(receipt.mode, mode, 'Requested cleanup mode differs from execution');
-  const pin = JSON.parse(read('toolchain.json'));
+  const pin = JSON.parse(read('toolchain.json') as string);
   assert.deepEqual(receipt.toolchain, pin);
   assert.deepEqual(receipt.source, current, 'Stale custody source');
   assert.equal(current.digest, hash(JSON.stringify(current.sources)));
@@ -152,7 +175,7 @@ export function auditCustody(receipt, target, mode, current, read) {
   assert.equal(receipt.exit, 0);
   assert.equal(receipt.inputVariable, variable);
   const input = custodyInput();
-  assert.deepEqual(JSON.parse(read(receipt.inputPath)), input, 'Unreviewed custody execution domain');
+  assert.deepEqual(JSON.parse(read(receipt.inputPath) as string), input, 'Unreviewed custody execution domain');
   assert.equal(receipt.inputDigest, hash(JSON.stringify(input.program)));
   assert.equal(read(receipt.fixturePath).toString(), overlay[fixture], 'Detached custody regression fixture');
   assert.equal(receipt.physicalGcCompletion, false);
@@ -162,12 +185,12 @@ export function auditCustody(receipt, target, mode, current, read) {
   assert.equal(hash(log), receipt.logDigest);
   assert(log.includes('Total tests: 1, passed: 1, failed: 0.'), 'Missing actual custody test success');
   assert.equal(log.split('ACTQL_CUSTODY_CHAIN:started').length, 2, 'Actual serial chain was not started exactly once');
-  const rows = log.split('\n').filter(line => line.startsWith('ACTQL_CUSTODY:'))
+  const rows: Observation[] = log.split('\n').filter(line => line.startsWith('ACTQL_CUSTODY:'))
     .map(line => JSON.parse(line.slice(14)));
   assert.equal(rows.length, 1); assert.deepEqual(rows[0], receipt.observation);
   const o = rows[0];
-  for (const key of ['executionCapacity', 'before', 'after', 'workBefore', 'workAfter'])
-    assert(Number.isSafeInteger(o[key]) && o[key] >= 0, 'Invalid custody observation');
+  for (const key of ['executionCapacity', 'before', 'after', 'workBefore', 'workAfter'] as const)
+    assert(Number.isSafeInteger(o[key]) && o[key]! >= 0, 'Invalid custody observation');
   assert(o.executionCapacity > 0 && o.workBefore > 0);
   if (mode === 'success') auditFinalizationGrowth(log, o, read);
   else assert.equal(o.before, o.executionCapacity);
@@ -198,7 +221,7 @@ export function auditCustody(receipt, target, mode, current, read) {
       assert(no > after && error > no && cleanup > error, 'Missing explicit false/error/retry cleanup path');
     }
     if (mode === 'success') {
-      assert(Number.isSafeInteger(o.heldAtCompletion) && o.heldAtCompletion > 0,
+      assert(Number.isSafeInteger(o.heldAtCompletion) && o.heldAtCompletion! > 0,
         'Missing accepted output holding at completion');
       assert.equal(o.unusedRetentionAtCompletion, 0, 'Unused output retention remains reserved');
     }
@@ -219,9 +242,9 @@ export function auditCustody(receipt, target, mode, current, read) {
 
 // Bind the completed-output constructor's existing common workspace quote to
 // the driver's SAME original Task resize. No prior quote is cleanup credit.
-function auditFinalizationGrowth(log, o, read) {
-  for (const key of ['beforeFinalization', 'afterFinalization'])
-    assert(Number.isSafeInteger(o[key]) && o[key] >= 0, 'Missing finalization capacity boundary');
+function auditFinalizationGrowth(log: string, o: Observation, read: Read): void {
+  for (const key of ['beforeFinalization', 'afterFinalization'] as const)
+    assert(Number.isSafeInteger(o[key]) && o[key]! >= 0, 'Missing finalization capacity boundary');
   assert.equal(o.beforeFinalization, o.executionCapacity, 'Unexpected growth before finalization');
   assert.equal(o.afterFinalization, o.before, 'Finalization debit differs from settlement custody');
   const begin = 'ACTQL_CUSTODY_FINALIZATION:before', end = 'ACTQL_CUSTODY_FINALIZATION:after';
@@ -233,7 +256,7 @@ function auditFinalizationGrowth(log, o, read) {
   // Read the original common Owner's units and page from the source already
   // pinned by this receipt. The proof does not supply another product tariff.
   const recipe = read('src/execution_relation/capacity_inventory.mbt').toString();
-  const literal = (source, pattern) => {
+  const literal = (source: string, pattern: RegExp) => {
     const matches = [...source.matchAll(pattern)];
     assert.equal(matches.length, 1, 'Unknown common workspace capacity recipe');
     const value = Number(matches[0][1]);
@@ -256,7 +279,7 @@ function auditFinalizationGrowth(log, o, read) {
     if (kind < 0) continue;
     assert(at > first && at < last, 'Task growth occurred outside original finalization');
     assert.equal(kind, phase, 'Detached or repeated finalization growth constructor');
-    const value = JSON.parse(line.slice(prefixes[kind].length));
+    const value: Record<string, number> = JSON.parse(line.slice(prefixes[kind].length));
     for (const number of Object.values(value))
       assert(Number.isSafeInteger(number) && number >= 0, 'Invalid actual growth observation');
     if (kind === 0) {
@@ -295,7 +318,7 @@ function auditFinalizationGrowth(log, o, read) {
 }
 
 // Reconstruct the reviewed product mutation independently of the report labels.
-export function auditCustodyMutations(records, current, read) {
+export function auditCustodyMutations(records: readonly CustodyMutation[], current: Source, read: Read): void {
   const site = 'src/physical_strategy_host/task_execution.mbt';
   const code = read(site).toString();
   const variants = [

@@ -5,13 +5,13 @@ import { chmodSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rea
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { pipelineEvidenceReader } from '../evidence-reader.mjs';
 import { auditCapacityArtifact } from './audit.mjs';
 import { materializeVerifiedMember } from '../ci-parts.mjs';
 import { capacityRegressionReader } from './regression-worker.mjs';
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-capacity-digests-')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const directory = join(root, '.artifacts/relation-pipeline');
@@ -25,12 +25,12 @@ function fixture(t) {
 
 // Count actual SHA-256 objects and real bytes passed to them, without replacing
 // their digest operation or supplying a virtual artifact reader.
-function hashWork(t) {
+function hashWork(t: TestContext) {
   const work = { calls: 0, bytes: 0 }, createHash = crypto.createHash;
-  t.mock.method(crypto, 'createHash', function (...args) {
-    const hash = Reflect.apply(createHash, this, args), update = hash.update;
+  t.mock.method(crypto, 'createHash', function (this: unknown, ...args: Parameters<typeof createHash>) {
+    const hash: crypto.Hash = Reflect.apply(createHash, this, args), update = hash.update;
     work.calls++;
-    hash.update = function (bytes, ...rest) {
+    hash.update = function (this: crypto.Hash, bytes: string | Buffer, ...rest: [BufferEncoding?]) {
       work.bytes += Buffer.byteLength(bytes);
       return Reflect.apply(update, this, [bytes, ...rest]);
     };
@@ -112,14 +112,14 @@ test('separate negative readers never reuse each other, and virtual overrides al
   const overrides = new Map([[f.path, readFileSync(f.full)]]), virtual = capacityRegressionReader(f.root, overrides);
   auditCapacityArtifact(f.path, f.digest, virtual); auditCapacityArtifact(f.path, f.digest, virtual);
   assert.deepEqual(work, { calls: 4, bytes: 4 * f.bytes.length });
-  overrides.get(f.path)[0] = 0x42;
+  overrides.get(f.path)![0] = 0x42;
   assert.throws(() => auditCapacityArtifact(f.path, f.digest, virtual), /Executed capacity artifact changed/);
   assert.deepEqual(work, { calls: 5, bytes: 5 * f.bytes.length });
   assert.deepEqual(virtual.artifactDigestWork(), { requests: 0, fullHashes: 0, hashedBytes: 0, reused: 0 });
 });
 
 test('legacy readers without the physical port keep the full actual file hash on every call', t => {
-  const f = fixture(t), work = hashWork(t), read = path => readFileSync(join(f.root, path));
+  const f = fixture(t), work = hashWork(t), read = (path: string) => readFileSync(join(f.root, path));
   for (let receipt = 0; receipt < 4; receipt++) auditCapacityArtifact(f.path, f.digest, read);
   assert.deepEqual(work, { calls: 4, bytes: 4 * f.bytes.length });
 });
@@ -138,9 +138,9 @@ test('an initial symlink keeps full hashing without adopting its target as an im
 test('a file changed during the original full hash never installs a reusable digest', t => {
   const f = fixture(t), { read } = pipelineEvidenceReader(f.directory, f.root), createHash = crypto.createHash;
   let mutated = false;
-  t.mock.method(crypto, 'createHash', function (...args) {
-    const hash = Reflect.apply(createHash, this, args), update = hash.update;
-    hash.update = function (...args) {
+  t.mock.method(crypto, 'createHash', function (this: unknown, ...args: Parameters<typeof createHash>) {
+    const hash: crypto.Hash = Reflect.apply(createHash, this, args), update = hash.update;
+    hash.update = function (this: crypto.Hash, ...args: [string | Buffer, BufferEncoding?]) {
       const result = Reflect.apply(update, this, args);
       if (!mutated) {
         mutated = true; chmodSync(f.full, 0o644);
