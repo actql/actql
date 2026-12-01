@@ -1,20 +1,22 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {parse} from 'acorn';
+import {parse, type AnyNode} from 'acorn';
 
 // Execute the actual Local wait and its private subscription statements with
 // explicit observation/work ports. This is not a full Host or Common fixture.
 const source = readFileSync(new URL('./embedded-local.mjs', import.meta.url), 'utf8');
 const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module'});
-const declarations = new Map();
-function visit(node) {
-  if (node === null || typeof node !== 'object') return;
+const declarations = new Map<string, string>();
+function visit(value: unknown) {
+  if (value === null || typeof value !== 'object') return;
+  const node = value as AnyNode;
   if (node.type === 'VariableDeclaration') {
     for (const declaration of node.declarations) {
-      if (['waitWork', 'subscribeWaitWork', 'wait'].includes(declaration.id.name)) {
-        assert(!declarations.has(declaration.id.name));
-        declarations.set(declaration.id.name, source.slice(node.start, node.end));
+      const name = (declaration.id as {name: string}).name;
+      if (['waitWork', 'subscribeWaitWork', 'wait'].includes(name)) {
+        assert(!declarations.has(name));
+        declarations.set(name, source.slice(node.start, node.end));
       }
     }
   }
@@ -30,19 +32,32 @@ const compile = new Function('dispatchOwner', 'effectResumeFlights', 'modelResum
   'setTimeout', 'clearTimeout', [...declarations.values()].join('\n') +
   ';return {wait, work: typeof waitWork === "undefined" ? undefined : waitWork};');
 const flush = async () => { for (let i = 0; i < 24; i++) await Promise.resolve(); };
-function deferred() {
-  let resolve, reject;
-  const promise = new Promise((yes, no) => {resolve = yes; reject = no;});
+function deferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (error?: unknown) => void;
+  const promise = new Promise<T>((yes, no) => {resolve = yes; reject = no;});
   let reactions = 0;
   const originalThen = promise.then;
-  promise.then = function(...args) {reactions++; return Reflect.apply(originalThen, this, args);};
+  promise.then = function<Fulfilled = T, Rejected = never>(
+    ...args: Parameters<typeof originalThen<Fulfilled, Rejected>>
+  ) {
+    reactions++;
+    return Reflect.apply(originalThen<Fulfilled, Rejected>, this, args);
+  };
   return {promise, resolve, reject, reactions: () => reactions};
 }
-function fixture(observe, {original, kind = 'dispatch'} = {}) {
-  const ref = {runDefinitionCid: 'original-run'}, timers = new Map();
+type State = {decision: string; revision?: number; status?: string};
+type FixtureOptions = {original?: Promise<void>; kind?: string};
+type WaitInput = {ref: {runDefinitionCid: string}; principalId: string; until: number | null;
+  since: number | null; signal?: AbortSignal};
+type Held = {wait(input: WaitInput): Promise<State>; work?: WeakMap<Promise<void>,
+  {pending: boolean; listeners: Set<() => void>}>};
+
+function fixture(observe: (reads: number) => State | Promise<State>, {original, kind = 'dispatch'}: FixtureOptions = {}) {
+  const ref = {runDefinitionCid: 'original-run'}, timers = new Map<number, () => void>();
   let reads = 0, work = original, nextTimer = 0;
-  const effect = new Map(), model = new Map();
-  const setWork = value => {
+  const effect = new Map<string, Promise<void>>(), model = new Map<string, Promise<void>>();
+  const setWork = (value: Promise<void> | undefined) => {
     work = kind === 'dispatch' ? value : undefined;
     const selected = kind === 'effect' ? effect : model;
     if (kind !== 'dispatch') {
@@ -51,24 +66,24 @@ function fixture(observe, {original, kind = 'dispatch'} = {}) {
     }
   };
   setWork(original);
-  const held = compile({
-    operation(actual) {assert.strictEqual(actual, ref); return work;},
-    credentialRefusalPending(actual) {assert.strictEqual(actual, ref); return false;},
-    settleCredentialRefusal(actual) {assert.strictEqual(actual, ref);},
+  const held: Held = compile({
+    operation(actual: unknown) {assert.strictEqual(actual, ref); return work;},
+    credentialRefusalPending(actual: unknown) {assert.strictEqual(actual, ref); return false;},
+    settleCredentialRefusal(actual: unknown) {assert.strictEqual(actual, ref);},
   },
     effect, model,
-    async facts => {
+    async (facts: WaitInput) => {
       assert.strictEqual(facts.ref, ref);
       assert.equal(facts.principalId, 'actor');
       return observe(++reads);
-    }, (_moon, state) => state.decision, {},
-    code => Object.assign(new Error(code), {code}),
-    (callback, delay) => {assert.equal(delay, 100); const id = ++nextTimer; timers.set(id, callback); return id;},
-    id => timers.delete(id));
+    }, (_moon: unknown, state: State) => state.decision, {},
+    (code: string) => Object.assign(new Error(code), {code}),
+    (callback: () => void, delay: number) => {assert.equal(delay, 100); const id = ++nextTimer; timers.set(id, callback); return id;},
+    (id: number) => timers.delete(id));
   return {ref, ...held, reads: () => reads, timers, setWork,
-    start: (signal, extra = {}) => held.wait({ref, principalId: 'actor',
+    start: (signal?: AbortSignal, extra: Partial<WaitInput> = {}) => held.wait({ref, principalId: 'actor',
       until: null, since: null, signal, ...extra}),
-    tick() {const [id, callback] = timers.entries().next().value; timers.delete(id); callback();},
+    tick() {const [id, callback] = timers.entries().next().value!; timers.delete(id); callback();},
   };
 }
 const pending = {decision: 'pending'}, ready = {decision: 'ready', revision: 7};
@@ -143,10 +158,10 @@ test('unchanged pending work shares one settlement reaction across polling and c
   await flush(); assert.equal(f.reads(), 2); assert.equal(f.timers.size, 2);
   f.tick(); await flush(); f.tick(); await flush();
   assert.equal(f.reads(), 4); assert.equal(original.reactions(), 1);
-  assert.equal(f.work.get(original.promise).listeners.size, 2);
+  assert.equal(f.work!.get(original.promise)!.listeners.size, 2);
   a.abort(); b.abort(); await Promise.all(stopped);
-  assert.equal(f.timers.size, 0); assert.equal(f.work.get(original.promise).listeners.size, 0);
-  assert.equal(f.work.get(original.promise).pending, true, 'Aborting a waiter does not ACK or retire physical work');
+  assert.equal(f.timers.size, 0); assert.equal(f.work!.get(original.promise)!.listeners.size, 0);
+  assert.equal(f.work!.get(original.promise)!.pending, true, 'Aborting a waiter does not ACK or retire physical work');
   original.resolve(); await flush(); assert.equal(f.reads(), 4);
 });
 
@@ -174,12 +189,12 @@ test('other-process changes remain observable through the unchanged fallback', a
 });
 
 test('deadline removes subscriptions without stopping an unfinished state read or physical work', async () => {
-  const original = deferred(), observation = deferred(), abort = new AbortController();
+  const original = deferred(), observation = deferred<State>(), abort = new AbortController();
   const f = fixture(() => observation.promise, {original: original.promise});
   const flight = f.start(abort.signal);
   const stopped = assert.rejects(flight, {code: 'WaitTimeout'});
   await flush(); abort.abort(new DOMException('Timed out', 'TimeoutError')); await stopped;
-  assert.equal(f.timers.size, 0); assert.equal(f.work.get(original.promise).listeners.size, 0);
-  assert.equal(f.work.get(original.promise).pending, true);
+  assert.equal(f.timers.size, 0); assert.equal(f.work!.get(original.promise)!.listeners.size, 0);
+  assert.equal(f.work!.get(original.promise)!.pending, true);
   observation.resolve(ready); original.resolve(); await flush(); assert.equal(f.reads(), 1);
 });

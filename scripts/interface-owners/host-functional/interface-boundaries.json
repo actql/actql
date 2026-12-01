@@ -63801,7 +63801,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -63955,7 +63955,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               },
               {
@@ -63993,7 +63993,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               },
               {
@@ -64147,11 +64147,11 @@
                 "anchor": "actual Host namespace initialization can capture forwarders while startup itself is initializing"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -64309,7 +64309,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -64463,7 +64463,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               },
               {
@@ -64501,7 +64501,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               },
               {
@@ -64655,11 +64655,11 @@
                 "anchor": "actual Host namespace initialization can capture forwarders while startup itself is initializing"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -66495,7 +66495,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -66565,7 +66565,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -66587,7 +66587,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -66661,11 +66661,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -66735,7 +66735,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -66805,7 +66805,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -66827,7 +66827,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -66901,11 +66901,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -96426,7 +96426,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -96516,7 +96516,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -96542,7 +96542,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -96652,11 +96652,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -96746,7 +96746,7 @@
                 "anchor": "only the same nominal Scope and all five originals may borrow its fixed asset"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "input projection binds its nominal Scope, five originals and original receiver"
               },
               {
@@ -96836,7 +96836,7 @@
                 "anchor": "legacy operational controls without an asset original keep their existing cleanup"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "raw acquisition failure preserves the original cause and pending duty without rereading"
               }
             ],
@@ -96862,7 +96862,7 @@
                 "anchor": "callback retirement refuses the String handoff while the same preparation stays pending"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "after-input callback current and reentrant close retain the same pending preparation"
               }
             ],
@@ -96972,11 +96972,11 @@
                 "anchor": "malformed asset descriptors and non-String results cannot synthesize original Source"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "captured prepare receives the same raw input synchronously before its first await"
               },
               {
-                "path": "adapters/host-node/initial-control-preparation-input.test.mjs",
+                "path": "adapters/host-node/initial-control-preparation-input.test.mts",
                 "anchor": "snapshot handoff refuses malformed or asynchronous results without observing them"
               },
               {
@@ -131253,15 +131253,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original assertion cannot return current after its callback retires that same Run'"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original port selection refuses when same-callback reentry already took the sole ports'"
               }
             ]
@@ -131331,7 +131331,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary Content ports keep their original purpose and physical-child cleanup'"
               }
             ]
@@ -131445,7 +131445,7 @@
                 "anchor": "test('retired Pure preparation preserves saved plan and original lookup after reopen', async () => {"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary retained current calls once and refuses same-callback terminal reentry'"
               }
             ]
@@ -131619,15 +131619,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original assertion cannot return current after its callback retires that same Run'"
               },
               {
-                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mjs",
+                "path": "adapters/host-node/ordinary-node-resource-runtime.test.mts",
                 "anchor": "test('ordinary original port selection refuses when same-callback reentry already took the sole ports'"
               }
             ]

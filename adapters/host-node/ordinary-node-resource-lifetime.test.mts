@@ -12,7 +12,7 @@ function fixture() {
     transferBytes: 100n, retainedBytes: 100n, executionBytes: 100n,
   }, () => { calls.current++; if (failCurrent) throw new Error('not current'); },
   () => { calls.pending++; return pending; });
-  return {prepared, original, calls, setPending(value) {pending = value;},
+  return {prepared, original, calls, setPending(value: boolean) {pending = value;},
     failCurrent() {failCurrent = true;}};
 }
 
@@ -39,7 +39,7 @@ test('ordinary resource unpublished cleanup keeps pending duties and stops callb
 
 test('ordinary resource published cleanup requires zero live usage and no pending children', () => {
   const f = fixture();
-  const ports = resources.prepareOriginalManagedRunPorts(f.original, f.prepared);
+  const ports = resources.prepareOriginalManagedRunPorts(f.original, f.prepared)!;
   assert.equal(ports.status(0), 0);
   assert.equal(ports.status(2), -42);
   assert.equal(ports.report(0, 0, 0, 0n, 0n, 0n, 1n, 0n, 0n, 1n, 0, 0, 0), 0);
@@ -59,7 +59,7 @@ test('ordinary resource published cleanup requires zero live usage and no pendin
 
 test('ordinary resource failed currentness preserves pending cleanup and never reopens admission', () => {
   const f = fixture();
-  const ports = resources.prepareOriginalManagedRunPorts(f.original, f.prepared);
+  const ports = resources.prepareOriginalManagedRunPorts(f.original, f.prepared)!;
   f.failCurrent();
   assert.equal(ports.status(1), 1);
   assert.equal(resources.ordinaryManagedRunStatus(f.original).retiring, true);

@@ -27449,7 +27449,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               },
               {
@@ -32891,7 +32891,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               }
             ]

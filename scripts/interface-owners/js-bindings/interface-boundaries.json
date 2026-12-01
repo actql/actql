@@ -44132,7 +44132,7 @@
                 "anchor": "test('acquired Model Source rechecks current after evidence preparation before transferring the original'"
               },
               {
-                "path": "adapters/host-node/acquired-effect-before-compute-custody.test.mjs",
+                "path": "adapters/host-node/acquired-effect-before-compute-custody.test.mts",
                 "anchor": "a pre-Compute binding failure retires the same parent before its first Source close"
               },
               {
@@ -63883,7 +63883,7 @@
               },
               {
                 "anchor": "test('settlement during the asynchronous pending observation is latched'",
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs"
+                "path": "adapters/host-node/client-run-wait-notification.test.mts"
               },
               {
                 "anchor": "Local Run observation retries changed control and final publication conflicts",
@@ -63915,7 +63915,7 @@
               },
               {
                 "anchor": "Host Model admission forwards the same original Request artifact",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "Request Content manager compiles one original graph",
@@ -63939,7 +63939,7 @@
               },
               {
                 "anchor": "managed acquired Node Model defers input segments",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "### Adopted Node Model Source and failed setup custody",
@@ -63987,7 +63987,7 @@
               },
               {
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "test \"Infer execution owns the suffix across completion and cancellation\"",
@@ -67591,7 +67591,7 @@
               },
               {
                 "anchor": "test('settlement during the asynchronous pending observation is latched'",
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs"
+                "path": "adapters/host-node/client-run-wait-notification.test.mts"
               },
               {
                 "anchor": "Local Run observation retries changed control and final publication conflicts",
@@ -67623,7 +67623,7 @@
               },
               {
                 "anchor": "Host Model admission forwards the same original Request artifact",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "Request Content manager compiles one original graph",
@@ -67655,7 +67655,7 @@
               },
               {
                 "anchor": "managed acquired Node Model defers input segments",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "### Adopted Node Model Source and failed setup custody",
@@ -67703,7 +67703,7 @@
               },
               {
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'",
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs"
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts"
               },
               {
                 "anchor": "test \"Infer execution owns the suffix across completion and cancellation\"",
@@ -68121,7 +68121,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -69253,7 +69253,7 @@
                 "anchor": "Ready initial preparations retire before Run adoption after Result refusal"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -71679,7 +71679,7 @@
                 "anchor": "test('actual Account keeps Run-read and named-Result-read distinct and current'"
               },
               {
-                "path": "adapters/host-node/client-run-wait-notification.test.mjs",
+                "path": "adapters/host-node/client-run-wait-notification.test.mts",
                 "anchor": "test('settlement during the asynchronous pending observation is latched'"
               },
               {
@@ -71711,7 +71711,7 @@
                 "anchor": "whole-input Host request and acquisition keep one original identity without a Query substitute"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               },
               {
@@ -71735,7 +71735,7 @@
                 "anchor": "### Original Model input before its component factory"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "managed acquired Node Model defers input segments"
               },
               {
@@ -71783,7 +71783,7 @@
                 "anchor": "test('Remote ordinary materialization retains its original Local selector without an independent Effect'"
               },
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "test('restored Model defers checked segments until its funded original Read without preparing saved input again'"
               },
               {
@@ -74405,7 +74405,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-infer-compilation-selection.test.mjs",
+                "path": "adapters/host-node/installed-infer-compilation-selection.test.mts",
                 "anchor": "Host Model admission forwards the same original Request artifact"
               }
             ]
@@ -84819,7 +84819,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               },
               {
@@ -92797,7 +92797,7 @@
                 "anchor": "test \"restored Model attachment aliases survive stop and pending cleanup then retire with their same owner\""
               },
               {
-                "path": "adapters/host-node/infer-restored-attachment.test.mjs",
+                "path": "adapters/host-node/infer-restored-attachment.test.mts",
                 "anchor": "test('saved attachment admission reaches the same private Core restore call without another issuer'"
               }
             ]

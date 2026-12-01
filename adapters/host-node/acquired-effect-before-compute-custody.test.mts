@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {parse} from 'acorn';
+import {parse, type AnyNode, type VariableDeclarator} from 'acorn';
 
 // Execute the existing coordination with explicit original-owner ports. These
 // controls do not instantiate a Runtime or issue a physical Host/FD receipt.
 const text = readFileSync(new URL('./acquired-effect-computation.mjs', import.meta.url), 'utf8');
-const declarations = new Map();
-function visit(node) {
-  if (!node || typeof node !== 'object') return;
+const declarations = new Map<string, VariableDeclarator | undefined>();
+function visit(value: unknown) {
+  if (!value || typeof value !== 'object') return;
+  const node = value as AnyNode;
   if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier') {
     if (declarations.has(node.id.name)) declarations.set(node.id.name, undefined);
     else declarations.set(node.id.name, node);
@@ -18,30 +19,34 @@ function visit(node) {
   }
 }
 visit(parse(text, {ecmaVersion: 'latest', sourceType: 'module'}));
-function declaration(name, optional = false) {
+function declaration(name: string, optional = false) {
   const node = declarations.get(name);
   if (optional && !node) return '';
   assert(node, `Unique original ${name}`);
   return `const ${text.slice(node.start, node.end)};`;
 }
 
-function fixture({entered = false, retired = true, cleanupFailure, returnedHost = true} = {}) {
-  const events = [], managedRun = {}, checkedHost = returnedHost ? {} : undefined;
+type FixtureOptions = {entered?: boolean; retired?: boolean; cleanupFailure?: Error; returnedHost?: boolean};
+type Custody = {close(): Promise<void>; cleanup(): Promise<boolean>; cleanupPending(): boolean};
+
+function fixture({entered = false, retired = true, cleanupFailure, returnedHost = true}: FixtureOptions = {}) {
+  const events: string[] = [];
+  const managedRun = {}, checkedHost = returnedHost ? {} : undefined;
   const primary = new Error('OriginalSourceTaskBindingFailure');
   let released = retired;
   const ports = {managedRun, checkedHost, entered,
     captures: [{async close() {events.push('source');}}],
     moon: {
-      clientProgramRetireInstalledEffectCapturedConsumers(original) {
+      clientProgramRetireInstalledEffectCapturedConsumers(original: unknown) {
         assert.strictEqual(original, managedRun);events.push('parent');
         if (cleanupFailure && !released) throw cleanupFailure;
         return {$tag: 1, _0: released};
       },
-      clientProgramRefreshAcquiredEffectCleanup(original) {
+      clientProgramRefreshAcquiredEffectCleanup(original: unknown) {
         assert.strictEqual(original, checkedHost);events.push('refresh');return true;
       },
     },
-    checked(result) {assert.equal(result.$tag, 1);return result._0;},
+    checked<T>(result: {$tag: number; _0: T}) {assert.equal(result.$tag, 1);return result._0;},
     async cleanupInfer() {events.push('model');return true;},
     observeUsage() {}, sourceContinuation: {async close() {events.push('continuation');}},
   };
@@ -53,7 +58,7 @@ function fixture({entered = false, retired = true, cleanupFailure, returnedHost 
     ${declaration('retireUnenteredCompute', true)}
     ${declaration('custody')}
     return custody;`;
-  const custody = new Function(...Object.keys(ports), body)(...Object.values(ports));
+  const custody: Custody = new Function(...Object.keys(ports), body)(...Object.values(ports));
   return {custody, primary, events, release() {released = true;}};
 }
 

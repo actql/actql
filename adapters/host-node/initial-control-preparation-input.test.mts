@@ -12,23 +12,25 @@ const inputUnavailable = {code: 'NodeInitialControlInputUnavailable'};
 // admission, public Host positive or business/numerical funding.
 function fixture() {
   const original = originals(), raw = {}, snapshot = Object.freeze({raw});
-  let result = snapshot, current = true, onRead, reads = 0, prepares = 0;
+  let result: unknown = snapshot;
+  let onRead: (() => void) | undefined;
+  let current = true, reads = 0, prepares = 0;
   const refused = Object.freeze(new Error('OriginalInputCurrentRefused'));
-  const root = {prepare(held, input) {
+  const root = {prepare(held: ReturnType<typeof originals>, input: object) {
     assert.equal(this, root); assert.equal(held.host, original.host);
     assert.equal(input, raw); prepares++;
-  }, assertCurrent(held) {
+  }, assertCurrent(held: ReturnType<typeof originals>) {
     assert.equal(this, root); assert.equal(held.host, original.host);
     if (!current) throw refused;
-  }, readInput(held) {
+  }, readInput(held: ReturnType<typeof originals>) {
     assert.equal(this, root); assert.equal(held.host, original.host);
     reads++; onRead?.(); return result;
   }, close() { assert.equal(this, root); return {pending: false}; }};
   const owner = createOwner(root);
   return {root, owner, original, raw, snapshot, refused,
     begin() { return owner.begin(original, raw); },
-    setResult(value) { result = value; }, setCurrent(value) { current = value; },
-    setOnRead(value) { onRead = value; }, get reads() { return reads; }, get prepares() { return prepares; }};
+    setResult(value: unknown) { result = value; }, setCurrent(value: boolean) { current = value; },
+    setOnRead(value: () => void) { onRead = value; }, get reads() { return reads; }, get prepares() { return prepares; }};
 }
 
 test('missing operational or intake originals refuse before raw input acquisition', () => {
@@ -55,18 +57,20 @@ test('private operational presence check issues no scope and invokes no original
 });
 
 test('captured prepare receives the same raw input synchronously before its first await', async () => {
-  let covered = false, observations = 0, finish, calls = 0, heldByPrepare;
+  let covered = false, observations = 0, calls = 0;
+  let finish!: (value: {resolvedDataIsNotAnAdmission: boolean}) => void;
+  let heldByPrepare: ReturnType<typeof originals> | undefined;
   const raw = new Proxy({}, {ownKeys() { observations++; assert.equal(covered, true); return []; }});
   const wait = new Promise(resolve => { finish = resolve; });
   const snapshot = Object.freeze({raw}), original = originals();
-  const root = {prepare(held, input) {
+  const root = {prepare(held: ReturnType<typeof originals>, input: object) {
     assert.equal(this, root); assert.equal(input, raw); heldByPrepare = held; calls++;
     // Only this explicit original fixture grants its acquisition condition.
     // The Owner has not enumerated or inspected raw before this callback.
     assert.equal(observations, 0); covered = true; Reflect.ownKeys(input);
     return wait;
-  }, assertCurrent(held) { assert.equal(held, heldByPrepare); },
-  readInput(held) { assert.equal(this, root); assert.equal(held, heldByPrepare); return snapshot; },
+  }, assertCurrent(held: ReturnType<typeof originals>) { assert.equal(held, heldByPrepare); },
+  readInput(held: ReturnType<typeof originals>) { assert.equal(this, root); assert.equal(held, heldByPrepare); return snapshot; },
   close() { return {pending: false}; }};
   const owner = createOwner(root);
   root.prepare = () => { throw new Error('ReplacementPrepare'); };
@@ -84,10 +88,10 @@ test('raw acquisition failure preserves the original cause and pending duty with
   const cleanupHandle = Object.freeze({status() { return {pending: true}; }, retry() {}});
   const cause = Object.freeze(Object.assign(new Error('OriginalInputUnknown'), {cleanupHandle}));
   const raw = new Proxy({}, {ownKeys() { throw new Error('UnexpectedOwnerRead'); }});
-  const root = {prepare(held, input) { calls++; assert.equal(input, raw); throw cause; },
+  const root = {prepare(held: ReturnType<typeof originals>, input: object) { calls++; assert.equal(input, raw); throw cause; },
     assertCurrent() { throw new Error('ScopeNotPrepared'); }, close() { throw new Error('NoScope'); }};
   const owner = createOwner(root), original = originals();
-  assert.throws(() => owner.begin(original, raw), error => error === cause && error.cleanupHandle === cleanupHandle);
+  assert.throws(() => owner.begin(original, raw), error => error === cause && (error as typeof cause).cleanupHandle === cleanupHandle);
   assert.throws(() => owner.begin(original, raw), changed);
   assert.equal(calls, 1); assert.equal(cleanupHandle.status().pending, true);
 });
@@ -111,9 +115,10 @@ test('input projection binds its nominal Scope, five originals and original rece
 });
 
 test('after-input callback current and reentrant close retain the same pending preparation', async () => {
-  const f = fixture(), scope = await f.begin(), record = {snapshot: f.snapshot};
+  const f = fixture(), scope = await f.begin();
+  const record: {snapshot: typeof f.snapshot | undefined} = {snapshot: f.snapshot};
   const duty = scope.retainPreparation(record);
-  let closing;
+  let closing!: ReturnType<typeof scope.close>;
   f.setOnRead(() => { closing = scope.close(); });
   assert.throws(() => f.owner.readInput(scope, f.original), changed);
   assert.equal((await closing).pending, true);
@@ -148,7 +153,8 @@ test('input callback descriptor capture does not run a getter or supply a legacy
   assert.equal(reads, 0);
   assert.throws(() => createOwner({...base, readInput: false}),
     {code: 'NodeInitialControlAdmissionUnavailable'});
-  const owner = createOwner(base), original = originals(), scope = owner.begin(original);
+  const owner = createOwner(base), original = originals();
+  const scope = owner.begin(original) as Awaited<ReturnType<typeof owner.begin>>;
   assert.throws(() => owner.readInput(scope, original), inputUnavailable);
   assert.equal((await scope.close()).pending, false);
 });
