@@ -3,14 +3,14 @@ import {runProofCommand} from '../bounded-session/proof-command.mjs';
 import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('.', import.meta.url));
-const modules = [
+const modules = ([
   ['BoundedSession', '../bounded-session/Session.lean', 14],
   ['RelationChain', 'Chain.lean', 22],
-  ['RelationChainStop', 'StopAccounting.lean', 18],
-].map(([namespace, path, count]) => ({namespace, count,
+  ['RelationChainRetirement', 'Retirement.lean', 19],
+] as const).map(([namespace, path, count]) => ({namespace, count,
   source: readFileSync(new URL(path, import.meta.url), 'utf8')}));
 const model = modules.map(m => m.source).join('\n');
-const claims = ['Claims.lean', 'StopClaims.lean']
+const claims = ['Claims.lean', 'RetirementClaims.lean']
   .map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n');
 const pin = readFileSync(new URL('lean-toolchain', import.meta.url), 'utf8').trim();
 const version = await runProofCommand('lean', ['--short-version'], {cwd});

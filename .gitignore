@@ -6331,3 +6331,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/duckdb/node/bench/matched-equivalent-pair.d.mts
 /adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.mjs
 /adapters/connectors/duckdb/node/bench/matched-equivalent-pair.test.d.mts
+
+# TypeScript output for relation-chain proof entry points.
+/proofs/relation-chain/retirement-check.mjs
+/proofs/relation-chain/retirement-check.d.mts
+/proofs/relation-chain/check.mjs
+/proofs/relation-chain/check.d.mts
