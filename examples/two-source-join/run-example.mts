@@ -2,11 +2,15 @@
 import assert from 'node:assert/strict';
 import {readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {connect} from '@actql/node';
+import {connect, type EmbeddedLocalOptions, type NodeConnectionOptions} from '@actql/node';
+
+type ExampleInstallation = NonNullable<EmbeddedLocalOptions['installation']> & {directory: string};
+type ExampleConnection = (EmbeddedLocalOptions & {installation: ExampleInstallation}) |
+  (NodeConnectionOptions & {mode: 'remote'; endpoint: string});
 
 const connectionPath = process.argv[2] ?? 'two-source-example-data/connection.json';
 const submissionPath = connectionPath + '.submission.json';
-const options = JSON.parse(await readFile(connectionPath, 'utf8'));
+const options = JSON.parse(await readFile(connectionPath, 'utf8')) as ExampleConnection;
 const client = await connect(options);
 try {
   const program = await readFile(new URL('two-source-join.program.json', import.meta.url), 'utf8');
@@ -14,10 +18,12 @@ try {
     workspaceId: client.profile.workspaceId ?? null,
     ...(options.mode === 'remote' ? {endpoint: new URL(options.endpoint).href}
       : {installationDirectory: resolve(options.installation.directory)})};
-  let submission;
+  type SavedSubmission = {submissionRef: ReturnType<typeof client.newSubmission>;
+    connectionContext: typeof connectionContext; document: string; format: 'json'};
+  let submission: SavedSubmission;
   try { submission = JSON.parse(await readFile(submissionPath, 'utf8')); }
   catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     submission = {submissionRef: client.newSubmission({nonce: 'two-source-join-example'}),
       connectionContext, document: program, format: 'json'};
     // Retain the original epoch and input before any possibly accepted send.
@@ -25,7 +31,7 @@ try {
   }
   assert.deepEqual(submission.connectionContext, connectionContext, 'SavedSubmissionConnectionChanged');
   assert.equal(submission.submissionRef.epoch.authorityScopeCid,
-    client.profile.submissionEpoch.authorityScopeCid, 'SavedSubmissionOwnerChanged');
+    client.profile.submissionEpoch!.authorityScopeCid, 'SavedSubmissionOwnerChanged');
   assert.equal(submission.document, program, 'SavedSubmissionProgramChanged');
   assert.equal(submission.format, 'json', 'SavedSubmissionFormatChanged');
   const execution = await client.startSource(submission.document,

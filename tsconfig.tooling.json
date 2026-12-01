@@ -66,6 +66,7 @@
     "scripts/fixtures/compiled-aql-text-bridge.d.ts",
     "scripts/fixtures/compiled-query-program-test-bridge.d.ts",
     "examples/two-source-join/setup-example.mts",
+    "examples/two-source-join/run-example.mts",
     "examples/infer-evaluation/capture-sink.mts",
     "examples/infer-evaluation/capture-sink.test.mts",
     "examples/infer-evaluation/compare-source-instructions.mts",

@@ -7854,3 +7854,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/table-dependency-width-cases.d.mts
 /scripts/packed-project-dependency-boundary.test.mjs
 /scripts/packed-project-dependency-boundary.test.d.mts
+
+/examples/two-source-join/run-example.mjs
+/examples/two-source-join/run-example.d.mts
