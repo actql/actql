@@ -18,11 +18,19 @@ import {createWindowGroupRows, createWindowGroupPageDriver, windowGroupSchemaWir
 import {createInstalledConnectorTable, installedConnectorForTable,
   loadInstalledConnectorModule} from '../adapters/host-node/installed-connectors.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
-import {windowGroupSourceSuccesses as originalSuccesses, windowGroupSourceRefusals as originalRefusals}
-  from '../reviews/2026-10-15-window-group-acquisition-control/preimages/window-group-source-input.mjs';
 import {auditWindowGroupTransport} from '../reviews/2026-10-14-window-group-release-matrix/public-audit.mjs';
+
+type WindowSuccess = typeof successes[number];
+type OriginalWindowSuccess = Omit<WindowSuccess, 'results'> & {
+  results: Extract<WindowSuccess, {format: 'json'}>['results'];
+};
+const {originalSuccesses, originalRefusals}: {originalSuccesses: readonly OriginalWindowSuccess[]; originalRefusals: typeof refusals} =
+  JSON.parse(readFileSync(new URL('../reviews/2026-10-15-window-group-acquisition-control/preimages/window-group-source-input.json', import.meta.url), 'utf8'));
 const root = fileURLToPath(new URL('../', import.meta.url));
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = (bytes: string | NodeJS.ArrayBufferView) => createHash('sha256').update(bytes).digest('hex');
+
+type FixtureInput = Parameters<typeof installWindowGroupFixture>[0];
+type RestoreDeclaration = FixtureInput['moon']['clientProgramRowSourceRestoreRelationDeclaration'];
 
 test('window installation keeps Host registration separate from the logical Source connector', async () => {
   const directory = await mkdtemp(resolve(tmpdir(), 'actql-window-registration-'));
@@ -36,17 +44,18 @@ test('window installation keeps Host registration separate from the logical Sour
   };
   let restoreCalls = 0;
   const moon = {
-    clientProgramRowSourceRestoreRelationDeclaration(...args) {
+    clientProgramRowSourceRestoreRelationDeclaration(...args: Parameters<RestoreDeclaration>) {
       assert.deepEqual(args, ['crm/main', 'window_fixture', 'window_fixture/0.1',
         JSON.stringify(windowGroupViewSpecification), undefined]);
       restoreCalls++;
       return declaration;
     },
-    clientProgramRowSourceDeclarationJson: value => JSON.stringify(value),
+    clientProgramRowSourceDeclarationJson: (value: unknown) => JSON.stringify(value),
   };
   try {
     const installed = await installWindowGroupFixture({moon,
-      helpers: {checked: value => value}, createInstalledConnectorTable, directory});
+      helpers: {checked: (value: unknown) => value} as FixtureInput['helpers'],
+      createInstalledConnectorTable, directory});
     const profile = JSON.parse(await readFile(installed.sourceProfilePath, 'utf8'));
     assert.equal(profile.connectorId, 'crm/main');
     assert.deepEqual(profile.queryAliases, [{name: 'records',
@@ -56,6 +65,7 @@ test('window installation keeps Host registration separate from the logical Sour
     assert.equal(entry.name, 'window_fixture');
     assert.equal(entry.registration, 'window_fixture');
     assert.equal(entry.revision, 'window_fixture/0.1');
+    assert(entry.source);
     assert.equal(entry.source.profileVersion, 'actql-installed-window-fixture/0.1');
     const module = await loadInstalledConnectorModule(entry);
     const {queryAliases, ...providerProfile} = profile;
@@ -130,7 +140,8 @@ test('trusted original rows preserve NULL and duplicates while isolating later c
 });
 const observation = () => ({sourceIo: 0, sourceReads: 0, sourceReadSessions: 0,
   sourceReadCommands: [], acceptedPages: 0});
-function request(extra = {}) {
+type PageRequest = Parameters<ReturnType<typeof createWindowGroupPageDriver>>[0];
+function request(extra: Pick<PageRequest, 'authorizationFor' | 'chargePage' | 'consumePage'> & Partial<PageRequest>): PageRequest {
   return {resource: 'r', columns: ['amount', 'id'], requestWire: '{}',
     operation: windowGroupReadOperations.r, ...extra};
 }
@@ -139,9 +150,12 @@ test('the page driver sends the complete original extent through charge and cons
   let grants = 0, charges = 0, consumed = 0;
   const driver = createWindowGroupPageDriver(observations, rows);
   await driver(request({authorizationFor: async index => {assert.equal(index, 0); grants++;},
-    chargePage: bytes => {assert.deepEqual(JSON.parse(bytes), windowGroupSourceRows); charges++; return 17;},
-    consumePage: async (actual, {charge}) => {
-      assert.equal(charge, 17); assert.deepEqual(actual, windowGroupSourceRows); consumed++;
+    chargePage: bytes => {
+      assert(Buffer.isBuffer(bytes));
+      assert.deepEqual(JSON.parse(bytes.toString('utf8')), windowGroupSourceRows); charges++; return 17;
+    },
+    consumePage: async (actual, admission) => {
+      assert.equal(admission?.charge, 17); assert.deepEqual(actual, windowGroupSourceRows); consumed++;
     }}));
   assert.deepEqual([grants, charges, consumed], [1, 1, 1]);
   assert.deepEqual([observations.sourceIo, observations.sourceReads,
@@ -166,12 +180,12 @@ test('empty extent still has one authorized charged page without manufacturing a
     consumePage: async actual => {assert.deepEqual(actual, []); consumed++;}}));
   assert.deepEqual([grants, charged, consumed, observations.acceptedPages], [1, 1, 1, 1]);
 });
-function closure(paths) {
+function closure(paths: readonly string[]) {
   const delivered = new Set(paths.map(path => resolve(root, path)));
   const pending = [resolve(root, 'scripts/fixtures/release-window-group-worker.mjs')];
   const seen = new Set(), missing = [];
   while (pending.length) {
-    const path = pending.pop(); if (seen.has(path)) continue; seen.add(path);
+    const path = pending.pop(); assert(path !== undefined); if (seen.has(path)) continue; seen.add(path);
     if (!delivered.has(path)) { missing.push(path); continue; }
     for (const match of readFileSync(path, 'utf8').matchAll(
       /(?:from\s*|import\s*\()(['"])(\.[^'"\n]+\.mjs)\1/gu)) {
@@ -189,18 +203,18 @@ test('normal release delivery includes the eight-module import closure and detec
 });
 function auditInput() {
   // Deliberately synthetic audit inputs, never actual public execution evidence.
-  const inventory = ['successes', 'refusals'].flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
+  const inventory = (['successes', 'refusals'] as const).flatMap(kind => ({successes, refusals})[kind].map((item, index) =>
     JSON.stringify(['window-group', kind, index, item.name, hash(encodeRetainedFixture(item))])));
-  const report = {mode: 'local', complete: true, expectedInventory: inventory, completedInventory: inventory,
+  const report = {mode: 'local' as const, complete: true, expectedInventory: inventory, completedInventory: inventory,
     actualNormal: 9, actualRefusal: 9, observations: {sourceIo: 9, sourceReads: 9,
       sourceReadSessions: 9, acceptedPages: 9, issuedGrants: 9, closedSites: 1}};
-  const receipt = {version: 'actql-window-group-acceptance/0.1', mode: 'local', complete: true,
-    cases: successes.map((item, index) => ({name: item.name, mode: 'local', ref: {unit_only: index},
+  const receipt = {version: 'actql-window-group-acceptance/0.1', mode: 'local' as const, complete: true,
+    cases: successes.map((item, index) => ({name: item.name, mode: 'local' as const, ref: {unit_only: index},
       results: structuredClone(item.results),
       beforeSubmit: {acceptedRuns: index, sourceIo: index, sourceReads: index, sourceReadSessions: index},
       beforeRead: {acceptedRuns: index + 1, sourceIo: index + 1, sourceReads: index + 1, sourceReadSessions: index + 1},
       afterReplay: {acceptedRuns: index + 1, sourceIo: index + 1, sourceReads: index + 1, sourceReadSessions: index + 1}})),
-    refusals: refusals.map((item, index) => ({name: item.name, mode: 'local', submissionRef: `unit-${index}`,
+    refusals: refusals.map((item, index) => ({name: item.name, mode: 'local' as const, submissionRef: `unit-${index}`,
       outcome: {kind: 'not_accepted', problem: {code: item.expectedCode}, submissionRef: `unit-${index}`},
       beforeSubmit: {acceptedRuns: 9}, afterRefusal: {acceptedRuns: 9}}))};
   return {report, receipt};
@@ -208,12 +222,20 @@ function auditInput() {
 test('independent audit detects wrong duplicate sum, schema, replay acquisition and omitted inventory', () => {
   const original = auditInput();
   assert.equal(auditWindowGroupTransport('local', original.report, original.receipt).actualRows, 12);
-  for (const mutate of [record => record.receipt.cases[0].results.answer.rows[1].total = 30,
-    record => record.receipt.cases[0].results.answer.columns.reverse(),
+  const mutations: ((record: ReturnType<typeof auditInput>) => unknown)[] = [record => {
+    const {results} = record.receipt.cases[0];
+    assert('answer' in results);
+    results.answer.rows[1].total = 30;
+  }, record => {
+    const {results} = record.receipt.cases[0];
+    assert('answer' in results);
+    results.answer.columns.reverse();
+  },
     record => record.receipt.cases[0].afterReplay.sourceReads++,
     record => record.report.completedInventory.pop(),
     record => record.report.observations.closedSites = 0,
-    record => record.receipt.refusals[0].afterRefusal.acceptedRuns++]) {
+    record => record.receipt.refusals[0].afterRefusal.acceptedRuns++];
+  for (const mutate of mutations) {
     const changed = auditInput(); mutate(changed);
     assert.throws(() => auditWindowGroupTransport('local', changed.report, changed.receipt));
   }

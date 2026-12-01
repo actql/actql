@@ -7223,3 +7223,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/graph-refusal-classification-source-input.test.mjs
 /scripts/graph-refusal-classification-source-input.test.d.mts
+
+/scripts/temporal-join-source-input.test.mjs
+/scripts/temporal-join-source-input.test.d.mts
+/scripts/release-calendar-query-cases.test.mjs
+/scripts/release-calendar-query-cases.test.d.mts
+/scripts/release-window-group-fixtures.test.mjs
+/scripts/release-window-group-fixtures.test.d.mts
+/scripts/release-window-group-fixtures.mjs
+/scripts/release-window-group-fixtures.d.mts
+/reviews/2026-10-14-window-group-release-matrix/public-audit.mjs
+/reviews/2026-10-14-window-group-release-matrix/public-audit.d.mts

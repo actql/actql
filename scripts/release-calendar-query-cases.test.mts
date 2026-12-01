@@ -10,13 +10,13 @@ import {selectInstalledSourcefreeQuerySuite, releaseSourcefreeFixturePaths,
   releaseSourcefreeSuccessNames, releaseSourcefreeRefusalNames} from './release-sourcefree-query-cases.mjs';
 import {calendarSourceSuccesses, calendarSourceRefusals, calendarSourceSelection, calendarSourceArtifactLimits}
   from './fixtures/calendar-source-input.mjs';
-import {calendarSourceSuccesses as originalSuccesses,
-  calendarSourceArtifact as originalArtifact,
-  calendarSourceSelection as originalSelection,
-  calendarSourceArtifactLimits as originalLimits}
-  from '../reviews/2026-10-15-calendar-public-reread/preimages/calendar-source-input.mjs';
 import {sourcefreeFixtureAuthorization} from './fixtures/release-sourcefree-authorization.mjs';
 import {auditCalendarTransport} from '../reviews/2026-10-15-calendar-host-installation/public-audit.mjs';
+
+const {originalSuccesses, originalArtifact, originalSelection, originalLimits}: {
+  originalSuccesses: typeof calendarSourceSuccesses; originalArtifact: string;
+  originalSelection: typeof calendarSourceSelection; originalLimits: typeof calendarSourceArtifactLimits;
+} = JSON.parse(readFileSync(new URL('../reviews/2026-10-15-calendar-public-reread/preimages/calendar-source-input.json', import.meta.url), 'utf8'));
 
 test('Calendar release selection preserves all six independent Program text rows and ordered schemas', () => {
   const cases = selectReleaseCalendarQueryCases();
@@ -55,6 +55,7 @@ test('Calendar NULL-unit refusals change only the independently typed unit selec
   for (const format of ['sql', 'aql-text']) {
     const success = cases.successes.find(item => item.format === format);
     const refusal = cases.refusals.find(item => item.format === format);
+    assert(success && refusal);
     assert.equal(refusal.text.replace('unit:NULL', "unit:'day'"), success.text);
     assert.equal(refusal.expectedCode, 'ClientProgramInvalidInput');
   }
@@ -85,7 +86,7 @@ test('Calendar process reopen retains the original synthetic authorization inste
 test('Calendar receipt audit requires every refusal, exact same Run and all fresh-process values', () => {
   const {successes, refusals} = selectReleaseCalendarQueryCases();
   const quiet = {forbiddenProcesses:0,forbiddenFetches:0,sourceSecrets:0};
-  const count = acceptedRuns => ({acceptedRuns,sourceIo:0,sourceReads:0,sourceReadSessions:0});
+  const count = (acceptedRuns: number) => ({acceptedRuns,sourceIo:0,sourceReads:0,sourceReadSessions:0});
   for (const mode of ['local','https']) {
     const completed = successes.map((value,index) => ({name:value.name,
       ref:{independentRun:index},submissionRef:{independentSubmission:index},
@@ -103,8 +104,8 @@ test('Calendar receipt audit requires every refusal, exact same Run and all fres
           ref:structuredClone(value.ref),submissionRef:structuredClone(value.submissionRef),
           observedResults:structuredClone(value.observedResults),beforeAcceptedRuns:6,afterAcceptedRuns:6}))}};
     assert.equal(auditCalendarTransport(report).freshProcessReread,6);
-    for (const mutate of [
-      value=>{delete value.freshProcessReread;},
+    const mutations: ((value: typeof report) => void)[] = [
+      value=>{Reflect.deleteProperty(value, 'freshProcessReread');},
       value=>{value.freshProcessReread.completed.pop();},
       value=>{value.freshProcessReread.completed[0].ref.independentRun=99;},
       value=>{value.freshProcessReread.completed[0].observedResults.answer.rows=[];},
@@ -112,7 +113,8 @@ test('Calendar receipt audit requires every refusal, exact same Run and all fres
       value=>{value.freshProcessReread.providerObservation.forbiddenFetches=1;},
       value=>{value.completedRefusals[0].outcome.problem.code='unexpected';},
       value=>{value.completedRefusals[0].afterRefusal.acceptedRuns=7;},
-    ]) {
+    ];
+    for (const mutate of mutations) {
       const bad=structuredClone(report);mutate(bad);assert.throws(()=>auditCalendarTransport(bad));
     }
   }

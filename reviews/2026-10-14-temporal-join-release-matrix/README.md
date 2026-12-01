@@ -60,7 +60,7 @@ incomplete transport or reread to PASS.
 ## Preserved failures and the local execution repair
 
 The original fixture used unquoted reserved aliases `at` and `current`.
-`preimages/original-temporal-source-input.mjs` preserves those exact bytes.
+`preimages/original-temporal-source-input.json` preserves those exact bytes.
 Only their quoting changed; a Node control compares every other fixture field
 and every independent expected value to the original. Three parser controls
 retain both exact old refusal positions and the quoted positive input.
