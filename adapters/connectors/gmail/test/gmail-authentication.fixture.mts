@@ -8,9 +8,11 @@ import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {Agent, createServer} from 'node:https';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import type {IncomingMessage, ServerResponse} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import type {TestContext} from 'node:test';
 import * as common from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as gmail from '../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js';
-import * as google from '../../../../_build/js/release/build/connectors/google_service_account/host_node/host_node.js';
+
 import {runtimeCore} from '../../../host-common/runtime-core.mjs';
 import {canonicalJson, createLocalAuthorizationGate} from '../../../host-node/local-account-config.mjs';
 import {signRemoteCredentialGrant} from '../../../site-node/remote-credential-signature.mjs';
@@ -21,8 +23,17 @@ import {openHttpsCredentialBinding, closeHttpsCredentialBinding,
 import {createGmailLabelListReader, GMAIL_LABEL_LIST_OPERATION} from '../site/gmail-label-list-read.mjs';
 import {labelListReadLimits, labelListResponse, labelListRowOwner} from './gmail-label-list.fixture.mjs';
 
+type ReadOptions = Parameters<typeof createGmailLabelListReader>[0];
+type ExchangeOptions = Parameters<typeof exchangeHttpsCredentialAuthentication>[0];
+type HttpHook = (request: IncomingMessage, response: ServerResponse) => boolean | Promise<boolean>;
+type RecordedRequest = {path: string | undefined; method: string | undefined; body: Buffer;
+  authorization: string | undefined; contentType: string | undefined};
+const gmail = await import(new URL('../../../../_build/js/release/build/connectors/gmail/host_node/host_node.js',
+  import.meta.url).href) as ReadOptions['moon'];
+const google: unknown = await import(new URL('../../../../_build/js/release/build/connectors/google_service_account/host_node/host_node.js',
+  import.meta.url).href);
 const control = runtimeCore(common).remoteCredentialControl;
-const cid = value => `sha256:${value.repeat(64)}`;
+const cid = (value: string) => `sha256:${value.repeat(64)}`;
 const nativeConnect = Agent.prototype.createConnection;
 const mailbox = 'support+box@example.test';
 const oauthScopes = Object.freeze(['https://www.googleapis.com/auth/gmail.readonly']);
@@ -32,7 +43,7 @@ const signingLimits = Object.freeze({maxScopes: 4, maxScopeBytes: 1024,
 const responseLimits = Object.freeze({maxBytes: 4096, maxNodes: 64, maxDepth: 8,
   maxTokenBytes: 128, maxLifetimeSeconds: 3600, maxScopes: 4, maxScopeBytes: 1024});
 
-export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
+export async function gmailAuthenticationFixture(t: TestContext, {format = 'sql'}: {format?: string} = {}) {
   const parent = fileURLToPath(new URL('../../../../_build/gmail-authentication-fixtures/', import.meta.url));
   await mkdir(parent, {recursive: true});
   const root = await mkdtemp(join(parent, 'original-'));
@@ -49,9 +60,9 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
   ]);
   const token = 'LOCAL_ONLY_GMAIL_ACCESS_TOKEN';
   const state = {authRequests: 0, apiRequests: 0, materialResolutions: 0,
-    legacyResolutions: 0, bodyCharges: 0, rows: [], requests: [], errors: [],
+    legacyResolutions: 0, bodyCharges: 0, rows: [] as unknown[], requests: [] as RecordedRequest[], errors: [] as unknown[],
     authResponse: JSON.stringify({access_token: token, token_type: 'Bearer', expires_in: 60,
-      scope: oauthScopes[0]}), labels: labelListResponse(), onToken: undefined, onApi: undefined,
+      scope: oauthScopes[0]}), labels: labelListResponse(), onToken: undefined as HttpHook | undefined, onApi: undefined as HttpHook | undefined,
     now: Date.now(), materialCurrent: true};
   const issuedAt = Math.floor(state.now / 1000);
   const server = createServer({key, cert}, async (request, response) => {
@@ -70,11 +81,11 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
         const form = new URLSearchParams(body.toString('utf8'));
         assert.deepEqual([...form.keys()], ['grant_type', 'assertion']);
         assert.equal(form.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
-        const parts = form.get('assertion').split('.');
+        const parts = form.get('assertion')!.split('.');
         assert.equal(parts.length, 3);
         assert.equal(verify('RSA-SHA256', Buffer.from(`${parts[0]}.${parts[1]}`),
           nativeMaterial.publicKey, Buffer.from(parts[2], 'base64url')), true);
-        assert.deepEqual(JSON.parse(Buffer.from(parts[1], 'base64url')), {
+        assert.deepEqual(JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')), {
           iss: 'service@example.test', sub: mailbox, scope: oauthScopes[0],
           aud: 'https://oauth2.googleapis.com/token', iat: issuedAt, exp: issuedAt + 120,
         });
@@ -91,8 +102,8 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
       }
     } catch (error) {state.errors.push(error); response.destroy();}
   });
-  await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
-  const port = server.address().port;
+  await new Promise<void>((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
+  const port = (server.address() as AddressInfo).port;
   // Private child-process fixture route only. Product Host/path/TLS identity
   // stay fixed at Google; no live Google endpoint or DNS request is reached.
   Agent.prototype.createConnection = function(options, callback) {
@@ -115,10 +126,10 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
   const authScope = Object.freeze({...scope, resourceOrigin: 'https://oauth2.googleapis.com',
     operation: 'google:oauth:token'});
   const grant = control.prepare(scope), authGrant = control.prepare(authScope);
-  const sign = value => signRemoteCredentialGrant(value, control, {keyId: 'original', privateKey: authority.privateKey});
+  const sign = (value: unknown) => signRemoteCredentialGrant(value, control, {keyId: 'original', privateKey: authority.privateKey});
   journal.acceptGrant(sign(grant), control); journal.acceptGrant(sign(authGrant), control);
   const accountPath = join(root, 'account.json');
-  const writeAccount = outcome => writeFile(accountPath, canonicalJson({version: 'actql-execution-account-config/0.1',
+  const writeAccount = (outcome: 'allow' | 'deny') => writeFile(accountPath, canonicalJson({version: 'actql-execution-account-config/0.1',
     account_id: 'fixture', entries: [{entry_id: 'gmail-read', outcome, principal: {all: true},
       connection: {any_of: ['gmail:fixture']}, resource: {any_of: ['labels']},
       operation: {any_of: ['read']}, exclusions: []}]}));
@@ -140,13 +151,15 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
       keyGeneration: selected.keyGeneration, lifetimeSeconds: 120, signingLimits,
       tokenRuntime: google, responseLimits,
       resolveMaterial: async () => {state.materialResolutions++; return selected;},
-      assertCurrentMaterial: value => {
+      assertCurrentMaterial: (value: unknown) => {
         assert.equal(value, selected);
         if (!state.materialCurrent) throw Object.assign(new Error('OriginalMaterialRetired'), {code: 'OriginalMaterialRetired'});
       }}});
-  let row, parentClaim, material;
+  let row: Awaited<ReturnType<typeof labelListRowOwner>>;
+  let parentClaim: ReturnType<typeof journal.claim> | undefined;
+  let material: Awaited<ReturnType<typeof prepareHttpsCredentialAuthenticationMaterial>> | undefined;
   t.after(async () => {
-    const errors = [];
+    const errors: unknown[] = [];
     try {assert.equal(closeHttpsCredentialBinding(binding), 'closed');} catch (error) {errors.push(error);}
     try {row?.close();} catch (error) {errors.push(error);}
     try {journal.close();} catch (error) {errors.push(error);}
@@ -160,15 +173,15 @@ export async function gmailAuthenticationFixture(t, {format = 'sql'} = {}) {
   row = await labelListRowOwner(() => closeHttpsCredentialBinding(binding) === 'closed',
     '{"relation_keys":{"candidate_keys":[["id"]]}}', format, 'id, name, type');
   const authorization = Object.freeze({grant, scope, useId: 'original-labels'});
-  const options = {moon: gmail, mailbox, names: ['name'], initialAuthorization: authorization,
+  const options: ReadOptions = {moon: gmail, mailbox, names: ['name'], initialAuthorization: authorization,
     credential: {...credential, binding}, limits: labelListReadLimits, current,
     authorizationFor: () => authorization,
     chargeResponse: body => {state.bodyCharges++; return row.charge(body);},
-    consumePage: (rows, {charge}) => {row.page(rows, charge); state.rows.push(...rows);}};
+    consumePage: (rows, {charge}) => {row.page(rows, charge); state.rows.push(...rows as unknown[]);}};
   return {root, state, binding, row, journal, opens, scope, authScope, grant, authGrant, control, writeAccount,
-    reader: overrides => createGmailLabelListReader({...options, ...overrides}),
+    reader: (overrides?: Partial<ReadOptions>) => createGmailLabelListReader({...options, ...overrides}),
     parentClaim: () => parentClaim,
-    async authenticate(overrides = {}) {
+    async authenticate(overrides: Partial<ExchangeOptions> = {}) {
       await current();
       parentClaim ??= journal.claim(control.identity(grant), authorization.useId, BigInt(state.now), scope, control);
       material ??= await prepareHttpsCredentialAuthenticationMaterial({...credential, binding, scope, parentClaim,

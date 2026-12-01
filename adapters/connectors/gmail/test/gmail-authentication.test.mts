@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {gmailAuthenticationFixture} from './gmail-authentication.fixture.mjs';
 
+type ReadFailure = {code: string; cause: {code: string}};
+
 test('Gmail SQL and AQL capture consume the original authenticated parent use without exposing a token', async t => {
   for (const format of ['sql', 'aql']) {
     const f = await gmailAuthenticationFixture(t, {format});
@@ -23,8 +25,8 @@ test('Gmail SQL and AQL capture consume the original authenticated parent use wi
     f.row.finish(); assert.equal(f.row.captureCount(), 2);
     const records = f.journal.recover();
     assert.equal(records.length, 2);
-    assert.equal(records.find(x => x.useId === 'original-labels').useCid, originalParent.record.useCid);
-    assert.equal(records.find(x => x.useId === 'original-auth').useCid, auth.useCid);
+    assert.equal(records.find(x => x.useId === 'original-labels')!.useCid, originalParent!.record.useCid);
+    assert.equal(records.find(x => x.useId === 'original-auth')!.useCid, auth.useCid);
     assert.deepEqual(records.map(x => x.outcome), ['succeeded', 'succeeded']);
     assert.equal(f.state.apiRequests, 1); assert.equal(f.state.legacyResolutions, 0);
     assert.equal(reader.observe().cleanupConfirmed, false);
@@ -35,8 +37,8 @@ test('Gmail SQL and AQL capture consume the original authenticated parent use wi
 
 test('Gmail missing original authentication refuses before API claim or legacy token resolution', async t => {
   const f = await gmailAuthenticationFixture(t), reader = f.reader();
-  await assert.rejects(reader.read(), error => error.code === 'GmailLabelListReadFailed' &&
-    error.cause.code === 'RemoteCredentialAuthenticationUnavailable');
+  await assert.rejects(reader.read(), error => (error as ReadFailure).code === 'GmailLabelListReadFailed' &&
+    (error as ReadFailure).cause.code === 'RemoteCredentialAuthenticationUnavailable');
   assert.equal(f.journal.recover().length, 0);
   assert.equal(f.state.authRequests, 0); assert.equal(f.state.apiRequests, 0);
   assert.equal(f.state.materialResolutions, 0); assert.equal(f.state.legacyResolutions, 0);
@@ -49,11 +51,11 @@ test('Gmail authentication success grants no API right after current Account rev
   const reader = f.reader();
   // This gate retains its original admitted Account. A changed configuration
   // is refused by that Owner before any replacement decision is requested.
-  await assert.rejects(reader.read(), error => error.cause.code === 'AuthorizationCurrentAccountChanged');
+  await assert.rejects(reader.read(), error => (error as ReadFailure).cause.code === 'AuthorizationCurrentAccountChanged');
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 0);
   const records = f.journal.recover();
-  assert.equal(records.find(x => x.useId === 'original-auth').outcome, 'succeeded');
-  assert.equal(records.find(x => x.useId === 'original-labels').outcome, 'claimed');
+  assert.equal(records.find(x => x.useId === 'original-auth')!.outcome, 'succeeded');
+  assert.equal(records.find(x => x.useId === 'original-labels')!.outcome, 'claimed');
   assert.equal(f.state.legacyResolutions, 0); f.row.assertNoCapture();
 });
 
@@ -61,15 +63,15 @@ test('Gmail lost auth response retains its original Unknown and never refreshes 
   const f = await gmailAuthenticationFixture(t);
   f.state.onToken = request => {request.socket.destroy(); return true;};
   await assert.rejects(f.authenticate());
-  assert.equal(f.journal.recover().find(x => x.useId === 'original-auth').outcome, 'unknown');
+  assert.equal(f.journal.recover().find(x => x.useId === 'original-auth')!.outcome, 'unknown');
   const reopened = f.opens();
-  assert.equal(reopened.recover().find(x => x.useId === 'original-auth').outcome, 'unknown');
+  assert.equal(reopened.recover().find(x => x.useId === 'original-auth')!.outcome, 'unknown');
   reopened.close();
   await assert.rejects(f.authenticate(), {code: 'RemoteCredentialAuthenticationAlreadyClaimed'});
-  await assert.rejects(f.reader().read(), error => error.cause.code === 'RemoteCredentialAuthenticationUnavailable');
+  await assert.rejects(f.reader().read(), error => (error as ReadFailure).cause.code === 'RemoteCredentialAuthenticationUnavailable');
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 0);
   assert.equal(f.state.materialResolutions, 1); assert.equal(f.state.legacyResolutions, 0);
-  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels').outcome, 'claimed');
+  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels')!.outcome, 'claimed');
   f.row.assertNoCapture();
 });
 
@@ -77,10 +79,10 @@ test('Gmail authenticated request cannot replace its original parent use id', as
   const f = await gmailAuthenticationFixture(t);
   await f.authenticate();
   const reader = f.reader({authorizationFor: () => ({grant: f.grant, scope: f.scope, useId: 'replacement-parent'})});
-  await assert.rejects(reader.read(), error => error.cause.code === 'ForeignRemoteCredentialAuthenticationParent');
+  await assert.rejects(reader.read(), error => (error as ReadFailure).cause.code === 'ForeignRemoteCredentialAuthenticationParent');
   const records = f.journal.recover();
   assert.equal(records.length, 2);
-  assert.equal(records.find(x => x.useId === 'original-labels').outcome, 'claimed');
+  assert.equal(records.find(x => x.useId === 'original-labels')!.outcome, 'claimed');
   assert.equal(records.some(x => x.useId === 'replacement-parent'), false);
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 0);
   f.row.assertNoCapture();
@@ -89,20 +91,20 @@ test('Gmail authenticated request cannot replace its original parent use id', as
 test('Gmail expired private token cannot refresh or become a legacy secret', async t => {
   const f = await gmailAuthenticationFixture(t);
   await f.authenticate(); f.state.now += 61_000;
-  await assert.rejects(f.reader().read(), error => error.cause.code === 'RemoteCredentialAuthenticationMaterialExpired');
+  await assert.rejects(f.reader().read(), error => (error as ReadFailure).cause.code === 'RemoteCredentialAuthenticationMaterialExpired');
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 0);
   assert.equal(f.state.materialResolutions, 1); assert.equal(f.state.legacyResolutions, 0);
-  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels').outcome, 'claimed');
+  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels')!.outcome, 'claimed');
   f.row.assertNoCapture();
 });
 
 test('Gmail actual material retirement after auth refuses at the original physical current fence', async t => {
   const f = await gmailAuthenticationFixture(t);
   await f.authenticate(); f.state.materialCurrent = false;
-  await assert.rejects(f.reader().read(), error => error.cause.code === 'OriginalMaterialRetired');
+  await assert.rejects(f.reader().read(), error => (error as ReadFailure).cause.code === 'OriginalMaterialRetired');
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 0);
   assert.equal(f.state.materialResolutions, 1); assert.equal(f.state.legacyResolutions, 0);
-  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels').outcome, 'claimed');
+  assert.equal(f.journal.recover().find(x => x.useId === 'original-labels')!.outcome, 'claimed');
   f.row.assertNoCapture();
 });
 
@@ -114,15 +116,15 @@ test('Gmail lost authenticated label reply keeps the original API Unknown withou
   await assert.rejects(reader.read());
   const records = f.journal.recover();
   assert.equal(records.length, 2);
-  assert.equal(records.find(x => x.useId === 'original-auth').outcome, 'succeeded');
-  assert.equal(records.find(x => x.useId === 'original-labels').outcome, 'unknown');
+  assert.equal(records.find(x => x.useId === 'original-auth')!.outcome, 'succeeded');
+  assert.equal(records.find(x => x.useId === 'original-labels')!.outcome, 'unknown');
   const reopened = f.opens();
-  assert.equal(reopened.recover().find(x => x.useId === 'original-labels').outcome, 'unknown');
+  assert.equal(reopened.recover().find(x => x.useId === 'original-labels')!.outcome, 'unknown');
   reopened.close();
   await assert.rejects(reader.read(), {code: 'GmailLabelListReaderAlreadyStarted'});
   // The original physical Owner rejects an Unknown parent before it can
   // attempt another claim; no replay is promoted into a fresh API permit.
-  await assert.rejects(f.reader().read(), error => error.cause.code === 'InvalidRemoteCredentialAuthenticationParent');
+  await assert.rejects(f.reader().read(), error => (error as ReadFailure).cause.code === 'InvalidRemoteCredentialAuthenticationParent');
   assert.equal(f.state.authRequests, 1); assert.equal(f.state.apiRequests, 1);
   assert.equal(f.state.materialResolutions, 1); assert.equal(f.state.legacyResolutions, 0);
   f.row.assertNoCapture(); assert.equal(reader.observe().cleanupConfirmed, false);

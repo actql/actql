@@ -14,8 +14,10 @@ test('Gmail shared reader uses actual original Account Site and RowRun with sepa
   assert.ok(f.grants.every(value=>f.authorization.issued(value.options.decision)));
   assert.notEqual(f.grants[0].original.grant,f.grants[1].original.grant);
   const uses=f.observations.map(response=>f.site.credential.journal.inspect(response.useCid));
-  assert.notEqual(uses[0].grantCid,uses[1].grantCid);assert.equal(uses[1].grantCid,uses[2].grantCid);
-  assert.notEqual(uses[1].useId,uses[2].useId);assert.equal(uses[1].useOrdinal,1);assert.equal(uses[2].useOrdinal,2);
+  const [listUse, firstGet, secondGet] = uses;
+  assert.ok(listUse && firstGet && secondGet);
+  assert.notEqual(listUse.grantCid,firstGet.grantCid);assert.equal(firstGet.grantCid,secondGet.grantCid);
+  assert.notEqual(firstGet.useId,secondGet.useId);assert.equal(firstGet.useOrdinal,1);assert.equal(secondGet.useOrdinal,2);
   assert.equal(f.state.charges,3);f.row.finish();f.row.assertNoCapture();
   assert.equal(reader.observe().transportClosed,false);assert.equal(reader.observe().cleanupConfirmed,false);
   reader.requestStop();assert.equal(reader.observe().transportClosed,true);assert.equal(reader.observe().cleanupConfirmed,true);
