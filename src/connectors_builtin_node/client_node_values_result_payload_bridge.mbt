@@ -125,7 +125,8 @@ pub fn client_advance_node_values_result_payload(
       value.replay = Active(replay)
       Ok(None)
     }
-    ("next", Active(replay)) => replay.next().map_err(issue => Replay(issue))
+    // The physical file writer appends fragments of the original payload.
+    ("next", Active(replay)) => replay.next(batch=true).map_err(issue => Replay(issue))
     ("finish", Active(replay)) =>
       match replay.finish() {
         Ok(tail) => {
