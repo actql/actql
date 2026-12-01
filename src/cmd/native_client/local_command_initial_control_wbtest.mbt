@@ -163,7 +163,6 @@ test "Selected command preparation frontend does not acquire before covered oper
   for
     arguments in [
       ["original", "--mode", "remote", "check", "SELECT 1"],
-      ["original", "--mode", "local", "connect"],
       [
         "original",
         "--mode",
@@ -192,6 +191,11 @@ test "Selected command preparation frontend does not acquire before covered oper
     false,
   )
   assert_true(local_command_preparation_selected(control.matches.unwrap()))
+  let connect = parse_native_initial_arguments(
+    ["original", "--mode", "local", "connect"],
+    false,
+  )
+  assert_true(local_command_preparation_selected(connect.matches.unwrap()))
   // Saved status now has its own original Read route. Selection grants no
   // RunRead or physical acquisition; preserve an actually unsupported private
   // lookup above as the negative fixture rather than rejecting valid status.
