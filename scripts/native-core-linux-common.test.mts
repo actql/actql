@@ -23,7 +23,8 @@ type CoreJob = {
   'timeout-minutes': string;
 };
 type LinuxCommonOptions = NonNullable<Parameters<typeof runNativeCoreLinuxCommon>[0]>;
-type CompilerRecord = Parameters<typeof selectReviewedNativeCoreCases>[0]['records'][number];
+type SelectionRecord = Parameters<typeof selectReviewedNativeCoreCases>[0]['records'][number];
+type CompilerRecord = Omit<SelectionRecord, 'entry'> & {entry: [...SelectionRecord['entry']]};
 
 const workflow: {jobs: Record<string, CoreJob>} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 

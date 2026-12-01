@@ -12,7 +12,11 @@ import {nativeCoreHostedPartitions, nativeCoreLinuxCommonArguments} from './ci-c
 import {executeNativeCoreSourceRelease, nativeCoreSourceCompilerEnvironment,
   nativeCoreSourceReleaseSelection, runNativeCoreSourceRelease} from './native-core-source-release.mjs';
 
-type SourceInventory = Parameters<typeof nativeCoreSourceReleaseSelection>[0];
+type SelectionInventory = Parameters<typeof nativeCoreSourceReleaseSelection>[0];
+type SelectionRecord = SelectionInventory['records'][number];
+type SourceInventory = Omit<SelectionInventory, 'records'> & {
+  records: (Omit<SelectionRecord, 'entry'> & {entry: [...SelectionRecord['entry']]})[];
+};
 type SourceExecution = NonNullable<Parameters<typeof executeNativeCoreSourceRelease>[0]>;
 type WorkflowStep = {id: string; name: string; run?: string; env: NodeJS.ProcessEnv; if?: string;
   'continue-on-error'?: boolean; 'timeout-minutes': number; timeoutMinutes?: number};
