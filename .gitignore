@@ -6343,3 +6343,13 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/duckdb/node/test/matched-equivalent-pair.test.d.mts
 /proofs/relation-pipeline/extension.test.mjs
 /proofs/relation-pipeline/extension.test.d.mts
+/benchmarks/retained-results/equivalent-matrix-runner.mjs
+/benchmarks/retained-results/equivalent-matrix-runner.d.mts
+/benchmarks/retained-results/equivalent-matrix-runner.test.mjs
+/benchmarks/retained-results/equivalent-matrix-runner.test.d.mts
+/benchmarks/retained-results/native-direct-pair.mjs
+/benchmarks/retained-results/native-direct-pair.d.mts
+/benchmarks/retained-results/native-equivalent-admission.mjs
+/benchmarks/retained-results/native-equivalent-admission.d.mts
+/benchmarks/retained-results/run-equivalent-matrix.mjs
+/benchmarks/retained-results/run-equivalent-matrix.d.mts

@@ -13,10 +13,24 @@ import {admitNativeEquivalentPair} from './native-equivalent-admission.mjs';
 import {prepareNativeDirectProduct, executeNativeDirectProduct,
   admitNativeDirectProduct} from './native-direct-product.mjs';
 
+type Fixture = ReturnType<typeof retainedCase>;
+type Fresh = NonNullable<Parameters<typeof admitNativeEstimateProfile>[0]['profile']>;
+type Resident = NonNullable<Parameters<typeof admitNativeResidentEstimateProfile>[0]['profile']>;
+type Native = ReturnType<typeof admitNativeDirectProduct>;
+type Timing = {coldMs: number; warmMs: number; executionMs: number; cleanupMs: number};
+type Independent = NonNullable<Parameters<typeof admitNativeEquivalentPair>[0]['equivalent']> & Timing;
+type AdmittedResident = ReturnType<typeof admitNativeResidentEstimateProfile>;
+type AdmittedFresh = ReturnType<typeof admitNativeEstimateProfile>;
+type SelectionProfile = NonNullable<Parameters<typeof admitNativeEquivalentPair>[0]['selectionProfile']> &
+  {estimateSource?: string; trainingCaseId?: string};
+type PairOptions = {checkout: string; fixture: Fixture; database: string; directory: string; index?: number;
+  nativeRates?: string[]; localRates?: string[]; nativeEstimateProfile?: Fresh; nativeResidentEstimateProfile?: Resident;
+  artifactReadChunkBytes?: number; sourceReadOnly?: boolean};
+
 const exec = promisify(execFile);
 
-async function checkoutState(root) {
-  const git = async args => (await exec('git', args, {cwd: root})).stdout.trim();
+async function checkoutState(root: string) {
+  const git = async (args: string[]) => (await exec('git', args, {cwd: root})).stdout.trim();
   return {revision: await git(['rev-parse', 'HEAD']),
     dirty: Boolean(await git(['status', '--porcelain']))};
 }
@@ -27,14 +41,14 @@ async function checkoutState(root) {
 export async function runNativeDirectPair({checkout, fixture, database,
   directory, index = 0, nativeRates, localRates, nativeEstimateProfile,
   nativeResidentEstimateProfile, artifactReadChunkBytes = 1024 * 1024,
-  sourceReadOnly = true}) {
+  sourceReadOnly = true}: PairOptions) {
   assert(Number.isSafeInteger(index) && index >= 0, 'InvalidNativePairIndex');
   assert(!(nativeEstimateProfile && nativeResidentEstimateProfile), 'ConflictingNativeProfiles');
   assert(!(nativeEstimateProfile || nativeResidentEstimateProfile) || !nativeRates && !localRates,
     'NativePairConflictingRates');
   const root = resolve(checkout);
   assert([64 * 1024, 1024 * 1024].includes(artifactReadChunkBytes), 'InvalidArtifactReadChunkBytes');
-  const fileHash = path => sha256File(path, artifactReadChunkBytes);
+  const fileHash = (path: string) => sha256File(path, artifactReadChunkBytes);
   const initial = await checkoutState(root);
   assert.equal(initial.dirty, false, 'NativePairRequiresCleanCheckout');
   const artifactDigest = await releaseArtifactDigest(root, artifactReadChunkBytes);
@@ -47,8 +61,9 @@ export async function runNativeDirectPair({checkout, fixture, database,
     fixture.program())).digest('hex');
   const nativeRoot = join(directory, `native-${index}`);
   const independentRoot = join(directory, `independent-${index}`);
-  const samples = {};
-  let admittedProfile;
+  const samples: {native?: Timing & {cycleMs: number; product: Native};
+    independent?: Timing & {cycleMs: number; report: Independent}} = {};
+  let admittedProfile: AdmittedResident | AdmittedFresh | undefined;
   const profileAdmissionStart = performance.now();
   if (nativeResidentEstimateProfile) admittedProfile = admitNativeResidentEstimateProfile({
     profile: nativeResidentEstimateProfile, trainingFixture: retainedCase(fixture.workload, fixture.layout, 1000),
@@ -87,20 +102,20 @@ export async function runNativeDirectPair({checkout, fixture, database,
           });
         }
         if (nativeResidentEstimateProfile) assert.equal(`sha256:${await fileHash(invocation.binary)}`,
-          admittedProfile.binaryDigest, 'NativePairQualifiedBinaryChanged');
+          (admittedProfile as AdmittedResident).binaryDigest, 'NativePairQualifiedBinaryChanged');
         const execution = await executeNativeDirectProduct(invocation,
           {root, timeoutMs: fixture.limits.timeoutMs});
         const cycleMs = performance.now() - started;
         const product = admitNativeDirectProduct(fixture, invocation, execution);
         if (nativeResidentEstimateProfile) {
           assert.deepEqual(product.ownerCorrespondence.observations.choices.map(choice =>
-            choice.resident ? 'resident' : choice.name), admittedProfile.selected,
+            choice.resident ? 'resident' : choice.name), (admittedProfile as AdmittedResident).selected,
           'NativePairMeasuredRealizationChanged');
-          assertNativeMeasuredOffers(product.ownerCorrespondence, admittedProfile.rates,
-            admittedProfile.residentEstimates);
+          assertNativeMeasuredOffers(product.ownerCorrespondence, (admittedProfile as AdmittedResident).rates,
+            (admittedProfile as AdmittedResident).residentEstimates);
         } else if (admittedProfile) {
           assert.deepEqual(product.selected,
-            nativeEstimateProfile.ordinary.selected,
+            nativeEstimateProfile!.ordinary.selected,
           'NativePairOrdinarySelectionChanged');
         }
         samples.native = {cycleMs, coldMs: cycleMs - product.cleanupMs,
@@ -116,7 +131,7 @@ export async function runNativeDirectPair({checkout, fixture, database,
           {cwd: root, timeout: fixture.limits.timeoutMs,
             maxBuffer: 16 * 1024 * 1024});
         const cycleMs = performance.now() - started;
-        const report = JSON.parse(stdout.trim().split('\n').at(-1));
+        const report: Independent = JSON.parse(stdout.trim().split('\n').at(-1)!);
         assert.equal(report.status, 'diagnostic-completed');
         samples.independent = {cycleMs,
           coldMs: cycleMs - report.cleanupMs,
@@ -130,10 +145,10 @@ export async function runNativeDirectPair({checkout, fixture, database,
       assert.equal(await releaseArtifactDigest(root, artifactReadChunkBytes), artifactDigest,
         'NativePairReleaseArtifactsChanged');
     }
-    const native = samples.native.product;
-    const independent = samples.independent.report;
+    const native = samples.native!.product;
+    const independent = samples.independent!.report;
     const identityEqual = native.record.rows_cid ===
-      independent.stages.at(-1).cid;
+      independent.stages.at(-1)!.cid;
     const metadataEqual = isDeepStrictEqual(
       native.acquisitionEvidenceMetadata,
       independent.acquisitionEvidenceMetadata);
@@ -143,7 +158,7 @@ export async function runNativeDirectPair({checkout, fixture, database,
     const stageContentsEqual = isDeepStrictEqual(
       native.taskHoldings.map(value => [value.rowsCid, value.bytes]),
       independent.stages.slice(1).map(value => [value.cid, value.bytes]));
-    const selectionProfile = admittedProfile ? {
+    const selectionProfile: SelectionProfile = admittedProfile ? {
       admitted: true, estimateSource: admittedProfile.estimateSource,
       trainingCaseId: admittedProfile.trainingCaseId,
       targetCaseId: admittedProfile.targetCaseId,
@@ -161,16 +176,16 @@ export async function runNativeDirectPair({checkout, fixture, database,
         ? retainedLabel : equivalentLabel),
       samples: {
         [equivalentLabel]: {status: 'diagnostic-completed',
-          coldMs: samples.independent.coldMs,
-          warmMs: samples.independent.warmMs,
-          executionMs: samples.independent.executionMs,
-          cleanupMs: samples.independent.cleanupMs},
+          coldMs: samples.independent!.coldMs,
+          warmMs: samples.independent!.warmMs,
+          executionMs: samples.independent!.executionMs,
+          cleanupMs: samples.independent!.cleanupMs},
         [retainedLabel]: {status: 'completed',
           acceptanceEligible: nativeObligationAdmission?.accepted === true,
-          coldMs: samples.native.coldMs,
-          warmMs: samples.native.warmMs,
-          executionMs: samples.native.executionMs,
-          cleanupMs: samples.native.cleanupMs},
+          coldMs: samples.native!.coldMs,
+          warmMs: samples.native!.warmMs,
+          executionMs: samples.native!.executionMs,
+          cleanupMs: samples.native!.cleanupMs},
       },
       status: identityEqual && metadataEqual && stageRowsEqual &&
         stageContentsEqual
@@ -188,10 +203,10 @@ export async function runNativeDirectPair({checkout, fixture, database,
         coldBoundary: 'parent spawn through child exit minus child cleanup',
         executionBoundary: 'leg-owned setup through completed holdings',
         cleanupBoundary: 'leg-owned confirmed release interval'},
-      native: {coldMs: samples.native.coldMs,
-        warmMs: samples.native.warmMs,
-        executionMs: samples.native.executionMs,
-        cleanupMs: samples.native.cleanupMs,
+      native: {coldMs: samples.native!.coldMs,
+        warmMs: samples.native!.warmMs,
+        executionMs: samples.native!.executionMs,
+        cleanupMs: samples.native!.cleanupMs,
         selected: native.selected,
         host: 'native',
         acquisitionChoice: native.acquisitionChoice,
@@ -206,10 +221,10 @@ export async function runNativeDirectPair({checkout, fixture, database,
       residentProfileAdmissionMs,
       artifactReadChunkBytes,
       nativeObligationAdmission,
-      independent: {coldMs: samples.independent.coldMs,
-        warmMs: samples.independent.warmMs,
-        executionMs: samples.independent.executionMs,
-        cleanupMs: samples.independent.cleanupMs},
+      independent: {coldMs: samples.independent!.coldMs,
+        warmMs: samples.independent!.warmMs,
+        executionMs: samples.independent!.executionMs,
+        cleanupMs: samples.independent!.cleanupMs},
       identityEqual, metadataEqual, stageRowsEqual, stageContentsEqual};
   } finally {
     await rm(nativeRoot, {recursive: true, force: true});

@@ -5,14 +5,29 @@
 import assert from 'node:assert/strict';
 import {isDeepStrictEqual} from 'node:util';
 import {workloads} from './fixtures.mjs';
+import type {retainedCase} from './fixtures.mjs';
+import type {admitNativeDirectProduct} from './native-direct-product.mjs';
 
-const integer = (value, label) => {
+type Native = ReturnType<typeof admitNativeDirectProduct>;
+type WorkloadCardinalities = {a: number; b: number; join?: number; count?: number; c?: number};
+type Ledger = Readonly<Record<string, number | string | bigint>>;
+type Equivalent = {status: string; comparator: string; caseId: string; missing: readonly string[]; validationRows: number;
+  capacity: {conformance: string; execution: {admittedBytes: number; limitBytes: number};
+    independentRetention: {fileReservedBytes: number; limitBytes: number}};
+  stages: {rows: number; cid: string; bytes: number}[];
+  holding: {holdings: number; cleanupPending: boolean; activeReaders: number};
+  acquisitionEvidenceMetadata: Native['acquisitionEvidenceMetadata']; validationCid: string;
+  releasedRetentionLedger: Ledger; releasedExecutionLedger: Ledger};
+type PairInput = {fixture?: ReturnType<typeof retainedCase>; native?: Native; equivalent?: Equivalent;
+  selectionProfile?: {admitted: boolean; targetCaseId?: string}};
+
+const integer = (value: number, label: string) => {
   assert(Number.isSafeInteger(value) && value >= 0,
     `InvalidNativeEquivalentQuantity:${label}`);
   return value;
 };
 
-const released = (ledger, label) => {
+const released = (ledger: Ledger, label: string) => {
   assert(ledger, `MissingNativeEquivalentLedger:${label}`);
   for (const field of ['uncertain_transfer_bytes', 'reserved_transfer_bytes',
     'held_bytes', 'reserved_retention_bytes', 'reserved_execution_bytes']) {
@@ -22,7 +37,7 @@ const released = (ledger, label) => {
 };
 
 export function admitNativeEquivalentPair({fixture, native, equivalent,
-  selectionProfile}) {
+  selectionProfile}: PairInput) {
   assert(fixture && native && equivalent && selectionProfile?.admitted === true,
     'IncompleteNativeEquivalentPair');
   assert.equal(selectionProfile.targetCaseId, fixture.id);
@@ -39,9 +54,9 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
     equivalent.capacity.independentRetention.limitBytes);
   const rows = fixture.workload === workloads[1]
     ? [fixture.cardinalities.a, fixture.cardinalities.b,
-        fixture.cardinalities.join, fixture.cardinalities.count]
+        (fixture.cardinalities as WorkloadCardinalities).join, (fixture.cardinalities as WorkloadCardinalities).count]
     : [fixture.cardinalities.a, fixture.cardinalities.b,
-        fixture.cardinalities.c];
+        (fixture.cardinalities as WorkloadCardinalities).c];
   const stages = equivalent.stages.slice(1);
   assert.equal(equivalent.stages.length, rows.length + 1);
   assert.equal(equivalent.holding.holdings, rows.length + 1);
@@ -51,7 +66,7 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
     [holding.rowsCid, holding.bytes]),
   stages.map(stage => [stage.cid, stage.bytes]));
   assert.equal(native.record.rows_cid, fixture.identity().rowsCid);
-  assert.equal(stages.at(-1).cid, native.record.rows_cid);
+  assert.equal(stages.at(-1)!.cid, native.record.rows_cid);
   assert(isDeepStrictEqual(native.acquisitionEvidenceMetadata,
     equivalent.acquisitionEvidenceMetadata),
   'NativeEquivalentAcquisitionEvidenceMismatch');
@@ -64,7 +79,7 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
   const acquisition = native.record.acquisition;
   assert.equal(acquisition.comparison_rows, fixture.cardinalities.source);
   for (const field of ['guard_work', 'guard_bytes', 'guard_nodes',
-    'comparison_work', 'comparison_bytes', 'comparison_nodes']) {
+    'comparison_work', 'comparison_bytes', 'comparison_nodes'] as const) {
     integer(acquisition[field], `acquisition.${field}`);
   }
   assert(acquisition.guard_work > 0 && acquisition.comparison_work > 0);
@@ -73,7 +88,7 @@ export function admitNativeEquivalentPair({fixture, native, equivalent,
   for (const usage of native.taskUsages) {
     for (const field of ['measurementWork', 'measurementBytes',
       'measurementNodes', 'comparisonWork', 'comparisonBytes',
-      'comparisonNodes']) integer(usage[field], `task.${field}`);
+      'comparisonNodes'] as const) integer(usage[field], `task.${field}`);
     // A bounded Local task reports provider work only; a DuckDB task reports
     // its input-plus-output value measurement and comparison work.
     assert(usage.measurementScope === 'provider-work'
