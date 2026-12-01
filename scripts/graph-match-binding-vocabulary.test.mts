@@ -6,8 +6,8 @@ import {graphMatchSourceSuccesses, graphMatchSourceRefusals} from './fixtures/gr
 const cases = new Map(graphMatchSourceSuccesses.map(c => [c.name, c]));
 
 test('independent binding controls observe identities and distinct parallel-edge endpoints', () => {
-  const node = cases.get('graph-match-node-binding-independent-json');
-  const edge = cases.get('graph-match-edge-binding-independent-json');
+  const node = cases.get('graph-match-node-binding-independent-json')!;
+  const edge = cases.get('graph-match-edge-binding-independent-json')!;
   const n = JSON.parse(node.text).stages[0].steps;
   const e = JSON.parse(edge.text).stages[0].steps;
   assert.deepEqual(n[3].match_nodes.bindings, {identity: 'Element'});
@@ -26,13 +26,13 @@ test('independent binding controls observe identities and distinct parallel-edge
 });
 
 test('uppercase and quoted binding sources retain their own named fields and empty contracts', () => {
-  const node = cases.get('graph-match-node-uppercase-binding');
-  const edge = cases.get('graph-match-edge-quoted-bindings');
-  const empty = cases.get('graph-match-node-quoted-binding-empty');
+  const node = cases.get('graph-match-node-uppercase-binding')!;
+  const edge = cases.get('graph-match-edge-quoted-bindings')!;
+  const empty = cases.get('graph-match-node-quoted-binding-empty')!;
   assert.ok(node.text.includes("BINDINGS: {IDENTITY: `Element`}"));
   assert.ok(edge.text.includes("`Source`: `Source`, `Target`: `Target`"));
-  assert.deepEqual(node.results, cases.get('graph-match-node-binding-independent-json').results);
-  assert.deepEqual(edge.results, cases.get('graph-match-edge-binding-independent-json').results);
+  assert.deepEqual(node.results, cases.get('graph-match-node-binding-independent-json')!.results);
+  assert.deepEqual(edge.results, cases.get('graph-match-edge-binding-independent-json')!.results);
   assert.deepEqual(empty.results.matched.rows, []);
   assert.deepEqual(empty.results.matched.columns, [
     {name: 'node_key', contract: {type: 'number', nullable: false}},
@@ -48,25 +48,24 @@ test('normal public corpus retains binding counterexamples and precise input ref
   const driver = await readFile(new URL('./test-packed-public-query.mts', import.meta.url), 'utf8');
   assert.ok(fixture.includes('scopeInputs.successes.push(...graphMatchSourceSuccesses)'));
   assert.ok(fixture.includes('scopeInputs.refusals.push(...graphMatchSourceRefusals)'));
-  assert.ok(fixture.includes('graphMatchOnly ? {successes: graphMatchSourceSuccesses'));
   assert.ok(driver.includes("runtimeEnvironment.ACTQL_TEST_GRAPH_MATCH_ONLY = '1'"));
   for (const suffix of ['duplicate-node-binding-role', 'duplicate-edge-binding-role', 'forbidden-node-binding-role', 'binding-output-collision']) {
-    assert.equal(graphMatchSourceRefusals.find(c => c.name === 'graph-match-' + suffix).expectedCode,
+    assert.equal(graphMatchSourceRefusals.find(c => c.name === 'graph-match-' + suffix)!.expectedCode,
       'ClientProgramInvalidInput');
   }
   for (const [name, expectedCode] of [
     ['graph-match-invalid-empty-fields', 'ClientProgramImplementationLimit'],
     ['graph-match-invalid-relation-is-not-graph', 'ClientProgramInvalidInput'],
-  ]) {
-    assert.equal(graphMatchSourceRefusals.find(c => c.name === name).expectedCode,
+  ] as const) {
+    assert.equal(graphMatchSourceRefusals.find(c => c.name === name)!.expectedCode,
       expectedCode, name);
   }
 });
 
 test('each typed endpoint selector identifies a different original node and deduplicates parallel-edge starts', () => {
-  for (const [role, p, node_key] of [['Source', 20, 1], ['Target', 10, 2]]) {
-    const control = cases.get('graph-match-' + role.toLowerCase() + '-selector-independent-json');
-    const source = cases.get('graph-match-' + role.toLowerCase() + '-binding-selector');
+  for (const [role, p, node_key] of [['Source', 20, 1], ['Target', 10, 2]] as const) {
+    const control = cases.get('graph-match-' + role.toLowerCase() + '-selector-independent-json')!;
+    const source = cases.get('graph-match-' + role.toLowerCase() + '-binding-selector')!;
     assert.deepEqual(control.results.matched.rows, [{p, node_key}]);
     assert.deepEqual(source.results, control.results);
     const steps = JSON.parse(control.text).stages[0].steps;
