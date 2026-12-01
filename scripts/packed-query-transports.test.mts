@@ -7,29 +7,56 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
 import {createTransportOwner, requireCompleteInventory, sourceFixturePaths, observePackedSubmissionCause,
   runSubmissionCauseObserver, createPackedHostFailureDiagnostics, collectPackedFailureData, selectAcceptanceTimeout}
   from './fixtures/packed-query-transport-owner.mjs';
 import {encodeRetainedFixture} from './fixtures/retained-fixture-values.mjs';
 import {publicQueryResultOracles} from './fixtures/public-query-input.mjs';
 
+type SyntaxNode = import('acorn').Node & {
+  name: string; value: unknown; operator: string; id: SyntaxNode; key: SyntaxNode;
+  object: SyntaxNode; property: SyntaxNode; right: SyntaxNode; left: SyntaxNode;
+  callee: SyntaxNode; init: SyntaxNode; test: SyntaxNode; argument: SyntaxNode;
+  params: SyntaxNode[]; arguments: SyntaxNode[]; declarations: SyntaxNode[];
+  properties: SyntaxNode[]; elements: SyntaxNode[];
+  body: SyntaxNode[] & {body: SyntaxNode[]};
+};
+type QueryCase = {name: string; expected: readonly unknown[]; columns: Parameters<typeof publicQueryResultOracles>[0]['columns']};
+type QueryInput = {successes: readonly QueryCase[]};
+type HostOptions = {directory?: string; authorization?: Authorization;
+  hostCapacityPolicy?: object; authenticate?(credentials: string): string | undefined};
+type ConnectionOptions = {mode: string; installation: {directory: string;sourceProfilePath: string;
+  hostCapacityPolicy?: object; authorization?: Authorization}; endpoint?: string; authorization?: Authorization};
+type QueryInvocation = {options: ConnectionOptions; input: QueryInput};
+type Authorization = {accountConfiguration: string; hostKey?: object; reviewers?: readonly object[]; faultInjection?: unknown};
+type Cohort = {mode: string; directory: string; authorization?: Authorization; expectedSampleNames?: string[]};
+type AccountEntry = {principal: object; connection: object; resource: object; operation: object};
+type FixtureMessage = {kind: string; types?: readonly object[]};
+type FixtureSession = EventEmitter & {connectToMainThread(): void; disconnect(): void;
+  post(method: string, parameters: unknown, callback: (error: Error|null, value: object) => void): void};
+type FixturePort = EventEmitter & {postMessage(value: FixtureMessage): void; close(): void};
+type ObserverInput = Parameters<typeof runSubmissionCauseObserver>[0];
+type OriginalWorkerData = Pick<ObserverInput['workerData'], 'url'|'frame'|'lineNumber'|'sha256'>;
+type FixtureObserver = (ports: {session: FixtureSession; parentPort: FixturePort; workerData: OriginalWorkerData}) => ReturnType<typeof runSubmissionCauseObserver>;
+type LaunchArguments = [command: string, args: string[], directoryOrOptions: string | {cwd: string;env: NodeJS.ProcessEnv;timeout: number},
+  environment?: NodeJS.ProcessEnv, timeout?: number];
 const helper = new URL('./fixtures/packed-query-transport-owner.mjs', import.meta.url).href;
-const command = (name, source) => ({name, args: ['--input-type=module', '-e', source]});
+const command = (name: string, source: string) => ({name, args: ['--input-type=module', '-e', source]});
 
-async function fixtureSyntax(path) {
+async function fixtureSyntax(path: string) {
   const {parse} = await import('acorn');
   const source = await readFile(new URL(path, import.meta.url), 'utf8');
-  const nodes = [];
-  const visit = node => {
+  const nodes: SyntaxNode[] = [];
+  const visit = (node: SyntaxNode | null | undefined) => {
     if (node === null || typeof node !== 'object') return;
     if (typeof node.type === 'string') nodes.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
     }
   };
-  visit(parse(source, {sourceType: 'module', ecmaVersion: 'latest'}));
+  visit(parse(source, {sourceType: 'module', ecmaVersion: 'latest'}) as unknown as SyntaxNode);
   return {source, nodes};
 }
 
@@ -47,23 +74,23 @@ test('partitioned public check observes the same original directory as its HTTP 
     node.callee.name === 'exercisePublicCheck');
   assert.equal(calls.length, 2, 'both original public check entrances remain selected');
   const remote = calls.find(node => node.arguments[0].name === 'options');
-  assert.equal(remote.arguments[1]?.name, 'directory');
+  assert.equal(remote!.arguments[1]?.name, 'directory');
   const local = calls.find(node => node !== remote);
-  assert.equal(local.arguments[1]?.name, 'localDirectory');
+  assert.equal(local!.arguments[1]?.name, 'localDirectory');
   const loop = nodes.filter(node => node.type === 'ForOfStatement' &&
-    node.start < remote.start && node.end > remote.end)
+    node.start < remote!.start && node.end > remote!.end)
     .sort((a, b) => (a.end - a.start) - (b.end - b.start))[0];
   const directory = loop.body.body.flatMap(node => node.declarations ?? [])
     .find(node => node.id.name === 'directory');
-  assert.equal(directory.init.callee.name, 'cohortDirectory');
-  assert.equal(directory.init.arguments[0].name, 'remoteDirectory');
-  assert.equal(directory.init.arguments[1].object.name, 'cohortIndexes');
-  assert.equal(directory.init.arguments[1].property.name, 'index');
+  assert.equal(directory!.init.callee.name, 'cohortDirectory');
+  assert.equal(directory!.init.arguments[0].name, 'remoteDirectory');
+  assert.equal(directory!.init.arguments[1].object.name, 'cohortIndexes');
+  assert.equal(directory!.init.arguments[1].property.name, 'index');
   const hosts = nodes.filter(node => node.start > loop.start && node.end < loop.end &&
     node.type === 'CallExpression' && node.callee.name === 'openInstalledRemoteHttpHost');
   assert.equal(hosts.length, 1);
-  assert.equal(hosts[0].arguments[0].properties.find(node => node.key.name === 'directory')
-    .value.name, 'directory', 'check observation cannot select an unopened base-root Journal');
+  assert.equal((hosts[0].arguments[0].properties.find(node => node.key.name === 'directory')!
+    .value as SyntaxNode).name, 'directory', 'check observation cannot select an unopened base-root Journal');
 });
 
 for (const [name, expression] of Object.entries({
@@ -76,15 +103,15 @@ for (const [name, expression] of Object.entries({
   const input = JSON.parse(plannerSelectionProgram(vector.filter));
   const environment = JSON.parse(await readFile(new URL('../adapters/host-node/fixtures/two-source/left.environment.json', import.meta.url), 'utf8'));
   const aoa = JSON.parse(await readFile(new URL('../spec/contracts/actql-aoa.json', import.meta.url), 'utf8'));
-  const canonical = value => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' :
+  const canonical = (value: unknown): string => Array.isArray(value) ? '[' + value.map(canonical).join(',') + ']' :
     value !== null && typeof value === 'object' ? '{' + Object.keys(value).sort().map(key =>
-      JSON.stringify(key) + ':' + canonical(value[key])).join(',') + '}' : JSON.stringify(value);
-  const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+      JSON.stringify(key) + ':' + canonical((value as Record<string, unknown>)[key])).join(',') + '}' : JSON.stringify(value);
+  const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
   const common = {binding_references: [], bindings: {}, expression_contract_cid: aoa.expression_contract_cid,
     parameter_references: [], parameters: {}};
-  const stages = input.stages.map((stage, index) => ({...common,
+  const stages = input.stages.map((stage: {inputs: object; results: object; steps: readonly object[]}, index: number) => ({...common,
     local_body: {effects: {}, inputs: stage.inputs, results: stage.results,
-      steps: stage.steps.map((step, ordinal) => index === 0 && ordinal === 0 ? {...step, filter: expression} : step)},
+      steps: stage.steps.map((step: object, ordinal: number) => index === 0 && ordinal === 0 ? {...step, filter: expression} : step)},
     version: 'actql-stage-semantics/0.1'}));
   assert.deepEqual(vector.expression, expression);
   assert.deepEqual(vector.stageSemantics, stages);
@@ -97,7 +124,7 @@ for (const [name, expression] of Object.entries({
   const definition = {id: input.id, program_semantics_cid: cid(semantics), version: 'actql-program-definition/0.1'};
   assert.deepEqual(vector.programDefinition, definition);
   const view = environment.source_views[0];
-  const schema = environment.connector_catalogs[0].contracts.find(contract => contract.cid === view.output.schema.cid).body.fields;
+  const schema = environment.connector_catalogs[0].contracts.find((contract: {cid: string;body: object}) => contract.cid === view.output.schema.cid).body.fields;
   const requirement = {filter: {expression_cid: cid(expression), occurrence: '/steps/0/filter'},
     input_contract_cid: cid(schema), logical_guards: {max_rows: 100, max_value_bytes: 10000},
     output_contract_cid: cid({id: schema.id}),
@@ -109,7 +136,7 @@ for (const [name, expression] of Object.entries({
     source_validation: {fields: Object.keys(schema).sort(), scope: 'selected_scan'}, version: 'actql-query-acquisition/0.1'};
   assert.deepEqual(vector.requirement, requirement);
   assert.equal(vector.cid, cid(requirement));
-  assert.equal(plannerSelectionRequirementCids[name], vector.cid,
+  assert.equal(plannerSelectionRequirementCids[name as keyof typeof plannerSelectionRequirementCids], vector.cid,
     'installation estimates must bind this complete original requirement, never a historical hash');
 });
 
@@ -117,16 +144,16 @@ test('public query HTTPS observation selects only its original operator and auth
   const {parse} = await import('acorn');
   const source = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations = [];
-  const visit = node => {
+  const declarations: SyntaxNode[] = [];
+  const visit = (node: SyntaxNode | null | undefined) => {
     if (node === null || typeof node !== 'object') return;
     if (node.type === 'FunctionDeclaration' && node.id.name === 'createPublicQueryHttpAuthorization') declarations.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
     }
   };
-  visit(syntax);
+  visit(syntax as unknown as SyntaxNode);
   assert.equal(declarations.length, 1);
   const declaration = declarations[0];
   const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
@@ -154,35 +181,35 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
   const {parse} = await import('acorn');
   const source = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const nodes = [];
-  const visit = node => {
+  const nodes: SyntaxNode[] = [];
+  const visit = (node: SyntaxNode | null | undefined) => {
     if (node === null || typeof node !== 'object') return;
     if (typeof node.type === 'string') nodes.push(node);
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
     }
   };
-  visit(syntax);
-  const declaration = name => nodes.find(node =>
+  visit(syntax as unknown as SyntaxNode);
+  const declaration = (name: string) => nodes.find(node =>
     node.type === 'FunctionDeclaration' && node.id.name === name);
   const policy = declaration('createPublicQueryHttpAuthorization');
   const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${source.slice(policy.start, policy.end)});`)(
+    `return (${source.slice(policy!.start, policy!.end)});`)(
       () => ({username: 'exact-operator'}), JSON.stringify, publicQueryResultOracles);
   const entry = declaration('exerciseExactPhysicalTargets');
-  const targets = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'exactTargetPairs').init;
+  const targets = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'exactTargetPairs')!.init;
   const exactTargetPairs = Function(`return (${source.slice(targets.start, targets.end)});`)();
-  const files = new Map(), installed = new Map(), opened = [], calls = [];
+  const files = new Map(), installed = new Map(), opened: HostOptions[] = [], calls: QueryInvocation[] = [];
   let hostCloses = 0, serverCloses = 0;
   const baseProfile = {original: 'source-profile'};
   const ports = {
     assert, exactTargetPairs, sourceProfilePath: 'source.json', hostCapacityPolicy: {original: 'capacity'},
-    resolve: path => path,
-    async readFile(path) {return path === 'source.json' ? JSON.stringify(baseProfile) : 'fixture-TLS';},
-    async writeFile(path, bytes) {files.set(path, JSON.parse(bytes));},
+    resolve: (path: string) => path,
+    async readFile(path: string) {return path === 'source.json' ? JSON.stringify(baseProfile) : 'fixture-TLS';},
+    async writeFile(path: string, bytes: string) {files.set(path, JSON.parse(bytes));},
     observe: () => () => ({original: 'no-provider-I/O'}),
-    async connect(options) {
+    async connect(options: ConnectionOptions) {
       const {directory, sourceProfilePath} = options.installation;
       const profile = files.get(sourceProfilePath), original = installed.get(directory);
       if (original !== undefined && (profile.schema !== original.profile.schema || profile.table !== original.profile.table)) {
@@ -194,7 +221,7 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
       return {async close() {if (--entry.leases === 0) installed.delete(directory);}};
     },
     createPublicQueryHttpAuthorization: create,
-    async exercisePublicQueryInput(_connect, options, input) {
+    async exercisePublicQueryInput(_connect: unknown, options: ConnectionOptions, input: QueryInput) {
       calls.push({options, input});
       if (options.mode === 'local') {
         const client = await ports.connect(options);
@@ -202,29 +229,29 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
         return;
       }
       const host = opened.at(-1);
-      assert.ok(host.authorization, 'the actual exact-target HTTP Host must receive its operator policy');
-      const account = JSON.parse(host.authorization.accountConfiguration);
+      assert.ok(host!.authorization, 'the actual exact-target HTTP Host must receive its operator policy');
+      const account = JSON.parse(host!.authorization.accountConfiguration);
       assert.deepEqual(account, JSON.parse(create({successes: input.successes}).accountConfiguration));
       assert.deepEqual(account.entries[0].resource, {any_of: ['result/main', 'run']});
       assert.deepEqual(account.entries[0].principal, {any_of: ['exact-operator']});
       assert.deepEqual(account.entries[0].connection, {any_of: ['actql-remote-host']});
       assert.deepEqual(account.entries[0].operation, {any_of: ['read']});
-      assert.equal(host.authenticate('Bearer fixture-token'), 'exact-operator');
-      assert.equal(host.authenticate('Bearer other-token'), undefined);
+      assert.equal(host!.authenticate!('Bearer fixture-token'), 'exact-operator');
+      assert.equal(host!.authenticate!('Bearer other-token'), undefined);
     },
-    async openInstalledRemoteHttpHost(options) {
+    async openInstalledRemoteHttpHost(options: HostOptions) {
       opened.push(options);
       return {handler() {}, async close() {hostCloses++;}};
     },
     createServer() {
-      return {listen(_port, _host, callback) {callback();}, address() {return {port: 443};},
-        closeAllConnections() {}, close(callback) {serverCloses++; callback();}};
+      return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
+        closeAllConnections() {}, close(callback: () => void) {serverCloses++; callback();}};
     },
     userInfo: () => ({username: 'exact-operator'}),
   };
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
   await AsyncFunction(...Object.keys(ports),
-    `return (${source.slice(entry.start, entry.end)})();`)(...Object.values(ports));
+    `return (${source.slice(entry!.start, entry!.end)})();`)(...Object.values(ports));
   assert.equal(opened.length, 4);
   assert.equal(hostCloses, 4);
   assert.equal(serverCloses, 4);
@@ -240,19 +267,19 @@ test('exact physical HTTPS targets forward only their authored Run and Result ob
 
 test('packed two-source observations retain the same scoped policy as their source registration', async () => {
   const {parse} = await import('acorn');
-  const accountFrom = async path => {
+  const accountFrom = async (path: string) => {
     const source = await readFile(new URL(path, import.meta.url), 'utf8');
     const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-    const accounts = [];
-    const visit = node => {
+    const accounts: SyntaxNode[] = [];
+    const visit = (node: SyntaxNode | null | undefined) => {
       if (node === null || typeof node !== 'object') return;
-      if (node.type === 'Property' && node.key.name === 'accountConfiguration') accounts.push(node.value);
+      if (node.type === 'Property' && node.key.name === 'accountConfiguration') accounts.push(node.value as SyntaxNode);
       for (const value of Object.values(node)) {
         if (Array.isArray(value)) value.forEach(visit);
-        else if (value !== null && typeof value === 'object') visit(value);
+        else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
       }
     };
-    visit(syntax);
+    visit(syntax as unknown as SyntaxNode);
     assert.equal(accounts.length, 1);
     const [account] = accounts;
     return JSON.parse(Function('canonical', 'userInfo',
@@ -272,7 +299,7 @@ test('documented two-source HTTPS example uses the existing exact Result observe
   const {source, nodes} = await fixtureSyntax('./fixtures/packed-two-source-example.mjs');
   const accounts = nodes.filter(node => node.type === 'Property' && node.key.name === 'accountConfiguration');
   assert.equal(accounts.length, 1);
-  const value = accounts[0].value;
+  const value = accounts[0].value as SyntaxNode;
   const actual = JSON.parse(Function('canonical', 'userInfo',
     `return (${source.slice(value.start, value.end)});`)(JSON.stringify,
       () => ({username: 'example-operator'})));
@@ -280,7 +307,7 @@ test('documented two-source HTTPS example uses the existing exact Result observe
   const declaration = original.nodes.find(node => node.type === 'FunctionDeclaration' &&
     node.id.name === 'createPublicQueryHttpAuthorization');
   const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
-    `return (${original.source.slice(declaration.start, declaration.end)});`)(
+    `return (${original.source.slice(declaration!.start, declaration!.end)});`)(
       () => ({username: 'example-operator'}), JSON.stringify, publicQueryResultOracles);
   assert.deepEqual(actual, JSON.parse(create({successes: [{resultName: 'joined'}]}).accountConfiguration));
 });
@@ -288,20 +315,20 @@ test('documented two-source HTTPS example uses the existing exact Result observe
 test('two-source example setup forwards its existing declared source capacity', async () => {
   const {source, nodes} = await fixtureSyntax('../examples/two-source-join/setup-example.mjs');
   const program = nodes.find(node => node.type === 'Program');
-  const code = program.body.filter(node => node.type !== 'ImportDeclaration')
+  const code = program!.body.filter(node => node.type !== 'ImportDeclaration')
     .map(node => source.slice(node.start, node.end)).join('\n')
     .replaceAll('import.meta.url', JSON.stringify(new URL('../examples/two-source-join/setup-example.mjs', import.meta.url).href));
   const capacity = {max_artifact_rows: 1000};
   for (const changed of [false, true]) {
     const written = new Map();
     const ports = {
-      assert, URL, resolve: (...parts) => parts.join('/'), async mkdir() {}, console: {log() {}},
-      async readFile(url) {
+      assert, URL, resolve: (...parts: string[]) => parts.join('/'), async mkdir() {}, console: {log() {}},
+      async readFile(url: URL) {
         if (url.pathname.endsWith('database-rows.json')) return JSON.stringify({left: [], right: []});
         return JSON.stringify({host_policy_profile: {capacity: changed && url.pathname.endsWith('right.environment.json')
           ? {...capacity, max_artifact_rows: 999} : capacity}, schema_snapshots: [{source_ref: 'original-source'}]});
       },
-      async writeFile(path, bytes) {written.set(path, JSON.parse(bytes));},
+      async writeFile(path: string, bytes: string) {written.set(path, JSON.parse(bytes));},
       DuckDBInstance: {async create() {return {async connect() {return {async run() {}, closeSync() {}};}, closeSync() {}};}},
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -319,10 +346,10 @@ test('two-source example setup forwards its existing declared source capacity', 
 test('planner Host observation policy leaves original provider read Deny independent', async () => {
   const {source, nodes} = await fixtureSyntax('./fixtures/planner-selection-public-query.mjs');
   const account = nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'accountConfiguration');
-  const accountConfiguration = Function('canonical', `return (${source.slice(account.init.start, account.init.end)});`)(JSON.stringify);
+  const accountConfiguration = Function('canonical', `return (${source.slice(account!.init.start, account!.init.end)});`)(JSON.stringify);
   const declaration = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'hostAuthorization');
   const create = Function('generateKeyPairSync', 'accountConfiguration', 'canonical', 'userInfo',
-    `return (${source.slice(declaration.start, declaration.end)});`)(
+    `return (${source.slice(declaration!.start, declaration!.end)});`)(
       () => ({publicKey: {export: () => 'public-fixture'}, privateKey: {export: () => 'private-fixture'}}),
       accountConfiguration, JSON.stringify, () => ({username: 'planner-operator'}));
   const observe = () => {};
@@ -340,42 +367,42 @@ test('planner Host observation policy leaves original provider read Deny indepen
 
 test('exact-string fresh Saved readers forward only the originally recorded operator policy', async () => {
   const original = await fixtureSyntax('./fixtures/packed-public-query.mjs');
-  const record = original.nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'recordString').init;
+  const record = original.nodes.find(node => node.type === 'VariableDeclarator' && node.id.name === 'recordString')!.init;
   const reader = await fixtureSyntax('./fixtures/string-values-restart.mjs');
   const entry = reader.nodes.find(node => node.type === 'IfStatement' &&
     node.test.type === 'UnaryExpression' && node.test.operator === '!' && node.test.argument.name === 'cohortOnly');
   assert.match(original.source, /recordString\(mode, authorization\)\(item\)/u);
   for (const authorization of [undefined, Object.freeze({accountConfiguration: 'original-scoped-policy'})]) {
-    const retained = {hostCapacityPolicy: {original: 'capacity'}, sourceProfilePaths: {local: 'local-source', remote: 'remote-source'}};
+    const retained = {hostCapacityPolicy: {original: 'capacity'}, sourceProfilePaths: {local: 'local-source', remote: 'remote-source'}} as {hostCapacityPolicy: object; sourceProfilePaths: {local: string; remote: string}; remote: {authorization?: object}};
     const recordString = Function('retainedStrings', `return (${original.source.slice(record.start, record.end)});`)(retained);
     const item = {name: 'exact-string-values', ref: {original: 'run'}, expected: [{value: 'e\u0301'}], columns: [{name: 'value'}]};
     recordString('local', undefined)(item);
     recordString('remote', authorization)(item);
     assert.equal(retained.remote.authorization, authorization);
     if (authorization === undefined) assert.equal(Object.hasOwn(retained.remote, 'authorization'), false);
-    const opened = [], connections = [];
+    const opened: HostOptions[] = [], connections = [];
     let hostCloses = 0, clientCloses = 0;
     const ports = {
-      assert, cohortOnly: false, mode: undefined, resolve: path => path, accepted: () => 1,
-      async readFile(path) {return path === 'retained-string-results.json' ? JSON.stringify(retained) : 'fixture-TLS';},
-      async connect(options) {
+      assert, cohortOnly: false, mode: undefined, resolve: (path: string) => path, accepted: () => 1,
+      async readFile(path: string) {return path === 'retained-string-results.json' ? JSON.stringify(retained) : 'fixture-TLS';},
+      async connect(options: ConnectionOptions) {
         connections.push(options);
-        return {async attach(ref) {
+        return {async attach(ref: unknown) {
           assert.deepEqual(ref, item.ref);
           return {async status() {return {status: 'succeeded'};}, result() {
             return {async all() {return item.expected;}, async describe() {return {columns: item.columns};}};
           }};
         }, async close() {clientCloses++;}};
       },
-      async openInstalledRemoteHttpHost(options) {
+      async openInstalledRemoteHttpHost(options: HostOptions) {
         opened.push(options);return {handler() {}, async close() {hostCloses++;}};
       },
-      createServer() {return {listen(_port, _host, callback) {callback();}, address() {return {port: 443};},
-        closeAllConnections() {}, close(callback) {callback();}};},
+      createServer() {return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
+        closeAllConnections() {}, close(callback: () => void) {callback();}};},
       userInfo: () => ({username: 'saved-operator'}), console: {log() {}},
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
-    await AsyncFunction(...Object.keys(ports), reader.source.slice(entry.start, entry.end))(...Object.values(ports));
+    await AsyncFunction(...Object.keys(ports), reader.source.slice(entry!.start, entry!.end))(...Object.values(ports));
     assert.equal(opened.length, 1);
     assert.deepEqual(opened[0].authorization, authorization);
     assert.equal(connections.length, 2);
@@ -387,19 +414,19 @@ test('exact-string fresh Saved readers forward only the originally recorded oper
 test('planner Local and HTTPS constructors retain the supplied original source capacity', async () => {
   const {source, nodes} = await fixtureSyntax('./fixtures/planner-selection-public-query.mjs');
   const declaration = nodes.find(node => node.type === 'FunctionDeclaration' && node.id.name === 'openSingleSourcePublicHost');
-  const opened = [], connected = [];
+  const opened: HostOptions[] = [], connected: ConnectionOptions[] = [];
   let closes = 0;
   const create = Function('createServer', 'userInfo',
-    `return (${source.slice(declaration.start, declaration.end)});`)(() => ({
-      listen(_port, _host, callback) {callback();}, address() {return {port: 443};},
-      closeAllConnections() {}, close(callback) {callback();},
+    `return (${source.slice(declaration!.start, declaration!.end)});`)(() => ({
+      listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
+      closeAllConnections() {}, close(callback: () => void) {callback();},
     }), () => ({username: 'planner-operator'}));
   const hostCapacityPolicy = Object.freeze({max_artifact_rows: 1000});
   for (const mode of ['local', 'https']) {
     const running = await create({mode, directory: mode, sourceProfilePath: 'original-source',
       tls: {key: 'fixture', cert: 'fixture'}, authorization: {original: 'policy'}, hostCapacityPolicy,
-      async connect(options) {connected.push(options);},
-      async openInstalledRemoteHttpHost(options) {
+      async connect(options: ConnectionOptions) {connected.push(options);},
+      async openInstalledRemoteHttpHost(options: HostOptions) {
         opened.push(options);return {handler() {}, async close() {closes++;}};
       }});
     await running.connect();
@@ -429,7 +456,7 @@ test('planner refusals require the exact original durable preparation outcome', 
       client: {async startSource() {throw Object.assign(new Error('SubmissionPreparationFailed'),
         {code: 'SubmissionPreparationFailed', outcome});},
         async lookupRequest() {assert.fail('legacy name lookup is not this original submission');},
-        async lookupSubmission(ref) {assert.equal(ref, submissionRef);durableLookups++;return outcome;}},
+        async lookupSubmission(ref: unknown) {assert.equal(ref, submissionRef);durableLookups++;return outcome;}},
       provider: {snapshot: () => ({sourceIo: 0})}, before: {sourceIo: 0},
       events: [], readSelection: () => ({original: 'selection'}), assertSelection() {},
       readTwoSourceJournal: () => [], directory: 'original-fixture', mode: 'local', installation: {source: {}},
@@ -437,7 +464,7 @@ test('planner refusals require the exact original durable preparation outcome', 
     };
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
     const run = () => AsyncFunction(...Object.keys(ports),
-      'for (const item of items) {' + source.slice(branch.start, branch.end) + '}')(...Object.values(ports));
+      'for (const item of items) {' + source.slice(branch!.start, branch!.end) + '}')(...Object.values(ports));
     if (scenario.valid) {
       await run();
       assert.equal(durableLookups, 1);
@@ -451,9 +478,9 @@ test('planner refusals require the exact original durable preparation outcome', 
 
 test('Host failure diagnostics preserve original authorization and observer call semantics', () => {
   const result = Promise.resolve('original-return'), receiver = {}, detail = {code: 'ClientHostFailure'};
-  const context = {}, calls = [];
+  const context = {}, calls: {receiver: unknown; args: unknown[]}[] = [];
   const authorization = Object.freeze({accountConfiguration: 'original-account', current: () => false,
-    observe(...args) {
+    observe(...args: unknown[]) {
       calls.push({receiver: this, args});
       if (args[0] === 'model_recovery_failed') throw undefined;
       return result;
@@ -513,7 +540,7 @@ test('Host failure diagnostics read inherited MoonBit tags through only two DATA
   const diagnostic = createPackedHostFailureDiagnostics(() => {});
   const authorization = diagnostic.authorization(undefined);
   for (const hops of [1, 2]) {
-    const wrap = prototype => hops === 1 ? Object.create(prototype) : Object.create(Object.create(prototype));
+    const wrap = (prototype: object | null) => hops === 1 ? Object.create(prototype) : Object.create(Object.create(prototype));
     const cause = Object.defineProperty(wrap(outer), '_0', {value: wrap(inner)});
     authorization.observe('effect_start_failed', {code: 'ClientHostFailure', cause});
   }
@@ -558,22 +585,22 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
   const {observeRetainedGraphDispatch} = await import('./fixtures/retained-graph-observer.mjs');
   const source = await readFile(new URL('./fixtures/string-values-restart.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const loops = syntax.body.filter(node => node.type === 'ForOfStatement' && node.right.name === 'cohorts');
+  const loops = syntax.body.filter(node => node.type === 'ForOfStatement' && (node.right as import('acorn').Identifier).name === 'cohorts');
   assert.equal(loops.length, 1);
   const policySource = await readFile(new URL('./fixtures/packed-public-query.mjs', import.meta.url), 'utf8');
   const policySyntax = parse(policySource, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations = [];
-  const visit = node => {
+  const declarations: SyntaxNode[] = [];
+  const visit = (node: SyntaxNode | null | undefined) => {
     if (node === null || typeof node !== 'object') return;
     if (node.type === 'FunctionDeclaration' && node.id.name === 'createPublicQueryHttpAuthorization') {
       declarations.push(node);
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
     }
   };
-  visit(policySyntax);
+  visit(policySyntax as unknown as SyntaxNode);
   assert.equal(declarations.length, 1);
   const [declaration] = declarations;
   const create = Function('userInfo', 'canonical', 'publicQueryResultOracles',
@@ -589,23 +616,23 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
     {mode, directory: `${mode}-observed`, authorization: graphAuthorization, expectedSampleNames: ['authored']},
     {mode, directory: `${mode}-no-recorded-policy`},
   ]);
-  const reads = [], opened = [], wrapped = [], completedRoots = [], physicalDispatches = [];
+  const reads: {cohort: Cohort; options: ConnectionOptions}[] = [], opened: HostOptions[] = [], wrapped: unknown[] = [], completedRoots: string[] = [], physicalDispatches: unknown[][] = [];
   let hostsClosed = 0, serversClosed = 0, workerChecks = 0;
   const ports = {
     assert, cohorts, completedRoots, physicalDispatches, mode: undefined,
     worker: {check() {workerChecks++;}},
-    observeRetainedGraphDispatch(original, events) {
+    observeRetainedGraphDispatch(original: Parameters<typeof observeRetainedGraphDispatch>[0], events: Parameters<typeof observeRetainedGraphDispatch>[1]) {
       wrapped.push(original);
       return observeRetainedGraphDispatch(original, events);
     },
-    async readRetainedCohort(cohort, options) {reads.push({cohort, options});},
-    async openInstalledRemoteHttpHost(options) {
+    async readRetainedCohort(cohort: Cohort, options: ConnectionOptions) {reads.push({cohort, options});},
+    async openInstalledRemoteHttpHost(options: HostOptions) {
       opened.push(options);
       return {handler() {}, async close() {hostsClosed++;}};
     },
     createServer() {
-      return {listen(_port, _host, callback) {callback();}, address() {return {port: 443};},
-        closeAllConnections() {}, close(callback) {serversClosed++; callback();}};
+      return {listen(_port: number, _host: string, callback: () => void) {callback();}, address() {return {port: 443};},
+        closeAllConnections() {}, close(callback: () => void) {serversClosed++; callback();}};
     },
     async readFile() {return 'synthetic-TLS-fixture';},
     userInfo() {return {username: 'cold-reader'};},
@@ -620,7 +647,7 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
   assert.deepEqual(wrapped, [graphAuthorization, graphAuthorization]);
   assert.deepEqual(physicalDispatches, []);
   const policy = JSON.parse(authorization.accountConfiguration);
-  assert.deepEqual(policy.entries.map(entry => ({principal: entry.principal,
+  assert.deepEqual(policy.entries.map((entry: AccountEntry) => ({principal: entry.principal,
     connection: entry.connection, resource: entry.resource, operation: entry.operation})), [
     {principal: {any_of: ['cold-reader']}, connection: {any_of: ['actql-remote-host']},
       resource: {any_of: ['result/answer', 'result/secondary', 'run']}, operation: {any_of: ['read']}},
@@ -638,21 +665,21 @@ test('cold cohort restart preserves recorded authorization without Graph-only ob
       assert.equal(installed.authorization, original,
         'ordinary cold reader forwards the SAME recorded operator policy');
     } else {
-      assert.equal(installed.authorization.accountConfiguration, original.accountConfiguration);
-      assert.equal(installed.authorization.hostKey, original.hostKey);
-      assert.equal(installed.authorization.reviewers, original.reviewers);
-      assert.equal(typeof installed.authorization.faultInjection, 'function');
+      assert.equal(installed.authorization!.accountConfiguration, original.accountConfiguration);
+      assert.equal(installed.authorization!.hostKey, original.hostKey);
+      assert.equal(installed.authorization!.reviewers, original.reviewers);
+      assert.equal(typeof installed.authorization!.faultInjection, 'function');
     }
   }
 });
 
 test('public query fixture names preserve explicit and structured exports independently of product output', () => {
-  const expected = [{value: 1}], columns = [{name: 'value'}];
-  const implicit = {format: 'sql', text: 'SELECT 1 AS value', expected, columns};
+  const expected = [{value: 1}], columns = [{name: 'value'}] as unknown as NonNullable<QueryCase['columns']>;
+  const implicit = {format: 'sql' as const, text: 'SELECT 1 AS value', expected, columns};
   assert.deepEqual(publicQueryResultOracles(implicit), {main: {rows: expected, columns}});
   assert.deepEqual(publicQueryResultOracles({...implicit, resultName: 'answer'}),
     {answer: {rows: expected, columns}});
-  for (const format of ['json', 'aql-json']) {
+  for (const format of ['json', 'aql-json'] as const) {
     const structured = {...implicit, format, text: JSON.stringify({results: {answer: {from: {stage: 'main', result: 'answer'}}}})};
     assert.deepEqual(publicQueryResultOracles(structured), {answer: {rows: expected, columns}});
     assert.throws(() => publicQueryResultOracles({...structured,
@@ -666,7 +693,7 @@ test('public query fixture names preserve explicit and structured exports indepe
 test('scoped ORDER fixtures read the explicit authored export', async () => {
   const scope = JSON.parse(await readFile(new URL(
     '../spec/frontend/fixtures/pipe-scope/cases.json', import.meta.url), 'utf8'));
-  const cases = scope.successes.filter(item => item.name.startsWith('scoped-order-'));
+  const cases = scope.successes.filter((item: QueryCase) => item.name.startsWith('scoped-order-'));
   assert.equal(cases.length, 4);
   for (const item of cases) {
     assert.match(item.text, /\|> RESULT answer$/u);
@@ -676,7 +703,7 @@ test('scoped ORDER fixtures read the explicit authored export', async () => {
     });
   }
 });
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'actql-transport-owner-'));
   t.after(() => rm(directory, {recursive: true, force: true}));
   return directory;
@@ -684,7 +711,7 @@ async function fixture(t) {
 
 test('private Inspector is off by default and cannot read the ordinary target or report', async () => {
   let reads = 0;
-  const sourceURL = new Proxy({}, {get() {reads++; throw new Error('not selected');}});
+  const sourceURL = new Proxy({} as URL, {get() {reads++; throw new Error('not selected');}});
   for (const enabled of [undefined, false]) {
     const observer = await observePackedSubmissionCause({sourceURL, enabled,
       report() {reads++; throw new Error('not selected');}});
@@ -694,15 +721,15 @@ test('private Inspector is off by default and cannot read the ordinary target or
 });
 
 test('packed cause observer captures only the first original DATA and resumes late notifications', {timeout: 5000}, async () => {
-  const session = new EventEmitter(), port = new EventEmitter(), messages = [], calls = [];
+  const session = new EventEmitter() as FixtureSession, port = new EventEmitter() as FixturePort, messages: FixtureMessage[] = [], calls: string[] = [];
   const source = 'original diagnostic boundary', url = 'file:///original-boundary.mjs';
-  let original = Object.assign(new Error('private-original'), {code: 'EIO'}), inspections = 0;
-  let notifyClosed;
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
+  let original: unknown = Object.assign(new Error('private-original'), {code: 'EIO'}), inspections = 0;
+  let notifyClosed: (() => void) | undefined;
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
   session.connectToMainThread = () => {};
   session.disconnect = () => calls.push('disconnect');
   port.postMessage = value => messages.push(value);
-  port.close = () => notifyClosed();
+  port.close = () => notifyClosed!();
   session.post = (method, params, callback) => queueMicrotask(() => {
     calls.push(method);
     if (method === 'Debugger.enable') session.emit('Debugger.scriptParsed', {params: {url, scriptId: 'original-script'}});
@@ -715,7 +742,7 @@ test('packed cause observer captures only the first original DATA and resumes la
     }
     callback(null, result);
   });
-  await runSubmissionCauseObserver({session, parentPort: port, workerData: {url, frame: 0,
+  await (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port, workerData: {url, frame: 0,
     lineNumber: 0, sha256: createHash('sha256').update(source).digest('hex')}});
   try {
     const pause = () => session.emit('Debugger.paused', {params: {callFrames: [
@@ -735,24 +762,24 @@ test('packed cause observer captures only the first original DATA and resumes la
 
 test('packed cause observer drains the original resume acknowledgement before session retirement', {timeout: 5000}, async () => {
   const source = 'original diagnostic fixture', url = 'file:///original-diagnostic-fixture.mjs';
-  const calls = [], messages = [], port = new EventEmitter(), session = new EventEmitter();
-  let resume, notifyResume, notifyLoaded, notifyClosed;
-  const resuming = new Promise(resolve => {notifyResume = resolve;});
-  const loaded = new Promise(resolve => {notifyLoaded = resolve;});
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
-  port.postMessage = value => {messages.push(value); if (value.kind === 'loaded') notifyLoaded();};
-  port.close = () => {calls.push('port.close'); notifyClosed();};
+  const calls: string[] = [], messages: FixtureMessage[] = [], port = new EventEmitter() as FixturePort, session = new EventEmitter() as FixtureSession;
+  let resume: (() => void) | undefined, notifyResume: (() => void) | undefined, notifyLoaded: (() => void) | undefined, notifyClosed: (() => void) | undefined;
+  const resuming = new Promise<void>(resolve => {notifyResume = resolve;});
+  const loaded = new Promise<void>(resolve => {notifyLoaded = resolve;});
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
+  port.postMessage = value => {messages.push(value); if (value.kind === 'loaded') notifyLoaded!();};
+  port.close = () => {calls.push('port.close'); notifyClosed!();};
   session.connectToMainThread = () => calls.push('connect');
   session.disconnect = () => calls.push('disconnect');
   session.post = (method, parameters, callback) => {
     calls.push(method);
-    if (method === 'Debugger.resume') {resume = () => callback(null, {}); notifyResume(); return;}
+    if (method === 'Debugger.resume') {resume = () => callback(null, {}); notifyResume!(); return;}
     queueMicrotask(() => callback(null,
       method === 'Debugger.setBreakpointByUrl' ? {breakpointId: 'original-breakpoint'} :
       method === 'Debugger.getScriptSource' ? {scriptSource: source} :
       method === 'Debugger.evaluateOnCallFrame' ? {result: {value: [{edge: 'original', type: 'Error'}]}} : {}));
   };
-  await runSubmissionCauseObserver({session, parentPort: port,
+  await (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port,
     workerData: {url, frame: 0, lineNumber: 0, sha256: createHash('sha256').update(source).digest('hex')}});
   try {
     session.emit('Debugger.scriptParsed', {params: {url, scriptId: 'original-script'}});
@@ -776,22 +803,22 @@ test('packed cause observer drains the original resume acknowledgement before se
 for (const method of ['Debugger.enable', 'Debugger.getScriptSource']) {
 test(`packed cause observer drains original ${method} before retiring its session once`, {timeout: 5000}, async () => {
   const source = 'original startup fixture', url = 'file:///original-startup-fixture.mjs';
-  const calls = [], session = new EventEmitter(), port = new EventEmitter();
-  let release, notifyPending, notifyClosed;
-  const pending = new Promise(resolve => {notifyPending = resolve;});
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
+  const calls: string[] = [], session = new EventEmitter() as FixtureSession, port = new EventEmitter() as FixturePort;
+  let release: (() => void) | undefined, notifyPending: (() => void) | undefined, notifyClosed: (() => void) | undefined;
+  const pending = new Promise<void>(resolve => {notifyPending = resolve;});
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
   port.postMessage = () => {};
-  port.close = () => {calls.push('port.close'); notifyClosed();};
+  port.close = () => {calls.push('port.close'); notifyClosed!();};
   session.connectToMainThread = () => {};
   session.disconnect = () => calls.push('disconnect');
   session.post = (selected, parameters, callback) => {
     calls.push(selected);
     const result = selected === 'Debugger.setBreakpointByUrl' ? {breakpointId: 'original-breakpoint'} :
       selected === 'Debugger.getScriptSource' ? {scriptSource: source} : {};
-    if (selected === method) {release = () => callback(null, result); notifyPending();}
+    if (selected === method) {release = () => callback(null, result); notifyPending!();}
     else queueMicrotask(() => callback(null, result));
   };
-  const starting = runSubmissionCauseObserver({session, parentPort: port,
+  const starting = (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port,
     workerData: {url, frame: 0, lineNumber: 0, sha256: createHash('sha256').update(source).digest('hex')}});
   try {
     if (method === 'Debugger.getScriptSource') {
@@ -816,19 +843,19 @@ test(`packed cause observer drains original ${method} before retiring its sessio
 for (const matches of [true, false]) {
 test(`packed cause observer validates an already loaded ${matches ? 'matching' : 'mismatched'} Source before arming its boundary`, {timeout: 5000}, async () => {
   const source = 'original loaded Source', url = 'file:///original-loaded-source.mjs';
-  const session = new EventEmitter(), port = new EventEmitter(), calls = [], messages = [];
-  let release, notifyPending, notifyClosed;
-  const pending = new Promise(resolve => {notifyPending = resolve;});
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
+  const session = new EventEmitter() as FixtureSession, port = new EventEmitter() as FixturePort, calls: string[] = [], messages: FixtureMessage[] = [];
+  let release: (() => void) | undefined, notifyPending: (() => void) | undefined, notifyClosed: (() => void) | undefined;
+  const pending = new Promise<void>(resolve => {notifyPending = resolve;});
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
   session.connectToMainThread = () => {};
   session.disconnect = () => calls.push('disconnect');
   port.postMessage = value => messages.push(value);
-  port.close = () => {calls.push('port.close'); notifyClosed();};
+  port.close = () => {calls.push('port.close'); notifyClosed!();};
   session.post = (method, parameters, callback) => {
     calls.push(method);
     if (method === 'Debugger.getScriptSource') {
       release = () => callback(null, {scriptSource: matches ? source : 'different Source'});
-      notifyPending();
+      notifyPending!();
       return;
     }
     queueMicrotask(() => {
@@ -839,7 +866,7 @@ test(`packed cause observer validates an already loaded ${matches ? 'matching' :
         ? {breakpointId: 'original-breakpoint'} : {});
     });
   };
-  const starting = runSubmissionCauseObserver({session, parentPort: port,
+  const starting = (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port,
     workerData: {url, frame: 0, lineNumber: 0,
       sha256: createHash('sha256').update(source).digest('hex')}});
   try {
@@ -848,7 +875,7 @@ test(`packed cause observer validates an already loaded ${matches ? 'matching' :
     assert.equal(calls.includes('Debugger.setBreakpointByUrl'), false,
       'An already loaded original must finish its Source validation before its boundary is armed');
     assert.equal(messages.some(value => value.kind === 'ready'), false);
-    release();
+    release!();
     await starting;
     assert.equal(calls.includes('Debugger.setBreakpointByUrl'), matches);
     assert.equal(messages.some(value => value.kind === 'ready'), matches);
@@ -864,18 +891,18 @@ test(`packed cause observer validates an already loaded ${matches ? 'matching' :
 
 test('packed cause observer still arms a later-loaded Source before its original import', {timeout: 5000}, async () => {
   const source = 'original later Source', url = 'file:///original-later-source.mjs';
-  const session = new EventEmitter(), port = new EventEmitter(), messages = [];
-  let notifyLoaded, notifyClosed;
-  const loaded = new Promise(resolve => {notifyLoaded = resolve;});
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
+  const session = new EventEmitter() as FixtureSession, port = new EventEmitter() as FixturePort, messages: FixtureMessage[] = [];
+  let notifyLoaded: (() => void) | undefined, notifyClosed: (() => void) | undefined;
+  const loaded = new Promise<void>(resolve => {notifyLoaded = resolve;});
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
   session.connectToMainThread = () => {};
   session.disconnect = () => {};
   session.post = (method, parameters, callback) => queueMicrotask(() => callback(null,
     method === 'Debugger.getScriptSource' ? {scriptSource: source} :
     method === 'Debugger.setBreakpointByUrl' ? {breakpointId: 'original-breakpoint'} : {}));
-  port.postMessage = value => {messages.push(value); if (value.kind === 'loaded') notifyLoaded();};
-  port.close = () => notifyClosed();
-  await runSubmissionCauseObserver({session, parentPort: port,
+  port.postMessage = value => {messages.push(value); if (value.kind === 'loaded') notifyLoaded!();};
+  port.close = () => notifyClosed!();
+  await (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port,
     workerData: {url, frame: 0, lineNumber: 0,
       sha256: createHash('sha256').update(source).digest('hex')}});
   try {
@@ -887,9 +914,9 @@ test('packed cause observer still arms a later-loaded Source before its original
 });
 
 test('packed cause observer retains its Worker until the disconnect callback turn completes', async () => {
-  const session = new EventEmitter(), port = new EventEmitter(), calls = [];
-  let notifyClosed;
-  const closed = new Promise(resolve => {notifyClosed = resolve;});
+  const session = new EventEmitter() as FixtureSession, port = new EventEmitter() as FixturePort, calls: string[] = [];
+  let notifyClosed: (() => void) | undefined;
+  const closed = new Promise<void>(resolve => {notifyClosed = resolve;});
   session.connectToMainThread = () => {};
   session.post = (method, parameters, callback) => queueMicrotask(() => callback(null,
     method === 'Debugger.setBreakpointByUrl' ? {breakpointId: 'original-breakpoint'} : {}));
@@ -898,8 +925,8 @@ test('packed cause observer retains its Worker until the disconnect callback tur
     setImmediate(() => calls.push('disconnect.callback'));
   };
   port.postMessage = () => {};
-  port.close = () => {calls.push('port.close'); notifyClosed();};
-  await runSubmissionCauseObserver({session, parentPort: port,
+  port.close = () => {calls.push('port.close'); notifyClosed!();};
+  await (runSubmissionCauseObserver as unknown as FixtureObserver)({session, parentPort: port,
     workerData: {url: 'file:///original-disconnect-fixture.mjs', frame: 0, lineNumber: 0,
       sha256: createHash('sha256').update('original disconnect fixture').digest('hex')}});
   port.emit('message', {kind: 'close'});
@@ -928,7 +955,7 @@ test('two actual workers isolate mutable source state and counters and both sett
   });
   const owner = createTransportOwner({deadline: Date.now() + 5000, forward() {}});
   try {
-    await owner.run([['local', 11], ['remote', 17]].map(([mode, expected]) => command(mode, `
+    await owner.run(([['local', 11], ['remote', 17]] as const).map(([mode, expected]) => command(mode, `
       import assert from 'node:assert/strict';
       import {writeFile, readFile} from 'node:fs/promises';
       import {ownTransportWorker, sourceFixturePaths} from ${JSON.stringify(helper)};
@@ -1030,7 +1057,7 @@ test('abrupt coordinator death stops its worker through the owned IPC connection
   `], {stdio: ['ignore', 'ignore', 'ignore', 'ipc'], detached: false});
   t.after(() => { if (parent.exitCode === null && parent.signalCode === null) parent.kill('SIGKILL'); });
   const terminal = new Promise(resolve => parent.once('close', resolve));
-  await new Promise((resolve, reject) => {
+  await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('fixture worker did not become ready')), 3000);
     parent.once('message', () => { clearTimeout(timer); resolve(); });
     parent.once('error', error => { clearTimeout(timer); reject(error); });
@@ -1041,7 +1068,7 @@ test('abrupt coordinator death stops its worker through the owned IPC connection
   for (;;) {
     try { assert.equal(await readFile(stopped, 'utf8'), 'physically stopped'); break; }
     catch (error) {
-      if (error.code !== 'ENOENT' || Date.now() >= deadline) throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || Date.now() >= deadline) throw error;
       await new Promise(resolve => setTimeout(resolve, 5));
     }
   }
@@ -1084,7 +1111,7 @@ test('the serial tail runs once after both terminal workers and its failure is r
   assert.equal(report.primaryError, 'IndependentlyAuthoredTailFailure');
   assert.equal(report.liveChildren, 0);
   assert.equal(report.children.length, 2);
-  assert.ok(report.children.every(receipt => receipt.terminal && receipt.status === 0));
+  assert.ok(report.children.every((receipt: {terminal: boolean; status: number|null}) => receipt.terminal && receipt.status === 0));
   assert.equal(await readFile(join(directory, 'tail-once'), 'utf8'), 'one');
 });
 
@@ -1177,8 +1204,8 @@ test('canonical query launcher forwards one selected envelope to deadline and co
   const {parse} = await import('acorn');
   const source = await readFile(new URL('./test-packed-public-query.mjs', import.meta.url), 'utf8');
   const syntax = parse(source, {sourceType: 'module', ecmaVersion: 'latest'});
-  const declarations = [];
-  const visit = node => {
+  const declarations: SyntaxNode[] = [];
+  const visit = (node: SyntaxNode | null | undefined) => {
     if (node === null || typeof node !== 'object') return;
     if (node.type === 'VariableDeclaration' && node.declarations.some(declaration =>
         declaration.id.name === 'acceptanceDeadline' || declaration.id.name === 'output' &&
@@ -1188,17 +1215,17 @@ test('canonical query launcher forwards one selected envelope to deadline and co
     }
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) value.forEach(visit);
-      else if (value !== null && typeof value === 'object') visit(value);
+      else if (value !== null && typeof value === 'object') visit(value as unknown as SyntaxNode);
     }
   };
-  visit(syntax);
+  visit(syntax as unknown as SyntaxNode);
   assert.equal(declarations.length, 2);
   const invoke = Function('run', 'process', 'root', 'runtimeEnvironment', 'acceptanceTimeout', 'Date', 'portablePart', 'ciPart',
     declarations.map(node => source.slice(node.start, node.end)).join('\n'));
   for (const portablePart of [undefined, 1, 2, 3]) for (const environment of [{}, {ACTQL_TEST_QUERY_TIMEOUT_MS: '1800000'}]) {
     const selected = selectAcceptanceTimeout(environment);
-    const calls = [];
-    invoke((...args) => { calls.push(args); return ''; },
+    const calls: LaunchArguments[] = [];
+    invoke((...args: LaunchArguments) => { calls.push(args); return ''; },
       {execPath: process.execPath, argv: []}, 'owned-consumer', {original: 'unchanged'}, selected,
       {now: () => 1000}, portablePart, portablePart === undefined ? undefined : `portable-${portablePart}`);
     assert.equal(calls.length, 1);
@@ -1206,11 +1233,11 @@ test('canonical query launcher forwards one selected envelope to deadline and co
     assert.equal(command, process.execPath);
     assert.deepEqual(args, ['packed-query-transports.mjs']);
     assert.equal(root, 'owned-consumer');
-    assert.equal(passed.original, 'unchanged');
-    assert.equal(passed.ACTQL_TEST_QUERY_TIMEOUT_MS, String(selected));
-    assert.equal(passed.ACTQL_TEST_QUERY_DEADLINE, String(1000 + selected));
-    assert.equal(passed.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS, '1');
-    assert.equal(passed.ACTQL_TEST_QUERY_CI_PART, portablePart === undefined ? undefined : `portable-${portablePart}`);
+    assert.equal(passed!.original, 'unchanged');
+    assert.equal(passed!.ACTQL_TEST_QUERY_TIMEOUT_MS, String(selected));
+    assert.equal(passed!.ACTQL_TEST_QUERY_DEADLINE, String(1000 + selected));
+    assert.equal(passed!.ACTQL_TEST_QUERY_EXPECT_FULL_CORPUS, '1');
+    assert.equal(passed!.ACTQL_TEST_QUERY_CI_PART, portablePart === undefined ? undefined : `portable-${portablePart}`);
     assert.equal(timeout, selected);
     const owner = createTransportOwner({deadline: Date.now() + selected - 100, timeoutMs: selected,
       forward() {}});
@@ -1219,8 +1246,11 @@ test('canonical query launcher forwards one selected envelope to deadline and co
   }
 });
 
-async function nativeGraphLauncherControl(capture, {releasePath, ciPart, releaseSource = 'selected',
-  platform = process.platform, arch = process.arch, artifactCurrent = true, localRuntime} = {}) {
+async function nativeGraphLauncherControl(capture: (...args: LaunchArguments) => unknown, {releasePath, ciPart, releaseSource = 'selected',
+  platform = process.platform, arch = process.arch, artifactCurrent = true, localRuntime}: {
+    releasePath?: string;ciPart?: string;releaseSource?: string;platform?: NodeJS.Platform;arch?: NodeJS.Architecture;
+    artifactCurrent?: boolean;localRuntime?: {sha256: string};
+  } = {}) {
   const {source, nodes} = await fixtureSyntax('./test-packed-public-query.mjs');
   const functions = ['run', 'exerciseNativeGraphSource'].map(name => {
     const selected = nodes.filter(node => node.type === 'FunctionDeclaration' && node.id?.name === name);
@@ -1234,23 +1264,23 @@ async function nativeGraphLauncherControl(capture, {releasePath, ciPart, release
   const prefix = join(context.root, 'native-graph-install');
   const installed = join(prefix, 'node_modules/@actql/cli-linux-x64-gnu');
   const artifact = {platform: 'linux-x64-gnu', binarySha256: 'original', localRuntime};
-  const verifyRelease = async directory => {
+  const verifyRelease = async (directory: string) => {
     assert.equal(directory, releasePath);
     return {sourceSha: releaseSource, artifacts: [artifact],
       packages: [{name: '@actql/cli-linux-x64-gnu', file: 'native.tgz'}, {name: 'actql', file: 'launcher.tgz'}]};
   };
-  const tarballs = [];
+  const tarballs: string[] = [];
   const launch = Function('capture', 'root', 'environment', 'repository', 'runtimeEnvironment',
     'directory', 'join', 'process', 'console', 'ciPart', 'revision', 'assert',
     'verifyNativeCliRelease', 'recordTarball', 'mkdir', 'admitInstalledNativeArtifact',
     functions.join('\n') + '\nreturn exerciseNativeGraphSource;')(
     capture, context.root, context.environment, context.repository, context.runtimeEnvironment,
     context.directory, join, {execPath: process.execPath, platform, arch}, {log() {}}, ciPart, {stdout: 'selected'},
-    assert, verifyRelease, tar => tarballs.push(tar),
-    async (path, options) => {
+    assert, verifyRelease, (tar: string) => tarballs.push(tar),
+    async (path: string, options: {mode: number}) => {
       assert.equal(path, prefix);
       assert.deepEqual(options, {mode: 0o700});
-    }, async (path, source) => {
+    }, async (path: string, source: string) => {
       assert.equal(path, installed);
       assert.equal(source, 'selected');
       return artifactCurrent ? artifact : {...artifact, binarySha256: 'changed'};
@@ -1259,8 +1289,8 @@ async function nativeGraphLauncherControl(capture, {releasePath, ciPart, release
 }
 
 test('selected Native Graph launches the admitted Remote package without building or narrowing the corpus', async () => {
-  const calls = [];
-  const selected = await nativeGraphLauncherControl((...args) => { calls.push(args); return ''; },
+  const calls: LaunchArguments[] = [];
+  const selected = await nativeGraphLauncherControl((...args: LaunchArguments) => { calls.push(args); return ''; },
     {ciPart: 'native', releasePath: 'original-release', platform: 'linux', arch: 'x64'});
   await selected.launch();
   assert.deepEqual(selected.tarballs, ['original-release/native.tgz', 'original-release/launcher.tgz']);
@@ -1279,9 +1309,9 @@ test('selected Native Graph refuses absent, foreign and Local releases before in
     [undefined, 'selected', undefined, /requires its same-attempt Native release/u],
     ['original-release', 'foreign', undefined, /differs from the checked source/u],
     ['original-release', 'selected', {sha256: 'local'}, /requires the ordinary Native Remote release/u],
-  ]) {
-    const calls = [];
-    const selected = await nativeGraphLauncherControl((...args) => { calls.push(args); return ''; },
+  ] as const) {
+    const calls: LaunchArguments[] = [];
+    const selected = await nativeGraphLauncherControl((...args: LaunchArguments) => { calls.push(args); return ''; },
       {ciPart: 'native', releasePath, releaseSource, localRuntime, platform: 'linux', arch: 'x64'});
     await assert.rejects(selected.launch(), expected);
     assert.deepEqual(calls, []);
@@ -1291,14 +1321,14 @@ test('selected Native Graph refuses absent, foreign and Local releases before in
 
 test('selected Native Graph refuses changed installed material and preserves the runtime failure', async () => {
   for (const artifactCurrent of [false, true]) {
-    const calls = [];
+    const calls: LaunchArguments[] = [];
     const failure = new Error('original Graph consumer error');
-    const selected = await nativeGraphLauncherControl((...args) => {
+    const selected = await nativeGraphLauncherControl((...args: LaunchArguments) => {
       calls.push(args);
       if (args[0] !== 'npm') throw failure;
       return '';
     }, {ciPart: 'native', releasePath: 'original-release', platform: 'linux', arch: 'x64', artifactCurrent});
-    await assert.rejects(selected.launch(), error => artifactCurrent ? error === failure : error.code === 'ERR_ASSERTION');
+    await assert.rejects(selected.launch(), error => artifactCurrent ? error === failure : (error as NodeJS.ErrnoException).code === 'ERR_ASSERTION');
     assert.equal(calls.length, artifactCurrent ? 2 : 1);
     assert.equal(calls[0][0], 'npm');
   }
@@ -1306,8 +1336,8 @@ test('selected Native Graph refuses changed installed material and preserves the
 
 test('canonical Native Graph launcher selects the existing compile budget without changing runtime scope', async () => {
   for (const sourceOnly of [false, true]) {
-    const calls = [];
-    const original = await nativeGraphLauncherControl((...args) => { calls.push(args); return ''; });
+    const calls: LaunchArguments[] = [];
+    const original = await nativeGraphLauncherControl((...args: LaunchArguments) => { calls.push(args); return ''; });
     await original.launch(sourceOnly);
     assert.equal(calls.length, 2);
     assert.equal(calls[0][0], 'moon');
@@ -1326,7 +1356,7 @@ test('canonical Native Graph launcher preserves original build and consumer fail
     const calls = [];
     const failure = Object.assign(new Error('fixture Native phase failure'),
       {code: phase === 'build' ? 'ETIMEDOUT' : 'PackedQueryCommandFailed'});
-    const original = await nativeGraphLauncherControl((...args) => {
+    const original = await nativeGraphLauncherControl((...args: LaunchArguments) => {
       calls.push(args);
       if (phase === 'build' || calls.length === 2) throw failure;
       return '';
