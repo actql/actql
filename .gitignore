@@ -4598,3 +4598,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/test-native-https-server.mjs
 /scripts/test-native-https-server.d.mts
+
+/scripts/ci-review.mjs
+/scripts/ci-review.d.mts

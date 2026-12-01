@@ -1,22 +1,99 @@
 // Review/integration projections share ci-evidence's GET-only readers. They do
 // not approve reviews, select a merge method, retarget a PR or mutate a ref.
-const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/iu.test(value);
-const text = value => typeof value === 'string' && value.length > 0;
-const identity = pr => ({headSha: pr?.head?.sha ?? null, headRepository: pr?.head?.repo?.full_name ?? null,
+type Nullable<T> = T | null;
+type PullSide = {ref: string; sha?: string; repo?: {full_name?: string}};
+type PullRequest = {
+  number: number; head: PullSide; base: PullSide; html_url?: string; state?: string;
+  merged?: boolean; draft?: boolean; mergeable?: boolean; mergeable_state?: string;
+  merged_at?: string; merge_commit_sha?: string;
+};
+type ApiReview = {id?: number; user?: {login?: string}; state?: string;
+  commit_id?: string; submitted_at?: string; html_url?: string};
+type ReviewReaders = {
+  read<Shape>(endpoint: string): Promise<Nullable<Shape>>;
+  list<Shape>(endpoint: string): Promise<Nullable<Shape[]>>;
+  issue(endpoint: string, message: string): void;
+};
+type ReviewOptions = {pr?: number; integration?: string; dependencies?: readonly number[]};
+type GitCommit = {sha: string; tree: {sha: string}; parents?: {sha: string}[]};
+type Comparison = {status: string; merge_base_commit?: {sha: string}; base_commit?: {sha: string}};
+type Branch = {commit?: {sha: string}};
+type PrIdentity = ReturnType<typeof identity>;
+type AncestryEvidence = {sourceSha: Nullable<string>; targetSha: Nullable<string>;
+  state: string; endpoint: Nullable<string>; status?: Nullable<string>;
+  mergeBaseSha?: Nullable<string>; reason?: string};
+type Subject = {pr: PullRequest; role: 'selected-pr' | 'dependency'; initial?: PrIdentity};
+type ReviewContext = {branchEndpoint: Nullable<string>; initial: PrIdentity; subjects: Subject[]};
+type IntegrationSubject = PrIdentity & {
+  number: Nullable<number>; role: Subject['role']; url: Nullable<string>;
+  mergedAt: Nullable<string>; mergeDestination: Nullable<{repository: string; branch: Nullable<string>}>;
+  mergeResultSha: Nullable<string>; headTreeSha: Nullable<string>; integrationTreeSha: Nullable<string>;
+  mergeResultTreeSha: Nullable<string>; headAncestry: AncestryEvidence;
+  mergeResultAncestry: Nullable<AncestryEvidence>; headToIntegrationTree: string;
+  headToMergeResultTree: string; relation: string; nextStep: Nullable<string>;
+};
+type Integration = {
+  branch: Nullable<string>; sha: Nullable<string>; scope: string; limits: string[];
+  dependencies: {endpoint: string; candidates: number[]; available: boolean}[];
+  subjects: IntegrationSubject[];
+};
+type CheckRequirement = {context: string; appId: Nullable<number>; source: string};
+type CommitCheck = {id: number; name: string; appId: Nullable<number>; checkSuiteId: Nullable<number>;
+  headSha: Nullable<string>; status: Nullable<string>; conclusion: Nullable<string>};
+type CommitStatus = {id: number; context: string; state: Nullable<string>};
+type RevisionChecks = {sha: string; checksAvailable: boolean; statusesAvailable: boolean;
+  checks: CommitCheck[]; statuses: CommitStatus[]};
+type RunJob = {id: number; name: Nullable<string>; checkRunUrl: Nullable<string>;
+  identityMatches: boolean; status: Nullable<string>; conclusion: Nullable<string>; url: Nullable<string>};
+type RunAttempt = {number: number; jobs: RunJob[]; workflowPath?: Nullable<string>;
+  workflowId?: Nullable<number>; event?: Nullable<string>; headSha?: Nullable<string>;
+  sourceMatch?: string; prAssociation?: string; prBaseMatch?: string; checkSuiteId?: Nullable<number>;
+  evidenceComplete?: boolean};
+type Run = {id: number; latestAttempt: number; attempts: RunAttempt[]};
+type ObservedJob = Omit<RunJob, 'id'> & {
+  jobId: number; runId: number; attempt: number; latestAttempt: number;
+  workflowPath: Nullable<string>; workflowId: Nullable<number>; event: Nullable<string>;
+  sourceSha: Nullable<string>; sourceMatch: string; prAssociation: string; prBaseMatch: string;
+  checkSuiteId: Nullable<number>; evidenceComplete: boolean;
+};
+type ReviewMeta = {
+  available: boolean; endpoint: string; policy: string;
+  observations: {id: Nullable<number>; reviewer: Nullable<string>; state: Nullable<string>;
+    commitSha: Nullable<string>; submittedAt: Nullable<string>; sourceMatch: string; url: Nullable<string>}[];
+};
+type RevisionState = {state: string; initial: PrIdentity; final: PrIdentity;
+  changedBoundaries: string[]; finalReadAt: string; endpoint: string; reason: string};
+type ReviewEvidence = {revision: string; requirements: string; draft?: Nullable<boolean>;
+  mergeable?: Nullable<boolean>; mergeabilityState?: string; finalDraft: Nullable<boolean>;
+  finalMergeable: Nullable<boolean>; finalMergeabilityState: string; verdict: string; limits: string[]};
+export type CiReviewReport = {
+  repository: string; integration?: Integration; reviews?: ReviewMeta; revision?: RevisionState;
+  reviewEvidence?: ReviewEvidence; runs: Run[]; commitChecks: RevisionChecks[];
+  requiredChecks: {state: string; checks: CheckRequirement[];
+    observations?: ReturnType<typeof requiredObservations>};
+  target: {headSha: Nullable<string>; currentMergeTestSha?: Nullable<string>; currentBaseSha?: Nullable<string>;
+    currentMergeTestTreeSha?: Nullable<string>; mergeTestParents?: Nullable<string[]>;
+    mergeTestRelationship?: string; draft?: Nullable<boolean>; mergeable?: Nullable<boolean>; mergeabilityState?: string};
+};
+
+const sha = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{40}$/iu.test(value);
+const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const identity = (pr: Nullable<Partial<PullRequest>>) => ({headSha: pr?.head?.sha ?? null, headRepository: pr?.head?.repo?.full_name ?? null,
   baseSha: pr?.base?.sha ?? null, baseBranch: pr?.base?.ref ?? null,
   state: pr?.state ?? null, merged: pr?.merged ?? null, draft: pr?.draft ?? null});
-const validIdentity = value => sha(value.headSha) && sha(value.baseSha) && text(value.baseBranch);
+const validIdentity = (value: PrIdentity) => sha(value.headSha) && sha(value.baseSha) && text(value.baseBranch);
 
-export async function collectReviewContext(report, options, pr, {read, list, issue}) {
+export async function collectReviewContext(report: CiReviewReport, options: ReviewOptions, pr: PullRequest,
+  {read, list, issue}: ReviewReaders) {
   const prefix = `repos/${report.repository}`;
-  const repository = options.integration ? null : await read(prefix);
+  const repository = options.integration ? null : await read<{default_branch?: string}>(prefix);
   const branch = options.integration ?? repository?.default_branch ?? null;
   const branchEndpoint = text(branch) ? `${prefix}/branches/${encodeURIComponent(branch)}` : null;
-  const integration = branchEndpoint ? await read(branchEndpoint) : null;
+  const integration = branchEndpoint ? await read<Branch>(branchEndpoint) : null;
   const integrationSha = sha(integration?.commit?.sha) ? integration.commit.sha : null;
   if (!integrationSha) issue(branchEndpoint ?? prefix, 'Intended integration branch SHA unavailable');
-  const context = {branchEndpoint, initial: identity(pr), subjects: [{pr, role: 'selected-pr'}]};
-  const result = report.integration = {branch, sha: integrationSha,
+  const context: ReviewContext = {branchEndpoint, initial: identity(pr), subjects: [{pr, role: 'selected-pr'}]};
+  const result: Integration = report.integration = {branch, sha: integrationSha,
     scope: 'Selected PR, same-repository PRs whose head is its current base, and explicitly supplied dependency PRs; not a transitive dependency search.',
     dependencies: [], subjects: [], limits: [
       'Merged records a destination branch, not integration into the intended branch.',
@@ -27,26 +104,26 @@ export async function collectReviewContext(report, options, pr, {read, list, iss
   if (pr.base.ref !== branch) {
     const owner = report.repository.split('/')[0];
     const endpoint = `${prefix}/pulls?state=all&head=${encodeURIComponent(`${owner}:${pr.base.ref}`)}&per_page=100`;
-    const candidates = await list(endpoint);
+    const candidates = await list<Partial<PullRequest>>(endpoint);
     for (const candidate of candidates ?? []) {
       // The server's query is not itself identity evidence (forks can reuse names).
       if (candidate.head?.ref === pr.base.ref && candidate.head?.repo?.full_name === report.repository &&
-          Number.isSafeInteger(candidate.number) && candidate.number > 0) dependencies.add(candidate.number);
+          Number.isSafeInteger(candidate.number) && candidate.number! > 0) dependencies.add(candidate.number!);
     }
     result.dependencies.push({endpoint, candidates: [...dependencies], available: candidates !== null});
   }
-  dependencies.delete(options.pr);
+  dependencies.delete(options.pr!);
   for (const number of [...dependencies].sort((a, b) => a - b)) {
-    const dependency = await read(`${prefix}/pulls/${number}`);
+    const dependency = await read<PullRequest>(`${prefix}/pulls/${number}`);
     if (dependency?.number === number) context.subjects.push({pr: dependency, role: 'dependency'});
     else if (dependency) issue(`${prefix}/pulls/${number}`, 'Dependency PR identity mismatched');
   }
-  const commits = new Map();
-  const commit = async value => {
+  const commits = new Map<string, Nullable<GitCommit>>();
+  const commit = async (value: unknown) => {
     if (!sha(value)) return null;
     if (!commits.has(value)) {
       const endpoint = `${prefix}/git/commits/${value}`;
-      const found = await read(endpoint);
+      const found = await read<GitCommit>(endpoint);
       if (found && (found.sha !== value || !sha(found.tree?.sha))) {
         issue(endpoint, 'Commit/tree identity missing or mismatched');
         commits.set(value, null);
@@ -55,12 +132,12 @@ export async function collectReviewContext(report, options, pr, {read, list, iss
     return commits.get(value);
   };
   const intended = await commit(integrationSha);
-  const compare = async source => {
-    const evidence = {sourceSha: source, targetSha: integrationSha, state: 'unknown', endpoint: null};
+  const compare = async (source: Nullable<string>): Promise<AncestryEvidence> => {
+    const evidence: AncestryEvidence = {sourceSha: source, targetSha: integrationSha, state: 'unknown', endpoint: null};
     if (!sha(source) || !integrationSha) return evidence;
     if (source === integrationSha) return {...evidence, state: 'reachable', reason: 'identical-commit'};
     const endpoint = `${prefix}/compare/${source}...${integrationSha}`;
-    const comparison = await read(endpoint);
+    const comparison = await read<Comparison>(endpoint);
     evidence.endpoint = endpoint;
     if (!comparison) return evidence;
     evidence.status = comparison.status ?? null;
@@ -82,7 +159,7 @@ export async function collectReviewContext(report, options, pr, {read, list, iss
     const mergeResult = merged ? await commit(item.merge_commit_sha) : null;
     const headAncestry = await compare(item.head?.sha ?? null);
     const mergeResultAncestry = merged ? await compare(item.merge_commit_sha ?? null) : null;
-    const treeEquality = (left, right) => !left || !right ? 'unknown' : left.tree.sha === right.tree.sha ? 'equal' : 'different';
+    const treeEquality = (left: Nullable<GitCommit> | undefined, right: Nullable<GitCommit> | undefined) => !left || !right ? 'unknown' : left.tree.sha === right.tree.sha ? 'equal' : 'different';
     const headToIntegrationTree = treeEquality(source, intended);
     const headToMergeResultTree = treeEquality(source, mergeResult);
     const relation = headAncestry.state === 'reachable' ? 'exact-head-reachable' :
@@ -110,7 +187,7 @@ export async function collectReviewContext(report, options, pr, {read, list, iss
   report.target.mergeTestRelationship = parents?.length === 2 && parents[0] === report.target.currentBaseSha &&
     parents[1] === report.target.headSha ? 'current-base-and-head' : mergeCommit ? 'mismatched-or-unverified-parents' : 'unknown';
   const reviewsEndpoint = `${prefix}/pulls/${options.pr}/reviews?per_page=100`;
-  const reviews = await list(reviewsEndpoint);
+  const reviews = await list<ApiReview>(reviewsEndpoint);
   report.reviews = {available: reviews !== null, endpoint: reviewsEndpoint,
     policy: 'unknown; observed reviews are not an approval or code-owner satisfaction decision',
     observations: (reviews ?? []).map(review => ({id: review.id ?? null, reviewer: review.user?.login ?? null,
@@ -120,15 +197,15 @@ export async function collectReviewContext(report, options, pr, {read, list, iss
   return context;
 }
 
-function requiredObservations(report) {
-  const dedup = new Map();
+function requiredObservations(report: Pick<CiReviewReport, 'requiredChecks' | 'runs' | 'commitChecks' | 'target' | 'repository'>) {
+  const dedup = new Map<string, CheckRequirement & {sources: string[]}>();
   for (const required of report.requiredChecks.checks) {
     const appId = required.appId === -1 ? null : required.appId;
     const key = JSON.stringify([required.context, appId]);
     if (!dedup.has(key)) dedup.set(key, {...required, appId, sources: []});
-    dedup.get(key).sources.push(required.source);
+    dedup.get(key)!.sources.push(required.source);
   }
-  const jobs = [];
+  const jobs: ObservedJob[] = [];
   for (const run of report.runs) for (const attempt of run.attempts) for (const job of attempt.jobs) {
     jobs.push({runId: run.id, attempt: attempt.number, latestAttempt: run.latestAttempt,
       workflowPath: attempt.workflowPath ?? null, workflowId: attempt.workflowId ?? null,
@@ -157,7 +234,7 @@ function requiredObservations(report) {
       const current = candidates.filter(check => check.attemptState !== 'superseded-attempt');
       const incomplete = !group.checksAvailable || !group.statusesAvailable || candidates.some(check => check.revisionMatch === 'mismatched-sha');
       const ambiguous = current.length > 1 || statuses.length > 1 || current.length > 0 && statuses.length > 0;
-      const observed = current[0] ?? statuses[0];
+      const observed = (current[0] ?? statuses[0]) as Partial<CommitCheck & CommitStatus & {appMatch: string}> | undefined;
       const state = incomplete ? 'unknown' : ambiguous ? 'multiple-observations' : !observed ? 'missing' :
         current.length ? observed.status === 'completed' ? `completed-${observed.conclusion ?? 'unknown'}` : 'running-or-pending' :
           observed.appMatch === 'unknown' ? 'unknown-app-source' :
@@ -169,27 +246,28 @@ function requiredObservations(report) {
   }));
 }
 
-export async function finishReviewEvidence(report, options, context, {read, issue}) {
+export async function finishReviewEvidence(report: CiReviewReport, options: ReviewOptions, context: ReviewContext,
+  {read, issue}: Pick<ReviewReaders, 'read' | 'issue'>) {
   const prefix = `repos/${report.repository}`;
   report.requiredChecks.observations = requiredObservations(report);
   const changes = [];
   // Recheck each dependency and the intended branch, then the merge ref, and
   // read the selected PR last. A changed boundary invalidates stable evidence.
   for (const subject of context.subjects.filter(subject => subject.role === 'dependency')) {
-    const current = await read(`${prefix}/pulls/${subject.pr.number}`);
+    const current = await read<PullRequest>(`${prefix}/pulls/${subject.pr.number}`);
     if (!current || JSON.stringify(identity(current)) !== JSON.stringify(subject.initial) ||
         current.merge_commit_sha !== subject.pr.merge_commit_sha) changes.push(`dependency-pr-${subject.pr.number}`);
   }
   if (context.branchEndpoint) {
-    const current = await read(context.branchEndpoint);
-    if (current?.commit?.sha !== report.integration.sha) changes.push('integration-branch');
+    const current = await read<Branch>(context.branchEndpoint);
+    if (current?.commit?.sha !== report.integration!.sha) changes.push('integration-branch');
   }
   if (report.target.currentMergeTestSha) {
-    const current = await read(`${prefix}/git/ref/pull/${options.pr}/merge`);
+    const current = await read<{object?: {sha: string}}>(`${prefix}/git/ref/pull/${options.pr}/merge`);
     if (current?.object?.sha !== report.target.currentMergeTestSha) changes.push('merge-test-ref');
   }
   const endpoint = `${prefix}/pulls/${options.pr}`;
-  const current = await read(endpoint);
+  const current = await read<PullRequest>(endpoint);
   const final = identity(current);
   const known = current && validIdentity(context.initial) && validIdentity(final);
   if (known && JSON.stringify(final) !== JSON.stringify(context.initial)) changes.push('selected-pr-revision-or-state');
@@ -210,21 +288,21 @@ export async function finishReviewEvidence(report, options, context, {read, issu
       'No review-ready, merge-ready, deployment or semantic integration decision is made.']};
 }
 
-export function formatReview(report) {
+export function formatReview(report: CiReviewReport) {
   if (!report.revision) return [];
   const lines = [`\nRevision: ${report.revision.state}; final HEAD: ${report.revision.final.headSha ?? 'unknown'}; final base: ${report.revision.final.baseBranch ?? 'unknown'} at ${report.revision.final.baseSha ?? 'unknown'}`,
-    `Draft: ${report.reviewEvidence.finalDraft ?? 'unknown'}; mergeable: ${report.reviewEvidence.finalMergeable ?? 'unknown'}; mergeability: ${report.reviewEvidence.finalMergeabilityState}`,
+    `Draft: ${report.reviewEvidence!.finalDraft ?? 'unknown'}; mergeable: ${report.reviewEvidence!.finalMergeable ?? 'unknown'}; mergeability: ${report.reviewEvidence!.finalMergeabilityState}`,
     `Merge/test tree: ${report.target.currentMergeTestTreeSha ?? 'unknown'}; parents: ${report.target.mergeTestRelationship}`,
-    `Intended integration: ${report.integration.branch ?? 'unknown'} at ${report.integration.sha ?? 'unknown'}`,
-    report.integration.scope];
-  for (const item of report.integration.subjects) {
+    `Intended integration: ${report.integration!.branch ?? 'unknown'} at ${report.integration!.sha ?? 'unknown'}`,
+    report.integration!.scope];
+  for (const item of report.integration!.subjects) {
     lines.push(`  ${item.role} #${item.number}: HEAD ${item.headSha}; base ${item.baseBranch} at ${item.baseSha}; merged ${item.merged ?? 'unknown'}`,
       `    merge destination: ${item.mergeDestination ? `${item.mergeDestination.repository}:${item.mergeDestination.branch}` : 'not merged/unknown'}; merge result ${item.mergeResultSha ?? 'unknown'}`,
       `    integration relationship: ${item.relation}; head ancestry ${item.headAncestry.state}; merge-result ancestry ${item.mergeResultAncestry?.state ?? 'not-applicable'}`,
       `    trees: HEAD ${item.headTreeSha ?? 'unknown'}; merge result ${item.mergeResultTreeSha ?? 'unknown'}; integration ${item.integrationTreeSha ?? 'unknown'}`);
     if (item.nextStep) lines.push(`    next step: ${item.nextStep}`);
   }
-  for (const required of report.requiredChecks.observations) {
+  for (const required of report.requiredChecks.observations!) {
     lines.push(`\nRequirement observation: ${required.context} (app ${required.appId ?? 'any'}; policy ${required.authoritative ? 'known' : 'unknown'})`);
     for (const source of required.sourcesAtRevision) {
       lines.push(`  ${source.sourceRelationship} ${source.sourceSha}: ${source.state}`);
@@ -233,8 +311,8 @@ export function formatReview(report) {
     }
     for (const job of required.relatedJobs) lines.push(`  same-named job (not matched by name alone): run ${job.runId} attempt ${job.attempt}/${job.latestAttempt} ${job.event} [${job.workflowPath}] SHA ${job.sourceSha} ${job.sourceMatch} ${job.status}/${job.conclusion ?? 'unknown'}`);
   }
-  lines.push(`\nReviews: ${report.reviews.available ? 'observed' : 'unavailable'}; ${report.reviews.policy}`);
-  for (const review of report.reviews.observations) lines.push(`  ${review.reviewer ?? 'unknown'}: ${review.state ?? 'unknown'} on ${review.commitSha ?? 'unknown'} (${review.sourceMatch})`);
+  lines.push(`\nReviews: ${report.reviews!.available ? 'observed' : 'unavailable'}; ${report.reviews!.policy}`);
+  for (const review of report.reviews!.observations) lines.push(`  ${review.reviewer ?? 'unknown'}: ${review.state ?? 'unknown'} on ${review.commitSha ?? 'unknown'} (${review.sourceMatch})`);
   if (report.revision.changedBoundaries.length) lines.push(`CHANGED: ${report.revision.changedBoundaries.join(', ')}`);
-  return [...lines, ...report.integration.limits, ...report.reviewEvidence.limits];
+  return [...lines, ...report.integration!.limits, ...report.reviewEvidence!.limits];
 }
