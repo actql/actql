@@ -7548,3 +7548,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/ordinary-node-resource-runtime.test.d.mts
 /adapters/host-node/source-keyed-adoption-original.test.mjs
 /adapters/host-node/source-keyed-adoption-original.test.d.mts
+
+/scripts/fixtures/checkpoint-observation.mjs
+/scripts/fixtures/checkpoint-observation.d.mts
