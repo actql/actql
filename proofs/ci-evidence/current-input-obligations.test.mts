@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {parse} from 'acorn';
 import {readCatalog, type Action} from './actions.mjs';
 import {gitTree, actionInputs, compareInputs, pipelineInventoryBoundary, hash, type SourceTree} from './inputs.mjs';
-import {runtimeEmit} from '../relation-pipeline/inventory.mjs';
+import {checkBaseline, runtimeEmit} from '../relation-pipeline/inventory.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
@@ -93,7 +93,19 @@ test('reviewed current inventory and runner extension preserve eager Session iso
     (key, value) => ['start', 'end', 'raw', 'shorthand'].includes(key) ? undefined : value);
   const previousBaseline = baseline(introduced).replace("read('proofs/relation-pipeline/baseline.json')",
     "read('proofs/relation-pipeline/baseline.json').toString()");
-  assert.equal(executable(baseline(current)), executable(previousBaseline), 'Changed separately invoked model checker');
+  // The original runner digest remains in the receipt. The runner extension
+  // checks the tracked TypeScript and its emitted JavaScript together.
+  const priorRunnerCheck = [
+    '    const currentExpected = path === checker && baseline.runnerExtension',
+    '      ? baseline.runnerExtension.files[checker] : expected;',
+    '    assert.equal(hash(read(path)), currentExpected, `Changed reviewed model extension: ${path}`);',
+  ].join('\n');
+  assert.equal(previousBaseline.split(priorRunnerCheck).length, 2, 'Missing the historical runner check');
+  const expectedBaseline = previousBaseline.replace(priorRunnerCheck, [
+    '    if (path !== checker || !baseline.runnerExtension)',
+    '      assert.equal(hash(read(path)), expected, `Changed reviewed model extension: ${path}`);',
+  ].join('\n'));
+  assert.equal(executable(baseline(current)), executable(expectedBaseline), 'Changed separately invoked model checker');
   const [{path: helperPath, authoredPath: helperOriginal, authoredDigest: helperDigest, digest: historicalDigest}] =
     pipelineInventoryBoundary.dependencies;
   assert.equal(hash(original.read(helperOriginal)), helperDigest);
@@ -102,7 +114,18 @@ test('reviewed current inventory and runner extension preserve eager Session iso
     `d59370025d07aba9f0f364855e9d97c095d0b23e:${helperPath}`], {cwd: root});
   assert.equal(hash(historicalHelper), historicalDigest);
   const helper = runtimeEmit(original, helperOriginal, helperPath).bytes.toString();
-  assert.equal(executable(helper), executable(historicalHelper.toString()), 'Changed runner extension behavior');
+  const checkedModel = checkBaseline(root).modelExtension;
+  assert(checkedModel);
+  assert.equal(checkedModel.observation.total, 54);
+  for (const [runner, refusal] of [
+    ['proofs/relation-chain/check.mts', /Changed reviewed runner source/],
+    ['proofs/relation-chain/check.mjs', /Changed reviewed runner extension/],
+  ] as const) {
+    assert.throws(() => checkBaseline(root, {read: file => {
+      const bytes = readFileSync(new URL(`../../${file}`, import.meta.url));
+      return file === runner ? Buffer.concat([bytes, Buffer.from('\n// changed reviewed runner\n')]) : bytes;
+    }}), refusal);
+  }
   assert.equal(readFileSync(new URL(`../../${helperPath}`, import.meta.url)).toString(), helper);
   assert.equal(readFileSync(new URL(`../../${path}`, import.meta.url)).toString(), current,
     'The executed module must match the actual Git input');
