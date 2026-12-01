@@ -14,7 +14,7 @@ import {nativeCliTestCohort, requireNativeCliCiInputs, requireNativeHostAuthoriz
 import {runNativeInstallCommand} from './release-install-child.mjs';
 import {admitNativeReleaseCohort} from './native-cli-release.mjs';
 import {readSharedHostConnectorPack, runSharedHostSourceAcceptance} from './fixtures/shared-host-source-acceptance.mjs';
-import {runSharedHostSourceFixture} from './fixtures/shared-host-source-cancel.mjs';
+import {runSharedHostSourceFixture, type SharedSourceFixtureListener} from './fixtures/shared-host-source-cancel.mjs';
 import {gateJobs, gateJobRequired, selectTargets} from './ci-targets.mjs';
 
 type JobStep = {uses?: string; run?: string; if?: string; 'continue-on-error'?: boolean;
@@ -28,7 +28,7 @@ type AsyncOriginal = (...inputs: unknown[]) => Promise<unknown>;
 type Command = Awaited<ReturnType<typeof runNativeInstallCommand>>;
 type CommandFailure = Error & {commandRecord: Command};
 type Report = {status: string; records: Command[]};
-type Server = ReturnType<Parameters<typeof runSharedHostSourceFixture>[1]['serverFactory']>;
+type Server = SharedSourceFixtureListener;
 
 const {jobs}: {jobs: Jobs} = parse(readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8'));
 test('shared Source fault selection refuses an unsupported case before software or state acquisition', async () => {
@@ -94,9 +94,16 @@ test('shared Source lifecycle evidence failures cannot skip drains or remaining 
       certificate: join(root, 'certificate'), privateKey: join(root, 'key')}, {
       openHost: async () => ({handler() {}, async close() {events.push('host'); closes++; throw undefined;}}),
       serverFactory() {
-        const index = created++, server = new EventEmitter() as Server;
-        server.listen = (_port, _address, callback) => {events.push('listen' + index); callback();};
-        server.close = callback => {events.push('close' + index); callback(index === 1 ? listenerFailure : undefined);};
+        const index = created++;
+        const server: Server = Object.assign(new EventEmitter(), {
+          listen(_port: number, _address: string, callback: () => void) {
+            events.push('listen' + index); callback();
+          },
+          address() { return null; },
+          close(callback: (error?: unknown) => void) {
+            events.push('close' + index); callback(index === 1 ? listenerFailure : undefined);
+          },
+        });
         return server;
       },
     }), error => {
