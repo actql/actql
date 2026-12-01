@@ -3030,7 +3030,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
@@ -3466,7 +3466,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
@@ -11449,7 +11449,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
@@ -11700,7 +11700,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
@@ -12270,7 +12270,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
@@ -12710,7 +12710,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-common/completed-run-result-set.test.mjs",
+                "path": "adapters/host-common/completed-run-result-set.test.mts",
                 "anchor": "test('a later export failure releases every earlier prepared Result',"
               },
               {
