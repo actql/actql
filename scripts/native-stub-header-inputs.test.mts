@@ -11,7 +11,7 @@ const root = new URL('../', import.meta.url);
 const packages = [
   ['host_bootstrap', 'bootstrap_stub.c', ['process_region.h', 'live_channel.h']],
   ['executor_slot', 'executor_slot_stub.c', ['duplex_stub.h', 'child_launch_stub.h']],
-];
+] as const;
 
 test('split Native stub bodies are local compiler header inputs', () => {
   for (const [name, stub, headers] of packages) {
@@ -31,14 +31,15 @@ test('actual Native incremental build observes a header-only body change', async
   const scratch = await createOwnedScratch({parent: new URL('../_build/', import.meta.url).pathname,
     prefix: 'native-header-input-', label: 'Native header input probe',
     digests: () => ['commands.json']});
-  const commands = [];
-  const run = args => {
+  const commands: {args: string[]; status: number | null; signal: NodeJS.Signals | null;
+    error: string | null; stdout: string; stderr: string}[] = [];
+  const run = (args: string[]) => {
     const result = spawnSync(join(moonHome, 'bin/moon'), args, {
       cwd: scratch.path, encoding: 'utf8', timeout: 15000, killSignal: 'SIGTERM',
       maxBuffer: 1024 * 1024, env: process.env,
     });
     commands.push({args, status: result.status, signal: result.signal,
-      error: result.error?.code ?? null, stdout: result.stdout, stderr: result.stderr});
+      error: (result.error as NodeJS.ErrnoException | undefined)?.code ?? null, stdout: result.stdout, stderr: result.stderr});
     writeFileSync(join(scratch.path, 'commands.json'), JSON.stringify(commands, null, 2) + '\n');
     assert(!result.error, result.error?.message);
     assert.equal(result.signal, null);
