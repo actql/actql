@@ -1,10 +1,10 @@
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {readFileSync} from 'node:fs';
-import {actionInputs, hash, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs} from './inputs.mjs';
+import {actionInputs, hash, sharedFiles, mutationSnapshotExtras, pipelineInventoryBoundary, typescriptPreparationInputs, type SourceTree} from './inputs.mjs';
 import {readCatalog} from './actions.mjs';
 import {sealReceipt, canonicalReceipt, mutationIds} from './receipts.mjs';
 
-const bytes = value => Buffer.from(`${encode(value)}\n`);
+const bytes = (value: unknown) => Buffer.from(`${encode(value)}\n`);
 // Authored from the independent Events bridge cases; this controlled fixture
 // does not claim a physical execution or derive coverage from validator output.
 const bridgeObservation = [
@@ -36,8 +36,8 @@ export function costFixture(reused = false, fullCatalog = false) {
   for (const name of ['check.mjs', 'Composition.lean', 'CompositionClaims.lean', 'Events.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs'])
     files.set(`proofs/events-bridge/${name}`, name);
   for (const action of catalog.actions) if (action.package) files.set(`${action.package}/moon.pkg`, '');
-  const tree = {entries: new Map([...files.keys()].map(path => [path, {mode: '100644', kind: 'blob'}])),
-    read: path => Buffer.from(path.endsWith('moon.pkg') ? '' : files.get(path))};
+  const tree: SourceTree = {entries: new Map([...files.keys()].map(path => [path, {mode: '100644', kind: 'blob'}])),
+    read: path => Buffer.from(path.endsWith('moon.pkg') ? '' : files.get(path)!)};
   const receipts = catalog.actions.map(action => {
     const from = reused && action.id === 'mutations-js' ? {...origin, testedRevision: 'a'.repeat(40),
       runHeadRevision: 'a'.repeat(40), runId: 3, runAttempt: 2, event: 'workflow_dispatch', branch: 'main'} : origin;
@@ -49,7 +49,7 @@ export function costFixture(reused = false, fullCatalog = false) {
       status: 0, milliseconds: action.kind === 'formal-model' ? 11 : 17});
   });
   const acquisition = {context, milliseconds: 7, actions: receipts.map(receipt => ({actionId: receipt.action.id,
-    acquisition: reused && receipt.action.id === 'mutations-js' ? 'reused' : 'fresh', candidateActionKey: receipt.inputs.key,
+    acquisition: reused && receipt.action.id === 'mutations-js' ? 'reused' as const : 'fresh' as const, candidateActionKey: receipt.inputs.key,
     origin: {revision: receipt.origin.testedRevision, runId: receipt.origin.runId, runAttempt: receipt.origin.runAttempt,
       actionKey: receipt.inputs.key, receiptDigest: hash(canonicalReceipt(receipt))}}))};
   const comparison = {context, costs: {checkpointMilliseconds: 1, transferMilliseconds: 2, inspectionMilliseconds: 3, totalMilliseconds: 5}};
