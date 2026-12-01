@@ -50,7 +50,7 @@ test('selected scoped provider retains escaped old and new Read allocations', ()
     process.platform === 'linux' ? 'x86_64-unknown-linux-gnu' : 'aarch64-apple-darwin'],
   {cwd: root, encoding: 'utf8', timeout: 30_000});
   assert.equal(prepare.status, 0, `${prepare.error ?? ''}\n${prepare.stderr}`);
-  const record = JSON.parse(prepare.stdout);
+  const record: {required_defines: string[]} = JSON.parse(prepare.stdout);
   const executable = join(scratch, 'domain-read-growth');
   const build = spawnSync(process.env.CC ?? 'cc', ['-std=c11', '-O0', '-Wall', '-Wextra', '-Werror', '-pthread',
     ...record.required_defines.map(value => `-D${value}`), '-DACTQL_SCOPED_READ_PROVIDER=1',
@@ -74,7 +74,7 @@ for (const scoped of [false, true]) test(`same-domain original supplier with sta
   const executable = join(scratch, 'domain-supplier');
   let definitions = process.platform === 'linux'
     ? ['-D_GNU_SOURCE', '-DACTQL_NATIVE_OWNED_LINUX_X64_PROCESS_DOMAIN=1'] : [];
-  let inputs = [];
+  let inputs: string[] = [];
   if (scoped) {
     assert.ok(process.env.MOON_HOME, 'source-pinned MoonBit installation is required');
     const stage = join(scratch, 'provider');
@@ -83,7 +83,7 @@ for (const scoped of [false, true]) test(`same-domain original supplier with sta
       process.platform === 'linux' ? 'x86_64-unknown-linux-gnu' : 'aarch64-apple-darwin'],
     {cwd: root, encoding: 'utf8', timeout: 30_000});
     assert.equal(prepare.status, 0, `${prepare.error ?? ''}\n${prepare.stderr}`);
-    const record = JSON.parse(prepare.stdout);
+    const record: {required_defines: string[]} = JSON.parse(prepare.stdout);
     definitions = [...record.required_defines.map(value => `-D${value}`),
       '-DACTQL_SCOPED_READ_PROVIDER=1', '-DACTQL_DOMAIN_GROWTH_READ=1',
       `-DOWNED_SOURCE="${join(stage, 'owned_capacity.c')}"`,
@@ -97,7 +97,8 @@ for (const scoped of [false, true]) test(`same-domain original supplier with sta
   const run = spawnSync(executable, [], {cwd: root, encoding: 'utf8', timeout: 10_000});
   assert.equal(run.status, 0, `${run.error ?? ''}\n${run.stdout}\n${run.stderr}`);
   const result = JSON.parse(run.stdout);
-  assert.equal(result.native_domain_supplier_cases, scoped ? 77 : 73);
+  // Three activation-custody paths each exercise fourteen additional checks.
+  assert.equal(result.native_domain_supplier_cases, scoped ? 119 : 115);
   assert.equal(result.passed, result.native_domain_supplier_cases);
 });
 

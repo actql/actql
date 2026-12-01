@@ -8060,3 +8060,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/packed-salesforce-model-materials.test.d.mts
 /scripts/release-stage.test.mjs
 /scripts/release-stage.test.d.mts
+/scripts/native-owned-growth.test.mjs
+/scripts/native-owned-growth.test.d.mts
