@@ -28421,7 +28421,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -28993,7 +28993,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -29444,7 +29444,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -30687,7 +30687,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {
@@ -31228,7 +31228,7 @@
                 "anchor": "test \"HTTP response inventory retains initial headers and trailers beside the original body\""
               },
               {
-                "path": "adapters/site-node/https-credential-response-accounting.test.mjs",
+                "path": "adapters/site-node/https-credential-response-accounting.test.mts",
                 "anchor": "test('original HTTP overflow in either header block stays Unknown without another claim'"
               },
               {

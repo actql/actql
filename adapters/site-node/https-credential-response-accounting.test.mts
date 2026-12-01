@@ -6,28 +6,44 @@ import {syncBuiltinESMExports} from 'node:module';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import https, {createServer} from 'node:https';
-import {maxHeaderSize} from 'node:http';
-import test from 'node:test';
+import {maxHeaderSize, type IncomingMessage, type RequestListener} from 'node:http';
+import type {AddressInfo} from 'node:net';
+import test, {type TestContext} from 'node:test';
 import {fixtureCertificates} from './https-exchange-fixture.mjs';
 import * as resource from './https-credential-resource.mjs';
 import {receive} from './https-credential-response.mjs';
 
+type OpenOptions = Parameters<typeof resource.openHttpsCredentialBinding>[0];
+type RunFixture = Extract<OpenOptions, {control: {kind?: never}}>;
+type CallOptions = Parameters<typeof resource.callHttpsCredentialResource>[0];
+type CallOverrides = Pick<CallOptions, 'observeResponseBytes' | 'maxResponseBytes' |
+  'responseCustody' | 'operations' | 'retainRunResponseOriginal'>;
+type Response = Awaited<ReturnType<typeof resource.callHttpsCredentialResource>>;
+type ConsumeResponse<Result> = Parameters<typeof resource.withHttpsCredentialRunResponseOriginal<Result>>[3];
+type ReceiveOptions = Parameters<typeof receive>[0];
+type FixtureResponse = EventEmitter & Pick<IncomingMessage, 'statusCode' | 'headers' | 'rawHeaders' | 'read'> & {
+  destroyed: boolean;
+  destroy(error?: unknown): void;
+};
+
 // Real original HTTPS binding/request/socket and explicit authority/Journal
 // ports. This does not issue a Common grant or prove a normal funded Effect.
-async function fixture(t, handle, {unjoinedOriginal = false, fenced = true} = {}) {
+async function fixture(t: TestContext, handle: RequestListener, {unjoinedOriginal = false, fenced = true} = {}) {
   const root = await mkdtemp(join(process.env.ACTQL_TEST_SCRATCH_PARENT ?? tmpdir(), 'actql-response-accounting-'));
   const {ca, cert, key} = await fixtureCertificates(root);
   const server = createServer({cert, key}, handle);
-  await new Promise((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
-  const origin = `https://127.0.0.1:${server.address().port}`;
+  await new Promise<void>((resolve, reject) => {server.once('error', reject); server.listen(0, '127.0.0.1', resolve);});
+  const origin = `https://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const scope = Object.freeze({issuerAuthority:'authority',principal:'principal',namespaceId:'namespace',environment:'fixture',
     siteKey:'site',siteGeneration:1,runtimeBundleCid:'runtime',connectorRegistration:'fixture',connectorRevision:'fixture/1',
-    resourceOrigin:origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'create'});
-  const grant = {}, use = {}, outcomes = [];
+    resourceOrigin:origin,runInvocationCid:'run',taskAttempt:1,dispatchRequestCid:'dispatch',operation:'create'}) as RunFixture['scope'];
+  const grant = {}, use = {}, outcomes: Parameters<OpenOptions['journal']['finish']>[1][] = [];
   let claims = 0;
-  const control = {identity: () => 'original-grant'};
+  // This fixture supplies only the authority and journal methods exercised by the receiver.
+  const control = {identity: () => 'original-grant'} as unknown as RunFixture['control'];
   const journal = {claim(){claims++;return {replayed:false,grant,use,record:{useCid:'original-use',grantCid:'original-grant'}};},
-    authorize(){},finish(id, outcome){assert.equal(id,'original-use');outcomes.push(outcome);}};
+    authorize(){},finish(id: string, outcome: Parameters<OpenOptions['journal']['finish']>[1]){
+      assert.equal(id,'original-use');outcomes.push(outcome);}} as unknown as OpenOptions['journal'];
   const resolveSecret = async () => 'fixture-secret';
   const binding = resource.openHttpsCredentialBinding({scope,control,journal,resolveSecret,maxSecretBytes:64,
     ...(fenced ? {assertCurrent(){}} : {})});
@@ -37,17 +53,17 @@ async function fixture(t, handle, {unjoinedOriginal = false, fenced = true} = {}
     if(process.env.ACTQL_TEST_PRESERVE_SCRATCH==='1')t.diagnostic(`Retained owned TLS fixture: ${root}`);
     else await rm(root,{recursive:true,force:true});
   });
-  const call = options => resource.callHttpsCredentialResource({grant,useId:'use',scope,control,journal,resolveSecret,binding,ca,
+  const call = (options: Partial<CallOverrides>) => resource.callHttpsCredentialResource({grant,useId:'use',scope,control,journal,resolveSecret,binding,ca,
     currentBeforeSend:async()=>{},maxRequestBytes:1024,maxResponseBytes:64,
     operations:new Map([['create',{method:'POST',path:'/create',body:'{}'}]]),...options});
   return {call,outcomes,claims:()=>claims,binding,
-    original:(response, consume)=>resource.withHttpsCredentialRunResponseOriginal(response,control,journal,consume)};
+    original:<Result,>(response: Response, consume: ConsumeResponse<Result>)=>resource.withHttpsCredentialRunResponseOriginal(response,control,journal,consume)};
 }
 
 test('bounded original response reader charges the actual refusal byte before discarding its oversized body',async t=>{
   let requests=0;
   const f=await fixture(t,(request,response)=>{requests++;response.writeHead(200);response.end('x'.repeat(8192));});
-  const lengths=[];
+  const lengths: number[]=[];
   await assert.rejects(f.call({observeResponseBytes:n=>{lengths.push(n);}}),{code:'RemoteCredentialResponseLimitExceeded'});
   assert.deepEqual(lengths,[65]);
   assert.equal(requests,1);assert.equal(f.claims(),1);assert.deepEqual(f.outcomes,['unknown']);
@@ -57,7 +73,7 @@ test('bounded original response reader charges the actual refusal byte before di
 test('original binary response lengths and body remain exact through successful completion',async t=>{
   const body=Buffer.from('{"text":"東京"}');
   const f=await fixture(t,(request,response)=>{response.writeHead(200);response.end(body);});
-  const lengths=[];
+  const lengths: number[]=[];
   const result=await f.call({observeResponseBytes:n=>{assert.equal(f.outcomes.length,0);lengths.push(n);}});
   assert.equal(lengths.reduce((a,b)=>a+b,0),body.byteLength);
   assert.deepEqual(result.body,body);assert.deepEqual(f.outcomes,['succeeded']);
@@ -66,14 +82,14 @@ test('original binary response lengths and body remain exact through successful 
 });
 
 test('a lost reply preserves its actual consumed prefix without a quota substitution or another request',async t=>{
-  let consumed;
-  const originalRead=new Promise(resolve=>{consumed=resolve;});
+  let consumed!: () => void;
+  const originalRead=new Promise<void>(resolve=>{consumed=resolve;});
   let requests=0;
   const f=await fixture(t,(request,response)=>{
     requests++;response.writeHead(200);response.write(Buffer.alloc(16384,120));
     originalRead.then(()=>request.socket.destroy());
   });
-  const lengths=[];
+  const lengths: number[]=[];
   await assert.rejects(f.call({maxResponseBytes:32768,observeResponseBytes:n=>{lengths.push(n);consumed();}}));
   assert.deepEqual(lengths,[16384]);assert.equal(requests,1);assert.deepEqual(f.outcomes,['unknown']);
   assert.equal(resource.closeHttpsCredentialBinding(f.binding),'closed');
@@ -81,9 +97,9 @@ test('a lost reply preserves its actual consumed prefix without a quota substitu
 
 test('an invalid asynchronous byte observer stays joined after socket close until its original settlement',async t=>{
   for(const rejected of [false,true]){
-    let ready,resolve,reject;
-    const entered=new Promise(yes=>{ready=yes;});
-    const original=new Promise((yes,no)=>{resolve=yes;reject=no;});
+    let ready!: () => void, resolve!: () => void, reject!: (cause: unknown) => void;
+    const entered=new Promise<void>(yes=>{ready=yes;});
+    const original=new Promise<void>((yes,no)=>{resolve=yes;reject=no;});
     const f=await fixture(t,(request,response)=>{response.writeHead(200);response.end('{}');});
     let completed=false;
     const pending=f.call({observeResponseBytes(){ready();return original;}});
@@ -100,10 +116,10 @@ test('an invalid asynchronous byte observer stays joined after socket close unti
 
 for (const publicThen of ['throwing getter', 'throwing method']) {
   test(`native byte observer keeps its original pending task despite a ${publicThen}`, async t => {
-    let entered, settle, socketClosed;
-    const original = new Promise(resolve => {settle = resolve;});
-    const observed = new Promise(resolve => {entered = resolve;});
-    const closed = new Promise(resolve => {socketClosed = resolve;});
+    let entered!: () => void, settle!: () => void, socketClosed!: () => void;
+    const original = new Promise<void>(resolve => {settle = resolve;});
+    const observed = new Promise<void>(resolve => {entered = resolve;});
+    const closed = new Promise<void>(resolve => {socketClosed = resolve;});
     const primary = new Error('original public then observation failed');
     if (publicThen === 'throwing getter') {
       Object.defineProperty(original, 'then', {get() {throw primary;}});
@@ -116,7 +132,7 @@ for (const publicThen of ['throwing getter', 'throwing method']) {
     let completed = false;
     const pending = f.call({observeResponseBytes() {entered(); return original;}});
     const refused = assert.rejects(pending, error => publicThen === 'throwing getter'
-      ? error === primary : error.code === 'InvalidRemoteCredentialResponseByteObserver')
+      ? error === primary : (error as NodeJS.ErrnoException).code === 'InvalidRemoteCredentialResponseByteObserver')
       .then(() => {completed = true;});
     try {
       await observed;
@@ -138,8 +154,8 @@ for (const publicThen of ['throwing getter', 'throwing method']) {
 }
 
 test('native byte observer join failure retains the original under existing binding custody', async t => {
-  let settle;
-  const original = new Promise(resolve => {settle = resolve;});
+  let settle!: () => void;
+  const original = new Promise<void>(resolve => {settle = resolve;});
   const primary = new Error('original native species lookup failed');
   Object.defineProperty(original, 'constructor', {get() {throw primary;}});
   let requests = 0;
@@ -157,8 +173,8 @@ test('native byte observer join failure retains the original under existing bind
 
 for (const port of ['byte observer', 'response custody']) {
   test(`unfenced binding refuses another claim while its original ${port} cannot be joined`, async t => {
-    let settle;
-    const original = new Promise(resolve => {settle = resolve;});
+    let settle!: () => void;
+    const original = new Promise<void>(resolve => {settle = resolve;});
     const primary = new Error('original native species lookup failed');
     Object.defineProperty(original, 'constructor', {get() {throw primary;}});
     let requests = 0;
@@ -209,7 +225,7 @@ test('a failed byte charge preserves its original error while the same request a
 test('absent byte observation keeps the legacy body and a malformed observer refuses before claim',async t=>{
   let requests=0;
   const f=await fixture(t,(request,response)=>{requests++;response.writeHead(200);response.end('{}');});
-  await assert.rejects(f.call({observeResponseBytes:true}),{code:'InvalidRemoteCredentialResponseByteObserver'});
+  await assert.rejects(f.call({observeResponseBytes:true as unknown as CallOptions['observeResponseBytes']}),{code:'InvalidRemoteCredentialResponseByteObserver'});
   assert.equal(f.claims(),0);assert.equal(requests,0);
   const result=await f.call({});assert.equal(result.body.toString(),'{}');
   assert.equal(f.claims(),1);assert.equal(requests,1);assert.deepEqual(f.outcomes,['succeeded']);
@@ -217,7 +233,7 @@ test('absent byte observation keeps the legacy body and a malformed observer ref
 
 test('an empty original response closes without fabricating a zero-byte observation',async t=>{
   const f=await fixture(t,(request,response)=>{response.writeHead(204);response.end();});
-  const lengths=[];
+  const lengths: number[]=[];
   const result=await f.call({observeResponseBytes:n=>{lengths.push(n);}});
   assert.equal(result.statusCode,204);assert.equal(result.body.byteLength,0);assert.deepEqual(lengths,[]);
   assert.equal(f.claims(),1);assert.equal(resource.closeHttpsCredentialBinding(f.binding),'closed');
@@ -229,7 +245,7 @@ test('original HTTP header and trailer bounds retain exact body observations and
     response.writeHead(200, {'x-initial': 'a'.repeat(256), trailer: 'x-final'});
     response.write('{}'); response.addTrailers({'x-final': 'b'.repeat(256)}); response.end();
   });
-  const charges = [];
+  const charges: number[] = [];
   const result = await f.call({observeResponseBytes: n => {charges.push(n);}});
   assert.equal(result.body.toString(), '{}');
   assert.equal(charges.reduce((a, b) => a + b, 0), 2);
@@ -249,7 +265,7 @@ test('original HTTP overflow in either header block stays Unknown without anothe
         response.writeHead(200, {'x-overflow': 'x'.repeat(maxHeaderSize)}); response.end('{}');
       }
     });
-    const charges = [];
+    const charges: number[] = [];
     await assert.rejects(f.call({observeResponseBytes: n => {charges.push(n);}}),
       {code: 'HPE_HEADER_OVERFLOW'});
     assert(charges.reduce((a, b) => a + b, 0) <= 2);
@@ -272,20 +288,23 @@ test('original repeated headers preserve the selected normalized value without a
 
 // Run the actual emitted receiver with an explicit HTTP request port. Restore
 // the live Node export before any test response is delivered to its callback.
-function startOriginalReceive(response, options) {
-  const request = new EventEmitter();
+function startOriginalReceive(response: FixtureResponse,
+  options: Pick<ReceiveOptions, 'maxResponseBytes' | 'observeResponseBytes'>) {
+  const request = new EventEmitter() as EventEmitter & {end(): void};
   request.end = () => {};
   const originalRequest = https.request;
-  let callback, pending;
+  let callback!: (response: FixtureResponse) => void, pending!: ReturnType<typeof receive>;
   try {
-    https.request = (_options, onResponse) => {callback = onResponse; return request;};
+    https.request = ((_options: unknown, onResponse: typeof callback) => {
+      callback = onResponse; return request;
+    }) as typeof https.request;
     syncBuiltinESMExports();
     pending = receive({
       hostname: 'fixture.invalid', path: '/read', method: 'GET',
       requestBytes: 0, secret: 'fixture', headers: [],
       ...(options.observeResponseBytes === undefined ? {} : {binding: {request: undefined}}),
       ...options,
-    }, code => {throw Object.assign(new Error(code), {code});});
+    } as ReceiveOptions, code => {throw Object.assign(new Error(code), {code});});
   } finally {
     https.request = originalRequest;
     syncBuiltinESMExports();
@@ -297,17 +316,18 @@ function startOriginalReceive(response, options) {
   return pending;
 }
 
-function originalReceiveComponent({observed = true, concatFailure, readFailure, nodeResponse = false} = {}) {
-  const response = nodeResponse ? new Readable({read() {}}) : new EventEmitter();
+function originalReceiveComponent({observed = true, concatFailure, readFailure, nodeResponse = false}:
+  {observed?: boolean; concatFailure?: {original: unknown}; readFailure?: {original: unknown}; nodeResponse?: boolean} = {}) {
+  const response = (nodeResponse ? new Readable({read() {}}) : new EventEmitter()) as FixtureResponse;
   const originalNodeRead = nodeResponse ? response.read : undefined;
   response.statusCode = 200; response.headers = {}; response.rawHeaders = [];
   if (!nodeResponse) {
     response.destroyed = false;
     response.destroy = error => {response.destroyed = true; response.emit('error', error);};
   }
-  let copied, copiedAtConcat;
+  let copied!: readonly Uint8Array[], copiedAtConcat!: Buffer[];
   const originalBytes = [Buffer.from('one'), Buffer.from('two')];
-  const charges = [];
+  const charges: number[] = [];
   if (observed) {
     const reads = [...originalBytes, null];
     response.read = () => reads.shift() ?? null;
@@ -329,7 +349,7 @@ function originalReceiveComponent({observed = true, concatFailure, readFailure, 
   const end = () => {
     const concat = Buffer.concat;
     try {
-      Buffer.concat = function(chunks, received) {
+      Buffer.concat = function(this: typeof Buffer, chunks, received) {
         copied = chunks; copiedAtConcat = chunks.map(chunk => Buffer.from(chunk));
         if (concatFailure !== undefined) throw concatFailure.original;
         return Reflect.apply(concat, this, [chunks, received]);
@@ -387,11 +407,11 @@ test('successful original response retains its independent historical byte snaps
 test('observed original binary reader coalesces tiny ingress chunks with one EOF partial and retains its read method', async () => {
   assert.equal(resource.httpsCredentialResponseReadQuantum, 16384);
   for (const bytes of [1,16383,16384,16385,32768,32769]) {
-    const response = new Readable({read() {}});
+    const response = new Readable({read() {}}) as Readable & FixtureResponse;
     response.statusCode=200;response.headers={};response.rawHeaders=[];
     const nativeRead = response.read;
-    const copied = [], charges = [];
-    let expectedCopy;
+    const copied: number[] = [], charges: number[] = [];
+    let expectedCopy: number | undefined;
     const pending = startOriginalReceive(response, {maxResponseBytes: bytes, observeResponseBytes(count){
       assert.equal(expectedCopy, undefined);
       expectedCopy = count;
@@ -405,7 +425,7 @@ test('observed original binary reader coalesces tiny ingress chunks with one EOF
     }});
     const from = Buffer.from;
     try {
-      Buffer.from = function(chunk, ...rest) {
+      Buffer.from = function(this: typeof Buffer, chunk: unknown, ...rest: unknown[]) {
         if (expectedCopy !== undefined) {
           assert(Buffer.isBuffer(chunk));
           assert.equal(chunk.byteLength, expectedCopy);
@@ -440,7 +460,7 @@ test('observed original binary reader coalesces tiny ingress chunks with one EOF
 for (const original of [undefined,null,false,0,'',NaN,0n,new Error('original read accessor refused')]) {
   test(`observed reader settles original getter failure with actual Readable destroy (${typeof original}:${String(original)})`, async () => {
     const component=originalReceiveComponent({nodeResponse:true,readFailure:{original}});
-    let outcome={kind:'pending'};
+    let outcome: {kind: 'pending' | 'resolved' | 'rejected'; cause?: unknown}={kind:'pending'};
     component.pending.then(()=>{outcome={kind:'resolved'};},cause=>{outcome={kind:'rejected',cause};});
     await new Promise(resolve=>component.response.once('close',resolve));
     await new Promise(setImmediate);
