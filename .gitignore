@@ -4626,3 +4626,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/fixtures/installed-node-guide.mjs
 /scripts/fixtures/installed-node-guide.d.mts
+
+/adapters/connectors/duckdb/node/bench/managed-profile-case.mjs
+/adapters/connectors/duckdb/node/bench/managed-profile-case.d.mts
+/adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.mjs
+/adapters/connectors/duckdb/node/test/managed-profile-benchmark.test.d.mts
