@@ -4056,8 +4056,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /reviews/2026-10-14-time-series-release-matrix/prepared-checks.d.mts
 /reviews/2026-10-14-time-series-release-matrix/prepared-release-public.mjs
 /reviews/2026-10-14-time-series-release-matrix/prepared-release-public.d.mts
-/reviews/2026-10-14-window-group-release-matrix/prepared-release-public.mjs
-/reviews/2026-10-14-window-group-release-matrix/prepared-release-public.d.mts
 /adapters/connectors/kintone/host/kintone-delete-request.d.mts
 /adapters/connectors/kintone/host/kintone-delete-request.mjs
 /adapters/connectors/kintone/host/kintone-key-upsert-request.d.mts
@@ -7142,16 +7140,10 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-carrier-continuation.d.mts
 /scripts/fixtures/packed-carrier-peer-scope.mjs
 /scripts/fixtures/packed-carrier-peer-scope.d.mts
-/scripts/fixtures/packed-window-group-source.mjs
-/scripts/fixtures/packed-window-group-source.d.mts
 /scripts/fixtures/release-carrier-continuation-worker.mjs
 /scripts/fixtures/release-carrier-continuation-worker.d.mts
 /scripts/fixtures/release-carrier-peer-scope-worker.mjs
 /scripts/fixtures/release-carrier-peer-scope-worker.d.mts
-/scripts/fixtures/release-window-group-worker.mjs
-/scripts/fixtures/release-window-group-worker.d.mts
-/scripts/fixtures/window-group-installed-source.mjs
-/scripts/fixtures/window-group-installed-source.d.mts
 
 /adapters/connectors/duckdb/node/bench/baseline-public-entry.mjs
 /adapters/connectors/duckdb/node/bench/baseline-public-entry.d.mts
@@ -7273,12 +7265,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/temporal-join-source-input.test.d.mts
 /scripts/release-calendar-query-cases.test.mjs
 /scripts/release-calendar-query-cases.test.d.mts
-/scripts/release-window-group-fixtures.test.mjs
-/scripts/release-window-group-fixtures.test.d.mts
-/scripts/release-window-group-fixtures.mjs
-/scripts/release-window-group-fixtures.d.mts
-/reviews/2026-10-14-window-group-release-matrix/public-audit.mjs
-/reviews/2026-10-14-window-group-release-matrix/public-audit.d.mts
 
 /scripts/checkpoint-proof-preparation-vectors.test.mjs
 /scripts/checkpoint-proof-preparation-vectors.test.d.mts
@@ -7607,12 +7593,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/check-public-wire-codecs.mjs
 /scripts/check-public-wire-codecs.d.mts
-/scripts/fixtures/release-initial-from-join-worker.mjs
-/scripts/fixtures/release-initial-from-join-worker.d.mts
-/scripts/release-initial-from-join-cases.mjs
-/scripts/release-initial-from-join-cases.d.mts
-/scripts/test-package-release-initial-from-join.mjs
-/scripts/test-package-release-initial-from-join.d.mts
 /scripts/fixtures/effectful-static-plan-vectors.mjs
 /scripts/fixtures/effectful-static-plan-vectors.d.mts
 /scripts/fixtures/graph-infer-effect-input.mjs
@@ -7864,8 +7844,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-carrier-continuation-fixtures.test.d.mts
 /scripts/release-carrier-peer-scope-fixtures.test.mjs
 /scripts/release-carrier-peer-scope-fixtures.test.d.mts
-/scripts/release-initial-from-join-cases.test.mjs
-/scripts/release-initial-from-join-cases.test.d.mts
 /scripts/test-native-local-source-result.test.mjs
 /scripts/test-native-local-source-result.test.d.mts
 /adapters/connectors/duckdb/node/bench/import-probe.mjs
