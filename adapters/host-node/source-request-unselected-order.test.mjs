@@ -20,7 +20,7 @@ function collect(node) {
   }
 }
 collect(open.body);
-const body = ['selectedSourcePreparation', 'bindOwnedRequest', 'submissionService'].map(name => {
+const body = ['selectedRequestPreparation', 'bindOwnedRequest', 'submissionService'].map(name => {
   const matches = declarations.filter(node => node.id.name === name);
   assert.equal(matches.length, 1, name);
   return `const ${source.slice(matches[0].start, matches[0].end)};`;
@@ -29,7 +29,7 @@ const body = ['selectedSourcePreparation', 'bindOwnedRequest', 'submissionServic
 // with actual submission code. Common/Journal are explicit stopping ports.
 const install = compileFunction(`${body}\nreturn {submissionService, bindOwnedRequest};`,
   ['preparation', 'installNodeClientSubmission', 'journal', 'moon', 'hostConnection',
-    'authorizedScope', 'prepareSubmit', 'submit', 'lookupHeld', 'check']);
+    'authorizedScope', 'prepareSubmit', 'submit', 'lookupHeld', 'check', 'retainedModelReplay', 'localPreparationCustody', 'admitPreparedSubmission']);
 const cid = `sha256:${'a'.repeat(64)}`;
 
 for (const selected of [false, true]) {
@@ -43,7 +43,7 @@ for (const selected of [false, true]) {
     const original = {};
     // The unselected preparation deliberately still has the real assembly's
     // defined no-op method. Its mere presence must not select downstream work.
-    const preparation = {sourcePreparation: () => selected ? original : undefined,
+    const preparation = {requestPreparation: () => selected ? original : undefined,
       bindSourceRequest() {binds++;}};
     const journal = {recordSubmittedIntent() {throw marker;}, checkSubmittedIntent() {},
       lookupSubmittedIntent() {}, verifySubmissionEpoch: () => ({validity: 'admissible'}),

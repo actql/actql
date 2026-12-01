@@ -13,7 +13,13 @@ const host=readFileSync(new URL('./embedded-local.mjs',import.meta.url),'utf8'),
 const walk=n=>{if(!n||typeof n!=='object')return;nodes.push(n);
   for(const v of Object.values(n)){if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==='object')walk(v);}};
 walk(parse(host,{ecmaVersion:'latest',sourceType:'module'}));
-const initial=nodes.find(n=>n.type==='VariableDeclarator'&&n.id?.name==='localPreparationCustody');
+const registries = nodes.filter(node => node.type === 'VariableDeclarator' &&
+  node.id?.name === 'localPreparationCustody' && node.init?.type === 'CallExpression' &&
+  node.init.callee?.type === 'Identifier' && node.init.callee.name === 'installLocalPreparationRegistry' &&
+  node.init.arguments?.[3]?.type === 'Identifier' &&
+  node.init.arguments[3].name === 'releaseRequestDomainAliases');
+assert.equal(registries.length, 1);
+const [initial] = registries;
 const cuts=nodes.filter(n=>n.type==='FunctionDeclaration'&&['releaseRequestModelAliases','releaseRequestDomainAliases'].includes(n.id?.name));
 const retire=nodes.find(n=>n.type==='FunctionDeclaration'&&n.id?.name==='retireSourceManagedInitialPreparation');
 assert(initial&&retire&&cuts.length===2);
