@@ -7953,3 +7953,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /packages/explorer/test/static-explanation.actual.test.mjs
 /packages/explorer/test/static-explanation.actual.test.d.mts
+
+/proofs/events-bridge/evidence.test.mjs
+/proofs/events-bridge/evidence.test.d.mts
