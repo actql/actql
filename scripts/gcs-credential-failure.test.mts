@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
-import {createGcsMetadataAcceptanceCredential} from './gcs-files-content-credential.mjs';
+import {createGcsMetadataAcceptanceCredential, type GcsAcceptanceMint} from './gcs-files-content-credential.mjs';
 
 const execute = promisify(execFile);
 const secret = 'synthetic-secret-never-a-live-credential';
@@ -16,16 +16,21 @@ const manifest = () => ({version: 'actql-gcs-metadata-acceptance/0.1',
   limits: {maxRequests: 10, maxResponseBytes: 1048576, maxDurationMs: 60000},
   costLimitUsd: 1, expectedObjects: ['test/a.csv']});
 
-async function checkFailure(run, expected) {
+type Owner = ReturnType<typeof createGcsMetadataAcceptanceCredential>;
+type Failure = NonNullable<ReturnType<Owner['observation']>['mintFailureDetail']>;
+type MintError = Error & {code: string; reason: string};
+type Control = [string, {code?: number | string; killed?: boolean; signal?: string}, Failure];
+
+async function checkFailure(run: GcsAcceptanceMint, expected: Failure) {
   let attempts = 0;
   const owner = createGcsMetadataAcceptanceCredential(manifest(), {maxResponseBytesPerCall: 8192,
     run: (...args) => { attempts++; return run(...args); }});
   for (let index = 0; index < 2; index++) {
     await assert.rejects(owner.resolveSecret(scope), error => {
-      assert.equal(error.code, 'GcsAcceptanceCredential');
-      assert.equal(error.reason, 'mint_failed');
-      assert.equal(error.message, 'GcsAcceptanceCredential:mint_failed');
-      assert.equal(error.cause, undefined);
+      assert.equal((error as MintError).code, 'GcsAcceptanceCredential');
+      assert.equal((error as MintError).reason, 'mint_failed');
+      assert.equal((error as MintError).message, 'GcsAcceptanceCredential:mint_failed');
+      assert.equal((error as MintError).cause, undefined);
       assert.equal(JSON.stringify(error).includes(secret), false);
       return true;
     });
@@ -54,7 +59,7 @@ for (const [name, fields, expected] of [
   ['termination without inferring timeout', {killed: true, signal: 'SIGTERM'}, {kind: 'terminated'}],
   ['unrecognized text', {code: secret, signal: secret}, {kind: 'unclassified'}],
   ['no successful exit from a rejection', {code: 0}, {kind: 'unclassified'}],
-]) test(`credential process failure retains only closed ${name} classification`, async () => {
+] satisfies Control[]) test(`credential process failure retains only closed ${name} classification`, async () => {
   await checkFailure(async () => {
     throw Object.assign(new Error(secret), {stdout: secret, stderr: secret, cmd: secret,
       cause: {token: secret}, ...fields});
