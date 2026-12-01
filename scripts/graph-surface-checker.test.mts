@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import {mkdir, mkdtemp, readdir} from 'node:fs/promises';
 import test from 'node:test';
-import * as moon from '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {canonicalText} from './check-canonical-json.mjs';
-import {checked} from '../adapters/host-common/runtime-result.mjs';
+import {checked, type SynchronousResultCheck} from '../adapters/host-common/runtime-result.mjs';
 import {runCapturedStrategy} from '../adapters/host-node/entry.mjs';
 import {runtimeCore} from '../adapters/host-common/runtime-core.mjs';
 import {runInstalledStrategy} from '../adapters/host-common/strategy.mjs';
@@ -13,8 +13,45 @@ import {localStrategyContribution} from '../adapters/local-node/strategy-bundle.
 import {installLocalSnapshotStore} from '../adapters/local-node/retained-store.mjs';
 import {createLocalRetainedStore} from '../adapters/store-local/files.mjs';
 
-const read = path => JSON.parse(readFileSync(path, 'utf8'));
-const cid = value => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
+type GraphRuntime = Parameters<typeof localStrategyContribution>[0] & Record<string, (...args: unknown[]) => unknown> & {
+  clientProgramTaskCompilationPlanWire(compilation: unknown): string;
+  strategyHostNextTask(setup: object): number;
+};
+const runtimePath = '../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
+const moon: GraphRuntime = await import(runtimePath);
+
+type GraphElement = {name: string; from: string; key: string[]; labels: object[]};
+type GraphEndpoint = {definition: string; key: string[]};
+type GraphSelection = {
+  version: string;
+  nodes: GraphElement[];
+  edges: (GraphElement & {source: GraphEndpoint; target: GraphEndpoint})[];
+};
+type ProgramStep = Record<string, unknown>;
+type FixtureProgram = {
+  version: string;
+  id: string;
+  stages: [{id: string; inputs: object;
+    steps: [ProgramStep, ProgramStep, ProgramStep & {graph: GraphSelection}, ...ProgramStep[]];
+    results: Record<string, {from: string; fields: string[]}>}];
+  results: Record<string, {from: {stage: string; result: string}}>;
+};
+type GraphOperations = {
+  advance(quantum: number): unknown;
+  cumulative_provider_work(): unknown;
+  carrier_material(): unknown;
+  prepare_carrier_snapshot(released: unknown): unknown;
+};
+type GraphSnapshot = {
+  finish(): unknown;
+  advance_save(quantum: number): unknown;
+  advance_reload(quantum: number): unknown;
+};
+type WorkPoll = {work: bigint; complete: boolean};
+type RetainedStore = Awaited<ReturnType<typeof createLocalRetainedStore>>;
+
+const read = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonicalText(value)).digest('hex');
 const installedAoA = read('spec/contracts/actql-aoa.json');
 const installedSequenceContracts = checked(moon.clientPrepareInstalledSequenceContracts(
   JSON.stringify(read(installedAoA.pipeline_registry_file)),
@@ -36,7 +73,7 @@ assert.ok(owner);
 
 // Independently authored constructor/rows. Expected parallel keys are not
 // captured from a product run or a second compilation of this Program.
-const program = {version: 'actql/0.1', id: 'graph-surface', stages: [{
+const program: FixtureProgram = {version: 'actql/0.1', id: 'graph-surface', stages: [{
   id: 'source', inputs: {}, steps: [
     {values: {schema: {id: {type: 'number', nullable: false}}, rows: [{id: 1}]}, as: 'nodes'},
     {values: {schema: {key: {type: 'number', nullable: false}, src: {type: 'number', nullable: false}, dst: {type: 'number', nullable: false}},
@@ -48,7 +85,7 @@ const program = {version: 'actql/0.1', id: 'graph-surface', stages: [{
     {match_edges: {definition: 'E', label: 'R', where: 'key > 0', fields: ['key']}, as: 'matched'},
   ], results: {out: {from: 'matched', fields: ['key']}}}],
 results: {answer: {from: {stage: 'source', result: 'out'}}}};
-const prepare = environmentOwner => moon.clientProgramPrepareEffectFreeWithParameters(
+const prepare = (environmentOwner: unknown) => moon.clientProgramPrepareEffectFreeWithParameters(
   canonicalText(program), 'json', environmentOwner, undefined);
 
 test('installed keyed profile requires its exact pin and is not selected by the legacy SGA flag', () => {
@@ -75,7 +112,7 @@ test('installed JS bridge issues the same four-task Plan with typed Graph handof
   assert.deepEqual(construct.params.nodes, [{definition: 'N', input: 0, keys: [0], properties: [0]}]);
   assert.deepEqual(construct.params.edges, [{element: {definition: 'E', input: 1, keys: [1], properties: [0, 1, 2]}, source: [2], target: [0]}]);
   assert.equal(construct.params.contract.version, 'actql-graph-contract/0.1');
-  const graphEdges = graph.data_edges.filter(edge => edge.carrier === 'graph');
+  const graphEdges = graph.data_edges.filter((edge: {carrier: string}) => edge.carrier === 'graph');
   assert.equal(graphEdges.length, 1);
   assert.deepEqual(graphEdges[0].from, {node_id: 'task_2', port: construct.id});
   assert.deepEqual(graphEdges[0].to, {node_id: 'task_3', port: 'input_0'});
@@ -118,10 +155,10 @@ for (const boundary of ['success','cleanup-failure','snapshot-cancel','factory-t
     assert.equal(moon.strategyHostConfigureManagedIdentity(setup,true,false,false,false),true);
     const parent = new URL('../_build/graph-driver-snapshot/', import.meta.url);
     await mkdir(parent,{recursive:true});
-    const directory = await mkdtemp(new URL('case-',parent));
+    const directory = await mkdtemp(fileURLToPath(new URL('case-',parent)));
     const controller = new AbortController();
-    let graphOperations, baseline, total = 0n, saveCalls = 0, reloadCalls = 0, leases = 0;
-    let source, restored, store, failedCleanup = false, afterGraphCompute = false, consumerStarted = false;
+    let graphOperations: GraphOperations | undefined, baseline: bigint | undefined, total = 0n, saveCalls = 0, reloadCalls = 0, leases = 0;
+    let source: unknown, restored: unknown, store: RetainedStore | undefined, failedCleanup = false, afterGraphCompute = false, consumerStarted = false;
     const factoryFailure = new Error('DriverSnapshotFactoryBeforeAllocation');
     const factoryRejected = boundary === 'factory-throw' || boundary === 'factory-reject';
     const configuration = installLocalSnapshotStore((_key, bytes, frame) => {
@@ -135,28 +172,28 @@ for (const boundary of ['success','cleanup-failure','snapshot-cancel','factory-t
           if (boundary === 'cleanup-failure' && !failedCleanup) {
             failedCleanup = true; throw new Error('InjectedDriverSnapshotCleanup');
           }
-          return store.cleanup();
+          return store!.cleanup();
         }};
       });
     });
     const observed = new Proxy(moon,{get(target,name,receiver) {
       if (name !== 'strategyModule_local_ManagedStart') return Reflect.get(target,name,receiver);
-      return active => {
+      return (active: object) => {
         const task = target.strategyHostNextTask(setup);
         const result = target.strategyModule_local_ManagedStart(active);
         if (task === 3) consumerStarted = true;
         if (task !== 2) return result;
-        graphOperations = checked(result);
+        graphOperations = checked(result) as GraphOperations;
         const wrapper = new Proxy(graphOperations,{get(operations,member,opReceiver) {
-          if (member === 'advance') return quantum => {
+          if (member === 'advance') return (quantum: number) => {
             if (baseline !== undefined) afterGraphCompute = true;
             return operations.advance(quantum);
           };
           if (member !== 'prepare_carrier_snapshot') return Reflect.get(operations,member,opReceiver);
-          return released => {
-            baseline = checked(operations.cumulative_provider_work());
+          return (released: unknown) => {
+            baseline = checked(operations.cumulative_provider_work()) as bigint;
             source = operations.carrier_material();
-            const snapshot = checked(operations.prepare_carrier_snapshot(released));
+            const snapshot = checked(operations.prepare_carrier_snapshot(released)) as GraphSnapshot;
             assert.ok(snapshot);
             return {$tag:1,_0:new Proxy(snapshot,{get(operation,action,actionReceiver) {
               if (action === 'finish') return () => {
@@ -165,12 +202,12 @@ for (const boundary of ['success','cleanup-failure','snapshot-cancel','factory-t
                 assert.notEqual(restored,source);
                 return result;
               };
-              if (!['advance_save','advance_reload'].includes(action)) return Reflect.get(operation,action,actionReceiver);
-              return quantum => {
-                const result = operation[action](quantum);
-                const observation = checked(result);
+              if (!['advance_save','advance_reload'].includes(action as string)) return Reflect.get(operation,action,actionReceiver);
+              return (quantum: number) => {
+                const result = operation[action as 'advance_save' | 'advance_reload'](quantum);
+                const observation = checked(result) as WorkPoll;
                 total += observation.work;
-                assert.equal(checked(operations.cumulative_provider_work()),baseline + total);
+                assert.equal(checked(operations.cumulative_provider_work()),baseline! + total);
                 if (action === 'advance_save') {
                   saveCalls++;
                   if (boundary === 'snapshot-cancel') controller.abort(new Error('DriverSnapshotCancelled'));
@@ -187,7 +224,7 @@ for (const boundary of ['success','cleanup-failure','snapshot-cancel','factory-t
       setup,
       runtime: {
         core: runtimeCore(moon),
-        contributions: [localStrategyContribution(observed,setup,checked,configuration)],
+        contributions: [localStrategyContribution(observed,setup,checked as SynchronousResultCheck,configuration)],
       },
       control: {
         signal: controller.signal,
@@ -212,7 +249,7 @@ for (const boundary of ['success','cleanup-failure','snapshot-cancel','factory-t
     await execution.close();
     await execution.cleanup(); await execution.cleanup();
     assert.equal(execution.cleanupPending(),false);
-    assert.equal(checked(graphOperations.cumulative_provider_work()),baseline + total);
+    assert.equal(checked(graphOperations!.cumulative_provider_work()),baseline! + total);
     if (store !== undefined) assert.equal(store.status().reservedBytes,0);
     assert.deepEqual(await readdir(directory),[]);
   });
@@ -232,18 +269,18 @@ test('keyed constructor Host in-flight cancellation never publishes partial Grap
   let starts = 0;
   const observedRuntime = new Proxy(moon,{get(target,name,receiver) {
     if (name !== 'strategyModule_local_ManagedStart') return Reflect.get(target,name,receiver);
-    return configuration => {
+    return (configuration: object) => {
       const task = target.strategyHostNextTask(setup);
       starts++;
       const result = target.strategyModule_local_ManagedStart(configuration);
       if (task !== 2) return result;
       graphStarted = true;
-      const operations = checked(result);
+      const operations = checked(result) as GraphOperations;
       const observed = new Proxy(operations,{get(operation,member,operationReceiver) {
         if (member !== 'advance') return Reflect.get(operation,member,operationReceiver);
         return () => {
           const polled = operation.advance(1);
-          const observation = checked(polled);
+          const observation = checked(polled) as WorkPoll;
           graphCompleted ||= observation.complete;
           if (!sawPositiveWork && !observation.complete && observation.work > 0n) {
             sawPositiveWork = true;
@@ -262,7 +299,7 @@ test('keyed constructor Host in-flight cancellation never publishes partial Grap
     setup,
     runtime: {
       core: runtimeCore(moon),
-      contributions: [localStrategyContribution(observedRuntime,setup,checked)],
+      contributions: [localStrategyContribution(observedRuntime,setup,checked as SynchronousResultCheck)],
     },
     control: {
       signal: cancellation.signal,
@@ -275,7 +312,7 @@ test('keyed constructor Host in-flight cancellation never publishes partial Grap
     assert.equal(graphCompleted,false);
     assert.equal(starts,3); // Only the two VALUES and the constructor start.
     assert.equal(execution.status,'host-tasks-failed');
-    assert.equal(execution.failure?.name,'AbortError');
+    assert.equal((execution.failure as Error | undefined)?.name,'AbortError');
     assert.deepEqual(execution.completed.map(value=>value.task),[0,1]);
   } finally {
     await execution.close();
@@ -298,9 +335,9 @@ for (const scenario of [
       schema: {person_key: {type:'number', nullable:false}},
       rows: [{person_key:1}],
     }, as:'nodes'};
-    value.stages[0].steps[2].graph.nodes[0].key = ['person_key'];
-    value.stages[0].steps[2].graph.nodes[0].labels = [];
-    value.stages[0].steps[2].graph.edges[0].labels = [];
+    value.stages[0].steps[2].graph.nodes[0]!.key = ['person_key'];
+    value.stages[0].steps[2].graph.nodes[0]!.labels = [];
+    value.stages[0].steps[2].graph.edges[0]!.labels = [];
     value.stages[0].steps[3] = {from:'g', [rowsOperation]:true, as:'matched'};
     value.stages[0].results.out.fields = ['id'];
     const ready = moon.clientProgramPreparationReady(
@@ -317,17 +354,17 @@ for (const scenario of [
     let sawWork = false, completed = false, starts = 0;
     const observed = new Proxy(moon,{get(target,name,receiver) {
       if (name !== 'strategyModule_local_ManagedStart') return Reflect.get(target,name,receiver);
-      return configuration => {
+      return (configuration: object) => {
         const task = target.strategyHostNextTask(setup);
         starts++;
         const result = target.strategyModule_local_ManagedStart(configuration);
         if (task !== 3) return result;
-        const operations = checked(result);
+        const operations = checked(result) as GraphOperations;
         return {$tag:1,_0:new Proxy(operations,{get(operation,member,operationReceiver) {
           if (member !== 'advance') return Reflect.get(operation,member,operationReceiver);
           return () => {
             const result = operation.advance(1);
-            const observation = checked(result);
+            const observation = checked(result) as WorkPoll;
             completed ||= observation.complete;
             if (!sawWork && !observation.complete && observation.work > 0n) {
               sawWork = true;
@@ -343,7 +380,7 @@ for (const scenario of [
       setup,
       runtime: {
         core: runtimeCore(moon),
-        contributions: [localStrategyContribution(observed,setup,checked)],
+        contributions: [localStrategyContribution(observed,setup,checked as SynchronousResultCheck)],
       },
       control: {
         signal: controller.signal,
@@ -355,7 +392,7 @@ for (const scenario of [
       assert.equal(completed,false);
       assert.equal(starts,4);
       assert.equal(execution.status,'host-tasks-failed');
-      assert.equal(execution.failure?.name,'AbortError');
+      assert.equal((execution.failure as Error | undefined)?.name,'AbortError');
       assert.deepEqual(execution.completed.map(result => result.task),[0,1,2]);
     } finally {
       await execution.close();
@@ -402,7 +439,7 @@ for (const scenario of [
       assert.ok(ready);
       const compilation=checked(moon.clientProgramCompileLocalTasks(ready));
       const plan=JSON.parse(moon.clientProgramTaskCompilationPlanWire(compilation));
-      const matchTask=plan.nodes.findIndex(node=>node.pipeline.steps.some(step=>
+      const matchTask=plan.nodes.findIndex((node: {pipeline: {steps: readonly {op: string}[]}})=>node.pipeline.steps.some(step=>
         step.op=== `SGA.${scenario.op}`));
       assert(matchTask>=0,'the formal Plan must select the current MATCH provider');
       const aoa=read('spec/contracts/actql-aoa.json');
@@ -415,21 +452,21 @@ for (const scenario of [
       const controller=new AbortController();
       let sawPrivateWork=false, matchCompleted=false;
       const targetTask=cancel==='relation' ? matchTask+1 : matchTask;
-      const started=[];
+      const started: number[]=[];
       const observed=new Proxy(moon,{get(target,name,receiver){
         if(name!=='strategyModule_local_ManagedStart')return Reflect.get(target,name,receiver);
-        return configuration=>{
+        return (configuration: object) =>{
           const task=target.strategyHostNextTask(setup);
           started.push(task);
           const result=target.strategyModule_local_ManagedStart(configuration);
           if(task!==matchTask && task!==targetTask)return result;
-          const operations=checked(result);
+          const operations=checked(result) as GraphOperations;
           // Result::Ok uses the pinned MoonBit compiler's JS representation.
           return {$tag:1,_0:new Proxy(operations,{get(operation,member,opReceiver){
             if(member!=='advance')return Reflect.get(operation,member,opReceiver);
             return ()=>{
               const polled=operation.advance(1);
-              const report=checked(polled);
+              const report=checked(polled) as WorkPoll;
               if(task===matchTask)matchCompleted ||= report.complete;
               if(task===targetTask && !report.complete && report.work>0n && !sawPrivateWork){
                 sawPrivateWork=true;
@@ -446,7 +483,7 @@ for (const scenario of [
         setup,
         runtime: {
           core: runtimeCore(moon),
-          contributions: [localStrategyContribution(observed,setup,checked)],
+          contributions: [localStrategyContribution(observed,setup,checked as SynchronousResultCheck)],
         },
         control: {
           signal: controller.signal,
@@ -458,22 +495,22 @@ for (const scenario of [
           assert.equal(controller.signal.aborted,true);
           assert.equal(matchCompleted,cancel==='relation');
           assert.equal(execution.status,'host-tasks-failed');
-          assert.equal(execution.failure?.name,'AbortError');
+          assert.equal((execution.failure as Error | undefined)?.name,'AbortError');
           assert(started.every(task=>task<=targetTask),'no later Relation consumer may start');
         }else{
           assert.equal(execution.status,'host-tasks-completed');
           assert.equal(matchCompleted,true);
           assert.deepEqual(execution.resultInventory.map(result=>result.name),['left','right']);
-          assert.equal(execution.completed.at(-1).outputRows,scenario.expected);
-          assert.equal(execution.completed.at(-2).outputRows,scenario.expected);
+          assert.equal(execution.completed.at(-1)!.outputRows,scenario.expected);
+          assert.equal(execution.completed.at(-2)!.outputRows,scenario.expected);
         }
       }finally{
         await execution.close();
         await execution.cleanup();
         await execution.close();
         assert.equal(execution.cleanupPending(),false);
-        for(const field of ['heldBytes','reservedExecutionBytes','reservedRetentionBytes','reservedTransferBytes'])
-          assert.equal(execution.usage()[field],0n,field);
+        for(const field of ['heldBytes','reservedExecutionBytes','reservedRetentionBytes','reservedTransferBytes'] as const)
+          assert.equal((execution.usage() as Partial<Record<typeof field, bigint>>)[field],0n,field);
       }
     });
   }

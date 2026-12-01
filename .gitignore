@@ -8544,3 +8544,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/infer-original-read-scope.test.mjs
 /scripts/infer-original-read-scope.test.d.mts
+
+/scripts/graph-surface-checker.test.mjs
+/scripts/graph-surface-checker.test.d.mts
