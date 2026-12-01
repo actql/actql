@@ -3339,6 +3339,13 @@
           "async": false
         },
         {
+          "name": "installClientDispatchOwner/start/start/publicationWait/publicationWait",
+          "parameters": [
+            "resolve"
+          ],
+          "async": false
+        },
+        {
           "name": "installClientDispatchOwner/start/start/start",
           "parameters": [],
           "async": false
@@ -3654,6 +3661,13 @@
           "async": true
         },
         {
+          "name": "installClientDispatchOwner/waitForPublication/waitForPublication",
+          "parameters": [
+            "ref"
+          ],
+          "async": false
+        },
+        {
           "name": "installNodeClientDispatchOwner",
           "parameters": [
             "options"
@@ -3961,9 +3975,11 @@
             "installClientDispatchOwner/live/live",
             "installClientDispatchOwner/observeStop",
             "installClientDispatchOwner/operation/operation",
+            "installClientDispatchOwner/waitForPublication/waitForPublication",
             "installClientDispatchOwner/resourceUsage/resourceUsage",
             "installClientDispatchOwner/start/start",
             "installClientDispatchOwner/start/start/physical/physical",
+            "installClientDispatchOwner/start/start/publicationWait/publicationWait",
             "installClientDispatchOwner/start/start/start",
             "installClientDispatchOwner/start/start/start/capacities/capacities",
             "installClientDispatchOwner/start/start/start/init:close/init:close",
@@ -4034,6 +4050,10 @@
               {
                 "path": "adapters/host-node/client-dispatch-owner.mts",
                 "anchor": "function installClientDispatchOwner("
+              },
+              {
+                "path": "adapters/host-node/client-dispatch-owner.mts",
+                "anchor": "const waitForPublication = (ref: Ref) => {"
               }
             ],
             "inputsOutputs": [
@@ -4320,6 +4340,14 @@
               {
                 "path": "adapters/host-node/client-dispatch-retained-request.test.mjs",
                 "anchor": "test('retained dispatch cannot substitute a copied request for the timed-plan original'"
+              },
+              {
+                "path": "adapters/host-node/embedded-values-cleanup.test.mjs",
+                "anchor": "genuine pending Values read retains store exclusion across processes"
+              },
+              {
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
+                "anchor": "demanded scalar failure retires the same Pure preparation without poisoning the next query"
               }
             ]
           }
@@ -5632,7 +5660,7 @@
       "compilerFields": [],
       "unresolvedSyntax": [],
       "referenceQualification": "Current active-plain syntax and existing owner facet refreshed for typed publication and original cleanup. References are not runtime or full-distribution acceptance; generic ownership migration remains separately pending.",
-      "sha256": "fe0e6babe29b10b927bcfd460e15786fe59ad145d769e669ada4e20921d15ed1",
+      "sha256": "a1614aa32dd642776cce48f0d0547335bf3eb3f725b11efcfc11c6369c52dbbb",
       "rationale": "The cleanup diagnostic is sampled only after the existing full-parent retirement predicate and preparation retirement complete. This changes observation timing, not cleanup acknowledgement, physical stop or reservation release authority."
     },
     {
@@ -27499,6 +27527,10 @@
               {
                 "path": "adapters/host-node/embedded-local.mts",
                 "anchor": "function openPreparedInstalledHost("
+              },
+              {
+                "path": "adapters/host-node/embedded-local.mts",
+                "anchor": "const active = dispatch.waitForPublication(ref);"
               }
             ],
             "inputsOutputs": [
@@ -27561,6 +27593,14 @@
               {
                 "path": "adapters/host-node/host-journal-selected-constructor.test.mts",
                 "anchor": "test('the ordinary Host admits the original root and opens its Journal only once'"
+              },
+              {
+                "path": "adapters/host-node/embedded-values-cleanup.test.mjs",
+                "anchor": "genuine pending Values read retains store exclusion across processes"
+              },
+              {
+                "path": "adapters/host-node/client-preparation-custody-public.test.mts",
+                "anchor": "demanded scalar failure retires the same Pure preparation without poisoning the next query"
               }
             ]
           }
@@ -32958,7 +32998,7 @@
       "unresolvedSyntax": [
         "runtime-dependent module dependency requires original owner/artifact mapping"
       ],
-      "sha256": "d52b1420344a3f3e13399264df3901e62e51cb34ca442d0693c17cce7d2dbc1d"
+      "sha256": "07311b594195598b7011a86f663dc043c735df6867cad0f4057ef7ec151f4176"
     },
     {
       "module": "adapters/host-node/initial-control-host-input.mjs",
