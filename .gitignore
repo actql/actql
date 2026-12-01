@@ -7767,3 +7767,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/external-rest/conformance.test.d.mts
 /packages/run-host-core/workers-finite.test.mjs
 /packages/run-host-core/workers-finite.test.d.mts
+
+/proofs/relation-pipeline/capacity/backing/check.mjs
+/proofs/relation-pipeline/capacity/backing/check.d.mts
