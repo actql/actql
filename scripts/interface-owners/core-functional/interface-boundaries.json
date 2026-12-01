@@ -55405,7 +55405,7 @@
     },
     {
       "module": "src/client_local_host/preparation_request_capture_body.mbt",
-      "sha256": "35e715ea52d21e31777df183058e9a662724edd965fef224abf6bc0872ca8d44",
+      "sha256": "c1770cffa22a2cf26a5c2309391a5c155c0c18088423028da8a0cebb5fbc1923",
       "exports": [],
       "operations": [
         {
@@ -55427,6 +55427,10 @@
         {
           "name": "[I]retain_request_capture_transfer",
           "declaration": "[ I ] retain_request_capture_transfer ( parent : ClientRequestPreparation [ I ] , ) - > Result [ ClientRequestCaptureTransfer [ I ] , ClientInstalledManagedRunIssue ]"
+        },
+        {
+          "name": "[I]with_request_captured_task_journal_materials",
+          "declaration": "[ I ] with_request_captured_task_journal_materials ( owner : ClientRequestPreparation [ I ] , input : I , request : @ publication_host . ClientRequestIdentity , visit : ( @ publication_host . ClientRunCompilation , ( @ publication_host . ClientCompiledRun , @ publication . PublicationContract , ( String , Int , Int , Int ) - > Bool , ) - > Result [ @ publication_host . ClientCapturedTaskRunMaterials , @ publication_host . ClientTaskRunMaterialsIssue , ] , ) - > Bool , ) - > Result [ Unit , @ publication_host . ClientTaskRunMaterialsIssue ]"
         }
       ],
       "responsibilityFacet": "primary",
@@ -55441,7 +55445,8 @@
             "[I]clear_transferred_request_capture",
             "[I]complete_request_capture_preparation",
             "[I]observe_request_capture_transfer",
-            "[I]retain_request_capture_transfer"
+            "[I]retain_request_capture_transfer",
+            "[I]with_request_captured_task_journal_materials"
           ],
           "exports": [],
           "attributes": {
@@ -55463,6 +55468,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Source intake and borrowed handoff on the same Request"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body.mbt",
+                "anchor": "pub fn[I] with_request_captured_task_journal_materials("
               }
             ],
             "identity": [
@@ -55497,6 +55506,10 @@
               {
                 "path": "src/client_local_host/preparation_request_capture_body.mbt",
                 "anchor": "Publish custody BEFORE clearing any original parent aliases."
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body.mbt",
+                "anchor": "The constructor cannot be retained or repeated."
               }
             ],
             "failure": [
@@ -55563,6 +55576,14 @@
               {
                 "path": "src/client_local_host/preparation_request_source_input_wbtest.mbt",
                 "anchor": "test \"funded Source Request keeps same Parameter compiler and borrower through actual pending retirement\" {"
+              },
+              {
+                "path": "src/client_local_host/preparation_request_capture_body_js_wbtest.mbt",
+                "anchor": "test \"captured Request retains the same accounted compilation for publication without recompiling\""
+              },
+              {
+                "path": "src/run_publication_host/client_task_run_materials_wbtest.mbt",
+                "anchor": "test \"task materials retain their actual prepared input and reject a copied owner\""
               }
             ]
           }
@@ -112715,12 +112736,16 @@
     },
     {
       "module": "src/cmd/native_client/local_command_business_preparation.mbt",
-      "sha256": "a7272126c7b80c950464b945cadec6adeab7301217f1dd201e5db1ecd55fb8c2",
+      "sha256": "b0263d0308cb2611a1736ed3c77b170173d75bd33f91712e4162166d79635fa7",
       "exports": [],
       "operations": [
         {
           "name": "local_terminal_serialization_occurrence",
           "declaration": "local_terminal_serialization_occurrence ( prepared : @ run_host . PreparedClientProgram , ) - > ( Int , Int ) ?"
+        },
+        {
+          "name": "LocalCommandBusinessPreparation::bind_original_publisher",
+          "declaration": "LocalCommandBusinessPreparation : : bind_original_publisher ( self : LocalCommandBusinessPreparation , operation : @ local_host . NativeLocalStoreOperation , settings : LocalHostSettings , request : @ run_host . ClientRequestIdentity , definition : @ publication . PublicationContract , store : @ local_store . Store , ) - > Result [ @ local_host . NativeLocalPublisherBinding , @ local_host . NativeLocalPublisherBindingIssue , ] raise ClientStop"
         },
         {
           "name": "LocalCommandBusinessPreparation::current",
@@ -112742,6 +112767,7 @@
         {
           "operations": [
             "<module>",
+            "LocalCommandBusinessPreparation::bind_original_publisher",
             "LocalCommandBusinessPreparation::current",
             "LocalCommandPreparationOriginal::prepare_business_submission",
             "LocalCommandPreparationOriginal::select_business_file_source",
@@ -112759,6 +112785,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/cmd/native_client/local_command_business_preparation.mbt",
+                "anchor": "fn LocalCommandBusinessPreparation::bind_original_publisher("
               }
             ],
             "identity": [
@@ -112771,6 +112801,10 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_original_operation.mbt",
+                "anchor": "pub fn NativeLocalHostConnection::bind_original_run_publisher("
               }
             ],
             "synchronization": [
@@ -112801,12 +112835,32 @@
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/cmd/native_client/local_relation_file_original_start.mbt",
+                "anchor": ".bind_original_publisher(operation, settings, request, definition, store)"
+              },
+              {
+                "path": "src/cmd/native_client/local_values_original_start.mbt",
+                "anchor": "selection.bind_original_publisher("
+              },
+              {
+                "path": "src/cmd/native_client/local_terminal_content_start.mbt",
+                "anchor": "selection.bind_original_publisher("
               }
             ],
             "verification": [
               {
                 "path": "docs/design/local-input-preparation.md",
                 "anchor": "### Original normalization on the same Request"
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_binding_wbtest.mbt",
+                "anchor": "test \"Native Local publisher rejects submit-only Account without publication\""
+              },
+              {
+                "path": "src/platform_native/client_host/local_publisher_snapshot_wbtest.mbt",
+                "anchor": "test \"publisher current joins only the original publication transaction\""
               }
             ]
           }
