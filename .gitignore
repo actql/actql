@@ -8394,3 +8394,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /adapters/site-node/https-credential-resource.test.mjs
 /adapters/site-node/https-credential-resource.test.d.mts
+
+/scripts/graph-public-failure.test.mjs
+/scripts/graph-public-failure.test.d.mts
+/scripts/graph-source-snapshot.test.mjs
+/scripts/graph-source-snapshot.test.d.mts

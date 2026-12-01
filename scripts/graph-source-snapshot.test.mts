@@ -5,12 +5,26 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import test from 'node:test';
+import {fileURLToPath} from 'node:url';
+import type {AddressInfo} from 'node:net';
+import type {Client} from '../packages/sdk/index.mjs';
+
+type Sdk = typeof import('../packages/sdk/index.mjs');
+type LocalHost = typeof import('../adapters/host-node/embedded-local.mjs');
+type Snapshot = {
+  cid: string;
+  bytes: number;
+  verifiedReadBytes: number;
+  sourceReleased: boolean;
+  restored: boolean;
+  temporaryBodyReclaimed: boolean;
+};
 import {canonicalText} from './check-canonical-json.mjs';
 
 const packed = process.env.ACTQL_GRAPH_PACKED === '1';
-const {connect} = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
-const {connectEmbeddedLocal, openInstalledRemoteHttpHost} = await import(packed
-  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node'))
+const {connect}: Sdk = await import(packed ? '@actql/sdk' : '../packages/sdk/index.mjs');
+const {connectEmbeddedLocal, openInstalledRemoteHttpHost}: LocalHost = await import(packed
+  ? new URL('./adapters/host-node/embedded-local.mjs', import.meta.resolve('@actql/local-node')).href
   : '../adapters/host-node/embedded-local.mjs');
 const scratch = new URL(packed ? './source-snapshot-state/'
   : '../_build/graph-source-snapshot/', import.meta.url);
@@ -35,13 +49,13 @@ FROM GRAPH g |> MATCH p = TRAIL (:Node)-[:R]->(:Node)-[:R]->(:Node)
 const expectedRows = [{depth: 2}, {depth: 2}];
 const expectedColumns = [{name: 'depth', contract: {type: 'number', nullable: false}}];
 
-for (const mode of ['local', 'remote']) {
+for (const mode of ['local', 'remote'] as const) {
   test(`authored Graph source preserves parallel edges through snapshot and ${mode} Result`,
     {timeout: 60_000}, async t => {
-      const directory = await mkdtemp(new URL(`${mode}-`, scratch));
-      const events = [];
-      const completed = new Map();
-      const waiters = new Map();
+      const directory = await mkdtemp(fileURLToPath(new URL(`${mode}-`, scratch)));
+      const events: string[] = [];
+      const completed = new Map<string, readonly Snapshot[]>();
+      const waiters = new Map<string, () => void>();
       const keys = generateKeyPairSync('ed25519');
       const authorization = {
         accountConfiguration: canonicalText({
@@ -54,7 +68,7 @@ for (const mode of ['local', 'remote']) {
         reviewers: [{keyId: 'source-snapshot-reviewer', reviewerId: 'source-snapshot-reviewer',
           principalId: userInfo().username,
           publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
-        faultInjection(name, detail) {
+        faultInjection(name: string, detail: {ref: {runDefinitionCid: string}; carrierSnapshots: readonly Snapshot[]}) {
           events.push(name);
           if (name === 'computed') {
             completed.set(detail.ref.runDefinitionCid, detail.carrierSnapshots);
@@ -62,7 +76,7 @@ for (const mode of ['local', 'remote']) {
           }
         },
       };
-      let client;
+      let client: Client;
       if (mode === 'local') {
         client = await connectEmbeddedLocal({mode, owner: 'local', installation: {directory, authorization}});
       } else {
@@ -71,26 +85,26 @@ for (const mode of ['local', 'remote']) {
         t.after(() => host.close());
         let material;
         if (packed) {
-          const read = name => readFile(new URL(`./tls/${name}`, import.meta.url));
+          const read = (name: string) => readFile(new URL(`./tls/${name}`, import.meta.url));
           material = {ca: await read('ca.crt'), siteKey: await read('site.key'),
             siteCertificate: await read('site.crt')};
         } else {
-          const {certificates} = await import('../adapters/site-node/https-agent-harness.mjs');
-          material = await certificates(await mkdtemp(new URL('tls-', scratch)));
+          const {certificates} = await import('../adapters/site-node/https-test-certificates.mjs');
+          material = await certificates(await mkdtemp(fileURLToPath(new URL('tls-', scratch))));
         }
         const previousCAs = getCACertificates('default');
         setDefaultCACertificates([...previousCAs, material.ca.toString('utf8')]);
         t.after(() => setDefaultCACertificates(previousCAs));
         const server = createServer({key: material.siteKey, cert: material.siteCertificate}, host.handler);
-        await new Promise((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           server.once('error', reject);
           server.listen(0, '127.0.0.1', resolve);
         });
         t.after(async () => {
           server.closeAllConnections();
-          await new Promise(resolve => server.close(resolve));
+          await new Promise<Error | undefined>(resolve => server.close(resolve));
         });
-        client = await connect({mode, endpoint: `https://127.0.0.1:${server.address().port}/`,
+        client = await connect({mode, endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
           token: 'source-snapshot-token'});
       }
       t.after(() => client.close());
@@ -100,7 +114,7 @@ for (const mode of ['local', 'remote']) {
       assert.deepEqual(await run.result('paths').all(), expectedRows);
       assert.deepEqual((await run.result('paths').describe()).columns, expectedColumns);
       if (!completed.has(run.ref.runDefinitionCid)) {
-        await new Promise((resolve, reject) => {
+        await new Promise<void>((resolve, reject) => {
           const timer = setTimeout(() => {
             waiters.delete(run.ref.runDefinitionCid);
             reject(new Error('SourceSnapshotCompletionNotObserved'));
@@ -108,15 +122,15 @@ for (const mode of ['local', 'remote']) {
           waiters.set(run.ref.runDefinitionCid, () => {clearTimeout(timer); resolve();});
         });
       }
-      const snapshots = completed.get(run.ref.runDefinitionCid);
+      const snapshots = completed.get(run.ref.runDefinitionCid)!;
       assert.equal(snapshots.length, 1, 'one constructed Graph is saved and restored by the existing owner');
       const [snapshot] = snapshots;
-      assert.match(snapshot.cid, /^sha256:[0-9a-f]{64}$/u);
-      assert.ok(snapshot.bytes > 0);
-      assert.equal(snapshot.verifiedReadBytes, snapshot.bytes);
-      assert.equal(snapshot.sourceReleased, true);
-      assert.equal(snapshot.restored, true);
-      assert.equal(snapshot.temporaryBodyReclaimed, true);
+      assert.match(snapshot!.cid, /^sha256:[0-9a-f]{64}$/u);
+      assert.ok(snapshot!.bytes > 0);
+      assert.equal(snapshot!.verifiedReadBytes, snapshot!.bytes);
+      assert.equal(snapshot!.sourceReleased, true);
+      assert.equal(snapshot!.restored, true);
+      assert.equal(snapshot!.temporaryBodyReclaimed, true);
       assert.deepEqual(await readdir(`${directory}/carrier-snapshots`), []);
       const beforeReuse = events.length;
       assert.deepEqual(await (await client.attach(run.ref)).result('paths').all(), expectedRows);
