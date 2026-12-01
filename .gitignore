@@ -8728,3 +8728,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/semantic-audit.fixture.d.mts
 /proofs/relation-pipeline/capacity/semantic-audit.test.mjs
 /proofs/relation-pipeline/capacity/semantic-audit.test.d.mts
+/scripts/health-monitor.test.mjs
+/scripts/health-monitor.test.d.mts

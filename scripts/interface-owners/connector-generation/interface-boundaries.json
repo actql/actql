@@ -3170,7 +3170,7 @@
             ],
             "verification": [
               {
-                "path": "scripts/health-monitor.test.mjs",
+                "path": "scripts/health-monitor.test.mts",
                 "anchor": "browser distribution invokes the installed esbuild executable and retains import refusals"
               }
             ]
