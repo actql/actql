@@ -6,20 +6,21 @@ import {AcquisitionOpenError} from '../../../host-common/acquisition-outcome.mjs
 import assert from 'node:assert/strict';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {execFileSync} from 'node:child_process';
-import {createHash, generateKeyPairSync, sign} from 'node:crypto';
+import {createHash, generateKeyPairSync, sign, type KeyObject} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:https';
+import type {AddressInfo} from 'node:net';
 import {userInfo} from 'node:os';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import test, {after} from 'node:test';
+import test, {after, type TestContext} from 'node:test';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
 import {fileURLToPath} from 'node:url';
-import * as commonMoon from
+import * as generatedCommon from
   '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as salesforceMoon from
+import * as generatedSalesforce from
   '../../../../_build/js/release/build/connectors/salesforce/host_node/host_node.js';
-import {connect, getSubmissionOutcome} from '../../../../packages/sdk/index.mjs';
+import {connect, getSubmissionOutcome, type RunReference, type SubmissionOutcome} from '../../../../packages/sdk/index.mjs';
 import {openInstalledRemoteHttpHost, publishInstalledEffect} from
   '../../../host-node/embedded-local.mjs';
 import {openHostInitializationPreparation, closeHostInitializationPreparation}
@@ -40,6 +41,56 @@ import {writeSyntheticHistoricalHeldSalesforce}
   from '../../../../scripts/fixtures/synthetic-historical-held-salesforce.mjs';
 import {syntheticHeldSnapshot} from '../../../../scripts/fixtures/synthetic-historical-held-values.mjs';
 
+type Client = Awaited<ReturnType<typeof connect>>;
+type CompletedCheck = Extract<Awaited<ReturnType<Client['check']>>, {outcome: 'completed'}>;
+type RequestLookup = Awaited<ReturnType<Client['lookupRequest']>>;
+type EndableLookup = RequestLookup & {state?: Extract<RequestLookup, {kind: 'held'}>['state']};
+type FoundLookup = Extract<RequestLookup, {kind: 'found'}>;
+type NotAccepted = Extract<SubmissionOutcome, {kind: 'not_accepted'}>;
+type PreparationFailed = Extract<SubmissionOutcome, {kind: 'preparation_failed'}>;
+type SavedSnapshot = Awaited<ReturnType<typeof syntheticHeldSnapshot>>;
+type PublishedEffect = Awaited<ReturnType<typeof import('../host/installed-salesforce-effect.mjs').publishInstalledSalesforceEffect>>;
+type SourceLoader = typeof import('../../../host-node/installed-source.mjs').loadInstalledSource;
+type SourceAdapter = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source.mjs').createInstalledRowSource>>;
+type SourceAuthorize = Awaited<ReturnType<typeof import('../../../host-node/installed-row-source-authorization.mjs').installRowSourceAuthorization>>['authorize'];
+type PreparedSource = Awaited<ReturnType<SourceAdapter['prepare']>>;
+type CheckedSource = {requirementCid?: string; sourceDataPolicyCid: string};
+type InstalledSourceRuntime = Parameters<SourceLoader>[1]['moon'] &
+  NonNullable<Parameters<typeof createInstalledHostServices>[0]>['moon'];
+type CaptureRuntime = {
+  clientProgramPrepareMultiCapturedLocalInstalledLedger(prepared: unknown,
+    capacities: unknown[], transferBytes: bigint[], executionBytes: bigint[],
+    registry: unknown, values: string, fragment?: string, ordered?: string): unknown;
+  clientProgramIdentifyRowCaptureSourceRelation(source: unknown, capture: unknown): {$tag: number};
+  clientProgramSalesforceQueryReadValueViolation?(plan: unknown, issue: unknown): string | undefined;
+};
+type FixtureOptions = Parameters<typeof openSalesforceEffectSiteFixture>[1];
+type InstallationOptions = Pick<FixtureOptions, 'extraObjects' | 'writableObjects' | 'queryFailureStatus' |
+  'queryFailureOnRequest' | 'storedRecords' | 'recordsByResource' | 'queryPageSize' | 'queryResponse' |
+  'temporalFields' | 'numberFields' | 'numberNativeType' | 'multiPicklistFields' | 'geolocationFields' |
+  'addressFields' | 'addressCodes' | 'addressCustom'> &
+  {readable?: string[]; sourceResources?: string[]; retainedRelationOutput?: boolean; secondInstallation?: boolean};
+type OpenOptions = Pick<Parameters<typeof openInstalledRemoteHttpHost>[0], 'authenticate' | 'authorization'>;
+type SourcePublishOptions = Parameters<typeof publishInstalledSalesforceSource>[1];
+type SourcePublication = Awaited<ReturnType<typeof publishInstalledSalesforceSource>>;
+type SourceView = {resource: string; source_ref: string; view_cid: string};
+type VisibleAlias = {name: string; sourceRef: string; sourceViewContractCid: string; schemaContractCid: string};
+type ObservationDetails = {ref: RunReference; task: number; outputRepresentations: {representation: string}[];
+  resourceUsage: Record<string, string>};
+type Observation = {name: string; detail: ObservationDetails};
+type HostError = Error & {code?: string; primaryFailure?: HostError; cause?: HostError;
+  cleanupPending?: boolean; cleanupErrors?: {owner: string; error: unknown}[];
+  cleanupHandle?: {status(): {pending: boolean; owners?: string[]}; retry(): Promise<{pending: boolean}>};
+  fields?: readonly string[]; outcome?: string; violation?: {kind: string; field: string};
+  failures?: Record<string, HostError | undefined>[]};
+type CleanupFailure = HostError & {cleanupHandle: NonNullable<HostError['cleanupHandle']>};
+type Setup = Awaited<ReturnType<typeof installation>>;
+type Historical = Awaited<ReturnType<typeof writeSyntheticHistoricalHeldSalesforce>>;
+type StartupAdapter = Awaited<ReturnType<SourceLoader>> & SourceAdapter;
+
+const commonMoon = generatedCommon as typeof generatedCommon & FixtureOptions['commonMoon'] & InstalledSourceRuntime & CaptureRuntime;
+const salesforceMoon = generatedSalesforce as typeof generatedSalesforce &
+  FixtureOptions['salesforceMoon'] & SourcePublishOptions['providerMoon'];
 const repository = fileURLToPath(new URL('../../../../', import.meta.url));
 const scratch = join(repository, '_build', 'salesforce-standard-host');
 await mkdir(scratch, {recursive: true});
@@ -58,7 +109,7 @@ after(() => process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1'
   : rm(tlsRoot, {recursive: true, force: true}));
 
 const owner = userInfo().username;
-const cid = digit => `sha256:${digit.repeat(64)}`;
+const cid = (digit: string) => `sha256:${digit.repeat(64)}`;
 const runtimeBundleCid = `sha256:${createHash('sha256').update(
   await readFile(new URL(
     '../../../../_build/js/release/build/connectors_builtin_node/' +
@@ -68,11 +119,11 @@ const secret = async () => 'test-only-secret';
 // The real Host acquires this namespace only when a physical snapshot lease
 // starts. Check no residual files in either state; absence is not a cleanup
 // ACK and never replaces the original resource/child/close assertions below.
-async function assertNoSnapshotFiles(t, root) {
+async function assertNoSnapshotFiles(t: TestContext, root: string) {
   let entries;
   try { entries = await readdir(join(root, 'state', 'carrier-snapshots')); }
   catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     t.diagnostic('Snapshot namespace was not acquired; no namespace ACK inferred');
     return;
   }
@@ -81,12 +132,12 @@ async function assertNoSnapshotFiles(t, root) {
 
 // Call after the original Host close drains dispatch. Public wait can see a
 // committed Store index before the dispatch emits its computed observation.
-function assertRetainedFileOutputs(observations, ref) {
+function assertRetainedFileOutputs(observations: readonly Observation[], ref: RunReference) {
   const computed = observations.filter(({name, detail}) =>
     name === 'computed' && detail.ref.runDefinitionCid === ref.runDefinitionCid);
   assert.equal(computed.length, 1, 'one computed observation for the original Run');
-  assert.deepEqual(computed[0].detail.ref, ref);
-  const {outputRepresentations} = computed[0].detail;
+  assert.deepEqual(computed[0]!.detail.ref, ref);
+  const {outputRepresentations} = computed[0]!.detail;
   assert.ok(outputRepresentations?.length > 0);
   assert.ok(outputRepresentations.every(value => value.representation === 'retained-file'));
 }
@@ -94,10 +145,10 @@ function assertRetainedFileOutputs(observations, ref) {
 // Checkpoint review for Hosts installed with Run-acceptance protection.
 const reviewerKeys = generateKeyPairSync('ed25519');
 const hostKeys = generateKeyPairSync('ed25519');
-const pem = key => key.export({type: key.type === 'private' ? 'pkcs8'
+const pem = (key: KeyObject) => key.export({type: key.type === 'private' ? 'pkcs8'
   : 'spki', format: 'pem'});
 const signer = {keyId: 'reviewer-key', reviewerId: 'reviewer',
-  sign: bytes => sign(null, bytes, reviewerKeys.privateKey)};
+  sign: (bytes: Uint8Array) => sign(null, bytes, reviewerKeys.privateKey)};
 const tokens = new Map([['owner-token', owner],
   ['reviewer-token', 'reviewer-principal']]);
 // The provider Account cannot authorize Host observations. These exact Named
@@ -113,7 +164,7 @@ const sourceHostAuthorization = {accountConfiguration:canonicalJson({
     // The installed Source declares this existing realization, not a provider
     // operation or a grant inferred from the Program/Result name.
     resource:{any_of:['salesforce-acquired']},operation:{any_of:['write']}}]})};
-const checkpointAuthorization = extra => ({
+const checkpointAuthorization = <T extends object,>(extra?: T) => ({
   accountConfiguration: canonicalJson({
     version: 'actql-execution-account-config/0.1',
     account_id: 'host-account', entries: [hostReadEntry, {entry_id: 'host-run',
@@ -125,7 +176,7 @@ const checkpointAuthorization = extra => ({
   reviewReaders: [],
   hostKey: {keyId: 'host-key', privateKey: pem(hostKeys.privateKey)},
   leaseMs: 10_000, ...extra});
-const accountConfiguration = (orgId, readable, outcome = 'allow') =>
+const accountConfiguration = (orgId: string, readable: readonly string[], outcome = 'allow') =>
   canonicalJson({
   version: 'actql-execution-account-config/0.1',
   account_id: 'salesforce-source-account',
@@ -150,7 +201,7 @@ const program = JSON.stringify({version: 'actql/0.1', id: 'salesforce-read',
   ],
   results: {records: {from: {stage: 'compute', result: 'r'}}}});
 
-async function installation(t, {readable = ['Test_Record__c'],
+async function installation(t: TestContext, {readable = ['Test_Record__c'],
   sourceResources = ['Test_Record__c'], extraObjects = [],
   writableObjects = [],
   queryFailureStatus, queryFailureOnRequest, storedRecords, recordsByResource,
@@ -158,7 +209,7 @@ async function installation(t, {readable = ['Test_Record__c'],
   numberFields = false, numberNativeType = 'double', multiPicklistFields = false,
   geolocationFields = false, addressFields = false, addressCodes = false, addressCustom = false,
   retainedRelationOutput = false,
-  secondInstallation = false} = {}) {
+  secondInstallation = false}: InstallationOptions = {}) {
   const org = await openSalesforceEffectSiteFixture(t, {commonMoon,
     salesforceMoon, runInvocationCid: cid('1'), dispatchRequestCid: cid('2'),
     queryFailureStatus, queryFailureOnRequest, storedRecords,
@@ -170,7 +221,7 @@ async function installation(t, {readable = ['Test_Record__c'],
     optionalText: storedRecords !== undefined});
   const root = await mkdtemp(join(scratch, 'host-'));
   // Hosts close before their directory is removed.
-  const closers = [];
+  const closers: Array<() => unknown> = [];
   t.after(async () => {
     for (const close of closers.reverse()) await close();
     if (process.env.ACTQL_TEST_PRESERVE_SCRATCH === '1') {
@@ -182,7 +233,7 @@ async function installation(t, {readable = ['Test_Record__c'],
   const authority = generateKeyPairSync('ed25519');
   await writeFile(join(root, 'credential.key'), authority.privateKey.export({
     type: 'pkcs8', format: 'pem'}));
-  await writeFile(join(root, 'org-ca.crt'), org.credential.ca);
+  await writeFile(join(root, 'org-ca.crt'), org.credential.ca as Buffer);
   const siteDocument = {
     version: INSTALLED_SALESFORCE_SITE_VERSION, apiVersion: 'v62.0',
     cliAlias: 'actql-test', cliUsername: 'user@example.test',
@@ -215,13 +266,14 @@ async function installation(t, {readable = ['Test_Record__c'],
       connectorId: 'crm-other', resources: ['Other_Record__c']}));
   }
   const hostRoot = join(root, 'state');
-  const publishAliases = async (value, path, published, namespace) => {
+  const publishAliases = async (value: typeof profile & {queryAliases?: VisibleAlias[]},
+    path: string, published: SourcePublication, namespace: string) => {
     // Visible aliases are explicit trusted installation metadata projected
     // from this same original publication, never guessed from a Program.
     // Salesforce's summary omits carrier_schema_cid; its same canonical view
     // body supplies the original output-schema reference instead.
     const sourceViews = published.declared.source_views.map(text => JSON.parse(text));
-    value.queryAliases = published.declared.views.map(view => {
+    value.queryAliases = (published.declared as typeof published.declared & {views: readonly SourceView[]}).views.map(view => {
       const original = sourceViews.find(body => body.contract_cid === view.view_cid);
       assert.ok(original, 'Alias must use the same original Salesforce view');
       return {name: `${namespace}.${view.resource}`, sourceRef: view.source_ref,
@@ -247,8 +299,8 @@ async function installation(t, {readable = ['Test_Record__c'],
     }
     return first;
   };
-  const open = async ({authenticate = header =>
-    tokens.get(header?.replace(/^Bearer /u, '')), authorization = sourceHostAuthorization} = {}) => {
+  const open = async ({authenticate = (header?: string) =>
+    tokens.get(header?.replace(/^Bearer /u, '') as string), authorization = sourceHostAuthorization}: Partial<OpenOptions> = {}) => {
     const host = await openInstalledRemoteHttpHost({directory: hostRoot,
       authenticate,
       ...(secondInstallation ? {sourceProfilePaths: [profilePath,
@@ -257,32 +309,32 @@ async function installation(t, {readable = ['Test_Record__c'],
       resolveSourceSecret: secret, retainedRelationOutput});
     const server = createServer({key: tlsKey, cert: tlsCertificate},
       host.handler);
-    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     let closed = false, serverClosed = false;
     const close = async () => {
       if (closed) return;
       if (!serverClosed) {
         server.closeAllConnections?.();
-        await new Promise(resolve => server.close(resolve));
+        await new Promise<Error | undefined>(resolve => server.close(resolve));
         serverClosed = true;
       }
       try { await host.close(); }
       catch (failure) {
         // Observe this fresh original's supplied failure receipt only. Never
         // open a failed Store or turn this diagnostic into cleanup success.
-        t.diagnostic(JSON.stringify({phase: 'original Host close', code: failure?.code,
-          failures: failure?.failures?.map(item => Object.fromEntries(
+        t.diagnostic(JSON.stringify({phase: 'original Host close', code: (failure as HostError | undefined)?.code,
+          failures: (failure as HostError | undefined)?.failures?.map(item => Object.fromEntries(
             ['primary', 'close', 'cleanup', 'finish', 'release', 'preparation']
               .map(name => [name, item[name] === undefined ? undefined
-                : {name: item[name].name, code: item[name].code, message: item[name].message}])))}));
+                : {name: item[name]!.name, code: item[name]!.code, message: item[name]!.message}])))}));
         throw failure;
       }
       closed = true;
     };
     closers.push(close);
-    const as = async token => {
+    const as = async (token: string) => {
       const connected = await connect({mode: 'remote',
-        endpoint: `https://127.0.0.1:${server.address().port}/`,
+        endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`,
         token, durability: 'durable'});
       closers.push(() => connected.close());
       return connected;
@@ -290,9 +342,9 @@ async function installation(t, {readable = ['Test_Record__c'],
     return {client: await as('owner-token'), as, close, host};
   };
   const queries = () => org.seen.filter(item =>
-    item.path.startsWith('/services/data/v62.0/query'));
+    item.path!.startsWith('/services/data/v62.0/query'));
   return {org, root, profile, profilePath, sitePath, siteDocument, publish,
-    open, queries, retainCleanup: close => closers.push(close),
+    open, queries, retainCleanup: (close: () => unknown) => closers.push(close),
     connection: `salesforce:${org.orgId}`};
 }
 
@@ -312,7 +364,7 @@ test('published Salesforce original views explicitly supply visible query aliase
   const before = setup.org.seen.length;
   const document = JSON.parse(numberProgram);
   document.stages[0].inputs.remote.view = 'records';
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
@@ -327,7 +379,7 @@ test('a Salesforce publication without explicit visible aliases remains protecte
   const before = setup.org.seen.length;
   const document = JSON.parse(numberProgram);
   document.stages[0].inputs.remote.view = 'records';
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'undetermined');
   assert.deepEqual(checked.report.coverage.unresolved,
     [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
@@ -343,10 +395,10 @@ test('public Client reads a published Salesforce source to a Named Result',
     const start = setup.org.seen.length;
     // A Host start without a publication refuses before any provider I/O.
     await assert.rejects(setup.open(), error => {
-      assert.equal(error.code,'InstalledHostInitializationFailed');
-      assert.equal(error.primaryFailure?.code,'SalesforcePublicationMissing');
-      assert.strictEqual(error.cause,error.primaryFailure,'The same missing publication remains primary');
-      assert.equal(error.cleanupHandle.status().pending,false);
+      assert.equal((error as HostError).code,'InstalledHostInitializationFailed');
+      assert.equal((error as HostError).primaryFailure?.code,'SalesforcePublicationMissing');
+      assert.strictEqual((error as HostError).cause,(error as HostError).primaryFailure,'The same missing publication remains primary');
+      assert.equal((error as HostError).cleanupHandle!.status().pending,false);
       return true;
     });
     assert.equal(setup.org.seen.length, start);
@@ -374,7 +426,7 @@ test('public Client reads a published Salesforce source to a Named Result',
     // Acquisition described the Resource (plan and recheck) and ran one
     // query; nothing was listed.
     const paths = setup.org.seen.slice(published).map(item =>
-      decodeURIComponent(item.path).split('?')[0]);
+      decodeURIComponent(item.path!).split('?')[0]);
     assert.deepEqual(paths, [
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
       '/services/data/v62.0/sobjects/Test_Record__c/describe',
@@ -385,23 +437,23 @@ test('public Client reads a published Salesforce source to a Named Result',
 
 test('non-first Salesforce source view retains two public consumer Results',
   async t => {
-    const observations = [];
-    const sealed = [];
+    const observations: Observation[] = [];
+    const sealed: {sealedBytes: string | number | bigint}[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
       writableObjects: ['Other_Record__c'], retainedRelationOutput: true});
     await setup.publish();
     const authorization = checkpointAuthorization({
-      observe(name, detail) { observations.push({name, detail}); },
-      faultInjection(name, detail) {
+      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
+      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
         if (name === 'local_retained_output_sealed') sealed.push(detail);
       },
     });
     const {client, close} = await setup.open({authorization});
     const document = JSON.parse(program);
     document.id = 'salesforce-retained-multi-view';
-    document.stages[0].inputs.remote.resource = 'Other_Record__c';
+    document.stages[0].inputs.remote!.resource = 'Other_Record__c';
     document.stages.push({id: 'audit',
       inputs: {x: {result: {stage: 'compute', result: 'r'}}},
       steps: [{select: ['Name'], as: 'out'}],
@@ -420,7 +472,7 @@ test('non-first Salesforce source view retains two public consumer Results',
       {Name: 'record-1'}, {Name: 'record-3'},
     ]);
     assert.equal(setup.queries().length, 1);
-    assert.match(decodeURIComponent(setup.queries()[0].path),
+    assert.match(decodeURIComponent(setup.queries()[0]!.path!),
       / FROM Other_Record__c(?:&|$)/u);
     // Explicit retained output owns real row files. A temporary snapshot's
     // revoke/reload receipt describes a different installed representation.
@@ -500,7 +552,7 @@ const otherViewRecords = [
 ];
 
 test('two Salesforce views retain a joined public Result', async t => {
-  const diagnostics = [];
+  const diagnostics: Observation[] = [];
   const setup = await installation(t, {
     readable: ['Test_Record__c', 'Other_Record__c'],
     sourceResources: ['Other_Record__c', 'Test_Record__c'],
@@ -509,13 +561,13 @@ test('two Salesforce views retain a joined public Result', async t => {
   });
   await setup.publish();
   const {client, close} = await setup.open({authorization: checkpointAuthorization({
-    observe: (name, detail) => diagnostics.push({name, detail}),
+    observe: (name: string, detail: ObservationDetails) => diagnostics.push({name, detail}),
   })});
   const document = twoViewJoinProgram();
   const submissionRef = client.newSubmission({nonce: 'salesforce-two-view-join'});
   const execution = await client.startSource(JSON.stringify(document),
     {format: 'json', submissionRef}).catch(error => {
-      assert.fail(`${error.stack}\n${error.cause?.stack ?? ''}\n${JSON.stringify(diagnostics)}`);
+      assert.fail(`${error.stack}\n${(error as HostError).cause?.stack ?? ''}\n${JSON.stringify(diagnostics)}`);
     });
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify({state,
@@ -537,7 +589,7 @@ test('two Salesforce views retain a joined public Result', async t => {
   assert.equal(captured.length, 2);
   assert.ok(captured.every(item =>
     BigInt(item.detail.resourceUsage.transferredBytes) > 0n));
-  assert.equal(captured.at(-1).detail.resourceUsage.holdings, '2');
+  assert.equal(captured.at(-1)!.detail.resourceUsage.holdings, '2');
   assert.equal(setup.queries().length, 2);
   const resent = await client.startSource(JSON.stringify(document),
     {format: 'json', submissionRef});
@@ -554,7 +606,7 @@ test('two Salesforce views retain a joined public Result', async t => {
   for (const key of ['reservedTransferBytes', 'heldBytes',
     'reservedRetentionBytes', 'reservedExecutionBytes',
     'uncertainTransferBytes']) {
-    assert.equal(cleaned.at(-1).detail.resourceUsage[key], '0', key);
+    assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
   }
   const reopened = await setup.open({authorization: checkpointAuthorization()});
   const attached = await reopened.client.attach(execution.ref);
@@ -567,7 +619,7 @@ test('two Salesforce views retain a joined public Result', async t => {
 
 test('two installed Salesforce sources retain exact Join input ports',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c'],
@@ -578,11 +630,11 @@ test('two installed Salesforce sources retain exact Join input ports',
     await setup.publish();
     const {client, close} = await setup.open({authorization:
       checkpointAuthorization({
-        observe(name, detail) { observations.push({name, detail}); },
+        observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
       })});
     const document = twoViewJoinProgram();
     document.id = 'salesforce-two-installations-join';
-    document.stages[1].inputs.remote.connector = 'crm-other';
+    document.stages[1].inputs.remote!.connector = 'crm-other';
     const requestId = 'salesforce-two-installations-join';
     const submissionRef = client.newSubmission({nonce: requestId});
     const execution = await client.startSource(JSON.stringify(document),
@@ -623,15 +675,15 @@ test('two installed Salesforce sources retain exact Join input ports',
 
 test('one Salesforce view can fill two distinct acquisition slots',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {retainedRelationOutput: true});
     await setup.publish();
     const {client, close} = await setup.open({authorization: checkpointAuthorization({
-      observe(name, detail) { observations.push({name, detail}); },
+      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
     })});
     const document = twoViewJoinProgram();
     document.id = 'salesforce-repeat-view-join';
-    document.stages[1].inputs.remote.resource = 'Test_Record__c';
+    document.stages[1].inputs.remote!.resource = 'Test_Record__c';
     const submissionRef = client.newSubmission({nonce: 'salesforce-repeat-view-join'});
     const execution = await client.startSource(JSON.stringify(document),
       {format: 'json', submissionRef});
@@ -684,12 +736,12 @@ test('one Salesforce view can fill two distinct acquisition slots',
 
 test('two-view capture stays owned when cancellation precedes the second read',
   async t => {
-    let reachedFirst;
-    const firstCaptured = new Promise(resolve => { reachedFirst = resolve; });
-    let releaseFirst;
-    const pause = new Promise(resolve => { releaseFirst = resolve; });
-    t.after(() => releaseFirst());
-    const observations = [];
+    let reachedFirst: () => void;
+    const firstCaptured = new Promise<void>(resolve => { reachedFirst = resolve; });
+    let releaseFirst: () => void;
+    const pause = new Promise<void>(resolve => { releaseFirst = resolve; });
+    t.after(() => releaseFirst!());
+    const observations: Observation[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
@@ -697,10 +749,10 @@ test('two-view capture stays owned when cancellation precedes the second read',
     });
     await setup.publish();
     const {client, close} = await setup.open({authorization: checkpointAuthorization({
-      observe(name, detail) { observations.push({name, detail}); },
-      faultInjection(name, detail) {
+      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
+      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
         if (name === 'acquisition_completed' && detail.task === 0) {
-          reachedFirst();
+          reachedFirst!();
           return pause;
         }
       },
@@ -715,7 +767,7 @@ test('two-view capture stays owned when cancellation precedes the second read',
     assert.equal(observations.filter(item => item.name ===
       'acquisition_cleanup_completed').length, 0);
     await execution.cancel();
-    releaseFirst();
+    releaseFirst!();
     const state = await execution.wait();
     assert.equal(state.status, 'cancelled', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -742,7 +794,7 @@ test('two-view capture stays owned when cancellation precedes the second read',
 
 test('second Salesforce view failure releases the first retained capture',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
@@ -752,7 +804,7 @@ test('second Salesforce view failure releases the first retained capture',
     await setup.publish();
     const {client, close} = await setup.open({authorization:
       checkpointAuthorization({
-        observe(name, detail) { observations.push({name, detail}); },
+        observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
       })});
     const document = twoViewJoinProgram();
     const requestId = 'salesforce-second-view-fails';
@@ -774,7 +826,7 @@ test('second Salesforce view failure releases the first retained capture',
     for (const key of ['reservedTransferBytes', 'heldBytes',
       'reservedRetentionBytes', 'reservedExecutionBytes',
       'uncertainTransferBytes']) {
-      assert.equal(cleaned.at(-1).detail.resourceUsage[key], '0', key);
+      assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
     }
     await assertNoSnapshotFiles(t, setup.root);
     const resent = await client.startSource(JSON.stringify(document),
@@ -791,7 +843,7 @@ test('second Salesforce view failure releases the first retained capture',
 
 test('two-view failure after both captures publishes nothing or reacquires',
   async t => {
-    const observations = [];
+    const observations: Observation[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
@@ -799,8 +851,8 @@ test('two-view failure after both captures publishes nothing or reacquires',
     });
     await setup.publish();
     const authorization = checkpointAuthorization({
-      observe(name, detail) { observations.push({name, detail}); },
-      faultInjection(name, detail) {
+      observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
+      faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
         if (name === 'acquisition_completed' && detail.task === 1) {
           throw new Error('InjectedSecondCaptureFailure');
         }
@@ -825,7 +877,7 @@ test('two-view failure after both captures publishes nothing or reacquires',
     for (const key of ['reservedTransferBytes', 'heldBytes',
       'reservedRetentionBytes', 'reservedExecutionBytes',
       'uncertainTransferBytes']) {
-      assert.equal(cleaned.at(-1).detail.resourceUsage[key], '0', key);
+      assert.equal(cleaned.at(-1)!.detail.resourceUsage[key], '0', key);
     }
     await assertNoSnapshotFiles(t, setup.root);
     const resent = await client.startSource(JSON.stringify(document),
@@ -842,9 +894,9 @@ test('two-view failure after both captures publishes nothing or reacquires',
 test('two-view cleanup retry retains both capture owners without rereading',
   async t => {
     let permitCleanup = false;
-    let reachedCleanup;
-    const firstCleanup = new Promise(resolve => { reachedCleanup = resolve; });
-    const observations = [];
+    let reachedCleanup: () => void;
+    const firstCleanup = new Promise<void>(resolve => { reachedCleanup = resolve; });
+    const observations: Observation[] = [];
     const setup = await installation(t, {
       readable: ['Test_Record__c', 'Other_Record__c'],
       sourceResources: ['Test_Record__c', 'Other_Record__c'],
@@ -853,13 +905,13 @@ test('two-view cleanup retry retains both capture owners without rereading',
     await setup.publish();
     const {client, host, close} = await setup.open({authorization:
       checkpointAuthorization({
-        observe(name, detail) { observations.push({name, detail}); },
-        faultInjection(name, detail) {
+        observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
+        faultInjection(name: string, detail: ObservationDetails & {sealedBytes: string | number | bigint}) {
           if (name === 'acquisition_completed' && detail.task === 1) {
             throw new Error('InjectedPostCaptureFailure');
           }
           if (name === 'acquisition_cleanup_started' && detail.task === 0) {
-            reachedCleanup();
+            reachedCleanup!();
             if (!permitCleanup) throw new Error('InjectedCaptureCloseFailure');
           }
         },
@@ -871,7 +923,7 @@ test('two-view cleanup retry retains both capture owners without rereading',
     const reads = setup.queries().length;
     assert.equal(reads, 2);
     await assert.rejects(host.close(), error =>
-      error.code === 'ClientDispatchCleanupPending');
+      (error as HostError).code === 'ClientDispatchCleanupPending');
     const pending = observations.filter(item => item.name ===
       'acquisition_cleanup_started' && item.detail.task === 0);
     assert.ok(pending.length >= 2);
@@ -885,7 +937,7 @@ test('two-view cleanup retry retains both capture owners without rereading',
     const cleaned = observations.filter(item => item.name ===
       'dispatch_cleanup_completed');
     assert.ok(cleaned.length > 0);
-    assert.equal(cleaned.at(-1).detail.resourceUsage.heldBytes, '0');
+    assert.equal(cleaned.at(-1)!.detail.resourceUsage.heldBytes, '0');
     await close();
     const reopened = await setup.open({authorization:
       checkpointAuthorization()});
@@ -923,17 +975,17 @@ test('retained Salesforce acquisition failure publishes nothing or rereads',
 
 test('retained Salesforce capture survives cancellation until cleanup',
   async t => {
-    let reachedCapture;
-    const captured = new Promise(resolve => { reachedCapture = resolve; });
-    let releaseCapture;
-    const pause = new Promise(resolve => { releaseCapture = resolve; });
-    t.after(() => releaseCapture());
+    let reachedCapture: () => void;
+    const captured = new Promise<void>(resolve => { reachedCapture = resolve; });
+    let releaseCapture: () => void;
+    const pause = new Promise<void>(resolve => { releaseCapture = resolve; });
+    t.after(() => releaseCapture!());
     const setup = await installation(t, {retainedRelationOutput: true});
     await setup.publish();
     const authorization = checkpointAuthorization({
-      faultInjection(name) {
+      faultInjection(name: string) {
         if (name === 'acquisition_completed') {
-          reachedCapture();
+          reachedCapture!();
           return pause;
         }
       },
@@ -945,7 +997,7 @@ test('retained Salesforce capture survives cancellation until cleanup',
     await captured;
     assert.equal(setup.queries().length, 1);
     await execution.cancel();
-    releaseCapture();
+    releaseCapture!();
     const state = await execution.wait();
     assert.equal(state.status, 'cancelled', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -966,11 +1018,11 @@ test('invalid diagnostics retain an acquired source and its failed cleanup',
     const seen = setup.org.seen.length;
     const close = DatabaseSync.prototype.close;
     const cleanup = new Error('SourceJournalCloseFailure');
-    let closes = 0, allowClose = false, failedDatabase;
+    let closes = 0, allowClose = false, failedDatabase: DatabaseSync | undefined;
     DatabaseSync.prototype.close = function() {
       // Initial setup also closes other SQLite owners. Fault only this
       // acquired Source's actual credential journal, never a prior reader.
-      const file = this.prepare('PRAGMA database_list').get().file;
+      const file = this.prepare('PRAGMA database_list').get()!.file;
       if (file === join(setup.root, 'credential-journal', 'credential-journal.sqlite3')) {
         failedDatabase ??= this;
         assert.strictEqual(this, failedDatabase);
@@ -983,31 +1035,31 @@ test('invalid diagnostics retain an acquired source and its failed cleanup',
     try {
       await assert.rejects(setup.open({authorization:
         checkpointAuthorization({observe: 'invalid'})}), error => {
-        failure = error;
-        assert.equal(error.code, 'InstalledHostInitializationFailed');
-        assert.equal(error.primaryFailure.message,
+        failure = error as HostError;
+        assert.equal((error as HostError).code, 'InstalledHostInitializationFailed');
+        assert.equal((error as HostError).primaryFailure!.message,
           'InvalidDiagnosticObserver');
-        assert.equal(error.cleanupPending, true);
-        assert.equal(error.cleanupErrors[0].error, cleanup);
+        assert.equal((error as HostError).cleanupPending, true);
+        assert.equal((error as HostError).cleanupErrors![0]!.error, cleanup);
         // Initialization and its current control remain pending while the
         // SAME Source journal is still physically open.
-        assert.deepEqual(error.cleanupHandle.status().owners,
+        assert.deepEqual((error as HostError).cleanupHandle!.status().owners,
           ['initialization', 'initial-control']);
-        assert.equal(error.cause.primaryFailure, error.primaryFailure);
-        assert.equal(error.cause.cleanupPending, true);
-        assert.equal(error.cause.code, 'InstalledHostInitializationFailed');
-        assert.equal(error.cause.cleanupErrors[0].error, cleanup);
-        assert.ok(error.cause.cleanupErrors.some(item =>
+        assert.equal((error as HostError).cause!.primaryFailure, (error as HostError).primaryFailure);
+        assert.equal((error as HostError).cause!.cleanupPending, true);
+        assert.equal((error as HostError).cause!.code, 'InstalledHostInitializationFailed');
+        assert.equal((error as HostError).cause!.cleanupErrors![0]!.error, cleanup);
+        assert.ok((error as HostError).cause!.cleanupErrors!.some(item =>
           item.owner === 'source-profile' && item.error === cleanup));
-        assert.equal(failedDatabase.isOpen, true);
+        assert.equal(failedDatabase!.isOpen, true);
         return true;
       });
       assert.equal(setup.org.seen.length, seen);
       const refusedCloses = closes;
       assert.ok(refusedCloses > 0);
       allowClose = true;
-      assert.equal((await failure.cleanupHandle.retry()).pending, false);
-      assert.equal(failedDatabase.isOpen, false);
+      assert.equal((await failure!.cleanupHandle!.retry()).pending, false);
+      assert.equal(failedDatabase!.isOpen, false);
       assert.equal(closes, refusedCloses + 1);
     } finally {
       allowClose = true;
@@ -1052,12 +1104,12 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
     }));
     const published = await publishInstalledEffect({effectProfilePath:
       effectPath, directory: join(setup.root, 'state'),
-    resolveEffectSecret: secret});
+    resolveEffectSecret: secret}) as PublishedEffect;
     const beforeStart = setup.org.seen.length;
-    const diagnostics = [];
+    const diagnostics: Observation[] = [];
     const authorization = checkpointAuthorization({
       resumeAfterAnswer: false,
-      observe: (name, detail) => diagnostics.push({name, detail}),
+      observe: (name: string, detail: ObservationDetails) => diagnostics.push({name, detail}),
       accountConfiguration: hostAccountWire,
       reviewReaders: ['reviewer-principal'],
     });
@@ -1065,7 +1117,7 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
       const host = await openInstalledRemoteHttpHost({
         directory: join(setup.root, 'state'),
         authenticate: header => tokens.get(
-          header?.replace(/^Bearer /u, '')),
+          header?.replace(/^Bearer /u, '') as string),
         sourceProfilePath: setup.profilePath,
         resolveSourceSecret: secret,
         effectProfilePath: effectPath, resolveEffectSecret: secret,
@@ -1073,18 +1125,18 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
       });
       const server = createServer({key: tlsKey, cert: tlsCertificate},
         host.handler);
-      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
       let closed = false;
       const close = async () => {
         if (closed) return;
         closed = true;
         server.closeAllConnections?.();
-        await new Promise(resolve => server.close(resolve));
+        await new Promise<Error | undefined>(resolve => server.close(resolve));
         await host.close();
       };
       t.after(close);
-      const endpoint = `https://127.0.0.1:${server.address().port}/`;
-      const as = token => connect({mode: 'remote', endpoint, token,
+      const endpoint = `https://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+      const as = (token: string) => connect({mode: 'remote', endpoint, token,
         durability: 'durable'});
       return {as, close};
     };
@@ -1098,7 +1150,7 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
     assert.deepEqual((await read.result('records').all()).map(row =>
       [row.External_Key__c, row.Name]).sort(),
     [['key-1', 'record-1'], ['key-3', 'record-3']]);
-    const mapping = published.mappings[0];
+    const mapping = published.mappings[0]!;
     // The Program this test used to expect refused before any Run: the
     // read Program with an Effect on its computed Result. It is now admitted
     // on this coinstalled Host: it acquires once and computes, then is
@@ -1150,7 +1202,7 @@ test('public HTTP Client resumes an installed Salesforce Effect after restart',
     await second.close();
     const third = await openEffect();
     const resumed = await (await third.as('owner-token')).attach(execution.ref);
-    let lastState;
+    let lastState: Awaited<ReturnType<typeof resumed.status>> | undefined;
     const state = await waitFor(async () => {
       const current = await resumed.status();
       lastState = current;
@@ -1216,9 +1268,9 @@ test('conflicting coinstalled Catalogs fail before provider I/O', async t => {
       resolveEffectSecret: secret,
       authorization: checkpointAuthorization({
         accountConfiguration: account}),
-    }), error => error.code === 'InstalledHostInitializationFailed' &&
-      error.cause?.code === 'InstalledCheckEnvironmentConflict' &&
-      error.cleanupPending === false);
+    }), error => (error as HostError).code === 'InstalledHostInitializationFailed' &&
+      (error as HostError).cause?.code === 'InstalledCheckEnvironmentConflict' &&
+      (error as HostError).cleanupPending === false);
     assert.equal(setup.org.seen.length, before);
   }
 });
@@ -1261,10 +1313,10 @@ test('equal coinstalled Catalogs cannot mask another Site binding',
       resolveEffectSecret: secret,
       authorization: checkpointAuthorization({
         accountConfiguration: account}),
-    }), error => error.code === 'InstalledHostInitializationFailed' &&
-      error.cause?.code === 'InstalledCheckEnvironmentConflict' &&
-      error.cause?.cause === 'ConnectorBinding' &&
-      error.cleanupPending === false);
+    }), error => (error as HostError).code === 'InstalledHostInitializationFailed' &&
+      (error as HostError).cause?.code === 'InstalledCheckEnvironmentConflict' &&
+      ((error as HostError).cause?.cause as unknown) === 'ConnectorBinding' &&
+      (error as HostError).cleanupPending === false);
     assert.equal(setup.org.seen.length, before);
   });
 
@@ -1279,8 +1331,8 @@ test('a Program outside the published declaration fails Check without I/O',
       .replaceAll('External_Key__c', 'Missing__c');
     await assert.rejects(client.startSource(undeclared, {format: 'json',
       submissionRef: client.newSubmission({nonce: 'undeclared-1'})}), error => {
-        assert.equal(error.code, 'SubmissionNotAccepted');
-        const outcome = getSubmissionOutcome(error);
+        assert.equal((error as HostError).code, 'SubmissionNotAccepted');
+        const outcome = getSubmissionOutcome(error) as NotAccepted;
         // Missing projected fields are an invalid bound Program under the
         // published schema (check_invalid_input), before any Run acceptance.
         assert.equal(outcome.kind, 'not_accepted');
@@ -1326,10 +1378,10 @@ test('a lost read permission acquires nothing and discloses nothing',
       'Test_Record__c'), {code: 'ResourceDiscoveryDenied'});
     // The read is refused at submit: no Run, no provider request.
     const submissionRef = client.newSubmission({nonce: 'revoked-1'});
-    let deniedOutcome;
+    let deniedOutcome: PreparationFailed | undefined;
     await assert.rejects(client.startSource(program, {format: 'json', submissionRef}), error => {
-      assert.equal(error.code, 'SubmissionPreparationFailed');
-      deniedOutcome = getSubmissionOutcome(error);
+      assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
+      deniedOutcome = getSubmissionOutcome(error) as PreparationFailed;
       assert.match(deniedOutcome.problem.code, /^ACTQL_E_ACCOUNT_/u);
       assert.equal(deniedOutcome.problem.classification, 'operation_failed');
       assert.equal(Object.hasOwn(deniedOutcome, 'admission'), false);
@@ -1351,16 +1403,16 @@ test('a publication of another connection or Site generation is refused',
         ...change}));
       let originalFailure;
       await assert.rejects(setup.open(), error => {
-        originalFailure = error;
-        assert.equal(error.code, 'InstalledHostInitializationFailed');
-        assert.equal(error.primaryFailure.code, 'ForeignSalesforceDeclaration');
-        assert.strictEqual(error.cause, error.primaryFailure);
+        originalFailure = error as HostError;
+        assert.equal((error as HostError).code, 'InstalledHostInitializationFailed');
+        assert.equal((error as HostError).primaryFailure!.code, 'ForeignSalesforceDeclaration');
+        assert.strictEqual((error as HostError).cause, (error as HostError).primaryFailure);
         const field = {siteGeneration: 'site_generation',
           connectionRevision: 'connection_revision', orgId: 'org_id'}[Object.keys(change)[0]];
-        assert.deepEqual(error.primaryFailure.fields, [field]);
+        assert.deepEqual((error as HostError).primaryFailure!.fields, [field]);
         return true;
       }, JSON.stringify(change));
-      assert.equal((await originalFailure.cleanupHandle.retry()).pending, false,
+      assert.equal((await originalFailure!.cleanupHandle!.retry()).pending, false,
         'the same refused initialization must retire before another generation');
     }
     // An altered publication is refused as well.
@@ -1378,15 +1430,15 @@ test('a publication of another connection or Site generation is refused',
 // The installed source adapter the standard Host loads, and the prepared
 // `source` Program's acquisition inputs, for asserting how an acquisition
 // ended.
-async function installedAdapter(setup, source, runtime = commonMoon) {
+async function installedAdapter(setup: Setup, source: string, runtime = commonMoon) {
   const {loadInstalledSource} = await import(
     '../../../host-node/installed-source.mjs');
-  const spec = name => readFile(join(repository, name), 'utf8');
+  const spec = (name: string) => readFile(join(repository, name), 'utf8');
   const base = (await spec('spec/local-check-environment.json')).trimEnd();
   const root = join(setup.root, 'adapter-state'), state = {};
   let active = true, childrenPending = false, closed = false;
-  let adapter, services, initializationFailure;
-  const current = () => assert.equal(active, true, 'same original initializer remains current');
+  let adapter: StartupAdapter | undefined, services: ReturnType<typeof createInstalledHostServices> | undefined, initializationFailure: HostError | undefined;
+  const current = () => assert.equal(active, true, 'same original initializer remains current') as undefined;
   // Retain the actual parent before any constructor. Existing fixture cleanup
   // runs these same duties before deleting its owned directory, including a
   // failed load; Promise settlement alone never retires an original child.
@@ -1394,7 +1446,7 @@ async function installedAdapter(setup, source, runtime = commonMoon) {
     if (closed) return;
     if (initializationFailure?.cleanupHandle?.status().pending === true) {
       await initializationFailure.cleanupHandle.retry();
-      assert.equal(initializationFailure.cleanupHandle.status().pending, false);
+      assert.equal(initializationFailure.cleanupHandle!.status().pending, false);
     }
     await adapter?.close();
     if (services !== undefined) {
@@ -1416,9 +1468,9 @@ async function installedAdapter(setup, source, runtime = commonMoon) {
       moon: runtime, runtimeUrl: new URL(
         '../../../../_build/js/release/build/connectors_builtin_node/' +
         'connectors_builtin_node.js', import.meta.url),
-      baseEnvironmentWire: base, resolveSecret: secret, installationServices: services});
+      baseEnvironmentWire: base, resolveSecret: secret, installationServices: services}) as StartupAdapter;
   } catch (cause) {
-    initializationFailure = cause;
+    initializationFailure = cause as HostError;
     throw cause;
   }
   const environment = runtime.clientProgramCheckEnvironment(
@@ -1437,24 +1489,26 @@ async function installedAdapter(setup, source, runtime = commonMoon) {
   // original, never the former raw registry String or a reconstructed tuple.
   const registry = checked(runtime.clientPrepareInstalledSequenceContracts(
     await spec('spec/dependencies/aoa-pipeline-registry.json'),
-    contracts.values, contracts.fragment, contracts.ordered));
+    contracts.values, contracts.fragment, contracts.ordered)) as Parameters<SourceAdapter['prepare']>[0]['registry'];
   const common = {preparedProgram, registry, ...contracts};
   // These direct adapter components consume the same checked acquisition and
   // its existing Core Ledger, just like the explicit accounted case below.
   // This fixture is not a normal Host admission or a second provider grant.
-  const openAccounted = async facts => {
-    const preparedSource = facts.preparedSource ?? await adapter.prepare(facts);
+  const openAccounted = async (facts: Parameters<StartupAdapter['prepare']>[0] & {
+    preparedProgram: unknown; values: string; fragment: string; ordered: string;
+  }) => {
+    const preparedSource = facts.preparedSource ?? await adapter!.prepare(facts);
     const capacity = adapter.ledgerCapacity(preparedSource);
     const ledger = runtime.clientProgramPrepareMultiCapturedLocalInstalledLedger(
       facts.preparedProgram, [capacity.capacity], [capacity.transferBytes],
       [capacity.executionBytes], facts.registry, facts.values, facts.fragment, facts.ordered);
     assert.notEqual(ledger, undefined, 'original checked provider capture has an accounted Ledger');
-    return adapter.open({...facts, preparedSource, ledger});
+    return adapter!.open({...facts, preparedSource, ledger});
   };
   return {adapter, common, openAccounted};
 }
 
-async function assertEndedRun(setup, client, requestId) {
+async function assertEndedRun(setup: Setup, client: Client, requestId: string) {
   const submissionRef = client.newSubmission({nonce: requestId});
   const execution = await client.startSource(program, {format: 'json', submissionRef});
   assert.equal((await execution.wait()).status, 'failed');
@@ -1493,15 +1547,15 @@ test('a read denied when the acquisition opens is stated as not started',
       // The read is allowed when prepared and revoked before the dispatch.
       let decisions = 0;
       const access = {...adapter.sourceAccess, authorization: {
-        authorize: async (...args) => ++decisions === 1
-          ? adapter.sourceAccess.authorization.authorize(...args)
-          : Object.freeze({action: 'deny', reason: 'no_match'})}};
+        authorize: async (...args: Parameters<SourceAuthorize>) => ++decisions === 1
+          ? (adapter.sourceAccess.authorization!.authorize as SourceAuthorize)(...args)
+          : Object.freeze({action: 'deny', reason: 'no_match'}) as Awaited<ReturnType<SourceAuthorize>>}};
       const preparedSource = await adapter.prepare({...common,
         sourceAccess: access});
       const before = setup.org.seen.length;
       await assert.rejects(openAccounted({...common, sourceAccess: access,
-        preparedSource}), error => error.outcome === 'not_started' &&
-        error.code === 'ExecutionAuthorizationDenied');
+        preparedSource}), error => (error as HostError).outcome === 'not_started' &&
+        (error as HostError).code === 'ExecutionAuthorizationDenied');
       assert.equal(setup.org.seen.length, before);
     } finally {
       adapter.close();
@@ -1525,13 +1579,13 @@ test('a copied Salesforce runtime cannot replace the original Account constructo
     await setup.publish();
     const before = setup.org.seen.length;
     await assert.rejects(installedAdapter(setup, program, {...commonMoon}),
-      error => error.primaryFailure?.code === 'ForeignAccountConstructionRuntime');
+      error => (error as HostError).primaryFailure?.code === 'ForeignAccountConstructionRuntime');
     assert.equal(setup.org.seen.length, before);
     assert.equal(setup.queries().length, 0);
   });
 
 // Synthetic records: long text in several columns across many rows.
-const records = (count, textBytes) => Array.from({length: count},
+const records = (count: number, textBytes: number) => Array.from({length: count},
   (_, index) => {
     const tag = String(index).padStart(3, '0');
     return {Id: `a00000000000${tag}`,
@@ -1577,17 +1631,17 @@ test('an acquisition over its capture bound publishes nothing and ends once',
 
 // Current recovery of an independently authored historical-format held read.
 // New epoch submissions are not used as an old-public-producer oracle.
-async function heldRead(client, original) {
+async function heldRead(client: Client, original: Historical) {
   const held = await client.lookupRequest(original.requestId);
   assert.equal(held.kind, 'held');
   assert.equal(held.state, 'waiting_checkpoint');
   assert.equal(held.prepareAttemptId, original.prepareAttemptId);
-  assert.equal(held.checkpoint.checkpointCid, original.checkpointCid);
+  assert.equal(held.checkpoint!.checkpointCid, original.checkpointCid);
   assert.equal(Object.hasOwn(held, 'ref'), false);
   return held;
 }
 
-async function waitFor(check) {
+async function waitFor<T>(check: () => T | PromiseLike<T>) {
   for (let attempt = 0; attempt < 400; attempt++) {
     const value = await check();
     if (value) return value;
@@ -1598,20 +1652,21 @@ async function waitFor(check) {
 
 // Publish under a read the account allows, then install the Host with the
 // read delegated to its Checkpoint.
-async function delegatedInstallation(t, options) {
-  const setup = await installation(t, options);
+async function delegatedInstallation(t: TestContext, options?: InstallationOptions) {
+  const setup = await installation(t, options) as Setup & {openHeld(requestId: string, options: Partial<OpenOptions>):
+    Promise<Awaited<ReturnType<Setup['open']>> & {original: Historical}>};
   await setup.publish();
   await writeFile(setup.profilePath, JSON.stringify({...setup.profile,
     accountConfigurationWire: accountConfiguration(setup.org.orgId,
       ['Test_Record__c'], 'delegate')}));
-  setup.openHeld = async (requestId, {authorization}) => {
+  setup.openHeld = async (requestId: string, {authorization}: Partial<OpenOptions>) => {
     const before = setup.org.seen.length;
     // Initial public construction owns the empty journal/root. Close all its
     // handles before storing synthetic originals; recovery admits them anew.
     const bootstrap = await setup.open({authorization});
     await bootstrap.client.close(); await bootstrap.close();
     const original = await writeSyntheticHistoricalHeldSalesforce({directory: join(setup.root, 'state'),
-      document: program, requestId, authorization,
+      document: program, requestId, authorization: authorization as unknown as Parameters<typeof writeSyntheticHistoricalHeldSalesforce>[0]['authorization'],
       sourceProfile: JSON.parse(await readFile(setup.profilePath, 'utf8')),
       siteProfile: setup.siteDocument, runtimeRootUrl: new URL('../../../../', import.meta.url),
       expressionContractUrl: new URL('../../../../spec/contracts/actql-expressions.json', import.meta.url)});
@@ -1630,10 +1685,10 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
   const first = await setup.open({authorization: checkpointAuthorization({})});
   const before = setup.org.seen.length;
   const submissionRef = first.client.newSubmission({nonce: 'new-epoch-salesforce-read'});
-  let outcome;
+  let outcome: PreparationFailed | undefined;
   await assert.rejects(first.client.startSource(program, {format: 'json', submissionRef}), error => {
-    assert.equal(error.code, 'SubmissionPreparationFailed');
-    outcome = getSubmissionOutcome(error);
+    assert.equal((error as HostError).code, 'SubmissionPreparationFailed');
+    outcome = getSubmissionOutcome(error) as PreparationFailed;
     assert.equal(outcome.kind, 'preparation_failed');
     assert.equal(outcome.problem.code, 'ACTQL_E_DELEGATION_UNAVAILABLE');
     assert.deepEqual(outcome.submissionRef, submissionRef);
@@ -1644,9 +1699,9 @@ test('new epoch Salesforce read delegation fails before provider work', async t 
   const requests = new DatabaseSync(join(setup.root, 'state/requests/client-requests.sqlite3'), {readOnly: true});
   try {
     for (const table of ['runs', 'preparations', 'checkpoints']) {
-      assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n, 0);
+      assert.equal(journal.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()!.n, 0);
     }
-    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n, 0);
+    assert.equal(requests.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n, 0);
     assert.deepEqual(requests.prepare('SELECT phase FROM client_submitted_intents').all().map(row => row.phase),
       ['preparation_failed']);
   } finally {journal.close(); requests.close();}
@@ -1665,7 +1720,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
       checkpointAuthorization({resumeAfterAnswer: false, reviewReaders: ['reviewer-principal']})});
     const before = setup.org.seen.length;
     const hold = await heldRead(first.client, first.original);
-    assert.equal(hold.checkpoint.kind, 'read_access');
+    assert.equal(hold.checkpoint!.kind, 'read_access');
     const reviewer = await first.as('reviewer-token');
     const {items: [summary]} = await reviewer.checkpoints();
     const summaryReview = await reviewer.reviewCheckpoint(summary);
@@ -1681,7 +1736,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
       checkpointAuthorization({})});
     const found = await waitFor(async () => {
       const lookup = await second.client.lookupRequest('held-read');
-      assert.notEqual(lookup.state, 'ended', JSON.stringify(lookup));
+      assert.notEqual((lookup as EndableLookup).state, 'ended', JSON.stringify(lookup));
       return lookup.kind === 'found' ? lookup : undefined;
     });
     const execution = await second.client.attach(found.ref);
@@ -1704,9 +1759,9 @@ test('a synthetic historical held read is approved across a Host restart and rea
         Object.entries(snapshot.physicalHoldings).every(([name, present]) =>
           present === (name === 'invocation_request')) && snapshot.pendingPhysicalDeletions === 0 && snapshot;
     });
-    assert.equal(finished.runs.length, 1);
-    assert.equal(finished.intents, 0);
-    assert.deepEqual(finished.accepted, [{caller_request_id: first.original.requestId,
+    assert.equal((finished as SavedSnapshot).runs.length, 1);
+    assert.equal((finished as SavedSnapshot).intents, 0);
+    assert.deepEqual((finished as SavedSnapshot).accepted, [{caller_request_id: first.original.requestId,
       logical_request_scope_cid: first.original.logicalRequestScopeCid,
       intent_fingerprint_cid: first.original.intentFingerprintCid,
       program_definition_cid: first.original.programDefinitionCid,
@@ -1716,7 +1771,7 @@ test('a synthetic historical held read is approved across a Host restart and rea
     await second.close();
     const readsBeforeRestart = setup.org.seen.length;
     const third = await setup.open({authorization: checkpointAuthorization({})});
-    const restored = await third.client.lookupRequest(first.original.requestId);
+    const restored = await third.client.lookupRequest(first.original.requestId) as FoundLookup;
     assert.deepEqual(restored.ref, found.ref);
     assert.deepEqual(await (await third.client.attach(restored.ref)).result('records').all(), rows);
     assert.equal(setup.org.seen.length, readsBeforeRestart, 'Result recovery must not reread the provider');
@@ -1741,7 +1796,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     const eBefore = expired.org.seen.length;
     const e2 = await expired.open({authorization: checkpointAuthorization({
       checkpointTtlMs: 8000})});
-    await waitFor(async () => (await e2.client.lookupRequest('expired-read'))
+    await waitFor(async () => (await e2.client.lookupRequest('expired-read') as EndableLookup)
       .state === 'ended');
     assert.equal(expired.org.seen.length, eBefore);
 
@@ -1762,7 +1817,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     const c2 = await cancelled.open({authorization:
       checkpointAuthorization({})});
     await waitFor(async () => (await c2.client.lookupRequest(
-      'cancelled-read')).state === 'ended');
+      'cancelled-read') as EndableLookup).state === 'ended');
     assert.equal(cancelled.org.seen.length, cBefore);
 
     // Retargeted: the declaration is republished after approval with another
@@ -1789,7 +1844,7 @@ test('a synthetic historical expired, cancelled or retargeted approval reads not
     const r2 = await retargeted.open({authorization:
       checkpointAuthorization({})});
     await waitFor(async () => (await r2.client.lookupRequest(
-      'retargeted-read')).state === 'ended');
+      'retargeted-read') as EndableLookup).state === 'ended');
     assert.equal(retargeted.queries().length, rBefore);
   });
 
@@ -1848,12 +1903,12 @@ const retainedEventRecords = [
 ];
 
 test('retained Salesforce rows feed the formal Events Bridge', async t => {
-  const observations = [];
+  const observations: Observation[] = [];
   const setup = await installation(t, {temporalFields: true,
     retainedRelationOutput: true, storedRecords: retainedEventRecords});
   await setup.publish();
   const {client, close} = await setup.open({authorization: checkpointAuthorization({
-    observe(name, detail) { observations.push({name, detail}); },
+    observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
   })});
   const document = retainedSalesforceEventsDocument();
   const submissionRef = client.newSubmission({nonce: 'salesforce-retained-events'});
@@ -1898,7 +1953,7 @@ test('retained Salesforce rows feed the formal Events Bridge', async t => {
     'computed').at(-1)?.detail.outputRepresentations;
   assert.ok(representations?.some(item => item.representation ===
     'retained-file'));
-  assert.ok(representations.some(item => item.representation ===
+  assert.ok(representations!.some(item => item.representation ===
     'managed-local-memory'));
 });
 
@@ -1912,7 +1967,7 @@ test('retained Salesforce Events failure publishes no partial Result',
       checkpointAuthorization()});
     const document = retainedSalesforceEventsDocument();
     document.id = 'salesforce-retained-events-duplicate';
-    document.stages[1].steps[1].to_events.id = 'Name';
+    (document.stages[1].steps[1] as {to_events: {id: string}}).to_events.id = 'Name';
     const requestId = 'salesforce-retained-events-duplicate';
     const submissionRef = client.newSubmission({nonce: requestId});
     const execution = await client.startSource(JSON.stringify(document),
@@ -1943,7 +1998,7 @@ test('retained Salesforce Events later filter failure keeps no Result',
       checkpointAuthorization()});
     const document = retainedSalesforceEventsDocument();
     document.id = 'salesforce-retained-events-later-failure';
-    document.stages[1].steps[4].filter = 'clock / (clock - clock) > 0';
+    (document.stages[1].steps[4] as {filter: string}).filter = 'clock / (clock - clock) > 0';
     const requestId = 'salesforce-retained-events-later-failure';
     const submissionRef = client.newSubmission({nonce: requestId});
     const execution = await client.startSource(JSON.stringify(document),
@@ -1963,18 +2018,18 @@ test('retained Salesforce Events later filter failure keeps no Result',
 
 test('retained Salesforce Events input stays owned through cancellation',
   async t => {
-    let reachedCapture;
-    const captured = new Promise(resolve => { reachedCapture = resolve; });
-    let releaseCapture;
-    const pause = new Promise(resolve => { releaseCapture = resolve; });
-    t.after(() => releaseCapture());
+    let reachedCapture: () => void;
+    const captured = new Promise<void>(resolve => { reachedCapture = resolve; });
+    let releaseCapture: () => void;
+    const pause = new Promise<void>(resolve => { releaseCapture = resolve; });
+    t.after(() => releaseCapture!());
     const setup = await installation(t, {retainedRelationOutput: true,
       temporalFields: true, storedRecords: retainedEventRecords});
     await setup.publish();
     const {client} = await setup.open({authorization: checkpointAuthorization({
-      faultInjection(name) {
+      faultInjection(name: string) {
         if (name === 'acquisition_completed') {
-          reachedCapture();
+          reachedCapture!();
           return pause;
         }
       },
@@ -1988,7 +2043,7 @@ test('retained Salesforce Events input stays owned through cancellation',
     await captured;
     assert.equal(setup.queries().length, 1);
     await execution.cancel();
-    releaseCapture();
+    releaseCapture!();
     const state = await execution.wait();
     assert.equal(state.status, 'cancelled', JSON.stringify(state));
     assert.equal(state.result_available, false);
@@ -2049,9 +2104,9 @@ test('a datetime outside its declared type fails the acquisition, typed',
       assert.equal(failure?.code, 'SalesforceValueViolation',
         String(failure?.code));
       assert.equal(failure.outcome, 'stopped');
-      assert.deepEqual(failure.cause.violation, {expected_type: 'timestamp',
+      assert.deepEqual(failure.cause!.violation, {expected_type: 'timestamp',
         field: 'Due_At__c', kind: 'format', resource: 'Test_Record__c'});
-      assert.equal(JSON.stringify(failure.cause.violation).includes('2012'),
+      assert.equal(JSON.stringify(failure.cause!.violation).includes('2012'),
         false);
       assert.equal(setup.queries().length, before + 1);
     } finally {
@@ -2082,7 +2137,7 @@ test('a runtime without the value violation entry is refused before provider I/O
     const {clientProgramSalesforceQueryReadValueViolation: _omitted, ...moon} =
       commonMoon;
     await assert.rejects(installedAdapter(published, program, moon),
-      error => (error.primaryFailure ?? error).code === 'InvalidSalesforceSourceRuntime');
+      error => ((error as HostError).primaryFailure ?? (error as HostError)).code === 'InvalidSalesforceSourceRuntime');
     assert.equal(published.org.seen.length, before);
   });
 
@@ -2115,7 +2170,7 @@ test('Salesforce Number16 reaches its exact Named Result and same Run Host reope
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
   document.stages[0].inputs.remote.view = 'records';
   const before = setup.org.seen.length;
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
@@ -2158,7 +2213,7 @@ test(`Salesforce ${numberNativeType}16 preserves exact digits through Named Resu
   const document = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
   document.stages[0].inputs.remote.view = 'records';
   const before = setup.org.seen.length;
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
@@ -2199,7 +2254,7 @@ test('Salesforce Numbers reach the Named Result as their exact declared decimals
     const before = setup.org.seen.length;
     const wide = JSON.parse(numberProgram.replaceAll('Amount__c', 'Wide_Amount__c'));
     wide.stages[0].inputs.remote.view = 'records';
-    const checkedWide = await client.check(wide, {kind: 'program', scope: 'bound_input'});
+    const checkedWide = await client.check(wide, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
     assert.equal(checkedWide.report.verdict, 'verified', JSON.stringify(checkedWide.report));
     assert.deepEqual(checkedWide.report.runnable, {verdict: 'yes', reasons: []});
     assert.equal(setup.org.seen.length, before);
@@ -2242,7 +2297,7 @@ test('a Number beyond its declared scale fails the acquisition, typed',
         String(failure?.code));
       assert.equal(failure.outcome, 'stopped');
       // Never rounded to 12.35 or 12.34; the value is not reported.
-      assert.deepEqual(failure.cause.violation, {expected_type: 'decimal',
+      assert.deepEqual(failure.cause!.violation, {expected_type: 'decimal',
         field: 'Amount__c', kind: 'scale', resource: 'Test_Record__c'});
     } finally {
       adapter.close();
@@ -2266,10 +2321,10 @@ test('installed Salesforce Read has only the neutral capture owner', async t => 
     // two actual physical queries, not the unselected Host Values callback.
     assert.equal(setup.queries().length, 2);
     assert.equal(typeof await first.issueSourceEvidence({authorityScopeCid: cid('a'),
-      effectiveDataPolicyCid: first.checkedSource.sourceDataPolicyCid}), 'string');
-    assert.notEqual(first.capture.originalRowCapture(), second.capture.originalRowCapture());
+      effectiveDataPolicyCid: (first.checkedSource as CheckedSource).sourceDataPolicyCid}), 'string');
+    assert.notEqual(first.capture.originalRowCapture!(), second.capture.originalRowCapture!());
     const foreign = commonMoon.clientProgramIdentifyRowCaptureSourceRelation(
-      first.capture.source(), second.capture.originalRowCapture());
+      first.capture.source(), second.capture.originalRowCapture!());
     assert.equal(foreign.$tag, 0);
     first.close();
     assert.throws(() => first.capture.source());
@@ -2297,7 +2352,7 @@ test('typed provider pages reject missing bound fields and incompatible values b
       try {
         await assert.rejects(openAccounted(common), error => {
           assert.ok(error instanceof AcquisitionOpenError);
-          assert.equal(error.outcome, 'stopped');
+          assert.equal((error as HostError).outcome, 'stopped');
           return true;
         });
         assert.equal(setup.queries().length, 1);
@@ -2314,7 +2369,7 @@ test('the neutral Salesforce capture spans the complete locator chain', async t 
   assert.deepEqual(await execution.result('records').all(), [
     {External_Key__c: 'key-1', Name: 'record-1'},
     {External_Key__c: 'key-3', Name: 'record-3'}]);
-  assert.ok(setup.org.seen.some(item => item.path.includes('/query/01gFIXTURE2')));
+  assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
   await close();
 });
 
@@ -2329,10 +2384,10 @@ test('missing and null required fields remain distinct typed read failures', asy
     const {adapter, common, openAccounted} = await installedAdapter(setup, program);
     try {
       await assert.rejects(openAccounted(common), error => {
-        assert.equal(error.code, 'SalesforceValueViolation');
-        assert.equal(error.outcome, 'stopped');
-        assert.equal(error.cause.violation.kind, kind);
-        assert.equal(error.cause.violation.field, 'Id');
+        assert.equal((error as HostError).code, 'SalesforceValueViolation');
+        assert.equal((error as HostError).outcome, 'stopped');
+        assert.equal((error as HostError).cause!.violation!.kind, kind);
+        assert.equal((error as HostError).cause!.violation!.field, 'Id');
         return true;
       });
     } finally { adapter.close(); }
@@ -2358,7 +2413,7 @@ test('a refused later page cancels the already-admitted rows without replay', as
   assert.equal((await execution.wait()).status, 'failed');
   assert.equal(setup.org.seen.length, reads);
   assert.equal(setup.queries().length, 2);
-  assert.ok(setup.org.seen.some(item => item.path.includes('/query/01gFIXTURE2')));
+  assert.ok(setup.org.seen.some(item => item.path!.includes('/query/01gFIXTURE2')));
   await close();
 });
 
@@ -2376,8 +2431,8 @@ test('Salesforce preparation owns its occurrence across caller mutation', async 
   try {
     let decisions = 0;
     const access = {...adapter.sourceAccess, authorization: {
-      async authorize(...args) {
-        const decision = await adapter.sourceAccess.authorization.authorize(...args);
+      async authorize(...args: Parameters<SourceAuthorize>) {
+        const decision = await (adapter.sourceAccess.authorization!.authorize as SourceAuthorize)(...args);
         if (++decisions === 1) Object.assign(preparingOccurrence, {stage: 1, task: 1});
         return decision;
       }}};
@@ -2400,9 +2455,9 @@ test('Salesforce preparation owns its occurrence across caller mutation', async 
 test('acquisition-only Named Result keeps the same Salesforce scan and authored residual', async t => {
   const setup = await installation(t);
   await setup.publish();
-  const observations = [];
+  const observations: Observation[] = [];
   const authorization = checkpointAuthorization({
-    observe(name, detail) { observations.push({name, detail}); },
+    observe(name: string, detail: ObservationDetails) { observations.push({name, detail}); },
   });
   const {client, close} = await setup.open({authorization});
   t.after(close);
@@ -2420,13 +2475,13 @@ test('acquisition-only Named Result keeps the same Salesforce scan and authored 
   const state = await execution.wait();
   assert.equal(state.status, 'succeeded', JSON.stringify({status: state.status,
     nextAction: state.next_action?.kind, code: state.terminal_error?.code}));
-  assert.deepEqual((await execution.result('records').all()).sort((a, b) => a.Id.localeCompare(b.Id)), [
+  assert.deepEqual((await execution.result('records').all()).sort((a, b) => (a.Id as string).localeCompare(b.Id as string)), [
     {Id: 'a00000000000001', Name: 'record-1', External_Key__c: 'key-1'},
     {Id: 'a00000000000003', Name: 'record-3', External_Key__c: 'key-3'},
   ]);
   assert.equal(setup.queries().length - queriesBefore, 1);
   const providerRequests = setup.org.seen.slice(providerBefore).map(value =>
-    decodeURIComponent(value.path).split('?')[0]);
+    decodeURIComponent(value.path!).split('?')[0]);
   assert.deepEqual(providerRequests, [
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
     '/services/data/v62.0/sobjects/Test_Record__c/describe',
@@ -2449,9 +2504,9 @@ test('acquisition-only Named Result keeps the same Salesforce scan and authored 
 
 
 test('shared Salesforce Source preserves original read and credential preimages and grant order', async t => {
-  const subjects = [];
-  let nonce, preparedSource, queryObserved = false;
-  const originalCid = body => `sha256:${createHash('sha256')
+  const subjects: string[] = [];
+  let nonce: string | undefined, preparedSource: PreparedSource, queryObserved = false;
+  const originalCid = (body: unknown) => `sha256:${createHash('sha256')
     .update(JSON.stringify(body)).digest('hex')}`;
   const setup = await installation(t, {queryResponse(body) {
       // The committed credential grant and use must exist before the actual
@@ -2461,15 +2516,15 @@ test('shared Salesforce Source preserves original read and credential preimages 
         'credential-journal.sqlite3'), {readOnly: true});
       try {
         const uses = journal.prepare('SELECT use_id FROM credential_uses').all()
-          .map(row => row.use_id).filter(use => use.endsWith('-query-0'));
+          .map(row => row.use_id as string).filter(use => use.endsWith('-query-0'));
         assert.equal(uses.length, 1);
-        nonce = uses[0].slice(0, -'-query-0'.length);
+        nonce = uses[0]!.slice(0, -'-query-0'.length);
         const runInvocationCid = originalCid({version: 'actql-salesforce-acquisition/0.1',
-          requirementCid: preparedSource.checkedSource.requirementCid, nonce});
+          requirementCid: (preparedSource.checkedSource as CheckedSource).requirementCid, nonce});
         const dispatchRequestCid = originalCid({
           version: 'actql-salesforce-acquisition-dispatch/0.1', runInvocationCid});
         const grants = journal.prepare('SELECT grant_json FROM credential_grants').all()
-          .map(row => JSON.parse(row.grant_json))
+          .map(row => JSON.parse(row.grant_json as string))
           .filter(grant => grant.operation === 'salesforce:query:read');
         assert.equal(grants.length, 1, 'original query grant precedes the provider reply');
         assert.equal(grants[0].run_invocation_cid, runInvocationCid);
@@ -2483,18 +2538,18 @@ test('shared Salesforce Source preserves original read and credential preimages 
   await setup.publish();
   const {adapter, common} = await installedAdapter(setup, program);
   const access = {...adapter.sourceAccess, authorization: {
-    async authorize(...args) {
-      subjects.push(args[2].subjectCid);
-      return adapter.sourceAccess.authorization.authorize(...args);
+    async authorize(...args: Parameters<SourceAuthorize>) {
+      subjects.push(args[2]!.subjectCid!);
+      return (adapter.sourceAccess.authorization!.authorize as SourceAuthorize)(...args);
     }}};
   let capture;
   try {
     assert.equal(adapter.realizationKey, 'salesforce-acquired');
     preparedSource = await adapter.prepare({...common, sourceAccess: access});
     const expectedSubject = originalCid({version: 'actql-salesforce-acquisition-read/0.1',
-      requirementCid: preparedSource.checkedSource.requirementCid,
+      requirementCid: (preparedSource.checkedSource as CheckedSource).requirementCid,
       physicalBinding: preparedSource.physicalBinding});
-    const capacity = adapter.ledgerCapacity(preparedSource);
+    const capacity = adapter!.ledgerCapacity(preparedSource);
     const ledger = commonMoon.clientProgramPrepareMultiCapturedLocalInstalledLedger(
       common.preparedProgram, [capacity.capacity], [capacity.transferBytes], [capacity.executionBytes],
       common.registry, common.values, common.fragment, common.ordered);
@@ -2509,7 +2564,7 @@ test('shared Salesforce Source preserves original read and credential preimages 
       'credential-journal.sqlite3'), {readOnly: true});
     try {
       const uses = journal.prepare('SELECT use_id FROM credential_uses').all()
-        .map(row => row.use_id).filter(use => use.startsWith(nonce + '-query-'));
+        .map(row => row.use_id as string).filter(use => use.startsWith(nonce + '-query-'));
       assert.deepEqual(uses, [nonce + '-query-0']);
     } finally { journal.close(); }
   } finally {
@@ -2535,16 +2590,16 @@ test('Salesforce multi-select arrays reach the same Named Result after Host reop
   const before = setup.org.seen.length;
   // The declaration does not claim an Id key. Array values cannot supply the
   // projected-fields fallback order; prove uniqueness on the actual rows first.
-  const unordered = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const unordered = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(unordered.report.verdict, 'invalid');
   assert(unordered.report.reasons.some(reason => reason.code === 'program_invalid' &&
-    reason.location?.pointer === '/stages/0/results/r'));
+    (reason.location as Extract<typeof reason.location, {kind: 'structured'}> | undefined)?.pointer === '/stages/0/results/r'));
   assert.equal(setup.org.seen.length, before);
   document.stages[0].steps.push(
     {from: 'captured', assert_rows: {unique_by: ['Id']}, as: 'unique_records'},
     {from: 'unique_records', sort: [{Id: 'asc'}], as: 'ordered_records'});
   document.stages[0].results.r.from = 'ordered_records';
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
@@ -2602,7 +2657,7 @@ test('Salesforce compound geolocation reaches its exact Named Result and same Ru
   const {client, close} = await setup.open();
   const document = geolocationProgram();
   const before = setup.org.seen.length;
-  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+  const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
   assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
   assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
   assert.equal(setup.org.seen.length, before);
@@ -2655,7 +2710,7 @@ test('a compound geolocation beyond original component scale fails typed without
     const failure = await openAccounted(common).then(() => undefined, error => error);
     assert.equal(failure?.code, 'SalesforceValueViolation', String(failure?.code));
     assert.equal(failure.outcome, 'stopped');
-    assert.deepEqual(failure.cause.violation, {expected_type: 'object',
+    assert.deepEqual(failure.cause!.violation, {expected_type: 'object',
       field: 'Location__c', kind: 'scale', resource: 'Test_Record__c'});
   } finally {
     adapter.close();
@@ -2689,7 +2744,7 @@ for (const variant of ['standard', 'standard-codes', 'custom']) {
       {from: 'unique_records', sort: [{Id: 'asc'}], as: 'ordered_records'});
     document.stages[0].results.r.from = 'ordered_records';
     const before = setup.org.seen.length;
-    const checked = await client.check(document, {kind: 'program', scope: 'bound_input'});
+    const checked = await client.check(document, {kind: 'program', scope: 'bound_input'}) as CompletedCheck;
     assert.equal(checked.report.verdict, 'verified', JSON.stringify(checked.report));
     assert.deepEqual(checked.report.runnable, {verdict: 'yes', reasons: []});
     assert.equal(setup.org.seen.length, before);
@@ -2744,7 +2799,7 @@ test('an Address beyond its original component scale fails typed without a Resul
     const failure = await openAccounted(common).then(() => undefined, error => error);
     assert.equal(failure?.code, 'SalesforceValueViolation', String(failure?.code));
     assert.equal(failure.outcome, 'stopped');
-    assert.deepEqual(failure.cause.violation, {expected_type: 'object',
+    assert.deepEqual(failure.cause!.violation, {expected_type: 'object',
       field: 'BillingAddress', kind: 'scale', resource: 'Test_Record__c'});
   } finally {
     adapter.close();
