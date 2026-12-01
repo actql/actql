@@ -27,10 +27,12 @@ type DescriptionInstallation = Parameters<typeof installResultDescription>[0];
 type DescriptionStore = DescriptionInstallation['store'];
 type DescriptionRequest = Parameters<DescriptionStore['read']>[0];
 type DescriptionObservation = ReturnType<DescriptionRead>;
-type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>, 'begin' | 'metadata' | 'journalDecode' | 'close'>;
+type ResultReadWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
+  'begin' | 'metadata' | 'journalDecode' | 'construction' | 'close'>;
 type PayloadIO = Parameters<Publication['deliverPayload']>[5];
 type DeliveryWorkspace = Pick<ReturnType<typeof createLocalResultReadWorkspace>,
-  'begin' | 'close' | 'journalDecode' | 'metadata' | 'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row'>;
+  'begin' | 'close' | 'journalDecode' | 'construction' | 'metadata' |
+  'metadataData' | 'metadataFinish' | 'prepare' | 'serializer' | 'row'>;
 type DeliveryLimits = Parameters<DeliveryWorkspace['prepare']>[2];
 type FrameLimits = Parameters<DeliveryWorkspace['prepare']>[3];
 
@@ -90,6 +92,11 @@ export function bindNodeJournalReadFunding(workspace: ResultReadWorkspace,
     run(phase, bytes, low, high, nodes, depth) {
       return workspace.journalDecode(request, false, phase, bytes,
         journalNonnegativeI64([low, high]), nodes, depth);
+    },
+    taskMaterials(growth) {
+      if (growth > 2147483647n) return false;
+      workspace.construction(request, Number(growth));
+      return true;
     },
     body(extent) {
       const bytes = journalNonnegativeI64(extent);

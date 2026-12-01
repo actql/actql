@@ -11,6 +11,7 @@ pub fn client_read_node_values_saved_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
+  fund_task_materials : (Double, Double) -> Bool,
   current : () -> Bool,
 ) -> Result[
   (
@@ -29,6 +30,7 @@ pub fn client_read_node_values_saved_original(
     physical_read,
     fund_submission,
     fund_run,
+    fund_task_materials,
     current,
     None,
   ).map(value => {
@@ -79,6 +81,7 @@ pub fn client_read_node_values_attach_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
+  fund_task_materials : (Double, Double) -> Bool,
   current : () -> Bool,
 ) -> Result[(@publication.PublicationContract, Double, Double), Int] {
   read_node_values_saved_original(
@@ -89,6 +92,7 @@ pub fn client_read_node_values_attach_original(
     physical_read,
     fund_submission,
     fund_run,
+    fund_task_materials,
     current,
     Some(3),
   ).bind(value => {
@@ -116,6 +120,7 @@ fn read_node_values_saved_original(
   physical_read : ClientNodeSubmissionPhysicalRead,
   fund_submission : ClientNodeJournalDecodeFunding,
   fund_run : ClientNodeJournalDecodeFunding,
+  fund_task_materials : (Double, Double) -> Bool,
   current : () -> Bool,
   missing_locator : Int?,
 ) -> Result[@publication_host.ClientLocalNodeValuesSaved, Int] {
@@ -135,6 +140,16 @@ fn read_node_values_saved_original(
     stage => client_fund_node_submitted_journal_decode(stage, fund_submission),
     stage => client_fund_node_run_journal_decode(stage, fund_run),
     2,
+    fund_task_read=peak => {
+      let extent = @publication_host.client_journal_physical_split_word64(
+        peak.reinterpret_as_uint64(),
+      )
+      if fund_task_materials(extent.low.to_double(), extent.high.to_double()) {
+        Ok(())
+      } else {
+        Err(2)
+      }
+    },
     missing_locator~,
   )
   if !current() {

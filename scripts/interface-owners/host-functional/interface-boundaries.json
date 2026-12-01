@@ -102512,7 +102512,7 @@
     {
       "module": "adapters/host-node/result-access.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "5c31ad82007063872fd7396964795702f1cc87c21d00d47ea865bfc03c4f8924",
+      "sha256": "37ecab68a8cb17ccacef899aaa4ae7ecbf1724081c4f22c34fc2e9e97d432545",
       "role": "physical-io",
       "owner": "Existing Result access/delivery/publication Owners and physical read/sink adapter",
       "exports": [
@@ -102565,6 +102565,13 @@
             "high",
             "nodes",
             "depth"
+          ],
+          "async": false
+        },
+        {
+          "name": "bindNodeJournalReadFunding/init:taskMaterials/init:taskMaterials",
+          "parameters": [
+            "growth"
           ],
           "async": false
         },
@@ -102843,6 +102850,7 @@
             "bindNodeJournalReadFunding/init:body/init:body",
             "bindNodeJournalReadFunding/init:run/init:run",
             "bindNodeJournalReadFunding/init:submission/init:submission",
+            "bindNodeJournalReadFunding/init:taskMaterials/init:taskMaterials",
             "bindNodeResultAccess",
             "bindNodeResultAccess/deliveryAttempt/deliveryAttempt",
             "bindNodeResultAccess/describeResult/describeResult",
@@ -156903,7 +156911,7 @@
     {
       "module": "adapters/host-node/client-values-saved-original.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "67bd1400ef445dabe66d55d94a5c95f1f4756f673f390b58dbc46eae777e6127",
+      "sha256": "9a343f23639dcb2ceb6c5cf932957d3f5fe3071dfc55fd028c0181df1193f201",
       "exports": [
         "bindNodeValuesSavedRead",
         "installNodeValuesAttachOriginal",
@@ -157008,6 +157016,14 @@
         },
         {
           "name": "readOriginal/readOriginal#2",
+          "parameters": [
+            "low",
+            "high"
+          ],
+          "async": false
+        },
+        {
+          "name": "readOriginal/readOriginal#3",
           "parameters": [],
           "async": false
         }
@@ -157036,7 +157052,8 @@
             "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
             "installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal/installNodeValuesSavedOriginal",
             "readOriginal/readOriginal",
-            "readOriginal/readOriginal#2"
+            "readOriginal/readOriginal#2",
+            "readOriginal/readOriginal#3"
           ],
           "exports": [
             "bindNodeValuesSavedRead",

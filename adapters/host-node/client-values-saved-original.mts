@@ -14,6 +14,7 @@ type Funding = Readonly<{
   body: Parameters<typeof bindDeliveryStorageRead>[1];
   submission: FundDecode;
   run: FundDecode;
+  taskMaterials(growth: bigint): boolean;
 }>;
 export type SavedReadPoint = Readonly<{key: Readonly<{namespace: string; key: string}>}> &
   (Readonly<{kind: 'absent'}> | Readonly<{kind: 'present'; revision: bigint; body: Uint8Array}>);
@@ -22,7 +23,8 @@ type ReadOriginal = (namespace: string, scope: string, definition: string, polic
     read: (namespace: string, key: string, low: number, high: number,
       found: (key: string, revisionLow: number, revisionHigh: number, body: Uint8Array) => SynchronousRuntimeData,
       missing: SynchronousRuntimeData) => SynchronousRuntimeData,
-    fundSubmission: FundDecode, fundRun: FundDecode, current: () => boolean) => unknown;
+    fundSubmission: FundDecode, fundRun: FundDecode,
+    fundTaskMaterials: (low: number, high: number) => boolean, current: () => boolean) => unknown;
 type Runtime = Readonly<{
   clientReadNodeValuesSavedOriginal: ReadOriginal;
   clientReadNodeValuesAttachOriginal: ReadOriginal;
@@ -31,6 +33,7 @@ type Runtime = Readonly<{
 function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
   current: () => boolean, fund: Funding, installedPolicy: NodeValuesInstalledPolicy, retainPoint?: RetainPoint) {
   const read = bindDeliveryStorageRead(rows, fund.body);
+  let taskMaterialsPeak = 0n;
   return select(ref.namespaceId, ref.authorityScopeCid, ref.runDefinitionCid, installedPolicy.original,
     (namespace, key, low, high, found, missing) => {
       const value = read(namespace, key, [low, high]);
@@ -40,7 +43,15 @@ function readOriginal(select: ReadOriginal, ref: Reference, rows: ReadRows,
         });
       }
       return value === undefined ? missing : found(value.key, ...value.revision, value.body);
-    }, fund.submission, fund.run, () => {
+    }, fund.submission, fund.run, (low, high) => {
+      // Common's quotes include the work and material already live in this
+      // read. The existing workspace adds each charge, so reserve its growth.
+      const peak = journalNonnegativeI64([low, high]);
+      if (peak <= taskMaterialsPeak) return true;
+      if (!fund.taskMaterials(peak - taskMaterialsPeak)) return false;
+      taskMaterialsPeak = peak;
+      return true;
+    }, () => {
       rows.matchExact([]);
       return current() === true;
     });

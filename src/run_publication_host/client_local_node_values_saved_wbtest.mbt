@@ -11,10 +11,12 @@ fn verify_node_values_saved_originals(
   let scope = client_request_authority_scope_cid(request)
   let namespace_id = @publication.run_definition_namespace(definition).unwrap()
   let points : Array[(String, Int64)] = []
-  fn observe(rows) {
+  let task_funding : Array[Int64] = []
+  fn observe_with(rows, selected_namespace : String, fund_tasks : Bool) {
     points.clear()
+    task_funding.clear()
     read_client_local_node_values_saved(
-      namespace_id,
+      selected_namespace,
       scope,
       definition_cid,
       installed,
@@ -25,8 +27,18 @@ fn verify_node_values_saved_originals(
       _ => Ok(()),
       _ => Ok(()),
       "foreign",
+      fund_task_read=bytes => {
+        task_funding.push(bytes)
+        if fund_tasks {
+          Ok(())
+        } else {
+          Err("no task workspace")
+        }
+      },
     )
   }
+
+  let observe = rows => observe_with(rows, namespace_id, true)
 
   // The internal exact first group still has Preparing and cannot disclose a
   // Saved snapshot before the independent outer owner settles the Submission.
@@ -42,6 +54,7 @@ fn verify_node_values_saved_originals(
     { ..preparing, revision: preparing.revision + 1L, body: ready, },
   )
   let observed = observe(settled).unwrap()
+  assert_true(task_funding.is_empty())
   assert_eq(points, [
     ("client_run_reference_index", 4096L),
     ("client_submitted_intents", 262144L),
@@ -186,6 +199,130 @@ fn verify_node_values_saved_originals(
   ).unwrap()
   settled[1] = (run.0, { ..run.1, body: malformed, })
   assert_true(observe(settled) is Err("foreign"))
+
+  let material = "original task material"
+  let material_cid = client_task_material_original_cid(material).unwrap()
+  let material_keys = client_task_material_read_keys(run.1.key)
+  let (_, _, original_wire) = decode_client_run_journal_row_with_observation_originals(
+    run.1.body,
+  ).unwrap()
+  let with_material = client_run_journal_row_body(
+    { ..record, task_materials_cid: Some(material_cid), },
+    local_run_policy_originals=policy_wire,
+    run_observation_originals=original_wire,
+  ).unwrap()
+  let task_rows = settled.copy()
+  task_rows[1] = (run.0, { ..run.1, body: with_material, })
+  assert_true(observe(task_rows) is Err("foreign"))
+
+  let task_table = "client_task_run_materials"
+  let first_slot = inventory_row(material_keys[0], @utf8.encode(material))
+  let task_slot_index = task_rows.length()
+  task_rows.push((task_table, first_slot))
+  let original = observe(task_rows).unwrap()
+  let (task_snapshot, _, _) = client_local_node_values_saved_originals(original)
+  assert_eq(
+    client_saved_submission_task_materials_original(task_snapshot),
+    Some(material),
+  )
+  assert_eq(points.filter(point => point.0 == task_table), [
+    (task_table, 131072L),
+    (task_table, 131072L),
+    (task_table, 131072L),
+    (task_table, 131072L),
+  ])
+  assert_eq(task_funding.length(), 3)
+  assert_true(
+    task_funding[0] < task_funding[1] && task_funding[1] < task_funding[2],
+  )
+
+  assert_true(
+    observe_with(task_rows, namespace_id, false) is Err("no task workspace"),
+  )
+  assert_false(points.any(point => point.0 == task_table))
+
+  task_rows[task_slot_index] = (
+    task_table,
+    { ..first_slot, body: b"altered  task material", },
+  )
+  assert_true(observe(task_rows) is Err("foreign"))
+  task_rows[task_slot_index] = (task_table, first_slot)
+  let excess = task_rows.copy()
+  excess.push((task_table, inventory_row(material_keys[3], b"unexpected")))
+  assert_true(observe(excess) is Err("foreign"))
+
+  task_rows[2] = (locator.0, { ..locator.1, revision: 1L, })
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+
+  let foreign_locator = client_saved_run_reference_locator_key(
+    "foreign", scope, definition_cid,
+  )
+  task_rows[2] = (locator.0, { ..locator.1, key: foreign_locator, })
+  assert_true(observe_with(task_rows, "foreign", true) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+  assert_true(task_funding.is_empty())
+
+  let foreign_input = derive_client_request_identity(
+    {
+      program_definition_cid: client_request_program_cid(request),
+      parameter_values_cid: client_request_parameters_cid(request),
+    },
+    scope,
+    client_request_caller_id(request),
+    client_submitted_intent_cid(intent),
+  ).unwrap()
+  assert_true(
+    client_request_input_cid(foreign_input) !=
+    source_free_caller_input_intent_cid(),
+  )
+  assert_eq(client_request_scope_cid(foreign_input), run.1.key)
+  let foreign_policy = bind_client_local_run_policy_original(
+    installed.profile,
+    reference,
+    foreign_input,
+    definition,
+    original_retention,
+    client_local_run_policy_original_issued_at(policy),
+    installed.adoption_cid,
+    read_cid,
+  ).unwrap()
+  let foreign_policy_wire = @utf8.decode(
+    client_local_run_policy_original_body(foreign_policy),
+  )
+  let foreign_body = client_run_journal_row_body(
+    {
+      ..record,
+      request: foreign_input,
+      task_materials_cid: Some(material_cid),
+    },
+    local_run_policy_originals=Some(foreign_policy_wire),
+    run_observation_originals=original_wire,
+  ).unwrap()
+  let foreign_run = { ..run.1, body: foreign_body, }
+  let valid_foreign = inspect_client_saved_run_original(
+    reference, foreign_run, "foreign",
+  ).unwrap()
+  assert_true(
+    admit_client_saved_run_original_policy(
+      valid_foreign.policy_evidence(),
+      installed.profile,
+      installed.adoption_cid,
+      read_cid,
+    )
+    is Ok(_),
+  )
+  let other_ready = client_submitted_intent_journal_row_body(
+    client_submission_reference_record_wire(reference),
+    intent,
+    run_admission=Some((foreign_input, definition_cid, 0L)),
+  ).unwrap()
+  task_rows[2] = locator
+  task_rows[1] = (run.0, foreign_run)
+  task_rows[3] = (settled[3].0, { ..settled[3].1, body: other_ready, })
+  assert_true(observe(task_rows) is Err("foreign"))
+  assert_false(points.any(point => point.0 == task_table))
+  assert_true(task_funding.is_empty())
 
   let cancel_id = "values-cancel"
   let cancellation_key = client_cancellation_journal_index(

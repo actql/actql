@@ -90,6 +90,7 @@ fn[E] read_client_saved_run_reference_for_original(
     Unit,
     ClientJournalDecodingIssue,
   ])? = None,
+  fund_task_read? : ((Int64) -> Result[Unit, E])? = None,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   let key = client_saved_run_reference_locator_key(
     namespace_id, authority_scope_cid, definition_cid,
@@ -109,43 +110,44 @@ fn[E] read_client_saved_run_reference_for_original(
     @publication.publication_contract_identity(run.definition) == definition_cid &&
     @publication.run_definition_namespace(run.definition) == Some(namespace_id)
   }
+  let locator_matches = locator.revision == 0L &&
+    wire == client_submission_reference_record_wire(reference)
   let validate_run = row => inspect(reference, row)
-  let validate = match read_task_slots {
-    None => validate_run
-    Some(_) =>
-      row => {
-        // A selected physical batch may start only after the exact Run
-        // scope, Definition and namespace have been matched.
-        validate_run(row).bind(run => {
-          if matches(run) {
-            Ok(run)
-          } else {
-            Err(custody_lost)
-          }
-        })
-      }
+  let match_before_slots = read_task_slots is Some(_) ||
+    fund_task_read is Some(_)
+  let validate = if match_before_slots {
+    row => {
+      // Match the original locator and Run before acquiring any material
+      // slots from the same physical Read.
+      validate_run(row).bind(run => {
+        if locator_matches && matches(run) {
+          Ok(run)
+        } else {
+          Err(custody_lost)
+        }
+      })
+    }
+  } else {
+    validate_run
   }
+  let task_original : ClientTaskMaterialsOriginal[Unit]? = None
   let snapshot = match
-    read_client_saved_submission(
+    read_client_saved_submission_with_task_original(
       reference,
       read,
       validate,
       custody_lost,
+      task_original,
       read_task_slots~,
       before_construction~,
+      fund_task_read~,
     ) {
     Ok(Some(value)) => value
     Err(issue) => return Err(issue)
     _ => return Err(custody_lost)
   }
   guard snapshot.inspection is Some(run) else { return Err(custody_lost) }
-  if !matches(run) {
-    return Err(custody_lost)
-  }
-  // Nested validation completed on the selected reference. Check that the
-  // same physical row still has its initial revision and exact canonical wire.
-  if locator.revision != 0L ||
-    wire != client_submission_reference_record_wire(reference) {
+  if !match_before_slots && (!matches(run) || !locator_matches) {
     return Err(custody_lost)
   }
   Ok(snapshot)

@@ -1,5 +1,5 @@
 ///|
-/// Exact retained Values metadata from the same physical Saved Read. The
+/// Exact retained Run metadata from the same physical Saved Read. The
 /// publication chain, named Result authority and close still have their owners.
 struct ClientLocalNodeValuesSaved {
   snapshot : ClientSavedSubmissionSnapshot
@@ -11,7 +11,8 @@ struct ClientLocalNodeValuesSaved {
 
 ///|
 /// Verify the selected Run with the canonical reference obtained from that
-/// Read's own locator. The Host owns current authorization on this Read.
+/// Read's own locator. A retained task-material pointer selects its original
+/// funded companion slots. The Host owns current authorization on this Read.
 pub fn[E] read_client_local_node_values_saved(
   namespace_id : String,
   authority_scope_cid : String,
@@ -27,6 +28,7 @@ pub fn[E] read_client_local_node_values_saved(
     ClientJournalDecodingIssue,
   ],
   custody_lost : E,
+  fund_task_read~ : (Int64) -> Result[Unit, E],
   missing_locator? : E? = None,
 ) -> Result[ClientLocalNodeValuesSaved, E] {
   fn read_original(
@@ -37,10 +39,13 @@ pub fn[E] read_client_local_node_values_saved(
       "client_run_reference_index" => CLIENT_SUBMISSION_REFERENCE_RECORD_BYTES
       "client_submitted_intents" => CLIENT_SUBMITTED_JOURNAL_BODY_BYTES
       "client_runs" => CLIENT_RUN_JOURNAL_BODY_BYTES
+      "client_task_run_materials" => CLIENT_TASK_MATERIAL_SLOT_BYTES
       "client_cancellations" => CLIENT_CANCELLATION_JOURNAL_BODY_BYTES
       "client_cancel_originals" => 64
-      CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE => CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES
-      CLIENT_REQUEST_CANCELLATION_NAMESPACE => CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES
+      CLIENT_SUBMISSION_PREPARING_ATTEMPT_NAMESPACE =>
+        CLIENT_SUBMISSION_PREPARING_ATTEMPT_BODY_BYTES
+      CLIENT_REQUEST_CANCELLATION_NAMESPACE =>
+        CLIENT_REQUEST_CANCELLATION_TRANSFER_BODY_BYTES
       _ => return Err(custody_lost)
     }
     match read(namespace_name, key, limit.to_int64()) {
@@ -69,9 +74,15 @@ pub fn[E] read_client_local_node_values_saved(
           row,
           custody_lost,
           before_construction=Some(fund_run),
-          source_free=true,
         )
         original.bind(value => {
+          let (run, _, observation) = client_saved_run_originals(value)
+          if run.checkpoint is Some(_) ||
+            run.effect_material_originals is Some(_) ||
+            client_request_input_cid(run.request) !=
+            source_free_caller_input_intent_cid() {
+            return Err(custody_lost)
+          }
           guard admit_client_saved_run_original_policy(
               value.policy_evidence(),
               selected_policy.profile,
@@ -83,16 +94,17 @@ pub fn[E] read_client_local_node_values_saved(
             is Ok(policy) else {
             return Err(custody_lost)
           }
-          let (run, _, observation) = client_saved_run_originals(value)
           selected.val = Some(policy)
           retained.val = Some(observation)
           publication_binding.val = run.publication_binding
           publication_policy_original.val = run.publication_policy_originals
-          Ok(client_saved_source_free_run_inspection(value))
+          let inspection = client_saved_source_free_run_inspection(value)
+          Ok({ ..inspection, task_materials_cid: run.task_materials_cid, })
         })
       },
       custody_lost,
       before_construction=Some(fund_submission),
+      fund_task_read=Some(fund_task_read),
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
