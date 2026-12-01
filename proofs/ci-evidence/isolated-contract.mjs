@@ -27,8 +27,14 @@ export function isolatedExperimentDigest(tree) {
   const authoredEncoder = tree.entries.has('proofs/bounded-session/action-inputs.mts');
   if (authoredEncoder)
     assert(!tree.entries.has('proofs/bounded-session/action-inputs.mjs'), 'Ambiguous authored action input encoder');
-  const paths = authoredEncoder ? isolatedExperimentPaths.map(path => path === 'proofs/bounded-session/action-inputs.mjs'
-    ? 'proofs/bounded-session/action-inputs.mts' : path) : isolatedExperimentPaths;
+  const authoredEvidence = tree.entries.has('proofs/bounded-session/evidence.mts');
+  if (authoredEvidence)
+    assert(!tree.entries.has('proofs/bounded-session/evidence.mjs'), 'Ambiguous authored bounded-session evidence');
+  const paths = isolatedExperimentPaths.map(path => {
+    if (path === 'proofs/bounded-session/action-inputs.mjs' && authoredEncoder) return 'proofs/bounded-session/action-inputs.mts';
+    if (path === 'proofs/bounded-session/evidence.mjs' && authoredEvidence) return 'proofs/bounded-session/evidence.mts';
+    return path;
+  });
   tree.prefetch?.(paths);
   const inputs = [...paths].sort().map(path => {
     const entry = tree.entries.get(path), bytes = tree.read(path);

@@ -37,6 +37,7 @@ const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
   'proofs/bounded-session/action-inputs',
   'proofs/bounded-session/action-inputs.test',
+  'proofs/bounded-session/evidence',
   'proofs/bounded-session/mutation-command',
   'proofs/bounded-session/mutation-detection.test',
   'proofs/bounded-session/mutation-command.test',

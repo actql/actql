@@ -7627,3 +7627,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/graph-infer-effect-input.d.mts
 /scripts/fixtures/project-file-dependency-boundary-cases.mjs
 /scripts/fixtures/project-file-dependency-boundary-cases.d.mts
+
+/proofs/bounded-session/evidence.mjs
+/proofs/bounded-session/evidence.d.mts

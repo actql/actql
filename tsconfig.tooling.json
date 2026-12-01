@@ -40,6 +40,7 @@
     "declaration": true
   },
   "include": [
+    "proofs/bounded-session/evidence.mts",
     "proofs/relation-pipeline/extension.test.mts",
     "proofs/relation-chain/retirement-check.mts",
     "proofs/relation-chain/check.mts",
