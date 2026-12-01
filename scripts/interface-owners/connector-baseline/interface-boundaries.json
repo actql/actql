@@ -3968,7 +3968,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "test("
               },
               {
@@ -3976,7 +3976,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {
@@ -3984,7 +3984,7 @@
                 "anchor": "original cancellation and physical failure"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "ordinary contents declares five public fields and retains its original lookup identity"
               }
             ]
@@ -4530,7 +4530,7 @@
                 "anchor": "GCS object Source projection is exact Decimal DATA"
               },
               {
-                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mjs",
+                "path": "adapters/connectors/gcs/test/gcs-source-declaration.test.mts",
                 "anchor": "actual installed object contracts consume"
               },
               {

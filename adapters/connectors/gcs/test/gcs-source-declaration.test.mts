@@ -4,12 +4,29 @@ import {readFile} from 'node:fs/promises';
 import {inspect} from 'node:util';
 import {createHash} from 'node:crypto';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
-import * as objectFixture from '../../../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js';
 import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {checked} from '../../../host-common/runtime-result.mjs';
 import {rowSourceCheckEnvironment} from '../../../host-node/installed-row-source.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 import {checkInstalledGcsSourceProfile, restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
+
+const objectFixture = await import(new URL(
+  '../../../../_build/js/release/build/connectors/gcs/fixtures/object_source_node/object_source_node.js', import.meta.url).href) as {
+    fixtureGcsObjectDataWire(schemaWire: string, rowWire: string): unknown;
+  };
+type Declaration = ReturnType<typeof restoreGcsSourceDeclaration>;
+type CompleteDeclaration = Declaration['declared'] & Parameters<typeof rowSourceCheckEnvironment>[1];
+type Catalog = {source_views: {acquisition: {authority: string; kind: string; correlation?: unknown}}[]};
+type SchemaContract = {cid: string; body: {fields: Record<string, {type: string; nullable: boolean; precision?: number; scale?: number}>}};
+type ProjectStep = {from: string; as: string; filter?: string; select?: string[];
+  assert_rows?: {unique_by: string[]}; sort?: Record<string, string>[]};
+
+function restore(...args: Parameters<typeof restoreGcsSourceDeclaration>) {
+  const original = restoreGcsSourceDeclaration(...args);
+  // The declaration is a complete Common wire document. The adapter only
+  // exposes the fields its own restoration logic uses.
+  return original as Declaration & {declared: CompleteDeclaration};
+}
 
 const baseWire = await readFile(new URL('../../../../spec/local-check-environment.json', import.meta.url), 'utf8');
 const profile = () => ({version: 'actql-installed-gcs-source/0.1', connectorId: 'storage',
@@ -22,7 +39,7 @@ const profile = () => ({version: 'actql-installed-gcs-source/0.1', connectorId: 
 test('GCS two-view declaration binds current Query evidence and refuses old objects Catalog substitution', () => {
   // The query-acquisition contract transition advanced the capability pin
   // on both Views without changing their Catalog identity.
-  const declared = restoreGcsSourceDeclaration(moon, profile()).declared;
+  const declared = restore(moon, profile()).declared;
   const queryEvidenceCid = 'sha256:89c0591d1701b7d3de74749e555d02f9ccf43fe8abfb69fc6d904654a54161cf';
   assert.equal(declared.catalog_cid,
     'sha256:8f89f35c41829a021e74d721c0be3fb6b8512fb8fdc10e2647abc1c66eafc5cf');
@@ -31,26 +48,28 @@ test('GCS two-view declaration binds current Query evidence and refuses old obje
   assert.equal(createHash('sha256').update(JSON.stringify(declared)).digest('hex'),
     'dc4a13e62afaa3f1f25fae96a203f16f54be63760ccc56dd80cbc38f12cbffdf');
   const oldObjectsCatalog = 'sha256:ac2a85c1b2979f61a3d71cec092eeb5d5735b9a18ef789b8faa686dcda2e205d';
-  const current = restoreGcsSourceDeclaration(moon, profile(), undefined, {includeObjects: true});
+  const current = restore(moon, profile(), undefined, {includeObjects: true});
   assert.notEqual(current.declared.catalog_cid, oldObjectsCatalog);
-  assert.throws(() => restoreGcsSourceDeclaration(moon, profile(), oldObjectsCatalog,
+  assert.throws(() => restore(moon, profile(), oldObjectsCatalog,
     {includeObjects: true}), {code: 'MoonBitHostFailure'});
-  const same = restoreGcsSourceDeclaration(moon, profile(), current.declared.catalog_cid,
+  const same = restore(moon, profile(), current.declared.catalog_cid,
     {includeObjects: true});
   assert.equal(same.declared.catalog, current.declared.catalog);
 });
 
 test('GCS declares listing and content as separate common Catalog acquisitions', () => {
   const input = profile();
-  const restored = restoreGcsSourceDeclaration(moon, input);
-  const catalog = JSON.parse(restored.declared.catalog);
+  const restored = restore(moon, input);
+  const catalog: Catalog = JSON.parse(restored.declared.catalog);
   const listing = catalog.source_views.find(value => value.acquisition.authority === 'read_metadata');
   const capture = catalog.source_views.find(value => value.acquisition.authority === 'read_content');
   assert.equal(catalog.source_views.length, 2);
-  assert.ok(listing);
+  assert.ok(listing && capture);
   assert.equal(listing.acquisition.kind, 'scan');
-  assert.notEqual(restored.declared.views.find(value => value.resource === 'files').source_ref,
-    restored.declared.views.find(value => value.resource === 'contents').source_ref);
+  const filesView = restored.declared.views.find(value => value.resource === 'files');
+  const contentsView = restored.declared.views.find(value => value.resource === 'contents');
+  assert.ok(filesView && contentsView);
+  assert.notEqual(filesView.source_ref, contentsView.source_ref);
   assert.equal(capture.acquisition.kind, 'fetch');
   assert.deepEqual(capture.acquisition.correlation, {request_fields: ['resource', 'version'],
     response_fields: ['resource', 'version'], identity: ['resource', 'version'], cardinality: 'one'});
@@ -64,7 +83,7 @@ test('GCS declares listing and content as separate common Catalog acquisitions',
   const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document), 'json',
     checkedEnvironment, undefined);
   assert.ok(moon.clientProgramPreparationReady(prepared));
-  const repeated = restoreGcsSourceDeclaration(moon, input, restored.declared.catalog_cid);
+  const repeated = restore(moon, input, restored.declared.catalog_cid);
   assert.equal(repeated.declared.catalog, restored.declared.catalog);
   assert.equal(repeated.scopeCid, restored.scopeCid);
   assert.deepEqual(repeated.declared.contracts, restored.declared.contracts);
@@ -72,23 +91,26 @@ test('GCS declares listing and content as separate common Catalog acquisitions',
 
 test('exact decomposed/composed GCS scope strings never share a declaration scope identity', () => {
   const input = profile();
-  const original = restoreGcsSourceDeclaration(moon, input);
-  const composed = restoreGcsSourceDeclaration(moon, {...input, prefix: 'test/é/'});
+  const original = restore(moon, input);
+  const composed = restore(moon, {...input, prefix: 'test/é/'});
   assert.notEqual(original.scopeCid, composed.scopeCid);
   assert.notEqual(original.declared.catalog_cid, composed.declared.catalog_cid);
   assert.equal(original.versionCid, composed.versionCid);
 });
 
 test('ordinary objects declare exact signed64 contracts and genuine Sources beside the unchanged listing', () => {
-  const input = profile(), legacy = restoreGcsSourceDeclaration(moon, input);
-  const original = restoreGcsSourceDeclaration(moon, input, undefined, {includeObjects: true});
+  const input = profile(), legacy = restore(moon, input);
+  const original = restore(moon, input, undefined, {includeObjects: true});
   assert.equal(original.declared.views.length, 3);
   assert.deepEqual(original.declared.views.find(view => view.resource === 'files'),
     legacy.declared.views.find(view => view.resource === 'files'));
   assert.notEqual(original.declared.catalog_cid, legacy.declared.catalog_cid);
-  const catalog = JSON.parse(original.declared.catalog);
+  const catalog: Catalog = JSON.parse(original.declared.catalog);
   const objects = original.declared.views.find(view => view.resource === 'objects');
-  const schema = original.declared.contracts.map(JSON.parse).find(value => value.cid === objects.carrier_schema_cid);
+  assert.ok(objects);
+  const schema = original.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
+    .find(value => value.cid === objects.carrier_schema_cid);
+  assert.ok(schema);
   for (const field of ['size', 'generation', 'metageneration']) {
     assert.deepEqual(schema.body.fields[field], {nullable: false, type: 'int64'});
   }
@@ -97,21 +119,22 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
   const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
   assert.ok(checkedEnvironment);
-  const document = {version: 'actql/0.1', id: 'gcs-real-object-source', stages: [{id: 's',
+  const steps: ProjectStep[] = [{from: 'objects', filter: 'name IS NOT NULL', as: 'listed'},
+    {from: 'listed', select: ['resource', 'version', 'name', 'size', 'content_type', 'generation',
+      'metageneration', 'storage_class', 'updated', 'md5', 'crc32c', 'metadata'], as: 'rows'}];
+  const stage = {id: 's',
     inputs: {objects: {connector: 'storage', resource: 'objects', view: 'records', request: {prefix: null}}},
-    steps: [{from: 'objects', filter: 'name IS NOT NULL', as: 'listed'},
-      {from: 'listed', select: ['resource', 'version', 'name', 'size', 'content_type', 'generation',
-        'metageneration', 'storage_class', 'updated', 'md5', 'crc32c', 'metadata'], as: 'rows'}],
-    results: {r: {from: 'rows', fields: ['name', 'size', 'generation', 'metageneration', 'metadata']}}}],
+    steps, results: {r: {from: 'rows', fields: ['name', 'size', 'generation', 'metageneration', 'metadata']}}};
+  const document = {version: 'actql/0.1', id: 'gcs-real-object-source', stages: [stage],
     results: {r: {from: {stage: 's', result: 'r'}}}};
   const unordered = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document),
     'json', checkedEnvironment, undefined);
   assert.equal(moon.clientProgramPreparationReady(unordered), undefined,
     'a JSON-bearing Source Result cannot invent deterministic publication order');
-  document.stages[0].steps.push(
+  steps.push(
     {from: 'rows', assert_rows: {unique_by: ['name']}, as: 'unique_names'},
     {from: 'unique_names', sort: [{name: 'asc'}], as: 'ordered'});
-  document.stages[0].results.r.from = 'ordered';
+  stage.results.r.from = 'ordered';
   const prepared = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(document),
     'json', checkedEnvironment, undefined);
   assert.ok(moon.clientProgramPreparationReady(prepared),
@@ -120,15 +143,19 @@ test('ordinary objects declare exact signed64 contracts and genuine Sources besi
 });
 
 test('actual installed object contracts consume GCS Int64 in its own logical domain and metadata as exact JSON', () => {
-  const original = restoreGcsSourceDeclaration(moon, profile(), undefined, {includeObjects: true});
+  const original = restore(moon, profile(), undefined, {includeObjects: true});
   const objects = original.declared.views.find(view => view.resource === 'objects');
-  const schema = original.declared.contracts.map(JSON.parse).find(value => value.cid === objects.carrier_schema_cid);
+  assert.ok(objects);
+  const schema = original.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
+    .find(value => value.cid === objects.carrier_schema_cid);
+  assert.ok(schema);
   const body = Buffer.from('{"kind":"storage#objects","items":[{"bucket":"actql-fixture",' +
     '"name":"test/e\u0301/file","generation":"9007199254740993","metageneration":"2",' +
     '"size":"9223372036854775807","metadata":{"actql-request":"private","$json":"user","e\u0301":"e\u0301\\r\\n"}}]}');
   const page = checked(provider.gcsObjectMetadataPage(body, 'actql-fixture', 'test/e\u0301/',
     3, 8192, 8192, 64, 8192));
   const row = checked(provider.gcsObjectMetadataPageRowJson(page, 0, 8192, 8192, 64));
+  assert.ok(typeof row === 'string');
   const wire = checked(objectFixture.fixtureGcsObjectDataWire(JSON.stringify(schema.body.fields), row));
   assert.equal(wire,
     '["9223372036854775807","9007199254740993","2",{"$json":{"$json":"user","e\u0301":"e\u0301\\r\\n"}}]');
@@ -141,8 +168,10 @@ test('actual installed object contracts consume GCS Int64 in its own logical dom
     'equal emitted text must not substitute the old Decimal logical domain');
   for (const size of ['0', '9007199254740992', '9007199254740993', '9223372036854775807']) {
     const cells = JSON.parse(row); cells.size = size;
-    assert.equal(JSON.parse(checked(objectFixture.fixtureGcsObjectDataWire(
-      JSON.stringify(schema.body.fields), JSON.stringify(cells))))[0], size);
+    const projected = checked(objectFixture.fixtureGcsObjectDataWire(
+      JSON.stringify(schema.body.fields), JSON.stringify(cells)));
+    assert.ok(typeof projected === 'string');
+    assert.equal(JSON.parse(projected)[0], size);
   }
   for (const size of ['9223372036854775808', '01', '-0', '1.0', 1]) {
     const cells = JSON.parse(row); cells.size = size;
@@ -153,11 +182,15 @@ test('actual installed object contracts consume GCS Int64 in its own logical dom
 });
 
 test('ordinary contents declares five public fields and retains its original lookup identity', () => {
-  const input = profile(), legacy = restoreGcsSourceDeclaration(moon, input);
-  const ordinary = restoreGcsSourceDeclaration(moon, input, undefined, {includeObjects: true});
-  const carrier = (owner, resource) => {
+  const input = profile(), legacy = restore(moon, input);
+  const ordinary = restore(moon, input, undefined, {includeObjects: true});
+  const carrier = (owner: Declaration, resource: string) => {
     const view = owner.declared.views.find(value => value.resource === resource);
-    return owner.declared.contracts.map(JSON.parse).find(value => value.cid === view.carrier_schema_cid).body.fields;
+    assert.ok(view);
+    const contract = owner.declared.contracts.map((wire): SchemaContract => JSON.parse(wire))
+      .find(value => value.cid === view.carrier_schema_cid);
+    assert.ok(contract);
+    return contract.body.fields;
   };
   const fields = carrier(ordinary, 'contents'), old = carrier(legacy, 'contents');
   assert.deepEqual(Object.keys(fields).sort(), ['content', 'media_type', 'name', 'resource', 'version']);
@@ -165,12 +198,15 @@ test('ordinary contents declares five public fields and retains its original loo
   assert.deepEqual(fields.media_type, {nullable: false, type: 'string'});
   for (const name of ['content', 'resource', 'version']) assert.deepEqual(fields[name], old[name]);
   assert.deepEqual(Object.keys(old).sort(), ['content', 'resource', 'version']);
-  assert.notEqual(ordinary.declared.views.find(value => value.resource === 'contents').carrier_schema_cid,
-    legacy.declared.views.find(value => value.resource === 'contents').carrier_schema_cid);
-  const catalog = JSON.parse(ordinary.declared.catalog);
-  const acquisition = catalog.source_views.find(value => value.acquisition.authority === 'read_content').acquisition;
-  const previous = JSON.parse(legacy.declared.catalog).source_views.find(value =>
-    value.acquisition.authority === 'read_content').acquisition;
+  const contentsView = ordinary.declared.views.find(value => value.resource === 'contents');
+  const previousView = legacy.declared.views.find(value => value.resource === 'contents');
+  assert.ok(contentsView && previousView);
+  assert.notEqual(contentsView.carrier_schema_cid, previousView.carrier_schema_cid);
+  const catalog: Catalog = JSON.parse(ordinary.declared.catalog);
+  const previousCatalog: Catalog = JSON.parse(legacy.declared.catalog);
+  const acquisition = catalog.source_views.find(value => value.acquisition.authority === 'read_content')?.acquisition;
+  const previous = previousCatalog.source_views.find(value => value.acquisition.authority === 'read_content')?.acquisition;
+  assert.ok(acquisition && previous);
   assert.deepEqual(acquisition, previous,
     'preserve the complete existing request schema, modes and correlation, not a new fetch policy');
   assert.equal(acquisition.kind, 'fetch');
@@ -201,7 +237,7 @@ test('the actual checker binds original resource/version lookup to public conten
   ], results: {r: {from: 'ordered', fields: ['name', 'media_type', 'content', 'version']}}}],
   results: {r: {from: {stage: 's', result: 'r'}}}};
   for (const includeObjects of [false, true]) {
-    const original = restoreGcsSourceDeclaration(moon, input, undefined, {includeObjects});
+    const original = restore(moon, input, undefined, {includeObjects});
     const environment = rowSourceCheckEnvironment(selectedBase, original.declared);
     const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
       environment.evidenceCid, false, false, true, false, false, false, false);
@@ -220,6 +256,7 @@ test('checked profile owns nested limits before later asynchronous installation'
   assert.equal(Object.isFrozen(owned.limits), true);
 });
 
+type ProfileMutation = [string, (value: ReturnType<typeof profile> & {endpoint?: string}) => void];
 for (const [name, change] of [
   ['unknown option', value => { value.endpoint = 'https://foreign.example'; }],
   ['invalid scalar', value => { value.prefix = 'test/\ud800'; }],
@@ -228,7 +265,7 @@ for (const [name, change] of [
   ['oversized provider page', value => { value.limits.maxPageItems = 1001; }],
   ['content beyond reserved page', value => { value.limits.maxContentBytes = 8193; }],
   ['insufficient attempts', value => { value.limits.maxAttempts = 3; }],
-]) {
+] satisfies ProfileMutation[]) {
   test(`GCS ${name} is refused before declaration or credential use`, () => {
     const input = profile(); change(input);
     assert.throws(() => checkInstalledGcsSourceProfile(input), {code: 'InvalidInstalledGcsSourceProfile'});
