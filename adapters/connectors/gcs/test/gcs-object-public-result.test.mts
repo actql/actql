@@ -13,6 +13,7 @@ import * as moon from '../../../../_build/js/release/build/connectors_builtin_no
 import * as provider from '../../../../_build/js/release/build/connectors/gcs/host_node/host_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {checked} from '../../../host-common/runtime-result.mjs';
+import type {callHttpsCredentialResource} from '../../../site-node/https-credential-resource.mjs';
 import {connectEmbeddedLocal} from '../../../host-node/embedded-local.mjs';
 import {createInstalledConnectorTable} from '../../../host-node/installed-connectors.mjs';
 import {createInstalledRowSource, installRowSourceAuthorization, rowSourceCheckEnvironment}
@@ -21,6 +22,14 @@ import {canonical, token} from '../../../host-node/fixtures/file-listing-source.
 import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
+
+type RowSource = Parameters<typeof createInstalledRowSource>[0];
+type Loader = Parameters<typeof import('../../../host-node/installed-source.mjs').loadInstalledSource>[1];
+type Listing = Parameters<typeof readGcsObjects>[0];
+type CapturedCall = Parameters<typeof callHttpsCredentialResource>[0] & {
+  operations: ReadonlyMap<string, {method: string; path: string}>;
+};
+type EmbeddedClient = import('@actql/sdk').Client;
 
 // Provider text, expected rows and expected contracts are independent of the
 // product projection. Values exceed binary64's exact integer range; the final
@@ -72,18 +81,20 @@ test(`public GCS Named Result preserves exact signed64 and JSON across same-Run 
       maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096, maxContentBytes: 4096}};
   const {declaration, declared} = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true});
   const environment = rowSourceCheckEnvironment((await readFile(new URL(
-    '../../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd(), declared);
+    '../../../../spec/local-check-environment.json', import.meta.url), 'utf8')).trimEnd(),
+    declared as typeof declared & Parameters<typeof rowSourceCheckEnvironment>[1]);
   const resources = new Map(objects.map((object, index) => [object.name,
     {$actql_ref: 'resource', version: 'actql-resource-ref/0.1', provider_namespace: 'gcs',
       resource_kind: 'file', provider_identity_cid: token('a'), authority_scope_cid: token('b'),
       boundary_cid: token('c'), identity_cid: token(String(index + 1))}]));
   const profileVersion = 'actql-installed-gcs-public-result-fixture/0.1';
-  const events = [];
-  let calls = 0, acquisitions = 0, referenceChecks = 0, client;
+  const events: {event: string; detail: unknown}[] = [];
+  let client: EmbeddedClient | undefined;
+  let calls = 0, acquisitions = 0, referenceChecks = 0;
   let allowRead = true;
   const connectorTable = createInstalledConnectorTable([{name: 'gcs', registration: 'gcs', revision: 'gcs/0.1',
-    source: {profileVersion, load: async () => ({check: value => value, identityParts: value => [value],
-      async load(_profile, options) {
+    source: {profileVersion, load: async () => ({check: (value: unknown) => value, identityParts: (value: unknown) => [value],
+      async load(_profile: unknown, options: Loader) {
         const authorization = await installRowSourceAuthorization({accountConfiguration: account,
           principalId: owner, root: options.root, connectorRegistration: 'gcs'});
         const scope = Object.freeze({operation: GCS_FILE_LIST_OPERATION,
@@ -96,29 +107,32 @@ test(`public GCS Named Result preserves exact signed64 and JSON across same-Run 
           referenceChecks++;
           return kind === 'file' && [...resources.values()].some(value => canonical(value) === wire);
         }, () => true);
-        const adapter = await createInstalledRowSource({moon, declaration, declared, environmentWire: environment.wire,
+        // This component uses its existing local transport stand-in and opaque Common module.
+        const site = {connection: 'gcs:fixture-project/actql-fixture',
+          issueReadGrant: () => ({grant: {}, scope}), close: () => authorization.close()};
+        const adapter = await createInstalledRowSource({moon: moon as typeof moon & RowSource['moon'], declaration, declared, environmentWire: environment.wire,
           connectorId: 'storage', connectorRegistration: 'gcs', connectorRevision: 'gcs/0.1',
           referenceIssuer, bindingCid: token('1'), authorization,
           readOperation: {objects: GCS_FILE_LIST_OPERATION, files: GCS_FILE_LIST_OPERATION,
             contents: 'gcs:file:read'},
-          site: {connection: 'gcs:fixture-project/actql-fixture',
-            issueReadGrant: () => ({grant: {}, scope}), close: () => authorization.close()},
+          site: site as unknown as RowSource['site'],
           physicalTarget: (resource, selected) => ({resource, fields: selected}),
           limits: {maxPages: 4, maxPageBytes: 8192, maxPageRows: 3, maxCaptureRows: 3},
           async readPages(options) {
             assert.ok(allowRead, 'same original published Run must not reacquire GCS');
             acquisitions++;
-            return readGcsObjects({...options, moon: provider,
+            return readGcsObjects({...options as typeof options & Listing, moon: provider,
               target: {bucket: profile.bucket, prefix: profile.prefix},
               limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096,
                 maxTimeMs: 1000, maxPages: 4, maxRows: 3}, credential: {journal: {fixture: true}},
               resourceFor: target => {
                 assert.equal(target.bucket, profile.bucket);
                 return resources.get(target.objectName);
-              }, callResource: async call => {
+              }, callResource: async (call: CapturedCall) => {
                 calls++;
                 assert.deepEqual([...call.operations.keys()], [GCS_FILE_LIST_OPERATION]);
                 const operation = call.operations.get(GCS_FILE_LIST_OPERATION);
+                assert.ok(operation);
                 assert.equal(operation.method, 'GET');
                 assert.equal(operation.path,
                   '/storage/v1/b/actql-fixture/o?prefix=in%2F&maxResults=3&projection=noAcl' +
@@ -132,14 +146,16 @@ test(`public GCS Named Result preserves exact signed64 and JSON across same-Run 
         return adapter;
       }})}}]);
   const sourceProfilePath = join(scratch.path, 'source.json');
-  await writeFile(sourceProfilePath, canonical({version: profileVersion}));
+  const profileWire = canonical({version: profileVersion});
+  assert.ok(profileWire);
+  await writeFile(sourceProfilePath, profileWire);
   const keys = generateKeyPairSync('ed25519');
   const installation = {directory: join(scratch.path, 'host'), connectorTable, sourceProfilePath,
     authorization: {accountConfiguration: account,
       reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: owner,
         publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
       hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})},
-      observe: (event, detail) => events.push({event, detail})}};
+      observe: (event: string, detail: unknown) => events.push({event, detail})}};
   const open = () => connectEmbeddedLocal({mode: 'local', owner: 'local', durability: 'durable', installation});
   t.after(async () => { await client?.close(); });
   client = await open();
@@ -186,6 +202,7 @@ test(`public GCS Named Result preserves exact signed64 and JSON across same-Run 
   assert.equal(reopenedState.status, 'succeeded');
   // Terminal publication may precede the dispatch cleanup observation.
   // Require its real stop confirmation only after the original Host close.
+  assert.ok(reopenedState.control);
   assert.equal(reopenedState.control.physical_stop, 'confirmed');
   assert.equal(acquisitions, 1);
   assert.equal(calls, 2, 'reopening reads the original committed Result, never a new provider generation');

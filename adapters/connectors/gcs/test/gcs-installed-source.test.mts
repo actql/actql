@@ -3,15 +3,16 @@ import {generateKeyPairSync} from 'node:crypto';
 import {readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {userInfo} from 'node:os';
-import {createServer} from 'node:https';
+import {createServer, type Server} from 'node:https';
 import {getCACertificates, setDefaultCACertificates} from 'node:tls';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {inspect} from 'node:util';
 import * as moon from '../../../../_build/js/release/build/connectors_builtin_node/connectors_builtin_node.js';
 import {createOwnedScratch} from '../../../../scripts/owned-scratch.mjs';
 import {loadInstalledSource, installedSourceIdentity} from '../../../host-node/installed-source.mjs';
 import {createInstalledLoaderParent, installedFailureCode} from '../../../host-node/fixtures/installed-loader-parent.fixture.mjs';
 import {connectEmbeddedLocal, openInstalledRemoteHttpHost} from '../../../host-node/embedded-local.mjs';
+import type {InventoryMember, LoadOptions} from '../../../host-node/installed-source-inventory.mjs';
 import {connect as connectRemote} from '../../../../packages/sdk/index.mjs';
 import {fixtureCertificates} from '../../../site-node/https-exchange-fixture.mjs';
 import {canonicalJson} from '../../../host-node/local-account-config.mjs';
@@ -19,6 +20,15 @@ import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {gcsAcceptancePrograms} from '../../../../scripts/gcs-files-content-environment.mjs';
 import {selectInstalledHostEnvironment} from '../../../host-node/installed-host-policy.mjs';
 
+type LoaderParent = ReturnType<typeof createInstalledLoaderParent>;
+type LoaderRuntime = LoadOptions['moon'] & Parameters<typeof createInstalledLoaderParent>[0]['moon'];
+type Client = import('@actql/sdk').Client;
+type InstalledSource = InventoryMember & Readonly<{connectorRegistration: string; connectorRevision: string}>;
+type Host = Awaited<ReturnType<typeof openInstalledRemoteHttpHost>>;
+type Entrance = 'Local' | 'HTTPS';
+const runtime = moon as typeof moon & LoaderRuntime & Readonly<{
+  clientProgramPreparationDecodedResponseLimitJson(prepared: unknown): string | undefined;
+}>;
 const runtimeUrl = new URL('../../../../_build/js/release/build/' +
   'connectors_builtin_node/connectors_builtin_node.js', import.meta.url);
 const baseEnvironmentWire = await readFile(new URL('../../../../spec/local-check-environment.json',
@@ -30,22 +40,23 @@ const hostLookupExecutionPolicy = Object.freeze({version: 'actql-lookup-executio
   max_total_request_bytes: 73728, max_total_response_bytes: 49152,
   max_total_decoded_response_bytes: 49152, max_total_duration_ms: 30000});
 
-function installationFailure(t, error) {
+function installationFailure(t: TestContext, error: unknown): never {
   // Preserve the original failure and cleanup carrier. Emit only closed code
   // names, never account/profile/key/credential values from nested errors.
   const codes = [];
   let current = error;
   for (let index = 0; index < 8 && current !== undefined; index++) {
-    const code = current?.code ?? current?.message;
+    const original = current as {code?: unknown; message?: unknown; cause?: unknown} | undefined;
+    const code = original?.code ?? original?.message;
     codes.push(typeof code === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,100}$/u.test(code)
       ? code : '<non-code>');
-    current = current?.cause;
+    current = original?.cause;
   }
   t.diagnostic(`Original installation failure codes: ${JSON.stringify(codes)}`);
   throw error;
 }
 
-async function fixture(t) {
+async function fixture(t: TestContext) {
   const scratch = await createOwnedScratch({parent: new URL('../../../../_build/', import.meta.url).pathname,
     prefix: 'gcs-installed-', label: 'GCS standard Source installation fixture'});
   const siteProfilePath = join(scratch.path, 'site.json');
@@ -71,7 +82,7 @@ async function fixture(t) {
   const profilePath = join(scratch.path, 'source.json');
   const declared = restoreGcsSourceDeclaration(moon, profile, undefined, {includeObjects: true}).declared;
   const queryAliases = declared.views.map(view => ({name: `docs.${view.resource}`,
-    sourceRef: view.source_ref, sourceViewContractCid: view.view_cid,
+    sourceRef: view.source_ref, sourceViewContractCid: (view as typeof view & {view_cid: string}).view_cid,
     schemaContractCid: view.carrier_schema_cid}));
   await writeFile(profilePath, JSON.stringify({...profile, queryAliases}));
   let secretCalls = 0;
@@ -85,17 +96,20 @@ async function fixture(t) {
     reviewers: [{keyId: 'reviewer', reviewerId: 'reviewer', principalId: userInfo().username,
       publicKey: keys.publicKey.export({type: 'spki', format: 'pem'})}],
     hostKey: {keyId: 'host', privateKey: keys.privateKey.export({type: 'pkcs8', format: 'pem'})}};
-  const options = {root: scratch.path, principalId: userInfo().username, moon, runtimeUrl,
+  const options = {root: scratch.path, principalId: userInfo().username, moon: runtime, runtimeUrl,
     baseEnvironmentWire, resolveSecret};
-  let loaderParent;
+  let loaderParent: LoaderParent | undefined;
   const load = async () => {
     if (loaderParent === undefined) {
-      loaderParent = createInstalledLoaderParent({root: options.root, principalId: options.principalId, moon});
+      loaderParent = createInstalledLoaderParent({root: options.root, principalId: options.principalId, moon: runtime});
       loaderParent.open();
     }
-    return loaderParent.load(loadInstalledSource, profilePath, options);
+    const source = await loaderParent.load(loadInstalledSource, profilePath, options);
+    assert.ok(source);
+    return source as InstalledSource;
   };
-  const loaded = [], closers = [];
+  const loaded: InventoryMember[] = [];
+  const closers: (() => Promise<void>)[] = [];
   t.after(async () => {
     for (const close of closers) await close();
     for (const source of loaded) await source.close();
@@ -106,7 +120,8 @@ async function fixture(t) {
     load, loaded, closers, authorization, secretCalls: () => secretCalls, resolveSecret, options};
 }
 
-function acceptancePrograms(value) {
+type Fixture = Awaited<ReturnType<typeof fixture>>;
+function acceptancePrograms(value: Fixture) {
   return gcsAcceptancePrograms({version: 'actql-gcs-files-content-acceptance/0.1',
     project: value.profile.project, bucket: value.profile.bucket, prefix: value.profile.prefix,
     credential: {kind: 'gcloud-impersonation', account: 'fixture@example.invalid',
@@ -118,15 +133,19 @@ function acceptancePrograms(value) {
   value.profile.connectorId);
 }
 
-async function connectFixture(t, entrance, value) {
+async function connectFixture(t: TestContext, entrance: Entrance, value: Fixture) {
   const installation = {directory: join(value.scratch.path, 'host'), sourceProfilePath: value.profilePath,
     resolveSourceSecret: value.resolveSecret, authorization: value.authorization, hostLookupExecutionPolicy};
-  let client, host, server, previousCertificates;
+  let client: Client | undefined;
+  let host: Host | undefined;
+  let server: Server | undefined;
+  let previousCertificates: string[] | undefined;
   value.closers.push(async () => {
     await client?.close();
     if (server?.listening) {
       server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
+      const original = server;
+      await new Promise<void>(resolve => original.close(() => resolve()));
     }
     await host?.close();
     if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
@@ -142,11 +161,14 @@ async function connectFixture(t, entrance, value) {
       authenticate: header => header === 'Bearer gcs-fixture' ? userInfo().username : undefined})
       .catch(error => installationFailure(t, error));
     server = createServer({key, cert}, host.handler);
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
+    const original = server;
+    await new Promise<void>((resolve, reject) => {
+      original.once('error', reject);
+      original.listen(0, '127.0.0.1', resolve);
     });
-    client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
+    const address = original.address();
+    assert.ok(address && typeof address !== 'string');
+    client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
       token: 'gcs-fixture', durability: 'durable'});
   }
   return client;
@@ -157,9 +179,13 @@ test('standard GCS Connector loads its three declared read Resources without pro
   const source = await value.load();
   assert.equal(source.connectorRegistration, 'gcs');
   assert.equal(source.connectorRevision, 'gcs/0.1');
+  assert.ok(source.sourceReadAccesses);
   assert.deepEqual(source.sourceReadAccesses.map(({resource}) => resource).sort(), ['contents', 'files', 'objects']);
-  assert.ok(source.admitsSource(value.declared.views.find(view => view.resource === 'files').source_ref));
-  assert.ok(source.admitsSource(value.declared.views.find(view => view.resource === 'contents').source_ref));
+  const filesView = value.declared.views.find(view => view.resource === 'files');
+  const contentsView = value.declared.views.find(view => view.resource === 'contents');
+  assert.ok(filesView && contentsView);
+  assert.ok(source.admitsSource(filesView.source_ref));
+  assert.ok(source.admitsSource(contentsView.source_ref));
   assert.equal(source.admitsSource('source:foreign'), false);
   const environment = JSON.parse(source.environmentWire);
   assert.equal(environment.connector_catalogs[0].source_views.length, 3);
@@ -187,7 +213,7 @@ test('standard GCS Site rejects arbitrary origins and unknown profile fields bef
   assert.equal(value.secretCalls(), 0);
 });
 
-for (const entrance of ['Local', 'HTTPS']) {
+for (const entrance of ['Local', 'HTTPS'] as const) {
 test(`public ${entrance} GCS acceptance keyed Programs check against the installed declaration without credential I/O`, async t => {
   const value = await fixture(t);
   // Synthetic expected bytes are never consumed here. This case establishes
@@ -210,12 +236,12 @@ test(`public ${entrance} GCS acceptance keyed Programs check against the install
       inspect(moon.clientProgramPreparationIssue(prepared), {depth: 8, maxStringLength: 3000}));
     // The private typed Owner projection is DATA, not an enum-layout read or
     // a release/minifier-dependent constructor name. Other outcomes are None.
-    assert.equal(typeof moon.clientProgramPreparationDecodedResponseLimitJson, 'function');
-    assert.equal(moon.clientProgramPreparationDecodedResponseLimitJson(prepared), undefined);
+    assert.equal(typeof runtime.clientProgramPreparationDecodedResponseLimitJson, 'function');
+    assert.equal(runtime.clientProgramPreparationDecodedResponseLimitJson(prepared), undefined);
     const invalidFormat = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
       'not-a-program-format', environment, undefined);
     assert.equal(moon.clientProgramPreparationReady(invalidFormat), undefined);
-    assert.equal(moon.clientProgramPreparationDecodedResponseLimitJson(invalidFormat), undefined);
+    assert.equal(runtime.clientProgramPreparationDecodedResponseLimitJson(invalidFormat), undefined);
     // A single missing decoded byte must still refuse the admitted extent.
     // Neither exact path literals nor an empty result can narrow its declared
     // capacity; the independent 3 * 2 * 8192 obligation remains unchanged.
@@ -228,12 +254,12 @@ test(`public ${entrance} GCS acceptance keyed Programs check against the install
     const insufficient = moon.clientProgramPrepareEffectFreeWithParameters(JSON.stringify(program),
       'json', insufficientEnvironment, undefined);
     assert.equal(moon.clientProgramPreparationReady(insufficient), undefined);
-    const limit = moon.clientProgramPreparationDecodedResponseLimitJson(insufficient);
+    const limit = runtime.clientProgramPreparationDecodedResponseLimitJson(insufficient);
     assert.equal(typeof limit, 'string');
     assert.equal(limit, '{"stageIndex":0,"stepIndex":2}',
       'the same checked Program must retain its exact original stage and join-step cause');
     const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
-    assert.equal(checked.report?.verdict, 'verified', inspect(checked, {depth: 8, maxStringLength: 3000}));
+    assert.equal(('report' in checked ? checked.report.verdict : undefined), 'verified', inspect(checked, {depth: 8, maxStringLength: 3000}));
   }
   assert.equal(value.secretCalls(), 0, 'public Check cannot mint a token or contact GCS');
 });
@@ -242,7 +268,7 @@ test(`public ${entrance} GCS explicit selectors check without namespace disclosu
   const client = await connectFixture(t, entrance, value);
   for (const program of Object.values(acceptancePrograms(value))) {
     const checked = await client.check(program, {kind: 'program', scope: 'bound_input'});
-    assert.equal(checked.report?.verdict, 'verified', inspect(checked, {depth: 8, maxStringLength: 3000}));
+    assert.equal(('report' in checked ? checked.report.verdict : undefined), 'verified', inspect(checked, {depth: 8, maxStringLength: 3000}));
   }
   assert.equal(value.secretCalls(), 0, 'selector disclosure cannot mint a token or contact GCS');
 });
@@ -253,10 +279,13 @@ test(`public ${entrance} GCS selector metadata remains protected without namespa
     // Keep the original protected-boundary control on an independent Host
     // without metadata disclosure authority, rather than widening read grants.
     const omitted = structuredClone(program);
-    delete omitted.stages[0].inputs.files.view;
-    delete omitted.stages[0].inputs.contents.view;
+    const [stage] = omitted.stages;
+    assert.ok(stage);
+    delete (stage.inputs.files as Partial<typeof stage.inputs.files>).view;
+    delete (stage.inputs.contents as Partial<typeof stage.inputs.contents>).view;
     const protectedCheck = await client.check(omitted, {kind: 'program', scope: 'bound_input'});
-    assert.equal(protectedCheck.report?.verdict, 'undetermined');
+    assert.equal(('report' in protectedCheck ? protectedCheck.report.verdict : undefined), 'undetermined');
+    assert.ok('report' in protectedCheck);
     assert.deepEqual(protectedCheck.report.coverage.unresolved,
       [{boundary: 'source_resolution', reason: 'unresolved_protected'}]);
     assert.deepEqual(protectedCheck.report.reasons, []);
@@ -267,12 +296,16 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
   const value = await fixture(t);
   const installation = {directory: join(value.scratch.path, 'host'), sourceProfilePath: value.profilePath,
     resolveSourceSecret: value.resolveSecret, authorization: value.authorization};
-  let client, host, server, previousCertificates;
+  let client: Client | undefined;
+  let host: Host | undefined;
+  let server: Server | undefined;
+  let previousCertificates: string[] | undefined;
   value.closers.push(async () => {
     await client?.close();
     if (server?.listening) {
       server.closeAllConnections();
-      await new Promise(resolve => server.close(resolve));
+      const original = server;
+      await new Promise<void>(resolve => original.close(() => resolve()));
     }
     await host?.close();
     if (previousCertificates !== undefined) setDefaultCACertificates(previousCertificates);
@@ -286,22 +319,27 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     host = await openInstalledRemoteHttpHost({...installation,
       authenticate: header => header === 'Bearer gcs-fixture' ? userInfo().username : undefined});
     server = createServer({key, cert}, host.handler);
-    await new Promise((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', resolve);
+    const original = server;
+    await new Promise<void>((resolve, reject) => {
+      original.once('error', reject);
+      original.listen(0, '127.0.0.1', resolve);
     });
-    client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${server.address().port}/`,
+    const address = original.address();
+    assert.ok(address && typeof address !== 'string');
+    client = await connectRemote({mode: 'remote', endpoint: `https://127.0.0.1:${address.port}/`,
       token: 'gcs-fixture', durability: 'durable'});
   }
   for (const [format, source] of [
     ['sql', 'SELECT f.name FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> RESULT files'],
     ['aql-text', 'FROM LIST_FILES(docs.files, paths => ARRAY<STRING>[]) AS f |> SELECT f.name |> RESULT files'],
-  ]) {
-    const check = await client.check(source, {kind: 'text', scope: 'bound_input', format});
-    assert.equal(check.report?.verdict, 'verified', inspect(check, {depth: 8, maxStringLength: 3000}));
-    const execution = await client.startSource(source, {format})
+  ] as const) {
+    const check: Awaited<ReturnType<Client['check']>> =
+      await client.check(source, {kind: 'text', scope: 'bound_input', format});
+    assert.equal(('report' in check ? check.report.verdict : undefined), 'verified', inspect(check, {depth: 8, maxStringLength: 3000}));
+    const execution: Awaited<ReturnType<Client['startSource']>> = await client.startSource(source, {format})
       .catch(error => assert.fail(inspect(error, {depth: 8, maxStringLength: 2000})));
-    const state = await execution.wait({signal: AbortSignal.timeout(20000)});
+    const state: Awaited<ReturnType<typeof execution.wait>> =
+      await execution.wait({signal: AbortSignal.timeout(20000)});
     assert.equal(state.status, 'succeeded', inspect(state, {depth: 8}));
     const expectedColumns = [{name: 'name', contract: {type: 'string', nullable: false}}];
     assert.deepEqual((await execution.result('files').describe()).columns, expectedColumns);
@@ -315,7 +353,7 @@ test(`public ${entrance} LIST_FILES paths=[] uses the standard GCS installation 
     'SELECT name FROM LIST_FILES(docs.contents, paths => ARRAY<STRING>[])',
   ]) {
     const refused = await client.check(source, {kind: 'text', scope: 'bound_input', format: 'sql'});
-    assert.notEqual(refused.report?.verdict, 'verified', inspect(refused, {depth: 8}));
+    assert.notEqual(('report' in refused ? refused.report.verdict : undefined), 'verified', inspect(refused, {depth: 8}));
     await assert.rejects(client.startSource(source, {format: 'sql'}), {code: 'SubmissionNotAccepted'});
   }
   assert.equal(value.secretCalls(), 0, 'empty exact selection performs no GCS operation');

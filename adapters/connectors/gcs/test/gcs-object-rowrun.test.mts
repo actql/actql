@@ -15,8 +15,16 @@ import {restoreGcsSourceDeclaration} from '../host/gcs-source-declaration.mjs';
 import {readGcsObjects} from '../site/gcs-object-listing.mjs';
 import {GCS_FILE_LIST_OPERATION} from '../site/gcs-file-listing.mjs';
 
-const read = path => readFile(new URL(`../../../../${path}`, import.meta.url), 'utf8');
-const cid = character => `sha256:${character.repeat(64)}`;
+type Source = Parameters<typeof createInstalledRowSource>[0];
+type Decision = Awaited<ReturnType<Source['authorization']['authorize']>>;
+type Listing = Parameters<typeof readGcsObjects>[0];
+type State = {calls: object[]; grants: number; raw: Buffer[]; allowed: boolean; referenceReads: number};
+const captureMoon = moon as typeof moon & Readonly<{
+  clientProgramCapturedSourceRowCount(identity: unknown): number;
+  clientProgramSourceCaptureUsage(capture: unknown): bigint[];
+}>;
+const read = (path: string) => readFile(new URL(`../../../../${path}`, import.meta.url), 'utf8');
+const cid = (character: string) => `sha256:${character.repeat(64)}`;
 const resource = Object.freeze({$actql_ref: 'resource', version: 'actql-resource-ref/0.1',
   provider_namespace: 'gcs', resource_kind: 'file', provider_identity_cid: cid('a'),
   authority_scope_cid: cid('b'), boundary_cid: cid('c'), identity_cid: cid('d')});
@@ -42,7 +50,8 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
       maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096, maxContentBytes: 4096}};
   const {declaration, declared} = restoreGcsSourceDeclaration(moon, profile, undefined,
     {includeObjects: true});
-  const environment = rowSourceCheckEnvironment((await read('spec/local-check-environment.json')).trimEnd(), declared);
+  const environment = rowSourceCheckEnvironment((await read('spec/local-check-environment.json')).trimEnd(),
+    declared as typeof declared & Parameters<typeof rowSourceCheckEnvironment>[1]);
   const checkedEnvironment = moon.clientProgramCheckEnvironment(environment.wire,
     environment.evidenceCid, false, false, true, false, false, false, false);
   assert.ok(checkedEnvironment);
@@ -61,7 +70,7 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
   assert.ok(preparedProgram, inspect(moon.clientProgramPreparationIssue(outcome), {depth: 12}));
   const [registry, aoa] = await Promise.all([read('spec/dependencies/aoa-pipeline-registry.json'),
     read('spec/contracts/actql-aoa.json').then(JSON.parse)]);
-  const state = {calls: [], grants: 0, raw: [], allowed: true, referenceReads: 0};
+  const state: State = {calls: [], grants: 0, raw: [], allowed: true, referenceReads: 0};
   const issuer = moon.clientProgramResourceReferenceIssuer((kind, wire) => {
     state.referenceReads++;
     return admitReference && kind === 'file' &&
@@ -73,19 +82,21 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
     environment: 'fixture', siteKey: 'fixture', runtimeBundleCid: cid('e'),
     connectorRegistration: 'gcs', connectorRevision: 'gcs/0.1',
     runInvocationCid: cid('f'), taskAttempt: 1, dispatchRequestCid: cid('0')});
-  const adapter = await createInstalledRowSource({moon, declaration, declared,
+  // The explicit component transport implements only the original read grant.
+  const site = {connection: 'gcs:fixture-project/actql-fixture',
+    issueReadGrant() { state.grants++; return {grant: {}, scope}; }, close() {}};
+  const adapter = await createInstalledRowSource({moon: moon as typeof moon & Source['moon'], declaration, declared,
     environmentWire: environment.wire, connectorId: 'storage',
     connectorRegistration: 'gcs', connectorRevision: 'gcs/0.1',
     referenceIssuer: issuer, bindingCid: cid('1'),
     readOperation: {objects: GCS_FILE_LIST_OPERATION, files: GCS_FILE_LIST_OPERATION,
       contents: 'gcs:file:read'},
-    site: {connection: 'gcs:fixture-project/actql-fixture',
-      issueReadGrant() { state.grants++; return {grant: {}, scope}; }, close() {}},
-    authorization: {authorize: async () => ({action: state.allowed ? 'dispatch' : 'deny'}),
+    site: site as unknown as Source['site'],
+    authorization: {authorize: async () => ({action: state.allowed ? 'dispatch' : 'deny'} as Decision),
       accountConfiguration: '{}', context: {contextCid: cid('2')}},
     physicalTarget: (name, selected) => ({resource: name, fields: selected}),
     limits: {maxPages: 4, maxPageBytes: 8192, maxPageRows: 3, maxCaptureRows: 3},
-    readPages: options => readGcsObjects({...options, moon: provider,
+    readPages: options => readGcsObjects({...options as typeof options & Listing, moon: provider,
       target: {bucket: profile.bucket, prefix: profile.prefix},
       limits: {maxPageBytes: 8192, maxPageItems: 3, maxRequestBytes: 4096,
         maxTimeMs: 1000, maxPages: 4, maxRows: 3},
@@ -94,17 +105,19 @@ async function fixture({pages = [{kind: 'storage#objects', nextPageToken: 'next'
         assert.deepEqual(target, {bucket: object.bucket, objectName: object.name});
         return resource;
       },
-      callResource: async call => {
+      callResource: async (call: object) => {
         state.calls.push(call);
         const body = Buffer.from(JSON.stringify(pages[state.calls.length - 1]));
         state.raw.push(body);
         return {accepted: true, statusCode: 200, headers: [], body};
       }}),
   });
-  const inputs = {preparedProgram, registry,
-    values: JSON.stringify(aoa.execution_contracts['REL.values']),
-    fragment: JSON.stringify(aoa.execution_contracts['ACTQL.expression_fragment/0.1']),
-    ordered: JSON.stringify(aoa.execution_contracts['REL.derive.ordered'])};
+  const values = JSON.stringify(aoa.execution_contracts['REL.values']);
+  const fragment = JSON.stringify(aoa.execution_contracts['ACTQL.expression_fragment/0.1']);
+  const ordered = JSON.stringify(aoa.execution_contracts['REL.derive.ordered']);
+  const contracts = checked(moon.clientPrepareInstalledSequenceContracts(registry, values, fragment, ordered));
+  assert.ok(contracts && typeof contracts === 'object');
+  const inputs = {preparedProgram, registry: contracts, values, fragment, ordered};
   const preparedSource = await adapter.prepare(inputs);
   // Independent finite component capacity, not an adopted normal Host price.
   const ledger = checked(moon.clientProgramAcquisitionLedger(attempts, holdings,
@@ -125,7 +138,7 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
       throw error;
     });
   t.after(() => capture.close());
-  assert.equal(moon.clientProgramCapturedSourceRowCount(capture.identity), 1);
+  assert.equal(captureMoon.clientProgramCapturedSourceRowCount(capture.identity), 1);
   assert.equal(value.state.calls.length, 2);
   assert.equal(value.state.grants, 1);
   assert.ok(value.state.referenceReads > 0);
@@ -135,12 +148,13 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
   assert.ok(ledgerUsageSnapshot(usage).heldBytes > 0n, 'capture retains the original holding after temporary execution settles');
   const original = value.adapter.retainedCapture(value.inputs.preparedSource);
   const binding = 'gcs-object-original-run/task-0/input-0';
+  assert.ok('requirement' in capture && 'requirement' in original);
   const exported = checked(moon.clientProgramExportSourceCapture(capture.capturedSource,
     capture.requirement, binding));
   const rows = moon.clientProgramSourceCaptureExportRows(exported);
-  assert.deepEqual(rows.map(JSON.parse), [expected]);
+  assert.deepEqual(rows.map(wire => JSON.parse(wire)), [expected]);
   const saved = [moon.clientProgramSourceCaptureExportRequirement(exported), binding, binding,
-    moon.clientProgramSourceCaptureExportDescriptor(exported), rows];
+    moon.clientProgramSourceCaptureExportDescriptor(exported), rows] as const;
   capture.close();
   assert.deepEqual(ledgerUsageFieldsFor(moon.clientProgramMultiCapturedLedgerUsage(value.ledger), ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]),
     [0n, 0n, 0n, 0n]);
@@ -158,14 +172,14 @@ test('GCS ordinary metadata reaches actual accounted Source capture with exact t
     t.diagnostic(inspect(error, {depth: 12, maxStringLength: 1000}).slice(0, 8000));
     throw error;
   }
-  t.after(() => moon.clientProgramCloseSourceCapture(restored));
+  t.after(() => moon.clientProgramCloseSourceCapture(restored, undefined));
   const again = checked(moon.clientProgramExportSourceCapture(
     moon.clientProgramSourceCaptureSource(restored), original.requirement, binding));
   assert.deepEqual(moon.clientProgramSourceCaptureExportRows(again), rows);
   assert.equal(value.state.calls.length, 2, 'same original saved capture restore does not reacquire GCS');
-  assert.equal(moon.clientProgramCloseSourceCapture(restored), true);
+  assert.equal(moon.clientProgramCloseSourceCapture(restored, undefined), true);
   assert.equal(moon.clientProgramSourceCaptureSource(restored), undefined);
-  assert.deepEqual(moon.clientProgramSourceCaptureUsage(restored), [0n, 0n, 0n]);
+  assert.deepEqual(captureMoon.clientProgramSourceCaptureUsage(restored), [0n, 0n, 0n]);
   assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).attempts, 3n);
   assert.equal(ledgerUsageSnapshot(moon.clientProgramMultiCapturedLedgerUsage(value.ledger)).holdings, 2n);
 });
@@ -186,6 +200,8 @@ test('GCS ordinary Resource refusal cannot turn complete provider bytes into a c
   assert.equal(value.state.calls.length, 1);
   assert.ok(value.state.referenceReads > 0);
   const usage = moon.clientProgramMultiCapturedLedgerUsage(value.ledger);
-  assert.equal(ledgerUsageSnapshot(usage).transferredBytes, BigInt(value.state.raw[0].length));
+  const [body] = value.state.raw;
+  assert.ok(body);
+  assert.equal(ledgerUsageSnapshot(usage).transferredBytes, BigInt(body.length));
   assert.deepEqual(ledgerUsageFieldsFor(usage, ["reservedTransferBytes","heldBytes","reservedRetentionBytes","reservedExecutionBytes"]), [0n, 0n, 0n, 0n]);
 });

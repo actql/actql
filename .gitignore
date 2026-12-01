@@ -8603,6 +8603,14 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/isolated-pipeline-pristine.d.mts
 /proofs/ci-evidence/isolation.test.mjs
 /proofs/ci-evidence/isolation.test.d.mts
+/adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.mjs
+/adapters/connectors/gcs/test/gcs-installed-collection-issuer.test.d.mts
+/adapters/connectors/gcs/test/gcs-installed-source.test.mjs
+/adapters/connectors/gcs/test/gcs-installed-source.test.d.mts
+/adapters/connectors/gcs/test/gcs-object-public-result.test.mjs
+/adapters/connectors/gcs/test/gcs-object-public-result.test.d.mts
+/adapters/connectors/gcs/test/gcs-object-rowrun.test.mjs
+/adapters/connectors/gcs/test/gcs-object-rowrun.test.d.mts
 /adapters/connectors/gcs/test/gcs-source-declaration.test.mjs
 /adapters/connectors/gcs/test/gcs-source-declaration.test.d.mts
 /adapters/connectors/gmail/test/gmail-authentication.fixture.mjs
