@@ -8,14 +8,18 @@ import {
   "actql/actql/execution_relation",
   "actql/actql/platform_native/filesystem",
   "actql/actql/platform_native/http_client",
+  "actql/actql/platform_native/remote_journal",
   "actql/actql/platform_native/signature",
   "actql/actql/platform_native/sqlite",
   "actql/actql/publication_payload",
   "actql/actql/remote_credential",
   "actql/actql/run_publication",
+  "actql/actql/run_publication_host",
 }
 
 // Values
+pub fn initialize_canonical_publication_catalog(@sqlite.Database) -> Result[Unit, NativePublicationStoreIssue]
+
 pub fn open_existing_local_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
 
 pub fn open_existing_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
@@ -24,11 +28,13 @@ pub fn open_existing_store_with_custody(@sqlite.Library, String, String, Int64, 
 
 pub fn open_local_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
 
-pub fn open_original_local_store_with_custody(@sqlite.Library, @sqlite.NativeStoreOperationOriginal, String, String, Int64, Int64, Int64, existing? : Bool, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
+pub fn open_original_local_store_with_custody(@sqlite.Library, @sqlite.NativeStoreOperationOriginal, String, String, Int64, Int64, Int64, existing? : Bool, diagnostic_ceiling? : Int?, root_ownership? : @filesystem.NativeFileOwnership?, canonical_storage? : NativePublicationSharedStorage?, canonical_identity? : @filesystem.NativeFileOwnership?) -> Result[Store, NativePublicationStoreOpenError]
 
 pub fn open_store(@sqlite.Library, String, String, Int64, Int64, Int64) -> Result[Store, NativePublicationStoreIssue]
 
 pub fn open_store_with_custody(@sqlite.Library, String, String, Int64, Int64, Int64, diagnostic_ceiling? : Int?) -> Result[Store, NativePublicationStoreOpenError]
+
+pub fn select_native_publication_shared_storage(Int64, Int64) -> Result[NativePublicationSharedStorage, NativePublicationStoreIssue]
 
 pub fn start_native_generated_content_output(@run_publication.ContentByteEncoder) -> Result[NativeGeneratedContentOutput, NativePublicationStoreIssue]
 
@@ -76,6 +82,7 @@ pub fn EffectCatalogCustody::retry_cleanup(Self) -> Result[Bool, NativePublicati
 type EffectCheckpointCustody
 pub fn EffectCheckpointCustody::confirm(Self) -> Result[(@checkpoint_runtime.PersistedCheckpoint, String), NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::persist(Self) -> Result[Unit, NativePublicationStoreIssue]
+pub fn EffectCheckpointCustody::reobserve_saved_pair(Self, Int64, Int64, Int64) -> Result[Unit, NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::reserved_bytes(Self) -> Int64
 pub fn EffectCheckpointCustody::retry_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn EffectCheckpointCustody::same_binding(Self, Self) -> Bool
@@ -132,6 +139,9 @@ pub(all) struct NativeCommittedResult {
   read : @run_publication.CommittedResultRead
 }
 
+type NativeCommittedResultFact
+pub fn NativeCommittedResultFact::retained_generation_current(Self) -> Bool
+
 pub struct NativeEffectCatalogResponse {
   catalog : @catalog.CatalogObservation
   use_cid : String
@@ -174,6 +184,8 @@ pub(all) struct NativePublicationDeliverySummary {
   delivery_digest : String
 }
 
+type NativePublicationFirstDeliveryEvidence
+
 pub(all) struct NativePublicationPayloadInfo {
   material_generation_cid : String
   publication_attempt_cid : String
@@ -193,6 +205,12 @@ pub(all) struct NativePublicationRecovery {
   reclaimed : Int
 }
 
+pub struct NativePublicationSharedStorage {
+  database_name : String
+  snapshot_bytes : Int64
+  shared_wal_bytes : Int64
+}
+
 pub(all) enum NativePublicationStoreIssue {
   UnsupportedTarget
   CheckpointEvidence(@checkpoint_runtime.CheckpointIssue)
@@ -207,6 +225,8 @@ pub(all) enum NativePublicationStoreIssue {
   Protocol(@publication_payload.PublicationPayloadIssue)
   Filesystem(@filesystem.NativeFilesystemIssue)
   Database(@sqlite.NativeSqliteIssue)
+  PublicationInspection(@remote_journal.NativeRemoteJournalIssue)
+  PublicationInitialization(@sqlite.NativeSqliteJournalCommitFailure)
   StateCollision
   RecoveryRequired
   ExistingPayload
@@ -216,6 +236,8 @@ pub(all) enum NativePublicationStoreIssue {
   SinkProgress(@run_publication.DeliverySinkProgressIssue)
   DeliveryIssuance(@run_publication.DeliveryIssuanceIssue)
   DeliveryGrantUsage(@run_publication.DeliveryGrantUsageIssue)
+  DeliveryStartCommit(@sqlite.NativeSqliteJournalCommitFailure)
+  DeliveryTerminalCommit(@sqlite.NativeSqliteJournalCommitFailure)
   PublicationPreparation(@client_local_host.ClientProgramValidationIssue)
   PublicationCommit(@run_publication.PublicationCommitIssue)
   EffectfulPublication(@run_publication.EffectfulPublicationCommitIssue)
@@ -307,11 +329,12 @@ pub fn ResultDelivery::terminate(Self, Int?, Bool, String, Int?, String?, String
 type Store
 pub fn Store::acquire_payload_cleanup(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadCleanupOwner, NativePublicationStoreIssue]
 pub fn Store::begin_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[PayloadWriter, NativePublicationStoreIssue]
-pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int, Int, Int, Int, Int, Int64) -> Result[ResultDelivery, NativePublicationStoreIssue]
+pub fn Store::begin_result_delivery(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, String, String, String, String, String, String, Array[String], Int, Int, Int, Int, Int, Int64, evidence? : NativePublicationFirstDeliveryEvidence?) -> Result[ResultDelivery, NativePublicationStoreIssue]
 pub fn Store::capacity_usage(Self) -> Result[@sqlite.NativeCapacityUsage, NativePublicationStoreIssue]
 pub fn Store::captured_content_custody_construction_inventory(Self, Int, candidate? : @run_publication.CapturedContentReference?) -> @execution_relation.PreparationRepresentationUnits?
 pub fn Store::close(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::commit_publication(Self, @run_publication.PublicationContract, @run_publication.PublicationContract, Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[@run_publication.PublicationContract], Array[String], @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, @run_publication.PublicationContract, Int, Int, Int, capture? : @client_local_host.ClientProgramCapture?, effectful? : @run_publication.EffectfulFinalRunEvidence?, recover_prepared? : (() -> Bool)?) -> Result[NativePublicationCommit, NativePublicationStoreIssue]
+pub fn Store::confirm_first_delivery_evidence(Self, @run_publication_host.ClientRequestIdentity, String, Bytes) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::custody_location(Self) -> Result[(String, UInt64, UInt64), NativePublicationStoreIssue]
 pub fn Store::effect_capture_restore_construction(Self, @run_publication.PublicationContract, String) -> Result[(EffectCaptureReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn Store::effect_checkpoint_restore_construction(Self, @checkpoint_runtime.SealedCheckpoint) -> Result[(@sqlite.NativeJournalHeader, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
@@ -329,6 +352,7 @@ pub fn Store::model_raw_evidence_custody_construction(Self, @run_publication.Bou
 pub fn Store::model_settlement_restore_construction(Self, @run_publication.PublicationContract, String, String, String, ModelSettlementReadRole, String) -> Result[(ModelSettlementReadExtent, PrivateEvidenceCustodyConstruction), NativePublicationStoreIssue]
 pub fn Store::observe_allocation(Self, (String) -> Unit) -> Unit
 pub fn Store::observe_publication_payload_facts(Self, Array[@run_publication.PublicationContract], Array[String], Int, Int, Int) -> Result[Unit, NativePublicationStoreIssue]
+pub fn Store::observe_restored_effect_checkpoint(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, Bytes, @sqlite.NativeJournalHeader) -> Result[(EffectCheckpointCustody, @checkpoint_runtime.PersistedCheckpoint, String), NativePublicationStoreIssue]
 pub fn Store::observe_trusted_clock(Self, String, String) -> Result[String, NativePublicationStoreIssue]
 pub fn Store::open_confirmed_payload_delivery(Self, String, String, String, Array[String], Int, Int, Int, Int, Int64) -> Result[ConfirmedPayloadDelivery, NativePublicationStoreIssue]
 pub fn Store::open_payload_delivery(Self, String, String, String, Array[String], Int, Int, Int, Int, Int64) -> Result[PayloadDelivery, NativePublicationStoreIssue]
@@ -339,6 +363,7 @@ pub fn Store::prepare_effect_catalog_custody(Self, @catalog.CatalogObservation, 
 pub fn Store::prepare_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, String, @signature.Library, Bytes) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_preview_custody(Self, @run_publication.EffectPreviewIdentity, String, String, String, @signature.Library, Bytes, Int, Int, Int) -> Result[EffectPreviewCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_effect_source_custody(Self, @run_publication.PublicationContract, @run_publication.CapturedEffectSourceArtifact, @publication_payload.PublicationPayloadRequest, String, Int64) -> Result[EffectSourceCustody, NativePublicationStoreIssue]
+pub fn Store::prepare_first_delivery_evidence(Self, @run_publication_host.ClientRequestIdentity, String, String, String, String, String, Int) -> Result[NativePublicationFirstDeliveryEvidence, NativePublicationStoreIssue]
 pub fn Store::prepare_generated_content_custody(Self, @run_publication.GeneratedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_local_preparation_raw_observation(Self, @remote_credential.LocalPreparationCredentialGrant, @remote_credential.LocalPreparationCredentialUse, @http_client.Client, @signature.Library, Bytes) -> Result[LocalPreparationRawCustody, NativePublicationStoreIssue]
 pub fn Store::prepare_lookup_raw_custody(Self, @run_publication.PublicationContract, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
@@ -348,6 +373,7 @@ pub fn Store::prepare_run_observation_construction(Self, @sqlite.NativeStoreOper
 pub fn Store::prepare_run_observation_constructor_scaffold(Self, @sqlite.NativeStoreOperationOriginal) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::prepare_saved_generated_content_custody(Self, @run_publication.StoredGeneratedContentReference, String) -> Result[CapturedContentCustody, NativePublicationStoreIssue]
 pub fn Store::private_evidence_custody_construction(Self, String) -> PrivateEvidenceCustodyConstruction?
+pub fn Store::read_first_delivery_evidence(Self, @run_publication_host.ClientRequestIdentity, String) -> Result[Bytes, NativePublicationStoreIssue]
 pub fn Store::read_publication_contract(Self, String, String) -> Result[@run_publication.PublicationContract, NativePublicationStoreIssue]
 pub fn Store::read_result_schema(Self, String) -> Result[String, NativePublicationStoreIssue]
 pub fn Store::reclaim_payload(Self, String) -> Result[Unit, NativePublicationStoreIssue]
@@ -355,6 +381,7 @@ pub fn Store::reconcile_original_return(Self) -> Result[Bool, NativePublicationS
 pub fn Store::reconcile_payload(Self, @publication_payload.PublicationPayloadRequest) -> Result[NativePublicationPayloadInfo?, NativePublicationStoreIssue]
 pub fn Store::recover(Self) -> Result[NativePublicationRecovery, NativePublicationStoreIssue]
 pub fn Store::resolve_committed_result(Self, String, String, String, String, Int, Int, Int) -> Result[NativeCommittedResult?, NativePublicationStoreIssue]
+pub fn Store::resolve_stamped_committed_result(Self, String, String, String, String, Int, Int, Int, prior? : NativeCommittedResultFact?) -> Result[(NativeCommittedResult?, NativeCommittedResultFact?), NativePublicationStoreIssue]
 pub fn Store::restore_confirmed_effect_checkpoint_custody(Self, @checkpoint_runtime.SealedCheckpoint, String, @signature.Library, Bytes, continuation_extent? : @sqlite.NativeJournalHeader?) -> Result[EffectCheckpointCustody, NativePublicationStoreIssue]
 pub fn Store::restore_effect_capture_custody(Self, @run_publication.EffectCaptureHoldingBinding, @signature.Library, Bytes) -> Result[EffectCaptureCustody, NativePublicationStoreIssue]
 pub fn Store::restore_effect_catalog_custody(Self, @catalog.CatalogObservationBinding, String, String, @catalog.DescribeLimits, @signature.Library, Bytes) -> Result[EffectCatalogCustody, NativePublicationStoreIssue]
@@ -367,6 +394,7 @@ pub fn Store::retain_prepared_file_publication(Self, NativePreparedFilePublicati
 pub fn Store::retained_data_current(Self) -> Result[Unit, NativePublicationStoreIssue]
 pub fn Store::retry_pending_result_delivery_cleanup(Self) -> Result[Bool, NativePublicationStoreIssue]
 pub fn Store::saved_generated_content_custody_construction_inventory(Self, Int, @run_publication.StoredGeneratedContentReference) -> @execution_relation.PreparationRepresentationUnits?
+pub fn Store::uses_stamped_publication_reads(Self) -> Bool
 
 // Type aliases
 

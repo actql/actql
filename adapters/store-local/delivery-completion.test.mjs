@@ -222,9 +222,9 @@ test('actual delivery caller retains joint END originals through partial ACK cle
   // Exercise the still-supported file-backed START/END protocol here. Native
   // metadata completion has its own lost-COMMIT cases below, not file ACKs.
   delete facade.beginDeliveryAttempt;
-  options.control = {...f.control, issueResultDeliveryReceipt(...args) {
+  options.control = {...f.control, prepareResultDeliverySuccess(...args) {
     issuedReceipts++;
-    return f.control.issueResultDeliveryReceipt(...args);
+    return f.control.prepareResultDeliverySuccess(...args);
   }};
   let retainedReceipt, retainedRecord;
   const originalCompletion = f.store.appendDeliveryCompletion;
@@ -416,8 +416,8 @@ for(const afterCommit of [false,true]) {
       async write(bytes) {writes++;return {confirmedBytes:bytes.byteLength};},
       async finish() {finishes++;armed=true;return {confirmed:true};},
     });
-    options.control={...f.control,issueResultDeliveryReceipt(...args) {
-      receipts++;return f.control.issueResultDeliveryReceipt(...args);
+    options.control={...f.control,prepareResultDeliverySuccess(...args) {
+      receipts++;return f.control.prepareResultDeliverySuccess(...args);
     }};
     let failure;
     await assert.rejects(deliverPublishedResult(options),error=>{
@@ -665,9 +665,9 @@ test('joint END retains a lost final ACK reply without reissuing receipt or payl
     async finish() { finishes++; armed = true; return {confirmed: true}; },
   });
   delete facade.beginDeliveryAttempt;
-  options.control = {...f.control, issueResultDeliveryReceipt(...args) {
+  options.control = {...f.control, prepareResultDeliverySuccess(...args) {
     issuances++;
-    return f.control.issueResultDeliveryReceipt(...args);
+    return f.control.prepareResultDeliverySuccess(...args);
   }};
   let failure;
   await assert.rejects(deliverPublishedResult(options), error => {

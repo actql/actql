@@ -65,8 +65,8 @@ def _sealed_identity(value):
     return identity
 
 
-def _record_wire(key, generation, payload, prefix, require_generation):
-    identity = _require_cid(key.removeprefix(prefix))
+def _record_wire(key, generation, payload, require_generation):
+    identity = _require_cid(key)
     if ((require_generation is not None and generation != require_generation)
             or not isinstance(payload, bytes)):
         raise ValueError('Unavailable or changed original Model Store record')
@@ -74,16 +74,15 @@ def _record_wire(key, generation, payload, prefix, require_generation):
 
 
 def _record_rows(database, namespace, count, *, require_generation=0):
-    prefix = f'namespace:{len(namespace)}:{namespace}:'
     rows = database.execute("""
-        SELECT key, generation,
-               CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND ?
-                    THEN payload END
-        FROM core_bytes WHERE key >= ? AND key < ? ORDER BY key LIMIT ?
-    """, (_MAX_FIXTURE_RECORD_BYTES, prefix, prefix[:-1] + ';', count + 1)).fetchall()
+        SELECT record_key, revision,
+               CASE WHEN typeof(body)='blob' AND length(body) BETWEEN 1 AND ?
+                    THEN body END
+        FROM actql_records WHERE namespace=? ORDER BY record_key LIMIT ?
+    """, (_MAX_FIXTURE_RECORD_BYTES, namespace, count + 1)).fetchall()
     if len(rows) != count:
         raise ValueError('Unexpected original Model Store inventory for ' + namespace)
-    return [_record_wire(key, generation, payload, prefix, require_generation)
+    return [_record_wire(key, generation, payload, require_generation)
             for key, generation, payload in rows]
 
 
@@ -121,13 +120,13 @@ def _holding(definition, store, scope, slot, attempt, phase, role):
 
 
 def _retained_model_request_ceiling(database, run_key, run, definition):
-    prefix = f'namespace:25:client_task_run_materials:{run_key}:'
+    prefix = f'{run_key}:'
     chunks = database.execute("""
-        SELECT key, generation,
-               CASE WHEN typeof(payload)='blob' AND length(payload) BETWEEN 1 AND 131072
-                    THEN payload END
-        FROM core_bytes WHERE key >= ? AND key < ? ORDER BY key LIMIT 4
-    """, (prefix, prefix[:-1] + ';')).fetchall()
+        SELECT record_key, revision,
+               CASE WHEN typeof(body)='blob' AND length(body) BETWEEN 1 AND 131072
+                    THEN body END
+        FROM actql_records WHERE namespace=? AND record_key>=? AND record_key<? ORDER BY record_key LIMIT 4
+    """, ('client_task_run_materials', prefix, prefix[:-1] + ';')).fetchall()
     if (not 1 <= len(chunks) <= 3
             or any(key != prefix + str(index) or generation != 0 or type(body) is not bytes
                    for index, (key, generation, body) in enumerate(chunks))):

@@ -52,6 +52,28 @@ pub fn client_saved_submission_run_row(
 }
 
 ///|
+/// Immutable scoped Run identity from the already inspected Submission/Run
+/// pair. The caller retains its original current Read and cancellation checks.
+pub fn client_saved_submission_run_identity(
+  value : ClientSavedSubmissionSnapshot,
+) -> (ClientRequestIdentity, @publication.PublicationContract)? {
+  guard value.run is Some(row) &&
+    value.inspection is Some(original) &&
+    value.record.run_admission is Some(admission) &&
+    validate_client_submitted_retained_run(
+      value.record.reference,
+      admission,
+      original.request,
+      original.definition,
+      row.revision,
+    )
+    is Ok(_) else {
+    return None
+  }
+  Some((original.request, original.definition))
+}
+
+///|
 /// The authenticated metadata from this snapshot, with its Model failure
 /// locator still opaque. Only the current Read can resolve an exact proof.
 pub fn client_saved_submission_retained_state_original(

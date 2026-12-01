@@ -279,8 +279,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     8388608L,
   )
   data_capture.opening = JournalAcquired(host)
-  data_capture.read_callback_active = true
-  data_capture.read_facts_valid = true
+  data_capture.read_operation = data_capture.read_operation.try_enter().unwrap()
   journal.operation_active = true
   let definition_cid = @publication.publication_contract_identity(definition)
   assert_true(
@@ -328,7 +327,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     )
   }
   assert_eq(data_capture.read_committed_results.length(), 1)
-  data_capture.read_callback_active = false
+  data_capture.read_operation = @host.client_journal_read_operation_idle()
   journal.operation_active = false
   data_capture.clear_read_operation_facts()
   assert_eq(data_capture.read_committed_results.capacity(), 0)
@@ -688,8 +687,7 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
   // A new controlled observation must read the actual Store again. Closing
   // that original afterwards makes retained DATA unavailable; the cache must
   // not bypass actual lifetime or revive the failed operation.
-  data_capture.read_callback_active = true
-  data_capture.read_facts_valid = true
+  data_capture.read_operation = data_capture.read_operation.try_enter().unwrap()
   journal.operation_active = true
   assert_true(
     local_committed_result_observation(
@@ -714,14 +712,14 @@ test "typed Local Host terminal fence accepts actual state and refuses purpose o
     )
     is Err(PublicationObservation(@publication_store.Closed)),
   )
-  assert_false(data_capture.read_facts_valid)
+  assert_false(data_capture.read_operation.may_reuse())
   assert_eq(data_capture.read_committed_results.capacity(), 0)
   assert_true(
     data_capture.read_operation_issue
     is Some(Journal(PublicationObservation(@publication_store.Closed))),
   )
   assert_false(data_capture.cleanup_acknowledged)
-  data_capture.read_callback_active = false
+  data_capture.read_operation = @host.client_journal_read_operation_idle()
   journal.operation_active = false
   assert_true(
     host.lookup_original_result_names_json(

@@ -269,6 +269,16 @@ pub fn local_submitted_run_rows(
 }
 
 ///|
+/// Compare the current request's exact reference to this retained original.
+pub fn local_submitted_run_reference_matches(
+  value : LocalSubmittedRunRows,
+  reference : @host.ClientSubmissionReferenceRecord,
+) -> Bool {
+  @host.client_submission_reference_record_wire(reference) ==
+  @host.client_submission_reference_record_wire(value.reference)
+}
+
+///|
 /// Validate the actual saved row relationship against the original nominal
 /// checked preparation. Inputs are observations from the same trusted Store
 /// snapshot, not SDK flags or the earlier candidate-byte projection. This
@@ -363,8 +373,7 @@ fn local_saved_submitted_row_originals(
     Ok(value) => value
     Err(_) => return Err(CustodyLost)
   }
-  if @host.client_submission_reference_record_wire(submitted.reference) !=
-    @host.client_submission_reference_record_wire(value.reference) ||
+  if !local_submitted_run_reference_matches(value, submitted.reference) ||
     @host.client_submitted_intent_cid(submitted.intent) !=
     @host.client_submitted_intent_cid(
       @input.local_submitted_preparation_intent(preparation),

@@ -62,14 +62,12 @@ fn local_result_stdout_only(child : @argparse.Matches) -> Unit raise ClientStop 
 ///|
 // Read the same original Run and same Store; none of these metadata suppliers
 // issues current permission, a new Run or an available-payload observation.
-fn local_public_result(
-  host : @local_host.NativeLocalHostConnection,
+fn LocalCommandResultOriginal::deliver(
+  self : LocalCommandResultOriginal,
   settings : LocalHostSettings,
   crypto : @local_crypto.Library,
-  sqlite : @local_sqlite.Library,
   child : @argparse.Matches,
-  prepared? : LocalCommandResultOriginal? = None,
-  material_table? : Bool = false,
+  table? : Bool = false,
 ) -> String raise ClientStop {
   native_timing_begin(6)
   defer native_timing_end(6)
@@ -79,62 +77,21 @@ fn local_public_result(
   let delivery = local_result_delivery_selection(child, directory)
   if delivery.files.is_empty() {
     local_result_stdout_only(child)
-  }
-  if material_table && !delivery.files.is_empty() {
+  } else if table {
     stop("ConflictingLocalResultDelivery")
   }
   let format = local_result_format(child)
-  let file = settings.read_file.unwrap_or_else(() => {
-    stop("LocalReadPolicyOriginalNotSelected")
-  })
-  let (scope, original) = match prepared {
-    Some(actual) => {
-      if !physical_equal(actual.host, host) ||
-        !actual.owner.journal_read_open ||
-        actual.owner.closing ||
-        actual.owner.closed {
-        stop("LocalReadOriginalCustodyUnavailable")
-      }
-      local_result_host_value(
-        actual.capture.check_current_in_original_read(),
-        "selected read current",
-      )
-      (actual.scope, actual.original)
-    }
-    None => {
-      let scope = local_host_result(
-        host.authority_scope_cid(
-          settings.principal,
-          settings.connection,
-          crypto,
-        ),
-      )
-      let original = match
-        host.lookup_submitted_run_original_by_id(
-          crypto,
-          settings.principal,
-          settings.connection,
-          required(child, "run"),
-        ) {
-        Ok(value) => value
-        Err(issue) => stop(local_saved_state_issue(issue))
-      }
-      // Missing saved state is not inferred from an index or repaired.
-      match
-        host.lookup_submitted_run_state(
-          crypto,
-          settings.principal,
-          settings.connection,
-          original.reference(),
-          original.request(),
-          @env.now().to_double(),
-        ) {
-        Ok(_) => ()
-        Err(issue) => stop(local_saved_state_issue(issue))
-      }
-      (scope, original)
-    }
+  let scope = self.scope
+  let original = self.original
+  guard self.owner.journal_read_open &&
+    !self.owner.closing &&
+    !self.owner.closed else {
+    stop("LocalReadOriginalCustodyUnavailable")
   }
+  local_result_host_value(
+    self.capture.check_current_in_original_read(),
+    "selected read current",
+  )
   let reference = local_original_run_reference(original.definition(), scope)
   guard reference is Object(fields) else { stop("LocalOriginalRunUnavailable") }
   let selected : LocalOriginalRunSelection = {
@@ -148,44 +105,13 @@ fn local_public_result(
       stop("LocalOriginalRunUnavailable")
     }),
   }
-  let binding = match prepared {
-    Some(actual) if material_table => {
-      if !settings.installation_files.contains("material-read.json") {
-        stop("LocalResultMaterialOriginalNotSelected")
-      }
-      match
-        actual.capture.bind_requested_original_result_read_in_original_read(
-          actual.policy,
-          original,
-          actual.store,
-          selected.namespace_id,
-          actual.result_name,
-          @env.now().to_double(),
-          (r, e) => {
-            match actual.owner.prepare_host_metadata(r, e) {
-              Ok(_) => true
-              Err(issue) => {
-                actual.owner.retain_primary(issue)
-                false
-              }
-            }
-          },
-          material_file=Some("material-read.json"),
-        ) {
-        Ok(value) => value
-        Err(issue) => stop(local_read_issue(issue))
-      }
+  let binding = if table {
+    match self.binding.for_sdk_table(self.policy) {
+      Ok(value) => value
+      Err(issue) => stop(local_read_issue(issue))
     }
-    None if material_table => stop("LocalResultMaterialOriginalUnavailable")
-    Some(actual) => actual.binding
-    None =>
-      local_read_binding_for_original(
-        host~,
-        settings~,
-        crypto~,
-        file~,
-        selected~,
-      )
+  } else {
+    self.binding
   }
   let parameters = match binding.disclosure_parameters() {
     Ok(value) => value
@@ -193,148 +119,108 @@ fn local_public_result(
   }
   let purpose = parameters.purpose
   let max_output = parameters.max_output_bytes
-  // One fresh correlation value for this invocation; never retry an attempt.
   let attempt_id = local_generation_cid(crypto)
-  let store = match prepared {
-    Some(actual) => actual.store
-    None =>
-      local_original_result_store(host, settings, sqlite, selected.namespace_id)
+  let store = self.store
+  local_result_host_value(
+    self.capture.check_current_in_original_read(),
+    "committed Result current",
+  )
+  let names = self.result_names
+  if !delivery.files.is_empty() {
+    return local_result_file_deliveries(
+      settings, crypto, child, self, selected, names, delivery,
+    )
   }
-  let reply = {
-    // A supplied Store stays with the original command carrier, including
-    // errors before a session exists. Only the legacy constructor closes here.
-    errdefer (if prepared is None {
-      local_result_store_close(store, attempt_id)
-    })
-    let names_result = match prepared {
-      None =>
-        host.lookup_original_result_names_json(
-          crypto,
-          settings.principal,
-          settings.connection,
-          original,
-          store,
-          selected.namespace_id,
-        )
-      Some(actual) => {
-        local_result_host_value(
-          actual.capture.check_current_in_original_read(),
-          "committed Result current",
-        )
-        Ok(Some(actual.result_names))
-      }
-    }
-    let names = match names_result {
-      Ok(Some(value)) => value
-      Ok(None) => stop("LocalResultPublicationUnavailable")
-      Err(issue) => stop(local_saved_state_issue(@local_host.Journal(issue)))
-    }
-    if !delivery.files.is_empty() {
-      guard prepared is Some(actual) else {
-        stop("LocalResultFileOriginalUnavailable")
-      }
-      return local_result_file_deliveries(
-        host, settings, crypto, child, actual, selected, names, delivery,
-      )
-    }
-    let result_name = local_result_name(names, optional(child, "result"))
-    let request : @local_result.NativeResultAccessRequest = {
-      namespace_id: selected.namespace_id,
-      authority_scope_cid: scope,
-      run_definition_cid: selected.run_definition_cid,
-      principal_id: settings.principal,
-      purpose,
-      result_name,
-      format,
-      attempt_id,
-    }
-    let current = if binding.installed_original_result_read_selected() {
-      () => {
-        binding.authorize_selected_result_lookup(
-          selected.request,
-          request,
-          local_utc_now(),
-        )
-        is Ok(_)
-      }
-    } else {
-      () => {
-        local_delivery_lookup_allowed(
-          host,
-          settings,
-          crypto,
-          scope,
-          result_name,
-          capture=prepared.map(value => value.capture),
-        )
-      }
-    }
-    if !current() {
-      stop("LocalReadAuthorizationDenied")
-    }
-    let material = if material_table {
-      guard prepared is Some(actual) &&
-        actual.owner.business is Some(business) &&
-        business.result_binding is None &&
-        business.result_material is None else {
-        stop("LocalReadOriginalCustodyUnavailable")
-      }
-      // Retain the selected binding before workspace/current admission can
-      // fail. Its receiver and this carrier preserve the same partial child.
-      business.result_binding = Some(binding)
-      let receiver = match
-        binding.prepare_material_receiver(
-          selected.request,
-          store,
-          request,
-          local_generation_cid(crypto),
-          local_utc_now(),
-          1000,
-          max_output,
-          128,
-          Int::min(16384, max_output),
-        ) {
-        Ok(value) => value
-        Err(issue) => stop(local_read_issue(issue))
-      }
-      business.result_material = Some(receiver)
-      Some(receiver)
-    } else {
-      None
-    }
-    match
-      binding.authorize_read_request(
+  let result_name = local_result_name(names, optional(child, "result"))
+  let request : @local_result.NativeResultAccessRequest = {
+    namespace_id: selected.namespace_id,
+    authority_scope_cid: scope,
+    run_definition_cid: selected.run_definition_cid,
+    principal_id: settings.principal,
+    purpose,
+    result_name,
+    format,
+    attempt_id,
+  }
+  let current = if binding.installed_original_result_read_selected() {
+    () => {
+      binding.authorize_selected_result_lookup(
         selected.request,
         request,
         local_utc_now(),
-        max_output_bytes=Some(max_output),
+      )
+      is Ok(_)
+    }
+  } else {
+    () => {
+      local_delivery_lookup_allowed(self.capture, settings, scope, result_name)
+    }
+  }
+  if !current() {
+    stop("LocalReadAuthorizationDenied")
+  }
+  let material = if table {
+    guard self.owner.business is Some(business) &&
+      business.result_binding is None &&
+      business.result_material is None else {
+      stop("LocalReadOriginalCustodyUnavailable")
+    }
+    // The original command owns both the bounded SDK row frame and the table.
+    business.result_binding = Some(binding)
+    let bytes = max_output.to_int64()
+    let quote = local_host_metadata_price(
+      local_host_metadata_units(
+        3L * bytes + 1000L,
+        4L * bytes + 1000L,
+        3L * bytes,
+        3L * bytes,
+      ),
+    )
+    command_preparation_result(
+      self.owner.prepare_host_metadata(quote, quote),
+      stage=Some("SDK table rows"),
+    )
+    let receiver = match
+      binding.prepare_material_receiver(
+        selected.request,
+        store,
+        request,
+        local_generation_cid(crypto),
+        local_utc_now(),
+        1000,
+        max_output,
+        128,
+        Int::min(16384, max_output),
       ) {
-      Ok(_) => ()
+      Ok(value) => value
       Err(issue) => stop(local_read_issue(issue))
     }
-    local_admitted_result_stream(
-      host~,
-      settings~,
-      selected~,
-      binding~,
-      request~,
-      scope~,
-      purpose~,
-      result_name~,
-      format~,
-      attempt_id~,
-      max_output~,
-      current~,
-      store~,
-      retained=prepared.map(value => value.owner.business.unwrap()),
-      captured_selection=prepared.map(value => value.original),
-      material~,
-    )
+    business.result_material = Some(receiver)
+    Some(receiver)
+  } else {
+    None
   }
-  if prepared is None {
-    local_result_store_close(store, attempt_id)
+  match
+    binding.authorize_read_request(
+      selected.request,
+      request,
+      local_utc_now(),
+      max_output_bytes=Some(max_output),
+    ) {
+    Ok(_) => ()
+    Err(issue) => stop(local_read_issue(issue))
   }
-  reply
+  local_admitted_result_stream(
+    selected~,
+    binding~,
+    request~,
+    max_output~,
+    current~,
+    store~,
+    retained=self.owner.business.unwrap(),
+    captured_selection=original,
+    material~,
+  )
 }
 
 ///|

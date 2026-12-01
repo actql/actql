@@ -22,7 +22,7 @@ before(async () => {
 });
 after(async () => {if (root) await rm(root, {recursive: true, force: true});});
 
-async function cohortFixture(root, provider = false) {
+async function cohortFixture(root, {provider = false, packageVersion = '0.0.7-rc.1'} = {}) {
   const directory = join(root, 'cohort');
   const development = join(directory, 'development'); await mkdir(development, {recursive: true});
   const packRoot = join(root, 'pack-environment'); await mkdir(packRoot);
@@ -30,7 +30,7 @@ async function cohortFixture(root, provider = false) {
   for (const path of [packEnvironment.HOME, packEnvironment.TMPDIR]) await mkdir(path);
   await writeFile(packEnvironment.npm_config_userconfig, `registry=${publicNpmRegistry}\n`);
   await writeFile(packEnvironment.npm_config_globalconfig, '');
-  const cohort = admitCohort({version: 'actql-package-release-cohort/0.1', packageVersion: '0.0.7-rc.1',
+  const cohort = admitCohort({version: 'actql-package-release-cohort/0.1', packageVersion,
     registry: publicNpmRegistry, access: 'public', tag: 'candidate-synthetic',
     packages: ['client-wire', 'sdk', 'local-node', 'node', ...(provider ? ['provider-ai-sdk'] : [])]});
   const license = join(root, 'LICENSE'); await writeFile(license, 'Independent inert fixture license\n');
@@ -118,7 +118,7 @@ test('public consumer: mode is explicit, digest-bound and never falls back to lo
 
 test('optional public Provider binds its original fifth artifact and installs both exact entries', async t => {
   const providerRoot = await mkdtemp(join(root, 'provider-'));
-  const f = await cohortFixture(providerRoot, true);
+  const f = await cohortFixture(providerRoot, {provider: true});
   const selection = releaseInstallSelection([f.directory, '--public-registry', f.manifestSha256,
     '--release-set', f.fixedDirectory, f.fixedSet.sha256, '--target', 'node']);
   const binding = await verifyPublicNodeReleaseBinding(selection);
@@ -166,6 +166,29 @@ test('fixed Node public consumer: full original cohort binds the same fixed chil
   assert(value.qualification.includes('not runtime'));
   assert.deepEqual([await readFile(join(directory, 'release.json')), await readFile(join(fixedDirectory, 'release-set.json'))], before);
   assert.equal(await verifyPublicNodeReleaseBinding(releaseInstallSelection([directory, '--public-registry', manifestSha256])), null);
+});
+
+test('published v0.0.3 requires the exact upper set while 0.0.2 still admits its verified original child', async () => {
+  for (const packageVersion of ['0.0.2', '0.0.3']) {
+    const fixtureRoot = await mkdtemp(join(root, 'stable-'));
+    const f = await cohortFixture(fixtureRoot, {packageVersion});
+    const child = [f.directory, '--public-registry', f.manifestSha256];
+    await assert.rejects(verifyPublicNodeReleaseBinding(releaseInstallSelection([f.directory, '--public-registry', 'f'.repeat(64)])),
+      /Original Node child digest differs/u);
+    if (packageVersion === '0.0.2') {
+      assert.equal(await verifyPublicNodeReleaseBinding(releaseInstallSelection(child)), null);
+      continue;
+    }
+    await assert.rejects(verifyPublicNodeReleaseBinding(releaseInstallSelection(child)), /requires the exact fixed release set and target/u);
+    const upper = ['--release-set', f.fixedDirectory, f.fixedSet.sha256, '--target'];
+    await assert.rejects(verifyPublicNodeReleaseBinding(releaseInstallSelection([...child, ...upper, 'foreign'])),
+      /Select the original Node npm target/u);
+    const result = await verifyPublicNodeReleaseBinding(releaseInstallSelection([...child, ...upper, 'node']));
+    assert.equal(result.manifestSha256, f.fixedSet.sha256);
+    assert.equal(result.cohortManifestSha256, f.manifestSha256);
+    assert.equal(result.sourceSha, f.manifest.sourceSha);
+    assert.equal(result.version, packageVersion);
+  }
 });
 
 test('fixed Node public consumer: flat final artifacts cannot replace missing original development lineage', async () => {

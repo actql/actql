@@ -267,6 +267,20 @@ test('checkpoint synchronization differences remain visible when fullfsync makes
   const {resultStorage, ...withoutControl} = control.profile;
   assert.deepEqual(withoutControl, calibrateSqliteComparisonProfile(baseline));
 });
+test('SQLite lock and size observations distinguish the selected settings from historical evidence', () => {
+  const legacy = syntheticSQLiteBaseline();
+  const baseline = structuredClone(legacy);
+  Object.assign(baseline.settings, {locking_mode: 'normal', wal_autocheckpoint: 1000, journal_size_limit: -1});
+  const resultControl = syntheticResultStorageControl(baseline);
+  assert.deepEqual(calibrateSqliteComparisonProfile(baseline, resultControl).settings, baseline.settings);
+  assert.throws(() => calibrateSqliteComparisonProfile(baseline, syntheticResultStorageControl(legacy)), /durability differs/u);
+  for (const mutate of [s => {s.locking_mode = 'exclusive';}, s => {delete s.locking_mode;},
+    s => {delete s.journal_size_limit;}, s => {s.wal_autocheckpoint = -1;}, s => {s.journal_size_limit = -2;}]) {
+    const malformed = structuredClone(baseline);
+    mutate(malformed.settings);
+    assert.throws(() => calibrateSqliteComparisonProfile(malformed), /synchronization settings required/u);
+  }
+});
 test('checkpoint equivalence refuses missing, invalid, fullfsync-off and unrelated setting differences', () => {
   const baseline = syntheticSQLiteBaseline(); baseline.settings.fullfsync = 1;
   const control = comparison(baseline);

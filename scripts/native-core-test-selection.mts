@@ -143,6 +143,9 @@ const nativeJournalMetadataOriginalReadTestFile =
 const nativeJournalStampedPointTestName =
   'Native scoped Journal reuses the whole manifest point and retires it after a direct write';
 
+const nativeJournalConfigurationBatchTestName =
+  'selected Native configuration batches the exact retained manifest and files';
+
 const nativeAccountConstructionOriginalReadTestFile =
   'src/platform_native/client_host/local_account_construction_original_read_wbtest.mbt';
 
@@ -176,7 +179,8 @@ export function nativeCoreScopedAllocationProfile(source: string) {
 
 function nativeCoreScopedNamedTimingCase(source: string, name: string | undefined) {
   return source === nativeMockPhysicalTestFile && name === nativeMockAccountReadTestName ||
-    source === nativeJournalMetadataOriginalReadTestFile && name === nativeJournalStampedPointTestName;
+    source === nativeJournalMetadataOriginalReadTestFile &&
+      (name === nativeJournalStampedPointTestName || name === nativeJournalConfigurationBatchTestName);
 }
 
 // Observe counters only in these existing case-owned processes. Ordinary Core

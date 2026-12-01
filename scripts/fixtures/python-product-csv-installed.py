@@ -49,7 +49,8 @@ def failure_codes(failure):
 
 def readonly_store(project):
     path = project / '.actql/state/client.sqlite3'
-    if not path.is_file() or path.is_symlink() or path.with_name(path.name + '-journal').exists():
+    if (not path.is_file() or path.is_symlink() or any(
+            path.with_name(path.name + ending).exists() for ending in ('-journal', '-wal', '-shm'))):
         raise AssertionError('CSV result requires the original physically closed Store')
     return sqlite3.connect(path.as_uri() + '?mode=ro&immutable=1', uri=True)
 
@@ -59,9 +60,8 @@ def prove_no_submission(project):
         return
     with closing(readonly_store(project)) as store:
         for namespace in ('client_submitted_intents', 'client_runs', 'public_index'):
-            prefix = f'namespace:{len(namespace)}:{namespace}:'
-            if store.execute('SELECT 1 FROM core_bytes WHERE key >= ? AND key < ? LIMIT 1',
-                             (prefix, prefix[:-1] + ';')).fetchone() is not None:
+            if store.execute('SELECT 1 FROM actql_records WHERE namespace=? LIMIT 1',
+                             (namespace,)).fetchone() is not None:
                 raise AssertionError('Invalid CSV declaration wrote an original Run row')
 
 

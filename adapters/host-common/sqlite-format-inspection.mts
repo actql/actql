@@ -19,14 +19,37 @@ type SnapshotOptions = Readonly<{
   code?: string; validateSource?: () => boolean; maxSourceBytes?: number; unavailableCode?: string;
   schemaReadLimits?: unknown; schemaSqlSupport?: unknown; assertCurrent?: () => SynchronousRuntimeData;
   assertExclusiveSource?: () => void;
+  requireWalHeader?: true;
   temporaryDirectory?: string;
 }>;
-type FileOriginal = {
+export type SqliteFileOriginal = {
   fd: number; close: typeof closeSync; closeObserved?: boolean; closeAttempted?: boolean;
   closeFailed?: boolean; closeFailure?: unknown; closeUnknown?: Error;
 };
-type SourceFile = FileOriginal & {path: string; identity?: BigIntStats};
+type SourceFile = SqliteFileOriginal & {path: string; identity?: BigIntStats};
 type CodedCause = Readonly<{code?: unknown}> | null | undefined;
+
+export function closeOriginalSqliteFile(original: SqliteFileOriginal): void {
+  if (original.closeObserved === true) return;
+  if (original.closeAttempted === true) {
+    // A numeric FD may already have been consumed/reused when close throws.
+    // Retry observes the same Unknown, never another close of that number.
+    if (original.closeFailed === true) throw original.closeFailure;
+    throw original.closeUnknown;
+  }
+  original.closeUnknown = new TypeError('SqliteInspectionFileCloseUnknown');
+  original.closeAttempted = true;
+  try {
+    if (Reflect.apply(original.close, undefined, [original.fd]) !== undefined) {
+      throw original.closeUnknown;
+    }
+    original.closeObserved = true;
+  } catch (cause) {
+    original.closeFailed = true;
+    original.closeFailure = cause;
+    throw cause;
+  }
+}
 
 const originalRealpath = realpathSync;
 const originalNativeRealpath: typeof realpathSync.native | undefined = Object.getOwnPropertyDescriptor(originalRealpath, 'native')?.value;
@@ -110,6 +133,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
   schemaSqlSupport,
   assertCurrent,
   assertExclusiveSource,
+  requireWalHeader,
   temporaryDirectory,
 }: SnapshotOptions = {}): Result {
   if (!Number.isSafeInteger(maxSourceBytes) || maxSourceBytes < 1 ||
@@ -132,7 +156,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
     throw Object.assign(new Error(code, {cause}), {code, path: databasePath});
   };
   const sources: SourceFile[] = [];
-  const outputs: FileOriginal[] = [];
+  const outputs: SqliteFileOriginal[] = [];
   const walPath = `${databasePath}-wal`;
   let isolated: string | undefined;
   let database: DatabaseSync | undefined;
@@ -148,27 +172,6 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
   let result!: Result;
   const complete = new Error('SqliteSnapshotInspectionComplete');
   let primaryFailure: unknown = complete;
-  const closeFile = (original: FileOriginal) => {
-    if (original.closeObserved === true) return;
-    if (original.closeAttempted === true) {
-      // A numeric FD may already have been consumed/reused when close throws.
-      // Retry observes the same Unknown, never another close of that number.
-      if (original.closeFailed === true) throw original.closeFailure;
-      throw original.closeUnknown;
-    }
-    original.closeUnknown = new TypeError('SqliteInspectionFileCloseUnknown');
-    original.closeAttempted = true;
-    try {
-      if (Reflect.apply(original.close, undefined, [original.fd]) !== undefined) {
-        throw original.closeUnknown;
-      }
-      original.closeObserved = true;
-    } catch (cause) {
-      original.closeFailed = true;
-      original.closeFailure = cause;
-      throw cause;
-    }
-  };
   const cleanup = {
     close() {
       if (database !== undefined) {
@@ -184,11 +187,11 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
         database = databaseClose = databaseIsOpen = undefined;
       }
       while (sources.length !== 0) {
-        closeFile(sources.at(-1)!);
+        closeOriginalSqliteFile(sources.at(-1)!);
         sources.pop();
       }
       while (outputs.length !== 0) {
-        closeFile(outputs.at(-1)!);
+        closeOriginalSqliteFile(outputs.at(-1)!);
         outputs.pop();
       }
       if (isolated !== undefined) {
@@ -211,6 +214,14 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
       source.identity = identity;
       if (!identity.isFile() ||
           identity.size > BigInt(Number.MAX_SAFE_INTEGER)) fail();
+      if (requireWalHeader === true && path === databasePath) {
+        const header = Buffer.alloc(20);
+        // The pinned database header admits WAL while SQLite has no handle
+        // on the original. The isolated copy still verifies the latest catalog.
+        if (readSync(fd, header, 0, header.length, 0) !== header.length ||
+            header.toString('ascii', 0, 16) !== 'SQLite format 3\0' ||
+            header[18] !== 2 || header[19] !== 2) fail();
+      }
       retainedSourceBytes += identity.size;
       // The original pinned DB and WAL coexist with their isolated copies.
       // Refuse their combined extent before allocating scratch or invoking
@@ -266,7 +277,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
             offset += count;
           }
         } finally {
-          closeFile(originalOutput);
+          closeOriginalSqliteFile(originalOutput);
           outputs.pop();
         }
       }
@@ -289,7 +300,7 @@ export function inspectSqliteSnapshot<Result extends SynchronousRuntimeData>(
       inspectBoundedSqliteSchema(copies[0], copies[1], schemaReadLimits as SqliteSchemaReadLimits,
         maxSourceBytes, schemaSqlSupport as readonly string[] | undefined);
       while (outputs.length !== 0) {
-        closeFile(outputs.at(-1)!);
+        closeOriginalSqliteFile(outputs.at(-1)!);
         outputs.pop();
       }
     }

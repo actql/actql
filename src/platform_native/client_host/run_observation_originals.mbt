@@ -1,74 +1,60 @@
 ///|
-// Exact original compiler metadata inside the existing Run row, not a status,
-// authorization, restored physical compilation or a new journal/identity domain.
+// The shared shape owns selection and canonicalization. Native supplies the
+// actual parser and writer reservations that belong to its consuming Read.
+fn native_run_observation_codec(
+  before_construction : ((Int64, Int64, Int64) -> Result[
+    Unit,
+    NativeClientRunJournalIssue,
+  ])?,
+) -> @host.ClientRunObservationCodec[NativeClientRunJournalIssue] {
+  {
+    fields: wire => native_run_observation_cursor(wire, before_construction),
+    compiled_plan_input: wire => {
+      match before_construction {
+        Some(reserve) =>
+          native_cold_run_plan_input("compiled_plan", wire, reserve)
+        None =>
+          @host.client_run_observation_plan_payload(wire, 65536, 8192, 64).map_err(_ => {
+              CustodyLost
+            },
+          )
+      }
+    },
+    plan_view_input: wire => {
+      match before_construction {
+        Some(reserve) => native_cold_plan_view_input(wire, reserve)
+        None =>
+          @host.client_run_observation_plan_view_payload(
+            wire,
+            65536,
+            8192,
+            64,
+            NativeClientRunJournalIssue::CustodyLost,
+          )
+      }
+    },
+    write_limit: (bytes, units) => {
+      native_metadata_writer_limit(bytes, units, before_construction)
+    },
+    malformed: CustodyLost,
+    foreign: ForeignRun,
+    encoding: Encoding,
+    capacity: CapacityExceeded,
+  }
+}
+
+///|
 fn native_run_observation_originals_wire(
   original : @host.ClientRunObservationOriginals,
-  plan? : NativeClientRunPlanOriginal? = None,
   before_construction? : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
   ])? = None,
 ) -> Result[String, NativeClientRunJournalIssue] {
-  let plan_wire = match plan {
-    None => None
-    Some(value) =>
-      match native_run_plan_original_wire(value, before_construction~) {
-        Ok(wire) => Some(wire)
-        Err(issue) => return Err(issue)
-      }
-  }
-  let authorization = @publication.run_evidence_value_json(
-    original.authorization(),
+  @host.write_client_run_observation_originals(
+    original,
+    native_run_observation_codec(before_construction),
   )
-  let prepared = @publication.run_evidence_value_json(original.prepared())
-  guard @encode.quoted_string_construction_extent(authorization)
-    is Some((authorization_bytes, authorization_units)) &&
-    @encode.quoted_string_construction_extent(prepared)
-    is Some((prepared_bytes, prepared_units)) else {
-    return Err(Encoding)
-  }
-  let mut bytes = "{\"authorization\":,\"prepared\":}".length().to_int64() +
-    authorization_bytes +
-    prepared_bytes
-  let mut units = "{\"authorization\":,\"prepared\":}".length().to_int64() +
-    authorization_units +
-    prepared_units
-  if plan_wire is Some(wire) {
-    guard @encode.quoted_string_construction_extent(wire)
-      is Some((plan_bytes, plan_units)) else {
-      return Err(Encoding)
-    }
-    bytes += ",\"plan\":".length().to_int64() + plan_bytes
-    units += ",\"plan\":".length().to_int64() + plan_units
-  }
-  let maximum = match
-    native_metadata_writer_limit(bytes, units, before_construction) {
-    Ok(value) => value
-    Err(issue) => return Err(issue)
-  }
-  try {
-    let writer = @encode.writer(maximum, 8, 1)
-    @encode.begin_object(writer)
-    @encode.key(writer, "authorization")
-    @encode.string_value(
-      writer,
-      @publication.run_evidence_value_json(original.authorization()),
-    )
-    if plan_wire is Some(wire) {
-      @encode.key(writer, "plan")
-      @encode.string_value(writer, wire)
-    }
-    @encode.key(writer, "prepared")
-    @encode.string_value(
-      writer,
-      @publication.run_evidence_value_json(original.prepared()),
-    )
-    @encode.end_object(writer)
-    Ok(@encode.finish(writer))
-  } catch {
-    @encode.OutputLimit => Err(CapacityExceeded)
-    _ => Err(Encoding)
-  }
 }
 
 ///|
@@ -82,41 +68,17 @@ fn capture_native_run_observation_originals(
 }
 
 ///|
-fn native_run_observation_fields(
+fn native_run_observation_cursor(
   wire : String,
-  names : Array[String],
-  before_construction? : ((Int64, Int64, Int64) -> Result[
+  before_construction : ((Int64, Int64, Int64) -> Result[
     Unit,
     NativeClientRunJournalIssue,
-  ])? = None,
-) -> Result[@decode.ObjectView, NativeClientRunJournalIssue] {
+  ])?,
+) -> Result[@decode.Cursor, NativeClientRunJournalIssue] {
   if before_construction is Some(reserve) {
-    let cursor = match native_metadata_fields_in_original_read(wire, reserve) {
-      Ok(value) => value
-      Err(issue) => return Err(issue)
-    }
-    return @decode.closed_object(cursor, names).map_err(_ => CustodyLost)
+    return native_metadata_fields_in_original_read(wire, reserve)
   }
-  let source = match
-    @source.parse_json_bytes_preserving(@utf8.encode(wire), {
-      max_input_bytes: 131072,
-      max_nodes: 8,
-      max_depth: 1,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  let cursor = match
-    @decode.admit(source, {
-      max_nodes: 8,
-      max_depth: 1,
-      max_string_bytes: 131072,
-      max_total_string_bytes: 131072,
-    }) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  @decode.closed_object(cursor, names).map_err(_ => CustodyLost)
+  @host.client_run_observation_cursor(wire, 131072).map_err(_ => CustodyLost)
 }
 
 ///|
@@ -127,7 +89,6 @@ priv struct NativeClientStoredRunObservation {
   definition_cid : String
   program_cid : String?
   observation : @host.ClientRunObservationOriginals
-  plan : NativeClientRunPlanOriginal?
 }
 
 ///|
@@ -152,59 +113,25 @@ fn read_native_stored_run_observation(
     NativeClientRunJournalIssue,
   ])? = None,
 ) -> Result[NativeClientStoredRunObservation, NativeClientRunJournalIssue] {
-  let fields = match
-    native_run_observation_fields(
+  let original = match
+    @host.read_client_run_observation_originals(
+      definition,
       wire,
-      ["authorization", "plan", "prepared"],
-      before_construction~,
+      program_cid,
+      65536,
+      8192,
+      64,
+      native_run_observation_codec(before_construction),
+      _ => CustodyLost,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
-  }
-  guard epoch_text(fields, "authorization") is Some(authorization) &&
-    epoch_text(fields, "prepared") is Some(prepared) else {
-    return Err(CustodyLost)
-  }
-  let plan = match @decode.lookup(fields, "plan") {
-    None => None
-    Some(_) => {
-      guard epoch_text(fields, "plan") is Some(wire) else {
-        return Err(CustodyLost)
-      }
-      match
-        read_native_run_plan_original(
-          wire,
-          definition,
-          program_cid,
-          before_construction~,
-        ) {
-        Ok(value) => Some(value)
-        Err(issue) => return Err(issue)
-      }
-    }
-  }
-  let original = match
-    @host.restore_client_run_observation_originals(
-      definition, prepared, authorization, 65536, 8192, 64,
-    ) {
-    Ok(value) => value
-    Err(_) => return Err(CustodyLost)
-  }
-  guard native_run_observation_originals_wire(
-      original,
-      plan~,
-      before_construction~,
-    )
-    is Ok(canonical) &&
-    canonical == wire else {
-    return Err(CustodyLost)
   }
   Ok({
     wire,
     definition_cid: @publication.publication_contract_identity(definition),
     program_cid,
     observation: original,
-    plan,
   })
 }
 
@@ -230,12 +157,18 @@ fn captured_native_run_stored_observation(
     @publication.run_evidence_value_json(observation.authorization()) {
     return Err(ForeignRun)
   }
-  let wire = match
-    native_run_observation_originals_wire(
+  let bound = match
+    @host.bind_client_run_observation_plan(
       observation,
-      plan=Some(captured.original),
-      before_construction~,
+      captured.original,
+      definition,
+      program,
     ) {
+    Ok(value) => value
+    Err(_) => return Err(ForeignRun)
+  }
+  let wire = match
+    native_run_observation_originals_wire(bound, before_construction~) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -243,7 +176,6 @@ fn captured_native_run_stored_observation(
     wire,
     definition_cid: captured.definition_cid,
     program_cid: Some(captured.program_cid),
-    observation,
-    plan: Some(captured.original),
+    observation: bound,
   })
 }

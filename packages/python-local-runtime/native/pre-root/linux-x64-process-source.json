@@ -88,8 +88,8 @@
     },
     {
       "path": "src/platform_native/host_bootstrap/bootstrap_native.mbt",
-      "bytes": 23697,
-      "sha256": "5efa2d79a6f6d846a06e58f55b09341b72d91fd0a5db5241ce84312981b63c61"
+      "bytes": 25689,
+      "sha256": "297d553ae728a713af30ce048f9cb45ad21db2a3ad43d28b6c6951d5eee1987f"
     },
     {
       "path": "src/platform_native/host_bootstrap/backed_region_native.mbt",
