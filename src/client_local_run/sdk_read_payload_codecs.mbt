@@ -156,7 +156,9 @@ fn[E] prepare_sdk_payload_codecs_with_current(
       schema,
       original.result_fields,
       max_row_bytes,
-      8192,
+      // The canonical READ reserves the same row's observed node count before
+      // encoding. The schema above still uses its separate 8192-node limit.
+      if reserve is Some(_) { max_row_bytes } else { 8192 },
       64,
     ) {
     Ok(value) => value
