@@ -12,7 +12,7 @@ test('Native CLI preflight accepts the fixed canonical Environment original', ()
 });
 
 test('Native CLI preflight refuses formatting changes without repairing the original', () => {
-  const unchanged = JSON.parse(original);
+  const unchanged = JSON.parse(original as unknown as string);
   const pretty = Buffer.from(JSON.stringify(unchanged, null, 2));
   assert.throws(() => verifyNativeLocalCheckEnvironmentOriginal(pretty), /exact canonical bytes/u);
   assert.throws(() => verifyNativeLocalCheckEnvironmentOriginal(Buffer.concat([original, Buffer.from('\n')])),
@@ -20,11 +20,11 @@ test('Native CLI preflight refuses formatting changes without repairing the orig
 });
 
 test('Native CLI preflight refuses changed Environment preimages and declared identities', () => {
-  const changed = JSON.parse(original);
+  const changed = JSON.parse(original as unknown as string);
   changed.host_policy_profile.capacity.max_artifact_rows = 999;
   assert.throws(() => verifyNativeLocalCheckEnvironmentOriginal(Buffer.from(JSON.stringify(changed))),
     /canonical CID/u);
-  const foreign = JSON.parse(original);
+  const foreign = JSON.parse(original as unknown as string);
   foreign.evidence_bundle_cid = `sha256:${'0'.repeat(64)}`;
   assert.throws(() => verifyNativeLocalCheckEnvironmentOriginal(Buffer.from(JSON.stringify(foreign))),
     /canonical CID/u);

@@ -7874,3 +7874,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/release-carrier-peer-scope-fixtures.test.d.mts
 /scripts/release-initial-from-join-cases.test.mjs
 /scripts/release-initial-from-join-cases.test.d.mts
+/scripts/test-native-local-source-result.test.mjs
+/scripts/test-native-local-source-result.test.d.mts
