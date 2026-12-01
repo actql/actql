@@ -7435,8 +7435,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/model-journal-identity-contract.d.mts
 /scripts/model-journal-identity-vectors.mjs
 /scripts/model-journal-identity-vectors.d.mts
-/scripts/model-provider-defaults-contract.mjs
-/scripts/model-provider-defaults-contract.d.mts
 /scripts/model-raw-capture-contract.mjs
 /scripts/model-raw-capture-contract.d.mts
 /scripts/model-raw-capture-vectors.mjs
