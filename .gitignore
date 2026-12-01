@@ -8730,3 +8730,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/semantic-audit.test.d.mts
 /scripts/health-monitor.test.mjs
 /scripts/health-monitor.test.d.mts
+
+/scripts/client-values-run-materials-vector.test.mjs
+/scripts/client-values-run-materials-vector.test.d.mts

@@ -14,16 +14,45 @@ import {valuesUnitIdentity, valuesPublicationRowsBinding, valuesResultPlan} from
   './fixtures/string-contract-identities.mjs';
 import {createOwnedScratch} from './owned-scratch.mjs';
 
-const canonical = value => JSON.stringify(normalize(value));
-function normalize(value) {
+type ValuesDependencies = Pick<ReturnType<typeof valuesDependencyOracle>, 'unit' | 'proof' | 'resultPlan'>;
+type ValuesIdentity = ReturnType<typeof valuesProgramOracle>;
+type Measure = 'rows' | 'bytes';
+type ValuesStage = {id: string; inputs: object; steps: {as: string; values: {schema: typeof schema; rows: typeof rows}}[];
+  results: Record<string, {fields: string[]; from: string}>};
+type PreAbs = {values_dependencies: ReturnType<typeof valuesDependencyOracle>; values_identity: ValuesIdentity;
+  grammar: {expression_contract_cid: string}};
+type HistoricalGrammar = {
+  grammar: {grammar_manifest_cid: string};
+  run_preimages: {
+    executable: {
+      execution_material: {aoa_contract_cid: string; barrier_contract_manifest_cid: string;
+        result_plan_logical_cids: {answer: string}};
+      bound_witnesses: {role: string; source: {semantic_ref: string; proof_cid: string}}[];
+    };
+    compiled: {program_definition_cid: string; program_semantics_cid: string};
+  };
+};
+type StoredValues = {
+  values_dependencies: ReturnType<typeof valuesDependencyOracle>;
+  program_identity: ValuesIdentity;
+};
+type ArchivedValues = StoredValues & {
+  source_revision: string; source_revision_kind: string; recovery_revision: string; source_tree: string;
+  grammar: {grammar_manifest_cid: string}; aoa_contract_cid: string; barrier_contract_manifest_cid: string;
+  run_preimages: ReturnType<typeof vector>;
+};
+
+const canonical = (value: unknown) => JSON.stringify(normalize(value));
+function normalize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(normalize);
   if (value && typeof value === 'object') return Object.fromEntries(
-    Object.keys(value).sort().map(key => [key, normalize(value[key])]));
+    Object.keys(value).sort().map(key => [key, normalize((value as Record<string, unknown>)[key])]));
   return value;
 }
-const cid = value => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
-const pin = hex => 'sha256:' + hex;
-const seal = (body, field) => ({...body, [field]: cid(body)});
+const cid = (value: unknown) => 'sha256:' + createHash('sha256').update(canonical(value)).digest('hex');
+const pin = (hex: string) => 'sha256:' + hex;
+const seal = <Body extends object, Field extends string>(body: Body, field: Field) =>
+  ({...body, [field]: cid(body)}) as Body & Record<Field, string>;
 const programCid = pin('f3514c8f22c6d72818a167ca3341b3c945397042351c51a5982d7abc881a298c');
 const semanticsCid = pin('b1f21c4233445f6ba90ee54729213a87322e69b8eccf4318aeba5c5e4798400e');
 const priorDependencies = valuesDependencyOracle({legacy:true});
@@ -46,7 +75,7 @@ test('merged Frontend and exact-String predecessor vectors retain their historic
     result_name: 'answer', typed_output_port: {carrier: 'relation', name: 'rows',
       row_contract_cid: pin('999395be222d44c0d3dafb4eb4e306cc6f0329a2096af1aeb380341d4cfa588c')},
     unit_definition_cid: unit, unit_result_name: 'rows', unit_result_ordinal: 0});
-  const predecessors = [
+  const predecessors: [string, string, boolean, string][] = [
   [
     "a8f1bbabb5eeda9287716c651b398d1c0954201c985b5c70ccb78d96a9ed1416",
     "bfb017e25670c872293a2a4eec302b7d1217c3cb1adf74637c2339286d5c39ea",
@@ -143,7 +172,7 @@ const priorAoA = pin('bfb017e25670c872293a2a4eec302b7d1217c3cb1adf74637c2339286d
 const logical = pin('5e502ceb8e7f0833fd2491ac223453d9204e99a3c29642cad6d782cee9ff7723');
 const schema = {id: {nullable: false, type: 'number'}};
 const rows = [{id: 1}, {id: 2}];
-const program = {version: 'actql/0.1', id: 'client-values',
+const program: {version: string; id: string; stages: ValuesStage[]; results: {answer: {from: {stage: string; result: string}}}} = {version: 'actql/0.1', id: 'client-values',
   stages: [{id: 'source', inputs: {}, steps: [{as: 'selected', values: {schema, rows}}],
     results: {rows: {fields: ['id'], from: 'selected'}}}],
   results: {answer: {from: {stage: 'source', result: 'rows'}}}};
@@ -176,7 +205,7 @@ test('pre-String Values identities need no installed contract files', async () =
   for (const name of ['string-contract-identities.mjs', 'pre-string-values-contracts.json']) {
     await copyFile(new URL('./fixtures/' + name, import.meta.url), join(fixtureRoot, name));
   }
-  const isolated = await import(pathToFileURL(join(fixtureRoot, 'string-contract-identities.mjs')));
+  const isolated = await import(pathToFileURL(join(fixtureRoot, 'string-contract-identities.mjs')) as unknown as string) as typeof import('./fixtures/string-contract-identities.mjs');
   assert.equal(isolated.valuesUnitIdentity(program, true),
     pin('63464270481cf4518c2fcc0be076d6ec2cc7986d53031f0d919ab8d57772eca9'));
   const renamed = structuredClone(program);
@@ -188,18 +217,18 @@ test('pre-String Values identities need no installed contract files', async () =
   scratch.passed();
 });
 
-const ceiling = measure => seal({version: 'actql-bound-witness/0.1',
+const ceiling = (measure: Measure) => seal({version: 'actql-bound-witness/0.1',
   dependencies: [policy], derivation: {op: 'source'},
   law_id: `actql.host.artifact-${measure}`, role: 'host_ceiling',
   source: {field: `max_artifact_${measure}`, kind: 'host_policy', policy_cid: policy},
   unit: measure, value: 1000}, 'witness_cid');
 const rowCeiling = ceiling('rows');
 const byteCeiling = ceiling('bytes');
-const limit = (measure, candidates, maximum, unit) => seal({version: 'actql-resolved-limit/0.1',
+const limit = (measure: Measure, candidates: {witness_cid: string; role: string}[], maximum: number, unit: string) => seal({version: 'actql-resolved-limit/0.1',
   author_guard_binding: 'absent', breach: 'fail', candidates, effective_max: maximum,
   enforcement: 'engine_atomic', subject_ref: `unit:${unit}#/results/rows/${measure}`,
   unit: measure}, 'resolved_limit_cid');
-function vector(grammar, aoa, dependencies=priorDependencies, barrierCid=barrier,
+function vector(grammar: string, aoa: string, dependencies: ValuesDependencies=priorDependencies, barrierCid=barrier,
   identity={programCid, semanticsCid}, {canonicalCandidates=false}={}) {
   const {programCid, semanticsCid} = identity;
   const {unit,proof,resultPlan} = dependencies;
@@ -259,15 +288,15 @@ function vector(grammar, aoa, dependencies=priorDependencies, barrierCid=barrier
 // A frozen grammar vector must use its own complete normative closure, not
 // today's installed contracts. Reconstruct dependent proof/Result bodies with
 // this independent oracle and compare every resulting stored preimage.
-function historicalGrammarVector(frozen, overrideDependencies) {
+function historicalGrammarVector(frozen: HistoricalGrammar, overrideDependencies?: ValuesDependencies) {
   const {executable, compiled} = frozen.run_preimages;
   const material = executable.execution_material;
   const upper = executable.bound_witnesses.find(value => value.role === 'proven_upper_bound');
-  const unit = upper.source.semantic_ref.match(/^unit:(sha256:[0-9a-f]{64})#\/steps\/0$/u)?.[1];
+  const unit = upper!.source.semantic_ref.match(/^unit:(sha256:[0-9a-f]{64})#\/steps\/0$/u)?.[1];
   assert.ok(unit);
   const proof = cid({version: 'actql-bound-proof/0.1', inputs: [],
     law_id: 'actql.bound.values', semantic_ref: `unit:${unit}#/steps/0`, unit: 'rows', value: 2});
-  assert.equal(proof, upper.source.proof_cid);
+  assert.equal(proof, upper!.source.proof_cid);
   const resultPlan = cid({version: 'actql-result-plan/0.1',
     order: {strategy: 'inherited', terms: []},
     projection: [{input: 'id', output: 'id',
@@ -611,7 +640,7 @@ test('baseline preimages and changed normative pins independently determine the 
   const priorTypedDependencies = {
     unit: pin('70a8b6f174373e258c106a0a8e8b66d5b61f85de377cda9f11fe87b1f09e2168'),
     resultPlan: pin('2d37e465bf372e6115235bd843172cd85367704c4ba728a7ad1ce57523c81738'),
-  };
+  } as ValuesDependencies;
   priorTypedDependencies.proof = cid({version:'actql-bound-proof/0.1',inputs:[],law_id:'actql.bound.values',
     semantic_ref:`unit:${priorTypedDependencies.unit}#/steps/0`,unit:'rows',value:2});
   assert.equal(vector(pin('e891f9c133e66fbc4649b0cea7968f431e3285fd7f265f3304701eb0110e6816'),
@@ -654,7 +683,7 @@ test('baseline preimages and changed normative pins independently determine the 
   const beforeJsonDependencies = {
     unit: pin('f6226df1609774ec846240e766c1cb44e7b6accad9ebefdc41797147137c9105'),
     resultPlan: pin('7bcbf32a7cf9af21a5357b41d97634a8ebc75ae14a51465769de4e432e0589d5'),
-  };
+  } as ValuesDependencies;
   beforeJsonDependencies.proof = cid({version:'actql-bound-proof/0.1',inputs:[],law_id:'actql.bound.values',
     semantic_ref:`unit:${beforeJsonDependencies.unit}#/steps/0`,unit:'rows',value:2});
   const beforeJsonIdentity = {programCid:pin('1be70a67bfbb6438998862777b118114f9c091a9bb4312a14963dd85edc228cd'),
@@ -1300,7 +1329,7 @@ test('current contract inputs independently determine the Values Run and consumi
     /identity\.program_definition_cid,\s*"(sha256:[a-f0-9]{64})",/u);
   assert.ok(resultProgram, 'missing fixed result Program identity expectation');
   assert.equal(resultProgram[1], identity.programCid, 'stale result Program identity');
-  assert.deepEqual(JSON.parse(resultSource.match(/let document =\s*#\|([^\r\n]+)/u)[1]), program);
+  assert.deepEqual(JSON.parse(resultSource.match(/let document =\s*#\|([^\r\n]+)/u)![1]), program);
   assert.ok(resultSource.includes('let input_cid = "sha256:" + "b".repeat(64)'));
   assert.equal(parameterValues, cid({version: 'actql-parameter-values/0.1', values: {}}));
   const consumingIntent = resultSource.match(
@@ -1310,7 +1339,7 @@ test('current contract inputs independently determine the Values Run and consumi
 });
 
 
-function checkPreAbsValuesPreimages(preAbs) {
+function checkPreAbsValuesPreimages(preAbs: PreAbs) {
   const dependencies = preAbs.values_dependencies;
   const identity = preAbs.values_identity;
   // Hash every stored body and reconstruct the complete Unit preimage from
@@ -1376,7 +1405,7 @@ test('pre-ABS fixture validation rejects changed stored bodies and dependency cl
     ['Unit CID', value => { value.values_dependencies.unit = pin('0'.repeat(64)); }],
     ['proof CID', value => { value.values_dependencies.proof = pin('0'.repeat(64)); }],
     ['Result Plan CID', value => { value.values_dependencies.resultPlan = pin('0'.repeat(64)); }],
-  ]) {
+  ] as [string, (value: PreAbs) => void][]) {
     const changed = structuredClone(frozen);
     mutate(changed);
     assert.throws(() => checkPreAbsValuesPreimages(changed),
@@ -1688,7 +1717,7 @@ test('baseline and pre-ABS Run preimages retain their original contract closures
   const priorTypedDependencies = {
     unit: pin('70a8b6f174373e258c106a0a8e8b66d5b61f85de377cda9f11fe87b1f09e2168'),
     resultPlan: pin('2d37e465bf372e6115235bd843172cd85367704c4ba728a7ad1ce57523c81738'),
-  };
+  } as ValuesDependencies;
   priorTypedDependencies.proof = cid({version:'actql-bound-proof/0.1',inputs:[],law_id:'actql.bound.values',
     semantic_ref:`unit:${priorTypedDependencies.unit}#/steps/0`,unit:'rows',value:2});
   assert.equal(vector(pin('e891f9c133e66fbc4649b0cea7968f431e3285fd7f265f3304701eb0110e6816'),
@@ -1731,7 +1760,7 @@ test('baseline and pre-ABS Run preimages retain their original contract closures
   const beforeJsonDependencies = {
     unit: pin('f6226df1609774ec846240e766c1cb44e7b6accad9ebefdc41797147137c9105'),
     resultPlan: pin('7bcbf32a7cf9af21a5357b41d97634a8ebc75ae14a51465769de4e432e0589d5'),
-  };
+  } as ValuesDependencies;
   beforeJsonDependencies.proof = cid({version:'actql-bound-proof/0.1',inputs:[],law_id:'actql.bound.values',
     semantic_ref:`unit:${beforeJsonDependencies.unit}#/steps/0`,unit:'rows',value:2});
   const beforeJsonIdentity = {programCid:pin('1be70a67bfbb6438998862777b118114f9c091a9bb4312a14963dd85edc228cd'),
@@ -2020,8 +2049,8 @@ test('pre-ROUND/TRUNC Values dependencies and complete Run preimages remain immu
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2061,8 +2090,8 @@ test('pre-TRIM Values dependencies and complete Run preimages remain immutable',
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2102,8 +2131,8 @@ test('pre-LTRIM/RTRIM Values dependencies and complete Run preimages remain immu
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2143,8 +2172,8 @@ test('pre-explicit-trim-set Values dependencies and complete Run preimages remai
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2184,8 +2213,8 @@ test('pre-SUBSTR/SUBSTRING Values dependencies and complete Run preimages remain
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2225,8 +2254,8 @@ test('pre-SAFE-arithmetic Values dependencies and complete Run preimages remain 
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2404,8 +2433,8 @@ test('pre-decimal-position-ROUND/TRUNC Values dependencies and complete Run prei
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2415,7 +2444,7 @@ test('pre-decimal-position-ROUND/TRUNC Values dependencies and complete Run prei
 });
 
 
-function verifyFrozenValuesDependencySnapshot(frozen) {
+function verifyFrozenValuesDependencySnapshot(frozen: StoredValues) {
   const d = frozen.values_dependencies, p = frozen.program_identity;
   const localCid = cid(d.local);
   assert.deepEqual(d.contracts, [...d.contracts].sort());
@@ -2435,7 +2464,7 @@ function verifyFrozenValuesDependencySnapshot(frozen) {
   assert.notEqual(valuesProgramOracle().programCid, p.programCid);
 }
 test('pre-finite-math Values dependencies and complete Run preimages remain immutable', () => {
-  const frozen = readHistoricalJson('scripts/fixtures/pre-finite-math-values-identities.json');
+  const frozen = readHistoricalJson('scripts/fixtures/pre-finite-math-values-identities.json') as ArchivedValues;
   assert.equal(frozen.source_revision, 'db4f717a5f3a9aea094a027e51e308463c84d597');
   assert.equal(cid(frozen), 'sha256:48ed34e2debe626f548d3dd6ed5e1697524217fd310fc44267b5d8dc99893326');
   assert.equal(frozen.source_revision_kind, 'published-parent-with-exact-recovery-tree-match');
@@ -2467,8 +2496,8 @@ test('pre-finite-math Values dependencies and complete Run preimages remain immu
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2516,7 +2545,7 @@ test('multi-column UNPIVOT retains the preceding complete Values identity preima
 
 
 test('pre-number-extrema Values dependencies and complete Run preimages remain immutable', () => {
-  const frozen = readHistoricalJson('scripts/fixtures/pre-number-extrema-values-identities.json');
+  const frozen = readHistoricalJson('scripts/fixtures/pre-number-extrema-values-identities.json') as ArchivedValues;
   assert.equal(frozen.source_revision, "5b78417131cb4d2d7be2b2a862e643587ab282eb");
   assert.equal(frozen.source_revision_kind, 'published-parent-with-exact-recovery-tree-match');
   assert.equal(frozen.recovery_revision, '4c59fe14d56a08ef3ada1352bee1de2bc3acbb49');
@@ -2548,8 +2577,8 @@ test('pre-number-extrema Values dependencies and complete Run preimages remain i
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2559,7 +2588,7 @@ test('pre-number-extrema Values dependencies and complete Run preimages remain i
 });
 
 test('pre-pad-sides Values dependencies and complete Run preimages remain immutable', () => {
-  const frozen = readHistoricalJson('scripts/fixtures/pre-pad-sides-values-identities.json');
+  const frozen = readHistoricalJson('scripts/fixtures/pre-pad-sides-values-identities.json') as ArchivedValues;
   assert.equal(frozen.source_revision, "584d01284b18411fcbaaa4c30094c6962dc46a52");
   assert.equal(frozen.source_revision_kind, 'published-parent-with-exact-recovery-tree-match');
   assert.equal(frozen.recovery_revision, '3f8d0461dace5ebaf506e11c388c9b8b6757e128');
@@ -2591,8 +2620,8 @@ test('pre-pad-sides Values dependencies and complete Run preimages remain immuta
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2602,7 +2631,7 @@ test('pre-pad-sides Values dependencies and complete Run preimages remain immuta
 });
 
 test('pre-split Values dependencies and complete Run preimages remain immutable', () => {
-  const frozen = readHistoricalJson('scripts/fixtures/pre-split-values-identities.json');
+  const frozen = readHistoricalJson('scripts/fixtures/pre-split-values-identities.json') as ArchivedValues;
   assert.equal(frozen.source_revision, "789c412262d0ac6bf906896755c8b2525c0720ad");
   assert.equal(frozen.source_revision_kind, 'published-parent-with-exact-recovery-tree-match');
   assert.equal(frozen.recovery_revision, 'd338cb0fdfd21d995e53e46a3c8de52d95a83d96');
@@ -2634,8 +2663,8 @@ test('pre-split Values dependencies and complete Run preimages remain immutable'
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2645,7 +2674,7 @@ test('pre-split Values dependencies and complete Run preimages remain immutable'
 });
 
 test('pre-unicode-scalars Values dependencies and complete Run preimages remain immutable', () => {
-  const frozen = readHistoricalJson('scripts/fixtures/pre-unicode-scalars-values-identities.json');
+  const frozen = readHistoricalJson('scripts/fixtures/pre-unicode-scalars-values-identities.json') as ArchivedValues;
   assert.equal(frozen.source_revision, "c7fe4309a9b9433fab1ed68b14b46a132256efb7");
   assert.equal(frozen.source_revision_kind, "published-parent-with-exact-recovery-tree-match");
   assert.equal(frozen.recovery_revision, '943ac358a07345c375b28eefd4d41670616ac1ea');
@@ -2677,8 +2706,8 @@ test('pre-unicode-scalars Values dependencies and complete Run preimages remain 
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2720,8 +2749,8 @@ test('pre-repeat-reverse Values dependencies and complete Run preimages remain i
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2763,8 +2792,8 @@ test('pre-cbrt Values dependencies and complete Run preimages remain immutable',
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2806,8 +2835,8 @@ test('pre-direct-trig Values dependencies and complete Run preimages remain immu
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true}), frozen.run_preimages);
   for (const [name, field] of [['template', 'bound_invocation_template_cid'],
     ['executable', 'executable_plan_cid'], ['compiled', 'compiled_plan_cid'],
-    ['run', 'run_definition_cid']]) {
-    const {[field]: recorded, ...body} = frozen.run_preimages[name];
+    ['run', 'run_definition_cid']] as const) {
+    const {[field]: recorded, ...body} = frozen.run_preimages[name] as Record<string, unknown>;
     assert.equal(cid(body), recorded);
   }
   assert.equal(frozen.run_preimages.run.run_definition_cid,
@@ -2834,7 +2863,7 @@ test('grouped PIVOT Strings retain the complete predecessor Values identity prei
 
 // A predecessor's complete Unit/Proof/Program preimages stay original even
 // when a later Scalar increment changes the current containing contract.
-function assertRetainedValuesInputs(frozen) {
+function assertRetainedValuesInputs(frozen: StoredValues) {
   const d=frozen.values_dependencies, i=frozen.program_identity;
   assert.equal(cid({version:'actql-local-unit-dependencies/0.1',
     import_interface_cids:[],incoming_gate_contract_cids:[],
@@ -3113,8 +3142,8 @@ test('preceding Values fixed corpus retains all four sealed preimages', () => {
   const substituted = vector(currentGrammar.grammar_manifest_cid, frozen.aoa_contract_cid,
     dependencies, frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true});
   for (const [part, field] of Object.entries({template: 'bound_invocation_template_cid',
-    executable: 'executable_plan_cid', compiled: 'compiled_plan_cid', run: 'run_definition_cid'})) {
-    assert.notEqual(substituted[part][field], frozen.run_preimages[part][field]);
+    executable: 'executable_plan_cid', compiled: 'compiled_plan_cid', run: 'run_definition_cid'}) as [keyof ReturnType<typeof vector>, string][]) {
+    assert.notEqual((substituted[part] as Record<string, unknown>)[field], (frozen.run_preimages[part] as Record<string, unknown>)[field]);
   }
 });
 
@@ -3144,8 +3173,8 @@ test('pre-Calendar AoA fixed preimages reject current-root substitution', () => 
     frozen.barrier_contract_manifest_cid, identity, {canonicalCandidates: true});
   assert.deepEqual(mixed.template, frozen.run_preimages.template);
   for (const [part, field] of Object.entries({executable: 'executable_plan_cid',
-    compiled: 'compiled_plan_cid', run: 'run_definition_cid'})) {
-    assert.notEqual(mixed[part][field], frozen.run_preimages[part][field]);
+    compiled: 'compiled_plan_cid', run: 'run_definition_cid'}) as [keyof ReturnType<typeof vector>, string][]) {
+    assert.notEqual((mixed[part] as Record<string, unknown>)[field], (frozen.run_preimages[part] as Record<string, unknown>)[field]);
   }
 });
 
@@ -3168,9 +3197,9 @@ test('terminal Table query rules retain the complete previous Values closure', (
   const current = historicalGrammarVector({...fixture, grammar: fixture.current_grammar});
   for (const [name, field] of Object.entries({template: 'bound_invocation_template_cid',
     executable: 'executable_plan_cid', compiled: 'compiled_plan_cid',
-    run: 'run_definition_cid'})) {
-    assert.equal(current[name][field], fixture.current_run_cids[name]);
-    assert.notEqual(current[name][field], fixture.run_preimages[name][field]);
+    run: 'run_definition_cid'}) as [keyof ReturnType<typeof vector>, string][]) {
+    assert.equal((current[name] as Record<string, unknown>)[field], fixture.current_run_cids[name]);
+    assert.notEqual((current[name] as Record<string, unknown>)[field], fixture.run_preimages[name][field]);
   }
   assert.equal(fixture.run_preimages.run.run_definition_cid,
     'sha256:62de30165c5e00e392f095813f12f1f08fb3f305b9f9953630436812a93af524');
