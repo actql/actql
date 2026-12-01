@@ -216,10 +216,15 @@ test('Nest does not acquire an unrelated serial-chain checker dependency', () =>
   assert.equal(Object.keys(obligations.historicalChainComparison.artifacts).length, 4);
   assert(seen.has('proofs/bounded-session/Session.lean'));
   assert(seen.has('proofs/bounded-session/check.mjs'));
+  assert(seen.has('proofs/bounded-session/check.mts'));
 });
 
 test('Nest still rejects changed or missing inherited Session proof inputs', () => {
   const real = (path: string) => readFileSync(new URL(path, new URL('../../', import.meta.url)));
+  for (const runner of ['proofs/bounded-session/check.mjs', 'proofs/bounded-session/check.mts']) {
+    assert.throws(() => checkNestObligations(root, {read: path =>
+      path === runner ? Buffer.from('changed runner') : real(path)}), /Changed reviewed runner/);
+  }
   assert.throws(() => checkNestObligations(root, {read: path =>
     path === 'proofs/bounded-session/Session.lean' ? Buffer.from('changed proof') : real(path),
   }), /Common proof\/protocol artifact changed/);

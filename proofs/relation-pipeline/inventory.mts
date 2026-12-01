@@ -7,7 +7,7 @@ import type { BinaryLike } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import type { TranspileOutput, TranspileOptions } from 'typescript';
-import {checkProofRunnerExtension, proofRunnerFiles} from './proof-runner-extension.mjs';
+import {checkCurrentSessionProofRunner, checkProofRunnerExtension, proofRunnerFiles} from './proof-runner-extension.mjs';
 import type {ProofRunnerExtension} from './proof-runner-extension.mjs';
 
 type AuthoredInputs = { entries: { has(path: string): boolean }; read(path: string): Buffer };
@@ -37,6 +37,8 @@ const inventoryTypeScriptStems = ['inventory', 'proof-runner-extension'];
 const sessionTypeScriptStems = [
   'proofs/bounded-session/action-inputs',
   'proofs/bounded-session/action-inputs.test',
+  'proofs/bounded-session/check',
+  'proofs/bounded-session/mutations',
   'proofs/bounded-session/evidence',
   'proofs/bounded-session/evidence.test',
   'proofs/bounded-session/mutation-command',
@@ -398,7 +400,8 @@ export function checkBaseline(root: string, {read = path => readFileSync(join(ro
   }
   for (const [path, expected] of Object.entries(baseline.unchangedCommon)) {
     assert.equal(hash(blob(baseline.revision, path)), expected, `Changed original common model history: ${path}`);
-    if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);
+    if (path === 'proofs/bounded-session/check.mjs') checkCurrentSessionProofRunner(expected, read);
+    else if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);
   }
   if (baseline.runnerExtension) checkProofRunnerExtension(root, baseline.runnerExtension, read);
   for (const item of baseline.existingGroup) {

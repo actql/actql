@@ -105,7 +105,13 @@ test('reviewed current inventory and runner extension preserve eager Session iso
     '    if (path !== checker || !baseline.runnerExtension)',
     '      assert.equal(hash(read(path)), expected, `Changed reviewed model extension: ${path}`);',
   ].join('\n'));
-  assert.equal(executable(baseline(current)), executable(expectedBaseline), 'Changed separately invoked model checker');
+  const priorSessionRead = '    if (path !== checker && hash(read(path)) !== expected) throw new Error(`Changed common proof/history: ${path}`);';
+  assert.equal(expectedBaseline.split(priorSessionRead).length, 2, 'Missing the original Session runner read');
+  const expectedSessionProjection = expectedBaseline.replace(priorSessionRead, [
+    "    if (path === 'proofs/bounded-session/check.mjs') checkCurrentSessionProofRunner(expected, read);",
+    priorSessionRead.replace('    if', '    else if'),
+  ].join('\n'));
+  assert.equal(executable(baseline(current)), executable(expectedSessionProjection), 'Changed separately invoked model checker');
   const [{path: helperPath, authoredPath: helperOriginal, authoredDigest: helperDigest, digest: historicalDigest}] =
     pipelineInventoryBoundary.dependencies;
   assert.equal(hash(original.read(helperOriginal)), helperDigest);
@@ -120,6 +126,8 @@ test('reviewed current inventory and runner extension preserve eager Session iso
   for (const [runner, refusal] of [
     ['proofs/relation-chain/check.mts', /Changed reviewed runner source/],
     ['proofs/relation-chain/check.mjs', /Changed reviewed runner extension/],
+    ['proofs/bounded-session/check.mts', /Changed reviewed runner source/],
+    ['proofs/bounded-session/check.mjs', /Changed reviewed runner extension/],
   ] as const) {
     assert.throws(() => checkBaseline(root, {read: file => {
       const bytes = readFileSync(new URL(`../../${file}`, import.meta.url));

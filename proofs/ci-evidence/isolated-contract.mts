@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {encode} from '../bounded-session/action-inputs.mjs';
-import type {SourceTree} from './inputs.mjs';
+import {boundedMutationOriginal, boundedMutationRuntime, type SourceTree} from './inputs.mjs';
 
 type IsolatedManifest = Readonly<{
   experimentDigest: unknown;
@@ -19,7 +19,7 @@ type IsolatedManifest = Readonly<{
 }>;
 
 export const isolatedExperimentPaths = Object.freeze([
-  'proofs/bounded-session/mutations.mjs',
+  boundedMutationRuntime,
   'proofs/bounded-session/evidence.mjs',
   'proofs/bounded-session/action-inputs.mjs',
   'src/bounded_execution/session_contract_wbtest.mbt',
@@ -38,7 +38,11 @@ export function isolatedExperimentDigest(tree: SourceTree) {
   const authoredEvidence = tree.entries.has('proofs/bounded-session/evidence.mts');
   if (authoredEvidence)
     assert(!tree.entries.has('proofs/bounded-session/evidence.mjs'), 'Ambiguous authored bounded-session evidence');
+  const authoredMutation = tree.entries.has(boundedMutationOriginal);
+  if (authoredMutation)
+    assert(!tree.entries.has(boundedMutationRuntime), 'Ambiguous authored bounded-session mutation executor');
   const paths = isolatedExperimentPaths.map(path => {
+    if (path === boundedMutationRuntime && authoredMutation) return boundedMutationOriginal;
     if (path === 'proofs/bounded-session/action-inputs.mjs' && authoredEncoder) return 'proofs/bounded-session/action-inputs.mts';
     if (path === 'proofs/bounded-session/evidence.mjs' && authoredEvidence) return 'proofs/bounded-session/evidence.mts';
     return path;

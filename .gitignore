@@ -8905,3 +8905,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/pipeline-fixed-js-replay.test.d.mts
 /proofs/ci-evidence/pipeline-pristine-replay.test.mjs
 /proofs/ci-evidence/pipeline-pristine-replay.test.d.mts
+/proofs/bounded-session/check.mjs
+/proofs/bounded-session/check.d.mts
+/proofs/bounded-session/mutations.mjs
+/proofs/bounded-session/mutations.d.mts

@@ -6,6 +6,7 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:pa
 import { fileURLToPath } from 'node:url';
 import { release } from 'node:os';
 import type { BigIntStats } from 'node:fs';
+import {sessionProofRunnerProjection} from '../relation-pipeline/proof-runner-extension.mjs';
 
 type FileInput = {path: string} & (
   | {kind: 'file'; mode: number; bytes: number; digest: string; target: null; error: null}
@@ -54,7 +55,7 @@ export const environmentNames: readonly string[] = Object.freeze([
   'DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH', 'DYLD_INSERT_LIBRARIES',
 ]);
 const knownSources: Readonly<Record<string, string>> = {
-  'check.mjs': '32b0fe354922e5b89870e19aef05a00fbc5679bdc960717bb6ffce392b33392a',
+  'check.mjs': sessionProofRunnerProjection.source,
   'Session.lean': 'd5a9f5e62e5a360b52d5cf0d886f6832c38a00088737c3378b01dff6b6b1a434',
   'Claims.lean': '70084213e510d49a17797e52509c8e2b3b0d5231519322665f686ba1f151fdd1',
 };
@@ -200,7 +201,14 @@ export function inventoryAction({ root, env = process.env, executable = process.
       requireThat(sha(bytes) === entry.digest && Buffer.from(bytes.toString('utf8')).equals(bytes), 'Changed or non-UTF-8 source');
       sourceText[name] = bytes.toString('utf8');
     } catch { unknown.add(`unresolved source text: ${name}`); }
-    if (name in knownSources && entry.digest !== knownSources[name]) unknown.add(`unrecognized source structure: ${name}; new imports/dynamic reads require review`);
+    if (name === 'check.mjs' && entry.digest === sessionProofRunnerProjection.emitted) {
+      const authored = inspect(join(modelDirectory, 'check.mts'));
+      if (authored.kind !== 'file') unknown.add('missing regular source: check.mts');
+      else if (authored.digest !== sessionProofRunnerProjection.source)
+        unknown.add('unrecognized source structure: check.mts; checker projection requires the reviewed source');
+    } else if (name in knownSources && entry.digest !== knownSources[name]) {
+      unknown.add(`unrecognized source structure: ${name}; new imports/dynamic reads require review`);
+    }
   }
   const pin = sourceText['lean-toolchain']?.trim() ?? null;
   if (pin !== 'leanprover/lean4:v4.30.0-rc1') unknown.add('unrecognized toolchain pin');
@@ -308,6 +316,10 @@ export function validateManifest(value: unknown): ActionManifest {
   for (const path of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain'].map(name => join(inputs.paths.modelDirectory, name))) {
     requireThat(inputs.files.some(entry => entry.path === path), 'Missing source inventory entry');
   }
+  const checker = inputs.files.find(entry => entry.path === join(inputs.paths.modelDirectory, 'check.mjs'));
+  if (checker?.digest === sessionProofRunnerProjection.emitted)
+    requireThat(inputs.files.some(entry => entry.path === join(inputs.paths.modelDirectory, 'check.mts')),
+      'Missing checker projection inventory entry');
   requireThat(Array.isArray(inputs.commands) && inputs.commands.length === 3, 'Invalid command inventory');
   for (const command of inputs.commands) {
     exact(command, ['executable', 'args', 'cwd', 'encoding', 'maxBuffer', 'stdin']);

@@ -64,6 +64,8 @@
     "proofs/ci-evidence/local-isolated-acceptance.test.mts",
     "proofs/ci-evidence/pipeline-fixed-js-replay.test.mts",
     "proofs/ci-evidence/pipeline-pristine-replay.test.mts",
+    "proofs/bounded-session/check.mts",
+    "proofs/bounded-session/mutations.mts",
     "proofs/bounded-session/evidence.mts",
     "proofs/bounded-session/evidence.test.mts",
     "proofs/relation-pipeline/extension.test.mts",

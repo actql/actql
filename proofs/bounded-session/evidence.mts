@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import {checkCurrentSessionProofRunner} from '../relation-pipeline/proof-runner-extension.mjs';
 
 type ScopeKey = typeof scopeKeys[number];
 type Scope = Readonly<Record<ScopeKey, string>>;
@@ -256,7 +257,8 @@ export function checkNestObligations(root: string, {read = path => readFileSync(
     throw new Error('Missing or unrelated inherited Nest common artifact');
   }
   for (const [path, digest] of Object.entries(obligations.unchangedCommon)) {
-    if (hash(read(path)) !== digest) throw new Error(`Common proof/protocol artifact changed: ${path}`);
+    if (path === 'proofs/bounded-session/check.mjs') checkCurrentSessionProofRunner(digest, read);
+    else if (hash(read(path)) !== digest) throw new Error(`Common proof/protocol artifact changed: ${path}`);
   }
   for (const path of obligations.retainedSuites) read(path);
   const provider = read(nestScope.provider).toString('utf8');

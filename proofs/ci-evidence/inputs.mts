@@ -61,8 +61,9 @@ export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
   // Current authored inventory and the historical evidence inputs it supersedes.
-  authoredDigest: '110dbc759899b87d3b6d90d71de2c579b2fc10c6e53643fcce283759a977e61c',
+  authoredDigest: '475f7c9af0d18ca46fddc5d7e049569269ff0c0078df6412aab012197e841677',
   previousAuthoredDigests: Object.freeze([
+    '110dbc759899b87d3b6d90d71de2c579b2fc10c6e53643fcce283759a977e61c',
     '8ddacf10312888d4a454981f5de8a029de9ae21642e67a659d7dfe286e8f6d57',
     'c82be0cb947df548080ccd32b8a1a1d08918dec2292118682643535d8d27f537',
     '5fd840b79fad396dd798e53ab73d4818d82c638ed62d9830046da589f9cfa647',
@@ -114,8 +115,11 @@ export const pipelineInventoryBoundary = Object.freeze({
   dependencies: Object.freeze([Object.freeze({
     path: 'proofs/relation-pipeline/proof-runner-extension.mjs',
     authoredPath: 'proofs/relation-pipeline/proof-runner-extension.mts',
-    authoredDigest: '6feb52e3c8296143957d5a88aab900736057894394ba83792f708ab84daead1f',
-    previousAuthoredDigests: Object.freeze(['c75ff6b2fc9453f8d2d2d2cca7574f36bbad8346b7abe88f6d9c969ace653334']),
+    authoredDigest: '150b5c4a8ee60f29f5359636ef0d32d972a951592b27da4b5c1453e34aa5a061',
+    previousAuthoredDigests: Object.freeze([
+      '6feb52e3c8296143957d5a88aab900736057894394ba83792f708ab84daead1f',
+      'c75ff6b2fc9453f8d2d2d2cca7574f36bbad8346b7abe88f6d9c969ace653334',
+    ]),
     digest: 'e510caa50fbdb48c1c0d179f74ab351f158de81e086620e801ecd8f2aa80b9bb',
   })]),
 });
@@ -145,6 +149,8 @@ export const planCheckerRuntime = 'proofs/ci-evidence/check.mjs';
 export const planCheckerOriginal = 'proofs/ci-evidence/check.mts';
 export const proofOriginTransportRuntime = 'proofs/ci-evidence/transport.mjs';
 export const proofOriginTransportOriginal = 'proofs/ci-evidence/transport.mts';
+export const boundedMutationRuntime = 'proofs/bounded-session/mutations.mjs';
+export const boundedMutationOriginal = 'proofs/bounded-session/mutations.mts';
 export const proofEvidenceTypeScript = Object.freeze([
   'proofs/ci-evidence/inputs',
   'proofs/ci-evidence/isolation',
@@ -202,6 +208,8 @@ const migratedTooling = new Map<string, string>([
   ['proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/evidence.mts'],
   ['proofs/bounded-session/run.mjs', 'proofs/bounded-session/run.mts'],
   ['proofs/bounded-session/setup-lean.mjs', 'proofs/bounded-session/setup-lean.mts'],
+  ['proofs/bounded-session/check.mjs', 'proofs/bounded-session/check.mts'],
+  [boundedMutationRuntime, boundedMutationOriginal],
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath] as const),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [mutationObservationRuntime, mutationObservationOriginal],
@@ -605,10 +613,10 @@ function buildActionInputs({tree, revision, action, runtime}: ActionInputsOption
   // The descriptor is hashed separately, so adding a registered provider
   // cannot reuse evidence solely by copying an old requested scope.
   if (action.id === 'model') {
-    for (const file of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain']) add(`proofs/bounded-session/${file}`);
-    const setup = proofToolingInputs(tree, ['proofs/bounded-session/setup-lean.mjs']);
-    setup.paths.forEach(add);
-    setup.unresolved.forEach(reason => unresolved.add(reason));
+    for (const file of ['Session.lean', 'Claims.lean', 'lean-toolchain']) add(`proofs/bounded-session/${file}`);
+    const model = proofToolingInputs(tree, ['proofs/bounded-session/check.mjs', 'proofs/bounded-session/setup-lean.mjs']);
+    model.paths.forEach(add);
+    model.unresolved.forEach(reason => unresolved.add(reason));
   } else if (action.id === 'events-model') {
     bridgeInputs();
   } else {
@@ -627,7 +635,9 @@ function buildActionInputs({tree, revision, action, runtime}: ActionInputsOption
       mutationSnapshotPaths(tree).forEach(add);
       if (tree.entries.has(resourceOriginal) && tree.entries.has(resourceRuntime))
         unresolved.add('ambiguous authored Node Resource bridge');
-      add('proofs/bounded-session/mutations.mjs');
+      const mutation = proofToolingInputs(tree, [boundedMutationRuntime]);
+      mutation.paths.forEach(add);
+      mutation.unresolved.forEach(reason => unresolved.add(reason));
     } else if (!action.package) unresolved.add(`unreviewed executor: ${action.id}`);
   }
   const paths = [...included].sort();

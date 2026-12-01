@@ -7,12 +7,12 @@ import {runRestoredMutation} from './mutation-command.mjs';
 import { snapshot } from './evidence.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const pin = JSON.parse(readFileSync(join(root, 'toolchain.json')));
+const pin: {version: string} = JSON.parse(readFileSync(join(root, 'toolchain.json'), 'utf8'));
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);
 const env = { ...process.env, MOON_HOME: home, PATH: `${home}/bin:${process.env.PATH}` };
 const session = 'src/bounded_execution/session.mbt';
 const adapter = 'src/connectors/local/bounded_session_provider.mbt';
-const cases = [
+const cases: readonly (readonly [id: string, path: string, original: string, changed: string, suite: string, filter: string])[] = [
   ['stale-token-reuse', session, 'session.ordinal += 1L', 'session.ordinal += 0L', 'src/bounded_execution', 'session contract*'],
   ['zero-quantum', session, 'if work_quanta <= 0 {', 'if work_quanta < 0 {', 'src/bounded_execution', 'session contract*'],
   ['terminal-resume', session, 'if session.terminal {', 'if session.terminal && false {', 'src/bounded_execution', 'session contract*'],

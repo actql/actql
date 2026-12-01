@@ -9,7 +9,8 @@ import {join, dirname, relative, isAbsolute} from 'node:path';
 import {createHash} from 'node:crypto';
 import {encode} from '../bounded-session/action-inputs.mjs';
 import {hash, mutationInventoryOriginal, mutationInventoryRuntime, mutationObservationOriginal, mutationObservationRuntime,
-  mutationSnapshotPaths, mutationSourceInputs, pipelineInventoryBoundary, proofEvidenceTypeScript, type SourceTree} from './inputs.mjs';
+  boundedMutationOriginal, boundedMutationRuntime, mutationSnapshotPaths, mutationSourceInputs,
+  pipelineInventoryBoundary, proofEvidenceTypeScript, type SourceTree} from './inputs.mjs';
 import {snapshotDirectories as pipelineDirectories, snapshotFilePaths, runtimeEmit, pipelineTypeScriptEmits,
   scratchCompilerConfigs, scratchOriginal, scratchRuntime, resourceOriginal, resourceRuntime} from '../relation-pipeline/inventory.mjs';
 export {mutationSnapshotExtras} from './inputs.mjs';
@@ -103,7 +104,8 @@ export function mutationSourcePaths(tree: SourceTree): string[] {
   const paths = [...new Set(mutationSourceInputs(tree).paths.concat(
     [...tree.entries.keys()].filter(path => path.startsWith('proofs/bounded-session/')),
     mutationSnapshotPaths(tree), selectedIsolatedSourceFiles(tree)))].sort();
-  assert(paths.includes('proofs/bounded-session/mutations.mjs'), 'Missing original mutation executor');
+  const mutation = tree.entries.has(boundedMutationOriginal) ? boundedMutationOriginal : boundedMutationRuntime;
+  assert(paths.includes(mutation), 'Missing original mutation executor');
   for (const path of paths) {
     const entry = tree.entries.get(path);
     assert(safe(path) && entry?.kind === 'blob' && ['100644', '100755'].includes(entry.mode), 'Unsupported isolated source path/kind/mode');

@@ -15,7 +15,7 @@ function fixture(t: TestContext) {
   const model = join(root, 'proofs/bounded-session'), distribution = join(root, 'lean-4.30.0-rc1-linux');
   mkdirSync(model, { recursive: true }); mkdirSync(join(distribution, 'bin'), { recursive: true });
   mkdirSync(join(distribution, 'lib/lean'), { recursive: true });
-  for (const name of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain']) copyFileSync(join(directory, name), join(model, name));
+  for (const name of ['check.mjs', 'check.mts', 'Session.lean', 'Claims.lean', 'lean-toolchain']) copyFileSync(join(directory, name), join(model, name));
   // Fixtures model bytes, never claim to be a Lean compiler or a proof pass.
   for (const name of ['Init.olean', 'Lean.olean']) writeFileSync(join(distribution, 'lib/lean', name), `fixture ${name}`);
   const lean = join(distribution, 'bin/lean'), node = join(root, 'node');
@@ -59,10 +59,11 @@ test('captures original theorem, typed Claims and generated axiom stdin bytes', 
   assert(report.inputs.files.some(entry => entry.path === join(f.distribution, 'lib/lean/Lean.olean') && entry.digest));
   for (const reason of [/runtime-boundary/, /distribution-boundary/, /environment-boundary/]) unknown(report, reason);
   assert(!report.coverage.unresolved.some(reason => /unrecognized source/.test(reason)));
+  assert(report.inputs.files.some(entry => entry.path === join(f.model, 'check.mts') && entry.digest));
   assert.deepEqual(parseManifest(serializeManifest(report)), report);
 });
 
-for (const name of ['Session.lean', 'Claims.lean', 'check.mjs', 'lean-toolchain']) test(`${name} bytes invalidate key and retain unknown coverage`, t => {
+for (const name of ['Session.lean', 'Claims.lean', 'check.mjs', 'check.mts', 'lean-toolchain']) test(`${name} bytes invalidate key and retain unknown coverage`, t => {
   const f = fixture(t), before = f.report(), path = join(f.model, name);
   writeFileSync(path, `${readFileSync(path)}\n-- changed input\n`);
   const after = f.report(); assert.notEqual(after.actionKey, before.actionKey);
@@ -111,7 +112,7 @@ test('unordered inventory is stable; argument order, modes and paths remain sign
   const order = structuredClone(before.inputs); order.commands[2].args.reverse(); assert.notEqual(keyForInputs(order), before.actionKey);
 });
 
-for (const name of ['Session.lean', 'Claims.lean', 'check.mjs', 'lean-toolchain']) test(`missing ${name} is explicit unknown`, t => {
+for (const name of ['Session.lean', 'Claims.lean', 'check.mjs', 'check.mts', 'lean-toolchain']) test(`missing ${name} is explicit unknown`, t => {
   const f = fixture(t); rmSync(join(f.model, name)); const report = f.report(); unknown(report, /missing regular source/);
   assert(report.inputs.files.some(entry => entry.path === join(f.model, name) && entry.kind === 'unknown'));
 });

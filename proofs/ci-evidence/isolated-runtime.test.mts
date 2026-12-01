@@ -55,7 +55,10 @@ test('actual staged Session dependencies load and bind the ordinary CJS through 
     assert(inputs.inputs.files.some(entry => entry.path === path && entry.digest === hash(tree.read(path))));
   }
   assert(!inputs.inputs.files.some(entry => entry.path === resourceRuntime));
-  const sessionStems = ['proofs/bounded-session/mutation-command', 'proofs/bounded-session/mutation-detection.test'];
+  const sessionStems = ['proofs/bounded-session/check', 'proofs/bounded-session/mutations',
+    'proofs/bounded-session/mutation-command', 'proofs/bounded-session/mutation-detection.test'];
+  for (const stem of ['proofs/bounded-session/check', 'proofs/bounded-session/mutations'])
+    assert(tree.entries.has(stem + '.mts') && !tree.entries.has(stem + '.mjs'));
   const authoredSessionStems = sessionStems.filter(stem => tree.entries.has(stem + '.mts'));
   for (const stem of authoredSessionStems) {
     const path = stem + '.mts';
