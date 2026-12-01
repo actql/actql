@@ -7505,3 +7505,12 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/nonfrontend-contract-fixtures.test.mjs
 /scripts/nonfrontend-contract-fixtures.test.d.mts
+
+/scripts/fixtures/boolean-cast-source-input.mjs
+/scripts/fixtures/boolean-cast-source-input.d.mts
+/scripts/fixtures/analytic-output-scope-source-input.mjs
+/scripts/fixtures/analytic-output-scope-source-input.d.mts
+/scripts/boolean-cast-source-input.test.mjs
+/scripts/boolean-cast-source-input.test.d.mts
+/scripts/analytic-output-scope-source-input.test.mjs
+/scripts/analytic-output-scope-source-input.test.d.mts

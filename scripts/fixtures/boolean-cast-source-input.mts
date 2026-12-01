@@ -1,7 +1,13 @@
 // Independent existing boolean CAST expectations; source aliases do not add a
 // conversion rule or turn a failed cast into NULL.
-const column = (name, nullable = false) => ({name, contract: {type: 'boolean', nullable}});
-const cast = value => ({cast: {value: {literal: value}, target: {type: 'boolean'}}});
+import type {PublicQuerySuccess, FixtureRefusal} from './public-query-input.mjs';
+
+type FixtureColumns = NonNullable<PublicQuerySuccess['columns']>;
+type FixtureRows = readonly Readonly<Record<string, unknown>>[];
+type Success = Omit<PublicQuerySuccess, 'expected' | 'columns'> & {expected: FixtureRows; columns: FixtureColumns};
+
+const column = (name: string, nullable = false) => ({name, contract: {type: 'boolean', nullable}});
+const cast = (value: boolean | null) => ({cast: {value: {literal: value}, target: {type: 'boolean'}}});
 const control = {version: 'actql/0.1', id: 'fixture.boolean-cast', stages: [{
   id: 'main', inputs: {}, steps: [
     {as: 'seed', values: {schema: {unit: {type: 'boolean', nullable: false}}, rows: [{unit: true}]}},
@@ -9,7 +15,7 @@ const control = {version: 'actql/0.1', id: 'fixture.boolean-cast', stages: [{
     {select: ['flag', 'missing'], as: 'selected'},
   ], results: {rows: {from: 'selected', fields: ['flag', 'missing']}},
 }], results: {answer: {from: {stage: 'main', result: 'rows'}}}};
-const success = (name, text, expected, columns, extra = {}) => ({
+const success = (name: string, text: string, expected: FixtureRows, columns: FixtureColumns, extra: Partial<Success> = {}): Success => ({
   name: 'boolean-cast-' + name, format: 'sql', text, expected, columns,
   sourceReadCount: 0, sourceReadSessionCount: 0, ...extra,
 });
@@ -29,7 +35,7 @@ export const booleanCastSuccesses = [
   success('pipe-scope', 'SELECT CAST(FALSE AS BOOLEAN) AS flag |> WHERE flag IS NOT NULL |> SELECT flag',
     [{flag: false}], [column('flag')], {format: 'aql-text'}),
 ];
-export const booleanCastRefusals = [
+export const booleanCastRefusals: FixtureRefusal[] = [
   {name: 'boolean-cast-refusal-quoted-type', format: 'sql', text: 'SELECT CAST(TRUE AS `BOOLEAN`) AS flag'},
   {name: 'boolean-cast-refusal-unsupported-type', format: 'sql', text: 'SELECT CAST(TRUE AS BOOLEANISH) AS flag'},
   {name: 'boolean-cast-refusal-undeclared-parameter', format: 'sql', text: 'SELECT CAST(@p AS BOOLEAN) AS flag'},
