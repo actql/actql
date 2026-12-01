@@ -29,7 +29,7 @@ test('source guards and Native-only observation attach without changing existing
 for (const [name,path,from,to] of [
   ['consumer parent condition removed','src/physical_strategy_host/retention.mbt','child.parents.contains(task)','false'],
   ['running dependency removed','src/physical_strategy_host/retention.mbt','edge.consumer == active && edge.producer == task','false'],
-  ['physical release ignored','src/physical_strategy_host/retention.mbt','!needed && (resource.release_confirmed)()','!needed'],
+  ['physical release ignored','src/physical_strategy_host/retention.mbt','if !(resource.release_confirmed)() {','if false {'],
   ['release check removed','src/physical_resources/ledger.mbt','if !holding.live {','if false {'],
   ['holding liveness retained','src/physical_resources/ledger.mbt','holding.live = false','holding.live = true'],
   ['wrong source allocation bytes','src/physical_strategy_host/task_completion.mbt','owned.bytes == storage_bytes','true'],

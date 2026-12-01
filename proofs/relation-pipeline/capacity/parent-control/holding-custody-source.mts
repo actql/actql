@@ -75,34 +75,8 @@ const reviewed = [
   Ok(())
 }`},
   {path:"src/physical_strategy_host/retention.mbt", anchor:"fn collect_captured_retention(", body:`{
-  // Backward edges ensure one descending pass releases newly unreferenced
-  // ancestors. This traversal is bounded by the checked graph's task limit.
   for task = run.resources.length() - 1; task >= 0; task = task - 1 {
-    guard !run.lifetimes[task].live &&
-      run.lifetimes[task].pins == 0 &&
-      run.resources[task] is Some(resource) else {
-      continue
-    }
-    let mut needed = false
-    if run.executions[task] is Some(execution) &&
-      (!execution.disposed || !task_execution_retention_released(execution)) {
-      needed = true
-    }
-    for child in run.resources {
-      if child is Some(child) && child.parents.contains(task) {
-        needed = true
-      }
-    }
-    if run.running is Some((active, _)) &&
-      run.graph.data_iter().any(edge => edge.consumer == active && edge.producer == task) {
-      needed = true
-    }
-    if !needed && (resource.release_confirmed)() {
-      if resource.holding is Some(holding) {
-        @resources.release_allocation(run.ledger, holding) |> ignore
-      }
-      run.resources[task] = None
-    }
+    release_captured_task_retention(run, task) |> ignore
   }
 }`},
   {path:"src/physical_strategy_host/task_completion.mbt", anchor:"fn commit_task_output(", body:`{
@@ -130,15 +104,21 @@ const reviewed = [
     Err(issue) => return Err(Physical(issue))
     Ok(_) => ()
   }
+  if run.done[task] {
+    return Err(ForeignCandidate)
+  }
   run.resources[task] = Some({
     holding,
     release_confirmed: fn() { true },
+    cleanup_observation: CleanupReady,
     parents: task_parents(run, task),
   })
   run.outputs[task] = Some(output)
+  run.lifetimes[task].completion = completion
   run.done[task] = true
   clear_captured_inputs(run, task)
   run.generation += 1
+  record_captured_task_boundary_commit(run, task, reservation)
   Ok(())
 }`},
   {path:"src/physical_strategy_host/task_completion.mbt", anchor:"pub fn[T] complete_managed_task_execution_with_inputs(", body:`{
@@ -223,6 +203,11 @@ const reviewed = [
       execution.reservation,
       storage_bytes,
       task_output_remaining_scratch(execution),
+      completion=prepare_captured_task_completion(
+        run.graph,
+        task,
+        @execution.managed_completed_output_original_occurrence(output),
+      ),
     ) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
@@ -240,5 +225,15 @@ const reviewed = [
 export function checkHoldingCustodySource(read: (path: string) => Buffer | string): {scope: string; wholePhysicalLifetimeUpper: false} {
   for (const {path,anchor,body} of reviewed)
     assert.equal(normalize(blockAfter(read(path).toString(),anchor)),normalize(body),'Changed reviewed holding custody boundary '+anchor);
+  const retention = read('src/physical_strategy_host/retention.mbt').toString();
+  const borrowed = normalize(blockAfter(retention, 'fn captured_task_retention_borrowed('));
+  const release = normalize(blockAfter(retention, 'fn release_captured_task_retention_owned('));
+  assert.ok(borrowed.includes(normalize('if child is Some(child) && child.parents.contains(task) { return true }')),
+    'A retained child keeps its original parent holding');
+  assert.ok(borrowed.includes(normalize('.any(edge => edge.consumer == active && edge.producer == task)')),
+    'An active consumer keeps its original parent holding');
+  const confirmed = release.indexOf(normalize('if !(resource.release_confirmed)() { return Ok(false) }'));
+  const retired = release.indexOf(normalize('@resources.release_allocation(run.ledger, holding)'));
+  assert.ok(confirmed >= 0 && confirmed < retired, 'Physical release must be confirmed before retiring the holding');
   return {scope:'managed completion token transfer, Ledger retain/release and captured parent retention',wholePhysicalLifetimeUpper:false};
 }
