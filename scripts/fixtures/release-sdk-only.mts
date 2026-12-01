@@ -13,14 +13,14 @@ const result = spawnSync(process.execPath, [path.pathname], {encoding: 'utf8', t
   env: {...process.env, ACTQL_ENDPOINT: process.env.ACTQL_RELEASE_TEST_ENDPOINT, ACTQL_TOKEN: 'short-token'}});
 assert.equal(result.status, 0, result.stderr);
 assert.equal(result.stdout.trim(), '[ { id: 1 } ]', 'Independent SDK README result');
-const client = await connect({mode: 'remote', endpoint: process.env.ACTQL_RELEASE_TEST_ENDPOINT,
+const client = await connect({mode: 'remote', endpoint: process.env.ACTQL_RELEASE_TEST_ENDPOINT!,
   token: 'short-token'});
 try {
   const query = client.sql('SELECT 17 AS id', undefined,
     {submissionRef: client.newSubmission({nonce: 'release-sdk-only'})});
   const requestId = query.requestId;
   const result = await query;
-  assert.equal(getSubmissionInput(result).requestId, requestId);
+  assert.equal(getSubmissionInput(result)!.requestId, requestId);
   assert.deepEqual(await result.all(), [{id: 17}]);
   const recovery = client.recoverRequest(result), observed = await recovery.lookup();
   assert.equal(observed.kind, 'ready');
