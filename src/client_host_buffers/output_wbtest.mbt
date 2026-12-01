@@ -89,16 +89,30 @@ test "bounded framing preserves a full one MiB publication body" {
   let framing = 91
   let extent = body_limit + framing
   let pool = open_pool(4194304L, 4, body_limit).unwrap()
-  assert_true(reserve_buffer(pool, extent, 0L, () => true) is Err(InvalidLimits))
   assert_true(
-    reserve_output_buffer(pool, extent, 0L, () => true, framing_bytes=framing - 1)
+    reserve_buffer(pool, extent, 0L, () => true) is Err(InvalidLimits),
+  )
+  assert_true(
+    reserve_output_buffer(
+      pool,
+      extent,
+      0L,
+      () => true,
+      framing_bytes=framing - 1,
+    )
     is Err(InvalidLimits),
   )
   assert_true(
     reserve_output_buffer(pool, extent, 0L, () => true, framing_bytes=129)
     is Err(InvalidLimits),
   )
-  let output = reserve_output_buffer(pool, extent, 0L, () => true, framing_bytes=framing).unwrap()
+  let output = reserve_output_buffer(
+    pool,
+    extent,
+    0L,
+    () => true,
+    framing_bytes=framing,
+  ).unwrap()
   assert_eq(buffer_output_limit(pool, output), Some(extent))
   let bytes = FixedArray::make(extent, b'x').unsafe_reinterpret_as_bytes()
   supply_buffer_output(pool, output, bytes).unwrap()

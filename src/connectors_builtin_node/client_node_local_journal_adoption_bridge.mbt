@@ -193,9 +193,11 @@ pub fn client_project_node_local_settings(
     originals.push((name, body, device, inode, size))
   }
   let (manifest, rows) = match
-    @publication_host.client_local_configuration_storage_rows(
-      originals, { device, inode, path: managed_path, },
-    ) {
+    @publication_host.client_local_configuration_storage_rows(originals, {
+      device,
+      inode,
+      path: managed_path,
+    }) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
@@ -229,17 +231,30 @@ pub fn client_visit_node_local_standard_source(
     Err(issue) => return Err(issue)
   }
   let original = selected.original
-  for (name, body) in [
-    ("account.json", original.common.account),
-    ("compute.json", @utf8.encode(original.compute)),
-    ("environment.json", @utf8.encode(original.environment)),
-    ("result-policy.json", original.common.result_policy),
-    ("retention-policy.json", original.common.retention_policy),
-    ("retention.json", original.common.retention_dependencies),
-    ("run-policy-profile.json", @utf8.encode(@publication_host.client_local_run_policy_profile_wire(selected.profile))),
-    ("sdk-read.json", @utf8.encode(@publication.local_sdk_result_read_selection_wire(selected.read))),
-    ("store.json", original.common.store),
-  ] {
+  for
+    (name, body) in [
+      ("account.json", original.common.account),
+      ("compute.json", @utf8.encode(original.compute)),
+      ("environment.json", @utf8.encode(original.environment)),
+      ("result-policy.json", original.common.result_policy),
+      ("retention-policy.json", original.common.retention_policy),
+      ("retention.json", original.common.retention_dependencies),
+      (
+        "run-policy-profile.json",
+        @utf8.encode(
+          @publication_host.client_local_run_policy_profile_wire(
+            selected.profile,
+          ),
+        ),
+      ),
+      (
+        "sdk-read.json",
+        @utf8.encode(
+          @publication.local_sdk_result_read_selection_wire(selected.read),
+        ),
+      ),
+      ("store.json", original.common.store),
+    ] {
     if !visit(name, body) {
       return Err(ConfigurationLimit)
     }

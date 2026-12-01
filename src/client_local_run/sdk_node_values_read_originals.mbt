@@ -75,7 +75,9 @@ fn observe_node_values_sdk_read_materials(
     Ok(value) => value
     Err(issue) => return Err(Projection(issue))
   }
-  let original_retention = @host.client_local_run_policy_original_retention(policy)
+  let original_retention = @host.client_local_run_policy_original_retention(
+    policy,
+  )
   guard index.run_definition_cid ==
     @publication.publication_contract_identity(definition) &&
     index.authority_scope_cid ==
@@ -302,6 +304,13 @@ pub fn[E] prepare_local_node_values_sdk_first_delivery(
         },
         current,
       )
-      .map(_ => { first: prepared, clock, max_bytes, encoding_entered: false, payload_origin: None, stopped: None, })
+      .map(_ => {
+        first: prepared,
+        clock,
+        max_bytes,
+        encoding_entered: false,
+        payload_origin: None,
+        stopped: None,
+      })
   }
 }

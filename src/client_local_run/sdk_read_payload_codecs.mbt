@@ -140,7 +140,9 @@ fn[E] prepare_sdk_payload_codecs_with_current(
     Some(fund) =>
       match
         fund(
-          original.byte_count.to_int(), original.row_count.to_int(), schema,
+          original.byte_count.to_int(),
+          original.row_count.to_int(),
+          schema,
           original.result_fields,
         ) {
         Some(window) if window > 0 && window <= input_chunk_bytes => window

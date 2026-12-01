@@ -973,9 +973,8 @@ fn[E] encode_client_run_journal_append(
     }
   }
   encode_client_run_journal_append_with_policy(
-    request, definition, issuance, policy, run_observation_originals,
-    task_materials_cid, publication_policy_originals, effect_material_originals,
-    before_row_encoding,
+    request, definition, issuance, policy, run_observation_originals, task_materials_cid,
+    publication_policy_originals, effect_material_originals, before_row_encoding,
   )
 }
 

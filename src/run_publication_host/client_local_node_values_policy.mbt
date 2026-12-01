@@ -17,10 +17,16 @@ pub fn select_client_local_node_values_installed_policy(
   principal : String,
   connection : String,
   adoption : Bytes,
-) -> Result[(ClientLocalNodeValuesInstalledPolicy, String), ClientLocalRunPolicyProfileIssue] {
-  guard adoption.length() > 0 && adoption.length() <= 8192 &&
-    profile_wire.length() > 0 && profile_wire.length() <= 8192 &&
-    sdk_read_wire.length() > 0 && sdk_read_wire.length() <= 8192 else {
+) -> Result[
+  (ClientLocalNodeValuesInstalledPolicy, String),
+  ClientLocalRunPolicyProfileIssue,
+] {
+  guard adoption.length() > 0 &&
+    adoption.length() <= 8192 &&
+    profile_wire.length() > 0 &&
+    profile_wire.length() <= 8192 &&
+    sdk_read_wire.length() > 0 &&
+    sdk_read_wire.length() <= 8192 else {
     return Err(InvalidOriginal)
   }
   let profile_text = @utf8.decode(profile_wire) catch {
@@ -41,12 +47,17 @@ pub fn select_client_local_node_values_installed_policy(
       principal~,
       connection~,
       requested_named=true,
-    ) is Ok(read) else {
+    )
+    is Ok(read) else {
     return Err(InvalidOriginal)
   }
   guard client_local_product_standard_installation_control(
-      installation, installation.account, read, principal,
-    ) is Ok((actual_principal, actual_connection)) &&
+      installation,
+      installation.account,
+      read,
+      principal,
+    )
+    is Ok((actual_principal, actual_connection)) &&
     actual_principal == principal &&
     actual_connection == connection else {
     return Err(InvalidOriginal)

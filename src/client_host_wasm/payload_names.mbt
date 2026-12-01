@@ -18,7 +18,15 @@ pub fn reserve_payload_names(
 ) -> Int {
   guard selected(nonce) is Some(value) &&
     value.payload_records.get(parent)
-    is Some({ source: LiveRequest, confirmed: true, closing: false, record: Some(original), .. }) &&
+    is Some(
+      {
+        source: LiveRequest,
+        confirmed: true,
+        closing: false,
+        record: Some(original),
+        ..
+      }
+    ) &&
     (
       @payload.publication_payload_record_state(original) is Writing ||
       @payload.publication_payload_record_state(original) is Sealed
@@ -86,7 +94,8 @@ pub fn produce_payload_names(
   if child.produced {
     return 0
   }
-  let wire = match @payload.publication_payload_filesystem_names_json(original) {
+  let wire = match
+    @payload.publication_payload_filesystem_names_json(original) {
     Ok(wire) => wire
     Err(_) => return -32
   }

@@ -35,7 +35,8 @@ pub fn[Store, Config, E] check_client_journal_retained_configuration(
     let guards = Array(capacity=positions)
     for position in start..<(start + positions) {
       let (key, body) = match manifest {
-        Some(original) if position == 0 => (CLIENT_LOCAL_SETTINGS_MANIFEST_KEY, original)
+        Some(original) if position == 0 =>
+          (CLIENT_LOCAL_SETTINGS_MANIFEST_KEY, original)
         _ => {
           let (name, body) = file_original(config, position - manifest_count)
           (CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name, body)

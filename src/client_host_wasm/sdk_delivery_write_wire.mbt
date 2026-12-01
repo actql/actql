@@ -33,7 +33,8 @@ fn observe_sdk_delivery_evidence_usage(
   scope : String,
   limits : @host.ClientJournalPhysicalInventory,
 ) -> Result[@host.ClientJournalPhysicalInventory, Int] {
-  guard scope.length() == 71 && current.host_current is Some(handle) &&
+  guard scope.length() == 71 &&
+    current.host_current is Some(handle) &&
     value.host_currents.get(handle) is Some(physical) else {
     return Err(-41)
   }
@@ -42,8 +43,13 @@ fn observe_sdk_delivery_evidence_usage(
     guard key.length() == 71 else { return Err(-41) }
     let response : FixedArray[Byte] = FixedArray::make(16, 0)
     let code = physical_journal_observe_evidence_usage(
-      physical.publication_ticket, holder, key, key.length(), limits.rows,
-      limits.body_bytes, response,
+      physical.publication_ticket,
+      holder,
+      key,
+      key.length(),
+      limits.rows,
+      limits.body_bytes,
+      response,
     )
     if code != 0 {
       return Err(code)
@@ -51,7 +57,9 @@ fn observe_sdk_delivery_evidence_usage(
     let wire = response.unsafe_reinterpret_as_bytes()
     let rows = reader_evidence_word(wire, 0).reinterpret_as_int64()
     let body_bytes = reader_evidence_word(wire, 8).reinterpret_as_int64()
-    guard rows >= 0L && rows <= limits.rows + 1L && body_bytes >= 0L &&
+    guard rows >= 0L &&
+      rows <= limits.rows + 1L &&
+      body_bytes >= 0L &&
       body_bytes <= limits.body_bytes + 65536L else {
       return Err(-41)
     }
@@ -83,10 +91,17 @@ fn offer_sdk_delivery_mutations(
   replay_ordinal : Int,
   reservation? : @host.ClientPublicationReadEvidenceReservation? = None,
 ) -> Result[Int64, Int] {
-  offer_journal_mutations(value, current, holder, rows, replay_ordinal, (
-    working,
-    transfer,
-  ) => with_sdk_export_transport_capacity(value, output, working, transfer), reservation~)
+  offer_journal_mutations(
+    value,
+    current,
+    holder,
+    rows,
+    replay_ordinal,
+    (working, transfer) => {
+      with_sdk_export_transport_capacity(value, output, working, transfer)
+    },
+    reservation~,
+  )
 }
 
 ///|
@@ -213,7 +228,8 @@ fn pack_journal_mutations(
   bundle_put_u32(packet, 4, replay_ordinal)
   let mut offset = 8
   if reservation is Some(plan) {
-    guard plan.key.namespace_name == @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE else {
+    guard plan.key.namespace_name ==
+      @publication.PUBLICATION_STORE_READ_EVIDENCE_NAMESPACE else {
       return Err(-41)
     }
     let key = @utf8.encode(plan.key.key)
@@ -222,8 +238,13 @@ fn pack_journal_mutations(
       packet[offset] = byte
       offset += 1
     }
-    for value in [plan.amount.reserved_bytes, plan.amount.reserved_objects,
-                   plan.maximum.reserved_bytes, plan.maximum.reserved_objects] {
+    for
+      value in [
+        plan.amount.reserved_bytes,
+        plan.amount.reserved_objects,
+        plan.maximum.reserved_bytes,
+        plan.maximum.reserved_objects,
+      ] {
       for i in 0..<8 {
         packet[offset + i] = (value >> (8 * i)).to_int().to_byte()
       }
@@ -257,7 +278,6 @@ fn pack_journal_mutations(
   Ok((packet, offset))
 }
 
-
 ///|
 /// Report the current exact SQLite Write's applied revisions. The physical
 /// port consumes its brief receipt only while the original precommit returns.
@@ -286,7 +306,11 @@ fn staged_sdk_delivery_mutations(
   // The caller's bounded precommit transfer already funds scratch control.
   let response : FixedArray[Byte] = FixedArray::make(64, 0)
   let code = physical_journal_staged_mutations(
-    current.publication_ticket, holder, serial, response, response.length(),
+    current.publication_ticket,
+    holder,
+    serial,
+    response,
+    response.length(),
   )
   if code != 0 {
     return Err(code)

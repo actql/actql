@@ -54,7 +54,8 @@ pub fn client_prepare_node_values_result_payload(
     @publication.publication_contract_identity(definition) &&
     @publication.publication_contract_name(definition) == "run_definition" &&
     @publication.publication_contract_name(invocation) == "run_invocation" &&
-    @publication.publication_contract_name(retention) == "result_retention_policy" &&
+    @publication.publication_contract_name(retention) ==
+    "result_retention_policy" &&
     max_bytes > 0 else {
     return Err(ForeignOriginal)
   }
@@ -78,11 +79,16 @@ pub fn client_prepare_node_values_result_payload(
     Err(issue) => return Err(Record(issue))
   }
   let bytes = @payload.publication_payload_request_max_bytes(request).to_int()
-  guard output.core.content_cid() is Ok(digest) else { return Err(ForeignOriginal) }
+  guard output.core.content_cid() is Ok(digest) else {
+    return Err(ForeignOriginal)
+  }
   if !accept(
       @payload.publication_payload_material_identity(request),
-      body, bytes, @payload.publication_payload_record_transport_bytes,
-      @payload.PUBLICATION_PAYLOAD_ALLOCATION_FILE, digest,
+      body,
+      bytes,
+      @payload.publication_payload_record_transport_bytes,
+      @payload.PUBLICATION_PAYLOAD_ALLOCATION_FILE,
+      digest,
       @payload.PUBLICATION_PAYLOAD_NAMESPACE,
     ) {
     return Err(ForeignOriginal)
@@ -108,7 +114,10 @@ pub fn client_advance_node_values_result_payload(
   operation : String,
 ) -> Result[String?, ClientNodeValuesResultPayloadIssue] {
   match (operation, value.replay) {
-    ("begin", Pending) if @payload.publication_payload_record_ownership(value.record) is Some(_) => {
+    ("begin", Pending) if @payload.publication_payload_record_ownership(
+        value.record,
+      )
+      is Some(_) => {
       let replay = match value.output.replay_payload_request(value.request) {
         Ok(replay) => replay
         Err(issue) => return Err(Request(issue))
@@ -148,19 +157,24 @@ pub fn client_bind_node_values_result_payload(
   max_wire_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-) -> Result[@publication.PublicationContract, ClientNodeValuesResultPayloadIssue] {
+) -> Result[
+  @publication.PublicationContract,
+  ClientNodeValuesResultPayloadIssue,
+] {
   guard value.replay is Finished &&
     node_values_payload_row_current(value, revision, body) &&
     identity_words.length() == 4 &&
     node_local_journal_identity(identity_words, 0) is Some((device, inode)) &&
-    size >= 0 && revision >= 0 else {
+    size >= 0 &&
+    revision >= 0 else {
     return Err(ForeignOriginal)
   }
   let durable = match @payload.admit_durable_publication_payload_record(body) {
     Ok(value) => value
     Err(issue) => return Err(Record(issue))
   }
-  let record = match @payload.restore_durable_publication_payload_record(durable) {
+  let record = match
+    @payload.restore_durable_publication_payload_record(durable) {
     Ok(value) => value
     Err(issue) => return Err(Record(issue))
   }

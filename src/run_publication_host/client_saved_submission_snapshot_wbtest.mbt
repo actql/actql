@@ -365,46 +365,105 @@ test "complete saved submission facts match the held bodies and bounded Task clo
   let run = saved_snapshot_run()
   let key = client_request_scope_cid(run.request)
   let original = capture_client_task_materials_original(
-    (), key, wire, () => Ok("policy"), _ => "encoding",
+    (),
+    key,
+    wire,
+    () => Ok("policy"),
+    _ => "encoding",
   ).unwrap()
   let cid = client_task_materials_original_cid(original)
   let inspected = { ..run, task_materials_cid: Some(cid), }
   let rows = saved_snapshot_rows(saved_submission_ready)
-  rows.push(("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))))
+  rows.push(
+    ("client_task_run_materials", inventory_row(key + ":0", @utf8.encode(wire))),
+  )
   let reads = Ref(0)
   let snapshot = read_client_saved_submission_with_task_original(
-    saved_snapshot_reference(),
-    (table, name) => {
-      reads.val += 1
-      inventory_read(rows, table, name)
-    },
-    _ => Ok(inspected),
-    "custody",
-    Some(original),
-  ).unwrap().unwrap()
+      saved_snapshot_reference(),
+      (table, name) => {
+        reads.val += 1
+        inventory_read(rows, table, name)
+      },
+      _ => Ok(inspected),
+      "custody",
+      Some(original),
+    )
+    .unwrap()
+    .unwrap()
   assert_eq(reads.val, 6)
   let expected = client_saved_submission_run_row(snapshot).unwrap()
   let submission = client_saved_submission_row(snapshot)
-  let identity : ClientJournalPhysicalDatabaseIdentity = { device: 1, inode: 2, }
+  let identity : ClientJournalPhysicalDatabaseIdentity = {
+    device: 1,
+    inode: 2,
+  }
   let connection = bind_client_journal_physical_connection(identity)
   let facts = bind_client_journal_fact_generation(connection)
   let mark = connection.observe_read_stamp(identity, 1).unwrap()
   let stamp = facts.admit_read(mark).unwrap()
   let prepared = prepare_client_saved_submission_point_facts(
-    stamp, snapshot, expected, submission.key, submission.body, Some(original),
+    stamp,
+    snapshot,
+    expected,
+    submission.key,
+    submission.body,
+    Some(original),
   ).unwrap()
   let current = facts.admit_read(mark).unwrap()
   assert_eq(
-    prepared.submission_revision(current, expected.key, expected.revision, submission.key, Some(cid)),
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision,
+      submission.key,
+      Some(cid),
+    ),
     Some(submission.revision),
   )
-  assert_true(prepared.submission_revision(current, expected.key, expected.revision + 1L, submission.key, Some(cid)) is None)
-  assert_true(prepared.submission_revision(current, expected.key, expected.revision, submission.key, None) is None)
-  assert_true(prepare_client_saved_submission_point_facts(
-    stamp, snapshot, expected, submission.key, b"changed", Some(original),
-  ) is None)
-  let different = facts.admit_read(connection.observe_read_stamp(identity, 2).unwrap()).unwrap()
-  assert_true(prepared.submission_revision(different, expected.key, expected.revision, submission.key, Some(cid)) is None)
+  assert_true(
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision + 1L,
+      submission.key,
+      Some(cid),
+    )
+    is None,
+  )
+  assert_true(
+    prepared.submission_revision(
+      current,
+      expected.key,
+      expected.revision,
+      submission.key,
+      None,
+    )
+    is None,
+  )
+  assert_true(
+    prepare_client_saved_submission_point_facts(
+      stamp,
+      snapshot,
+      expected,
+      submission.key,
+      b"changed",
+      Some(original),
+    )
+    is None,
+  )
+  let different = facts
+    .admit_read(connection.observe_read_stamp(identity, 2).unwrap())
+    .unwrap()
+  assert_true(
+    prepared.submission_revision(
+      different,
+      expected.key,
+      expected.revision,
+      submission.key,
+      Some(cid),
+    )
+    is None,
+  )
   assert_eq(reads.val, 6)
 }
 

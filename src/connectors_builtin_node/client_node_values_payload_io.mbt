@@ -11,7 +11,10 @@ pub fn client_node_values_sdk_payload_steps(
     Array[Double],
     @client_local_run.LocalSDKPayloadEncodingIssue,
   ],
-  (Int, (Int) -> Bool) -> Result[Unit, @client_local_run.LocalSDKPayloadEncodingIssue],
+  (Int, (Int) -> Bool) -> Result[
+    Unit,
+    @client_local_run.LocalSDKPayloadEncodingIssue,
+  ],
 ) {
   let encoding = payload.encoder()
   (

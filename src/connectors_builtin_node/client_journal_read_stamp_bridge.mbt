@@ -2,7 +2,11 @@
 fn client_journal_read_stamp_word(word : Double) -> UInt? {
   guard word >= 0.0 && word <= 4294967295.0 else { return None }
   let integer = word.to_uint()
-  if integer.to_double() == word { Some(integer) } else { None }
+  if integer.to_double() == word {
+    Some(integer)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -39,8 +43,11 @@ pub fn client_bind_journal_physical_connection(
   inode_high : Double,
 ) -> Result[@publication_host.ClientJournalPhysicalConnection, Unit] {
   guard client_journal_read_stamp_identity(
-    device_low, device_high, inode_low, inode_high,
-  ) is Some(identity) else { return Err(()) }
+      device_low, device_high, inode_low, inode_high,
+    )
+    is Some(identity) else {
+    return Err(())
+  }
   Ok(@publication_host.bind_client_journal_physical_connection(identity))
 }
 
@@ -54,14 +61,17 @@ pub fn client_observe_journal_physical_read_stamp(
   inode_high : Double,
   data_version_raw : Double,
 ) -> Result[@publication_host.ClientJournalPhysicalReadStamp, Unit] {
-  guard data_version_raw >= -2147483648.0 &&
-    data_version_raw <= 2147483647.0 else { return Err(()) }
+  guard data_version_raw >= -2147483648.0 && data_version_raw <= 2147483647.0 else {
+    return Err(())
+  }
   let raw = data_version_raw.to_int64()
   guard raw.to_double() == data_version_raw &&
-    @publication_host.client_journal_physical_data_version(raw) is Some(data_version) &&
+    @publication_host.client_journal_physical_data_version(raw)
+    is Some(data_version) &&
     client_journal_read_stamp_identity(
       device_low, device_high, inode_low, inode_high,
-    ) is Some(identity) &&
+    )
+    is Some(identity) &&
     original.observe_read_stamp(identity, data_version) is Some(stamp) else {
     return Err(())
   }

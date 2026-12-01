@@ -210,7 +210,10 @@ pub fn client_local_configuration_selection_body(
 pub fn client_local_configuration_storage_rows(
   files : Array[(String, Bytes, UInt64, UInt64, Int64)],
   managed : ClientLocalOriginalManagedRoot,
-) -> Result[(Bytes, Array[ClientJournalPhysicalMutation]), ClientLocalOriginalCodecIssue] {
+) -> Result[
+  (Bytes, Array[ClientJournalPhysicalMutation]),
+  ClientLocalOriginalCodecIssue,
+] {
   guard files.length() == 8 else { return Err(ConfigurationLimit) }
   let descriptions : Array[ClientLocalOriginalConfigurationFile] = []
   let rows : Array[ClientJournalPhysicalMutation] = []
@@ -232,7 +235,10 @@ pub fn client_local_configuration_storage_rows(
       content_cid: "sha256:" + @sha.hex(body),
     })
     rows.push({
-      target: { namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE, key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name, },
+      target: {
+        namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
+        key: CLIENT_LOCAL_SETTINGS_FILE_KEY_PREFIX + name,
+      },
       expected_revision: None,
       body,
     })
@@ -244,11 +250,16 @@ pub fn client_local_configuration_storage_rows(
   }
   let original : Array[ClientJournalPhysicalMutation] = [
     {
-      target: { namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE, key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY, },
+      target: {
+        namespace_name: CLIENT_LOCAL_SETTINGS_NAMESPACE,
+        key: CLIENT_LOCAL_SETTINGS_MANIFEST_KEY,
+      },
       expected_revision: None,
       body: manifest,
     },
   ]
-  for row in rows { original.push(row) }
+  for row in rows {
+    original.push(row)
+  }
   Ok((manifest, original))
 }

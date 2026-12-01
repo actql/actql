@@ -196,7 +196,9 @@ pub fn publication_store_window_row(
 }
 
 ///|
-pub fn publication_store_window_row_extent(row : PublicationStoreWindowRow) -> Int {
+pub fn publication_store_window_row_extent(
+  row : PublicationStoreWindowRow,
+) -> Int {
   12 + (if row.kind is ScopeIndexPointer { 64 } else { 71 }) + row.wire_bytes
 }
 
@@ -225,14 +227,16 @@ pub fn PublicationCommitPreparation::view_store_contract_window(
       Ok(entry) => entry
       Err(issue) => return Err(issue)
     }
-    guard publication_store_window_row(ContractWire, entry.identity, entry.wire) is Some(row) else {
+    guard publication_store_window_row(ContractWire, entry.identity, entry.wire)
+      is Some(row) else {
       if rows.is_empty() {
         return Err(CommitEncoding)
       }
       break
     }
     let bytes = publication_store_window_row_extent(row)
-    if !rows.is_empty() && bytes > PUBLICATION_STORE_WINDOW_TARGET_BYTES - extent {
+    if !rows.is_empty() &&
+      bytes > PUBLICATION_STORE_WINDOW_TARGET_BYTES - extent {
       break
     }
     rows.push(row)

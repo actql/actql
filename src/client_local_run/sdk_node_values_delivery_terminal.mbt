@@ -20,7 +20,9 @@ pub fn[E] prepare_local_node_values_sdk_success(
   LocalSDKDeliveryTerminalIssue[E],
 ] {
   let encoder = payload.encoding
-  guard encoder.terminal is None && delivery.stopped is None else { return Err(UnresolvedOriginal) }
+  guard encoder.terminal is None && delivery.stopped is None else {
+    return Err(UnresolvedOriginal)
+  }
   let head_namespace = @publication.PUBLICATION_STORE_DELIVERY_HEAD_NAMESPACE
   let head_key = @publication.publication_contract_identity(
     delivery.first.attempt,
@@ -51,7 +53,11 @@ pub fn[E] prepare_local_node_values_sdk_success(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  let terminal = encoder.retain_delivery_terminal(Some(receipt), record, Succeeded)
+  let terminal = encoder.retain_delivery_terminal(
+    Some(receipt),
+    record,
+    Succeeded,
+  )
   let mutations = terminal.storage_mutations_from_store(
     (namespace_name, key) => {
       if namespace_name == head_namespace && key == head_key {
@@ -141,8 +147,9 @@ pub fn[E] prepare_local_node_values_sdk_failure(
   LocalSDKDeliveryTerminalIssue[E],
 ] {
   let first = delivery.first
-  guard first.first_phase is CommittedFirstDelivery &&
-    delivery.stopped is None else { return Err(UnresolvedOriginal) }
+  guard first.first_phase is CommittedFirstDelivery && delivery.stopped is None else {
+    return Err(UnresolvedOriginal)
+  }
   let encoder = match (delivery.payload_origin, payload) {
     (None, None) if observation is @publication.NoOffer => None
     (Some(expected), Some(held)) if physical_equal(expected, held) &&
@@ -157,19 +164,21 @@ pub fn[E] prepare_local_node_values_sdk_failure(
   let head_key = @publication.publication_contract_identity(first.attempt)
   let targets = sdk_read_delivery_phase_rows(first)
   let mut observed_head : @host.ClientJournalPhysicalRow? = None
-  match observe_sdk_delivery_rows(first, (namespace_name, key) => {
-    for target in targets {
-      if target.0 == namespace_name && target.1 == key {
-        let row = read(namespace_name, key, target.2)
-        if namespace_name == head_namespace && key == head_key &&
-          row is Ok(Some(value)) {
-          observed_head = Some(value)
+  match
+    observe_sdk_delivery_rows(first, (namespace_name, key) => {
+      for target in targets {
+        if target.0 == namespace_name && target.1 == key {
+          let row = read(namespace_name, key, target.2)
+          if namespace_name == head_namespace &&
+            key == head_key &&
+            row is Ok(Some(value)) {
+            observed_head = Some(value)
+          }
+          return row
         }
-        return row
       }
-    }
-    Err(custody_lost)
-  }) {
+      Err(custody_lost)
+    }) {
     Err(issue) => return Err(Current(issue))
     Ok(_) => ()
   }
@@ -211,10 +220,16 @@ pub fn[E] prepare_local_node_values_sdk_failure(
     Ok(record) => record
     Err(issue) => return Err(Issuance(issue))
   }
-  let disposition : SDKDeliveryTerminalDisposition = if cancelled { Cancelled } else { Failed }
+  let disposition : SDKDeliveryTerminalDisposition = if cancelled {
+    Cancelled
+  } else {
+    Failed
+  }
   let terminal = sdk_delivery_terminal(first, None, record, disposition)
   delivery.stopped = Some(terminal)
-  if encoder is Some(original) { original.terminal = Some(terminal) }
+  if encoder is Some(original) {
+    original.terminal = Some(terminal)
+  }
   let rows = terminal.storage_mutations_from_store(
     (namespace_name, key) => {
       if namespace_name == head_namespace && key == head_key {
@@ -241,20 +256,23 @@ pub fn[E] observe_local_node_values_sdk_failure(
   guard delivery.stopped is Some(original) &&
     physical_equal(terminal, original) &&
     physical_equal(terminal.first, delivery.first) &&
-    terminal.disposition != Succeeded else { return Err(ChangedOriginal) }
+    terminal.disposition != Succeeded else {
+    return Err(ChangedOriginal)
+  }
   match current() {
     Err(issue) => return Err(Query(issue))
     Ok(_) => ()
   }
   let targets = terminal.staged_successor_targets()
-  match terminal.observe_staged_successor_rows((namespace_name, key) => {
-    for target in targets {
-      if target.0 == namespace_name && target.1 == key {
-        return read(namespace_name, key, target.2)
+  match
+    terminal.observe_staged_successor_rows((namespace_name, key) => {
+      for target in targets {
+        if target.0 == namespace_name && target.1 == key {
+          return read(namespace_name, key, target.2)
+        }
       }
-    }
-    Err(custody_lost)
-  }) {
+      Err(custody_lost)
+    }) {
     Err(issue) => return Err(issue)
     Ok(_) => ()
   }

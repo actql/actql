@@ -2,8 +2,9 @@
 fn verify_node_values_original_finite_policy(
   first : ClientLocalNodeValuesAdmission,
 ) -> Unit raise {
-  let (_, reference, request, definition, _, _) =
-    client_local_node_values_admission_originals(first)
+  let (_, reference, request, definition, _, _) = client_local_node_values_admission_originals(
+    first,
+  )
   let issued = @publication.run_definition_lifetime(definition).unwrap().0
   let principal = "owner"
   let connection = "node-control"
@@ -21,7 +22,12 @@ fn verify_node_values_original_finite_policy(
   let bytes = @utf8.encode(wire)
   let root = "/private/node-values-policy"
   let configured = client_local_product_sdk_bootstrap_with_standard_account(
-    root + "/source", issued, account, bytes, principal, connection,
+    root + "/source",
+    issued,
+    account,
+    bytes,
+    principal,
+    connection,
   ).unwrap()
   let physical : ClientLocalInitializationPhysical = {
     nonce: "0".repeat(64),
@@ -34,21 +40,40 @@ fn verify_node_values_original_finite_policy(
     state_name: client_local_journal_state_directory(),
   }
   let settings = b"selected settings"
-  let init = client_local_initialization_body(account, bytes, settings, physical).unwrap()
+  let init = client_local_initialization_body(
+    account, bytes, settings, physical,
+  ).unwrap()
   let installation = select_client_local_journal_installation(
     account, bytes, settings, physical, init,
   ).unwrap()
   let configuration = client_local_configuration_custody_body(
-    init, (1UL, 6UL, bytes.length().to_int64()),
+    init,
+    (1UL, 6UL, bytes.length().to_int64()),
   ).unwrap()
-  let adoption = client_local_journal_custody_body(init, configuration, (1UL, 7UL)).unwrap()
-  let profile_wire = @utf8.encode(client_local_run_policy_profile_wire(configured.profile))
-  let read_wire = @utf8.encode(@publication.local_sdk_result_read_selection_wire(configured.read))
+  let adoption = client_local_journal_custody_body(
+    init,
+    configuration,
+    (1UL, 7UL),
+  ).unwrap()
+  let profile_wire = @utf8.encode(
+    client_local_run_policy_profile_wire(configured.profile),
+  )
+  let read_wire = @utf8.encode(
+    @publication.local_sdk_result_read_selection_wire(configured.read),
+  )
   let (selected, data_policy) = select_client_local_node_values_installed_policy(
-    installation, configured.original.common, profile_wire, read_wire,
-    principal, connection, adoption,
+    installation,
+    configured.original.common,
+    profile_wire,
+    read_wire,
+    principal,
+    connection,
+    adoption,
   ).unwrap()
-  assert_eq(data_policy, "sha256:" + @sha.hex(configured.original.common.result_policy))
+  assert_eq(
+    data_policy,
+    "sha256:" + @sha.hex(configured.original.common.result_policy),
+  )
   let scope = client_local_authority_scope_body(
     account,
     "sha256:" + @sha.hex(adoption),
@@ -62,14 +87,27 @@ fn verify_node_values_original_finite_policy(
 
   assert_true(
     select_client_local_node_values_installed_policy(
-      installation, configured.original.common, profile_wire, read_wire,
-      "foreign", connection, adoption,
-    ) is Err(InvalidOriginal),
+      installation,
+      configured.original.common,
+      profile_wire,
+      read_wire,
+      "foreign",
+      connection,
+      adoption,
+    )
+    is Err(InvalidOriginal),
   )
-  let retention = issue_client_local_run_retention_policy(configured.profile, issued).unwrap()
-  let original = bind_client_local_node_values_policy(first, selected, retention).unwrap()
+  let retention = issue_client_local_run_retention_policy(
+    configured.profile,
+    issued,
+  ).unwrap()
+  let original = bind_client_local_node_values_policy(
+    first, selected, retention,
+  ).unwrap()
   let body = client_local_run_policy_original_body(original)
-  assert_true(@utf8.decode(body).contains("actql-local-run-policy-original/0.1"))
+  assert_true(
+    @utf8.decode(body).contains("actql-local-run-policy-original/0.1"),
+  )
   assert_eq(
     @publication.result_retention_available_until(retention),
     Ok("2026-10-13T00:00:00.000Z"),
@@ -86,13 +124,19 @@ fn verify_node_values_original_finite_policy(
   ).unwrap()
   assert_eq(client_local_run_policy_original_body(restored), body)
   assert_eq(
-    @publication.publication_contract_identity(client_local_run_policy_original_retention(restored)),
+    @publication.publication_contract_identity(
+      client_local_run_policy_original_retention(restored),
+    ),
     @publication.publication_contract_identity(retention),
   )
   let shifted = issue_client_local_run_retention_policy(
-    configured.profile, "2026-10-12T00:00:00.001Z",
+    configured.profile,
+    "2026-10-12T00:00:00.001Z",
   ).unwrap()
-  assert_true(bind_client_local_node_values_policy(first, selected, shifted) is Err(InvalidOriginal))
+  assert_true(
+    bind_client_local_node_values_policy(first, selected, shifted)
+    is Err(InvalidOriginal),
+  )
   assert_true(
     admit_client_local_run_policy_original(
       body,
@@ -106,8 +150,10 @@ fn verify_node_values_original_finite_policy(
     is Err(InvalidOriginal),
   )
   let unrelated_dependency = client_local_run_policy_retention_bodies(
-    selected.profile,
-    configured.original.common.retention_dependencies,
-  ).unwrap()[0]
-  verify_node_values_first_write(first, selected, unrelated_dependency, retention)
+      selected.profile,
+      configured.original.common.retention_dependencies,
+    ).unwrap()[0]
+  verify_node_values_first_write(
+    first, selected, unrelated_dependency, retention,
+  )
 }

@@ -441,8 +441,9 @@ pub fn LocalSDKPayloadEncoding::grow_input(
   if !fund(desired) {
     return Err(CapacityExceeded)
   }
-  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(
-    issue => Frames(issue),
+  @publication.grow_durable_result_row_frame_buffer(self.frames, desired).map_err(issue => {
+      Frames(issue)
+    },
   )
 }
 

@@ -63,7 +63,8 @@ fn verify_node_values_first_write(
       (namespace_name, read_key, limit) => {
         observed.val += 1
         if namespace_name == locator_by_id.key.namespace_name {
-          if read_key == locator_by_id.key.key && limit == locator_by_id.max_body_bytes {
+          if read_key == locator_by_id.key.key &&
+            limit == locator_by_id.max_body_bytes {
             return Ok(None)
           }
           return Err("foreign locator")

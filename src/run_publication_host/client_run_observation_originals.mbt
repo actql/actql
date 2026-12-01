@@ -563,7 +563,11 @@ fn portable_run_observation_codec(
     },
     plan_view_input: wire => {
       client_run_observation_plan_view_payload(
-        wire, max_bytes, max_nodes, max_depth, Encoding,
+        wire,
+        max_bytes,
+        max_nodes,
+        max_depth,
+        Encoding,
       )
     },
     write_limit: (_, _) => Ok(max_bytes),

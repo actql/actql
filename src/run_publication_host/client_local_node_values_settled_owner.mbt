@@ -34,7 +34,8 @@ pub fn[E] read_client_local_node_values_settled_owner(
     return Err(custody_lost)
   }
   let claimed_revision = step.before.revision + 1L
-  let already_stopped = match client_run_state_storage_retained_control(current) {
+  let already_stopped = match
+    client_run_state_storage_retained_control(current) {
     Ok(value) => value == Some((run.revision, true))
     Err(_) => return Err(custody_lost)
   }
@@ -43,9 +44,7 @@ pub fn[E] read_client_local_node_values_settled_owner(
     return Err(custody_lost)
   }
   let (target, body) = client_local_node_values_execution_owner_row(receipt)
-  guard target.key == run.key else {
-    return Err(custody_lost)
-  }
+  guard target.key == run.key else { return Err(custody_lost) }
   match read(target.namespace_name, target.key, body.length().to_int64()) {
     Ok(Some(row)) if row.key == target.key &&
       row.revision == 0L &&

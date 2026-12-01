@@ -133,8 +133,12 @@ pub fn client_stage_node_values_sdk_failure(
   read : ClientNodeSubmissionPhysicalRead,
   stage : ClientNodeDeliveryStageRows,
   current : () -> Bool,
-) -> Result[@client_local_run.LocalSDKDeliveryTerminal, @client_local_run.LocalSDKDeliveryTerminalIssue[Int]] {
-  let observation : @publication.DeliverySinkFailureObservation = match disposition {
+) -> Result[
+  @client_local_run.LocalSDKDeliveryTerminal,
+  @client_local_run.LocalSDKDeliveryTerminalIssue[Int],
+] {
+  let observation : @publication.DeliverySinkFailureObservation = match
+    disposition {
     0 if confirmed == 0 && possible_tail is None => NoOffer
     1 if confirmed == 0 && possible_tail is None => OfferNotInvoked
     2 => InvokedOfferFailed(confirmed, possible_tail)
@@ -142,9 +146,19 @@ pub fn client_stage_node_values_sdk_failure(
   }
   let (terminal, rows) = match
     @client_local_run.prepare_local_node_values_sdk_failure(
-      delivery, payload, cancelled, observation, observed_at,
-      (namespace_name, key, extent) =>
-        client_node_submission_read_point(read, namespace_name, key, extent.to_int64()),
+      delivery,
+      payload,
+      cancelled,
+      observation,
+      observed_at,
+      (namespace_name, key, extent) => {
+        client_node_submission_read_point(
+          read,
+          namespace_name,
+          key,
+          extent.to_int64(),
+        )
+      },
       () => if current() { Ok(()) } else { Err(1) },
       2,
     ) {
@@ -163,9 +177,16 @@ pub fn client_observe_node_values_sdk_failure(
   current : () -> Bool,
 ) -> Result[Unit, @client_local_run.LocalSDKDeliveryTerminalIssue[Int]] {
   @client_local_run.observe_local_node_values_sdk_failure(
-    delivery, terminal,
-    (namespace_name, key, extent) =>
-      client_node_submission_read_point(read, namespace_name, key, extent.to_int64()),
+    delivery,
+    terminal,
+    (namespace_name, key, extent) => {
+      client_node_submission_read_point(
+        read,
+        namespace_name,
+        key,
+        extent.to_int64(),
+      )
+    },
     () => if current() { Ok(()) } else { Err(1) },
     2,
   )

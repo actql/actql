@@ -19,7 +19,8 @@ pub fn prepare_client_run_state_storage_update(
   state_wire : String,
   fund : (Int64, Int64) -> Bool,
   settle? : ((ClientSavedSubmissionSnapshot) -> Result[
-    ClientLocalNodeValuesSettledOwner, ClientSavedRunStateUpdateIssue,
+    ClientLocalNodeValuesSettledOwner,
+    ClientSavedRunStateUpdateIssue,
   ])? = None,
   project_control? : Bool = false,
 ) -> Result[ClientRunStateStorageUpdate?, ClientSavedRunStateUpdateIssue] {
@@ -57,26 +58,25 @@ pub fn prepare_client_run_state_storage_update(
     return Err(Encoding(CapacityExceeded))
   }
   let state_wire = if project_control {
-    guard run.revision <= 2147483647L else {
-      return Err(RevisionExhausted)
-    }
+    guard run.revision <= 2147483647L else { return Err(RevisionExhausted) }
     let confirmed = match client_run_state_storage_retained_control(current) {
       Ok(Some((revision, stopped))) if revision <= run.revision => stopped
       Ok(None) => false
       Ok(Some(_)) => return Err(OriginalUnavailable)
       Err(issue) => return Err(issue)
     }
-    match @publication.run_state_wire_with_control(
-      state_wire,
-      run.revision.to_int(),
-      original.cancellation_head is Some(_),
-      false,
-      false,
-      confirmed,
-      65536,
-      8192,
-      64,
-    ) {
+    match
+      @publication.run_state_wire_with_control(
+        state_wire,
+        run.revision.to_int(),
+        original.cancellation_head is Some(_),
+        false,
+        false,
+        confirmed,
+        65536,
+        8192,
+        64,
+      ) {
       Ok(wire) => wire
       Err(issue) => return Err(Observation(issue))
     }
@@ -100,10 +100,16 @@ fn client_run_state_storage_retained_control(
 ) -> Result[(Int64, Bool)?, ClientSavedRunStateUpdateIssue] {
   guard current.state_original is Some(retained) else { return Ok(None) }
   guard retained.resolve() is Ok(state) &&
-    @publication.run_definition_run_id(retained.definition) is Ok(run_id)
-    else { return Err(OriginalUnavailable) }
+    @publication.run_definition_run_id(retained.definition) is Ok(run_id) else {
+    return Err(OriginalUnavailable)
+  }
   @publication.prepare_run_state_observation(
-    state.state_wire(), run_id, 0L, 65536, 8192, 64,
+    state.state_wire(),
+    run_id,
+    0L,
+    65536,
+    8192,
+    64,
   )
   .map(observation => observation.control_revision_and_stop())
   .map_err(issue => Observation(issue))

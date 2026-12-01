@@ -16,8 +16,7 @@ pub fn client_program_issue_program_initial_retention(
   @publication.PublicationContract,
   @client_local_host.ClientClosedValuesPreparationIssue,
 ] {
-  let (available_until, delete_by, extension_ceiling_at, metadata_delete_by) =
-    clock.bounds()
+  let (available_until, delete_by, extension_ceiling_at, metadata_delete_by) = clock.bounds()
   @client_local_host.issue_program_initial_retention(
     owner, prepared, request, retention_contract_cid, effective_data_policy_cid,
     available_until, delete_by, extension_ceiling_at, metadata_retention_policy_cid,
@@ -309,15 +308,20 @@ pub fn client_program_issue_node_values_installed_retention(
   max_bytes : Int,
   max_nodes : Int,
   max_depth : Int,
-) -> Result[@publication.PublicationContract, @client_local_host.ClientClosedValuesPreparationIssue] {
+) -> Result[
+  @publication.PublicationContract,
+  @client_local_host.ClientClosedValuesPreparationIssue,
+] {
   guard @publication_host.client_local_node_values_retention_parameters(
-      original,
-      created_at,
-    ) is Some((retention, policy, metadata, clock, available, deletion, metadata_delete)) else {
+      original, created_at,
+    )
+    is Some(
+      (retention, policy, metadata, clock, available, deletion, metadata_delete)
+    ) else {
     return Err(Policy)
   }
   @client_local_host.issue_program_initial_retention(
-    owner, prepared, request, retention, policy, available, deletion, deletion,
-    metadata, metadata_delete, clock, max_bytes, max_nodes, max_depth,
+    owner, prepared, request, retention, policy, available, deletion, deletion, metadata,
+    metadata_delete, clock, max_bytes, max_nodes, max_depth,
   )
 }

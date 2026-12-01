@@ -9,23 +9,25 @@ test "canonical Publication selection fences the admitted installation and origi
     initialization_fixture_body(),
   ).unwrap()
   let authority = "sha256:" + "a".repeat(64)
-  let request_for = target => @publication.seal_publication_contract(
-    "publication_request",
-    "{\"namespace_id\":\"local\",\"authority_scope_cid\":\"" +
-    authority +
-    "\",\"run_definition_cid\":\"" +
-    authority +
-    "\",\"inventory\":[{\"result_definition_cid\":\"" +
-    authority +
-    "\",\"result_name\":\"answer\"}],\"publication_policy_cid\":\"" +
-    authority +
-    "\",\"publication_target_cid\":\"" +
-    target +
-    "\",\"requested_at\":\"2026-09-18T00:00:00.000Z\",\"version\":\"actql-publication-request/0.1\"}",
-    4096,
-    64,
-    8,
-  ).unwrap()
+  let request_for = target => {
+    @publication.seal_publication_contract(
+      "publication_request",
+      "{\"namespace_id\":\"local\",\"authority_scope_cid\":\"" +
+      authority +
+      "\",\"run_definition_cid\":\"" +
+      authority +
+      "\",\"inventory\":[{\"result_definition_cid\":\"" +
+      authority +
+      "\",\"result_name\":\"answer\"}],\"publication_policy_cid\":\"" +
+      authority +
+      "\",\"publication_target_cid\":\"" +
+      target +
+      "\",\"requested_at\":\"2026-09-18T00:00:00.000Z\",\"version\":\"actql-publication-request/0.1\"}",
+      4096,
+      64,
+      8,
+    ).unwrap()
+  }
   let request = request_for(authority)
   let request_cid = @publication.publication_contract_identity(request)
   let location : ClientLocalPublicationStorePhysical = {

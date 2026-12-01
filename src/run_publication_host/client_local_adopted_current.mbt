@@ -46,7 +46,8 @@ fn client_local_original_adoption(
   generation : (UInt64, UInt64),
 ) -> Bool {
   let point = client_local_journal_adoption_point()
-  if row.key != point.key.key || row.revision != 0L ||
+  if row.key != point.key.key ||
+    row.revision != 0L ||
     row.body.length().to_int64() > point.max_body_bytes {
     return false
   }

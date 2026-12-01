@@ -22,8 +22,15 @@ pub fn client_read_node_values_saved_original(
   Int,
 ] {
   read_node_values_saved_original(
-    namespace_id, authority_scope_cid, definition_cid, selected_policy,
-    physical_read, fund_submission, fund_run, current, None,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    selected_policy,
+    physical_read,
+    fund_submission,
+    fund_run,
+    current,
+    None,
   ).map(value => {
     let (snapshot, policy, observation) = @publication_host.client_local_node_values_saved_originals(
       value,
@@ -47,8 +54,15 @@ pub fn client_read_node_values_attach_original(
   current : () -> Bool,
 ) -> Result[(@publication.PublicationContract, Double, Double), Int] {
   read_node_values_saved_original(
-    namespace_id, authority_scope_cid, definition_cid, selected_policy,
-    physical_read, fund_submission, fund_run, current, Some(3),
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    selected_policy,
+    physical_read,
+    fund_submission,
+    fund_run,
+    current,
+    Some(3),
   ).bind(value => {
     let (snapshot, _, _) = @publication_host.client_local_node_values_saved_originals(
       value,

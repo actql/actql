@@ -310,7 +310,11 @@ pub fn confirm_payload_writing(
     @payload.ReconciliationObserved(durable)
   }
   let committed = @payload.acknowledge_publication_payload_transition(
-    transition, store, material, revision.to_int64(), acknowledgement,
+    transition,
+    store,
+    material,
+    revision.to_int64(),
+    acknowledgement,
   )
   match committed {
     Err(_) => -32

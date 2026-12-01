@@ -9,7 +9,10 @@ fn node_values_observed_payload_allocation(
   value : ClientNodeValuesResultPayload,
   revision : Int,
   body : Bytes,
-) -> Result[@payload.PublicationPayloadAllocationObservation, @payload.PublicationPayloadIssue] {
+) -> Result[
+  @payload.PublicationPayloadAllocationObservation,
+  @payload.PublicationPayloadIssue,
+] {
   @payload.admit_observed_publication_payload_allocation(
     value.request,
     @payload.publication_payload_request_store_authority(value.request),
@@ -32,7 +35,10 @@ pub fn client_prepare_node_values_payload_allocation(
   previous_body : Bytes?,
   identity_words : Array[Double],
   stage : (String, String, String, Int, Bytes) -> Bool,
-) -> Result[ClientNodeValuesPayloadAllocationWrite, ClientNodeValuesResultPayloadIssue] {
+) -> Result[
+  ClientNodeValuesPayloadAllocationWrite,
+  ClientNodeValuesResultPayloadIssue,
+] {
   guard node_values_payload_row_current(value, record_revision, record_body) else {
     return Err(ForeignOriginal)
   }
@@ -42,8 +48,10 @@ pub fn client_prepare_node_values_payload_allocation(
         value.record,
         None,
       )
-    Some(previous_body) if previous_revision >= 0 && identity_words.length() == 4 => {
-      guard node_local_journal_identity(identity_words, 0) is Some((device, inode)) else {
+    Some(previous_body) if previous_revision >= 0 &&
+      identity_words.length() == 4 => {
+      guard node_local_journal_identity(identity_words, 0)
+        is Some((device, inode)) else {
         return Err(ForeignOriginal)
       }
       let before = match
@@ -87,16 +95,29 @@ pub fn client_confirm_node_values_payload_allocation(
   revision : Int,
   body : Bytes,
 ) -> Result[Unit, ClientNodeValuesResultPayloadIssue] {
-  let observed = match node_values_observed_payload_allocation(plan.original, revision, body) {
+  let observed = match
+    node_values_observed_payload_allocation(plan.original, revision, body) {
     Ok(observed) => observed
     Err(issue) => return Err(Record(issue))
   }
-  match @payload.confirm_observed_publication_payload_allocation_write(plan.write, observed) {
+  match
+    @payload.confirm_observed_publication_payload_allocation_write(
+      plan.write,
+      observed,
+    ) {
     Err(issue) => Err(Record(issue))
     Ok(_) => {
-      let allocation = @payload.publication_payload_allocation_write_value(plan.write)
-      if @payload.publication_payload_allocation_ownership(allocation) is Some(_) {
-        plan.original.allocation_owner = Some((revision, @payload.publication_payload_allocation_write_body(plan.write)))
+      let allocation = @payload.publication_payload_allocation_write_value(
+        plan.write,
+      )
+      if @payload.publication_payload_allocation_ownership(allocation)
+        is Some(_) {
+        plan.original.allocation_owner = Some(
+          (
+            revision,
+            @payload.publication_payload_allocation_write_body(plan.write),
+          ),
+        )
       }
       Ok(())
     }

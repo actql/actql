@@ -11,7 +11,9 @@ pub fn[E] confirm_client_node_submission_preparing(
   if !client_node_submission_preparing_matches_reference(value, reference) {
     return Err(custody_lost)
   }
-  let request_id = client_submission_reference_record_request_id(value.reference)
+  let request_id = client_submission_reference_record_request_id(
+    value.reference,
+  )
   let (authority_key, issued_key, usage_key) = client_node_submission_preparing_points()
   let (authority_bound, issued_bound, usage_bound) = client_node_submission_preparing_point_bounds(
     value.max_records,
@@ -32,7 +34,11 @@ pub fn[E] confirm_client_node_submission_preparing(
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  if !client_node_submission_epoch_floor_acknowledged(value.authority, value.next_authority, authority) {
+  if !client_node_submission_epoch_floor_acknowledged(
+      value.authority,
+      value.next_authority,
+      authority,
+    ) {
     return Err(custody_lost)
   }
   let retained = match

@@ -66,8 +66,13 @@ pub fn[E] read_client_saved_run_reference(
   confirm_original_locator? : Bool = false,
 ) -> Result[ClientSavedSubmissionSnapshot, E] {
   read_client_saved_run_reference_for_original(
-    namespace_id, authority_scope_cid, definition_cid, read,
-    (_, row) => validate_run(row), custody_lost, read_task_slots~,
+    namespace_id,
+    authority_scope_cid,
+    definition_cid,
+    read,
+    (_, row) => validate_run(row),
+    custody_lost,
+    read_task_slots~,
     confirm_original_locator~,
   )
 }

@@ -275,7 +275,8 @@ fn reserve_buffer_with_framing(
   if wire_bytes < 0 ||
     framing_bytes < 0 ||
     framing_bytes > 128 ||
-    wire_bytes.to_int64() > pool.max_wire_bytes.to_int64() + framing_bytes.to_int64() ||
+    wire_bytes.to_int64() >
+    pool.max_wire_bytes.to_int64() + framing_bytes.to_int64() ||
     physical_copy_bytes < 0L ||
     physical_copy_bytes > 9223372036854775807L - 2L * wire_bytes.to_int64() {
     return Err(InvalidLimits)
@@ -362,7 +363,10 @@ pub fn reserve_output_buffer(
   cleanup : () -> Bool,
   framing_bytes? : Int = 0,
 ) -> Result[BufferSlot, BufferIssue] {
-  match reserve_buffer_with_framing(pool, max_wire_bytes, physical_copy_bytes, cleanup, framing_bytes) {
+  match
+    reserve_buffer_with_framing(
+      pool, max_wire_bytes, physical_copy_bytes, cleanup, framing_bytes,
+    ) {
     Err(issue) => Err(issue)
     Ok(slot) => {
       slot.output_only = true

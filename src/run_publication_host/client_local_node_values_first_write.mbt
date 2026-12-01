@@ -86,7 +86,9 @@ pub fn[E] prepare_client_local_node_values_first_write(
       original.reference,
       original.request,
       original.definition,
-      point => read(point.key.namespace_name, point.key.key, point.max_body_bytes),
+      point => {
+        read(point.key.namespace_name, point.key.key, point.max_body_bytes)
+      },
       _ => Err(custody_lost),
     ) {
     Ok(value) => value
@@ -100,9 +102,7 @@ pub fn[E] prepare_client_local_node_values_first_write(
     return Err(ForeignRun)
   }
   let policy = match
-    bind_client_local_node_values_policy(
-      original, selected_policy, retention,
-    ) {
+    bind_client_local_node_values_policy(original, selected_policy, retention) {
     Ok(value) => value
     Err(_) => return Err(InvalidOriginal)
   }
@@ -176,7 +176,12 @@ pub fn visit_client_local_node_values_first_writes(
   write("client_run_custody", "issued", Some(issued_revision), issued_body) &&
   write("client_runs", key, None, run_body) &&
   write("client_run_reference_index", value.locator.0, None, value.locator.1) &&
-  write(value.by_id.target.namespace_name, value.by_id.target.key, None, value.by_id.body)
+  write(
+    value.by_id.target.namespace_name,
+    value.by_id.target.key,
+    None,
+    value.by_id.body,
+  )
 }
 
 ///|

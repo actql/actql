@@ -44,21 +44,31 @@ test "Node epoch keeps the original admitted floor until the validity interval c
     client_node_submission_epoch_clock_values(expired),
     (2000L, 2000L, @request_scope.Expired),
   )
-  let authority = inventory_row("authority", epoch_authority_fixture_body("1600"), revision=4L)
-  assert_true(prepare_client_node_submission_epoch_floor(external, authority) is Ok(None))
+  let authority = inventory_row(
+    "authority",
+    epoch_authority_fixture_body("1600"),
+    revision=4L,
+  )
+  assert_true(
+    prepare_client_node_submission_epoch_floor(external, authority) is Ok(None),
+  )
   assert_eq(
     prepare_client_node_submission_epoch_floor(expired, authority).unwrap(),
     Some(epoch_authority_fixture_body("2000")),
   )
   assert_true(
-    prepare_client_node_submission_epoch_floor(
-      expired, { ..authority, body: epoch_authority_fixture_body("1500") },
-    ) is Err(CustodyLost),
+    prepare_client_node_submission_epoch_floor(expired, {
+      ..authority,
+      body: epoch_authority_fixture_body("1500"),
+    })
+    is Err(CustodyLost),
   )
   assert_true(
-    prepare_client_node_submission_epoch_floor(
-      expired, { ..authority, revision: 9223372036854775807L },
-    ) is Err(Encoding),
+    prepare_client_node_submission_epoch_floor(expired, {
+      ..authority,
+      revision: 9223372036854775807L,
+    })
+    is Err(Encoding),
   )
   let foreign = admit_client_submission_epoch_token(
     original_submission_token.replace(old="2000", new="2001"),

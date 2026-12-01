@@ -5,36 +5,58 @@ test "payload transition distinguishes returned writes from exact successor obse
   let record = prepare_publication_payload_record(payload_request())
   let transition = prepare_publication_payload_reserved(record).unwrap()
   let durable = persistence_observation(transition)
-  for (owner, key, revision) in [
-    (payload_cid("a"), material, 1L),
-    (store, payload_cid("a"), 1L),
-    (store, material, 0L),
-    (store, material, 2L),
-  ] {
+  for
+    (owner, key, revision) in [
+      (payload_cid("a"), material, 1L),
+      (store, payload_cid("a"), 1L),
+      (store, material, 0L),
+      (store, material, 2L),
+    ] {
     assert_true(
       acknowledge_publication_payload_transition(
-        transition, owner, key, revision, WriteReturned,
-      ) is Err(StateCollision),
+        transition,
+        owner,
+        key,
+        revision,
+        WriteReturned,
+      )
+      is Err(StateCollision),
     )
   }
   assert_true(
     acknowledge_publication_payload_transition(
-      transition, store, material, 1L, ConfirmedSuccessorObserved(durable),
-    ) is Err(StateCollision),
+      transition,
+      store,
+      material,
+      1L,
+      ConfirmedSuccessorObserved(durable),
+    )
+    is Err(StateCollision),
   )
   assert_eq(publication_payload_record_revision(record), 0)
   let adopted = acknowledge_publication_payload_transition(
-    transition, store, material, 1L, WriteReturned,
+    transition,
+    store,
+    material,
+    1L,
+    WriteReturned,
   ).unwrap()
   assert_true(physical_equal(adopted, record))
   assert_true(
     acknowledge_publication_payload_transition(
-      transition, store, material, 1L, ExactWriteSuccessorObserved,
-    ) is Err(StateCollision),
+      transition,
+      store,
+      material,
+      1L,
+      ExactWriteSuccessorObserved,
+    )
+    is Err(StateCollision),
   )
-  for acknowledgement in [
-    ReconciliationObserved(durable), ConfirmedSuccessorObserved(durable),
-  ] {
+  for
+    acknowledgement in [
+      ReconciliationObserved(durable),
+      ConfirmedSuccessorObserved(durable),
+    ] {
     let confirmed = acknowledge_publication_payload_transition(
       transition, store, material, 1L, acknowledgement,
     ).unwrap()
@@ -46,12 +68,21 @@ test "payload transition distinguishes returned writes from exact successor obse
   let successor = persistence_observation(next)
   assert_true(
     acknowledge_publication_payload_transition(
-      next, store, material, 2L, ReconciliationObserved(durable),
-    ) is Err(StateCollision),
+      next,
+      store,
+      material,
+      2L,
+      ReconciliationObserved(durable),
+    )
+    is Err(StateCollision),
   )
   assert_eq(publication_payload_record_revision(record), 1)
   let observed = acknowledge_publication_payload_transition(
-    next, store, material, 2L, ReconciliationObserved(successor),
+    next,
+    store,
+    material,
+    2L,
+    ReconciliationObserved(successor),
   ).unwrap()
   assert_true(physical_equal(observed, record))
   assert_eq(publication_payload_record_revision(record), 2)
@@ -59,7 +90,11 @@ test "payload transition distinguishes returned writes from exact successor obse
 
   let reclaimed = prepare_publication_payload_reclaiming(record).unwrap()
   let adopted = acknowledge_publication_payload_transition(
-    reclaimed, store, material, 3L, ExactWriteSuccessorObserved,
+    reclaimed,
+    store,
+    material,
+    3L,
+    ExactWriteSuccessorObserved,
   ).unwrap()
   assert_true(physical_equal(adopted, record))
   assert_eq(publication_payload_record_state(record), Reclaiming)

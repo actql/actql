@@ -11,7 +11,8 @@ fn node_values_payload_row_current(
   body : Bytes,
 ) -> Bool {
   guard revision == @payload.publication_payload_record_revision(value.record) &&
-    @payload.publication_payload_record_durable_json(value.record) is Ok(expected) else {
+    @payload.publication_payload_record_durable_json(value.record)
+    is Ok(expected) else {
     return false
   }
   body == @utf8.encode(expected)
@@ -35,7 +36,10 @@ pub fn client_prepare_node_values_payload_record_write(
   sealed_bytes : Int,
   sealed_digest : String,
   stage : (Int, Bytes) -> Bool,
-) -> Result[ClientNodeValuesResultPayloadWrite, ClientNodeValuesResultPayloadIssue] {
+) -> Result[
+  ClientNodeValuesResultPayloadWrite,
+  ClientNodeValuesResultPayloadIssue,
+] {
   guard node_values_payload_row_current(value, revision, body) else {
     return Err(ForeignOriginal)
   }
@@ -53,9 +57,11 @@ pub fn client_prepare_node_values_payload_record_write(
     "own" => {
       guard allocation_body is Some(allocation_body) &&
         value.allocation_owner is Some((retained_revision, retained_body)) &&
-        allocation_revision == retained_revision && allocation_body == retained_body &&
+        allocation_revision == retained_revision &&
+        allocation_body == retained_body &&
         physical_words.length() == 8 &&
-        node_local_journal_identity(physical_words, 0) is Some((area_device, area_inode)) &&
+        node_local_journal_identity(physical_words, 0)
+        is Some((area_device, area_inode)) &&
         node_local_journal_identity(physical_words, 4) is Some((device, inode)) &&
         @payload.admit_observed_publication_payload_allocation(
           value.request,
@@ -64,20 +70,32 @@ pub fn client_prepare_node_values_payload_record_write(
           @payload.publication_payload_material_identity(value.request),
           allocation_revision.to_int64(),
           allocation_body,
-        ) is Ok(_) &&
-        @payload.admit_publication_payload_allocation(value.request, allocation_body) is Ok(original) &&
-        @payload.publication_payload_allocation_ownership(original) is Some(area) &&
-        area.device == area_device && area.inode == area_inode else {
+        )
+        is Ok(_) &&
+        @payload.admit_publication_payload_allocation(
+          value.request,
+          allocation_body,
+        )
+        is Ok(original) &&
+        @payload.publication_payload_allocation_ownership(original)
+        is Some(area) &&
+        area.device == area_device &&
+        area.inode == area_inode else {
         return Err(ForeignOriginal)
       }
-      @payload.prepare_publication_payload_owned(value.record, { device, inode, })
+      @payload.prepare_publication_payload_owned(value.record, {
+        device,
+        inode,
+      })
     }
     "seal" => {
       guard value.replay is Finished &&
         physical_words.length() == 4 &&
         node_local_journal_identity(physical_words, 0) is Some((device, inode)) &&
-        value.output.content_cid() is Ok(digest) && digest == sealed_digest &&
-        sealed_bytes.to_int64() == @payload.publication_payload_request_max_bytes(value.request) else {
+        value.output.content_cid() is Ok(digest) &&
+        digest == sealed_digest &&
+        sealed_bytes.to_int64() ==
+        @payload.publication_payload_request_max_bytes(value.request) else {
         return Err(ForeignOriginal)
       }
       @payload.prepare_publication_payload_sealed(
@@ -92,7 +110,8 @@ pub fn client_prepare_node_values_payload_record_write(
     Ok(value) => value
     Err(issue) => return Err(Record(issue))
   }
-  let successor = match @payload.publication_payload_transition_durable_json(transition) {
+  let successor = match
+    @payload.publication_payload_transition_durable_json(transition) {
     Ok(wire) => @utf8.encode(wire)
     Err(issue) => return Err(Record(issue))
   }
@@ -116,18 +135,36 @@ pub fn client_confirm_node_values_payload_record_write(
     Ok(value) => value
     Err(issue) => return Err(Record(issue))
   }
-  let authority = @payload.publication_payload_request_store_authority(original.request)
-  let material = @payload.publication_payload_material_identity(original.request)
-  let expected = @payload.publication_payload_transition_expected_revision(plan.transition)
+  let authority = @payload.publication_payload_request_store_authority(
+    original.request,
+  )
+  let material = @payload.publication_payload_material_identity(
+    original.request,
+  )
+  let expected = @payload.publication_payload_transition_expected_revision(
+    plan.transition,
+  )
   let current = @payload.publication_payload_record_revision(original.record)
   if current == expected {
     @payload.commit_observed_publication_payload_transition(
-      plan.transition, authority, material, revision.to_int64(), retained,
-    ).map(_ => ()).map_err(issue => Record(issue))
+      plan.transition,
+      authority,
+      material,
+      revision.to_int64(),
+      retained,
+    )
+    .map(_ => ())
+    .map_err(issue => Record(issue))
   } else if current == revision && current == expected + 1 {
     @payload.confirm_committed_publication_payload_transition(
-      plan.transition, authority, material, revision.to_int64(), retained,
-    ).map(_ => ()).map_err(issue => Record(issue))
+      plan.transition,
+      authority,
+      material,
+      revision.to_int64(),
+      retained,
+    )
+    .map(_ => ())
+    .map_err(issue => Record(issue))
   } else {
     Err(ForeignOriginal)
   }
@@ -146,7 +183,11 @@ fn node_values_payload_capacity_word(
     low,
     high,
   })
-  if value <= 9223372036854775807UL { Some(value.reinterpret_as_int64()) } else { None }
+  if value <= 9223372036854775807UL {
+    Some(value.reinterpret_as_int64())
+  } else {
+    None
+  }
 }
 
 ///|
@@ -191,10 +232,14 @@ pub fn client_visit_node_values_payload_reservation(
     return Err(Record(InvalidTransition))
   }
   let successor : Array[Double] = []
-  for value in [
-    requested, namespace_bytes + requested, namespace_objects + 1L,
-    namespace_count + 1L, store_count + 1L,
-  ] {
+  for
+    value in [
+      requested,
+      namespace_bytes + requested,
+      namespace_objects + 1L,
+      namespace_count + 1L,
+      store_count + 1L,
+    ] {
     let word = @publication_host.client_journal_physical_split_word64(
       value.reinterpret_as_uint64(),
     )
@@ -202,16 +247,15 @@ pub fn client_visit_node_values_payload_reservation(
     successor.push(word.high.to_double())
   }
   if visit(
-    @payload.PUBLICATION_PAYLOAD_NAMESPACE,
-    @payload.publication_payload_material_identity(value.request),
-    successor,
-  ) {
+      @payload.PUBLICATION_PAYLOAD_NAMESPACE,
+      @payload.publication_payload_material_identity(value.request),
+      successor,
+    ) {
     Ok(())
   } else {
     Err(ForeignOriginal)
   }
 }
-
 
 ///|
 #export_name("clientVisitNodeValuesOwnedPayloadNames")
@@ -228,6 +272,8 @@ pub fn client_visit_node_values_owned_payload_names(
     visit(
       @payload.publication_payload_staging_name(value.request),
       @payload.publication_payload_object_name(value.request),
-    ) else { return Err(ForeignOriginal) }
+    ) else {
+    return Err(ForeignOriginal)
+  }
   Ok(())
 }

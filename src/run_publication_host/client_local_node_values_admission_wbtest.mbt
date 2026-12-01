@@ -39,9 +39,14 @@ test "Node first Values admission retains the original Preparing and clock" {
     intent,
   ).unwrap()
   let original_wire = @utf8.decode(body)
-  let fields = original_wire.unsafe_substring(start=1, end=original_wire.length())
+  let fields = original_wire.unsafe_substring(
+    start=1,
+    end=original_wire.length(),
+  )
   let changed_shape = @utf8.encode("{\"accepted_at\":1200," + fields)
-  assert_true(decode_client_submitted_journal_row(changed_shape) is Err(CustodyLost))
+  assert_true(
+    decode_client_submitted_journal_row(changed_shape) is Err(CustodyLost),
+  )
   let preparing : ClientJournalPhysicalRow = { key, revision: 3L, body, }
   let bounds = []
   fn fund(stage) {

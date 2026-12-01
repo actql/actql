@@ -92,7 +92,8 @@ test "Node Preparing keeps the admitted clock floor and visits one guarded appen
   assert_eq(
     accepted,
     client_submitted_intent_journal_row_body(
-      client_submission_reference_record_wire(original.reference), original.intent,
+      client_submission_reference_record_wire(original.reference),
+      original.intent,
     ).unwrap(),
   )
   assert_eq(

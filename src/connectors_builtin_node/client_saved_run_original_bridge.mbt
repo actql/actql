@@ -47,7 +47,7 @@ pub fn client_read_journal_saved_run_original(
         if revision < 0L {
           Err(2)
         } else {
-          Ok(Some({ key: actual, revision, body }))
+          Ok(Some({ key: actual, revision, body, }))
         }
       },
       Ok(None),
@@ -55,13 +55,21 @@ pub fn client_read_journal_saved_run_original(
   }
   let snapshot = match
     @publication_host.read_client_saved_run_reference(
-      namespace_id, authority_scope_cid, definition_cid, read, inspect_run, 2,
+      namespace_id,
+      authority_scope_cid,
+      definition_cid,
+      read,
+      inspect_run,
+      2,
       confirm_original_locator=true,
     ) {
     Ok(value) => value
     Err(issue) => return Err(issue)
   }
-  match @publication_host.confirm_client_saved_submission_cancellation(snapshot, read, 2) {
+  match
+    @publication_host.confirm_client_saved_submission_cancellation(
+      snapshot, read, 2,
+    ) {
     Ok(true) => ()
     Ok(false) => return Err(2)
     Err(issue) => return Err(issue)

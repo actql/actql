@@ -156,11 +156,7 @@ fn verify_node_values_pending_start(
   )
   rows[3] = (
     "client_submitted_intents",
-    {
-      ..preparing,
-      revision: preparing.revision + 1L,
-      body: ready(0L, None),
-    },
+    { ..preparing, revision: preparing.revision + 1L, body: ready(0L, None), },
   )
   assert_true(
     select(pending, true, Some(dispatch)) is Err(Observation("foreign")),

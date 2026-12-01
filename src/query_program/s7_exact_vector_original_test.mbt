@@ -14,7 +14,9 @@ test "original W0 compat-23 rejects ARRAY operands at the checked Vector boundar
       check_limits(),
     )
     is Rejected(diagnostic) else {
-    fail("the original ordinary ARRAY operands must not acquire a typed Vector contract")
+    fail(
+      "the original ordinary ARRAY operands must not acquire a typed Vector contract",
+    )
   }
   guard @check.diagnostic_cause(diagnostic)
     is Source(SourceView(Program(Program(Pipeline(_, issue))))) else {

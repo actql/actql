@@ -837,7 +837,9 @@ pub fn acknowledge_publication_payload_transition(
       if transition.record.revision == transition.expected_revision {
         commit_publication_payload_transition(transition, true)
       } else {
-        confirm_applied_payload_transition(transition, physical_revision, durable)
+        confirm_applied_payload_transition(
+          transition, physical_revision, durable,
+        )
       }
     }
     ConfirmedSuccessorObserved(durable) =>

@@ -21,8 +21,13 @@ pub fn acquire_result_reader_evidence(
     None
   }
   let binding = validate_original_publication_payload_binding(
-    nonce, publication, payload_record, current_configuration, result,
-    binding_index, prepared_reader~,
+    nonce,
+    publication,
+    payload_record,
+    current_configuration,
+    result,
+    binding_index,
+    prepared_reader~,
   )
   if binding != 0 {
     return binding.to_int64()
@@ -53,7 +58,9 @@ pub fn acquire_result_reader_evidence(
   }
   let slot = match
     @buffers.reserve_output_buffer(
-      value.pool, READER_EVIDENCE_BYTES, physical_copy_bytes,
+      value.pool,
+      READER_EVIDENCE_BYTES,
+      physical_copy_bytes,
       () => physical_input_cleanup(physical_ticket) == 0,
     ) {
     Err(issue) => return issue_code(issue).to_int64()
@@ -65,7 +72,10 @@ pub fn acquire_result_reader_evidence(
   let output : FixedArray[Byte] = FixedArray::make(READER_EVIDENCE_BYTES, 0)
   let wire = output.unsafe_reinterpret_as_bytes()
   let copied = physical_input_copy(
-    physical_ticket, 0, journal_bytes_offset(wire), READER_EVIDENCE_BYTES,
+    physical_ticket,
+    0,
+    journal_bytes_offset(wire),
+    READER_EVIDENCE_BYTES,
   )
   let reserved = handle.to_int64() << 32
   if copied != READER_EVIDENCE_BYTES {
@@ -76,13 +86,19 @@ pub fn acquire_result_reader_evidence(
     return reserved | (-settled).to_int64()
   }
   let code = validate_original_payload_record_snapshot(
-    nonce, payload_record, handle, current_configuration, same_reader_census=false,
+    nonce,
+    payload_record,
+    handle,
+    current_configuration,
+    same_reader_census=false,
     prepared_reader=serial,
   )
   let outcome = if code != 0 {
     code
   } else {
-    bind_result_reader_evidence(value, record, payload_record, current_configuration)
+    bind_result_reader_evidence(
+      value, record, payload_record, current_configuration,
+    )
   }
   // High word owns the original buffer, bit 31 records immutable transfer,
   // and the remaining bits carry the magnitude of the typed status.
