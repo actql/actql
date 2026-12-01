@@ -70,6 +70,50 @@ pub(all) enum ClientJournalPhysicalBodyBatchResult[E] {
   BodyRows(Array[Result[ClientJournalPhysicalRow?, E]])
   ResponseTooSmall(Int64)
   ExactRowsChanged
+  BodyWindowUnfunded
+}
+
+///|
+/// A prepaid transfer may lend each body as part of its first point
+/// observation. The provider must also have room in the original Read.
+pub(all) enum ClientJournalPhysicalBodyTransfer {
+  ObserveBodyGeometry
+  PrepaidBodyWindow
+}
+
+///|
+/// Select a prepaid pair only when the complete upper bound fits. A
+/// provider can decline prepayment before observing any target if the
+/// remaining physical Read budget is smaller.
+pub fn[E] read_client_journal_physical_body_window(
+  batch : ClientJournalPhysicalBodyBatch,
+  read : (ClientJournalPhysicalBodyBatch, ClientJournalPhysicalBodyTransfer) -> Result[
+    ClientJournalPhysicalBodyBatchResult[E],
+    E,
+  ],
+) -> Result[ClientJournalPhysicalBodyBatchResult[E], E] {
+  if batch.exact.is_empty() && batch.targets is [first, second] {
+    let first_bytes = first.max_body_bytes
+    let second_bytes = second.max_body_bytes
+    let key_bytes = @utf8.encode(first.key.key).length().to_int64() +
+      @utf8.encode(second.key.key).length().to_int64()
+    if first_bytes >= 0L &&
+      second_bytes >= 0L &&
+      second_bytes <= 9223372036854775807L - first_bytes &&
+      client_journal_physical_body_response_extent(
+        2,
+        key_bytes,
+        first_bytes + second_bytes,
+      )
+      is Some(required) &&
+      required <= batch.max_response_bytes {
+      match read(batch, PrepaidBodyWindow) {
+        Ok(BodyWindowUnfunded) => ()
+        observed => return observed
+      }
+    }
+  }
+  read(batch, ObserveBodyGeometry)
 }
 
 ///|

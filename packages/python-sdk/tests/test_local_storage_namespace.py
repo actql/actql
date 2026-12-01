@@ -10,7 +10,7 @@ from actql_sdk._local_storage import (
     ByteFence, ByteWrite, LocalByteStore, LocalStorageError, StoredBytes,
     LocalRunDefinitionConflict, LocalStorageCommitUnknown, _DurableStoreLimits, _RUN_DEFINITION_OWNER, _TASK_MATERIAL_COUNT,
 )
-from actql_sdk._local_storage_physical import _SQLiteByteDatabase
+from actql_sdk._local_storage_physical import _PhysicalBodyWindowUnfunded, _SQLiteByteDatabase
 
 
 class LocalStorageNamespaceTests(unittest.TestCase):
@@ -100,6 +100,70 @@ class LocalStorageNamespaceTests(unittest.TestCase):
                     physical.finish_read()
                 self.assertEqual(store.read(keys[0]), StoredBytes(0, b'\x00'))
                 self.assertEqual(store.read(keys[1]), StoredBytes(0, b'\x00\x00'))
+
+    def test_funded_body_pair_uses_one_point_lookup_per_row(self):
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'publication.sqlite'
+            with LocalByteStore(path, ordinary=True, max_records=4,
+                                max_record_bytes=128, max_payload_bytes=512) as store:
+                first = store.namespaced_key('probe', 'first')
+                second = store.namespaced_key('probe', 'second')
+                self.assertEqual(store.compare_exchange_many((
+                    ByteWrite(first, None, b'abc'), ByteWrite(second, None, b'de'),
+                )), (0, 0))
+                targets = ((first, 9, 5), (second, 8, 6))
+                capacity = 108
+                physical = store._physical
+                connection = store._connection
+
+                def observe(targets, capacity, body_capacity, *, prepaid=False):
+                    statements = []
+                    physical.begin_read()
+                    connection.set_trace_callback(statements.append)
+                    try:
+                        rows = physical.read_body_batch(
+                            (), targets, capacity, body_capacity=body_capacity, prepaid=prepaid)
+                    finally:
+                        connection.set_trace_callback(None)
+                        physical.finish_read()
+                    statement, = statements
+                    plan = [row[-1] for row in connection.execute('EXPLAIN QUERY PLAN ' + statement)]
+                    searches = [part.split()[1] for part in plan if part.startswith('SEARCH ')
+                                and part.split()[1] in ('stored', 'original')]
+                    return rows, searches
+
+                originals = [(0, 1, 0, 3, 96, b'abc'), (1, 1, 0, 2, 96, b'de')]
+                self.assertEqual(observe(targets, capacity, 17, prepaid=True), (originals, ['stored']))
+
+                statements = []
+                physical.begin_read()
+                connection.set_trace_callback(statements.append)
+                try:
+                    for response, copy in ((capacity - 1, 17), (capacity, 16)):
+                        with self.assertRaises(_PhysicalBodyWindowUnfunded):
+                            physical.read_body_batch(
+                                (), targets, response, body_capacity=copy, prepaid=True)
+                finally:
+                    connection.set_trace_callback(None)
+                    physical.finish_read()
+                self.assertEqual(statements, [])
+
+                for response, copy in ((capacity - 1, 17), (capacity, 16)):
+                    self.assertEqual(observe(targets, response, copy), (originals, ['stored', 'original']))
+                self.assertEqual(observe(targets, 95, 17)[0], [
+                    (0, 1, 0, 3, 96, None), (1, 1, 0, 2, 96, None),
+                ])
+                self.assertEqual(observe(((first, 2, 5), targets[1]), capacity, 17, prepaid=True),
+                                 ([(0, 3, None, None, 48, None)], ['stored']))
+                self.assertEqual(observe(((store.namespaced_key('probe', 'absent'), 0, 6), targets[1]),
+                                         capacity, 17, prepaid=True),
+                                 ([(0, 0, None, None, 88, None), (1, 1, 0, 2, 88, b'de')], ['stored']))
+
+                connection.execute('PRAGMA ignore_check_constraints = ON')
+                connection.execute("UPDATE main.actql_records SET revision = -1 WHERE record_key = 'first'")
+                connection.execute('PRAGMA ignore_check_constraints = OFF')
+                self.assertEqual(observe(targets, capacity, 17, prepaid=True),
+                                 ([(0, 2, None, None, 48, None)], ['stored']))
 
     def test_saved_run_header_reads_only_the_exact_current_run_extent(self):
         selected = 'sha256:' + 'a' * 64

@@ -6,8 +6,7 @@ import {projectClientCheckUnavailable} from './client-check.mjs';
 import {isLoopbackHttpRequest} from './loopback-http.mjs';
 import {observeClientAuthorizationFailure} from
   './client-authentication-observation.mjs';
-import {deliverAuthorizedResult,
-  describeAuthorizedResult, inspectAuthorizedDeliveryAttempt} from './result-access.mjs';
+import type {describeAuthorizedResult, deliverAuthorizedResult} from './result-access.mjs';
 import {clientHostOperations, clientWorkspaceMatches, validCheckpointPage, validCheckpointLookup, validCheckpointReview,
   validClientAdmission, prepareClientHostRequest, validClientProfile, validCancellationAttempt, validCancellationLookup,
   validDeliveryAttemptLookup, validRequestLookup, validResolveResults,
@@ -281,7 +280,7 @@ function observationAttempt(response: ServerResponse) {
 }
 
 export function createClientHttpHandler({
-  authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, resultService, deliverResult,
+  authenticate, authorizeConnection, workspaceForPrincipal, stateService, runStateObservation, describeResult, deliverResult,
   negotiate, submit, submitIntent, submitNamedIntent, lookupSubmission, attach, lookupRequest, observeRun, observeOwners, wait, cancel, lookupCancellation,
   reconcile, deliveryAttempt, prepareSubmit, checkpoints, checkpointReview,
   resolve, cancelRequest, resources, inspectResource, peekResource,
@@ -440,8 +439,8 @@ export function createClientHttpHandler({
             maxNodes: body.maxNodes, maxDepth: body.maxDepth,
           };
           requestLifetime.bindRequest(resultRequest);
-          const answer = await describeAuthorizedResult(resultService!, resultRequest,
-            observation.signal);
+          if (describeResult === undefined) invalid('ClientOperationUnavailable');
+          const answer = await describeResult(resultRequest, observation.signal);
           if (!validResultDescription(answer, body as WireClientBodyByOperation['result-describe'], body)) {
             invalid('InvalidClientHostResultDescription');
           }
@@ -662,18 +661,7 @@ export function createClientHttpHandler({
         if (!validRunState(state)) invalid('InvalidClientHostRunState');
         sendJson(state);
       } else if (operation === 'delivery-attempt') {
-        let lookup;
-        if (deliveryAttempt === undefined) {
-          const resultRequest: Parameters<typeof inspectAuthorizedDeliveryAttempt>[1] = {
-            indexKey: body.ref!,
-            principalId: principal,
-            purpose: 'download',
-            resultName: body.resultName,
-            attemptId: body.attemptId,
-          };
-          requestLifetime.bindRequest(resultRequest);
-          lookup = await inspectAuthorizedDeliveryAttempt(resultService!, resultRequest);
-        } else lookup = await invoke(deliveryAttempt);
+        const lookup = await invoke(deliveryAttempt);
         if (!validDeliveryAttemptLookup(lookup, {
           attemptId: body.attemptId,
           runDefinitionCid: body.ref!.runDefinitionCid,
@@ -710,8 +698,8 @@ export function createClientHttpHandler({
             write: bytes => { begin(); return write(response, bytes); },
             finish: () => { begin(); return finish(response, body.format as DeliveryFormat); },
           };
-          if (deliverResult === undefined) await deliverAuthorizedResult(resultService!, resultRequest, sink, observer.signal);
-          else await deliverResult(resultRequest, sink, observer.signal);
+          if (deliverResult === undefined) invalid('ClientOperationUnavailable');
+          await deliverResult(resultRequest, sink, observer.signal);
           // The shared owner confirms sink completion before issuing and
           // persisting its receipt and succeeded record. Only their successful
           // return authorizes HTTP EOF; failure destroys the partial response.

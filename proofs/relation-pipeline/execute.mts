@@ -3,7 +3,6 @@ import { join, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import type { SpawnSyncReturns } from 'node:child_process';
-// @ts-expect-error TS7016: The bounded Session process runner is still authored in JavaScript.
 import { spawnProofCommand } from '../bounded-session/native-command.mjs';
 import { createHash } from 'node:crypto';
 import type { BinaryLike } from 'node:crypto';

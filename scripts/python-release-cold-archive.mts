@@ -9,7 +9,7 @@ import {assessPythonSavedReopenEvidence, pythonReleaseOperations, verifyRetained
   from './operation-performance-python-seeded-cold.mjs';
 import {pythonReleaseLatencyLimits, pythonReleaseLatencyProfile} from './python-release-latency-policy.mjs';
 import {releaseParityCompanions, stagePythonReleaseParity} from './python-release-parity-stage.mjs';
-import {sqliteComparisonPolicy} from './operation-performance-sample-summary.mjs';
+import {evidenceHash, sqliteComparisonPolicy} from './operation-performance-sample-summary.mjs';
 import {pythonCancellationPhaseFiles, pythonCancellationPhaseLimit, verifyPythonCancellationPhases} from './python-performance-artifact.mjs';
 import operationCases from './fixtures/python-ordinary-operation-cases.json' with {type: 'json'};
 import sqliteFormat from './local-sqlite-format.json' with {type: 'json'};
@@ -765,6 +765,37 @@ export async function collectPythonTransportDiagnostic(directory: string, source
   return {name,original};
 }
 
+export async function collectPythonSavedRunHistory(directory: string, sourceSha: string, platform: Platform, pin: string) {
+  const root = await realpath(directory);
+  const {manifest, runtime, executable, venv, sitePackages, interpreterIdentity} =
+    await admittedInstalledPython(root, sourceSha, platform, pin);
+  const output = 'diagnostic-saved-run-history';
+  const execution = spawnSync(executable, ['-I','-B',ordinaryPythonTimingScript(),'--adapter','python',
+    '--manifest',join(root,'packages/cohort/cohort.json'),'--consumer',sitePackages,'--venv',venv,'--source',sourceSha,
+    '--operation','warm-result','--mode','diagnostic','--load','isolated','--observe-saved-run-history','--output',join(root,output)],
+  {stdio:'inherit',cwd:root});
+  if (execution.error) throw execution.error;
+  assert(execution.status === 0 && execution.signal === null, 'Original Python Saved Run history failed');
+  const prefix = output + '/saved-run-history';
+  const [attempt, observation, stdout, stderr, wait] = await Promise.all([
+    readOriginal(root, output + '/history-attempt.json', maxControl),
+    readOriginal(root, output + '/history-observation.json', maxControl),
+    readOriginal(root, prefix + '.stdout', maxControl), readOriginal(root, prefix + '.stderr', maxControl, 0),
+    readOriginal(root, prefix + '.command.json', 16 * 1024 ** 2),
+  ]);
+  const environment = record(record(JSON.parse(attempt.toString('utf8'))).environment);
+  assert(environment.platform === process.platform && environment.architecture === (platform === 'linux-x64' ? 'x86_64' : 'arm64') &&
+    environment.python === interpreterIdentity.python && environment.pythonExecutableSha256 === interpreterIdentity.pythonExecutableSha256,
+  'Foreign Saved Run history interpreter or platform');
+  const report = {sourceSha, cohortSha256:manifest.sha256, environment, environmentSha256:evidenceHash(environment)};
+  const {admittedPythonSavedRunHistory} = await import('./operation-performance-python-saved-history.mjs');
+  const {historySizes} = await import('./operation-performance.mjs');
+  const {rows, receipt} = admittedPythonSavedRunHistory({python:{interpreter:executable,runtime}}, report,
+    {attempt,observation,stdout,stderr,wait});
+  assert.deepEqual(rows.map(row => row.size), historySizes, 'Missing original Saved Run history depths');
+  return {rows, receipt};
+}
+
 export async function collectPythonReleaseMeasurements(directory: string, sourceSha: string, platform: Platform,
   producerSelectionSha256: string, profileSha256: string) {
   const root = await realpath(directory);
@@ -865,6 +896,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
       const output = await collectPythonTransportDiagnostic(directory,source,platform,pin,profile);
       process.stdout.write(JSON.stringify(output) + '\n');
+    } else if (command === 'saved-run-history' && args.length === 5 &&
+        (platform === 'linux-x64' || platform === 'darwin-arm64')) {
+      const output = await collectPythonSavedRunHistory(directory,source,platform,pin);
+      process.stdout.write(JSON.stringify(output) + '\n');
     } else if (command === 'collect' && args.length === 6 && profile &&
         (platform === 'linux-x64' || platform === 'darwin-arm64')) {
       const output = await collectPythonReleaseMeasurements(directory, source, platform, pin, profile);
@@ -877,7 +912,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
           ? await sealPythonColdArchive(directory, source, platform, pin)
         : command === 'verify-pair' && args.length === 4
           ? await verifyPythonColdArchives(directory, source, pin)
-          : assert.fail('Expected preflight, stage-parity, start-controls, status-control, retained-policy, boundary, transport, freeze-controls, collect, seal or verify-pair with the original root, source and wheel selection pin');
+          : assert.fail('Expected preflight, stage-parity, start-controls, status-control, retained-policy, boundary, transport, saved-run-history, freeze-controls, collect, seal or verify-pair with the original root, source and wheel selection pin');
       process.stdout.write(JSON.stringify(output) + '\n');
     }
   } catch (error) {

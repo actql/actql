@@ -22,6 +22,13 @@ export function prepareLocalPayloadReader(native: unknown, path: string, managed
       return opened;
     });
   return Object.freeze({
+    observeGeneration(original: Parameters<ReturnType<ReturnType<typeof openLocalFileRoot>['openReader']>['observePayloadGeneration']>[0],
+      maxFileBytes: number, signal?: AbortSignal) {
+      const reader = child.start({assertCurrent, signal,
+        limits: {maxEntries: 1, maxDepth: 1, maxPathBytes: 256, maxFiles: 1, maxFileBytes, maxReadBytes: maxFileBytes}});
+      if (opened?.metadata.dev !== managed.device || opened.metadata.ino !== managed.inode) return fail();
+      return reader.observePayloadGeneration(original);
+    },
     start(original: File, {maxFileBytes, maxReadBytes, windowBytes, currentWindow}: Limits,
       accept: (chunk: Buffer) => unknown, signal?: AbortSignal) {
       if (original.name.includes('/') || !Number.isSafeInteger(windowBytes) ||

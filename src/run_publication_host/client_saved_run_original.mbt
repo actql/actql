@@ -2,28 +2,57 @@
 /// Checked data from one retained Run row. A Host still owns the Read,
 /// current authority, and admission of the installed policy and read selection.
 pub struct ClientSavedRunOriginal {
-  reference : ClientSubmissionReferenceRecord
   run : ClientRunJournalEncoding
   revision : Int64
+  evidence : ClientSavedRunPolicyEvidence
+}
+
+///|
+/// Original Run evidence bound to its physical row and signed Reference.
+pub struct ClientSavedRunPolicyEvidence {
+  reference : ClientSubmissionReferenceRecord
+  request : ClientRequestIdentity
+  definition : @publication.PublicationContract
   policy : Bytes
   observation : ClientRunObservationOriginals
 }
 
 ///|
-/// Verify the physical coordinate and signed Reference for an already decoded
-/// Run. The caller owns decoding or borrows a decoded row in the same Read.
-pub fn client_saved_run_reference_matches_row(
+/// The input is the Host's same entered, already decoded row. Observation
+/// restoration uses the Common codec or borrows its earlier exact result.
+pub fn[E] inspect_client_saved_run_policy_evidence(
   reference : ClientSubmissionReferenceRecord,
+  row : ClientJournalPhysicalRow,
   request : ClientRequestIdentity,
-  key : String,
-  revision : Int64,
-  body_bytes : Int,
-) -> Bool {
-  revision >= 0L &&
-  body_bytes > 0 &&
-  body_bytes <= CLIENT_RUN_JOURNAL_BODY_BYTES &&
-  key == client_request_scope_cid(request) &&
-  client_submission_reference_matches_request(reference, request)
+  definition : @publication.PublicationContract,
+  policy : String,
+  restore : () -> Result[ClientRunObservationOriginals, E],
+  custody_lost : E,
+) -> Result[ClientSavedRunPolicyEvidence, E] {
+  if row.revision < 0L ||
+    row.body.length() == 0 ||
+    row.body.length() > CLIENT_RUN_JOURNAL_BODY_BYTES ||
+    row.key != client_request_scope_cid(request) ||
+    !client_submission_reference_matches_request(reference, request) {
+    return Err(custody_lost)
+  }
+  restore().bind(observation => {
+    if observation.definition_cid !=
+      @publication.publication_contract_identity(definition) ||
+      (
+        observation.plan is Some(_) &&
+        observation.plan_program != Some(client_request_program_cid(request))
+      ) {
+      return Err(custody_lost)
+    }
+    Ok({
+      reference,
+      request,
+      definition,
+      policy: @utf8.encode(policy),
+      observation,
+    })
+  })
 }
 
 ///|
@@ -42,6 +71,25 @@ pub fn[E] inspect_client_saved_run_original(
   source_free? : Bool = false,
   invalid_observation? : E? = None,
 ) -> Result[ClientSavedRunOriginal, E] {
+  inspect_client_saved_run_with_wires(
+    reference, row, custody_lost, before_construction, retained_identity, source_free,
+    invalid_observation,
+  ).map(result => result.0)
+}
+
+///|
+fn[E] inspect_client_saved_run_with_wires(
+  reference : ClientSubmissionReferenceRecord,
+  row : ClientJournalPhysicalRow,
+  custody_lost : E,
+  before_construction : ((ClientRunJournalConstruction) -> Result[
+    Unit,
+    ClientJournalDecodingIssue,
+  ])?,
+  retained_identity : (ClientRequestIdentity, @publication.PublicationContract)?,
+  source_free : Bool,
+  invalid_observation : E?,
+) -> Result[(ClientSavedRunOriginal, String, String), E] {
   guard row.revision >= 0L && row.body.length() <= CLIENT_RUN_JOURNAL_BODY_BYTES else {
     return Err(custody_lost)
   }
@@ -59,14 +107,7 @@ pub fn[E] inspect_client_saved_run_original(
         before_construction~,
       )
   }
-  guard decoded is Ok((run, Some(policy), Some(observation_wire))) &&
-    client_saved_run_reference_matches_row(
-      reference,
-      run.request,
-      row.key,
-      row.revision,
-      row.body.length(),
-    ) else {
+  guard decoded is Ok((run, Some(policy), Some(observation_wire))) else {
     return Err(custody_lost)
   }
   if source_free &&
@@ -79,31 +120,41 @@ pub fn[E] inspect_client_saved_run_original(
     ) {
     return Err(custody_lost)
   }
-  guard restore_client_run_observation_originals_wire(
+  let restore = () => {
+    restore_client_run_observation_originals_wire(
       run.definition,
       observation_wire,
       CLIENT_RUN_JOURNAL_BODY_BYTES,
       8192,
       64,
       program=Some(client_request_program_cid(run.request)),
-    )
-    is Ok(observation) else {
-    return Err(invalid_observation.unwrap_or(custody_lost))
+    ).map_err(_ => invalid_observation.unwrap_or(custody_lost))
   }
-  Ok({
+  inspect_client_saved_run_policy_evidence(
     reference,
-    run,
-    revision: row.revision,
-    policy: @utf8.encode(policy),
-    observation,
+    row,
+    run.request,
+    run.definition,
+    policy,
+    restore,
+    custody_lost,
+  ).map(evidence => {
+    ({ run, revision: row.revision, evidence, }, policy, observation_wire)
   })
+}
+
+///|
+pub fn ClientSavedRunOriginal::policy_evidence(
+  self : ClientSavedRunOriginal,
+) -> ClientSavedRunPolicyEvidence {
+  self.evidence
 }
 
 ///|
 pub fn client_saved_run_originals(
   original : ClientSavedRunOriginal,
 ) -> (ClientRunJournalEncoding, Int64, ClientRunObservationOriginals) {
-  (original.run, original.revision, original.observation)
+  (original.run, original.revision, original.evidence.observation)
 }
 
 ///|
@@ -113,7 +164,7 @@ pub fn validate_client_saved_run_original_policy(
   original : ClientSavedRunOriginal,
 ) -> Result[Unit, ClientLocalRunPolicyProfileIssue] {
   validate_client_local_run_policy_original_run(
-    original.policy,
+    original.evidence.policy,
     original.run.request,
     original.run.definition,
   )
@@ -123,7 +174,7 @@ pub fn validate_client_saved_run_original_policy(
 /// Match the retained policy to the actual installed originals without a new
 /// clock observation or policy issuance.
 pub fn admit_client_saved_run_original_policy(
-  original : ClientSavedRunOriginal,
+  original : ClientSavedRunPolicyEvidence,
   profile : ClientLocalRunPolicyProfile,
   adoption_cid : String,
   read_selection_cid : String,
@@ -133,8 +184,8 @@ pub fn admit_client_saved_run_original_policy(
     original.policy,
     profile,
     original.reference,
-    original.run.request,
-    original.run.definition,
+    original.request,
+    original.definition,
     adoption_cid,
     read_selection_cid,
     admit_alternate_read_selection~,

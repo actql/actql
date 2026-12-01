@@ -119,7 +119,7 @@ type CleanupPorts<Ref, Frame extends BudgetFrame> = Readonly<{
   entries: Map<string, CleanupEntry<Ref>>;
   keyOf: (ref: Ref) => string;
   moon: CleanupMoon;
-  journal: Readonly<{
+  journal?: Readonly<{
     markPreDispatchFailure: (ref: Ref) => void;
     lookupRunDefinition: (ref: Ref, moon: CleanupMoon, control: CleanupJournalControl) => Frame | undefined;
     publishRunState: (frame: Frame, state: PublishedState, moon: CleanupMoon, control: CleanupJournalControl) => void;
@@ -229,7 +229,7 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
   function retainBudgetFailureObservation(entry: CleanupEntry<Ref>) {
     const message = publicBudgetFailureMessage(entry.primaryFailure,
       control?.executionFailureExplanation);
-    if (message === undefined || !entry.stopObserved) return;
+    if (journal === undefined || message === undefined || !entry.stopObserved) return;
     const frame = journal.lookupRunDefinition(entry.ref, moon, control);
     if (frame?.physicalCloseConfirmed !== true || frame.observedTerminalOutcome !== 'failed') return;
     const state = issueInstalledUnpublishedRunState(moon, {
@@ -360,6 +360,7 @@ export function createClientDispatchCleanup<Ref, Frame extends BudgetFrame>({ent
       }
     }
     if (entry.failureObservationPending) {
+      if (journal === undefined) throw new Error('ClientDispatchFailureObservationUnavailable');
       journal.markPreDispatchFailure(entry.ref);
       entry.failureObservationPending = false;
     }
