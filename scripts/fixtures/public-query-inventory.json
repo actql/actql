@@ -1,20 +1,20 @@
 {
   "version": "actql-public-query-fixture-inventory/0.1",
   "sourceBaseline": "76916b2b57ca8e06d9e74099349b17c263ccb411",
-  "totalCases": 4328,
-  "inventorySha256": "3dd1d7f8a68acf145b50bf6e47b61bd3c0f1ff708e2183814ff28e157a122674",
+  "totalCases": 4347,
+  "inventorySha256": "e4d43d9642318c076b49bbd62978933b453dfad2ad1194bbbd0698f82ea44237",
   "counts": {
-    "successes": 2742,
-    "executionFailures": 54,
-    "refusals": 1532
+    "successes": 2754,
+    "executionFailures": 55,
+    "refusals": 1538
   },
   "profiles": [
     {
       "name": "standard",
       "counts": {
-        "successes": 2680,
-        "executionFailures": 52,
-        "refusals": 1491
+        "successes": 2692,
+        "executionFailures": 53,
+        "refusals": 1497
       }
     },
     {

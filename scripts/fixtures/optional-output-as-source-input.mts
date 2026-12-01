@@ -1,6 +1,8 @@
 // Independent aliases, scopes, values and schema; no compiler output is an oracle.
+import type {FixtureRefusal, PublicQuerySuccess} from './public-query-input.mjs';
+
 const number = {type: 'number', nullable: false};
-const column = (name, contract = number) => ({name, contract});
+const column = (name: string, contract: Readonly<Record<string, unknown>> = number) => ({name, contract});
 const hello = {type: 'string', nullable: false, max_utf8_bytes: 5};
 const collisionRows = [{id: 2, amount: 1}, {id: 1, amount: 2}];
 const control = {version: 'actql/0.1', id: 'fixture.optional_output_as',
@@ -10,7 +12,7 @@ const control = {version: 'actql/0.1', id: 'fixture.optional_output_as',
     {select: ['id', 'label'], as: 'out'},
   ], results: {rows: {from: 'out', fields: ['id', 'label']}}}],
   results: {answer: {from: {stage: 'main', result: 'rows'}}}};
-const success = (name, text, extra = {}) => ({name: 'optional-output-as-' + name,
+const success = (name: string, text: string, extra: Partial<PublicQuerySuccess> = {}): PublicQuerySuccess => ({name: 'optional-output-as-' + name,
   format: 'sql', text, expected: [{id: 1, label: 'hello'}],
   columns: [column('id'), column('label', hello)], sourceReadSessionCount: 0, ...extra});
 export const optionalOutputAsSuccesses = [
@@ -54,7 +56,7 @@ export const optionalOutputAsSuccesses = [
     sourceReadSessionCount: 1, expected: [], columns: [column('amount')],
   }),
 ];
-export const optionalOutputAsRefusals = [
+export const optionalOutputAsRefusals: FixtureRefusal[] = [
   'SELECT 1 x, 2 X',
   'SELECT 1 x, x y',
   'SELECT 1 QUALIFY TRUE',

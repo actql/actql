@@ -103,6 +103,7 @@ const supported = new Set([
   '--min-max-distinct-only',
   '--named-window-only',
   '--negated-predicate-reuse-only',
+  '--optional-output-as-only',
   '--order-aggregate-expression-only',
   '--order-grouped-subexpression-only',
   '--order-ordinal-only',
