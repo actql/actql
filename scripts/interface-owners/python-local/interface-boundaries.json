@@ -30526,7 +30526,7 @@
             "_closed_read",
             "_lend_journal_facts",
             "_retain_task_points",
-            "_additional_fences"
+            "_effect_points"
           ]
         },
         {
@@ -30617,7 +30617,7 @@
           "parameters": [
             "self",
             "operation",
-            "journal_fences",
+            "effect_points",
             "_sample_stamp",
             "_closed_read",
             "_lend_journal_facts",
@@ -30645,7 +30645,7 @@
           "parameters": [
             "self",
             "operation",
-            "journal_fences",
+            "effect_points",
             "_lend_journal_facts"
           ]
         },
@@ -61126,6 +61126,14 @@
         },
         {
           "async": false,
+          "name": "InstalledLocalHost/_read_original_reference/inspect",
+          "parameters": [
+            "consume",
+            "closed"
+          ]
+        },
+        {
+          "async": false,
           "name": "InstalledLocalHost/_read_original_reference/observe",
           "parameters": [
             "current"
@@ -61235,6 +61243,14 @@
           "name": "InstalledLocalHost/_record_original_effect_file_journal/inspect",
           "parameters": [
             "reader"
+          ]
+        },
+        {
+          "async": false,
+          "name": "InstalledLocalHost/_record_original_effect_file_journal/inspect_publication",
+          "parameters": [
+            "reader",
+            "consume"
           ]
         },
         {
@@ -63989,6 +64005,7 @@
             "InstalledLocalHost/_has_live_original_run_reference",
             "InstalledLocalHost/_lookup_original_submission",
             "InstalledLocalHost/_read_original_reference",
+            "InstalledLocalHost/_read_original_reference/inspect",
             "InstalledLocalHost/_read_original_reference/observe",
             "InstalledLocalHost/_reserve_original_result_read",
             "InstalledLocalHost/_open_ordinary_saved",
@@ -65806,6 +65823,7 @@
             "InstalledLocalHost/_record_original_effect_file_journal/assemble",
             "InstalledLocalHost/_record_original_effect_file_journal/assemble/prepare",
             "InstalledLocalHost/_record_original_effect_file_journal/inspect",
+            "InstalledLocalHost/_record_original_effect_file_journal/inspect_publication",
             "InstalledLocalHost/_record_original_effect_file_journal/transfer",
             "InstalledLocalHost/_record_original_effect_file_response",
             "InstalledLocalHost/_resolve_original_effect",
@@ -73043,8 +73061,7 @@
             "namespace",
             "fences",
             "physical_current",
-            "row_current",
-            "_effect_points"
+            "row_current"
           ],
           "async": false
         },
@@ -73220,7 +73237,6 @@
             "_journal_projection",
             "_journal_prewrite",
             "_sdk_first_evidence",
-            "_effect_points",
             "_publication_index_ordinal",
             "_publication_project"
           ],
@@ -73730,6 +73746,7 @@
             "_sample_stamp",
             "_installation_read",
             "_retain_task_points",
+            "_effect_points",
             "_read_fence"
           ],
           "async": false
@@ -73761,8 +73778,7 @@
             "namespace",
             "current",
             "before_lookup",
-            "_before_row",
-            "_effect_points"
+            "_before_row"
           ],
           "async": false
         },
@@ -73915,7 +73931,6 @@
             "inspect",
             "current",
             "before_commit",
-            "_effect_points",
             "_publication_index_ordinal"
           ],
           "async": false
