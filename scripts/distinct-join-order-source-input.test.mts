@@ -124,9 +124,12 @@ test('ordinary packed driver selects the original corpus before unrelated work',
   for (const name of ['distinct-join-order-source-input', 'distinct-join-order-inventory']) {
     assert.ok(driver.includes(`['scripts/fixtures/${name}.mjs', '${name}.mjs']`));
   }
-  assert.match(fixture, /const scopeOnly = distinctJoinOrderOnly \|\|/u);
-  assert.ok(fixture.includes('const scopeInputs = distinctJoinOrderOnly ? {successes: distinctJoinOrderSuccesses,'));
-  assert.ok(fixture.includes('refusals: distinctJoinOrderRefusals, executionFailures: distinctJoinOrderExecutionFailures}'));
+  const scopes = fixture.match(/^const scopeOnly = ([^;]+);$/mu)?.[1].split(/\s*\|\|\s*/u);
+  assert.equal(scopes?.filter(scope => scope === 'distinctJoinOrderOnly').length, 1);
+  const scopeInputs = fixture.match(/^const scopeInputs = ([^;]+);$/mu)?.[1];
+  assert.ok(scopeInputs);
+  assert.match(scopeInputs,
+    /(?:^|:\s*)distinctJoinOrderOnly\s*\?\s*\{\s*successes:\s*distinctJoinOrderSuccesses,\s*refusals:\s*distinctJoinOrderRefusals,\s*executionFailures:\s*distinctJoinOrderExecutionFailures\s*\}(?=\s*:)/u);
   assert.ok(fixture.includes('if (distinctJoinOrderOnly) requireDistinctJoinOrderInventory(expectedInventory);'));
   assert.ok(coordinator.includes("if (process.env.ACTQL_TEST_DISTINCT_JOIN_ORDER_ONLY === '1')"));
   assert.ok(coordinator.indexOf('requireDistinctJoinOrderReports(reports);') < coordinator.indexOf('if (reports[0].needsTail)'),
