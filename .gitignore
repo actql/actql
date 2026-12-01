@@ -7929,3 +7929,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/benchmark-node-operations.test.d.mts
 /scripts/fixtures/packed-effect-inventory.mjs
 /scripts/fixtures/packed-effect-inventory.d.mts
+/scripts/fixtures/packed-readme-quickstart.mjs
+/scripts/fixtures/packed-readme-quickstart.d.mts

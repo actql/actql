@@ -4,6 +4,7 @@ import {createServer} from 'node:https';
 import {userInfo} from 'node:os';
 import {DatabaseSync} from 'node:sqlite';
 import {resolve} from 'node:path';
+import type {AddressInfo} from 'node:net';
 import {connect} from '@actql/node';
 import {openInstalledRemoteHttpHost} from '@actql/local-node/http-host';
 import {exercisePublicQueryInput} from './public-query-input.mjs';
@@ -47,13 +48,13 @@ const host = await openInstalledRemoteHttpHost({directory: resolve('readme-http-
 const server = createServer({key: await readFile('remote.key'),
   cert: await readFile('remote.crt')}, host.handler);
 try {
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   await exercisePublicQueryInput(connect, {mode: 'remote', durability: 'durable',
-    endpoint: `https://127.0.0.1:${server.address().port}/`, token: 'readme-fixture'},
+    endpoint: `https://127.0.0.1:${(server.address() as AddressInfo).port}/`, token: 'readme-fixture'},
   {requestPrefix: 'readme-http', observe: () => {
     const journal = new DatabaseSync(resolve('readme-http-state/requests/client-requests.sqlite3'),
       {readOnly: true});
-    try { return {acceptedRuns: journal.prepare('SELECT COUNT(*) AS n FROM client_requests').get().n,
+    try { return {acceptedRuns: journal.prepare('SELECT COUNT(*) AS n FROM client_requests').get()!.n as number,
       sourceIo: 0}; } finally { journal.close(); }
   },
     successes: [{name: 'open-orders', format: 'yaml',
