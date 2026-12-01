@@ -10,18 +10,25 @@ import {canonicalReceipt, sealReceipt} from './receipts.mjs';
 import {checkApplications} from './applications.mjs';
 import {actionsReader} from '../../scripts/ci-main-base.mjs';
 
+type Runtime = Parameters<typeof actionInputs>[0]['runtime'];
+type PlanRequest = {candidateRevision: string; runtime: Runtime};
+type SealRequest = Omit<Parameters<typeof sealReceipt>[0], 'action' | 'inputs' | 'artifacts'> &
+  {actionId: string; runtime: Runtime};
+type CheckRequest = Pick<Parameters<typeof checkApplications>[0], 'context' | 'runtime' | 'entries'>;
+
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const json = path => JSON.parse(readFileSync(path, 'utf8'));
+const json = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 const currentRevision = () => execFileSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).trim();
-const exact = (value, fields) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort());
+const exact = (value: unknown, fields: readonly string[]) => assert.deepEqual(Object.keys(value ?? {}).sort(), [...fields].sort());
 
 // This first public CLI is intentionally comparison-only. The model/API
 // checker has reuse rejection tests, but production activation requires the
 // forthcoming reviewed runtime closure and trusted checkpoint comparison.
-export async function command(operation, request) {
+export async function command(operation: string, input?: unknown) {
   const catalog = readCatalog();
   if (operation === 'catalog') return catalog;
   if (operation === 'plan') {
+    const request = input as PlanRequest;
     exact(request, ['candidateRevision', 'runtime']);
     assert.equal(request.candidateRevision, currentRevision());
     const tree = gitTree(root, request.candidateRevision);
@@ -31,6 +38,7 @@ export async function command(operation, request) {
         inputs: actionInputs({tree, revision: request.candidateRevision, action, runtime: request.runtime})}))};
   }
   if (operation === 'seal') {
+    const request = input as SealRequest;
     exact(request, ['actionId', 'origin', 'runtime', 'output', 'status', 'milliseconds']);
     const action = catalog.actions.find(entry => entry.id === request.actionId);
     assert(action, 'Unregistered action');
@@ -41,6 +49,7 @@ export async function command(operation, request) {
   }
   assert.equal(operation, 'check', 'Use catalog, plan, seal or check');
   assert.equal(process.env.GITHUB_ACTIONS, 'true', 'Final applications need independent Actions context');
+  const request = input as CheckRequest;
   exact(request, ['context', 'runtime', 'entries']);
   assert.equal(request.context.candidateRevision, currentRevision());
   assert.equal(request.context.candidateRevision, process.env.GITHUB_SHA);
@@ -49,7 +58,7 @@ export async function command(operation, request) {
   assert.equal(request.context.runAttempt, Number(process.env.GITHUB_RUN_ATTEMPT));
   assert(request.entries.every(entry => entry.acquisition === 'fresh'), 'Cross-revision reuse is not activated');
   return checkApplications({root, ...request, protectedRevision: protectedRegistrationRevision,
-    request: actionsReader({repository: process.env.GITHUB_REPOSITORY, token: process.env.ACTIONS_READ_TOKEN})});
+    request: actionsReader({repository: process.env.GITHUB_REPOSITORY!, token: process.env.ACTIONS_READ_TOKEN!})});
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

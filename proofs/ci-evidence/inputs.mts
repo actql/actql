@@ -182,6 +182,7 @@ const migratedTooling = new Map<string, string>([
   ['proofs/ci-evidence/receipts.mjs', 'proofs/ci-evidence/receipts.mts'],
   ['proofs/ci-evidence/applications.mjs', 'proofs/ci-evidence/applications.mts'],
   ['proofs/ci-evidence/acceptance.mjs', 'proofs/ci-evidence/acceptance.mts'],
+  ['proofs/ci-evidence/cli.mjs', 'proofs/ci-evidence/cli.mts'],
   ['proofs/ci-evidence/isolated-execution.mjs', 'proofs/ci-evidence/isolated-execution.mts'],
   ['proofs/ci-evidence/execution-recipes.mjs', 'proofs/ci-evidence/execution-recipes.mts'],
   ['proofs/ci-evidence/costs.mjs', 'proofs/ci-evidence/costs.mts'],

@@ -8053,3 +8053,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/ci-evidence/acceptance.d.mts
 /proofs/ci-evidence/acceptance.test.mjs
 /proofs/ci-evidence/acceptance.test.d.mts
+
+/proofs/ci-evidence/cli.mjs
+/proofs/ci-evidence/cli.d.mts

@@ -52,6 +52,7 @@
     "proofs/ci-evidence/applications.test.mts",
     "proofs/ci-evidence/acceptance.mts",
     "proofs/ci-evidence/acceptance.test.mts",
+    "proofs/ci-evidence/cli.mts",
     "proofs/ci-evidence/costs-fixture.mts",
     "proofs/ci-evidence/costs.test.mts",
     "proofs/bounded-session/evidence.mts",
