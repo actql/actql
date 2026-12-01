@@ -8827,3 +8827,11 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-pipeline/capacity/parent-control/run.d.mts
 /proofs/relation-pipeline/fixtures/parent-audit-order.mjs
 /proofs/relation-pipeline/fixtures/parent-audit-order.d.mts
+/proofs/bounded-session/setup-lean.mjs
+/proofs/bounded-session/setup-lean.d.mts
+/proofs/relation-capacity/mutations.mjs
+/proofs/relation-capacity/mutations.d.mts
+/proofs/relation-capacity/repro-delayed-stop.mjs
+/proofs/relation-capacity/repro-delayed-stop.d.mts
+/proofs/relation-chain/mutations.mjs
+/proofs/relation-chain/mutations.d.mts

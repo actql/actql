@@ -60,9 +60,10 @@ export const hash = (value: BinaryLike) => createHash('sha256').update(value).di
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  // Adds the three existing evidence runner stems to the exact-emit inventory.
-  authoredDigest: 'c82be0cb947df548080ccd32b8a1a1d08918dec2292118682643535d8d27f537',
+  // Current authored inventory and the historical evidence inputs it supersedes.
+  authoredDigest: '8ddacf10312888d4a454981f5de8a029de9ae21642e67a659d7dfe286e8f6d57',
   previousAuthoredDigests: Object.freeze([
+    'c82be0cb947df548080ccd32b8a1a1d08918dec2292118682643535d8d27f537',
     '5fd840b79fad396dd798e53ab73d4818d82c638ed62d9830046da589f9cfa647',
     '9b05b757c2e92014cf8de0be746ebc8bf8e993a822c520c0f69b07ae6d1f070e',
     'c013fe2fb1d64d435384b9ebfc4ca75904b9b07a484604f6f76b5117ec1c51f2',
@@ -199,6 +200,7 @@ const migratedTooling = new Map<string, string>([
   ['proofs/bounded-session/action-inputs.mjs', 'proofs/bounded-session/action-inputs.mts'],
   ['proofs/bounded-session/evidence.mjs', 'proofs/bounded-session/evidence.mts'],
   ['proofs/bounded-session/run.mjs', 'proofs/bounded-session/run.mts'],
+  ['proofs/bounded-session/setup-lean.mjs', 'proofs/bounded-session/setup-lean.mts'],
   ...pipelineBoundaries.map(({path, authoredPath}) => [path, authoredPath] as const),
   [mutationInventoryRuntime, mutationInventoryOriginal],
   [mutationObservationRuntime, mutationObservationOriginal],
@@ -602,7 +604,10 @@ function buildActionInputs({tree, revision, action, runtime}: ActionInputsOption
   // The descriptor is hashed separately, so adding a registered provider
   // cannot reuse evidence solely by copying an old requested scope.
   if (action.id === 'model') {
-    for (const file of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain', 'setup-lean.mjs']) add(`proofs/bounded-session/${file}`);
+    for (const file of ['check.mjs', 'Session.lean', 'Claims.lean', 'lean-toolchain']) add(`proofs/bounded-session/${file}`);
+    const setup = proofToolingInputs(tree, ['proofs/bounded-session/setup-lean.mjs']);
+    setup.paths.forEach(add);
+    setup.unresolved.forEach(reason => unresolved.add(reason));
   } else if (action.id === 'events-model') {
     bridgeInputs();
   } else {

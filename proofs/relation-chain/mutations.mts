@@ -7,16 +7,18 @@ import { spawnSync } from 'node:child_process';
 import {runRestoredMutation, requireMutationDetection} from '../bounded-session/mutation-command.mjs';
 import { snapshot, artifacts } from './evidence.mjs';
 import {retirementCases, selectCases, retirementWitness, requireRetirementDetection, requireNormalLifetime} from './mutation-retirement.mjs';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {performance} from 'node:perf_hooks';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const pin = JSON.parse(readFileSync(join(root, 'toolchain.json')));
+const pin: {version: string; moonc: string} = JSON.parse(readFileSync(join(root, 'toolchain.json')) as unknown as string);
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);
 const env = { ...process.env, MOON_HOME: home, PATH: `${home}/bin:${process.env.PATH}` };
 const chain = 'src/connectors/local/selected_relation_provider.mbt';
 const tea = 'src/local_tea_provider/time_series.mbt';
 const suite = 'src/query_integration/relation_chain_evidence_wbtest.mbt';
+type RetirementRecipe = (typeof retirementCases)[number];
+type Recipe = RetirementRecipe | readonly [id: string, path: string, before: string, after: string, suite: string, filter: string];
 const cases = [
   ['reset-consumed-budget', chain,
     'let start_next = fn(\n    next_inputs : Array[ManagedProviderInput],\n  ) -> Result[Unit, @connector.FixedComputeIssue] {',
@@ -41,7 +43,7 @@ const cases = [
     'let work_delta = next_work - work.val', 'let work_delta = next_work'],
   ['premature-chain-terminal', chain,
     'let terminal = Ref(false)', 'let terminal = Ref(true)'],
-].map(([id, path, original, changed]) => [id, path, original, changed, suite, 'chain evidence*']).concat(retirementCases);
+].map(([id, path, original, changed]): Recipe => [id, path, original, changed, suite, 'chain evidence*']).concat(retirementCases);
 const selected = selectCases(cases, process.argv.slice(2));
 // Refuse every missing/ambiguous site before compiling the first mutant.
 // This is recipe correspondence, not successful fault detection.
@@ -55,12 +57,13 @@ const before = snapshot(root);
 const directory = join(root, '.artifacts/relation-chain');
 mkdirSync(directory, { recursive: true });
 const results = [];
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
 const revision = spawnSync('git', ['rev-parse', 'HEAD'], {cwd: root, encoding: 'utf8'}).stdout.trim();
 const worktreeDirty = spawnSync('git', ['status', '--porcelain'], {cwd: root, encoding: 'utf8'}).stdout.trim().length > 0;
 const hasRetirement = selected.some(row => retirementCases.some(candidate => candidate[0] === row[0]));
-const normals = [];
-function capture(id) {
+const normals: {phase: 'before' | 'after'; command: string[]; count: number; milliseconds: number;
+  sourceDigest: string; artifacts: ReturnType<typeof capture>}[] = [];
+function capture(id: string) {
   const observed = artifacts(root, 'js', 'connectors/local');
   const saved = join(directory, 'retirement-artifacts', id);
   mkdirSync(saved, {recursive: true});
@@ -71,7 +74,7 @@ function capture(id) {
     return {path, archivePath: archivePath.slice(root.length), digest, bytes: readFileSync(archivePath).length};
   });
 }
-function normal(phase) {
+function normal(phase: 'before' | 'after') {
   const start = performance.now();
   const args = ['test', retirementCases[0][4], '--target', 'js', '--deny-warn'];
   const result = spawnSync(join(home, 'bin/moon'), args, {cwd: root, env, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024});
@@ -87,10 +90,10 @@ for (const recipe of selected) {
   const file = join(root, path);
   const source = readFileSync(file, 'utf8');
   if (source.split(original).length !== 2) throw new Error(`Mutation site not unique: ${id}`);
-  const witness = retirementCases.some(row => row[0] === id) ? retirementWitness(recipe, readFileSync(join(root, suite), 'utf8')) : null;
+  const witness = retirementCases.some(row => row[0] === id) ? retirementWitness(recipe as RetirementRecipe, readFileSync(join(root, suite), 'utf8')) : null;
   const start = performance.now();
   const mutant = source.replace(original, changed);
-  let mutantSourceDigest;
+  let mutantSourceDigest: string | undefined;
   const result = await runRestoredMutation(file, source, mutant, join(home, 'bin/moon'),
     ['test', suite, '--target', 'js', '--deny-warn', '--filter', filter], {
       cwd: root, env, maxBuffer: 4 * 1024 * 1024,

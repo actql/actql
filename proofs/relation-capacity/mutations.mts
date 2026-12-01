@@ -6,11 +6,13 @@ import { fileURLToPath } from 'node:url';
 import {runRestoredMutation, requireMutationDetection} from '../bounded-session/mutation-command.mjs';
 import { snapshot, fixture, identityFixture } from './evidence.mjs';
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const pin = JSON.parse(readFileSync(join(root, 'toolchain.json')));
+const pin: {version: string} = JSON.parse(readFileSync(join(root, 'toolchain.json')) as unknown as string);
 const home = process.env.MOON_HOME ?? join(root, '.toolchains', `moonbit-${pin.version}`);
 const env = { ...process.env, MOON_HOME: home, PATH: `${home}/bin:${process.env.PATH}` };
 const path = 'src/connectors/local/selected_relation_provider.mbt';
-const cases = [
+type MutationRecipe = readonly [id: string, path: string,
+  replacements: readonly (readonly [before: string, after: string])[], suite: string, sites: number];
+const cases: MutationRecipe[] = [
   // Replace the final child allowance with max(child retained + execution).
   // This fault applies at the capacity boundary regardless of how the valid
   // constructor accounts for overlapping and reclaimable scratch internally.
