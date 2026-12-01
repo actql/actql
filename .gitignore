@@ -7649,3 +7649,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/slack/test/message-history-window-read.test.d.mts
 /proofs/relation-pipeline/proof-parts.test.mjs
 /proofs/relation-pipeline/proof-parts.test.d.mts
+/adapters/workers/finalizer.test.mjs
+/adapters/workers/finalizer.test.d.mts
+/adapters/workers/runtime.mjs
+/adapters/workers/runtime.d.mts
+/adapters/workers/runtime.test.mjs
+/adapters/workers/runtime.test.d.mts

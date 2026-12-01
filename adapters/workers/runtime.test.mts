@@ -26,11 +26,11 @@ test('Node builtin module import is rejected by the runtime, not polyfilled', as
   const runtime = createTestRuntime(`import fs from 'node:fs'; export default {
     fetch() { return new Response(String(fs)); }
   };`);
-  let startup;
+  let startup: unknown;
   try {
     await assert.rejects(runtime.ready, error => {
       startup = error;
-      return error.code === 'ERR_RUNTIME_FAILURE' && /node:fs/.test(error.message);
+      return (error as NodeJS.ErrnoException).code === 'ERR_RUNTIME_FAILURE' && /node:fs/.test((error as Error).message);
     });
   } finally {
     // This pinned harness also propagates its failed startup through dispose.
@@ -46,11 +46,11 @@ test('injected module-initialization I/O fails before a Worker can serve a reque
     const initialized = await fetch('https://must-not-resolve.invalid/');
     export default { fetch() { return new Response(String(initialized.status)); } };
   `, {onOutbound: () => outgoing++});
-  let startup;
+  let startup: unknown;
   try {
     await assert.rejects(runtime.ready, error => {
       startup = error;
-      return error.code === 'ERR_RUNTIME_FAILURE' && /global scope/.test(error.message);
+      return (error as NodeJS.ErrnoException).code === 'ERR_RUNTIME_FAILURE' && /global scope/.test((error as Error).message);
     });
     assert.equal(outgoing,0);
   } finally {

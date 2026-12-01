@@ -10,11 +10,13 @@ export const runtimeProfile = Object.freeze({
   compatibilityFlags: ['no_nodejs_compat', 'no_nodejs_compat_v2'],
 });
 
-export function createTestRuntime(script, {onOutbound = () => {}, expectedOutbound = 0} = {}) {
+type RuntimeOptions = {onOutbound?(request: Request): void; expectedOutbound?: number};
+
+export function createTestRuntime(script: string, {onOutbound = () => {}, expectedOutbound = 0}: RuntimeOptions = {}) {
   if (!Number.isSafeInteger(expectedOutbound) || expectedOutbound < 0) {
     throw new TypeError('Expected outbound count must be a nonnegative integer');
   }
-  let attempts = 0, disposal;
+  let attempts = 0, disposal: Promise<void> | undefined;
   const runtime = new Miniflare(convertV4MiniflareOptions({
     modules: true,
     ...runtimeProfile,
@@ -31,15 +33,15 @@ export function createTestRuntime(script, {onOutbound = () => {}, expectedOutbou
   // failures. All tests use this same finalizer; intentional I/O opts in.
   return Object.freeze({
     get ready() { return runtime.ready; },
-    dispatchFetch: (...args) => runtime.dispatchFetch(...args),
+    dispatchFetch: (...args: Parameters<Miniflare['dispatchFetch']>) => runtime.dispatchFetch(...args),
     get outboundAttempts() { return attempts; },
     dispose() {
       return disposal ??= (async () => {
-        const errors = [];
+        const errors: unknown[] = [];
         try { await runtime.dispose(); } catch (error) { errors.push(error); }
         if (attempts !== expectedOutbound) {
           const error = new Error(`UnexpectedOutbound: expected ${expectedOutbound}, observed ${attempts}`);
-          error.code = 'UnexpectedOutbound';
+          (error as NodeJS.ErrnoException).code = 'UnexpectedOutbound';
           errors.push(error);
         }
         if (errors.length === 1) throw errors[0];
