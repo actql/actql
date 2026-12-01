@@ -48,13 +48,9 @@ capture-shape assertion fails. An earlier identical failure `run-LW1Px3`
 selected Node 22.23.2 through PATH; it is retained with that distinct toolchain
 qualification.
 
-The existing bounded recipe is:
-
-```sh
-node reviews/2026-10-14-window-group-release-matrix/prepared-checks.mjs <clean-sha>
-```
-
-It uses the original non-Heavy 60-second/TERM-five-second guard and 30-second
-focused Node child. Corrected-source Local/HTTPS execution is still pending a
+The rollout checked the original fixtures with a 60-second guard and a
+30-second Node child. The retired command remains in the rollout history.
+The maintained package consumer selects these controls with
+`--window-group-only`. Corrected-source Local/HTTPS execution is still pending a
 matching normal four-package cohort. No pure or fixture test is a public E2E
 PASS, and the original physical failure is not rewritten as success.
