@@ -8426,3 +8426,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/packed-hubspot-public.fixture.d.mts
 /scripts/fixtures/packed-hubspot-public.mjs
 /scripts/fixtures/packed-hubspot-public.d.mts
+/adapters/store-local/delivery-attempt-index.test.mjs
+/adapters/store-local/delivery-attempt-index.test.d.mts
+
+/adapters/store-local/private-evidence-consumer-lifetime.test.mjs
+/adapters/store-local/private-evidence-consumer-lifetime.test.d.mts

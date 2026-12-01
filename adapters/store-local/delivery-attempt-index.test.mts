@@ -1,10 +1,15 @@
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import {DatabaseSync, type SQLInputValue, type StatementSync} from 'node:sqlite';
 import {openDeliveryAttemptIndex} from './delivery-attempt-index.mjs';
+
+type Index = Awaited<ReturnType<typeof openDeliveryAttemptIndex>>;
+type OutcomeError = Error & {outcome: 'unknown'; code?: string};
+type StatementRead = {args: SQLInputValue[]; rows: {semantic_cid: string}[]};
+type StatementWrite = {args: SQLInputValue[]; changes: number};
 
 test('durable preparation restores its exact semantic target and refuses retargeting', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-target-'));
@@ -100,7 +105,7 @@ test('selected prior physical originals exclude new and retired-then-restored li
   index.migratePhysicalObjects([original, untouched]); index.migrate([]);
   assert.equal(index.physicalObject(original.cid, {priorLifetime: true}), undefined);
   index.close();
-  index = await openDeliveryAttemptIndex(path, options);
+  index = await openDeliveryAttemptIndex(path, options as Parameters<typeof openDeliveryAttemptIndex>[1]);
   assert.deepEqual(index.physicalObject(original.cid, {priorLifetime: true}), original);
   index.beginPhysicalObjectLifetime();
   index.recordPhysicalObjects([fresh]);
@@ -140,11 +145,11 @@ test('quota recovery preserves the original pending preparation for the next own
 for (const kind of ['stage', 'finish']) for (const afterCommit of [false, true]) {
 test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-semantic-native-unknown-'));
-  let index, armed = false, lost = false;
+  let index!: Index, armed = false, lost = false;
   const original = {cid: 'sha256:' + '1'.repeat(64), byte_count: 13, device: '1', inode: '2'};
   t.after(async () => {index?.finishPhysicalPreparations([original]); index?.close(); await rm(directory, {recursive: true});});
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
       lost = true;
       if (afterCommit) Reflect.apply(exec, this, [sql]);
@@ -158,7 +163,7 @@ test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' :
   armed = true;
   assert.throws(() => kind === 'stage'
     ? index.stagePhysicalObjects([original], {durable: true})
-    : index.finishPhysicalPreparations([original]), error => error.outcome === 'unknown');
+    : index.finishPhysicalPreparations([original]), error => (error as OutcomeError).outcome === 'unknown');
   assert.throws(() => index.pendingPhysicalObjects(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(() => index.finishPhysicalPreparations([{...original, inode: '3'}]), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
   index.finishPhysicalPreparations([original]);
@@ -169,7 +174,7 @@ test(`durable lifetime preparation ${kind} retains ${afterCommit ? 'committed' :
 
 test('empty schema initialization never replaces an existing coverage original', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-empty-index-initialization-'));
-  let index;
+  let index!: Index;
   t.after(async () => {index?.close(); await rm(directory, {recursive: true});});
   const path = join(directory, 'index.sqlite3');
   const options = {create: true, maxEntries: 4, maxWireBytes: 4096};
@@ -191,9 +196,9 @@ test('empty schema initialization never replaces an existing coverage original',
 
 test('publication statements are acquired on use after unchanged schema admission', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-statements-'));
-  let index;
+  let index!: Index;
   const prepared = [], original = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     if (/\b(?:FROM|INTO) publication_(?:contracts|attempts|records)\b/u.test(sql)) prepared.push(sql);
     return Reflect.apply(original, this, [sql]);
   });
@@ -226,16 +231,16 @@ test('publication statements are acquired on use after unchanged schema admissio
 
 test('publication statement acquisition failure rolls back before the same input can retry', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-statement-failure-'));
-  let index, armed = false, lost = false, rollbacks = 0, commits = 0;
+  let index!: Index, armed = false, lost = false, rollbacks = 0, commits = 0;
   const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
   const failure = Object.assign(new Error('publication statement acquisition failed'), {code: 'EIO'});
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'INSERT INTO publication_contracts VALUES(?,?,?,?)') {
       lost = true; throw failure;
     }
     return Reflect.apply(prepare, this, [sql]);
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'ROLLBACK') rollbacks++;
     if (armed && sql === 'COMMIT') commits++;
@@ -258,16 +263,16 @@ test('publication statement acquisition failure rolls back before the same input
   assert.deepEqual({rollbacks, commits}, {rollbacks: 1, commits: 1});
 });
 
-function publicationBlockWork(t) {
+function publicationBlockWork(t: TestContext) {
   let armed = false;
-  const reads = [], writes = [];
+  const reads: StatementRead[] = [], writes: StatementWrite[] = [];
   let commits = 0;
   const prepare = DatabaseSync.prototype.prepare, exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]);
-    for (const method of ['get', 'all', 'run']) {
+    for (const method of ['get', 'all', 'run'] as const) {
       const original = statement[method];
-      t.mock.method(statement, method, function(...args) {
+      t.mock.method(statement, method, function(this: StatementSync, ...args: SQLInputValue[]) {
         const result = Reflect.apply(original, this, args);
         if (armed && /^SELECT \* FROM publication_contracts WHERE semantic_cid(?:=| IN )/u.test(sql)) {
           reads.push({args, rows: method === 'all' ? result : result === undefined ? [] : [result]});
@@ -278,7 +283,7 @@ function publicationBlockWork(t) {
     }
     return statement;
   });
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'COMMIT') commits++;
     return result;
@@ -289,13 +294,13 @@ function publicationBlockWork(t) {
 
 test('publication quota selection bounds exact keys across blocks and refuses invalid input before reading', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-quota-selection-'));
-  let index;
+  let index!: Index;
   const work = publicationBlockWork(t);
   t.after(async () => {work.disarm(); index?.close(); await rm(directory, {recursive: true});});
   index = await openDeliveryAttemptIndex(join(directory, 'index.sqlite3'),
     {create: true, maxEntries: 96, maxWireBytes: 4096});
   index.migrate([]);
-  const entry = n => ({semantic_cid: 'sha256:' + n.toString(16).padStart(64, '0'),
+  const entry = (n: number) => ({semantic_cid: 'sha256:' + n.toString(16).padStart(64, '0'),
     name: 'invocation', wire: '{}', byte_count: 2});
   const selected = Array.from({length: 65}, (_, n) => entry(n + 1));
   const unrelated = Array.from({length: 8}, (_, n) => entry(n + 100));
@@ -317,7 +322,7 @@ test('publication quota selection bounds exact keys across blocks and refuses in
   const readCount = work.snapshot().reads.length;
   work.arm();
   for (const invalid of [null, [undefined], Array(1), ['foreign'], Array(97).fill(selected[0].semantic_cid)]) {
-    assert.throws(() => index.publicationContracts(invalid), {code: 'InvalidDeliveryAttemptIndex'});
+    assert.throws(() => index.publicationContracts(invalid as Parameters<Index['publicationContracts']>[0]), {code: 'InvalidDeliveryAttemptIndex'});
   }
   work.disarm();
   assert.equal(work.snapshot().reads.length, readCount);
@@ -327,7 +332,7 @@ test('publication quota selection bounds exact keys across blocks and refuses in
 
 test('publication mutation consumes only its original unchanged preflight once', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-preflight-once-'));
-  let index;
+  let index!: Index;
   const work = publicationBlockWork(t);
   t.after(async () => {work.disarm(); index?.close(); await rm(directory, {recursive: true});});
   index = await openDeliveryAttemptIndex(join(directory, 'index.sqlite3'),
@@ -351,7 +356,7 @@ test('publication mutation consumes only its original unchanged preflight once',
 
 test('publication preflight copies foreign keys and actual mutation keep full selection', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-preflight-boundaries-'));
-  let index, foreign;
+  let index!: Index, foreign!: Index;
   const work = publicationBlockWork(t);
   t.after(async () => {work.disarm(); index?.close(); foreign?.close(); await rm(directory, {recursive: true});});
   const options = {create: true, initializeEmpty: true, maxEntries: 4, maxWireBytes: 4096};
@@ -388,9 +393,9 @@ test('publication preflight copies foreign keys and actual mutation keep full se
 for (const afterCommit of [false, true]) {
 test(`publication preflight ${afterCommit ? 'committed' : 'rolled-back'} Unknown reacquires before original confirmation`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-preflight-unknown-'));
-  let index, armed = false, lost = false;
+  let index!: Index, armed = false, lost = false;
   const work = publicationBlockWork(t), exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
       lost = true; if (afterCommit) Reflect.apply(exec, this, [sql]);
       throw Object.assign(new Error('lost original preflight mutation reply'), {code: 'EIO'});
@@ -405,7 +410,7 @@ test(`publication preflight ${afterCommit ? 'committed' : 'rolled-back'} Unknown
   const selected = index.publicationContracts([entry.semantic_cid]);
   armed = true;
   assert.throws(() => index.putPublicationContracts([entry], {objects: 1, bytes: 2}, undefined, selected),
-    error => error.outcome === 'unknown');
+    error => (error as OutcomeError).outcome === 'unknown');
   assert(lost);
   assert.equal(work.snapshot().reads.length, 1);
   assert.throws(() => index.publicationContracts([entry.semantic_cid]), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
@@ -420,13 +425,13 @@ test(`publication preflight ${afterCommit ? 'committed' : 'rolled-back'} Unknown
 
 test('native publication block selects only supplied keys and groups its insertion calls', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-'));
-  let index;
+  let index!: Index;
   const work = publicationBlockWork(t);
   t.after(async () => {work.disarm(); index?.close(); await rm(directory, {recursive: true});});
   index = await openDeliveryAttemptIndex(join(directory, 'index.sqlite3'),
     {create: true, maxEntries: 128, maxWireBytes: 4096});
   index.migrate([]);
-  const entry = n => ({semantic_cid: 'sha256:' + n.toString(16).padStart(64, '0'),
+  const entry = (n: number) => ({semantic_cid: 'sha256:' + n.toString(16).padStart(64, '0'),
     name: 'invocation', wire: '{}', byte_count: 2});
   const selected = Array.from({length: 8}, (_, n) => entry(n + 1));
   const unrelated = Array.from({length: 24}, (_, n) => entry(n + 100));
@@ -451,7 +456,7 @@ test('native publication block selects only supplied keys and groups its inserti
 
 test('native publication block preserves total bounds across multiple native handoffs', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-bound-'));
-  let index;
+  let index!: Index;
   const work = publicationBlockWork(t);
   t.after(async () => {work.disarm(); index?.close(); await rm(directory, {recursive: true});});
   index = await openDeliveryAttemptIndex(join(directory, 'index.sqlite3'),
@@ -483,12 +488,12 @@ test('native publication block preserves total bounds across multiple native han
 
 test('native publication block rolls back earlier inserts if a later handoff fails', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-rollback-'));
-  let index, armed = false, inserts = 0;
+  let index!: Index, armed = false, inserts = 0;
   t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
   const prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]), run = statement.run;
-    if (/^INSERT INTO publication_contracts /u.test(sql)) t.mock.method(statement, 'run', function(...args) {
+    if (/^INSERT INTO publication_contracts /u.test(sql)) t.mock.method(statement, 'run', function(this: StatementSync, ...args: SQLInputValue[]) {
       if (armed && ++inserts === 2) throw Object.assign(new Error('second metadata insert failed'), {code: 'EIO'});
       return Reflect.apply(run, this, args);
     });
@@ -513,10 +518,10 @@ test('native publication block rolls back earlier inserts if a later handoff fai
 for (const afterCommit of [false, true]) {
 test(`native publication block retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-block-unknown-'));
-  let index, armed = false, lost = false, commits = 0;
+  let index!: Index, armed = false, lost = false, commits = 0;
   t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -533,7 +538,7 @@ test(`native publication block retains its ${afterCommit ? 'committed' : 'rolled
     name: 'invocation', wire: '{}', byte_count: 2}));
   const put = () => index.putPublicationContracts(rows, {objects: 65, bytes: 130});
   armed = true;
-  assert.throws(put, error => error.outcome === 'unknown');
+  assert.throws(put, error => (error as OutcomeError).outcome === 'unknown');
   assert.equal(lost, true);
   assert.throws(() => index.publicationUsage(), {code: 'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(() => index.putPublicationContracts([...rows].reverse(), {objects: 65, bytes: 130}),
@@ -554,10 +559,10 @@ test(`native publication block retains its ${afterCommit ? 'committed' : 'rolled
 
 test('Result cleanup lifecycle is durable and native close alone never seals it', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-result-recovery-'));
-  let index, armed = false, commits = 0;
+  let index!: Index, armed = false, commits = 0;
   t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
@@ -597,10 +602,10 @@ test(`Result cleanup lifecycle refuses adopted ${missing} loss`, async t => {
 for (const phase of ['begin', 'seal']) for (const afterCommit of [false, true]) {
 test(`Result cleanup lifecycle ${phase} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-result-recovery-unknown-'));
-  let index, armed = false, lost = false;
+  let index!: Index, armed = false, lost = false;
   t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
       lost = true;
       if (afterCommit) Reflect.apply(exec, this, [sql]);
@@ -613,7 +618,7 @@ test(`Result cleanup lifecycle ${phase} retains its ${afterCommit ? 'committed' 
   if (phase === 'seal') {index.beginResultDeletionLifetime(); index.retainResultDeletionSeal();}
   const change = () => index[phase === 'begin' ? 'beginResultDeletionLifetime' : 'close']();
   armed = true;
-  assert.throws(change, error => error.outcome === 'unknown');
+  assert.throws(change, error => (error as OutcomeError).outcome === 'unknown');
   const refusal = phase === 'begin' ? 'DeliveryAttemptIndexCommitOutcomeUnknown' : 'DeliveryAttemptIndexCleanupPending';
   assert.throws(() => index.publicationUsage(), {code: refusal});
   assert.throws(() => index.putPublicationContracts([], {objects: 0, bytes: 0}), {code: refusal});
@@ -628,10 +633,10 @@ test(`Result cleanup lifecycle ${phase} retains its ${afterCommit ? 'committed' 
 for (const afterCommit of [false, true]) {
 test(`Result cleanup keeps recovery dirty when an unrelated ${afterCommit ? 'committed' : 'rolled-back'} Unknown closes`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-result-recovery-unrelated-'));
-  let index, armed = false, lost = false, commits = 0;
+  let index!: Index, armed = false, lost = false, commits = 0;
   t.after(async () => {armed = false; index?.close(); await rm(directory, {recursive: true});});
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -646,9 +651,9 @@ test(`Result cleanup keeps recovery dirty when an unrelated ${afterCommit ? 'com
   index.beginResultDeletionLifetime();
   armed = true;
   const body = {semantic_cid: 'sha256:' + 'a'.repeat(64), name: 'invocation', wire: '{}', byte_count: 2};
-  let primary;
+  let primary!: OutcomeError;
   assert.throws(() => index.putPublicationContracts([body], {objects: 1, bytes: 2}),
-    error => {primary = error; return error.outcome === 'unknown';});
+    error => {primary = error as OutcomeError; return (error as OutcomeError).outcome === 'unknown';});
   index.retainResultDeletionSeal();
   index.close();
   assert.equal(commits, 1, 'native close does not invent a confirmation for the unrelated mutation or seal');
@@ -673,10 +678,10 @@ test(`native publication progress refuses adopted ${missing} loss`,async t=>{
 
 test('publication completion batch joins the next required native transaction', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-finish-batch-'));
-  let index, armed = false, commits = 0;
+  let index!: Index, armed = false, commits = 0;
   t.after(async () => { armed = false; index?.close(); await rm(directory, {recursive: true}); });
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
@@ -700,19 +705,19 @@ test('publication completion batch joins the next required native transaction', 
   index.close(); assert.equal(commits, 1);
   armed = false; index = await openDeliveryAttemptIndex(path, options);
   assert.deepEqual(index.pendingPublications(), []);
-  assert.equal(index.publicationContract(body.semantic_cid).wire, '{}');
+  assert.equal(index.publicationContract(body.semantic_cid)!.wire, '{}');
 });
 
 test('publication completion batch flushes at close and keeps the original native close ACK separate', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-finish-close-'));
-  let index, armed = false, refuse = false, commits = 0;
+  let index!: Index, armed = false, refuse = false, commits = 0;
   t.after(async () => { armed = false; refuse = false; index?.close(); await rm(directory, {recursive: true}); });
   const exec = DatabaseSync.prototype.exec, close = DatabaseSync.prototype.close;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(exec, this, [sql]);
   });
-  t.mock.method(DatabaseSync.prototype, 'close', function() { return refuse ? false : Reflect.apply(close, this, []); });
+  t.mock.method(DatabaseSync.prototype, 'close', function(this: DatabaseSync) { return refuse ? false : Reflect.apply(close, this, []); });
   const path = join(directory, 'index.sqlite3'), options = {create: false, maxEntries: 2, maxWireBytes: 4096};
   index = await openDeliveryAttemptIndex(path, {...options, create: true});
   index.migrate([]); index.migratePublicationRecovery([]);
@@ -731,10 +736,10 @@ test('publication completion batch flushes at close and keeps the original nativ
 for (const phase of ['next transaction', 'close']) for (const afterCommit of [false, true]) {
 test(`publication completion batch keeps its ${phase} ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-finish-unknown-'));
-  let index, armed = false, lost = false;
+  let index!: Index, armed = false, lost = false;
   t.after(async () => { armed = false; index?.close(); await rm(directory, {recursive: true}); });
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && !lost && sql === 'COMMIT') {
       lost = true; if (afterCommit) Reflect.apply(exec, this, [sql]);
       throw Object.assign(new Error('lost original completion batch reply'), {code: 'EIO'});
@@ -748,7 +753,7 @@ test(`publication completion batch keeps its ${phase} ${afterCommit ? 'committed
   index.stageNativePublicationInventory(original); index.retainPublicationInventoryFinish(original);
   const body = {semantic_cid: 'sha256:' + '2'.repeat(64), name: 'invocation', wire: '{}', byte_count: 2};
   const finish = () => phase === 'close' ? index.close() : index.putPublicationContracts([body], {bytes: 2, objects: 1});
-  armed = true; assert.throws(finish, error => error.outcome === 'unknown'); assert.equal(lost, true);
+  armed = true; assert.throws(finish, error => (error as OutcomeError).outcome === 'unknown'); assert.equal(lost, true);
   assert.throws(() => index.retainPublicationInventoryFinish({...original, inventory_wire: '{}'}));
   if (phase !== 'close') {
     assert.throws(() => index.putPublicationContracts([{...body, wire: '[]'}], {bytes: 2, objects: 1}),
@@ -765,10 +770,10 @@ test(`publication completion batch keeps its ${phase} ${afterCommit ? 'committed
 for (const afterCommit of [false, true]) {
 test(`publication completion batch closes an unrelated ${afterCommit ? 'committed' : 'rolled-back'} Unknown without acknowledging it`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-publication-finish-unrelated-'));
-  let index, armed = false, lost = false, commits = 0;
+  let index!: Index, armed = false, lost = false, commits = 0;
   t.after(async () => { armed = false; index?.close(); await rm(directory, {recursive: true}); });
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') {
       commits++;
       if (!lost) {
@@ -784,9 +789,9 @@ test(`publication completion batch closes an unrelated ${afterCommit ? 'committe
   const original = {public_index_cid: 'sha256:' + '1'.repeat(64), inventory_wire: '{"original":1}'};
   const body = {semantic_cid: 'sha256:' + '2'.repeat(64), name: 'invocation', wire: '{}', byte_count: 2};
   index.stageNativePublicationInventory(original); index.retainPublicationInventoryFinish(original);
-  armed = true; let failure;
+  armed = true; let failure!: OutcomeError;
   assert.throws(() => index.putPublicationContracts([body], {bytes: 2, objects: 1}), error => {
-    failure = error; return error.outcome === 'unknown';
+    failure = error as OutcomeError; return (error as OutcomeError).outcome === 'unknown';
   });
   assert.equal(index.close(), true); assert.equal(commits, 1, 'physical close does not confirm the unrelated mutation');
   assert.equal(failure.outcome, 'unknown');
@@ -799,9 +804,9 @@ test(`publication completion batch closes an unrelated ${afterCommit ? 'committe
 
 test('owned physical quota lifetime seals only its bounded final changes',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-lifetime-'));
-  let index,armed=false,commits=0;t.after(async()=>{armed=false;index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,commits=0;t.after(async()=>{armed=false;index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);});
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);});
   const path=join(directory,'index.sqlite3'),options={create:false,maxEntries:2,maxWireBytes:4096};
   index=await openDeliveryAttemptIndex(path,{...options,create:true});index.migratePhysicalObjects([]);index.migrate([]);
   const first={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
@@ -824,9 +829,9 @@ test('owned physical quota lifetime seals only its bounded final changes',async 
 
 for(const afterCommit of[false,true])test(`owned physical quota seal keeps its ${afterCommit?'committed':'rolled-back'} Unknown original`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-seal-unknown-'));
-  let index,armed=false,lost=false;t.after(async()=>{armed=false;index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,lost=false;t.after(async()=>{armed=false;index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost original quota seal reply'),{code:'EIO'});
@@ -837,7 +842,7 @@ for(const afterCommit of[false,true])test(`owned physical quota seal keeps its $
   index.beginPhysicalObjectLifetime();
   const original={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
   index.recordPhysicalObjects([original]);armed=true;
-  assert.throws(()=>index.close(),error=>error.outcome==='unknown');assert(lost);
+  assert.throws(()=>index.close(),error=>(error as OutcomeError).outcome==='unknown');assert(lost);
   assert.throws(()=>index.recordPhysicalObjects([{...original,inode:'3'}]),{code:'DeliveryAttemptIndexCleanupPending'});
   assert.equal(index.close(),true);armed=false;
   index=await openDeliveryAttemptIndex(path,options);
@@ -848,11 +853,11 @@ for(const afterCommit of[false,true])test(`owned physical quota seal keeps its $
 
 test('owned physical quota seal precedes but does not replace the same native close ACK',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-seal-close-'));
-  let index,armed=false,refuse=false,commits=0;
+  let index!: Index,armed=false,refuse=false,commits=0;
   t.after(async()=>{refuse=false;index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec,close=DatabaseSync.prototype.close;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);});
-  t.mock.method(DatabaseSync.prototype,'close',function(){return refuse?false:Reflect.apply(close,this,[]);});
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);});
+  t.mock.method(DatabaseSync.prototype,'close',function(this: DatabaseSync){return refuse?false:Reflect.apply(close,this,[]);});
   index=await openDeliveryAttemptIndex(join(directory,'index.sqlite3'),{create:true,maxEntries:2,maxWireBytes:4096});
   index.migratePhysicalObjects([]);index.migrate([]);index.beginPhysicalObjectLifetime();
   index.recordPhysicalObjects([{cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'}]);
@@ -876,7 +881,7 @@ for(const damage of['header','table','counter'])test(`unclean physical quota ref
 
 test('physical object accounting retains exact generations and bounded totals across reopen',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-usage-'));
-  let index;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const path=join(directory,'index.sqlite3'),options={create:false,maxEntries:2,maxWireBytes:4096};
   index=await openDeliveryAttemptIndex(path,{...options,create:true});
   const first={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
@@ -901,10 +906,10 @@ test('physical object accounting retains exact generations and bounded totals ac
 for(const kind of ['record','remove'])for(const afterCommit of [false,true]) {
 test(`physical object ${kind} retains ${afterCommit?'committed':'rolled-back'} Unknown until same-original confirmation`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-unknown-'));
-  let index,armed=false,lost=false;
+  let index!: Index,armed=false,lost=false;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost original physical accounting reply'),{code:'EIO'});
@@ -915,8 +920,8 @@ test(`physical object ${kind} retains ${afterCommit?'committed':'rolled-back'} U
   index.migratePhysicalObjects([]);index.migrate([]);
   const original={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
   if(kind==='remove')index.recordPhysicalObjects([original]);
-  const mutate=value=>kind==='record'?index.recordPhysicalObjects([value]):index.removePhysicalObjects([value]);
-  armed=true;assert.throws(()=>mutate(original),error=>error.outcome==='unknown');
+  const mutate=(value: Readonly<{cid: string; byte_count: number; device: string; inode: string}>)=>kind==='record'?index.recordPhysicalObjects([value]):index.removePhysicalObjects([value]);
+  armed=true;assert.throws(()=>mutate(original),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.physicalObjectUsage(),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(()=>mutate({...original,inode:'3'}),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   mutate(original);
@@ -928,10 +933,10 @@ test(`physical object ${kind} retains ${afterCommit?'committed':'rolled-back'} U
 for(const afterCommit of [false,true]) {
 test(`physical cleanup settles only the same ${afterCommit?'committed':'rolled-back'} uncertain installation`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-cleanup-'));
-  let index,armed=false,lost=false;
+  let index!: Index,armed=false,lost=false;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost original physical install reply'),{code:'EIO'});
@@ -941,7 +946,7 @@ test(`physical cleanup settles only the same ${afterCommit?'committed':'rolled-b
   index=await openDeliveryAttemptIndex(join(directory,'index.sqlite3'),{create:true,maxEntries:2,maxWireBytes:4096});
   index.migratePhysicalObjects([]);index.migrate([]);
   const original={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
-  armed=true;assert.throws(()=>index.recordPhysicalObjects([original]),error=>error.outcome==='unknown');
+  armed=true;assert.throws(()=>index.recordPhysicalObjects([original]),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.removePhysicalObjects([{...original,inode:'3'}]),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   // This private index port is invoked by Store only after its real unlink
   // and directory ACK. It supplies no physical cleanup or semantic authority.
@@ -965,9 +970,9 @@ test(`physical object accounting refuses missing adopted ${missing}`,async t=>{
 
 test('native physical preparations distinguish concurrent generations and join the winning quota commit',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-preparations-'));
-  let index,armed=false,commits=0;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,commits=0;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);
   });
   const path=join(directory,'index.sqlite3'),options={create:false,maxEntries:2,maxWireBytes:4096};
@@ -992,9 +997,9 @@ test('native physical preparations distinguish concurrent generations and join t
 for(const kind of ['stage','finish'])for(const afterCommit of [false,true]) {
 test(`native physical preparation ${kind} retains ${afterCommit?'committed':'rolled-back'} Unknown original`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-preparation-unknown-'));
-  let index,armed=false,lost=false;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,lost=false;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('original physical preparation reply lost'),{code:'EIO'});
@@ -1005,8 +1010,8 @@ test(`native physical preparation ${kind} retains ${afterCommit?'committed':'rol
   index.migratePhysicalObjects([]);index.migrate([]);
   const original={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
   if(kind==='finish')index.stagePhysicalObjects([original]);
-  const mutate=values=>kind==='stage'?index.stagePhysicalObjects(values):index.finishPhysicalPreparations(values);
-  armed=true;assert.throws(()=>mutate([original]),error=>error.outcome==='unknown');
+  const mutate=(values: Parameters<Index['finishPhysicalPreparations']>[0])=>kind==='stage'?index.stagePhysicalObjects(values):index.finishPhysicalPreparations(values);
+  armed=true;assert.throws(()=>mutate([original]),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.pendingPhysicalObjects(),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(()=>index.finishPhysicalPreparations([{...original,inode:'3'}]),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   // The Store supplies actual no-link/unlink directory ACK before this
@@ -1020,10 +1025,10 @@ test(`native physical preparation ${kind} retains ${afterCommit?'committed':'rol
 for(const afterCommit of [false,true]) {
 test(`physical capacity migration retains ${afterCommit?'committed':'rolled-back'} Unknown without partial coverage`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-physical-migration-unknown-'));
-  let index,armed=false,lost=false;
+  let index!: Index,armed=false,lost=false;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('original migration COMMIT reply lost'),{code:'EIO'});
@@ -1033,7 +1038,7 @@ test(`physical capacity migration retains ${afterCommit?'committed':'rolled-back
   const path=join(directory,'index.sqlite3'),options={create:false,maxEntries:2,maxWireBytes:4096};
   index=await openDeliveryAttemptIndex(path,{...options,create:true});index.migrate([]);
   const original={cid:'sha256:'+'1'.repeat(64),byte_count:13,device:'1',inode:'2'};
-  armed=true;assert.throws(()=>index.migratePhysicalObjects([original]),error=>error.outcome==='unknown');
+  armed=true;assert.throws(()=>index.migratePhysicalObjects([original]),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.physicalObjectUsage(),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   index.close();index=await openDeliveryAttemptIndex(path,options);
   assert.equal(index.physicalObjectUsage().complete,afterCommit?1:0);
@@ -1046,7 +1051,7 @@ test(`physical capacity migration retains ${afterCommit?'committed':'rolled-back
 
 test('metadata deletion fences select the exact Run and migrate retired history only once',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-metadata-fences-'));
-  let index;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const path=join(directory,'index.sqlite3'),options={create:false,maxEntries:1,maxWireBytes:4096};
   index=await openDeliveryAttemptIndex(path,{...options,create:true});index.migrate([]);index.migratePublicationRecovery([]);
   const first={metadata_key:'1'.repeat(64),run_cid:'sha256:'+'2'.repeat(64)},other='sha256:'+'3'.repeat(64);
@@ -1070,9 +1075,9 @@ test('metadata deletion fences select the exact Run and migrate retired history 
 
 test('metadata deletion transfer and native inventory retirement share the original transaction',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-metadata-fence-transfer-'));
-  let index,armed=false,commits=0;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,commits=0;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&sql==='COMMIT')commits++;return Reflect.apply(exec,this,[sql]);
   });
   index=await openDeliveryAttemptIndex(join(directory,'index.sqlite3'),{create:true,maxEntries:1,maxWireBytes:4096});
@@ -1090,9 +1095,9 @@ test('metadata deletion transfer and native inventory retirement share the origi
 for(const finish of [false,true])for(const afterCommit of [false,true]) {
 test(`metadata deletion fence ${finish?'completion':'transfer'} retains ${afterCommit?'committed':'rolled-back'} Unknown`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-metadata-fence-unknown-'));
-  let index,armed=false,lost=false;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
+  let index!: Index,armed=false,lost=false;t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost original metadata fence reply'),{code:'EIO'});
@@ -1103,8 +1108,8 @@ test(`metadata deletion fence ${finish?'completion':'transfer'} retains ${afterC
   index.migrate([]);index.migratePublicationRecovery([]);index.migrateMetadataDeletionFences([],true);
   const fence={metadata_key:'1'.repeat(64),run_cid:'sha256:'+'2'.repeat(64)};
   if(finish)index.retireNativePublicationInventory(undefined,fence);
-  const mutate=value=>finish?index.finishMetadataDeletionFence(value):index.retireNativePublicationInventory(undefined,value);
-  armed=true;assert.throws(()=>mutate(fence),error=>error.outcome==='unknown');
+  const mutate=(value: Parameters<Index['finishMetadataDeletionFence']>[0])=>finish?index.finishMetadataDeletionFence(value):index.retireNativePublicationInventory(undefined,value);
+  armed=true;assert.throws(()=>mutate(fence),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.hasRunMetadataDeletionFence(fence.run_cid),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(()=>mutate({...fence,run_cid:'sha256:'+'3'.repeat(64)}),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   mutate(fence);
@@ -1123,8 +1128,8 @@ test(`metadata deletion fences refuse missing adopted ${missing}`,async t=>{
 });
 }
 
-function referenceInventory(owner, contract, holding) {
-  const cid = value => 'sha256:' + value.repeat(64);
+function referenceInventory(owner: string, contract: string, holding: string) {
+  const cid = (value: string) => 'sha256:' + value.repeat(64);
   return {public_index_cid: cid(owner), inventory_wire: JSON.stringify({
     contract_objects: [{semantic_cid: cid(contract)}], physical_holding_cids: [cid(holding)],
   })};
@@ -1132,16 +1137,16 @@ function referenceInventory(owner, contract, holding) {
 
 test('native reference selection binds kind CID and excluded owner without unrelated inventory reads', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-reference-selection-'));
-  let index, armed = false, commits = 0, fullReads = 0;
-  const reads = [], exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  let index!: Index, armed = false, commits = 0, fullReads = 0;
+  const reads: {args: SQLInputValue[]; rows: unknown[]}[] = [], exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec, this, [sql]);
     if (armed && sql === 'COMMIT') commits++;
     return result;
   });
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]), all = statement.all;
-    t.mock.method(statement, 'all', function(...args) {
+    t.mock.method(statement, 'all', function(this: StatementSync, ...args: SQLInputValue[]) {
       const rows = Reflect.apply(all, this, args);
       if (armed && sql.includes('FROM native_publication_references r')) reads.push({args, rows});
       if (armed && /^SELECT \* FROM native_publication_inventories ORDER BY/u.test(sql)) fullReads += rows.length;
@@ -1165,7 +1170,7 @@ test('native reference selection binds kind CID and excluded owner without unrel
   assert.deepEqual(reads.map(read => read.rows.length), [1, 2, 1]);
   const count = reads.length;
   for (const args of [['foreign', holding], ['holding', 'foreign'], ['holding', holding, null]]) {
-    assert.throws(() => index.nativePublicationReferenceOwners(...args), {code: 'InvalidDeliveryAttemptIndex'});
+    assert.throws(() => index.nativePublicationReferenceOwners(...args as Parameters<Index['nativePublicationReferenceOwners']>), {code: 'InvalidDeliveryAttemptIndex'});
   }
   assert.equal(reads.length, count, 'invalid selection performs no owner lookup');
   assert.equal(commits, 3, 'selection does not persist another representation');
@@ -1189,16 +1194,16 @@ test(`native reference coverage refuses adopted ${name} loss`, async t => {
   try {database.exec(`DROP ${type} ${name}`);} finally {database.close();}
   await assert.rejects(openDeliveryAttemptIndex(path, options), {code: 'DeliveryAttemptIndexUnavailable'});
   const after = new DatabaseSync(path, {readOnly: true});
-  try {assert.equal(after.prepare('SELECT version FROM coverage').get().version, 15);
-    assert.equal(after.prepare('SELECT inventory_wire FROM native_publication_inventories').get().inventory_wire,
+  try {assert.equal(after.prepare('SELECT version FROM coverage').get()!.version, 15);
+    assert.equal(after.prepare('SELECT inventory_wire FROM native_publication_inventories').get()!.inventory_wire,
       referenceInventory('1', 'a', 'b').inventory_wire);}
   finally {after.close();}
 });
 }
 
 function nativeIndexOriginal(label = '1') {
-  const digits = value => value.length === 64 ? value : value.repeat(64);
-  const cid = value => 'sha256:' + digits(value);
+  const digits = (value: string) => value.length === 64 ? value : value.repeat(64);
+  const cid = (value: string) => 'sha256:' + digits(value);
   const key = {metadata_key:digits(label),namespace_id:'original namespace',
     authority_scope_cid:cid('a'),run_cid:cid(label)};
   const wire = JSON.stringify({index:label});
@@ -1212,7 +1217,7 @@ function nativeIndexOriginal(label = '1') {
   return {key,body,inventory,bindings,allowance,progress};
 }
 
-function prepareNativeIndexOriginal(index, original) {
+function prepareNativeIndexOriginal(index: Index, original: ReturnType<typeof nativeIndexOriginal>) {
   const first = 'sha256:f'+original.key.metadata_key.slice(1);
   index.putPublicationContracts([
     {semantic_cid:original.progress.attemptCid,name:'publication_attempt',wire:'{}',byte_count:2},
@@ -1222,14 +1227,14 @@ function prepareNativeIndexOriginal(index, original) {
     records:[{sequence:0,recordCid:first,previousCid:null},{sequence:1,recordCid:original.progress.recordCid,previousCid:first}]});
 }
 
-const commitNativeIndexOriginal = (index, original) => index.commitNativePublicationIndex(
+const commitNativeIndexOriginal = (index: Index, original: ReturnType<typeof nativeIndexOriginal>) => index.commitNativePublicationIndex(
   original.key,original.body,original.inventory,original.bindings,original.allowance,original.progress);
 
 test('native Index commits its complete key body inventory and payload owners atomically', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-index-atomic-'));
-  let index, armed = false, commits = 0;
+  let index!: Index, armed = false, commits = 0;
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     const result = Reflect.apply(exec,this,[sql]); if (armed && sql === 'COMMIT') commits++; return result;
   });
   t.after(async () => {armed = false; index?.close(); await rm(directory,{recursive:true});});
@@ -1262,7 +1267,7 @@ test('native Index commits its complete key body inventory and payload owners at
   index = await openDeliveryAttemptIndex(path,options);
   assert.deepEqual(index.nativePublicationIndex(original.key.metadata_key),selected);
   armed = true;
-  const confirmed = index.confirmNativePublicationIndex(selected);
+  const confirmed = index.confirmNativePublicationIndex(selected!);
   assert.equal(confirmed.ack_revision,2);
   assert.equal(commits,2,'independent durable confirmation is one real same-original write');
   index.retireNativePublicationInventory(original.inventory,{metadata_key:original.key.metadata_key,run_cid:original.key.run_cid});
@@ -1276,7 +1281,7 @@ test('native Index commits its complete key body inventory and payload owners at
 
 test('native Index quota and duplicate binding refusal install no partial owner', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-index-refusal-'));
-  let index;
+  let index!: Index;
   t.after(async () => {index?.close(); await rm(directory,{recursive:true});});
   index = await openDeliveryAttemptIndex(join(directory,'index.sqlite3'),
     {create:true,initializeEmpty:true,maxEntries:8,maxWireBytes:4096});
@@ -1296,9 +1301,9 @@ test('native Index quota and duplicate binding refusal install no partial owner'
 for (const phase of ['commit','confirm']) for (const afterCommit of [false,true]) {
 test(`native Index ${phase} retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original`, async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-native-index-unknown-'));
-  let index, armed = false, lost = false;
+  let index!: Index, armed = false, lost = false;
   const exec = DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed && !lost && sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost native Index original reply'),{code:'EIO'});
@@ -1313,14 +1318,14 @@ test(`native Index ${phase} retains its ${afterCommit ? 'committed' : 'rolled-ba
   const before = index.publicationUsage();
   if (phase === 'confirm') commitNativeIndexOriginal(index,original);
   const selected = phase === 'confirm' ? index.nativePublicationIndex(original.key.metadata_key) : undefined;
-  const mutate = () => phase === 'commit' ? commitNativeIndexOriginal(index,original) : index.confirmNativePublicationIndex(selected);
+  const mutate = () => phase === 'commit' ? commitNativeIndexOriginal(index,original) : index.confirmNativePublicationIndex(selected!);
   armed = true;
-  assert.throws(mutate,error=>error.outcome==='unknown'); assert(lost);
+  assert.throws(mutate,error=>(error as OutcomeError).outcome==='unknown'); assert(lost);
   assert.throws(() => index.nativePublicationIndex(original.key.metadata_key),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(() => commitNativeIndexOriginal(index,nativeIndexOriginal('2')),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   const confirmed = mutate();
-  if (phase === 'commit') assert.equal(confirmed.created,true,'the SAME initial publication is retained through confirmation');
-  assert.deepEqual(index.nativePublicationIndex(original.key.metadata_key).body,original.body);
+  if (phase === 'commit') assert.equal((confirmed as ReturnType<Index['commitNativePublicationIndex']>).created,true,'the SAME initial publication is retained through confirmation');
+  assert.deepEqual(index.nativePublicationIndex(original.key.metadata_key)!.body,original.body);
   assert.equal(index.publicationUsage().objects,before.objects+1);
   assert.deepEqual(index.pendingPublications(),[original.inventory]);
 });
@@ -1342,11 +1347,11 @@ test(`native Index refuses adopted ${missing} loss`, async t => {
 
 test('native Index material lookup pages only the selected material owners', async t => {
   const directory = await mkdtemp(join(tmpdir(),'actql-native-material-pages-'));
-  let index,armed=false;
-  const reads=[],prepare=DatabaseSync.prototype.prepare;
-  t.mock.method(DatabaseSync.prototype,'prepare',function(sql){
+  let index!: Index,armed=false;
+  const reads: {args: SQLInputValue[]; rows: unknown[]}[]=[],prepare=DatabaseSync.prototype.prepare;
+  t.mock.method(DatabaseSync.prototype,'prepare',function(this: DatabaseSync, sql: string){
     const statement=Reflect.apply(prepare,this,[sql]),all=statement.all;
-    if(sql.includes('FROM native_publication_materials m'))t.mock.method(statement,'all',function(...args){
+    if(sql.includes('FROM native_publication_materials m'))t.mock.method(statement,'all',function(this: StatementSync, ...args: SQLInputValue[]){
       const rows=Reflect.apply(all,this,args);if(armed)reads.push({args,rows});return rows;
     });
     return statement;
@@ -1364,24 +1369,24 @@ test('native Index material lookup pages only the selected material owners', asy
   armed=true;
   const first=index.nativePublicationMaterialReferences('sha256:'+'d'.repeat(64));
   const last=first.at(-1);
-  const second=index.nativePublicationMaterialReferences('sha256:'+'d'.repeat(64),last.public_index_cid,last.result_definition_cid);
+  const second=index.nativePublicationMaterialReferences('sha256:'+'d'.repeat(64),last!.public_index_cid,last!.result_definition_cid);
   assert.deepEqual([first.length,second.length],[64,1]);
   assert.deepEqual([...first,...second].map(row=>row.public_index_cid),selected);
   assert.deepEqual(reads.map(read=>read.rows.length),[64,1]);
   assert(reads.every(read=>read.args[0]==='sha256:'+'d'.repeat(64)));
   assert(first.every(Object.isFrozen)&&Object.isFrozen(first));
   const count=reads.length;
-  assert.throws(()=>index.nativePublicationMaterialReferences('sha256:'+'d'.repeat(64),last.public_index_cid),
+  assert.throws(()=>index.nativePublicationMaterialReferences('sha256:'+'d'.repeat(64),last!.public_index_cid),
     {code:'InvalidDeliveryAttemptIndex'});
   assert.equal(reads.length,count,'invalid partial cursor performs no native read');
 });
 
 test('native publication inventory and pending lookup share one commit without a shadow body',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-native-inventory-'));
-  let index,armed=false,commits=0;
+  let index!: Index,armed=false,commits=0;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&sql==='COMMIT')commits++;
     return Reflect.apply(exec,this,[sql]);
   });
@@ -1409,14 +1414,14 @@ test('native publication inventory and pending lookup share one commit without a
   assert.deepEqual(index.nativePublicationInventories(),[]);
 });
 
-for(const phase of ['stageNativePublicationInventory','finishPublicationInventory','retireNativePublicationInventory']) {
+for(const phase of ['stageNativePublicationInventory','finishPublicationInventory','retireNativePublicationInventory'] as const) {
 for(const afterCommit of [false,true]) {
 test(`native publication inventory ${phase} retains ${afterCommit?'committed':'rolled-back'} Unknown original`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-native-inventory-unknown-'));
-  let index,armed=false,lost=false;
+  let index!: Index,armed=false,lost=false;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost same native inventory reply'),{code:'EIO'});
@@ -1428,7 +1433,7 @@ test(`native publication inventory ${phase} retains ${afterCommit?'committed':'r
   const original=referenceInventory('1','a','b');
   if(phase!=='stageNativePublicationInventory')index.stageNativePublicationInventory(original);
   armed=true;
-  assert.throws(()=>index[phase](original),error=>error.outcome==='unknown');
+  assert.throws(()=>index[phase](original),error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.nativePublicationInventory(original.public_index_cid),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(()=>index[phase]({...original,inventory_wire:'{"foreign":1}'}),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   index[phase](original);
@@ -1454,7 +1459,7 @@ test(`native publication inventory refuses missing adopted ${missing}`,async t=>
 
 test('publication recovery coverage retains only pending originals across reopen', async t => {
   const directory=await mkdtemp(join(tmpdir(),'actql-publication-recovery-'));
-  let index;
+  let index!: Index;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const path=join(directory,'index.sqlite3'), options={create:false,maxEntries:1,maxWireBytes:4096};
   index=await openDeliveryAttemptIndex(path,{...options,create:true});
@@ -1495,10 +1500,10 @@ test(`publication recovery refuses missing adopted ${missing} instead of rebuild
 for(const phase of ['stage','finish'])for(const afterCommit of [false,true]) {
 test(`publication recovery ${phase} retains same original after ${afterCommit?'committed':'rolled-back'} lost reply`,async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-publication-recovery-unknown-'));
-  let index,armed=false,lost=false;
+  let index!: Index,armed=false,lost=false;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const exec=DatabaseSync.prototype.exec;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql){
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string){
     if(armed&&!lost&&sql==='COMMIT'){
       lost=true;if(afterCommit)Reflect.apply(exec,this,[sql]);
       throw Object.assign(new Error('lost same publication recovery reply'),{code:'EIO'});
@@ -1512,7 +1517,7 @@ test(`publication recovery ${phase} retains same original after ${afterCommit?'c
   if(phase==='finish')index.stagePublicationInventory(entry);
   const change=()=>index[phase==='stage'?'stagePublicationInventory':'finishPublicationInventory'](entry);
   armed=true;
-  assert.throws(change,error=>error.outcome==='unknown');
+  assert.throws(change,error=>(error as OutcomeError).outcome==='unknown');
   assert.throws(()=>index.stagePublicationInventory({...entry,public_index_cid:'sha256:'+'2'.repeat(64)}),
     {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   change();
@@ -1540,10 +1545,10 @@ for (const missing of ['publication_contracts','publication_usage']) {
 for (const afterCommit of [false,true]) {
   test(`native publication retirement confirms the same ${afterCommit ? 'committed' : 'rolled-back'} removal without refunding twice`,async t => {
     const directory = await mkdtemp(join(tmpdir(),'actql-native-publication-retirement-'));
-    let index, armed = false, lost = false;
+    let index!: Index, armed = false, lost = false;
     t.after(async () => { index?.close(); await rm(directory,{recursive:true}); });
     const exec = DatabaseSync.prototype.exec;
-    t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
       if (armed && !lost && sql === 'COMMIT') {
         lost = true;
         if (afterCommit) Reflect.apply(exec,this,[sql]);
@@ -1560,7 +1565,7 @@ for (const afterCommit of [false,true]) {
     index.putPublicationContracts([entry,other],{objects:2,bytes:4});
     armed = true;
     assert.throws(() => index.removePublicationContract(entry),
-      error => error.outcome === 'unknown');
+      error => (error as OutcomeError).outcome === 'unknown');
     assert.throws(() => index.removePublicationContract(other),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
     assert.equal(index.removePublicationContract(entry).objects,1);
     assert.equal(index.publicationUsage().bytes,2);
@@ -1573,11 +1578,11 @@ for (const afterCommit of [false,true]) {
 
 test('same original indexed removal retries after a lost COMMIT reply without decrementing twice', async t => {
   const directory = await mkdtemp(join(tmpdir(),'actql-delivery-index-removal-'));
-  let index;
+  let index!: Index;
   t.after(async () => { index?.close(); await rm(directory,{recursive:true}); });
   const original = DatabaseSync.prototype.exec;
   let armed = false, lost = false;
-  DatabaseSync.prototype.exec = function(sql) {
+  DatabaseSync.prototype.exec = function(this: DatabaseSync, sql: string) {
     const value = Reflect.apply(original,this,[sql]);
     if (armed && !lost && sql === 'COMMIT') {
       lost = true;
@@ -1590,14 +1595,14 @@ test('same original indexed removal retries after a lost COMMIT reply without de
   finally { DatabaseSync.prototype.exec = original; }
   index.migrate([]);
   // Private physical-index fixture, not a grant/Run issuer or stream dispatch.
-  const cid = value => 'sha256:'+value.repeat(64);
+  const cid = (value: string) => 'sha256:'+value.repeat(64);
   const row = {logical_key:'one',attempt_cid:cid('1'),grant_cid:cid('2'),
     run_cid:cid('3'),attempt_wire:'{}',grant_wire:'{}'};
   index.claim(row,1);
   index.finish(row.logical_key,row.attempt_cid);
   armed = true;
   assert.throws(() => index.forgetRun(row.run_cid),
-    error => error.code === 'DeliveryAttemptIndexCommitOutcomeUnknown' && error.outcome === 'unknown');
+    error => (error as OutcomeError).code === 'DeliveryAttemptIndexCommitOutcomeUnknown' && (error as OutcomeError).outcome === 'unknown');
   assert.throws(() => index.claim({...row,logical_key:'replacement'},1),
     {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
   assert.throws(() => index.forgetRun(cid('4')),{code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
@@ -1612,18 +1617,18 @@ test('same original indexed removal retries after a lost COMMIT reply without de
 
 test('joint START retains its initial original in one native claim and no open-time pending scan', async t => {
   const directory = await mkdtemp(join(tmpdir(),'actql-delivery-index-start-'));
-  let index;
+  let index!: Index;
   t.after(async () => {index?.close(); await rm(directory,{recursive:true});});
   const original = DatabaseSync.prototype.exec;
   let commits = 0, armed = false;
-  t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+  t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
     if (armed && sql === 'COMMIT') commits++;
     return Reflect.apply(original,this,[sql]);
   });
   const path = join(directory,'index.sqlite3');
   index = await openDeliveryAttemptIndex(path,{create:true,maxEntries:2,maxWireBytes:4096});
   index.migrate([]);
-  const cid = value => 'sha256:'+value.repeat(64);
+  const cid = (value: string) => 'sha256:'+value.repeat(64);
   const row = {logical_key:'one',attempt_cid:cid('1'),grant_cid:cid('2'),
     run_cid:cid('3'),attempt_wire:'{"attempt":1}',grant_wire:'{"grant":1}'};
   const initialWire = '{"initial":1}';
@@ -1631,7 +1636,7 @@ test('joint START retains its initial original in one native claim and no open-t
   assert.equal(index.claim(row,1,initialWire,cid('8')).created,true);
   assert.equal(commits,1);
   assert.deepEqual(index.pending(),[]);
-  assert.equal(index.lookup(row.logical_key).initial_wire,initialWire);
+  assert.equal(index.lookup(row.logical_key)!.initial_wire,initialWire);
   assert.deepEqual(index.contract(row.attempt_cid),{name:'delivery_attempt',wire:row.attempt_wire});
   assert.deepEqual(index.contract(row.grant_cid),{name:'result_read_grant',wire:row.grant_wire});
   assert.deepEqual(index.contract(cid('8')),{name:'delivery_record',wire:initialWire});
@@ -1639,7 +1644,7 @@ test('joint START retains its initial original in one native claim and no open-t
   assert.equal(commits,1,'same claim is not another durable mutation');
   index.close();
   index = await openDeliveryAttemptIndex(path,{create:false,maxEntries:2,maxWireBytes:4096});
-  assert.equal(index.lookup(row.logical_key).initial_wire,initialWire);
+  assert.equal(index.lookup(row.logical_key)!.initial_wire,initialWire);
   assert.deepEqual(index.pending(),[]);
   assert.equal(commits,1,'reopening complete metadata does not replay historical claims');
   assert.throws(() => index.claim({...row,logical_key:'two',attempt_cid:cid('4')},1,initialWire),
@@ -1677,10 +1682,10 @@ test('adopted completion storage is not recreated when its original table is mis
 for(const afterCommit of [false,true]) {
   test(`native initial confirmation retains the same original across ${afterCommit?'after':'before'} COMMIT reply loss`,async t=>{
     const directory=await mkdtemp(join(tmpdir(),'actql-delivery-index-confirm-'));
-    let index,armed=false,lost=false;
+    let index!: Index,armed=false,lost=false;
     t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
     const exec=DatabaseSync.prototype.exec;
-    t.mock.method(DatabaseSync.prototype,'exec',function(sql) {
+    t.mock.method(DatabaseSync.prototype,'exec',function(this: DatabaseSync, sql: string) {
       if(armed && !lost && sql==='COMMIT') {
         lost=true;
         if(afterCommit) Reflect.apply(exec,this,[sql]);
@@ -1691,14 +1696,14 @@ for(const afterCommit of [false,true]) {
     const path=join(directory,'index.sqlite3'), options={create:false,maxEntries:2,maxWireBytes:4096};
     index=await openDeliveryAttemptIndex(path,{...options,create:true});
     index.migrate([]);
-    const cid=value=>'sha256:'+value.repeat(64);
+    const cid=(value: string)=>'sha256:'+value.repeat(64);
     const row={logical_key:'one',attempt_cid:cid('1'),grant_cid:cid('2'),run_cid:cid('3'),
       attempt_wire:'{}',grant_wire:'{}'};
     index.claim(row,1,'{"initial":1}',cid('4'));index.close();
     index=await openDeliveryAttemptIndex(path,options);
     armed=true;
     assert.throws(()=>index.confirmRecord(row.attempt_cid,cid('4'),'{"initial":1}'),
-      error=>error.code==='DeliveryAttemptIndexCommitOutcomeUnknown' && error.outcome==='unknown');
+      error=>(error as OutcomeError).code==='DeliveryAttemptIndexCommitOutcomeUnknown' && (error as OutcomeError).outcome==='unknown');
     assert.throws(()=>index.confirmRecord(row.attempt_cid,cid('4'),'different'),
       {code:'DeliveryAttemptIndexCommitOutcomeUnknown'});
     assert.throws(()=>index.claim({...row,logical_key:'replacement',attempt_cid:cid('5')},1),
@@ -1707,8 +1712,8 @@ for(const afterCommit of [false,true]) {
     index.close();
     const database=new DatabaseSync(path,{readOnly:true});
     try {
-      assert.equal(database.prepare('SELECT ack_revision FROM initial_records').get().ack_revision,afterCommit?3:2);
-      assert.equal(database.prepare('SELECT uses FROM grant_uses').get().uses,1);
+      assert.equal(database.prepare('SELECT ack_revision FROM initial_records').get()!.ack_revision,afterCommit?3:2);
+      assert.equal(database.prepare('SELECT uses FROM grant_uses').get()!.uses,1);
     } finally {database.close();}
   });
 }
@@ -1719,8 +1724,8 @@ test('completion receipt statement is acquired once per original connection', as
   const options = {create:true, maxEntries:3, maxWireBytes:4096};
   const sql = 'SELECT receipt_wire FROM completions WHERE receipt_cid=? LIMIT 1';
   const original = DatabaseSync.prototype.prepare;
-  let prepared = 0, index;
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(selected) {
+  let prepared = 0, index!: Index;
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, selected: string) {
     if (selected === sql) prepared++;
     return Reflect.apply(original, this, [selected]);
   });
@@ -1728,8 +1733,8 @@ test('completion receipt statement is acquired once per original connection', as
   index = await openDeliveryAttemptIndex(path, options);
   index.migrate([]);
   assert.equal(prepared, 0, 'opening does not prepare an unused completion lookup');
-  const cid = value => 'sha256:' + value.repeat(64);
-  const claim = (key, attempt, run, initial) => {
+  const cid = (value: string) => 'sha256:' + value.repeat(64);
+  const claim = (key: string, attempt: string, run: string, initial: string) => {
     index.claim({logical_key:key, attempt_cid:cid(attempt), grant_cid:cid('f'),
       run_cid:cid(run), attempt_wire:'{}', grant_wire:'{}'}, 3, '{}', cid(initial));
   };
@@ -1756,19 +1761,19 @@ test('completion receipt statement is acquired once per original connection', as
   index.complete(third);
   assert.equal(prepared, 2, 'the new connection acquires its own statement');
   for (const end of [first, second, third]) {
-    assert.equal(index.completion(end.attempt_cid).record_cid, end.record_cid);
-    assert.equal(index.completion(end.attempt_cid).ack_revision, 1);
+    assert.equal(index.completion(end.attempt_cid)!.record_cid, end.record_cid);
+    assert.equal(index.completion(end.attempt_cid)!.ack_revision, 1);
   }
 });
 
 test('native completion CAS and retirement retain the other original Run and exact grant use',async t=>{
   const directory=await mkdtemp(join(tmpdir(),'actql-delivery-index-end-retirement-'));
-  let index;
+  let index!: Index;
   t.after(async()=>{index?.close();await rm(directory,{recursive:true});});
   const path=join(directory,'index.sqlite3');
   index=await openDeliveryAttemptIndex(path,{create:true,maxEntries:2,maxWireBytes:4096});
   index.migrate([]);
-  const cid=value=>'sha256:'+value.repeat(64);
+  const cid=(value: string)=>'sha256:'+value.repeat(64);
   const row={logical_key:'one',attempt_cid:cid('1'),grant_cid:cid('2'),run_cid:cid('3'),
     attempt_wire:'{}',grant_wire:'{}'};
   const other={...row,logical_key:'other',attempt_cid:cid('7'),run_cid:cid('8')};
@@ -1783,14 +1788,14 @@ test('native completion CAS and retirement retain the other original Run and exa
     record_wire:'{"end":2}',receipt_cid:cid('b'),receipt_wire:'{"receipt":2}'});
   index.forgetRun(row.run_cid);
   for(const id of [row.attempt_cid,cid('4'),cid('5'),cid('6')]) assert.equal(index.contract(id),undefined);
-  assert.equal(index.completion(other.attempt_cid).record_cid,cid('a'));
-  assert.equal(index.contract(cid('b')).wire,'{"receipt":2}');
+  assert.equal(index.completion(other.attempt_cid)!.record_cid,cid('a'));
+  assert.equal(index.contract(cid('b'))!.wire,'{"receipt":2}');
   index.close();
   const database=new DatabaseSync(path,{readOnly:true});
   try {
-    assert.equal(database.prepare('SELECT entries FROM coverage').get().entries,1);
-    assert.equal(database.prepare('SELECT uses FROM grant_uses').get().uses,1);
-    assert.equal(database.prepare('SELECT count(*) AS n FROM completions').get().n,1);
+    assert.equal(database.prepare('SELECT entries FROM coverage').get()!.entries,1);
+    assert.equal(database.prepare('SELECT uses FROM grant_uses').get()!.uses,1);
+    assert.equal(database.prepare('SELECT count(*) AS n FROM completions').get()!.n,1);
   } finally {database.close();}
 });
 
@@ -1802,7 +1807,7 @@ for (const legacy of [false, true]) {
     let index = await openDeliveryAttemptIndex(path, options);
     t.after(async () => {index?.close(); await rm(directory, {recursive:true});});
     index.migrate([]);
-    const cid = digit => 'sha256:' + digit.repeat(64);
+    const cid = (digit: string) => 'sha256:' + digit.repeat(64);
     const first = {logical_key:'first', attempt_cid:cid('1'), grant_cid:cid('2'),
       run_cid:cid('3'), attempt_wire:'{"attempt":1}', grant_wire:'{"grant":1}'};
     const second = {...first, logical_key:'second', attempt_cid:cid('7'), run_cid:cid('8')};
@@ -1813,7 +1818,7 @@ for (const legacy of [false, true]) {
     index.complete(end);
     index.complete(end);
     let original = index.completion(first.attempt_cid);
-    assert.equal(original.ack_revision, 2);
+    assert.equal(original!.ack_revision, 2);
     index.close();
     if (legacy) {
       const db = new DatabaseSync(path);
@@ -1847,9 +1852,9 @@ for (const legacy of [false, true]) {
       record_cid:cid('a'), record_wire:'{"record":2}'};
     await Promise.all([Promise.resolve().then(() => index.complete(other)),
       Promise.resolve().then(() => index.complete(end))]);
-    assert.equal(index.completion(first.attempt_cid).ack_revision, 3);
+    assert.equal(index.completion(first.attempt_cid)!.ack_revision, 3);
     original = index.completion(first.attempt_cid);
-    assert.equal(index.completion(second.attempt_cid).ack_revision, 1);
+    assert.equal(index.completion(second.attempt_cid)!.ack_revision, 1);
     assert.deepEqual(index.completion(first.attempt_cid), original);
     assert.throws(() => index.complete({...other, receipt_wire:'{"different":true}'}),
       {code:'DeliveryRecordConflict'});
@@ -1863,23 +1868,23 @@ for (const legacy of [false, true]) {
     for (let reopen = 0; reopen < 2; reopen++) {
       index = await openDeliveryAttemptIndex(path, {...options, create:false});
       assert.deepEqual(index.completion(first.attempt_cid), original);
-      assert.equal(index.completion(second.attempt_cid).receipt_wire, receipt.receipt_wire);
+      assert.equal(index.completion(second.attempt_cid)!.receipt_wire, receipt.receipt_wire);
       assert.equal(index.completion(pending.attempt_cid), undefined);
-      assert.equal(index.lookup(pending.logical_key).attempt_cid, pending.attempt_cid);
-      assert.equal(index.contract(receipt.receipt_cid).wire, receipt.receipt_wire);
+      assert.equal(index.lookup(pending.logical_key)!.attempt_cid, pending.attempt_cid);
+      assert.equal(index.contract(receipt.receipt_cid)!.wire, receipt.receipt_wire);
       index.close();
     }
     index = await openDeliveryAttemptIndex(path, {...options, create:false});
     index.forgetRun(first.run_cid);
     assert.equal(index.completion(first.attempt_cid), undefined);
-    assert.equal(index.completion(second.attempt_cid).record_cid, other.record_cid);
-    assert.equal(index.contract(receipt.receipt_cid).wire, receipt.receipt_wire);
+    assert.equal(index.completion(second.attempt_cid)!.record_cid, other.record_cid);
+    assert.equal(index.contract(receipt.receipt_cid)!.wire, receipt.receipt_wire);
     index.close();
     const db = new DatabaseSync(path, {readOnly:true});
     try {
-      assert.equal(db.prepare('SELECT version FROM coverage').get().version, 15);
-      assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get().n, 1);
-      assert.equal(db.prepare('SELECT uses FROM grant_uses').get().uses, 2);
+      assert.equal(db.prepare('SELECT version FROM coverage').get()!.version, 15);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM completions').get()!.n, 1);
+      assert.equal(db.prepare('SELECT uses FROM grant_uses').get()!.uses, 2);
     } finally {db.close();}
   });
 }
@@ -1896,8 +1901,8 @@ for (const oldVersion of Array.from({length: 14}, (_, i) => i + 1)) {
     const old = new DatabaseSync(path);
     try { old.prepare('UPDATE coverage SET version=?').run(oldVersion); } finally { old.close(); }
     const before = await readFile(path);
-    const exec = DatabaseSync.prototype.exec, statements = [];
-    t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+    const exec = DatabaseSync.prototype.exec, statements: string[] = [];
+    t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
       statements.push(sql); return Reflect.apply(exec, this, [sql]);
     });
     for (const create of [false, true]) {
@@ -1908,8 +1913,8 @@ for (const oldVersion of Array.from({length: 14}, (_, i) => i + 1)) {
     assert.deepEqual(statements, [], 'no persistent PRAGMA, transaction, DDL, or cleanup is attempted');
     const retained = new DatabaseSync(path, {readOnly: true});
     try {
-      assert.equal(retained.prepare('SELECT version FROM coverage').get().version, oldVersion);
-      assert.equal(retained.prepare('SELECT inventory_wire FROM native_publication_inventories').get().inventory_wire,
+      assert.equal(retained.prepare('SELECT version FROM coverage').get()!.version, oldVersion);
+      assert.equal(retained.prepare('SELECT inventory_wire FROM native_publication_inventories').get()!.inventory_wire,
         referenceInventory('1', 'a', 'b').inventory_wire);
     } finally { retained.close(); }
   });
@@ -1917,7 +1922,7 @@ for (const oldVersion of Array.from({length: 14}, (_, i) => i + 1)) {
 
 test('current private format reopens without rewriting or scanning inventory history', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'actql-delivery-current-reopen-'));
-  let index;
+  let index!: Index;
   t.after(async () => {index?.close(); await rm(directory, {recursive: true});});
   const path = join(directory, 'index.sqlite3');
   const options = {create: false, maxEntries: 4, maxWireBytes: 4096};
@@ -1925,15 +1930,15 @@ test('current private format reopens without rewriting or scanning inventory his
   const original = referenceInventory('1', 'a', 'b');
   index.stageNativePublicationInventory(original); index.close();
   const exec = DatabaseSync.prototype.exec, prepare = DatabaseSync.prototype.prepare;
-  const mutations = [], historyReads = [];
-  t.mock.method(DatabaseSync.prototype, 'exec', function(sql) {
+  const mutations: string[] = [], historyReads: string[] = [];
+  t.mock.method(DatabaseSync.prototype, 'exec', function(this: DatabaseSync, sql: string) {
     if (/^(?:BEGIN|CREATE|ALTER|DROP|INSERT|UPDATE|DELETE)/u.test(sql)) mutations.push(sql);
     return Reflect.apply(exec, this, [sql]);
   });
-  t.mock.method(DatabaseSync.prototype, 'prepare', function(sql) {
+  t.mock.method(DatabaseSync.prototype, 'prepare', function(this: DatabaseSync, sql: string) {
     const statement = Reflect.apply(prepare, this, [sql]), all = statement.all;
     if (/FROM native_publication_inventories(?: ORDER BY| LIMIT)/u.test(sql)) {
-      t.mock.method(statement, 'all', function(...args) {
+      t.mock.method(statement, 'all', function(this: StatementSync, ...args: SQLInputValue[]) {
         historyReads.push(sql); return Reflect.apply(all, this, args);
       });
     }

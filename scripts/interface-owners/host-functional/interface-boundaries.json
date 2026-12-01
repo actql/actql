@@ -3098,7 +3098,7 @@
                 "anchor": "## Publication retry diagnostic prefixes"
               },
               {
-                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mjs",
+                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mts",
                 "anchor": "decoded capture capacity refuses before JSON.parse"
               },
               {

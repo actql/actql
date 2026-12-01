@@ -5851,15 +5851,15 @@
                 "anchor": "real same-database confirmation write settles it, never a visible row or another"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication recovery refuses missing adopted"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication inventory refuses missing adopted"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "metadata deletion fences refuse missing adopted"
               },
               {
@@ -6023,7 +6023,7 @@
                 "anchor": "ready delivery coverage opens and looks up without unrelated history reads"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "joint START retains its initial original in one native claim and no open-time pending scan"
               },
               {
@@ -6039,23 +6039,23 @@
                 "anchor": "native record confirmation retains initial-record compatibility and one real reopened ACK"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "adopted publication metadata refuses missing"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication recovery coverage retains only pending originals across reopen"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication inventory and pending lookup share one commit without a shadow body"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "metadata deletion fence ${finish?"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "physical object accounting retains exact generations and bounded totals across reopen"
               },
               {
@@ -6063,7 +6063,7 @@
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "test('publication completion batch joins the next required native transaction', async t => {"
               },
               {
@@ -6087,27 +6087,27 @@
                 "anchor": "publication start caller confirms its original"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "Result cleanup lifecycle is durable and native close alone never seals it"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block selects only supplied keys and groups its insertion calls"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block preserves total bounds across multiple native handoffs"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block rolls back earlier inserts if a later handoff fails"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native publication block retains its ${afterCommit ? 'committed' : 'rolled-back'} Unknown original"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "empty schema initialization never replaces an existing coverage original"
               },
               {
@@ -6119,11 +6119,11 @@
                 "anchor": "fresh Store schema keeps its ${afterCommit ? 'committed' : 'rolled-back'} initialization Unknown"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native reference selection binds kind CID and excluded owner without unrelated inventory reads"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "current private format reopens without rewriting or scanning inventory history"
               },
               {
@@ -6131,39 +6131,39 @@
                 "anchor": "native shared holding selection reads only owners of that holding"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication mutation consumes only its original unchanged preflight once"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication preflight copies foreign keys and actual mutation keep full selection"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index commits its complete key body inventory and payload owners atomically"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index quota and duplicate binding refusal install no partial owner"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index ${phase} retains its"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index refuses adopted ${missing} loss"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "private format ${oldVersion} is refused untouched without upgrade or cleanup"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "native Index material lookup pages only the selected material owners"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "version 14 completion storage is rejected without migration or byte changes"
               },
               {
@@ -6171,7 +6171,7 @@
                 "anchor": "native Index confirmation retains its same cleanup through two committed lost replies"
               },
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "completion receipt statement is acquired once per original connection"
               },
               {
@@ -20160,7 +20160,7 @@
                 "anchor": "raw descriptor writer and earlier content cleanup retain both original duties"
               },
               {
-                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mjs",
+                "path": "adapters/store-local/private-evidence-consumer-lifetime.test.mts",
                 "anchor": "same authenticated private read confirms without a second decrypt or wire construction"
               },
               {
@@ -23293,7 +23293,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/delivery-attempt-index.test.mjs",
+                "path": "adapters/store-local/delivery-attempt-index.test.mts",
                 "anchor": "publication completion batch flushes at close and keeps the original native close ACK separate"
               }
             ]
