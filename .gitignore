@@ -7802,3 +7802,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/gmail/test/installed-gmail.fixture.d.mts
 /scripts/local-node-declared-exports.test.mjs
 /scripts/local-node-declared-exports.test.d.mts
+/scripts/fixtures/real-cross-connector-transport.mjs
+/scripts/fixtures/real-cross-connector-transport.d.mts
+/scripts/real-cross-connector-transport.test.mjs
+/scripts/real-cross-connector-transport.test.d.mts
