@@ -7308,3 +7308,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/host-node/client-request-journal-facility-current.fixture.d.mts
 /adapters/host-node/client-request-journal-native-path.fixture.mjs
 /adapters/host-node/client-request-journal-native-path.fixture.d.mts
+
+/adapters/host-node/infer-trusted-sdk-unselected.fixture.mjs
+/adapters/host-node/infer-trusted-sdk-unselected.fixture.d.mts

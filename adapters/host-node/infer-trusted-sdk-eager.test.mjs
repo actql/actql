@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {withUnselectedProviderEntry} from './infer-trusted-sdk-unselected.fixture.mjs';
 
 const preload = fileURLToPath(new URL('./infer-trusted-node-preload.cjs', import.meta.url));
 const fixture = fileURLToPath(new URL('../../packages/provider-ai-sdk/sdk-static-startup.fixture.mjs', import.meta.url));
@@ -35,7 +36,7 @@ test('late flags cannot reconstruct eager startup history', () =>
 test('eager flag without real early preload is unavailable', () =>
   checked(['--no-lazy'], 'eager-absent'));
 test('early eager preload cannot adopt an SDK imported later from another resolution scope', () =>
-  checked(eager, 'eager-unselected-sdk', unselected));
+  withUnselectedProviderEntry(unselected, entry => checked(eager, 'eager-unselected-sdk', entry)));
 for (const [name, args] of [
   ['reordered recipe', ['--require', preload, '--no-lazy']],
   ['extra flag', ['--no-lazy', '--no-warnings', '--require', preload]],
@@ -49,8 +50,8 @@ test('NODE_OPTIONS cannot supply eager recipe provenance', () => {
   assert.equal(JSON.parse(result.stdout.trim()).mode, 'eager-absent');
 });
 for (const value of ['', 'synthetic-unsupported-eager-input']) {
-  test(`eager startup refuses ${value === '' ? 'empty' : 'nonempty'} ambient SDK input before entry`, () => {
-    const result = child(eager, 'entry-unreachable', fixture, {OPENAI_BASE_URL: value});
+  test(`eager startup refuses ${value === '' ? 'empty' : 'nonempty'} ambient SDK input before SDK initialization`, () => {
+    const result = child(eager, 'ambient-sdk-refused', fixture, {OPENAI_BASE_URL: value});
     assert.equal(result.status, 1);
     assert.equal(result.stdout, '');
     assert.match(result.stderr, /InferTrustedStartupUnavailable/u);
