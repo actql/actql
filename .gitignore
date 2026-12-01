@@ -6337,3 +6337,9 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /proofs/relation-chain/retirement-check.d.mts
 /proofs/relation-chain/check.mjs
 /proofs/relation-chain/check.d.mts
+
+# TypeScript output for relation pipeline and DuckDB benchmark controls.
+/adapters/connectors/duckdb/node/test/matched-equivalent-pair.test.mjs
+/adapters/connectors/duckdb/node/test/matched-equivalent-pair.test.d.mts
+/proofs/relation-pipeline/extension.test.mjs
+/proofs/relation-pipeline/extension.test.d.mts

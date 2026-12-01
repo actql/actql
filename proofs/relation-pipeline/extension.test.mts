@@ -1,15 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { generate, initialState, inspect } from './engine.mjs';
+import { generate, initialState, inspect, type Registry } from './engine.mjs';
 import { baseRegistry, takeRegistry as registry } from './registry.mjs';
 import { take } from './take.mjs';
 test('take registration preserves base operation descriptors and covers generated compositions', () => {
   assert.deepEqual(registry.slice(0, 3), baseRegistry);
   assert.equal(registry[3], take);
-  const pairs = reg => generate(reg).filter(c => c.id.startsWith('pair:')).map(c => c.steps.map(s => s.op).join('/'));
+  const pairs = (reg: Registry) => generate(reg).filter(c => c.id.startsWith('pair:')).map(c => c.steps.map(s => s.op).join('/'));
   const initial = pairs(baseRegistry);
-  const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url)));
+  const baseline = JSON.parse(readFileSync(new URL('./baseline.json', import.meta.url), 'utf8'));
   assert.deepEqual(pairs(registry).filter(p => !initial.includes(p)), baseline.extensionMeasurement.newObligations);
   generate(registry).forEach(c => assert.doesNotThrow(() => inspect(c, registry)));
 });

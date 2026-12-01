@@ -38,6 +38,7 @@
     "declaration": true
   },
   "include": [
+    "proofs/relation-pipeline/extension.test.mts",
     "proofs/relation-chain/retirement-check.mts",
     "proofs/relation-chain/check.mts",
     "scripts/native-filesystem-private-root-close.test.mts",

@@ -8,6 +8,8 @@ import {retainedCase, workloads} from
 import {runMatchedEquivalentPair} from
   '../bench/matched-equivalent-pair.mjs';
 
+type Runner = NonNullable<Parameters<typeof runMatchedEquivalentPair>[0]['runChild']>;
+type LegCall = {label: Parameters<Runner>[0]; arguments_: string[]; timeoutMs: number; script: string};
 const checkout = new URL('../../../../../', import.meta.url).pathname;
 
 test('matched pair alternates fresh legs and cannot promote diagnostics', async () => {
@@ -17,7 +19,7 @@ test('matched pair alternates fresh legs and cannot promote diagnostics', async 
   await writeFile(database, 'immutable fixture');
   try {
     for (const index of [0, 1]) {
-      const calls = [];
+      const calls: LegCall[] = [];
       const accounting = {
         nativeSemanticRows: 10,
         nativeSemanticCells: 20,
@@ -74,7 +76,7 @@ test('matched pair alternates fresh legs and cannot promote diagnostics', async 
         attempts: 0,
         transferred_bytes: '0',
       });
-      const runChild = async (label, arguments_, timeoutMs, script) => {
+      const runChild: Runner = async (label, arguments_, timeoutMs, script) => {
         calls.push({label, arguments_, timeoutMs, script});
         if (label === 'retained-actql') {
           return Object.freeze({
@@ -144,7 +146,7 @@ test('matched pair alternates fresh legs and cannot promote diagnostics', async 
       assert(calls[0].script.endsWith(report.order[0] === 'retained-actql'
         ? 'retained-case.mjs'
         : 'equivalent-case.mjs'));
-      const retainedCall = calls.find(call => call.label === 'retained-actql');
+      const retainedCall = calls.find(call => call.label === 'retained-actql')!;
       assert.equal(retainedCall.arguments_.at(-1), index === 1 ? directory : '1');
       assert.equal(report.status, 'diagnostic-completed');
       assert.equal(report.logicalAccountingEquivalent, true);
@@ -165,13 +167,13 @@ test('matched pair alternates fresh legs and cannot promote diagnostics', async 
       assert(report.missing.includes('equivalent-obligation admission'));
       assert.equal(report.provenance.processBoundary, 'fresh child per leg');
       assert.equal(report.provenance.releaseArtifactSha256, 'a'.repeat(64));
-      assert.deepEqual(report.accountingComparison.nativeSemanticRows,
+      assert.deepEqual(report.accountingComparison!.nativeSemanticRows,
         {retained: 10, equivalent: 8, difference: 2});
-      assert.deepEqual(report.accountingComparison.identityPasses,
+      assert.deepEqual(report.accountingComparison!.identityPasses,
         {retained: 4, equivalent: 4, difference: 0});
-      assert.deepEqual(report.transferWorkComparison.attempts,
+      assert.deepEqual(report.transferWorkComparison!.attempts,
         {retained: 5, equivalent: 5});
-      assert.deepEqual(report.transferWorkComparison.logical, {
+      assert.deepEqual(report.transferWorkComparison!.logical, {
         retainedWork: 55,
         equivalentWork: 55,
         retainedBytes: 72,
