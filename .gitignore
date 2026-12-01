@@ -7678,3 +7678,5 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/slack/test/message-replies-read.test.d.mts
 /adapters/connectors/slack/test/user-list-read.test.mjs
 /adapters/connectors/slack/test/user-list-read.test.d.mts
+/scripts/ci-session-costs.mjs
+/scripts/ci-session-costs.d.mts
