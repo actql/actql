@@ -3,8 +3,8 @@ import {prepareNativeResidentPortableCore} from './native-resident-portable-prep
 import {runNativeQueryTests} from './native-query-coverage.mjs';
 import {assertTestExecution} from './test-execution.mjs';
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
-import {createHash, generateKeyPairSync, X509Certificate} from 'node:crypto';
+import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
+import {createHash, generateKeyPairSync, X509Certificate, type BinaryLike} from 'node:crypto';
 import {existsSync} from 'node:fs';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {request as httpsRequest} from 'node:https';
@@ -19,9 +19,14 @@ import {openSqliteTransferJournal} from
 import {signRemoteRuntimeBundle} from
   '../adapters/site-node/remote-bundle-signature.mjs';
 
+type TransferControl = ReturnType<typeof runtimeCore>['remoteTransferControl'];
+type SiteCertificates = Pick<Awaited<ReturnType<typeof issueTestCertificates>>, 'ca' | 'cert' | 'key'>;
+type SiteReply = {status: number | undefined; body: string};
+type ChildExit = {code: number | null; signal: NodeJS.Signals | null};
+
 // Closed phase DATA survives buffered CI output; reporting never changes the
 // original result, failure, Native profile or child/fixture cleanup.
-function timedRemotePhase(phase, prepare) {
+function timedRemotePhase<Value>(phase: string, prepare: () => Value) {
   const started = performance.now(); let succeeded = false;
   try { const original = prepare(); succeeded = true; return original; }
   finally {
@@ -32,7 +37,7 @@ function timedRemotePhase(phase, prepare) {
   }
 }
 
-async function timedRemoteAsyncPhase(phase, prepare) {
+async function timedRemoteAsyncPhase<Value>(phase: string, prepare: () => Value | Promise<Value>) {
   const started = performance.now(); let succeeded = false;
   try { const original = await prepare(); succeeded = true; return original; }
   finally {
@@ -44,7 +49,7 @@ async function timedRemoteAsyncPhase(phase, prepare) {
 }
 
 const repositoryRoot = fileURLToPath(new URL('../', import.meta.url));
-const evidenceCid = value =>
+const evidenceCid = (value: BinaryLike) =>
   `sha256:${createHash('sha256').update(value).digest('hex')}`;
 const scratchParent = process.env.ACTQL_TEST_SCRATCH_ROOT;
 if (typeof scratchParent !== 'string' || scratchParent.length === 0) {
@@ -63,7 +68,7 @@ await mkdir(standardRoot, {recursive: true});
 await mkdir(valuesRoot, {recursive: true});
 await mkdir(valuesHttpsRoot, {recursive: true});
 
-const openssl = (...args) => execFileSync('openssl', args,
+const openssl = (...args: string[]) => execFileSync('openssl', args,
   {cwd: root, stdio: 'ignore'});
 
 async function issueTestCertificates() {
@@ -95,8 +100,8 @@ async function issueTestCertificates() {
   };
 }
 
-function sendValuesSiteRequest(tls, port, path, body, cid) {
-  return new Promise((resolve, reject) => {
+function sendValuesSiteRequest(tls: SiteCertificates, port: number, path: string, body: string, cid: string) {
+  return new Promise<SiteReply>((resolve, reject) => {
     const call = httpsRequest({
       hostname: 'localhost', port, path, method: 'POST',
       ca: tls.ca, cert: tls.cert, key: tls.key,
@@ -122,11 +127,12 @@ function sendValuesSiteRequest(tls, port, path, body, cid) {
   });
 }
 
-async function testValuesHttps(tls, environment, transferControl) {
+async function testValuesHttps(tls: Awaited<ReturnType<typeof issueTestCertificates>>,
+  environment: NodeJS.ProcessEnv, transferControl: TransferControl) {
   const externalDriver = process.env.ACTQL_TEST_NATIVE_VALUES_DRIVER;
   const externalDestinationDriver =
     process.env.ACTQL_TEST_NATIVE_VALUES_DESTINATION_DRIVER;
-  const destinationAttempts = [];
+  const destinationAttempts: Array<{phase: string; peer: {sourceSite: string; sourceSiteGeneration: number}; requestCid: string}> = [];
   const destinationStore = externalDriver === undefined ?
     await createLocalRetainedStore({
       parentDirectory: root, capacityBytes: 1048576,
@@ -178,10 +184,10 @@ async function testValuesHttps(tls, environment, transferControl) {
     '--target', 'native', '--strip', '--build-only', ...nativeTargetArguments], {
     cwd: repositoryRoot, env: nativeEnvironment(environment), stdio: 'inherit',
   }));
-  let destinationChild;
-  let destinationExited;
-  let externalDestinationOrigin;
-  let acceptedRunEnvironment = {};
+  let destinationChild: ChildProcess | undefined;
+  let destinationExited: Promise<ChildExit> | undefined;
+  let externalDestinationOrigin: string | undefined;
+  let acceptedRunEnvironment: Record<string, string> = {};
   if (externalDestinationDriver !== undefined) {
     if (externalDriver === undefined ||
         !isAbsolute(externalDestinationDriver)) {
@@ -207,8 +213,8 @@ async function testValuesHttps(tls, environment, transferControl) {
         stdio: 'inherit',
       });
     destinationExited = new Promise((resolve, reject) => {
-      destinationChild.once('error', reject);
-      destinationChild.once('exit', (code, signal) =>
+      destinationChild!.once('error', reject);
+      destinationChild!.once('exit', (code, signal) =>
         resolve({code, signal}));
     });
     try {
@@ -284,7 +290,7 @@ async function testValuesHttps(tls, environment, transferControl) {
   child.stdout.on('data', chunk => { stdout += chunk; });
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', chunk => { stderr += chunk; });
-  const exited = new Promise((resolve, reject) => {
+  const exited = new Promise<void>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code, signal) => {
       try {
@@ -292,7 +298,7 @@ async function testValuesHttps(tls, environment, transferControl) {
           ['test', 'src/native_values_integration/values_fixture_wbtest.mbt',
             '--target', 'native', '--strip', ...nativeTargetArguments],
           {status: code, signal, stdout, stderr});
-        assert.equal(checked.counts.passed, 1);
+        assert.equal(checked.counts!.passed, 1);
         resolve();
       } catch (error) { reject(error); }
     });
@@ -382,7 +388,7 @@ async function testValuesHttps(tls, environment, transferControl) {
     if (sent.status !== 200) {
       throw new Error(`Site direct output failed: ${sent.body}; ` +
         `destination attempts: ${JSON.stringify(destinationAttempts)}; ` +
-        `store: ${JSON.stringify(destinationStore.status())}`);
+        `store: ${JSON.stringify(destinationStore!.status())}`);
     }
     const transfer = transferControl.admitJson(
       planned.transfer_request_json, planned.physical_manifest_json,
@@ -392,7 +398,7 @@ async function testValuesHttps(tls, environment, transferControl) {
     );
     const committed = transferControl.admitReplyJson(sent.body, transfer);
     assert.equal(transferControl.recordIsDestinationCommitted(committed), true);
-    assert.equal(destinationStore.status().holdings, 2);
+    assert.equal(destinationStore!.status().holdings, 2);
     const writes = destinationAttempts.filter(value =>
       value.phase === 'write').length;
     assert.ok(writes > 0);
@@ -400,18 +406,18 @@ async function testValuesHttps(tls, environment, transferControl) {
       `${path}/outputs/execute`, outputPlan, cid);
     assert.equal(replayed.status, 200);
     assert.equal(replayed.body, sent.body);
-    assert.equal(destinationStore.status().holdings, 2);
+    assert.equal(destinationStore!.status().holdings, 2);
     assert.equal(destinationAttempts.filter(value =>
       value.phase === 'write').length, writes);
-    const transferred = [];
-    const claim = await destination.consume(planned.transfer_request_cid,
+    const transferred: Buffer[][] = [];
+    const claim = await destination!.consume(planned.transfer_request_cid,
       () => true, async (index, frame) => {
         (transferred[index] ??= []).push(Buffer.from(frame));
       });
     assert.equal(claim.destinationReceiptCid.startsWith('sha256:'), true);
     assert.equal(Buffer.concat(transferred.flat()).toString('utf8'),
       '[{"id":1},{"id":2}]');
-    assert.equal(await destination.release(planned.transfer_request_cid), true);
+    assert.equal(await destination!.release(planned.transfer_request_cid), true);
     await exited;
     process.stdout.write('Native Values mTLS dispatch and direct output passed.\n');
   } catch (error) {
@@ -431,7 +437,7 @@ async function testValuesHttps(tls, environment, transferControl) {
     if (destination !== undefined) {
       try { await destination.close(); }
       catch (error) {
-        if (error?.code !== 'RemoteTransferCleanupPending') throw error;
+        if ((error as NodeJS.ErrnoException | null)?.code !== 'RemoteTransferCleanupPending') throw error;
       }
     }
     destinationJournal?.close();
@@ -445,7 +451,7 @@ const nativeMoonHome = join(root, 'compiler-tool');
 const moon = join(nativeMoonHome, 'bin', 'moon');
 // Preserve stripped and default Query profiles in separate generated roots.
 const nativeTargetArguments = ['--target-dir', join(root, 'native-strip-build')];
-const nativeEnvironment = environment => ({...environment, MOON_HOME: nativeMoonHome,
+const nativeEnvironment = (environment: NodeJS.ProcessEnv) => ({...environment, MOON_HOME: nativeMoonHome,
   PATH: join(nativeMoonHome, 'bin') + delimiter + (environment.PATH ?? '')});
 const valuesHttpsOnly = process.argv.includes('--values-https-only');
 const cryptoLibrary = process.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY ??
@@ -493,7 +499,7 @@ try {
   // No Node-wide environment or installed preparation bytes are changed.
   const nativeToolMarker = JSON.stringify({pin: JSON.parse(await readFile(join(repositoryRoot, 'toolchain.json'), 'utf8')),
     platform: process.platform + '-' + process.arch});
-  timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME, nativeMoonHome,
+  timedRemotePhase('compiler-copy', () => copyNativePreparationTools(process.env.MOON_HOME!, nativeMoonHome,
     nativeToolMarker));
   const portableCorePath = timedRemotePhase('portable-core', () => prepareNativeResidentPortableCore(repositoryRoot, {
     prepare: () => execFileSync(portableMoon, [
@@ -544,7 +550,7 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_ROOT: storeRoot,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-        keys.publicKey.export({type: 'spki', format: 'pem'}),
+        keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
@@ -563,7 +569,7 @@ try {
       ACTQL_TEST_NATIVE_REMOTE_VALUES_ROOT: valuesRoot,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-        keys.publicKey.export({type: 'spki', format: 'pem'}),
+        keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
@@ -578,7 +584,7 @@ try {
     ACTQL_TEST_NATIVE_REMOTE_VALUES_ROOT: valuesHttpsRoot,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-      keys.publicKey.export({type: 'spki', format: 'pem'}),
+      keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
     ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,
@@ -600,7 +606,7 @@ try {
       ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT: agentRoot,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_TARGET: targetTriple,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_PUBLIC_KEY:
-        keys.publicKey.export({type: 'spki', format: 'pem'}),
+        keys.publicKey.export({type: 'spki', format: 'pem'}) as string,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_BODY: envelope.body,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_BUNDLE_CID: envelope.runtimeBundleCid,
       ACTQL_TEST_NATIVE_REMOTE_RUNTIME_SIGNATURE: envelope.signature,

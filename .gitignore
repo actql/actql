@@ -6275,6 +6275,8 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/fixtures/native-file-model-effect-policy.d.mts
 /scripts/client-tasks-dependency-oracle.mjs
 /scripts/client-tasks-dependency-oracle.d.mts
+/scripts/test-native-remote-runtime.mjs
+/scripts/test-native-remote-runtime.d.mts
 /scripts/native-remote-runtime-timing.test.mjs
 /scripts/native-remote-runtime-timing.test.d.mts
 /scripts/public-query-cases.test.mjs
