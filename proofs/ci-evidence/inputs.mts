@@ -60,8 +60,9 @@ export const hash = (value: BinaryLike) => createHash('sha256').update(value).di
 export const pipelineInventoryBoundary = Object.freeze({
   path: 'proofs/relation-pipeline/inventory.mjs',
   authoredPath: 'proofs/relation-pipeline/inventory.mts',
-  authoredDigest: 'bc2e627f670ed9a2666cddd425588cff2266458ba67c31928372edd071783ca7',
+  authoredDigest: '57bbfb722fd5acbfef7712776d274e19d2b98d902e58b2432c206f27bd1ffd49',
   previousAuthoredDigests: Object.freeze([
+    'bc2e627f670ed9a2666cddd425588cff2266458ba67c31928372edd071783ca7',
     'a5901e5e38f89a4f6fa4b6c082ebda5044e27cd8e625e7b5f04bf39f6a8680fe',
     '8e979337bcd0942646a5197cceb6b3aeb8aa23f98322ebc6e2210192b83442f5',
     '9b9726894c3c41347fb54cca5f00c61ca5e699f11b2a220d72c28b9b1cd3d914',
@@ -94,7 +95,8 @@ export const pipelineInventoryBoundary = Object.freeze({
   dependencies: Object.freeze([Object.freeze({
     path: 'proofs/relation-pipeline/proof-runner-extension.mjs',
     authoredPath: 'proofs/relation-pipeline/proof-runner-extension.mts',
-    authoredDigest: 'c75ff6b2fc9453f8d2d2d2cca7574f36bbad8346b7abe88f6d9c969ace653334',
+    authoredDigest: '6feb52e3c8296143957d5a88aab900736057894394ba83792f708ab84daead1f',
+    previousAuthoredDigests: Object.freeze(['c75ff6b2fc9453f8d2d2d2cca7574f36bbad8346b7abe88f6d9c969ace653334']),
     digest: 'e510caa50fbdb48c1c0d179f74ab351f158de81e086620e801ecd8f2aa80b9bb',
   })]),
 });
