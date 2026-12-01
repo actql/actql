@@ -7987,3 +7987,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /scripts/ci-review.d.mts
 /scripts/native-core-test-selection.test.mjs
 /scripts/native-core-test-selection.test.d.mts
+/scripts/fixtures/hubspot-approval/oauth.mjs
+/scripts/fixtures/hubspot-approval/oauth.d.mts
+/scripts/hubspot-oauth-operator.test.mjs
+/scripts/hubspot-oauth-operator.test.d.mts

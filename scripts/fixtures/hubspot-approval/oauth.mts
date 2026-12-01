@@ -10,11 +10,22 @@ import {fileURLToPath} from 'node:url';
 import {execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 
+type RedirectConfiguration = {clientId: string; redirectUri: string};
+type Configuration = RedirectConfiguration & {
+  clientSecretFile: string; tokensFile: string; expectedHubId?: unknown;
+};
+type Authorization = (url: string) => unknown;
+type TokenFetch = (url: string, options: RequestInit & {body: URLSearchParams}) => Promise<Response>;
+type Token = {access_token: string; refresh_token: string; token_type: string;
+  hub_id: number; expires_in: number; scopes: string[]};
+type SavedToken = Pick<Token, 'refresh_token' | 'hub_id' | 'scopes'>;
+type LoginOptions = {fetchToken?: TokenFetch; authorize?: Authorization; timeoutMilliseconds?: number};
+
 const execute = promisify(execFile);
 const tokenEndpoint = 'https://api.hubspot.com/oauth/v3/token';
-const fail = code => {throw Object.assign(new Error(code), {code});};
+const fail: (code: string) => never = code => {throw Object.assign(new Error(code), {code});};
 
-export function hubspotAuthorizationUrl(installUrl, {clientId, redirectUri}, state) {
+export function hubspotAuthorizationUrl(installUrl: string | URL, {clientId, redirectUri}: RedirectConfiguration, state: string) {
   const url = new URL(installUrl), callback = new URL(redirectUri);
   const allowed = new Set(['client_id', 'redirect_uri', 'scope', 'optional_scope', 'state', 'response_type']);
   if (url.origin !== 'https://app.hubspot.com' || url.pathname !== '/oauth/authorize' ||
@@ -35,13 +46,13 @@ export function hubspotAuthorizationUrl(installUrl, {clientId, redirectUri}, sta
   return url;
 }
 
-async function authorizationCode(url, redirectUri, state, authorize, timeoutMilliseconds) {
+async function authorizationCode(url: URL, redirectUri: string, state: string, authorize: Authorization, timeoutMilliseconds: number) {
   const callback = new URL(redirectUri);
-  let accept, refuse, consumed = false, timer;
-  const original = new Promise((resolve, reject) => {accept = resolve; refuse = reject;});
+  let accept!: (code: string) => void, refuse!: (issue: unknown) => void, consumed = false, timer: NodeJS.Timeout | undefined;
+  const original = new Promise<string>((resolve, reject) => {accept = resolve; refuse = reject;});
   original.catch(() => {});
   const server = createServer((request, response) => {
-    const received = new URL(request.url, callback);
+    const received = new URL(request.url!, callback);
     const actual = received.searchParams.get('state') ?? '';
     const validState = received.searchParams.getAll('state').length === 1 &&
       Buffer.byteLength(actual) === Buffer.byteLength(state) &&
@@ -58,10 +69,10 @@ async function authorizationCode(url, redirectUri, state, authorize, timeoutMill
     }
     response.writeHead(200, {'content-type': 'text/plain', 'cache-control': 'no-store'});
     response.end('Authorization received. You can close this tab.');
-    accept(received.searchParams.get('code'));
+    accept(received.searchParams.get('code')!);
   });
   try {
-    await new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       server.once('error', reject); server.listen(Number(callback.port), '127.0.0.1', resolve);
     });
     timer = setTimeout(() => refuse(Object.assign(new Error('HubSpotOAuthAuthorizationTimeout'),
@@ -69,11 +80,11 @@ async function authorizationCode(url, redirectUri, state, authorize, timeoutMill
     return await Promise.race([original, Promise.resolve().then(() => authorize(url.href)).then(() => original)]);
   } finally {
     clearTimeout(timer);
-    if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    if (server.listening) await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   }
 }
 
-function checkConfiguration(configuration) {
+function checkConfiguration(configuration: Configuration): asserts configuration is Configuration & {expectedHubId?: string} {
   const {clientId, clientSecretFile, tokensFile, expectedHubId} = configuration;
   for (const path of [clientSecretFile, tokensFile]) assert(isAbsolute(path));
   assert.equal(typeof clientId, 'string');
@@ -83,7 +94,7 @@ function checkConfiguration(configuration) {
   }
 }
 
-async function readPrivateText(path, maximum, refusal) {
+async function readPrivateText(path: string, maximum: number, refusal: string) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const stat = await handle.stat();
@@ -99,18 +110,19 @@ async function readPrivateText(path, maximum, refusal) {
   } finally {await handle.close();}
 }
 
-async function clientSecret(path) {
+async function clientSecret(path: string) {
   const value = (await readPrivateText(path, 4096, 'HubSpotOAuthPrivateSecretRequired')).replace(/^\uFEFF/u, '').trim();
   if (!value || /[\r\n\u0000]/u.test(value)) fail('HubSpotOAuthPrivateSecretRequired');
   return value;
 }
 
-async function requestTokens(parameters, fetchToken, expectedHubId, originalScopes) {
+async function requestTokens(parameters: Record<string, string>, fetchToken: TokenFetch,
+  expectedHubId?: string, originalScopes?: string[]) {
   const response = await fetchToken(tokenEndpoint, {method: 'POST', redirect: 'error',
     headers: {'content-type': 'application/x-www-form-urlencoded'}, signal: AbortSignal.timeout(15000),
     body: new URLSearchParams(parameters)});
   if (!response.ok) fail('HubSpotOAuthTokenRejected');
-  const reader = response.body.getReader(), chunks = [];
+  const reader = response.body!.getReader(), chunks = [];
   let bytes = 0;
   try {
     while (true) {
@@ -120,10 +132,10 @@ async function requestTokens(parameters, fetchToken, expectedHubId, originalScop
       chunks.push(Buffer.from(value));
     }
   } finally {reader.releaseLock();}
-  let token;
+  let token: Token;
   try {token = JSON.parse(Buffer.concat(chunks).toString('utf8'));}
   catch {fail('InvalidHubSpotOAuthTokenResponse');}
-  if (!token || !['access_token', 'refresh_token'].every(name => typeof token[name] === 'string' && token[name]) ||
+  if (!token || !(['access_token', 'refresh_token'] as const).every(name => typeof token[name] === 'string' && token[name]) ||
       typeof token.token_type !== 'string' || token.token_type.toLowerCase() !== 'bearer' ||
       !Number.isSafeInteger(token.expires_in) || token.expires_in <= 0 ||
       !(Number.isSafeInteger(token.hub_id) && token.hub_id > 0) ||
@@ -134,15 +146,15 @@ async function requestTokens(parameters, fetchToken, expectedHubId, originalScop
   return token;
 }
 
-async function saveTokens(token, tokensFile, status) {
+async function saveTokens(token: Token, tokensFile: string, status: 'oauth_authorized' | 'oauth_refreshed') {
   const expiresAt = new Date(Date.now() + token.expires_in * 1000).toISOString();
   await writeFile(tokensFile, JSON.stringify({access_token: token.access_token, refresh_token: token.refresh_token,
     token_type: token.token_type, hub_id: token.hub_id, scopes: token.scopes, expiresAt}) + '\n', {mode: 0o600, flag: 'wx'});
   return {status, hubId: String(token.hub_id), expiresAt, tokensFile};
 }
 
-export async function loginHubSpotOAuth(configuration, installUrl, {fetchToken = fetch,
-  authorize = url => execute('open', [url], {timeout: 10000}), timeoutMilliseconds = 180000} = {}) {
+export async function loginHubSpotOAuth(configuration: Configuration, installUrl: string, {fetchToken = fetch,
+  authorize = url => execute('open', [url], {timeout: 10000}), timeoutMilliseconds = 180000}: LoginOptions = {}) {
   checkConfiguration(configuration);
   const {clientId, clientSecretFile, redirectUri, tokensFile, expectedHubId} = configuration;
   const state = randomBytes(32).toString('hex');
@@ -154,13 +166,13 @@ export async function loginHubSpotOAuth(configuration, installUrl, {fetchToken =
   return saveTokens(token, tokensFile, 'oauth_authorized');
 }
 
-export async function refreshHubSpotOAuth(configuration, originalTokensFile, {fetchToken = fetch} = {}) {
+export async function refreshHubSpotOAuth(configuration: Configuration, originalTokensFile: string, {fetchToken = fetch}: Pick<LoginOptions, 'fetchToken'> = {}) {
   checkConfiguration(configuration); assert(isAbsolute(originalTokensFile));
   const {clientId, clientSecretFile, tokensFile, expectedHubId} = configuration;
   if (resolve(originalTokensFile) === resolve(tokensFile)) fail('HubSpotOAuthNewTokenFileRequired');
   try {await lstat(tokensFile); fail('HubSpotOAuthNewTokenFileRequired');}
-  catch (error) {if (error.code !== 'ENOENT') throw error;}
-  let original;
+  catch (error) {if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;}
+  let original: SavedToken;
   const wire = await readPrivateText(originalTokensFile, 16384, 'HubSpotOAuthPrivateTokensRequired');
   try {original = JSON.parse(wire);} catch {fail('InvalidHubSpotOAuthSavedTokens');}
   if (!original || typeof original.refresh_token !== 'string' || !original.refresh_token ||
