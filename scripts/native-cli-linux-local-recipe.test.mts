@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
+import {test, type TestContext} from 'node:test';
 import {mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, rmSync, symlinkSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -8,20 +8,32 @@ import {assembleNativeLinuxLocalRecipe} from './native-cli-linux-local-recipe.mj
 import {assembleNativeLocalRecipe} from './native-cli-local-recipe.mjs';
 import {prepareNativeLocalRuntime} from './native-cli-local-runtime.mjs';
 
+type FileIdentity = {bytes: number; sha256: string};
+type FixtureInputs = Record<string, FileIdentity>;
+type ComponentReceipt = {target: string; initialized: boolean; loaded: boolean; inputs: FixtureInputs;
+  library: FileIdentity; links?: string};
+type SqliteReceipt = ComponentReceipt & {source_sha: string; link: number; recipe_sha256: string;
+  notice?: FileIdentity; stage?: {provider_inputs?: FixtureInputs; outputs: FixtureInputs;
+    original_recipe_sha256: string; [field: string]: unknown}; [field: string]: unknown};
+type CryptoReceipt = ComponentReceipt & {source: string; license: FileIdentity;
+  static_source?: {source: string; target: string; profile: {minimum_macos: string}; [field: string]: unknown};
+  compiled_inputs?: FixtureInputs; [field: string]: unknown};
+type RuntimeProjection = {libraries: {abi: unknown; dependencies: string[]}[]};
+
 const sourceSha = 'a'.repeat(40), target = 'x86_64-unknown-linux-gnu';
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const identity = bytes => ({bytes: bytes.length, sha256: hash(bytes)});
-const wire = value => Buffer.from(JSON.stringify(value) + '\n');
-const canonical = value => value && typeof value === 'object' && !Array.isArray(value)
-  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
+const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+const identity = (bytes: Uint8Array) => ({bytes: bytes.length, sha256: hash(bytes)});
+const wire = (value: unknown) => Buffer.from(JSON.stringify(value) + '\n');
+const canonical = (value: unknown): unknown => value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Record<string, unknown>)[key])])) : value;
 // Synthetic receipts, headers and inspector responses test DATA assembly only.
 // They are deliberately not compiled components or installed runtime evidence.
-function fixture(t, platform = 'linux-x64-gnu') {
+function fixture(t: TestContext, platform = 'linux-x64-gnu') {
   const linux = platform === 'linux-x64-gnu', target = linux ? 'x86_64-unknown-linux-gnu' : 'aarch64-apple-darwin';
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'actql-linux-recipe-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
   const sourceRoot = join(root, 'source'), sqliteDirectory = join(root, 'sqlite'), cryptoDirectory = join(root, 'crypto');
-  const put = (path, bytes) => { mkdirSync(join(path, '..'), {recursive: true}); writeFileSync(path, bytes); return identity(bytes); };
+  const put = (path: string, bytes: Uint8Array) => { mkdirSync(join(path, '..'), {recursive: true}); writeFileSync(path, bytes); return identity(bytes); };
   mkdirSync(sourceRoot); mkdirSync(sqliteDirectory); mkdirSync(cryptoDirectory);
   const notice = Buffer.from('Synthetic SQLite original notice\r\n');
   const cryptoNotice = Buffer.from('Synthetic Crypto original notice\r\n');
@@ -46,24 +58,24 @@ function fixture(t, platform = 'linux-x64-gnu') {
   const library = Buffer.alloc(64); library.write('ELF', 1); library[0] = 0x7f; library[4] = 2; library[5] = 1;
   library.writeUInt16LE(3, 16); library.writeUInt16LE(62, 18);
   if (!linux) {library.writeUInt32LE(0xfeedfacf, 0); library.writeUInt32LE(0x0100000c, 4); library.writeUInt32LE(6, 12);}
-  const sqlite = {source_sha: sourceSha, target, compiler_target: 'x86_64-linux-gnu', loaded: false, initialized: false,
+  const sqlite: SqliteReceipt = {source_sha: sourceSha, target, compiler_target: 'x86_64-linux-gnu', loaded: false, initialized: false,
     compile: 1, link: 1, elf_machine: 62, automatic_initializers: false, component_tls: false,
     minimum_macos: '11.0', recipe_sha256: recipeHash, stage: {outputs: {NOTICE: identity(notice)}, provider_inputs: providerInputs, selected_process_recipe: selected, original_recipe_sha256: sr.sha256, recipe_sha256: recipeHash, target},
     inputs: {[sqlitePath]: sr}, library: identity(library), notice: identity(notice), system_dependencies: ['libc.so.6']};
-  const crypto = {source: sourceSha, target, compiler_target: 'x86_64-linux-gnu', loaded: false, initialized: false,
+  const crypto: CryptoReceipt = {source: sourceSha, target, compiler_target: 'x86_64-linux-gnu', loaded: false, initialized: false,
     providers: 0, inputs: {[cryptoPath]: cr}, recipe: cr, library: identity(library), dependencies: ['libc.so.6'],
     minimum_macos: '11.0', license: identity(copyright),
     static_source: {source: sourceSha, target, loaded: false, providers: 0, profile: cryptoRecipe.source_builds['darwin-arm64-macos11']}};
   for (const [receipt, names] of [
     [sqlite, ['scripts/produce-python-sqlite-component.py', 'packages/python-local-runtime/native/sqlite-component/prepare.py']],
     [crypto, ['scripts/produce-native-crypto-component.py']],
-  ]) {
+  ] as const) {
     for (const name of [...names, 'scripts/linux_component_headers.py']) receipt.inputs[join(sourceRoot, name)] =
       put(join(sourceRoot, name), Buffer.from(`synthetic source: ${name}\n`));
     receipt.inputs[join(sourceRoot, capacityPath)] = providerInputs[capacityPath];
   }
   crypto.compiled_inputs = {[join(sourceRoot, capacityPath)]: providerInputs[capacityPath]};
-  for (const [role, receipt] of [['sqlite', sqlite], ['crypto', crypto]]) receipt.links =
+  for (const [role, receipt] of [['sqlite', sqlite], ['crypto', crypto]] as const) receipt.links =
     `synthetic:\n\t@rpath/libactql_${role}_component.dylib (compatibility version 0.0.0, current version 0.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n`;
   crypto.inputs[join(cryptoPath, '../NOTICE')] = identity(cryptoNotice);
   const sqliteReceipt = join(sqliteDirectory, 'process-producer.json'), cryptoReceipt = join(cryptoDirectory, 'producer.json');
@@ -79,11 +91,11 @@ function fixture(t, platform = 'linux-x64-gnu') {
   for (const name of ['actql-query-acquisition.json', 'actql-query-process-evidence.json']) {
     put(join(sourceRoot, 'spec/contracts', name), readFileSync(new URL(`../spec/contracts/${name}`, import.meta.url)));
   }
-  const execute = (tool, args) => {
+  const execute: (tool: string, args: readonly string[], options?: unknown) => string = (tool, args) => {
     if (tool === 'git') return args[0] === 'rev-parse' ? sourceSha + '\n' : '';
     if (!linux) {
       assert.equal(tool, 'otool');
-      const name = args.at(-1).split('/').at(-1);
+      const name = args.at(-1)!.split('/').at(-1);
       if (args[0] === '-D') return `${args.at(-1)}:\n@rpath/${name}\n`;
       if (args[0] === '-l') return 'cmd LC_BUILD_VERSION\n cmdsize 32\n platform 1\n minos 11.0\n';
       return `${args.at(-1)}:\n\t@rpath/${name} (compatibility version 0.0.0, current version 0.0.0)\n\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1.0.0)\n`;
@@ -97,7 +109,7 @@ function fixture(t, platform = 'linux-x64-gnu') {
 
 test('Linux recipe preserves originals, both Crypto notices and current default assets', async t => {
   const f = fixture(t), {recipe, path} = assembleNativeLinuxLocalRecipe(f.options, f.execute);
-  assert.deepEqual(JSON.parse(readFileSync(path)), recipe);
+  assert.deepEqual(JSON.parse(readFileSync(path) as unknown as string), recipe);
   assert.equal(recipe.platform, 'linux-x64-gnu'); assert.equal(recipe.sourceSha, sourceSha);
   assert.deepEqual(recipe.assets.map(item => item.role), ['environment', 'registry', 'values', 'fragment', 'ordered', 'result-policy',
     'query', 'query-evidence']);
@@ -108,7 +120,7 @@ test('Linux recipe preserves originals, both Crypto notices and current default 
   const output = join(f.root, 'runtime'); mkdirSync(output);
   const result = await prepareNativeLocalRuntime(output, recipe, f.execute);
   assert.equal(result.path, 'local-runtime.json');
-  assert.deepEqual(JSON.parse(readFileSync(join(f.options.outputDirectory, 'originals.json'))).observations[0].abi, {minimumGlibc: '2.34'});
+  assert.deepEqual(JSON.parse(readFileSync(join(f.options.outputDirectory, 'originals.json')) as unknown as string).observations[0].abi, {minimumGlibc: '2.34'});
 });
 
 test('the optional Remote HTTP preparation must match the recipe platform before output is created', t => {
@@ -129,10 +141,10 @@ test('wrong source, target, dirty source and incomplete receipts are refused bef
     f => { f.sqlite.link = 0; },
     f => { delete f.sqlite.stage; },
     f => { delete f.sqlite.notice; },
-    f => { f.sqlite.notice.sha256 = 'b'.repeat(64); },
+    f => { f.sqlite.notice!.sha256 = 'b'.repeat(64); },
     f => { f.crypto.initialized = true; },
     f => { f.options.sourceSha = 'b'.repeat(40); },
-  ];
+  ] satisfies ((f: ReturnType<typeof fixture>) => void)[];
   for (const mutate of mutations) {
     const f = fixture(t); mutate(f); f.put(f.sqliteReceipt, wire(f.sqlite)); f.put(f.cryptoReceipt, wire(f.crypto));
     assert.throws(() => assembleNativeLinuxLocalRecipe(f.options, f.execute)); assert(!existsSync(f.options.outputDirectory));
@@ -201,7 +213,7 @@ test('missing and contradictory guaranteed producer source inputs are refused', 
     ['crypto', 'scripts/produce-native-crypto-component.py'],
     ['crypto', 'packages/python-local-runtime/native/pre-root/owned_capacity.h'],
     ['crypto', 'packages/python-local-runtime/native/crypto-component/NOTICE'],
-  ]) for (const missing of [true, false]) {
+  ] as const) for (const missing of [true, false]) {
     const f = fixture(t), path = join(f.options.sourceRoot, relative);
     if (missing) delete f[role].inputs[path];
     else f[role].inputs[path] = {...f[role].inputs[path], sha256: 'b'.repeat(64)};
@@ -213,15 +225,15 @@ test('missing and contradictory guaranteed producer source inputs are refused', 
 
 test('SQLite staged source and provider pins must match current original inputs', t => {
   for (const mutate of [
-    f => { delete f.sqlite.stage.outputs.NOTICE; },
-    f => { f.sqlite.stage.outputs.NOTICE.sha256 = 'b'.repeat(64); },
-    f => { delete f.sqlite.stage.provider_inputs; },
-    f => { delete f.sqlite.stage.provider_inputs['src/platform_native/host_bootstrap/bootstrap_stub.c']; },
-    f => { f.sqlite.stage.provider_inputs['src/platform_native/host_bootstrap/bootstrap_stub.c'].sha256 = 'b'.repeat(64); },
+    f => { delete f.sqlite.stage!.outputs.NOTICE; },
+    f => { f.sqlite.stage!.outputs.NOTICE.sha256 = 'b'.repeat(64); },
+    f => { delete f.sqlite.stage!.provider_inputs; },
+    f => { delete f.sqlite.stage!.provider_inputs!['src/platform_native/host_bootstrap/bootstrap_stub.c']; },
+    f => { f.sqlite.stage!.provider_inputs!['src/platform_native/host_bootstrap/bootstrap_stub.c'].sha256 = 'b'.repeat(64); },
     f => { f.put(join(f.options.sourceRoot, 'src/platform_native/host_bootstrap/bootstrap_stub.c'), Buffer.from('changed provider source')); },
     f => { f.sqlite.recipe_sha256 = 'b'.repeat(64); },
-    f => { f.sqlite.stage.original_recipe_sha256 = 'b'.repeat(64); },
-  ]) {
+    f => { f.sqlite.stage!.original_recipe_sha256 = 'b'.repeat(64); },
+  ] satisfies ((f: ReturnType<typeof fixture>) => void)[]) {
     const f = fixture(t); mutate(f); f.put(f.sqliteReceipt, wire(f.sqlite));
     assert.throws(() => assembleNativeLinuxLocalRecipe(f.options, f.execute));
     assert(!existsSync(f.options.outputDirectory));
@@ -249,21 +261,21 @@ test('Darwin recipe binds source-built components, actual Mach-O ABI and both or
   assert.deepEqual(readFileSync(recipe.licenses[1].original.path), Buffer.concat([f.copyright, Buffer.from('\n\n'), f.cryptoNotice]));
   const output = join(f.root, 'runtime'); mkdirSync(output);
   const metadata = await prepareNativeLocalRuntime(output, recipe, f.execute);
-  const runtime = JSON.parse(readFileSync(join(output, metadata.path)));
+  const runtime: RuntimeProjection = JSON.parse(readFileSync(join(output, metadata.path)) as unknown as string);
   assert.deepEqual(runtime.libraries.map(v => v.abi), [{minimumMacOS: '11.0'}, {minimumMacOS: '11.0'}]);
   assert.deepEqual(runtime.libraries.map(v => v.dependencies), [['/usr/lib/libSystem.B.dylib'], ['/usr/lib/libSystem.B.dylib']]);
 });
 
 test('Darwin recipe refuses foreign source/profile, changed license, wrong image and ambient library search', t => {
   for (const mutate of [
-    f => {f.crypto.static_source.source = 'b'.repeat(40);},
-    f => {f.crypto.static_source.target = 'x86_64-unknown-linux-gnu';},
-    f => {f.crypto.static_source.profile.minimum_macos = '26.0';},
+    f => {f.crypto.static_source!.source = 'b'.repeat(40);},
+    f => {f.crypto.static_source!.target = 'x86_64-unknown-linux-gnu';},
+    f => {f.crypto.static_source!.profile.minimum_macos = '26.0';},
     f => {delete f.crypto.static_source;},
     f => {f.sqlite.initialized = true;},
     f => {f.crypto.license.sha256 = 'b'.repeat(64);},
     f => {f.put(join(f.options.cryptoDirectory, 'libactql_crypto_component.dylib'), Buffer.from('not a Mach-O image'));},
-  ]) {
+  ] satisfies ((f: ReturnType<typeof fixture>) => void)[]) {
     const f = fixture(t, 'darwin-arm64'); mutate(f);
     f.put(f.sqliteReceipt, wire(f.sqlite)); f.put(f.cryptoReceipt, wire(f.crypto));
     assert.throws(() => assembleNativeLocalRecipe({...f.options, platform: 'darwin-arm64'}, f.execute));

@@ -7829,3 +7829,6 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 /adapters/connectors/slack/test/message-projection-read.fixture.d.mts
 /adapters/connectors/slack/test/message-projection-read.test.mjs
 /adapters/connectors/slack/test/message-projection-read.test.d.mts
+
+/scripts/native-cli-linux-local-recipe.test.mjs
+/scripts/native-cli-linux-local-recipe.test.d.mts
