@@ -28,7 +28,7 @@ refuses the historical capability; it performs no database I/O. JS checks of
 Native-named fixtures cover their portable Host doubles and contract plumbing,
 not execution of a Native binary or external Python/Local/HTTPS installation.
 
-`integration-receipt-oracle.test.mjs` independently hashes normative current and
+The [historical Node oracle](https://github.com/actql/actql/blob/b8d02a73532e54f30b3fb50c4544d2cc22064910/reviews/2026-10-13-frontend-core-checkpoint/integration-receipt-oracle.test.mjs) independently hashes normative current and
 historical JSON and requires byte-identical test bodies except the declared pin
 replacement. The Python original test body must remain an unchanged prefix.
 The existing policy generator remains the authority for its authored projection.

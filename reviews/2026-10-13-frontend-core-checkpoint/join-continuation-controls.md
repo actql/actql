@@ -44,3 +44,5 @@ under the pinned toolchain and existing nonzero 60s/TERM5 non-Heavy guard.
 New installed E2E0; full Core, Heavy, Native/Wasm execution, package/provider
 campaign and Hosted CI0. Remaining original checkpoint cases are not closed by
 this fixture migration and require their own evidence.
+
+[Historical Node oracle](https://github.com/actql/actql/blob/57bbee0a583a7eb4557af8c5ddd1e8acb62c9b01/reviews/2026-10-13-frontend-core-checkpoint/join-continuation-oracle.test.mjs) for this review revision.
