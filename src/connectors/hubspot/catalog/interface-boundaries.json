@@ -421,7 +421,7 @@
                 "anchor": "- Verification:"
               },
               {
-                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mjs",
+                "path": "adapters/connectors/hubspot/test/hubspot-effect-plan.test.mts",
                 "anchor": "test('HubSpot fixed footprint binds a scratch-only original member distinct from all physical and capture roles'"
               },
               {

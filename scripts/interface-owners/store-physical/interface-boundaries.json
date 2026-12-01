@@ -6027,15 +6027,15 @@
                 "anchor": "joint START retains its initial original in one native claim and no open-time pending scan"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native START metadata commits without duplicate contract files or directory ACKs"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native record confirmation retains initial-record compatibility and one real reopened ACK"
               },
               {
@@ -6059,7 +6059,7 @@
                 "anchor": "physical object accounting retains exact generations and bounded totals across reopen"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
@@ -6962,7 +6962,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "test('delivery END rejects copied originals and non-success records before writing', async t => {"
               },
               {
@@ -8502,7 +8502,7 @@
                 "anchor": "existing schema preparation refuses a replacement generation while its original holder is live"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
@@ -9170,19 +9170,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "shared prepared exclusion survives Store cleanup until the same native Journal closes"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "foreign owner-only prefix and copied original never gain the fresh-prefix exception"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "old pending durability retry never reads or removes a successor owner"
               },
               {
@@ -11792,23 +11792,23 @@
                 "anchor": "ready delivery coverage opens and looks up without unrelated history reads"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "lost joint claim COMMIT reply preserves quota and initial streaming without sending"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native START metadata commits without duplicate contract files or directory ACKs"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native record confirmation retains initial-record compatibility and one real reopened ACK"
               },
               {
@@ -12328,7 +12328,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "test('semantic metadata commits its payload and final names without intermediate custody persistence', async t => {"
               },
               {
@@ -12336,7 +12336,7 @@
                 "anchor": "physical object capacity survives reopen without inspecting unrelated payload history"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "only an actually unsealed physical quota lifetime audits its bounded objects on reopen"
               },
               {
@@ -14087,7 +14087,7 @@
                 "anchor": "delivery record confirmation refuses changed original bytes after its ACK"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "native END metadata shares one real completion transaction without shadow contract files"
               }
             ]
@@ -14386,7 +14386,7 @@
                 "anchor": "pending delivery claim restores only its same originals and retains quota"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "actual joint START uses one native claim COMMIT and restores only its selected original"
               }
             ]
@@ -15615,7 +15615,7 @@
             ],
             "cancellation": [
               {
-                "path": "adapters/store-local/publication-clock-commit.test.mjs",
+                "path": "adapters/store-local/publication-clock-commit.test.mts",
                 "anchor": "test('clock commit retains Store ownership through queued and pending file sync'"
               },
               {
@@ -15657,7 +15657,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/publication-clock-commit.test.mjs",
+                "path": "adapters/store-local/publication-clock-commit.test.mts",
                 "anchor": "test('clock commits reject a torn in-place record live and after reopen'"
               },
               {
@@ -18539,7 +18539,7 @@
                 "anchor": "actual pre-owner format failure retains the same FD"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "fresh prepared owner remains nominal and ordinary owner-only format refusal stays unchanged"
               },
               {
@@ -18671,11 +18671,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "same original fresh owner is adopted once and only Store close releases it"
               },
               {
-                "path": "adapters/store-local/semantic-publication-commit.test.mjs",
+                "path": "adapters/store-local/semantic-publication-commit.test.mts",
                 "anchor": "semantic metadata commits its payload and final names without intermediate custody persistence"
               }
             ]
@@ -19080,19 +19080,19 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "shared prepared exclusion survives Store cleanup until the same native Journal closes"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "prepared dependency keeps its captured receiver and refuses ambiguous or failed close observations"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "foreign owner-only prefix and copied original never gain the fresh-prefix exception"
               },
               {
-                "path": "adapters/store-local/prepared-ownership.test.mjs",
+                "path": "adapters/store-local/prepared-ownership.test.mts",
                 "anchor": "old pending durability retry never reads or removes a successor owner"
               },
               {
@@ -20476,7 +20476,7 @@
                 "anchor": "bounded original false close cannot return bytes or acknowledge the metadata FD"
               },
               {
-                "path": "adapters/store-local/bounded-metadata-read.test.mjs",
+                "path": "adapters/store-local/bounded-metadata-read.test.mts",
                 "anchor": "metadata read pins the FD and requests only the declared bytes plus probe"
               },
               {
@@ -20484,7 +20484,7 @@
                 "anchor": "opening cleanup preserves frozen primary and closes failed original reader before ownership"
               },
               {
-                "path": "adapters/store-local/opening-directory-close.test.mjs",
+                "path": "adapters/store-local/opening-directory-close.test.mts",
                 "anchor": "failed owner sync plus"
               }
             ]
@@ -20685,11 +20685,11 @@
             ],
             "verification": [
               {
-                "path": "adapters/store-local/bootstrap-acquisition.test.mjs",
+                "path": "adapters/store-local/bootstrap-acquisition.test.mts",
                 "anchor": "Store bootstrap nested scans share the cumulative ceiling"
               },
               {
-                "path": "adapters/store-local/bootstrap-acquisition.test.mjs",
+                "path": "adapters/store-local/bootstrap-acquisition.test.mts",
                 "anchor": "Store bootstrap false Dir close is pending"
               }
             ]

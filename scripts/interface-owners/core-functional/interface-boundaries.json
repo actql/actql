@@ -8057,7 +8057,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -9329,7 +9329,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -9553,7 +9553,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -9575,7 +9575,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -9633,7 +9633,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -9709,7 +9709,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -10120,7 +10120,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -13657,7 +13657,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -14497,7 +14497,7 @@
                 "anchor": "test('Checkpoint lifetime projects only the same original admitted Run without renewal'"
               },
               {
-                "path": "adapters/store-local/delivery-completion.test.mjs",
+                "path": "adapters/store-local/delivery-completion.test.mts",
                 "anchor": "delivery START uses native metadata durability before any row exposure"
               },
               {
@@ -17377,7 +17377,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ],
@@ -17399,7 +17399,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source preserves original Core refusal"
               }
             ],
@@ -17457,7 +17457,7 @@
                 "anchor": "prepareGenericEffectKeyedLookupSourceMetadata(parent: unknown, lookup: unknown, captures: readonly SourceCapture[], sources: readonly SourceInput[], selection: RetentionSelection, limits: WireLimits) {"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source rejects None malformed Some"
               }
             ],
@@ -17533,7 +17533,7 @@
                 "anchor": "test('keyed invocation unwraps the same original checked Definition view and preserves the Core refusal'"
               },
               {
-                "path": "adapters/host-node/keyed-cached-inventory-option.test.mjs",
+                "path": "adapters/host-node/keyed-cached-inventory-option.test.mts",
                 "anchor": "test('keyed Source borrows the actual boxed Some inventory"
               }
             ]
@@ -30596,11 +30596,11 @@
             ],
             "failure": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
@@ -30676,15 +30676,15 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock forwards its early original Scope and same-Run driver without captured Sources'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock keeps the same driver and Scope until their separate retirement completes'"
               },
               {
-                "path": "adapters/host-node/source-free-mock-run-custody.test.mjs",
+                "path": "adapters/host-node/source-free-mock-run-custody.test.mts",
                 "anchor": "test('source-free Mock cannot manufacture a Scope when its original Host preparation is absent'"
               },
               {
@@ -32761,7 +32761,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -32963,7 +32963,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "test('original journal installation never treats initial undefined as a successful selection', async () => {"
               },
               {
@@ -33398,7 +33398,7 @@
                 "anchor": "Model input release is exact-token guarded and preserves another consumer"
               },
               {
-                "path": "adapters/host-node/installed-model-journal-installation.test.mjs",
+                "path": "adapters/host-node/installed-model-journal-installation.test.mts",
                 "anchor": "original journal installation rejects replacement checkpoints and journal identity before preparation"
               }
             ]
@@ -50843,7 +50843,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
@@ -71124,7 +71124,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -72047,7 +72047,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
@@ -103248,7 +103248,7 @@
                 "anchor": "standard UPDATE quotes exact escaped body request CID and historic recovery independently"
               },
               {
-                "path": "adapters/host-node/installed-row-effect-text-update.test.mjs",
+                "path": "adapters/host-node/installed-row-effect-text-update.test.mts",
                 "anchor": "standard textual UPDATE retains exact mapped facts and reproduces its historic recovery"
               }
             ]
@@ -110834,7 +110834,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -111216,7 +111216,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -117449,7 +117449,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -117661,7 +117661,7 @@
                 "anchor": "test \"timestamp explanation Node bridge preserves actual String Option ABI"
               },
               {
-                "path": "adapters/host-node/client-failure-catalog-message.test.mjs",
+                "path": "adapters/host-node/client-failure-catalog-message.test.mts",
                 "anchor": "test('actual dispatch owner forwards only the installed Common catalogue method'"
               }
             ]
@@ -117905,7 +117905,7 @@
             ],
             "verification": [
               {
-                "path": "adapters/connectors/slack/test/slack-source-read.test.mjs",
+                "path": "adapters/connectors/slack/test/slack-source-read.test.mts",
                 "anchor": "test('managed Slack messages keeps original channel history reply and nanosecond coalescence'"
               },
               {
