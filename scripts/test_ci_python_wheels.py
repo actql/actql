@@ -754,7 +754,7 @@ class InstalledSavedControlTests(unittest.TestCase):
             dict(pid=42, phase='warm', first_close=True),
             dict(pid=43, passed=True, cases=1, originalTrapCode=11, outOfFuelTrapCode=11, firstClose=True,
                  normalFenced=True, sameStore=True, newSubmission=False, installedSourceOverlay=False,
-                 injections=[{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 5,
+                 injections=[{'before': 10, 'after': 0, 'actualEvidenceBytes': 237, 'currentOperation': 5,
                               'ticket': 7, 'operation': 5}]),
             dict(pid=44, phase='recover', first_close=True, same_saved=True, replayed=False),
         ]
@@ -798,9 +798,9 @@ class InstalledSavedControlTests(unittest.TestCase):
                 (2, {'outOfFuelTrapCode': 12}), (2, {'outOfFuelTrapCode': True}),
                 (2, {'sameStore': False}),
                 (2, {'injections': []}), (2, {'firstClose': False}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': -41, 'currentOperation': 5,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualEvidenceBytes': 236, 'currentOperation': 5,
                                      'ticket': 7, 'operation': 5}]}),
-                (2, {'injections': [{'before': 10, 'after': 0, 'actualJournalReadStatus': 0, 'currentOperation': 6,
+                (2, {'injections': [{'before': 10, 'after': 0, 'actualEvidenceBytes': 237, 'currentOperation': 6,
                                      'ticket': 7, 'operation': 5}]}),
                 (3, {'replayed': True})]:
             with self.subTest(index=index, fields=fields), tempfile.TemporaryDirectory() as temp:

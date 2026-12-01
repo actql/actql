@@ -407,8 +407,12 @@ class OriginalSavedResultRead:
             return False
         if self._delivery is not None and not self._delivery.close():
             return False
-        if self._fact is not None and not self._fact.close():
-            return False
+        if self._fact is not None:
+            # The same Core pool must release an evidence input that trapped
+            # before returning a loan. There is no named child to close here.
+            unreturned = self._fact.uncertain_acquisition_ticket
+            if not (core._closing and unreturned is not None) and not self._fact.close():
+                return False
         if self._reader is not None:
             assert self._root is not None
             if not self._root.close_original(self._reader):

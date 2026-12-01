@@ -444,16 +444,16 @@ def accept_installed_saved(run, consumer: Path, destination: Path,
                        [fuel, source], fuel)
     injections = stopped.get('injections')
     if type(injections) is not list or len(injections) != 1 or type(injections[0]) is not dict:
-        raise ValueError('Missing one actual Saved fuel injection under current')
+        raise ValueError('Missing one actual Saved fuel injection after its evidence copy')
     injection = injections[0]
     if (type(injection.get('before')) is not int or injection['before'] <= 0
             or type(injection.get('after')) is not int or injection['after'] != 0
             or type(injection.get('ticket')) is not int or injection['ticket'] <= 0
             or type(injection.get('operation')) is not int or injection['operation'] <= 0
-            or type(injection.get('actualJournalReadStatus')) is not int or injection['actualJournalReadStatus'] != 0
+            or type(injection.get('actualEvidenceBytes')) is not int or injection['actualEvidenceBytes'] != 237
             or type(injection.get('currentOperation')) is not int
             or injection['currentOperation'] != injection['operation']):
-        raise ValueError('Missing one actual Saved fuel injection under current')
+        raise ValueError('Missing one actual Saved fuel injection after its evidence copy')
     trap_code = stopped.get('originalTrapCode')
     out_of_fuel_code = stopped.get('outOfFuelTrapCode')
     if (stopped.get('passed') is not True or stopped.get('cases') != 1
