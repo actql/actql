@@ -1,7 +1,7 @@
 import './native-preparation-originals.test.mjs';
 import assert from 'node:assert/strict';
-import test from 'node:test';
-import {execFileSync as executeChild,spawn as spawnChild} from 'node:child_process';
+import test, {type TestContext} from 'node:test';
+import {execFileSync as executeChild,spawn as spawnChild, type SpawnSyncOptions} from 'node:child_process';
 import {once} from 'node:events';
 import {runInNewContext} from 'node:vm';
 import {createHash} from 'node:crypto';
@@ -15,15 +15,25 @@ import {prepareNativeResidentPortableRuntime, verifyNativeResidentPortablePrepar
 import * as portablePreparation from './native-resident-portable-preparation.mjs';
 import {installationFiles} from './moonbit-installation.mjs';
 import {runtimePackageInputs} from './runtime-package-inputs.mjs';
-import {parse} from 'acorn';
+import {parse, type ArrowFunctionExpression, type ArrayExpression, type CallExpression,
+  type ExpressionStatement, type Identifier, type IfStatement, type Literal, type UnaryExpression} from 'acorn';
 import {nativePreparationOpenSSL} from './native-preparation-lanes.mjs';
 import {nativePreparationTimer, parseNativePreparationOptions, prepareNativeFixture}
   from './prepare-native-runtime-bundle-fixture.mjs';
 
-function portablePreparationFixture(t) {
+type CommandOptions = SpawnSyncOptions;
+type CommandReceipt = {command: string; args: readonly string[]; options?: CommandOptions};
+type ProducerCall = readonly [string, readonly string[]];
+type ProcessRootObservation = {root: string; agentRoot: string; directory: boolean; device: string; inode: string};
+type PhaseRecord = {event?: string; phase?: string; outcome?: string; [field: string]: unknown};
+type TimingRecord = {path: string; body: {status?: string; [field: string]: unknown}; options?: {flag?: string; mode?: string | number}};
+type BuildCall = {name: string; path: string; seconds?: number};
+type BuildOptions = {preparation?: string | null; moonHome?: string; seconds?: number; tlsJobs?: number; tlsArchive?: string};
+
+function portablePreparationFixture(t: TestContext) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'actql-portable-preparation-')));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  const put = (path, bytes) => {mkdirSync(join(root, path, '..'), {recursive: true}); writeFileSync(join(root, path), bytes);};
+  const put = (path: string, bytes: string | Uint8Array) => {mkdirSync(join(root, path, '..'), {recursive: true}); writeFileSync(join(root, path), bytes);};
   put('.gitignore', '_build/\nnode_modules/\n.tools/\npackages/*/dist/\n');
   put('src/original.mbt', 'original checked source');
   put('packages/fixture/package.json', '{"name":"@actql/fixture"}');
@@ -38,13 +48,13 @@ function portablePreparationFixture(t) {
     executeChild('git', args, {cwd: root, stdio: 'pipe'});
   }
   const env = {...process.env, MOON_HOME: join(root, '.tools')};
-  const names = ['coordinator-core', 'run-host-core', 'transfer-core'];
+  const names = ['coordinator-core', 'run-host-core', 'transfer-core'] as const;
   const inputs = runtimePackageInputs(root);
   const sources = ['connectors_builtin_node', ...new Set(names.flatMap(name => inputs[name].sources))];
   const artifacts = [...names.flatMap(name => inputs[name].files),
     ...sources.map(path => '_build/js/release/build/' + path + '/' + path.split('/').at(-1) + '.js')];
-  const calls = [];
-  const execute = (command, args, options) => {
+  const calls: CommandReceipt[] = [];
+  const execute = (command: string, args: readonly string[], options: CommandOptions) => {
     calls.push({command, args, options});
     for (const path of artifacts) put(path, 'original generated software ' + path);
   };
@@ -63,9 +73,9 @@ test('Native portable preparation builds once and verifies original software bef
     {command: process.execPath, args: ['scripts/build-runtime-packages.mjs', ...f.names]},
   ]);
   for (const call of f.calls) {
-    assert.equal(call.options.cwd, f.root);
-    assert.equal(call.options.env, f.env);
-    assert.equal(call.options.stdio, 'inherit');
+    assert.equal(call.options!.cwd, f.root);
+    assert.equal(call.options!.env, f.env);
+    assert.equal(call.options!.stdio, 'inherit');
   }
   const original = readFileSync(f.receipt);
   f.verify();
@@ -84,7 +94,7 @@ test('Native portable preparation builds once and verifies original software bef
   assert.throws(()=>verifyNativeResidentPortablePreparation(bounded.root,bounded.receipt,
     {env:{...env,ACTQL_TEST_NATIVE_PORTABLE_PREPARATION_JOBS:'2'}}));
   for(const jobs of [0,2,'1'])assert.throws(()=>bounded.prepare({jobs}));
-  const bytes=readFileSync(bounded.receipt),body=JSON.parse(bytes);
+  const bytes=readFileSync(bounded.receipt),body=JSON.parse(bytes.toString('utf8'));
   const nested=body.identity.commands[1][1];
   nested.splice(nested.indexOf('--moon-jobs'),2);
   writeFileSync(bounded.receipt,JSON.stringify(body));
@@ -102,8 +112,8 @@ test('Native portable preparation refuses changed source, dependencies, tools, f
     ['.tools/bin/moonc', 'changed compiler'], [f.artifacts[0], 'corrupt output']]) {
     const original = readFileSync(join(f.root, path));
     f.put(path, bytes);
-    assert.throws(f.verify, undefined, path);
-    assert.throws(f.prepare, undefined, path);
+    assert.throws(f.verify, undefined as never, path);
+    assert.throws(f.prepare, undefined as never, path);
     f.put(path, original);
   }
   assert.throws(() => verifyNativeResidentPortablePreparation(f.root, f.receipt,
@@ -132,16 +142,16 @@ test('Native portable preparation consumer verifies originals before imports wit
   const source = readFileSync(new URL('./test-native-resident-site.mjs', import.meta.url), 'utf8');
   const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
   assert(begin >= 0 && end > begin);
-  const calls = [];
+  const calls: string[] = [];
   const invoke = () => runInNewContext(source.slice(begin, end), {
     process: {env: {ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION: f.receipt}, execPath: process.execPath},
     repository: f.root, root: '/owned/case', join, moon: join(f.env.MOON_HOME, 'bin/moon'), retainedConsumerMode: false,
-    timedResidentPreparation: (_phase, operation) => operation(),
+    timedResidentPreparation: (_phase: string, operation: () => unknown) => operation(),
     prepareNativeResidentHttpLibrary: () => calls.push('http'),
     prepareNativeResidentSite: () => calls.push('resident'),
     prepareNativeRuntimeBundle: () => calls.push('bundle'),
     prepareNativeRuntimeBundleLibraries: () => calls.push('components'),
-    verifyNativeResidentPortablePreparation: (root, path) => {
+    verifyNativeResidentPortablePreparation: (root: string, path: string) => {
       calls.push('verify'); verifyNativeResidentPortablePreparation(root, path, {env: f.env});
     },
     execFileSync: () => {throw new Error('Unexpected duplicate portable build');},
@@ -166,16 +176,16 @@ test('Native Effect portable preparation verifies transfer before any runtime im
   });
   assert.equal(retainedConsumerMode, true, 'The actual Effect mode requires the retained transfer owner on both OS profiles');
   const begin = source.indexOf('  const httpLibrary = '), end = source.indexOf('  const moonModule = ', begin);
-  const calls = [];
+  const calls: string[] = [];
   const invoke = () => runInNewContext(source.slice(begin, end), {
     process: {env: {ACTQL_TEST_NATIVE_PORTABLE_RUNTIME_PREPARATION: f.receipt}, execPath: process.execPath},
     repository: f.root, root: '/owned/effect', join, moon: join(f.env.MOON_HOME, 'bin/moon'), retainedConsumerMode,
-    timedResidentPreparation: (_phase, operation) => operation(),
+    timedResidentPreparation: (_phase: string, operation: () => unknown) => operation(),
     prepareNativeResidentHttpLibrary: () => calls.push('http'),
     prepareNativeResidentSite: () => calls.push('resident'),
     prepareNativeRuntimeBundle: () => calls.push('bundle'),
     prepareNativeRuntimeBundleLibraries: () => calls.push('components'),
-    verifyNativeResidentPortablePreparation: (root, path) => {
+    verifyNativeResidentPortablePreparation: (root: string, path: string) => {
       calls.push('verify'); verifyNativeResidentPortablePreparation(root, path, {env: f.env});
     },
     execFileSync: () => {throw new Error('Unexpected duplicate Effect portable build');},
@@ -193,17 +203,17 @@ function remoteAgentLaunchSource() {
   const tree=parse(source,{ecmaVersion:'latest',sourceType:'module'});
   const launches=tree.body.filter(node=>node.type==='TryStatement').flatMap(node=>node.block.body)
     .filter(node=>node.type==='IfStatement'&&node.consequent.type==='ExpressionStatement'&&
-      node.consequent.expression.callee?.name==='timedRemotePhase'&&
-      node.consequent.expression.arguments[0]?.value==='agent');
+      ((node.consequent.expression as CallExpression).callee as Identifier)?.name==='timedRemotePhase'&&
+      ((node.consequent.expression as CallExpression).arguments[0] as Literal)?.value==='agent');
   assert.equal(launches.length,1);
-  const launch=launches[0],call=launch.consequent.expression.arguments[1].body;
-  assert.equal(launch.test.operator,'!');assert.equal(launch.test.argument.name,'valuesHttpsOnly');
-  assert.equal(call.callee.name,'execFileSync');assert.equal(call.arguments[0].name,'moon');
-  assert.equal(call.arguments[1].elements[1].value,'src/platform_native/remote_agent/native_test');
+  const launch=launches[0] as IfStatement, call=(((launch.consequent as ExpressionStatement).expression as CallExpression).arguments[1] as ArrowFunctionExpression).body as CallExpression;
+  assert.equal((launch.test as UnaryExpression).operator,'!');assert.equal(((launch.test as UnaryExpression).argument as Identifier).name,'valuesHttpsOnly');
+  assert.equal((call.callee as Identifier).name,'execFileSync');assert.equal((call.arguments[0] as Identifier).name,'moon');
+  assert.equal(((call.arguments[1] as ArrayExpression).elements[1] as Literal).value,'src/platform_native/remote_agent/native_test');
   return source.slice(launch.start,launch.end);
 }
 
-function assertRemoteAgentOriginalRoot(t,foreignParent) {
+function assertRemoteAgentOriginalRoot(t: TestContext, foreignParent: boolean) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'actql-agent-root-handoff-')));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const agentRoot=join(root,'agent'),foreignRoot=join(root,'foreign');
@@ -211,21 +221,21 @@ function assertRemoteAgentOriginalRoot(t,foreignParent) {
   const parent={...process.env};
   if(foreignParent)parent.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT=foreignRoot;
   else delete parent.ACTQL_TEST_NATIVE_RUNTIME_BUNDLE_ROOT;
-  let observation;
+  let observation!: ProcessRootObservation;
   runInNewContext(remoteAgentLaunchSource(),{
     valuesHttpsOnly:false,moon:'original-selected-moon',repositoryRoot:root,
-    timedRemotePhase:(phase,operation)=>{assert.equal(phase,'agent');return operation();},
+    timedRemotePhase:(phase: string, operation: () => unknown)=>{assert.equal(phase,'agent');return operation();},
     nativeTargetArguments:['--target-dir',join(root,'native-strip-build')],
-    nativeEnvironment:environment=>({...environment,MOON_HOME:join(root,'compiler-tool')}),
+    nativeEnvironment:(environment: NodeJS.ProcessEnv)=>({...environment,MOON_HOME:join(root,'compiler-tool')}),
     process:{env:parent},agentRoot,sqliteLibrary:'original-sqlite',cryptoLibrary:'original-crypto',
     targetTriple:'original-target',keys:{publicKey:{export:()=> 'original-public-key'}},
     envelope:{body:'original-body',runtimeBundleCid:'original-cid',signature:'original-signature'},
-    execFileSync:(command,args,options)=>{
+    execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(command,'original-selected-moon');
       assert.deepEqual(Array.from(args),['test','src/platform_native/remote_agent/native_test','--target','native','--strip','--target-dir',join(root,'native-strip-build')]);
-      assert.equal(options.env.MOON_HOME,join(root,'compiler-tool'));
-      assert.equal(options.env.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,'original-sqlite');
-      assert.equal(options.env.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY,'original-crypto');
+      assert.equal(options.env!.MOON_HOME,join(root,'compiler-tool'));
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_SQLITE_LIBRARY,'original-sqlite');
+      assert.equal(options.env!.ACTQL_TEST_NATIVE_CRYPTO_LIBRARY,'original-crypto');
       // Execute the exact caller environment in a real child. This is a
       // directory/FD handoff probe, not a successful Native Store or CLI.
       const output=executeChild(process.execPath,['-e',String.raw`
@@ -272,7 +282,7 @@ function residentLaunchSource() {
     reportControls:source.slice(inspect,retried)};
 }
 
-function assertSelectedChildEnvironment(value) {
+function assertSelectedChildEnvironment(value: NodeJS.ProcessEnv) {
   assert.equal(value.PATH,'/usr/bin:/bin');assert.equal(value.LANG,'C');
   assert.equal(value.ACTQL_PRODUCER_ONLY,undefined);
   assert(!Object.keys(value).some(name=>name.startsWith('LD_') || name==='GLIBC_TUNABLES'));
@@ -282,14 +292,14 @@ test('Resident original process launch does not inherit the Python producer load
   const f=fixture(t,'linux');
   const parent={PATH:'/original-python-tools',LANG:'producer-language',
     LD_LIBRARY_PATH:'/hosted/python/lib',ACTQL_PRODUCER_ONLY:'original-producer'};
-  const running=new Set(),source=residentLaunchSource(),calls=[];
+  const running=new Set(),source=residentLaunchSource(),calls: CommandReceipt[] = [];
   const start=runInNewContext(source.declaration+'\n'+source.startSite+'\nstartSite;',{
-    residentPhase: phase => assert.equal(phase,'site-start'),
+    residentPhase: (phase: string) => assert.equal(phase,'site-start'),
     root:f.root,common:['--publication-root','original-publication','--journal','original-journal',
       '--poll-url','original-poll','--observation-url','original-observation'],
     executable:'original-Resident',receiver:{origin:'https://receiver.invalid'},
     gateway:{origin:'https://gateway.invalid'},siteKey:'original-site',join,once,running,
-    spawn:(command,args,options)=>{
+    spawn:(command: string, args: readonly string[], options: CommandOptions) =>{
       calls.push({command,args});
       if(options.env)assert.deepEqual(Object.keys(options.env).sort(),['LANG','PATH']);
       // The real OS child observes the ORIGINAL caller options; no Native
@@ -310,9 +320,9 @@ test('Resident original process launch does not inherit the Python producer load
   assert.equal(calls[0].command,'original-Resident');
   assert.equal(calls[0].args[0],'run');
   assertSelectedChildEnvironment(original.lines[0].value);
-  const controls=[],common=['--journal','original-journal','--http-library','original-library'];
+  const controls: CommandReceipt[] = [],common=['--journal','original-journal','--http-library','original-library'];
   const context={assert,executable:'original-Resident',common,
-    execFileSync:(command,args,options)=>{
+    execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
       const environment=JSON.parse(executeChild(process.execPath,
         ['-e','console.log(JSON.stringify(process.env))'],
         {...options,env:options.env??parent,stdio:'pipe',encoding:'utf8'}));
@@ -335,7 +345,7 @@ test('Resident original process launch does not inherit the Python producer load
 });
 
 test('Resident maintenance commands retain the same explicit Site environment before slot validation',async t=>{
-  const f=fixture(t,'linux'),source=residentLaunchSource(),running=new Set(),calls=[];
+  const f=fixture(t,'linux'),source=residentLaunchSource(),running=new Set(),calls: CommandReceipt[] = [];
   const text=readFileSync(new URL('./test-native-resident-site.mjs',import.meta.url),'utf8');
   const before=text.indexOf('        const operate = async (operation, requestCid = ');
   const after=text.indexOf("        const mismatch = await operate('execute');",before);
@@ -343,12 +353,12 @@ test('Resident maintenance commands retain the same explicit Site environment be
   const parent={PATH:'/producer-tools',LANG:'producer-language',
     LD_LIBRARY_PATH:'/hosted/python/lib',ACTQL_PRODUCER_ONLY:'producer'};
   const operate=runInNewContext(source.declaration+'\n'+text.slice(before,after)+'\noperate;',{
-    root:f.root,siteControl:{identity:value=>{assert.equal(value,'original-dispatch');return 'original-request';}},
+    root:f.root,siteControl:{identity:(value: unknown)=>{assert.equal(value,'original-dispatch');return 'original-request';}},
     dispatch:'original-dispatch',savedAttempt:'original-attempt',
     maintenanceExecutable:'original-maintenance',maintenanceCommon:['--journal','original-journal'],
     maintenanceSequence:0,running,once,join,assert,
-    within:async value=>value,writeFile:async()=>{},
-    spawn:(command,args,options)=>{
+    within:async (value: unknown)=>value,writeFile:async()=>{},
+    spawn:(command: string, args: readonly string[], options: CommandOptions) =>{
       calls.push({command,args:Array.from(args)});
       return spawnChild(process.execPath,['-e',
         'console.log(JSON.stringify(process.env));process.exit(19)'],
@@ -372,13 +382,13 @@ test('Resident maintenance commands retain the same explicit Site environment be
 });
 
 test('Resident bundle install and activation use the same explicit original child environment',t=>{
-  const source=residentLaunchSource(),observed=[];
+  const source=residentLaunchSource(),observed: {args: readonly string[]; environment: NodeJS.ProcessEnv}[] = [];
   const parent={PATH:'/producer-tools',LANG:'producer-language',LD_LIBRARY_PATH:'/hosted/python/lib'};
   runInNewContext(source.declaration+'\n'+source.install,{
-    residentPhase: phase => assert(['bundle-activated','engine-contracts-enter'].includes(phase)),
+    residentPhase: (phase: string) => assert(['bundle-activated','engine-contracts-enter'].includes(phase)),
     bundleTool:'original-installer',bundleCommon:['--store-root','original-root'],
     envelope:{runtimeBundleCid:'original-bundle'},bundleInput:'original-input',
-    execFileSync:(command,args,options)=>{
+    execFileSync:(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(command,'original-installer');
       if(options.env)assert.deepEqual(Object.keys(options.env).sort(),['LANG','PATH']);
       const wire=executeChild(process.execPath,['-e','console.log(JSON.stringify(process.env))'],
@@ -392,7 +402,7 @@ test('Resident bundle install and activation use the same explicit original chil
   assert.equal(parent.LD_LIBRARY_PATH,'/hosted/python/lib');
 });
 
-function fixture(t, platform, entry = 'native_runtime_bundle', preparation = false) {
+function fixture(t: TestContext, platform: string, entry = 'native_runtime_bundle', preparation = false) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'actql-bundle-producer-port-')));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const tool=join(root,'tool');mkdirSync(tool);
@@ -402,8 +412,8 @@ function fixture(t, platform, entry = 'native_runtime_bundle', preparation = fal
   symlinkSync(sdk,join(tool,'SDK-alias'));
   const source='a'.repeat(40),destination=join(root,preparation?entry:'selected');
   const executable=join(destination,`emission/native/release/build/cmd/${entry}/${entry}.exe`);
-  const calls=[];let originalFailure,receiptEntry=entry;
-  const execute=(command,args)=>{
+  const calls: ProducerCall[] = []; let originalFailure: Error | undefined, receiptEntry=entry;
+  const execute=(command: string, args: readonly string[]) =>{
     calls.push([command,args]);
     if(command==='git')return args[0]==='rev-parse'?source+'\n':'';
     if(command==='xcrun')return join(tool,args[0]==='--find'?'compiler-alias':'SDK-alias')+'\n';
@@ -425,8 +435,8 @@ function fixture(t, platform, entry = 'native_runtime_bundle', preparation = fal
       executable:{path:executable,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')}}));
     return '';
   };
-  return {root,tool,destination,executable,calls,execute,fail(error){originalFailure=error;},
-    receiptEntry(value){receiptEntry=value;}};
+  return {root,tool,destination,executable,calls,execute,fail(error: Error){originalFailure=error;},
+    receiptEntry(value: string){receiptEntry=value;}};
 }
 
 test('the explicit Resident cold-build budget leaves the other preparation windows unchanged', async t => {
@@ -435,9 +445,9 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
   const alias = join(root, 'prepare-native.mjs'), rejectedDestination = join(root, 'invalid');
   symlinkSync(fileURLToPath(new URL('./prepare-native-runtime-bundle-fixture.mjs', import.meta.url)), alias);
   assert.throws(() => executeChild(process.execPath, [alias, '--destination', rejectedDestination, '--lanes', '3'],
-    {stdio: 'pipe', timeout: 5000}), error => error.status === 1 && error.stderr.includes('ERR_ASSERTION'));
+    {stdio: 'pipe', timeout: 5000}), error => (error as {status: number}).status === 1 && (error as {stderr: Buffer}).stderr.includes('ERR_ASSERTION'));
   assert.equal(existsSync(rejectedDestination), false);
-  const options = args => parseNativePreparationOptions(['--destination', root, '--entries', 'all', ...args]);
+  const options = (args: string[]) => parseNativePreparationOptions(['--destination', root, '--entries', 'all', ...args]);
   const original = options([]);
   assert.equal(original.seconds, 900);
   assert.equal(original.residentSeconds, 900);
@@ -452,7 +462,7 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
   for (const value of ['0', '3', '-1', '1.5', 'NaN'])
     assert.throws(() => options(['--http-jobs', value]));
   for (const [index, selectedOptions] of [original, selected, parallelHttp].entries()) {
-    const calls = [], phases = [], timings = [];
+    const calls: BuildCall[] = [], phases: PhaseRecord[] = [], timings: TimingRecord[] = [];
     const destination = join(root, 'preparation-' + index);
     const repository = '/owned/source', moonHome = '/selected/moon';
     const configuration = {...selectedOptions, repository, destination, moonHome,
@@ -461,32 +471,33 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
     let clock = 0;
     const timed = nativePreparationTimer(configuration, {
       now: () => clock++, env: {},
-      record: (path, bytes, options) => timings.push({path, body: JSON.parse(bytes), options}),
+      record: (path, bytes, options) => timings.push({path, body: JSON.parse(bytes), options: options as TimingRecord['options']}),
       report: line => phases.push(JSON.parse(line.slice('ACTQL_NATIVE_CI_PHASE '.length))),
     });
-    const prepare = (name, receipt) => (sourceRoot, path, options) => {
+    const prepare = (name: string, receipt: string) => (sourceRoot: string, path: string, options?: BuildOptions) => {
       assert.equal(sourceRoot, repository);
-      assert.equal(options.preparation, name === 'http' ? undefined : null);
-      if (name !== 'http') assert.equal(options.moonHome, moonHome);
+      assert.equal(options!.preparation, name === 'http' ? undefined : null);
+      if (name !== 'http') assert.equal(options!.moonHome, moonHome);
       else {
-        assert.equal(options.tlsJobs, selectedOptions.httpJobs);
-        assert.equal(options.tlsArchive, join(destination, 'components/openssl-original.tar.gz'));
+        assert.equal(options!.tlsJobs, selectedOptions.httpJobs);
+        assert.equal(options!.tlsArchive, join(destination, 'components/openssl-original.tar.gz'));
       }
       mkdirSync(path);
       const original = join(path, receipt);
       writeFileSync(original, name + '\n');
-      calls.push({name, path, seconds: options.seconds});
+      calls.push({name, path, seconds: options!.seconds});
       return original;
     };
     const checkSource = () => {
       assert.equal(existsSync(join(destination, 'preparation.json')), false);
       assert.equal(existsSync(githubEnv), false);
-      assert.equal(calls.at(-1).name, 'query');
+      assert.equal(calls.at(-1)!.name, 'query');
     };
     await prepareNativeFixture(configuration, checkSource, {
       env: {GITHUB_ENV: githubEnv}, timed,
       bundle: prepare('bundle', 'build.json'), resident: prepare('resident', 'build.json'),
-      libraries: prepare('components', 'bundle-components.json'),
+      // This synthetic callback only supplies the recorded file; its return is unused.
+      libraries: prepare('components', 'bundle-components.json') as unknown as typeof prepareNativeRuntimeBundleLibraries,
       http: prepare('http', 'preparation.json'),
       portable: (sourceRoot, path) => {
         assert.equal(sourceRoot, repository);
@@ -494,7 +505,7 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
       },
       query: (sourceRoot, path, options) => {
         assert.equal(sourceRoot, repository);
-        assert.equal(options.moonHome, moonHome);
+        assert.equal(options!.moonHome, moonHome);
         calls.push({name: 'query', path});
         return join(path, 'query-software.json');
       },
@@ -514,8 +525,8 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
       .map(phase => join(destination, `phase-${phase}.timing.json`)));
     for (const [phase, item] of timings.entries()) {
       assert.deepEqual(item.body, {source: configuration.source, target: configuration.target, ...phases[phase]});
-      assert.equal(item.options.flag, 'wx');
-      assert.equal(item.options.mode, 0o600);
+      assert.equal(item.options!.flag, 'wx');
+      assert.equal(item.options!.mode, 0o600);
     }
     const ready = JSON.parse(readFileSync(join(destination, 'preparation.json'), 'utf8'));
     assert.equal(ready.source, configuration.source);
@@ -531,7 +542,7 @@ test('the explicit Resident cold-build budget leaves the other preparation windo
     ]);
   }
 
-  const primary = new Error('original producer failure'), phases = [], timings = [];
+  const primary = new Error('original producer failure'), phases: PhaseRecord[] = [], timings: PhaseRecord[] = [];
   const timed = nativePreparationTimer({source: 'b'.repeat(40), target: 'linux-x64', destination: root}, {
     env: {}, now: () => 1,
     record: (_path, bytes) => timings.push(JSON.parse(bytes)),
@@ -552,7 +563,8 @@ test('parallel preparation publishes neither Ready nor environment before its re
     const destination = join(root, failure ? 'refused' : 'ready');
     const githubEnv = join(root, failure ? 'refused-env' : 'ready-env');
     const ready = join(destination, 'preparation.json');
-    const {promise, resolve, reject} = Promise.withResolvers();
+    const {promise, resolve, reject} = Promise.withResolvers<Awaited<ReturnType<
+      NonNullable<NonNullable<Parameters<typeof prepareNativeFixture>[2]>['parallel']>>>>();
     const configuration = {...parseNativePreparationOptions(['--destination', destination, '--entries', 'all',
       '--lanes', '2']), repository: root, source: 'a'.repeat(40), target: 'darwin-arm64',
       moonHome: '/selected/moon', clang: '/selected/clang', sdk: '/selected/sdk'};
@@ -591,7 +603,7 @@ test('parallel preparation publishes neither Ready nor environment before its re
 });
 
 test('timing diagnostic I/O never replaces the original producer outcome', () => {
-  const primary = new Error('original producer failure'), messages = [];
+  const primary = new Error('original producer failure'), messages: string[] = [];
   const timed = nativePreparationTimer({source: 'c'.repeat(40), target: 'linux-x64', destination: '/owned/preparation'}, {
     record: () => {throw Object.assign(new Error('diagnostic unavailable'), {code: 'EACCES'});},
     summarize: () => {throw new Error('summary unavailable');},
@@ -606,7 +618,7 @@ test('timing diagnostic I/O never replaces the original producer outcome', () =>
 });
 
 test('shared OpenSSL acquisition keeps target/profile boundaries and explicit original input',()=>{
-  const select=(target,env)=>nativePreparationOpenSSL('/owned/components',target,env);
+  const select=(target: Parameters<typeof nativePreparationOpenSSL>[1], env: Parameters<typeof nativePreparationOpenSSL>[2])=>nativePreparationOpenSSL('/owned/components',target,env);
   assert.equal(select('darwin-arm64',{}),'/owned/components/openssl-original.tar.gz');
   assert.equal(select('linux-x64',{}),undefined);
   assert.equal(select('darwin-arm64',{ACTQL_TEST_NATIVE_CRYPTO_PROFILE:'homebrew26'}),undefined);
@@ -627,7 +639,7 @@ test('Resident HTTP receives the same retained bundle archive without a copied C
   const selected=nativePreparationOpenSSL(components,'darwin-arm64',{});
   const primary=new Error('original HTTP producer boundary'),destination=join(f.root,'http');
   let entries=0;
-  const execute=(command,args)=>{
+  const execute=(command: string, args: readonly string[]) =>{
     if(command!=='python3')return f.execute(command,args);
     entries++;
     assert.equal(args[0],join(f.root,'scripts/prepare-native-resident-http-component.py'));
@@ -642,7 +654,7 @@ test('Resident HTTP receives the same retained bundle archive without a copied C
   assert.throws(prepare,error=>error===primary);
   assert.equal(entries,1);
   const after=lstatSync(archive,{bigint:true});
-  for(const key of ['dev','ino','size','mode','mtimeNs','ctimeNs'])assert.equal(after[key],original[key]);
+  for(const key of ['dev','ino','size','mode','mtimeNs','ctimeNs'] as const)assert.equal(after[key],original[key]);
   assert.equal(existsSync(join(destination,'preparation.json')),false);
   rmSync(archive);
   assert.throws(prepare,{code:'ENOENT'});
@@ -654,7 +666,7 @@ test('the Resident build allowance retains its caller deadline and original time
     const f=fixture(t,'darwin','native_remote_resident_site');
     const original=Object.assign(new Error('original producer timeout'),{code:'ETIMEDOUT',signal:'SIGTERM'});
     if(timedOut)f.fail(original);
-    const execute=(command,args,options)=>{
+    const execute=(command: string, args: readonly string[], options: CommandOptions) =>{
       assert.equal(options.timeout,1230000);
       if(command==='python3')assert.equal(args[args.indexOf('--seconds')+1],'1200');
       return f.execute(command,args);
@@ -694,7 +706,7 @@ test('Resident preparation rejects a valid bundle receipt for a different origin
     {execute:f.execute,platform:'darwin',arch:'arm64',moonHome:f.tool}),/Expected values to be strictly equal/u);
 });
 
-function httpFixture(t,target) {
+function httpFixture(t: TestContext,target: string) {
   const root=realpathSync(mkdtempSync(join(tmpdir(),'actql-resident-http-receipt-')));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
   const path=join(root,'original-component'),bytes=Buffer.from('explicit receipt port; never loaded');
@@ -703,16 +715,16 @@ function httpFixture(t,target) {
   const recipeBytes=readFileSync(new URL('./native-http-component-source.json',import.meta.url));
   const receipt={source:'b'.repeat(40),target,minimumMacOS:target==='darwin-arm64'?'11.0':null,
     recipe_sha256:createHash('sha256').update(recipeBytes).digest('hex'),
-    upstream:JSON.parse(recipeBytes).upstream,loaded:0,initialized:0,installed_supplier:false,
+    upstream:JSON.parse(recipeBytes.toString('utf8')).upstream,loaded:0,initialized:0,installed_supplier:false,
     inputs:['component_tls_lifetime.c','component_tls_lifetime.h'].map(name=>{
       const relative='src/platform_native/http_client/'+name;
       const bytes=readFileSync(new URL('../'+relative,import.meta.url));
       return {path:'/original-producer/'+relative,bytes:bytes.length,
         sha256:createHash('sha256').update(bytes).digest('hex')};
     }),
-    ownedOpenSSLReceipt:{path:join(root,'original-tls-receipt')},
+    ownedOpenSSLReceipt:{path:join(root,'original-tls-receipt')} as {path: string} | null,
     library:{path,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),
-      dev:metadata.dev,ino:metadata.ino,mode:metadata.mode}};
+      dev:metadata.dev as number | string,ino:metadata.ino as number | string,mode:metadata.mode as number | string}};
   const receiptPath=join(root,'build.json');
   const save=()=>writeFileSync(receiptPath,JSON.stringify(receipt));
   save();return {path,receiptPath,receipt,save};
@@ -726,7 +738,7 @@ test('Resident HTTP selection retains an original owned component on each actual
   }
 });
 test('Resident HTTP refuses stock, foreign, initialized or changed originals before loading',t=>{
-  const changes=[f=>{f.receipt.ownedOpenSSLReceipt=null;},f=>{f.receipt.target='linux-x64';},
+  const changes: ((fixture: ReturnType<typeof httpFixture>) => void)[] = [f=>{f.receipt.ownedOpenSSLReceipt=null;},f=>{f.receipt.target='linux-x64';},
     f=>{f.receipt.initialized=1;},f=>{f.receipt.recipe_sha256='0'.repeat(64);},
     f=>{f.receipt.inputs[0].sha256='0'.repeat(64);},
     f=>{f.receipt.minimumMacOS='26.0';},
@@ -750,7 +762,7 @@ test('Resident HTTP keeps the original macOS 26 component profile only on an act
 
 test('Resident HTTP retains decimal original identities and refuses rounding or noncanonical values',t=>{
   const f=httpFixture(t,'darwin-arm64');
-  for(const key of ['dev','ino','mode'])f.receipt.library[key]=String(f.receipt.library[key]);
+  for(const key of ['dev','ino','mode'] as const)f.receipt.library[key]=String(f.receipt.library[key]);
   f.save();
   const select=()=>selectedEntries.prepareNativeResidentHttpLibrary({receiptPath:f.receiptPath,
     platform:'darwin',arch:'arm64',execute:()=> '14.0'});
@@ -784,14 +796,14 @@ test('foreign platform selection refuses before a compiler or source query',t=>{
 test('verified preparation reuse and refusal never call another producer',t=>{
   const f=fixture(t,'darwin','native_runtime_bundle',true);
   prepareNativeRuntimeBundle(f.root,f.destination,{execute:f.execute,platform:'darwin',arch:'arm64',moonHome:f.tool});
-  const item=path=>({path,bytes:readFileSync(path).length,
+  const item=(path: string)=>({path,bytes:readFileSync(path).length,
     sha256:createHash('sha256').update(readFileSync(path)).digest('hex')});
   const compiler=join(f.tool,'cc');
   writeFileSync(join(f.destination,'inputs.json'),JSON.stringify([item(compiler)]));
   writeFileSync(join(f.root,'preparation.json'),JSON.stringify({source:'a'.repeat(40),target:'darwin-arm64',
     clang:compiler,sdk:join(f.tool,'SDK'),moon_home:f.tool,
     entries:{native_runtime_bundle:item(join(f.destination,'build.json'))},components:{},http:null}));
-  const execute=(command,args)=>{assert.notEqual(command,'python3');return f.execute(command,args);};
+  const execute=(command: string, args: readonly string[]) =>{assert.notEqual(command,'python3');return f.execute(command,args);};
   const reuse=()=>prepareNativeRuntimeBundle(f.root,f.destination,
     {execute,platform:'darwin',arch:'arm64',moonHome:f.tool,preparation:f.root});
   assert.equal(reuse(),f.executable);
@@ -804,13 +816,15 @@ test('bundle libraries use the original component producers and verify their ori
   for (const corrupt of [false,true]) {
     const f=fixture(t,'darwin');
     const destination=join(f.root,'components');
-    const execute=(command,args)=>{
+    const execute=(command: string, args: readonly string[]) =>{
       if(command!=='python3')return f.execute(command,args);
       assert.equal(args[0],join(f.root,'scripts/prepare-native-runtime-bundle-components.py'));
       assert.equal(args[args.indexOf('--openssl-prefix')+1],f.tool);
       assert.equal(args[args.indexOf('--target')+1],'darwin-arm64');
-      const receipt={source:'a'.repeat(40),target:'darwin-arm64',providers:0,loaded:false,initialized:false};
-      for(const name of ['sqlite','crypto']) {
+      const receipt: {source: string; target: string; providers: number; loaded: boolean; initialized: boolean;
+        sqlite?: {path: string; bytes: number; sha256: string}; crypto?: {path: string; bytes: number; sha256: string}} =
+        {source:'a'.repeat(40),target:'darwin-arm64',providers:0,loaded:false,initialized:false};
+      for(const name of ['sqlite','crypto'] as const) {
         mkdirSync(join(destination,name),{recursive:true});
         const path=join(destination,name,'original.dylib'),bytes=Buffer.from('Source-only '+name+' bytes');
         writeFileSync(path,bytes);
@@ -829,7 +843,7 @@ test('bundle libraries use the original component producers and verify their ori
 
 
 test('shared Native portable module verifies the original prepared software and never rebuilds a refusal',t=>{
-  const f=portablePreparationFixture(t);f.prepare();const calls=[];
+  const f=portablePreparationFixture(t);f.prepare();const calls: string[] = [];
   assert.equal(typeof portablePreparation.prepareNativeResidentPortableCore,'function');
   const module=()=>portablePreparation.prepareNativeResidentPortableCore(f.root,{env:f.env,preparation:f.receipt,
     prepare:()=>calls.push('duplicate producer')});

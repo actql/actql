@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
 import {pathToFileURL} from 'node:url';
 import {resolveConnectorBuildInputs} from './connector-build-inputs.mjs';
 import {checkComputeAssembly, generateComputeAssembly} from './connector-compute-bundles.mjs';
@@ -11,7 +11,14 @@ import {tokens} from './portable-core.mjs';
 import {typescriptInterface} from './typescript-interface-inventory.mjs';
 import {manifestImports} from './test-packed-external-connector.mjs';
 
-function copiedFixtureImports(manifest) {
+type HostRole = 'source' | 'effect';
+type FixtureInstallation = {
+  registration: string; revision: string; providerBundle: string; responseHeaders: string[];
+} & Partial<Record<HostRole, {profileVersion: string; module: string; exports: {check: string; identityParts: string; load: string}}>>;
+type GeneratedSection = {load(): Promise<{load(): string}>};
+type GeneratedConnector = {name: string; revision: string; source?: GeneratedSection; effect?: GeneratedSection};
+
+function copiedFixtureImports(manifest: string) {
   const imports = new Map(manifestImports(manifest).map(({alias, path}) => [alias, path]));
   const original = new Map(manifestImports(readFileSync(
     new URL('../src/node_host_conformance/moon.pkg', import.meta.url), 'utf8'))
@@ -47,10 +54,10 @@ test('external Compute fixture retains imports of its copied generated Core sour
   assert.deepEqual(copiedFixtureImports(wrongOwner), ['pipeline']);
 });
 
-function fixture(t) {
+function fixture(t: TestContext) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'external-connector-build-'));
   t.after(() => rmSync(root, {recursive: true, force: true}));
-  const put = (path, contents) => {
+  const put = (path: string, contents: string | Uint8Array) => {
     mkdirSync(dirname(path), {recursive: true});
     writeFileSync(path, contents);
   };
@@ -63,7 +70,7 @@ function fixture(t) {
   for (const [index, module] of modules.entries()) {
     put(join(module.root, 'moon.mod'), `name = "${module.namespace}"\nversion = "${module.version}"\n` +
       'source = "src"\nsupported_targets = "js"\n' +
-      (dependencies[index].length ? `import {${dependencies[index].map(JSON.stringify).join(',')}}\n` : ''));
+      (dependencies[index].length ? `import {${dependencies[index].map(JSON.stringify as (dependency: string) => string).join(',')}}\n` : ''));
     mkdirSync(join(module.root, 'src'), {recursive: true});
   }
   // The pinned compiler supplies its standard library; external module inputs
@@ -122,26 +129,26 @@ test('strategy usage generation follows the selected Core fields and primitive w
   assert.equal(readFileSync(bridgePath, 'utf8'), bridge);
 });
 
-function hostFixture(f, name, role) {
+function hostFixture(f: ReturnType<typeof fixture>, name: string, role: HostRole) {
   const root = f.modules[1].root;
-  const installation = {registration: name, revision: `${name}/0.1`,
+  const installation: FixtureInstallation = {registration: name, revision: `${name}/0.1`,
     providerBundle: `connectors/${name}/host_node`, responseHeaders: [],
     [role]: {profileVersion: `actql-installed-${name}-${role}/0.1`,
       module: `adapters/connectors/${name}/host/${role}.mjs`,
       exports: {check: 'check', identityParts: 'identity', load: 'load'}}};
   f.put(join(root, 'src', installation.providerBundle, 'moon.pkg'),
     'supported_targets = "js"\npkgtype(kind: "foreign_library")\n');
-  f.put(join(root, installation[role].module),
+  f.put(join(root, installation[role]!.module),
     'export function check() {}\nexport function identity() {}\n' +
     `export function load() { return ${JSON.stringify(`${name}:${role}`)}; }\n`);
   const directory = `src/connectors/${name}`;
   const path = join(root, directory, 'host-bundle.json');
-  const write = (value = installation) => f.put(path, JSON.stringify({installation: value}));
+  const write = (value: unknown = installation) => f.put(path, JSON.stringify({installation: value}));
   write();
   f.configuration.connectors.push({name, module: 'fixture/portable', directory});
   return {installation, path, write};
 }
-const installedOptions = buildInputs => ({buildInputs, assembly: 'compute', bridge: 'bridge',
+const installedOptions = (buildInputs: ReturnType<typeof resolveConnectorBuildInputs>) => ({buildInputs, assembly: 'compute', bridge: 'bridge',
   adapter: 'portable', installations: true});
 
 test('existing generators emit external ownership into a separate Host namespace', async t => {
@@ -225,13 +232,13 @@ test('external Read-only and Effect-only installations load from the checked own
   const path = join(root, 'adapters/portable/installations.generated.mjs');
   const generated = readFileSync(path, 'utf8');
   assert.match(generated, /connector's%20root%23%3F%25\/adapters\/connectors\/reader\/host\/source.mjs/);
-  const {installedConnectors} = await import(pathToFileURL(path));
+  const {installedConnectors} = await import(pathToFileURL(path).href) as {installedConnectors: GeneratedConnector[]};
   assert.deepEqual(installedConnectors.map(entry => [entry.name, entry.revision]),
     [['reader', 'reader/0.1'], ['writer', 'writer/0.1']]);
   assert.equal(installedConnectors[0].effect, undefined);
   assert.equal(installedConnectors[1].source, undefined);
-  assert.equal((await installedConnectors[0].source.load()).load(), 'reader:source');
-  assert.equal((await installedConnectors[1].effect.load()).load(), 'writer:effect');
+  assert.equal((await installedConnectors[0].source!.load()).load(), 'reader:source');
+  assert.equal((await installedConnectors[1].effect!.load()).load(), 'writer:effect');
   assert.doesNotMatch(readFileSync(join(root, 'src/compute/compute.generated.mbt'), 'utf8'),
     /with_reader|with_writer/);
   assert.equal(resolveConnectorBuildInputs({...f.configuration, connectors: []}).hostEntries.length, 0);
@@ -254,10 +261,10 @@ test('installation generation maps packaged module destinations without changing
   hostFixture(f, 'reader', 'source');
   const resolved = resolveConnectorBuildInputs(f.configuration);
   const output = join(f.root, 'package/adapters/portable/installations.generated.mjs');
-  const calls = [];
+  const calls: [string | undefined, string, string | undefined][] = [];
   const generated = generateInstallations(resolved.hostEntries, output, root, {
     resolveModule(entry, section, label) {
-      calls.push([entry.namespace, label, section.modulePath]);
+      calls.push([(entry as typeof entry & {namespace: string}).namespace, label, section.modulePath]);
       return join(f.root, 'package', section.module);
     },
   });
@@ -301,7 +308,7 @@ test('invalid Host roles and duplicate profiles refuse before the default Comput
     const second = hostFixture(f, 'another', 'source');
     if (conflict === 'role') first.write({...first.installation, effect: null});
     else second.write({...second.installation, source: {...second.installation.source,
-      profileVersion: first.installation.source.profileVersion}});
+      profileVersion: first.installation.source!.profileVersion}});
     assert.throws(() => checkNodeAssembly(root, true, {names: ['reader', 'another'],
       assembly: 'compute', bridge: 'bridge', adapter: 'portable', installations: true,
       nativeRemoteStandard: false}), /Invalid Host bundle manifest|Duplicate installed/);

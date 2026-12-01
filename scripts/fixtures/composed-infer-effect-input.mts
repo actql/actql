@@ -3,12 +3,63 @@
 import assert from 'node:assert/strict';
 import {providerBindingOriginals} from './model-provider-binding-fixture.mjs';
 import {readFileSync} from 'node:fs';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {canonical, cid} from './installed-infer-fixture.mjs';
 
-const fixture = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8'));
-export const compositionTemplate = fixture('./composed-infer-effect.program.template.json');
-export const compositionExpectations = fixture('./composed-infer-effect.expected.json');
+type FixtureStage = {id: string; steps: object[]; results?: object; effects?: {save: {update: {mapping: string}}}};
+type FixtureProgram = {stages: FixtureStage[]; id: string; version: string};
+type DatabaseRow = {id: number; amount: number};
+type ClassifiedRow = {id: number; left_amount: number; right_amount: number; risk: string};
+type ResultColumn = {name: string; contract: {type: string; nullable: boolean}};
+type FixtureExpectations = {
+  databaseRows: {left: DatabaseRow[]; right: DatabaseRow[]};
+  classified: ClassifiedRow[];
+  updates: (ClassifiedRow & {target_id: string; next_name: string})[];
+  writes: {id: string; body: {Name: string}}[];
+  modelInputs: number[]; classifiedColumns: ResultColumn[]; updateColumns: ResultColumn[];
+};
+type Task = {contract_cid: string; task_kind: string; input_schema_cid: string; output_schema_cid: string; max_items: number};
+type ConfigurationInput = {evidence_bundle_cid?: string; model_task_contracts?: Task[]};
+type FixtureInstallation = Awaited<ReturnType<typeof modelConfiguration>>['installation'];
+type FixtureProfile = {readInstalledModelResponseProfile(wire: string, cid: string, limits: {
+  maxWireBytes: number; maxNodes: number; maxDepth: number; maxMembers: number; maxWork: number;
+}): object};
+type PhysicalPlan = {send(): unknown};
+type PhysicalStart = {_0: boolean; _1: PhysicalPlan};
+type Preflight = {cleanup(): boolean; start(): PhysicalStart};
+type PhysicalReply = {$tag: number; _0?: PhysicalPlan};
+type ModelPorts = {
+  clientProgramModelRequestPreflight(start: () => PhysicalStart, cleanup: () => boolean): Preflight;
+  clientProgramModelPhysicalRequestPlan(request: unknown, bytes: bigint, tokens: bigint, cost: bigint,
+    duration: bigint, send: () => unknown): PhysicalReply;
+  clientProgramModelRequestInput(request: unknown, name: string): string;
+  clientProgramModelResponse(request: unknown, wire: string, model: string, requestId: string,
+    inputTokens: bigint, outputTokens: bigint, observedAt: string): unknown;
+};
+type CompositionEntry = {
+  providerId: string; originalReadRecipe: object; bindingOriginals: ReturnType<typeof providerBindingOriginals>;
+  invoke(): never; validatePrompt(actual: string, selector: string, wire: string): boolean;
+  quantityCapacity: {limits: Quantity; perAttempt: Quantity};
+  observeEgress(): {_0: string; _1: string; _2: boolean; _3: boolean};
+  physicalPreflight(request: unknown): Preflight; localMock?: never;
+};
+type Quantity = {tokens: bigint; costUnits: bigint; durationMs: bigint};
+type RegistrationOptions = {cleanup?: () => boolean; installation: FixtureInstallation;
+  runtimeSource: Uint8Array; publicationControl: FixtureProfile};
+type FixtureEnvironment = {
+  contract_registry: {kind: string; cid: string; body: {classification: string}}[];
+  source_views: {contract_cid: string; output: {data_policy: {cid: string}}}[];
+  connector_capabilities: {source_contract_cid: string; source_view_contract_cid: string}[];
+  connector_catalogs: {contracts: FixtureEnvironment['contract_registry'];
+    source_views: FixtureEnvironment['source_views']; catalog_cid?: string}[];
+  schema_snapshots: {source_contract_cid: string; source_view_contract_cid: string;
+    source_data_policy_cid: string; data_classification: string}[];
+  host_policy_profile?: unknown; evidence_bundle_cid?: string;
+};
+
+const fixture = <T,>(name: string): T => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')) as T;
+export const compositionTemplate = fixture<FixtureProgram>('./composed-infer-effect.program.template.json');
+export const compositionExpectations = fixture<FixtureExpectations>('./composed-infer-effect.expected.json');
 export const databaseRows = compositionExpectations.databaseRows;
 export const expectedClassified = compositionExpectations.classified;
 export const expectedUpdates = compositionExpectations.updates;
@@ -19,11 +70,11 @@ export const updateColumns = compositionExpectations.updateColumns;
 
 // Only the newly published Effect MappingRef is installation-specific.
 // Bind that one field; retain every authored expression and literal verbatim.
-export function compositionProgram(mappingRef) {
+export function compositionProgram(mappingRef: string) {
   assert.equal(typeof mappingRef, 'string');
   assert.ok(mappingRef.length > 0);
   const program = structuredClone(compositionTemplate);
-  const update = program.stages.find(stage => stage.id === 'apply').effects.save.update;
+  const update = program.stages.find(stage => stage.id === 'apply')!.effects!.save.update;
   assert.equal(update.mapping, '__PUBLICATION_MAPPING_REF__');
   update.mapping = mappingRef;
   return program;
@@ -35,7 +86,7 @@ export const compositionTextTemplate = readFileSync(new URL(
   './composed-infer-effect.aql.template', import.meta.url), 'utf8');
 const nullAssertionText = readFileSync(new URL(
   './composed-infer-effect-null-assert.aql.template', import.meta.url), 'utf8');
-export function compositionText(mappingRef, variant = 'normal') {
+export function compositionText(mappingRef: string, variant = 'normal') {
   assert.equal(typeof mappingRef, 'string');
   assert.ok(mappingRef.length > 0 && !/[`\\\r\n]/u.test(mappingRef));
   assert.ok(['normal', 'duplicate', 'null'].includes(variant));
@@ -46,7 +97,7 @@ export function compositionText(mappingRef, variant = 'normal') {
 
 // Installed contract and deterministic test provider remain separate from the
 // Program. No real service, credential, charge or external write is involved.
-export async function modelConfiguration(baseEnvironment) {
+export async function modelConfiguration(baseEnvironment: object) {
   const {canonical, cid} = await import('./installed-infer-fixture.mjs');
   const input = {type: 'object', nullable: false,
     additional_properties: false,
@@ -76,7 +127,7 @@ export async function modelConfiguration(baseEnvironment) {
       retention: 'none', training_use: 'forbidden'},
     retrieval_policy: 'none', streaming: false, tool_policy: 'none'};
   const taskCid = cid(task);
-  const {evidence_bundle_cid: ignored, ...environment} = baseEnvironment;
+  const {evidence_bundle_cid: ignored, ...environment} = baseEnvironment as ConfigurationInput;
   void ignored;
   environment.model_task_contracts = [{...task, contract_cid: taskCid}];
   const execution = {version: 'actql-model-execution-contract/0.1',
@@ -98,18 +149,18 @@ export async function modelConfiguration(baseEnvironment) {
   })};
 }
 
-export function registerCompositionModel(moon, taskCid, record, {
+export function registerCompositionModel(moon: object, taskCid: string, record: (score: number | null) => unknown, {
   cleanup = () => true, installation, runtimeSource, publicationControl,
-} = {}) {
+}: RegistrationOptions = {} as RegistrationOptions): CompositionEntry[] {
   assert(Object.isFrozen(installation), 'Original composition Model installation required');
   assert(runtimeSource instanceof Uint8Array && runtimeSource.byteLength > 0,
     'Original installed Model caller Source required');
-  const task = JSON.parse(installation.environmentWire).model_task_contracts
+  const task = (JSON.parse(installation.environmentWire) as {model_task_contracts: Task[]}).model_task_contracts
     .find(task => task.contract_cid === taskCid);
   assert(task, 'Same composition Model Task required');
   const bindingOriginals = providerBindingOriginals('models/composition', {
     selector: 'composition-risk-model', revision: 'independent-composition-provider-1'});
-  const digest = bytes => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
+  const digest = (bytes: BinaryLike) => `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
   const supplierArtifactCid = digest(readFileSync(new URL(import.meta.url)));
   const runtimeArtifactCid = digest(runtimeSource);
   // This is the SAME deterministic physical supplier, not the nominal Mock
@@ -149,7 +200,7 @@ export function registerCompositionModel(moon, taskCid, record, {
     streaming: false, validator_id: profileBody.completion.validator_id,
     validator_revision: profileBody.completion.validator_revision,
     validator_artifact_cid: supplierArtifactCid, completion_basis: profileBody.completion.basis};
-  delete node.port_abi;
+  delete (node as Partial<typeof node>).port_abi;
   // Reuse the existing generatedContentModelProviders fixture's conservative
   // Node control/representation envelope. Retain every declared Task row,
   // UTF-8/UTF-16/copy overlap, failed decoder values and response metadata.
@@ -177,13 +228,13 @@ export function registerCompositionModel(moon, taskCid, record, {
       prepared_rows: rows, retained_bytes: read, execution_bytes: read},
     installation: node, runtimeArtifactCid, layoutArtifactCid, probability: undefined},
   };
-  const checked = value => {
+  const checked = (value: PhysicalReply | undefined) => {
     if (value?.$tag !== 1) throw new Error('CompositionModelAdmissionFailed');
-    return value._0;
+    return value._0!;
   };
   return [{providerId: 'models/composition', originalReadRecipe, bindingOriginals,
     invoke() { throw new Error('UnpreparedCompositionModelCall'); },
-    validatePrompt(actual, selector, wire) {
+    validatePrompt(actual: string, selector: string, wire: string) {
       return actual === taskCid && selector === 'composition-risk-model' &&
         JSON.parse(wire).format === 'composition-risk/0.1';
     },
@@ -192,14 +243,14 @@ export function registerCompositionModel(moon, taskCid, record, {
       perAttempt: {tokens: 33n, costUnits: 0n, durationMs: 500n}},
     observeEgress: () => ({_0: 'public', _1: 'fixture-region',
       _2: false, _3: false}),
-    physicalPreflight: request => moon.clientProgramModelRequestPreflight(
-      () => ({_0: true, _1: checked(moon.clientProgramModelPhysicalRequestPlan(
+    physicalPreflight: (request: unknown) => (moon as ModelPorts).clientProgramModelRequestPreflight(
+      () => ({_0: true, _1: checked((moon as ModelPorts).clientProgramModelPhysicalRequestPlan(
         request, 1000n, 33n, 0n, 500n, () => {
-          const score = JSON.parse(moon.clientProgramModelRequestInput(
-            request, 'score'));
+          const score = JSON.parse((moon as ModelPorts).clientProgramModelRequestInput(
+            request, 'score')) as number | null;
           record(score);
-          return moon.clientProgramModelResponse(request,
-            JSON.stringify({risk: score >= 200 ? 'high' : 'low'}),
+          return (moon as ModelPorts).clientProgramModelResponse(request,
+            JSON.stringify({risk: (score as number) >= 200 ? 'high' : 'low'}),
             'composition-risk-model', 'composition-request-' + score,
             1n, 2n, new Date().toISOString());
         }))}), cleanup),
@@ -208,11 +259,11 @@ export function registerCompositionModel(moon, taskCid, record, {
 
 // These databases contain only this fixture's authored public rows. Reissue
 // the declaration graph as a unit; do not relabel a captured provider result.
-export async function publicFixtureEnvironment(original, hostPolicyProfile) {
+export async function publicFixtureEnvironment(original: FixtureEnvironment, hostPolicyProfile?: unknown) {
   const {cid} = await import('./installed-infer-fixture.mjs');
   const environment = structuredClone(original);
   const policy = environment.contract_registry.find(item =>
-    item.kind === 'data_policy');
+    item.kind === 'data_policy')!;
   const {cid: oldPolicy, ...policyBody} = policy;
   if (cid(policyBody) !== oldPolicy) throw new Error('InvalidFixturePolicy');
   policy.body.classification = 'public';
@@ -255,7 +306,7 @@ export async function publicFixtureEnvironment(original, hostPolicyProfile) {
 
 // Isolate the D-owned acquisition-to-Effect handoff while the acquired Infer
 // owner is developed by A. This does not stand in for the full Program above.
-export function twoSourceEffectProgram(mappingRef) {
+export function twoSourceEffectProgram(mappingRef: string) {
   const full = compositionProgram(mappingRef);
   const joined = full.stages[2];
   const apply = full.stages[3];
