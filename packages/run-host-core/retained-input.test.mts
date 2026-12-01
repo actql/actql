@@ -41,11 +41,11 @@ const document = JSON.stringify({version: 'actql/0.1',
       {select: ['id'], as: 'selected'}],
     results: {rows: {from: 'selected', fields: ['id']}}}],
   results: {answer: {from: {stage: 'compute', result: 'rows'}}}});
-const cid = fill => `sha256:${fill.repeat(64)}`;
+const cid = (fill: string) => `sha256:${fill.repeat(64)}`;
 const fixture = await residentSourceEnvironment(fileURLToPath(new URL('../../', import.meta.url)));
 const environment = admitEnvironment(fixture.wire, fixture.cid, {rela: true});
 
-function run(body = document, sourcePrepared) {
+function run(body = document, sourcePrepared?: Parameters<typeof compileTasks>[0]) {
   const prepared = sourcePrepared ?? prepare(body, 'json', environment);
   const compilation = compileTasks(prepared);
   const allowed = issueAllowedTaskRun(prepared, compilation, {
@@ -106,22 +106,25 @@ test('retained edge rejects absent edges, foreign Run owners and forged handles'
   {message: 'ForeignRunHostCompilation'});
   for (const forged of [{kind: 'retained-input-edge'},
     retainedTaskInputEdgeFacts(original.edge()), original.definition]) {
+    // @ts-expect-error A forged edge must also fail at runtime.
     assert.throws(() => retainedTaskInputEdgeFacts(forged),
       {message: 'ForeignRunHostHandle'});
   }
 });
 
-function coordinatorProducerFixture(original, taskAttempt = 1, manifestCid = cid('7'), issuedOverride) {
+function coordinatorProducerFixture(original: ReturnType<typeof run> | ReturnType<typeof effectRunFixture>,
+  taskAttempt = 1, manifestCid = cid('7'), issuedOverride?: ReturnType<typeof issueTaskDispatch>) {
   const authority = cid('c');
   const selection = {taskAttempt, dispatchId: `producer-${taskAttempt}`,
     siteKey: 'site-a', siteGeneration: 1, runtimeBundleCid: cid('a'),
     connectorRegistration: 'local', connectorRevision: 'local/1',
     strategyRevision: 'strategy/1', obligationsCid: cid('1'),
     budgetCid: cid('2'), evidenceIssuerCapabilityCid: cid('3'), grantCid: cid('4')};
-  const issued = issuedOverride ?? original.issueSourceDispatch?.(selection) ?? issueTaskDispatch(original.prepared, original.compilation,
-    original.admission, original.definition,
-    prepareTaskRequest(original.prepared, original.compilation, authority,
-      'original-request'), 0, selection);
+  const issued = issuedOverride ?? ('issueSourceDispatch' in original
+    ? original.issueSourceDispatch(selection)
+    : issueTaskDispatch(original.prepared, original.compilation, original.admission, original.definition,
+      prepareTaskRequest(original.prepared, original.compilation, authority, 'original-request'),
+      0, selection));
   const request = admitDispatchJson(issued.wire, issued.cid);
   const intent = prepareIntent(createJournal(authority), request);
   let durableRecordWire = admissionDurableJson(intent);
@@ -129,7 +132,7 @@ function coordinatorProducerFixture(original, taskAttempt = 1, manifestCid = cid
   // Independently authored protocol facts exercise admission and current
   // Coordinator custody. They are not Native execution or physical payload
   // evidence, and never substitute for the public integration acceptance.
-  const identified = body => {
+  const identified = (body: unknown) => {
     const wire = canonicalText(body);
     return {wire, cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`};
   };
@@ -155,7 +158,7 @@ function coordinatorProducerFixture(original, taskAttempt = 1, manifestCid = cid
     runtime_bundle_cid: selection.runtimeBundleCid, site_generation: 1,
     site_key: 'site-a', strategy_revision: 'strategy/1',
     version: 'actql-remote-execution-evidence/0.1'});
-  const observe = (state, revision, includeProof = true) => {
+  const observe = (state: readonly number[], revision: number, includeProof = true) => {
     const response = admitResponseJson(JSON.stringify({
       version: includeProof ? 'actql-remote-dispatch-status/0.1' :
         'actql-remote-dispatch-response/0.1', dispatch_request_cid: issued.cid,
@@ -226,28 +229,31 @@ test('retained producer rejects replaced attempts, foreign authority and missing
     {code: 'RunHostRetainedProducerRejected'});
   for (const forged of [{kind: 'retained-input-producer'},
     retainedInputProducerFacts(producer), original.edge()]) {
+    // @ts-expect-error A forged producer must also fail at runtime.
     assert.throws(() => retainedInputProducerAvailable(forged),
       {message: 'ForeignRunHostHandle'});
+    // @ts-expect-error A forged producer must also fail when reading facts.
     assert.throws(() => retainedInputProducerFacts(forged),
       {message: 'ForeignRunHostHandle'});
   }
   for (const read of [null, {}, () => undefined, () => ({authority: 'a'}),
     () => ({...fixture.current(), extra: 'ignored'}),
     () => ({authority: 1, durableRecordWire: ''})]) {
+    // @ts-expect-error A foreign caller can supply a malformed current reader.
     assert.throws(() => prepareRetainedInputProducer(original.edge(), read),
       {message: 'InvalidRunHostRetainedProducerCurrent'});
   }
 });
 
 
-const identified = body => {
+const identified = (body: unknown) => {
   const wire = canonicalText(body);
   return {wire, cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`};
 };
 const inputLimits = {maxChunks: 1, maxManifestBytes: 4096,
   maxReferencedBytes: 8n, maxBindingBytes: 32768};
 
-function retainedTransferFixture(original) {
+function retainedTransferFixture(original: Parameters<typeof coordinatorProducerFixture>[0]) {
   const manifest = identified({chunks: [{byte_length: 8, cid: cid('a'), row_count: 1}],
     codec_contract_cid: cid('8'), row_count: 1,
     schema_contract_cid: retainedTaskInputEdgeFacts(original.edge()).physicalSchemaCid,
@@ -268,7 +274,7 @@ function retainedTransferFixture(original) {
     request: requestWire.wire}), requestWire.cid, manifest.cid, inputLimits);
   const record = transfer.openRecord(request);
   let durable = transfer.recordDurableJson(record);
-  const persist = transition => {
+  const persist = (transition: Parameters<typeof transfer.transitionDurableJson>[0]) => {
     const next = transfer.transitionDurableJson(transition);
     transfer.admitDurableJson(next, inputLimits);
     durable = next;
@@ -289,21 +295,21 @@ function retainedTransferFixture(original) {
     nowUnixMs: () => now,
     authorized: (producerCid, wire) => authorized && producerCid === completed.issued.cid &&
       wire === requestWire.wire,
-  };
+  } satisfies Parameters<typeof prepareRetainedTaskInput>[3];
   return {completed, producer, record, requestWire, manifest, receipt, current, persist,
     commit: () => {
       persist(transfer.prepareStart(record));
       persist(transfer.prepareSourceSettled(record, true, false));
       persist(transfer.prepareDestinationCommit(record));
     },
-    siteCurrent: value => {siteCurrent = value;}, authorized: value => {authorized = value;},
-    clock: value => {now = value;}, wire: () => durable};
+    siteCurrent: (value: boolean) => {siteCurrent = value;}, authorized: (value: boolean) => {authorized = value;},
+    clock: (value: bigint) => {now = value;}, wire: () => durable};
 }
 
 // These protocol bodies have ASCII keys and primitive values. Sort keys while
 // preserving every string byte; configuration NFC canonicalization is not the
 // retained-input wire contract. This independent helper is test input only.
-const identifyRetainedWire = body => {
+const identifyRetainedWire = (body: Record<string, unknown>) => {
   const wire = JSON.stringify(Object.fromEntries(Object.entries(body)
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)));
   return {wire, cid: `sha256:${createHash('sha256').update(wire).digest('hex')}`};
@@ -312,7 +318,7 @@ const transferPolicy = {destinationGrantCid: cid('b'), routeCapabilityCid: cid('
   sourceGrantCid: cid('d'), transferAttempt: 'transfer-1',
   transferExpiresUnixMs: 2000000000000n, transferMaxBytes: 8n};
 const planLimits = {maxChunks: 1, maxManifestBytes: 4096, maxReferencedBytes: 8n};
-function retainedPlanFixture(original) {
+function retainedPlanFixture(original: Parameters<typeof retainedTransferFixture>[0]) {
   const fixture = retainedTransferFixture(original);
   const intent = prepareRetainedInputIntent(fixture.producer, transferPolicy);
   const savedIntent = retainedInputIntentFacts(intent);
@@ -386,9 +392,9 @@ test('retained Native plan is checked before commit and reads live grants, gener
     assert.throws(() => admitRetainedInputPlan(fixture.intent, wrong, fixture.planCurrent, planLimits),
       {code: 'RunHostRetainedInputPlanRejected'});
   }
-  for (const [set, value] of [[fixture.siteCurrent, false], [fixture.authorized, false],
-    [fixture.clock, 2000000000000n]]) {
-    set(value);
+  for (const revoke of [() => fixture.siteCurrent(false), () => fixture.authorized(false),
+    () => fixture.clock(2000000000000n)]) {
+    revoke();
     let sent = 0;
     assert.throws(() => {validateRetainedInputPlan(plan); sent++;},
       {code: 'RunHostRetainedInputPlanRejected'});
@@ -434,31 +440,38 @@ test('retained planning refuses forged handles and invalid Int64 or current port
     }
   }
   for (const forged of [{kind: 'retained-input-intent'}, fixture.savedIntent, fixture.producer]) {
+    // @ts-expect-error A forged intent must also fail at runtime.
     assert.throws(() => retainedInputPlanEnvelope(forged), {message: 'ForeignRunHostHandle'});
+    // @ts-expect-error A forged intent must also fail when reading facts.
     assert.throws(() => retainedInputIntentFacts(forged), {message: 'ForeignRunHostHandle'});
   }
   const plan = admitRetainedInputPlan(fixture.intent, fixture.reply, fixture.planCurrent, planLimits);
   for (const forged of [fixture.intent, fixture.reply, retainedInputPlanFacts(plan)]) {
+    // @ts-expect-error A forged plan must also fail at runtime.
     assert.throws(() => validateRetainedInputPlan(forged), {message: 'ForeignRunHostHandle'});
   }
   for (const current of [{}, {...fixture.planCurrent, authorized: true},
     {...fixture.planCurrent, readTransfer: () => fixture.wire()}]) {
+    // @ts-expect-error Exercise the runtime guard for malformed current ports.
     assert.throws(() => admitRetainedInputPlan(fixture.intent, fixture.reply, current, planLimits),
       {message: 'InvalidRunHostRetainedPlanCurrent'});
   }
   for (const limits of [{...planLimits, maxChunks: 0}, {...planLimits, maxReferencedBytes: 8},
     {...planLimits, maxReferencedBytes: 9223372036854775808n}]) {
+    // @ts-expect-error The runtime must reject a numeric Int64 bound.
     assert.throws(() => admitRetainedInputPlan(fixture.intent, fixture.reply, fixture.planCurrent, limits),
       {message: 'InvalidRunHostRetainedPlanLimits'});
   }
   for (const current of [{...fixture.planCurrent, nowUnixMs: () => 1},
     {...fixture.planCurrent, authority: () => null},
     {...fixture.planCurrent, authorized: () => 'yes'}]) {
+    // @ts-expect-error The runtime must reject malformed return values from current ports.
     assert.throws(() => admitRetainedInputPlan(fixture.intent, fixture.reply, current, planLimits), TypeError);
   }
 });
 
-const issueConsumer = (original, fixture, input, selection = fixture.completed.selection) =>
+const issueConsumer = (original: ReturnType<typeof run>, fixture: ReturnType<typeof retainedTransferFixture>,
+  input: Parameters<typeof issueRetainedTaskDispatch>[7], selection = fixture.completed.selection) =>
   issueRetainedTaskDispatch(original.prepared, original.compilation, original.admission,
     original.definition, prepareTaskRequest(original.prepared, original.compilation,
       fixture.completed.authority, 'original-request'), 1,
@@ -467,7 +480,7 @@ const issueConsumer = (original, fixture, input, selection = fixture.completed.s
 test('checked remote task progress separates producer completion from Run and cleanup completion', () => {
   const original = run();
   const fixture = retainedTransferFixture(original);
-  const progress = (...records) => inspectTaskProgress(original.prepared, original.compilation,
+  const progress = (...records: ReturnType<typeof coordinatorProducerFixture>[]) => inspectTaskProgress(original.prepared, original.compilation,
     original.admission, original.definition, fixture.completed.authority,
     records.map(value => value.current().durableRecordWire));
   const empty = progress();
@@ -512,7 +525,7 @@ test('checked remote task progress separates producer completion from Run and cl
 test('checked remote task progress rejects foreign and competing observations and does not restart unknown work', () => {
   const original = run();
   const fixture = coordinatorProducerFixture(original);
-  const inspect = (records, authority = fixture.authority) => inspectTaskProgress(
+  const inspect = (records: readonly string[], authority = fixture.authority) => inspectTaskProgress(
     original.prepared, original.compilation, original.admission, original.definition,
     authority, records);
   const saved = fixture.current().durableRecordWire;
@@ -531,6 +544,7 @@ test('checked remote task progress rejects foreign and competing observations an
   assert.equal(unknown.tasks[0].execution, 'unknown');
   assert.equal(unknown.tasks[0].cleanup, 'unknown');
   for (const records of [null, ['invalid'], [saved, 1]]) {
+    // @ts-expect-error The fixture deliberately passes invalid saved records.
     assert.throws(() => inspect(records));
   }
 });
@@ -569,9 +583,9 @@ test('retained consumer dispatch joins exact committed destination and restores 
   assert.throws(() => admitRetainedTaskInput(fixture.producer,
     {...saved, wire: saved.wire.replace('receiver-use', 'foreign-use')}, fixture.receipt,
     'receiver-use', fixture.current, inputLimits), {code: 'RunHostRetainedTaskInputRejected'});
-  for (const [set, value] of [[fixture.siteCurrent, false], [fixture.authorized, false],
-    [fixture.clock, 2000000000000n]]) {
-    set(value);
+  for (const revoke of [() => fixture.siteCurrent(false), () => fixture.authorized(false),
+    () => fixture.clock(2000000000000n)]) {
+    revoke();
     assert.throws(() => validateRetainedTaskInput(input), {code: 'RunHostRetainedTaskInputRejected'});
     assert.throws(() => issueConsumer(original, fixture, input),
       {code: 'RunHostRetainedTaskDispatchRejected'});
@@ -616,10 +630,12 @@ test('retained input refuses disappearing Transfer custody across admission and 
   assert.throws(() => issueConsumer(original, fixture, inputWithPort),
     {code: 'RunHostRetainedTaskDispatchRejected'});
   for (const forged of [fixture.producer, retainedTaskInputFacts(input), {}]) {
+    // @ts-expect-error A forged task input must also fail at runtime.
     assert.throws(() => validateRetainedTaskInput(forged), {message: 'ForeignRunHostHandle'});
   }
   // A registered current port returning a Promise cannot silently authorize.
   assert.throws(() => prepareRetainedTaskInput(fixture.producer, fixture.receipt,
+    // @ts-expect-error A Promise cannot supply synchronous authorization.
     'receiver-use', {...fixture.current, authorized: () => Promise.resolve(true)}, inputLimits),
   {message: 'InvalidRunHostRetainedAuthorization'});
 });
@@ -627,7 +643,7 @@ test('retained input refuses disappearing Transfer custody across admission and 
 
 // Independent protocol response only: actual receiver bytes and cleanup have
 // separate Native evidence. This fixture cannot establish current custody.
-function retainedResultFixture(fixture, changes = {}) {
+function retainedResultFixture(fixture: ReturnType<typeof retainedPlanFixture>, changes = {}) {
   const body = {destination_receipt_cid: fixture.receipt.cid,
     destination_receipt_json: fixture.receipt.wire,
     dispatch_request_cid: fixture.completed.issued.cid,
@@ -685,6 +701,7 @@ test('retained result restores exact immutable receipt without authorizing curre
   fixture.authorized(false);
   assert.deepEqual(retainedInputResultFacts(admitRetainedInputResult(plan, saved)), facts);
   assert.throws(() => retainedInputTransferEnvelope(plan), {code: 'RunHostRetainedInputPlanRejected'});
+  // @ts-expect-error An admitted transfer result is not a task input.
   assert.throws(() => validateRetainedTaskInput(result), {message: 'ForeignRunHostHandle'});
   assert.equal(fixture.wire(), before);
 });
@@ -704,13 +721,16 @@ test('retained result refuses uncommitted and substituted reports and forged han
   assert.throws(() => admitRetainedInputResult(plan, {...saved, wire: saved.wire + ' '}),
     {code: 'RunHostRetainedInputResultRejected'});
   for (const malformed of [{}, {...saved, extra: true}, {...saved, cid: 1}]) {
+    // @ts-expect-error Exercise the runtime guard for malformed result wire.
     assert.throws(() => admitRetainedInputResult(plan, malformed),
       {message: 'InvalidRunHostRetainedInputResultWire'});
   }
   for (const forged of [fixture.intent, fixture.reply, retainedInputPlanFacts(plan)]) {
+    // @ts-expect-error A forged plan must also fail when preparing transfer.
     assert.throws(() => retainedInputTransferEnvelope(forged), {message: 'ForeignRunHostHandle'});
   }
   for (const forged of [plan, saved, retainedInputResultFacts(admitRetainedInputResult(plan, saved))]) {
+    // @ts-expect-error A forged result must also fail when reading facts.
     assert.throws(() => retainedInputResultFacts(forged), {message: 'ForeignRunHostHandle'});
   }
 });
@@ -726,7 +746,8 @@ const projectionFixture = () => {
   const consumer = coordinatorProducerFixture(original, 1, cid('7'),
     issueConsumer(original, fixture, input));
   const keys = taskKeys(original.prepared, original.compilation);
-  const project = (records, cancellationRequested = false, claims = keys) =>
+  const project = (records: readonly ReturnType<typeof coordinatorProducerFixture>[],
+    cancellationRequested = false, claims = keys) =>
     projectTaskSiteRun(original.prepared, original.compilation, original.admission,
       original.definition, fixture.completed.authority,
       records.map(value => value.current().durableRecordWire), projectionAt,
@@ -795,6 +816,7 @@ test('checked whole Run projection preserves unknown claims and refuses foreign 
   for (const claims of [[keys[0], keys[0]], ['foreign-task'], [keys[1], 'foreign-task']]) {
     assert.throws(() => project([], false, claims), {code: 'RunHostTaskRunProjectionRejected'});
   }
+  // @ts-expect-error Task claim keys must be strings at runtime.
   assert.throws(() => project([], false, [1]), {message: 'InvalidRunHostTaskRunProjection'});
   const foreign = coordinatorProducerFixture(run(document.replace('id > 2', 'id > 1')));
   assert.throws(() => project([foreign]), {code: 'RunHostTaskProgressRejected'});
@@ -1003,7 +1025,7 @@ test('checked task physical start uses producer proof for the exact dependent co
   assert.equal(start([producer, consumer], changes), false);
 });
 
-function retainedCurrentReplyFixture(fixture, queryId, changes = {}) {
+function retainedCurrentReplyFixture(fixture: ReturnType<typeof retainedPlanFixture>, queryId: string, changes = {}) {
   return identifyRetainedWire({destination_receipt_cid: fixture.receipt.cid,
     destination_receipt_json: fixture.receipt.wire,
     dispatch_request_cid: fixture.completed.issued.cid,
@@ -1040,13 +1062,14 @@ test('retained current query joins actual durable protocol record and rejects st
     {code: 'RunHostRetainedInputCurrentRejected'});
   }
   for (const forged of [plan, {}, retainedInputPlanFacts(plan)]) {
+    // @ts-expect-error A forged current query must also fail at runtime.
     assert.throws(() => retainedInputCurrentEnvelope(forged), {message: 'ForeignRunHostHandle'});
   }
   assert.throws(() => prepareRetainedInputCurrentQuery(plan, 'x'.repeat(257)),
     {code: 'RunHostRetainedInputCurrentRejected'});
-  for (const [set, value] of [[fixture.siteCurrent, false], [fixture.authorized, false],
-    [fixture.clock, 2000000000000n]]) {
-    set(value);
+  for (const revoke of [() => fixture.siteCurrent(false), () => fixture.authorized(false),
+    () => fixture.clock(2000000000000n)]) {
+    revoke();
     assert.throws(() => retainedInputCurrentEnvelope(query), {code: 'RunHostRetainedInputCurrentRejected'});
     assert.throws(() => admitRetainedInputCurrentReply(query, saved, planLimits),
       {code: 'RunHostRetainedInputCurrentRejected'});
@@ -1054,6 +1077,7 @@ test('retained current query joins actual durable protocol record and rejects st
   }
   for (const limits of [{...planLimits, maxChunks: 2147483648},
     {...planLimits, maxReferencedBytes: 8}, {...planLimits, extra: 1}]) {
+    // @ts-expect-error The runtime must reject a numeric Int64 bound.
     assert.throws(() => admitRetainedInputCurrentReply(query, saved, limits),
       {message: 'InvalidRunHostRetainedInputCurrentLimits'});
   }
@@ -1062,7 +1086,7 @@ test('retained current query joins actual durable protocol record and rejects st
 
 
 function effectRunFixture() {
-  const read = name => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8').trimEnd();
+  const read = (name: string) => readFileSync(new URL('./fixtures/' + name, import.meta.url), 'utf8').trimEnd();
   const environmentWire = read('source-compute-effect.environment.json');
   const effectEnvironment = admitEnvironment(environmentWire,
     JSON.parse(environmentWire).evidence_bundle_cid, {rela: true});
@@ -1075,7 +1099,7 @@ function effectRunFixture() {
     '2026-10-09T00:00:00.000Z', '2099-01-01T00:00:00.000Z');
   const caller = prepareEffectRequest(prepared, compilation, cid('c'), 'original-request');
   const original = {prepared, compilation, allowed, caller, definition, edge: () => prepareEffectRetainedTaskInputEdge(allowed, definition),
-    issueSourceDispatch: selection => issueEffectSourceDispatch(allowed, definition, caller, selection)};
+    issueSourceDispatch: (selection: Parameters<typeof issueEffectSourceDispatch>[3]) => issueEffectSourceDispatch(allowed, definition, caller, selection)};
   return original;
 }
 
@@ -1101,9 +1125,9 @@ test('Effect retained dispatch uses the original checked edge and current commit
   const restored = admitRetainedTaskInput(fixture.producer, saved, fixture.receipt,
     'effect-receiver-use', fixture.current, inputLimits);
   assert.deepEqual(issueEffectRetainedTaskDispatch(allowed, definition, caller, selection, restored), dispatch);
-  for (const [change, denied] of [[fixture.siteCurrent, false], [fixture.authorized, false],
-    [fixture.clock, 2000000000000n]]) {
-    change(denied);
+  for (const revoke of [() => fixture.siteCurrent(false), () => fixture.authorized(false),
+    () => fixture.clock(2000000000000n)]) {
+    revoke();
     assert.throws(() => issueEffectRetainedTaskDispatch(allowed, definition, caller, selection, input),
       {code: 'RunHostEffectRetainedTaskDispatchRejected'});
     fixture.siteCurrent(true); fixture.authorized(true); fixture.clock(1900000000000n);
@@ -1121,7 +1145,7 @@ test('Effect retained dispatch uses the original checked edge and current commit
 test('Effect checked progress advances the original computation without projecting Effect completion', () => {
   const original = effectRunFixture();
   const {allowed, definition, caller} = original;
-  const inspect = (...records) => inspectEffectTaskProgress(allowed, definition,
+  const inspect = (...records: ReturnType<typeof coordinatorProducerFixture>[]) => inspectEffectTaskProgress(allowed, definition,
     cid('c'), records.map(record => record.current().durableRecordWire));
   const empty = inspect();
   assert.equal(empty.nextTask, 0);
@@ -1199,7 +1223,7 @@ test('Effect progress rejects foreign Run authority competing attempts and forge
   const original = effectRunFixture();
   const producer = coordinatorProducerFixture(original);
   const saved = producer.current().durableRecordWire;
-  const inspect = (records, authority = cid('c'), definition = original.definition) =>
+  const inspect = (records: readonly string[], authority = cid('c'), definition = original.definition) =>
     inspectEffectTaskProgress(original.allowed, definition, authority, records);
   assert.equal(inspect([saved]).nextTask, undefined);
   assert.throws(() => inspect([saved], cid('f')), {code: 'RunHostEffectTaskProgressRejected'});
@@ -1211,8 +1235,10 @@ test('Effect progress rejects foreign Run authority competing attempts and forge
   assert.throws(() => inspect([saved], cid('c'), foreign), {code: 'RunHostEffectTaskProgressRejected'});
   const pure = run();
   assert.throws(() => inspect([], cid('c'), pure.definition), {code: 'RunHostEffectTaskProgressRejected'});
+  // @ts-expect-error The fixture deliberately passes invalid saved records.
   for (const records of [null, ['invalid'], [saved, 1]]) assert.throws(() => inspect(records));
   for (const forged of [{...original.allowed}, original.prepared, inspect([])]) {
+    // @ts-expect-error A forged Effect owner must also fail at runtime.
     assert.throws(() => inspectEffectTaskProgress(forged, original.definition, cid('c'), []),
       {message: 'ForeignRunHostHandle'});
   }
@@ -1221,8 +1247,9 @@ test('Effect progress rejects foreign Run authority competing attempts and forge
 // Static original-Source dispatch/retained-custody composition only. These
 // protocol fixtures do not establish physical Source, capacity or a grant.
 const sourceDispatchText = 'SELECT id FROM records WHERE id > 0 ORDER BY id';
-function originalSourceRun(text = sourceDispatchText, parameters = null, parameterDeclarations) {
-  const snapshot = JSON.parse(fixture.wire).schema_snapshots.find(value => value.source_ref === 'connector://crm/main/r#v');
+function originalSourceRun(text = sourceDispatchText, parameters: Record<string, unknown> | null = null,
+  parameterDeclarations?: Record<string, unknown>) {
+  const snapshot = JSON.parse(fixture.wire).schema_snapshots.find((value: {source_ref: string}) => value.source_ref === 'connector://crm/main/r#v');
   const publication = JSON.stringify({environmentCid: fixture.cid, aliases: [{
     name: 'records', sourceRef: snapshot.source_ref, sourceViewContractCid: snapshot.source_view_contract_cid,
     schemaContractCid: snapshot.carrier_schema_contract_cid,
@@ -1254,9 +1281,10 @@ test('original Source initial dispatch preserves authored input and rejects copi
     original.admission, original.definition, retained, 0, producer.selection), /ForeignRunHost(?:Handle|Compilation)/u);
   assert.throws(() => issueTaskDispatch(original.prepared, original.compilation,
     original.admission, original.definition, {...retained}, 0, producer.selection), /ForeignRunHostHandle/u);
-  const foreign = await import('./index.mjs?foreign-source-dispatch');
+  const foreign: typeof import('./index.mjs') = await import(
+    new URL('./index.mjs?foreign-source-dispatch', import.meta.url).href);
   const foreignEnvironment = foreign.admitEnvironment(fixture.wire, fixture.cid, {rela: true});
-  const snapshot = JSON.parse(fixture.wire).schema_snapshots.find(value => value.source_ref === 'connector://crm/main/r#v');
+  const snapshot = JSON.parse(fixture.wire).schema_snapshots.find((value: {source_ref: string}) => value.source_ref === 'connector://crm/main/r#v');
   const foreignIntent = foreign.prepareSubmittedIntent(JSON.stringify({kind: 'aql',
     input: {text: sourceDispatchText, format: 'sql'}, parameters: null}),
     {maxWireBytes: 65536, maxNodes: 8192, maxDepth: 64});
