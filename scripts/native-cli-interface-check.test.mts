@@ -5,7 +5,8 @@ import {chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, w
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import test from 'node:test';
+import test, {type TestContext} from 'node:test';
+import type {BinaryLike} from 'node:crypto';
 import {checkInterfaceOwners} from './check-interface-owners.mjs';
 import {interfaceAttributes, javascriptInterface} from './interface-inventory.mjs';
 import {nativeCliLauncherInputs} from './native-cli-package-inputs.mjs';
@@ -16,12 +17,15 @@ import {retainNativeMockCampaignInputs} from './native-mock-campaign-inputs.mjs'
 import {inventory} from './package-release.mjs';
 import {runNativeCliMockInstall} from './test-native-cli-mock-install.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-async function fixture(t) {
+type MockAdmission = ReturnType<typeof originalNativeMockReleaseAdmission>;
+type RuntimeVerification = {manifest: unknown; reader: unknown; libraryRoles?: readonly string[]};
+
+const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+async function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'actql-cli-interface-source-'));
   const directory = mkdtempSync(join(tmpdir(), 'actql-cli-interface-stage-'));
   t.after(() => { rmSync(root, {recursive: true}); rmSync(directory, {recursive: true}); });
-  const put = (path, text) => {mkdirSync(dirname(join(root, path)), {recursive: true});writeFileSync(join(root, path), text);};
+  const put = (path: string, text: string) => {mkdirSync(dirname(join(root, path)), {recursive: true});writeFileSync(join(root, path), text);};
   put('packages/native-cli/package.json', JSON.stringify({name: 'actql', type: 'module', bin: {actql: 'bin/actql.mjs'}}));
   put('packages/native-cli/README.md', 'Synthetic staging control, not a Native execution.');
   put('packages/native-cli/bin/actql.mjs', 'import {read} from "../lib/local-runtime.mjs"; export {read};');
@@ -49,7 +53,7 @@ async function fixture(t) {
     copyFileSync(join(root, 'packages/native-cli', name), join(directory, name));
   }
   return {root, directory, source, checkedSource,
-    check: artifact => checkStagedNativeCliInterfaces({repository: root, directory, source, checkedSource, artifact})};
+    check: (artifact?: unknown) => checkStagedNativeCliInterfaces({repository: root, directory, source, checkedSource, artifact})};
 }
 
 test('normal CLI copy inputs retain actual source and primary correspondence', async t => {
@@ -73,7 +77,7 @@ test('CLI correspondence refuses dormant unregistered helpers and replaced origi
 
 test('a dormant shipped helper requires its original primary even after the entry check succeeds', async t => {
   const f = await fixture(t), path = join(f.root, 'references/interface-boundaries.json');
-  const declarations = JSON.parse(readFileSync(path));
+  const declarations: {module: string}[] = JSON.parse(readFileSync(path, 'utf8'));
   writeFileSync(path, JSON.stringify(declarations.filter(value =>
     value.module !== 'packages/native-cli/lib/product-members.mjs')));
   await assert.rejects(checkInterfaceOwners(f.root, {manifests: ['packages/native-cli/package.json']}),
@@ -135,12 +139,12 @@ test('actual ordinary Native launcher staging includes its dormant product metad
 
 // Container/header controls only. These bytes are not compiled libraries and
 // are never loaded, linked or counted as Native or vendor ABI acceptance.
-async function localRuntimeFixture(t) {
+async function localRuntimeFixture(t: TestContext) {
   const f = await fixture(t);
   for (const name of nativeCliLauncherInputs) rmSync(join(f.directory, name));
   writeFileSync(join(f.directory, 'package.json'), JSON.stringify({name: '@actql/cli-darwin-arm64'}));
   const binary = Buffer.alloc(32); binary.writeUInt32LE(0xfeedfacf, 0); binary.writeUInt32LE(0x0100000c, 4);
-  const put = (path, bytes) => {
+  const put = (path: string, bytes: string | Buffer) => {
     mkdirSync(dirname(join(f.directory, path)), {recursive: true});
     writeFileSync(join(f.directory, path), bytes, {mode: 0o644});
     return {path, bytes: Buffer.byteLength(bytes), sha256: hash(bytes)};
@@ -164,7 +168,7 @@ async function localRuntimeFixture(t) {
     notices: {'MOONBIT-CORE-LICENSE': 'd'.repeat(64), 'MOONBIT-CORE-NOTICE': 'e'.repeat(64)},
     toolchain: {qualification: 'synthetic metadata control, not compiled Native or vendor ABI evidence'},
     abi: {format: 'Mach-O', minimumMacOS: '26.0'}, testedHost: {}, generation: [], localRuntime: metadata};
-  const save = value => writeFileSync(join(f.directory, 'artifact.json'), JSON.stringify(value));
+  const save = (value: unknown) => writeFileSync(join(f.directory, 'artifact.json'), JSON.stringify(value));
   save(record);
   return {...f, binary, library, header, manifest, record, save, put};
 }
@@ -177,30 +181,31 @@ test('Local runtime sidecar selects the actual original libraries and SQLite hea
     ['lib/libsqlite3.dylib', 'native-runtime-library'], ['licenses/sqlite3.h', 'native-runtime-original-header'],
   ]);
   for (const artifact of artifacts.slice(1)) {
-    assert.deepEqual(artifact.verification.manifest, f.record.localRuntime);
-    assert.equal(artifact.verification.reader, 'packages/native-cli/lib/local-runtime.mjs#admitInstalledLocalRuntime');
-    assert.equal(Object.hasOwn(artifact.verification, 'generatedCSha256'), false);
-    assert.equal(Object.hasOwn(artifact.verification, 'build'), false);
+    const verification = artifact.verification as RuntimeVerification;
+    assert.deepEqual(verification.manifest, f.record.localRuntime);
+    assert.equal(verification.reader, 'packages/native-cli/lib/local-runtime.mjs#admitInstalledLocalRuntime');
+    assert.equal(Object.hasOwn(verification, 'generatedCSha256'), false);
+    assert.equal(Object.hasOwn(verification, 'build'), false);
   }
-  assert.deepEqual(artifacts.at(-1).verification.libraryRoles, ['sqlite']);
+  assert.deepEqual((artifacts.at(-1)!.verification as RuntimeVerification).libraryRoles, ['sqlite']);
   assert.equal(result.correspondence.coverage.modules, 0);
 });
 
 test('runtime original registration cannot accept changed library/header bytes, foreign manifest or inline candidate library claims', async t => {
   const f = await localRuntimeFixture(t);
   writeFileSync(join(f.directory, 'lib/libcrypto.3.dylib'), Buffer.alloc(32));
-  await assert.rejects(f.check(f.record), error => error.exitCode === 65);
+  await assert.rejects(f.check(f.record), error => (error as {exitCode?: number}).exitCode === 65);
   writeFileSync(join(f.directory, 'lib/libcrypto.3.dylib'), f.library);
   writeFileSync(join(f.directory, 'licenses/sqlite3.h'), f.header + 'changed');
-  await assert.rejects(f.check(f.record), error => error.exitCode === 65);
+  await assert.rejects(f.check(f.record), error => (error as {exitCode?: number}).exitCode === 65);
   writeFileSync(join(f.directory, 'licenses/sqlite3.h'), f.header);
   const foreign = f.put('local-runtime.json', JSON.stringify({...f.manifest, sourceSha: 'f'.repeat(40)}));
   f.save({...f.record, localRuntime: foreign});
-  await assert.rejects(f.check({...f.record, localRuntime: foreign}), error => error.exitCode === 65);
+  await assert.rejects(f.check({...f.record, localRuntime: foreign}), error => (error as {exitCode?: number}).exitCode === 65);
   f.put('local-runtime.json', JSON.stringify(f.manifest));
   const inline = {...f.record, localRuntime: {...f.record.localRuntime, libraries: f.manifest.libraries}};
   f.save(inline);
-  await assert.rejects(f.check(inline), error => error.exitCode === 65);
+  await assert.rejects(f.check(inline), error => (error as {exitCode?: number}).exitCode === 65);
 });
 
 test('only exact admitted original notices are registered while extra authored code and executable headers still refuse', async t => {
@@ -216,12 +221,12 @@ test('only exact admitted original notices are registered while extra authored c
 
 // Real readers, archives and original checker instances over inert container
 // bytes. These controls do not execute Native or establish an installed cohort.
-async function campaignFixture(t) {
+async function campaignFixture(t: TestContext) {
   const f = await localRuntimeFixture(t), version = '0.0.7-rc.1';
   const output = mkdtempSync(join(tmpdir(), 'actql-mock-campaign-release-'));
   const launcher = mkdtempSync(join(tmpdir(), 'actql-mock-campaign-launcher-'));
   t.after(() => {rmSync(output, {recursive: true}); rmSync(launcher, {recursive: true});});
-  const notices = {};
+  const notices: Record<string, string> = {};
   for (const name of ['MOONBIT-CORE-LICENSE', 'MOONBIT-CORE-NOTICE']) {
     const bytes = Buffer.from(`Independent inert fixture notice: ${name}`);
     f.put(name, bytes); notices[name] = hash(bytes);
@@ -260,7 +265,7 @@ async function campaignFixture(t) {
   writeFileSync(join(f.root, '.git/info/exclude'), 'node_modules/\n');
   let sourceChecks = 0;
   return {...f, output, record, manifest, options: {sourceRepository: f.root, controller: f.root,
-    checkSource: async (...args) => {sourceChecks++; return checkInterfaceOwners(...args);}}, sourceChecks: () => sourceChecks};
+    checkSource: async (...args: Parameters<typeof checkInterfaceOwners>) => {sourceChecks++; return checkInterfaceOwners(...args);}}, sourceChecks: () => sourceChecks};
 }
 
 test('same-call installed artifact reader retains its actual runtime material and current byte refusals', async t => {
@@ -272,14 +277,14 @@ test('same-call installed artifact reader retains its actual runtime material an
   assert.deepEqual(material.localRuntime, f.manifest);
   const checked = await f.check(f.record);
   assert.deepEqual(checked.artifactMaterial, material);
-  assert.equal(checked.artifactMaterial.localRuntime.libraries[0].role, 'sqlite');
+  assert.equal(checked.artifactMaterial!.localRuntime!.libraries[0].role, 'sqlite');
   f.put('lib/libsqlite3.dylib', Buffer.alloc(32));
-  await assert.rejects(admitInstalledNativeArtifactMaterial(f.directory, f.source), error => error.exitCode === 65);
+  await assert.rejects(admitInstalledNativeArtifactMaterial(f.directory, f.source), error => (error as {exitCode?: number}).exitCode === 65);
 });
 
 test('Native Mock original admission repeats full Source checks but extracts its unchanged archive only once', async t => {
   const f = await campaignFixture(t);
-  let retained;
+  let retained!: MockAdmission;
   const commands = join(f.output, 'commands'), calls = join(f.output, 'tar-calls');
   mkdirSync(commands);
   writeFileSync(join(commands, 'tar'), '#!/bin/sh\nprintf x >> ' + JSON.stringify(calls) + '\nexec /usr/bin/tar "$@"\n');
@@ -342,22 +347,23 @@ test('Native Mock fresh Source proof rejects copied checker DATA and post-await 
 
 test('Native Mock same admission rejects overlapping use and revokes its original closure', async t => {
   const f = await campaignFixture(t), originalCheck = f.options.checkSource;
-  let release, started;
-  const entered = new Promise(resolve => {started = resolve;});
+  let release!: () => void, started!: () => void;
+  const entered = new Promise<void>(resolve => {started = resolve;});
   f.options.checkSource = async (...args) => {
-    started(); await new Promise(resolve => {release = resolve;});
+    started(); await new Promise<void>(resolve => {release = resolve;});
     return originalCheck(...args);
   };
-  let retained;
+  let retained!: MockAdmission;
   await withNativeMockReleaseAdmission(f.output, async admission => {
     retained = admission;
     assert.equal(originalNativeMockReleaseAdmission(admission, f.output), admission);
     assert.throws(() => originalNativeMockReleaseAdmission({...admission}, f.output), /Untrusted/u);
     assert.throws(() => originalNativeMockReleaseAdmission(admission, f.directory), /foreign/u);
     let forgedCalls = 0;
+    // This rejected input imitates the methods without holding the original admission.
     await assert.rejects(runNativeCliMockInstall(f.output, {releaseAdmission: {
       verify() {forgedCalls++; return f.manifest;}, assertCurrent() {},
-    }}), /Untrusted/u);
+    } as unknown as MockAdmission}), /Untrusted/u);
     assert.equal(forgedCalls, 0, 'A structural consumer port cannot bypass artifact admission');
     const pending = admission.verify(); await entered;
     await assert.rejects(admission.verify(), /overlapping/u);
@@ -415,9 +421,10 @@ test('Native Mock final currentness refusal permanently ends the original campai
 
 test('Native Mock retired callback cannot publish an already-started verification', async t => {
   const f = await campaignFixture(t), originalCheck = f.options.checkSource;
-  let enter, release, pending;
-  const entered = new Promise(resolve => {enter = resolve;});
-  const finish = new Promise(resolve => {release = resolve;});
+  let enter!: () => void, release!: () => void;
+  let pending!: ReturnType<MockAdmission['verify']>;
+  const entered = new Promise<void>(resolve => {enter = resolve;});
+  const finish = new Promise<void>(resolve => {release = resolve;});
   f.options.checkSource = async (...args) => {enter(); await finish; return originalCheck(...args);};
   await withNativeMockReleaseAdmission(f.output, async admission => {
     pending = admission.verify();
