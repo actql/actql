@@ -124,6 +124,8 @@ const asyncProjection = asyncBridge
   .replaceAll(`@${asyncComputeBinding}`, '@numeric_compute')
   .replaceAll('NodeHostFailure','AsyncHostFailure')
   .replaceAll('StrategyHost','AsyncStrategyHost')
+  .replaceAll('client_publication_capacity_fits', 'async_client_publication_capacity_fits')
+  .replaceAll('#export_name("clientPublicationCapacityFits")', '#export_name("asyncClientPublicationCapacityFits")')
   .replaceAll('physical_manifest_', 'async_physical_manifest_')
   .replaceAll(
     'physical_representation_contracts',

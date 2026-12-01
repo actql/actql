@@ -1,6 +1,6 @@
 import type {SynchronousRuntimeData} from '../host-common/runtime-result.mjs';
 import {randomBytes} from 'node:crypto';
-import {lstatSync, realpathSync} from 'node:fs';
+import {lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {throwSqliteInitializationFailure} from '../host-common/sqlite-transaction.mjs';
 import {journalNonnegativeI64, prepareNodeJournalFactStore, stageSdkDeliveryStoragePlan, type NodeJournalFactStore}
@@ -13,6 +13,7 @@ import type {LocalSqliteFileIdentity} from '../store-local/local-sqlite-store.mj
 import {assertOriginalPreparedLocalPublicationStoreOwnership} from
   '../store-local/prepared-publication-store-ownership.mjs';
 import {journalDirectoryEntries, snapshotJournalConfiguration, syncDirectory} from './client-request-journal-format.mjs';
+import {originalClientRequestJournalFacility} from './client-request-journal-facility.mjs';
 import {createJournalPrimaryConnection, fail} from './client-request-journal-sql.mjs';
 import {bindNodeSubmissionEpochCustody, installNodeSubmissionEpochIssuer} from './client-submission-epoch-store.mjs';
 import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
@@ -20,9 +21,7 @@ import {originalNodeJournalAdoption, selectNodeValuesInstalledPolicy,
   type SelectedNodeJournalInstallation} from './client-values-journal-adoption.mjs';
 
 const canonicalSchema = Object.freeze(localSqliteFormat.catalog.map(entry => entry.ddl));
-const nativeRealpath = Object.getOwnPropertyDescriptor(realpathSync, 'native')?.value as
-  typeof realpathSync.native | undefined;
-const nativePathOptions = Object.freeze({__proto__: null, encoding: 'utf8'} as const);
+const {facilityNativeRealpath, facilityRealpath, nativePathOptions} = originalClientRequestJournalFacility;
 const {stateDirectory, journalDatabaseFile: databaseName} = localSqliteFormat.storeLocation;
 
 type OpenStore = ReturnType<typeof createJournalPrimaryConnection>['openStore'];
@@ -114,7 +113,7 @@ export function openNodeValuesJournal(original: OriginalState,
     walFrames, primaryCurrent, submissionEpochNow, submissionEpochTtlMs} = config;
   if (maxDatabaseBytes === undefined || primarySqlLimits === undefined || primaryExecutionLimits === undefined ||
       primarySchemaLimits === undefined || walFrames === undefined || primaryCurrent === undefined ||
-      typeof nativeRealpath !== 'function') {
+      typeof facilityNativeRealpath !== 'function') {
     fail('ClientRequestJournalFacilityUnavailable');
   }
 
@@ -139,7 +138,7 @@ export function openNodeValuesJournal(original: OriginalState,
     current();
     const adoptedDirectory = state.identity;
     current();
-    const root = Reflect.apply(nativeRealpath, realpathSync, [directory, nativePathOptions]) as string;
+    const root = Reflect.apply(facilityNativeRealpath, facilityRealpath, [directory, nativePathOptions]) as string;
     const entries = journalDirectoryEntries(directory, maxInspectionEntries, primaryDirectoryInspection);
     const present = entries.includes(databaseName);
     const fresh = original.kind === 'fresh';

@@ -30482,7 +30482,7 @@
     {
       "module": "adapters/host-node/client-request-journal.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "182cabff349551a013a1aa22a4079f20dacc9587c5ea000b520820a268bfee39",
+      "sha256": "88b8c61f1b560a8bda2fe78187cdc5f1622342af0b0910282d35df321d83d301",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
@@ -35257,18 +35257,13 @@
     {
       "module": "adapters/host-node/client-request-journal-facility.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "ec4c2359616e2eeea6521a6f438b64132dedcdfadd704576e4555c82da7326a3",
+      "sha256": "686c312556c74b93cd96507101fb796a448fdb4dec0655372125dbf656fdfaf0",
       "role": "physical-io",
       "owner": "Existing Client request/Run/submission Owners and same physical journal",
       "exports": [
-        "captureOriginalClientRequestJournalFacility"
+        "originalClientRequestJournalFacility"
       ],
       "operations": [
-        {
-          "name": "captureOriginalClientRequestJournalFacility",
-          "parameters": [],
-          "async": false
-        },
         {
           "name": "captureOriginalClientRequestJournalFacility/assertOriginalClientRequestJournalFacilityCurrent",
           "parameters": [
@@ -35306,14 +35301,13 @@
         {
           "operations": [
             "<module>",
-            "captureOriginalClientRequestJournalFacility",
             "captureOriginalClientRequestJournalFacility/assertOriginalClientRequestJournalFacilityCurrent",
             "captureOriginalClientRequestJournalFacility/facilityOperations/facilityOperations",
             "captureOriginalClientRequestJournalFacility/facilityPlatformOperations/facilityPlatformOperations",
             "captureOriginalClientRequestJournalFacility/facilityPlatformOperations/facilityPlatformOperations/facilityPlatformOperations"
           ],
           "exports": [
-            "captureOriginalClientRequestJournalFacility"
+            "originalClientRequestJournalFacility"
           ],
           "attributes": {
             "responsibility": [
@@ -155801,7 +155795,7 @@
     {
       "module": "adapters/host-node/client-values-journal-bootstrap.mjs",
       "responsibilityFacet": "primary",
-      "sha256": "cf8fe8ff15f002f2c22ef3755895e94992b17c7fda43b8f76b27f45666d27f3b",
+      "sha256": "63f39622890da21f027b7c42c93e192c678e9b5a52ee62a5d0bad68a3b7477c4",
       "exports": [
         "bindNodeValuesJournalBootstrap",
         "openNodeValuesJournal"
