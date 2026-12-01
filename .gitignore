@@ -7895,3 +7895,7 @@ adapters/host-node/installed-row-capture-cleanup.d.mts
 
 /scripts/benchmark-node-operations.mjs
 /scripts/benchmark-node-operations.d.mts
+/scripts/benchmark-node-boundaries.mjs
+/scripts/benchmark-node-boundaries.d.mts
+/scripts/benchmark-node-boundaries.test.mjs
+/scripts/benchmark-node-boundaries.test.d.mts

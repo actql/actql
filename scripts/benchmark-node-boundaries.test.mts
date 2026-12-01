@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash, type BinaryLike} from 'node:crypto';
 import {lstat, mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {arch, cpus, platform, release, tmpdir, totalmem} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
-import {nodeOperationProtocol, nodeWarmProtocol} from './benchmark-node-operations.mjs';
+import test, {type TestContext} from 'node:test';
+import {nodeOperationProtocol, nodeWarmProtocol} from './node-benchmark-evidence.mjs';
 import {runNodeUsedMaterialBoundary} from './benchmark-node-boundaries.mjs';
 import {assessPerformanceEvidence} from './operation-performance.mjs';
 
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-async function fixture(t, fault = '') {
+const hash = (bytes: BinaryLike) => createHash('sha256').update(bytes).digest('hex');
+async function fixture(t: TestContext, fault = '') {
   const root = await mkdtemp(join(tmpdir(), 'actql-boundary-collector-'));
   t.after(() => rm(root, {recursive: true, force: true}));
   const base = join(root, 'consumer/node_modules/@actql/node'); await mkdir(base, {recursive: true});
@@ -72,55 +72,55 @@ export async function open({stateDir}) {
   return {manifestPath, consumer: join(root, 'consumer'), controlsPath, output: join(root, 'new-boundary'),
     importMarker: join(root, 'imported'), outsideOriginal: join(root, 'outside-original')};
 }
-const events = async options => (await readFile(join(options.output, 'new-state/events'), 'utf8')).trim().split('\n');
+const events = async (options: Awaited<ReturnType<typeof fixture>>) => (await readFile(join(options.output, 'new-state/events'), 'utf8')).trim().split('\n');
 
 test('selected material refusal records one boundary and leaves every other release gate incomplete', async t => {
   const options = await fixture(t), report = await runNodeUsedMaterialBoundary(options);
   assert.equal(report.selectedBoundaryPassed, true, JSON.stringify(report.firstFailure)); assert.equal(report.cleanup.closed, true);
   assert.equal(report.boundaries.rows.length, 1);
   assert.equal(report.boundaries.rows[0].outcome, 'rejected');
-  assert.equal(report.boundaries.rows[0].error.code, 'ClientHostFailure');
+  assert.equal((report.boundaries.rows[0] as Extract<(typeof report.boundaries.rows)[number], {outcome: 'rejected'}>).error.code, 'ClientHostFailure');
   assert.deepEqual(await events(options), ['submit', 'read', 'read', 'close']);
   assert.equal((await readFile(join(options.output, 'original-selected-generation.bin'))).toString(), 'one original test-owned row frame');
   assert.equal(report.latencyMeasured, false); assert.equal(report.fullAcceptance, false);
   assert.equal(assessPerformanceEvidence(report).status, 'incomplete');
-  assert(report.assessment.missing.includes('commit-unknown'));
+  assert(report.assessment!.missing.includes('commit-unknown'));
 });
 test('a successful read of changed material remains a failing boundary, with awaited close', async t => {
   const options = await fixture(t, 'allow'), report = await runNodeUsedMaterialBoundary(options);
   assert.equal(report.selectedBoundaryPassed, false); assert.equal(report.cleanup.closed, true);
   assert.equal(report.boundaries.rows[0].outcome, 'succeeded');
-  assert.equal(report.assessment.status, 'failed');
+  assert.equal(report.assessment!.status, 'failed');
   assert.deepEqual(await events(options), ['submit', 'read', 'read', 'close']);
 });
 test('native indexed contracts select the original material without legacy shadows or unrelated rows', async t => {
   const options = await fixture(t, 'native'), report = await runNodeUsedMaterialBoundary(options);
   assert.equal(report.selectedBoundaryPassed, true, JSON.stringify(report.firstFailure));
-  assert.deepEqual(report.mutation.metadataStorage, {binding: 'sqlite', definition: 'sqlite'});
-  assert.equal(report.observedBoundary.outcome, 'rejected');
+  assert.deepEqual(report.mutation!.metadataStorage, {binding: 'sqlite', definition: 'sqlite'});
+  assert.equal(report.observedBoundary!.outcome, 'rejected');
   assert.equal(report.cleanup.closed, true);
   assert.deepEqual(await events(options), ['submit', 'read', 'read', 'close']);
   assert.equal((await readFile(join(options.output, 'original-selected-generation.bin'))).toString(), 'one original test-owned row frame');
 });
 test('cleanup failure cannot qualify a rejected material read or overwrite its observation', async t => {
   const options = await fixture(t, 'close'), report = await runNodeUsedMaterialBoundary(options);
-  assert.equal(report.observedBoundary.outcome, 'rejected'); assert.equal(report.selectedBoundaryPassed, false);
-  assert.equal(report.cleanup.closed, false); assert.match(report.cleanup.failure.message, /cleanup pending/u);
+  assert.equal(report.observedBoundary!.outcome, 'rejected'); assert.equal(report.selectedBoundaryPassed, false);
+  assert.equal(report.cleanup.closed, false); assert.match(report.cleanup.failure!.message, /cleanup pending/u);
   assert.deepEqual(report.boundaries.rows, []);
-  assert.equal(report.assessment.status, 'incomplete');
+  assert.equal(report.assessment!.status, 'incomplete');
 });
 for (const fault of ['ambiguous', 'symlink']) {
   test(`${fault} selected storage refuses before mutation or a second public read`, async t => {
     const options = await fixture(t, fault), report = await runNodeUsedMaterialBoundary(options);
     assert.equal(report.selectedBoundaryPassed, false); assert.equal(report.cleanup.closed, true);
-    assert.equal(report.firstFailure.step, 'selected test-owned material mutation');
+    assert.equal(report.firstFailure!.step, 'selected test-owned material mutation');
     assert.equal(report.mutation, undefined); assert.deepEqual(report.boundaries.rows, []);
     assert.deepEqual(await events(options), ['submit', 'read', 'close']);
     await assert.rejects(readFile(join(options.output, 'original-selected-generation.bin')), {code: 'ENOENT'});
   });
 }
 test('warm-only or foreign experiment metadata refuses before public import or new state', async t => {
-  const options = await fixture(t), controls = JSON.parse(await readFile(options.controlsPath));
+  const options = await fixture(t), controls = JSON.parse((await readFile(options.controlsPath)) as unknown as string);
   controls.historyProtocolSha256 = hash(Buffer.from(JSON.stringify(nodeWarmProtocol('diagnostic'))));
   await writeFile(options.controlsPath, JSON.stringify(controls));
   await assert.rejects(runNodeUsedMaterialBoundary(options), /complete shared experiment protocol/u);
@@ -138,8 +138,8 @@ test('an existing output is never reused for initialization or fault injection',
 test('hardlinked selected material refuses before mutation and leaves the outside original unchanged', async t => {
   const options = await fixture(t, 'hardlink'), report = await runNodeUsedMaterialBoundary(options);
   assert.equal(report.selectedBoundaryPassed, false); assert.equal(report.cleanup.closed, true);
-  assert.equal(report.firstFailure.step, 'selected test-owned material mutation');
-  assert.match(report.firstFailure.message, /unshared bounded material/u);
+  assert.equal(report.firstFailure!.step, 'selected test-owned material mutation');
+  assert.match(report.firstFailure!.message, /unshared bounded material/u);
   assert.equal(report.mutation, undefined); assert.deepEqual(report.boundaries.rows, []);
   assert.deepEqual(await events(options), ['submit', 'read', 'close']);
   assert.equal((await lstat(options.outsideOriginal)).nlink, 2);
